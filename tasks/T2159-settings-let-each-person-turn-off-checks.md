@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:34Z
-blocked: Waiting for Kit’s shared preference in T2160 and the Settings design review in T372.
+updated: 2026-12-27T20:25Z
+blocked: Waiting for the T372 Settings design and the installed T2160 preference and T1897 desktop menu. Check both accounts through a session restart, then the manual sign-in action with automatic checks off.
 parent: T498
 ---
 
@@ -18,7 +18,7 @@ Start with checks on for a person who has never chosen. When checks are off, kee
 
 ## Done when
 
-- [ ] Agree with Kit on one preference shared with the desktop. Check a first read, a saved off choice, an unreadable choice, a failed write and a second account.
+- [x] Agree with Kit on one preference shared with the desktop. Check a first read, a saved off choice, an unreadable choice, a failed write and a second account.
 - [ ] After the Settings design review, verify in the installed session that an off choice survives restart, automatic checks stop and an explicit request still works.
 
 ## Log
@@ -44,3 +44,24 @@ Start with checks on for a person who has never chosen. When checks are off, kee
   - The helper needs to distinguish malformed and unreadable choices from absence. The shared reader already handles an explicit unknown. The real preference, account isolation, desktop checks and installed behavior still need verification.
 - 2026-12-27T18:34Z blocked: Waiting for Kit’s shared preference in T2160 and the Settings design review in T372.
 - 2026-12-27T18:34Z assigned: apps-coordinator
+- 2026-12-27T18:46Z Kit confirmed network.settings and the networkSettings writer for T2160. Read isSignInCheckOn from the value. Missing means on, while unknown suspends checks. The Mac and a sandbox have no service.
+  - A write ending does not set the displayed state. Wait for a fresh read. Recheck the real helper and two accounts when the candidate arrives.
+- 2026-12-27T18:49Z unblocked
+- 2026-12-27T18:49Z Kit offered 66f9e69d0 for the real network settings hook. Repeat the first criterion with that candidate while the installed and visual checks wait.
+- 2026-12-27T18:49Z started
+- 2026-12-27T18:49Z Replaying the first criterion on Kit 66f9e69d0 with the real network settings declaration and hooks. Two independent generated helpers will supply account responses. The earlier keyboard trial stays separate.
+- 2026-12-27T18:50Z The network source uses a dedicated network.settings key. An empty value and explicit true both read on. The candidate helper sends unknown for wrong types, failed reads and a nonfolder path.
+  - The JS value decoder trusts the helper. I will keep a malformed value and a silent helper as separate controls. The success reply will be held apart from the readback in both orders.
+- 2026-12-27T18:51Z On 66f9e69d0 the real networkSettings source and hooks handled two generated readers for A and an independent B. Missing became on, B stayed off, and unreadable cleared both A readers. A refused save and an unavailable save kept the reading.
+  - Done before readback left the old value. Readback before done changed both readers while the request was pending. One lost reply led to unknown and a helper restart. A sent six requests and B one, without retries.
+- 2026-12-27T18:52Z Both final runs agreed on Kit 66f9e69d0. Retired Settings callbacks sent no writes, even before the next render. A retained bare setter in the control sent one after reopening. A missing helper gave noService.
+  - The Rust watcher suppresses duplicate output. Simulated silence after done kept the extra submission guard waiting. Avoid waiting indefinitely to edit again. Only readback changes the displayed choice.
+  - The generated helpers do not establish persistence or account separation on disk. T2160 covers the native checks. The installed session and design criterion stays open.
+- 2026-12-27T18:52Z checked: Agree with Kit on one preference shared with the desktop. Check a first read, a saved off choice, an unreadable choice, a failed write and a second account.
+- 2026-12-27T18:52Z assigned: apps-coordinator
+- 2026-12-27T18:52Z I repeated the network hook trial on 66f9e69d0. One deliberate loss and three orderly stops left no helper running. The first criterion covers the generated accounts.
+  - The actual helper must report unknown for a broken preference. Releasing a pending action after its reply and reading the displayed value are separate because repeated values can be silent.
+- 2026-12-27T18:52Z blocked: Waiting for the T372 Settings design and the installed T2160 preference and T1897 desktop menu. Check both accounts through a session restart, then the manual sign-in action with automatic checks off.
+- 2026-12-27T19:06Z Kit reported passing native network preference checks on arm64 and x86_64 at 784d355e5. Its system package matches the hooks we exercised on 66f9e69d0. A successful write still needs a reading before Settings changes what it shows.
+  - The network check itself (T751), design and installed account checks remain open.
+- 2026-12-27T20:25Z The network preference landed in 7da88782c. I compared the system package with 66f9e69d0 used for the two simulated accounts. Only an unrelated app service changed. The installed session, menu and visible control still need checking.

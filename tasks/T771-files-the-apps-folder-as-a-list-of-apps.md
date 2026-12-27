@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T18:17Z
+updated: 2026-12-27T20:54Z
 blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -217,3 +217,7 @@ What the base brings, and points for the design (from the OS coordinator):
   - Check the account ID, revision and saved value after the read and before dispatch. A change concurrent with that final step can still overlap a file operation.
 - 2026-12-27T18:17Z Kit accepted the new account read for group 44 (T2144 and T2154, 3f32c72ba). In the two-process trial an edit stopped on the new revision even when the watch missed turning the setting off and back on. A fresh edit could proceed.
   - This is the last check before dispatch. A change after dispatch cannot recall an operation.
+- 2026-12-27T19:26Z T2175 showed a cached account answer could allow a waiting edit after the person had turned editing off. Recheck before replacing an old result on Retry or Keep Both, and after preparation just before sending.
+  - Keep sent results. A later account change can overlap dispatch. This used recorded calls. The preview is unchanged.
+- 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde with the account switch and fresh account read from T2144 and T2154. Recheck the current account and revision before sending a pending edit.
+  - The new image and an installed Settings to Files check are still outstanding. The review preview is unchanged.

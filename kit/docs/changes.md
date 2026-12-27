@@ -27,8 +27,55 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
+
+**Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
+or `isCommandLogo()` at the top of a module or in state): after a change it says the old key.
+Format it as you draw, or draw `Shortcut`; a component that formats it itself calls
+`useIsCommandLogo()`. On our desktop the person chooses Command (the default) or Control (D257,
+[commands.md](commands.md), "The platforms").
+
 ## 2026-12-27
 
+- **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
+  and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
+  held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
+  `folderUnavailable`. Both are optional, and without them every answer is what it was
+  ([README](../packages/apps/README.md), "Dialogs for other apps").
+
+- **New: the person's choice whether the desktop looks for sign-in pages** (`networkSettings`,
+  `@rouge-kit/system`, T2160; [README](../packages/system/README.md#networksettings)). `unknown` means
+  not known, never on; with no choice made the value is on.
+
+  ```ts
+  const check = useSystemValue(networkSettings);
+  const { set, refusal, isPending } = useSystemWrite(networkSettings);
+  const isOn = check.kind === "value" ? check.value.isSignInCheckOn : undefined; // undefined: not known
+  const onChange = (isSignInCheckOn: boolean) => set({ isSignInCheckOn });
+  // `refusal` says why the last change did not happen; `isOn` stays what the disk has.
+  ```
+- **New: `useIsMotionReduced()`, and with Reduce Motion on, Move fades** (T1724;
+  [motion.md](motion.md), "Reduced motion and travel").
+  - An element on `motion-move` or `motion-move-out` whose `top-*`, `left-*` or `translate-*`
+    changes now fades in at its new place, where it appeared at once. Nothing to change.
+  - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
+    macOS. An app needs it only for motion it computes or times by itself.
+- **New. The first permission question for an installed app** (T2156). `appsService.access` now gives
+  `isFirstStart` and `asks` independently of the permission report. Show a pending question only
+  when the first is known to be true and the list is known and nonempty. An older service leaves both unknown.
+  `appsService.about` gives the origin of an installed app's name and whether its publisher was
+  confirmed. See [the system package](../packages/system/README.md#calling-a-service-of-the-systems).
+- **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
+  `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
+  `openState` takes the same option. Without it, nothing changes
+  ([app-structure.md](app-structure.md), "A database that a newer version made").
+- **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
+  T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
+  and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
+  path. `createFolder`'s folder has `use` too.
+- **New** (T2149). Tests can import `observeRunningApps` from `@rouge-kit/system/testing` to run
+  the `apps.running` reader on a generated `app.slice`. Pass `(onValue, onNoService, { folder, interval })`
+  with the path to that folder and the delay in milliseconds. Call the returned function to stop.
 - **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
   row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
   `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
@@ -52,6 +99,20 @@ Each entry says what changed, and one of:
     pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
 - **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
   the record pressed, with the point in the window.
+- **New. The reader's own account includes saved languages and regional formats** (T2170).
+  Read `own.moreLanguages` in order and `own.formats` from the [account list](../packages/system/README.md#accountslist).
+  With [`accountsService.change`](../packages/system/README.md#changing-an-account), omit either
+  to keep it, pass `moreLanguages: []` to clear the list or `formats: "language"` to follow the language.
+  Changes take effect at the next sign-in.
+- **New. Account rows in `@rouge-kit/system` expose the app data switch** (T2144).
+  Read `hasAppDataChanges` for the saved value and `maySwitchAppDataChanges` for permission
+  to change it. Call `accountsService.setAppDataChanges({ id, revision, hasAppDataChanges })`
+  with the desired value. Use the [latest list](../packages/system/README.md#accountslist)
+  for the current setting even when a successful reply arrives late.
+- **New. `await accounts.read()` checks the watched account file again** (T2154).
+  In Files, [check each change](../packages/system/README.md#checking-the-account-before-a-file-change)
+  against the original account, revision and saved switch. Stop if the result is `unknown`.
+  `current(accounts.list)` still returns the cached observation.
 - **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
   "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
 - **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
@@ -75,16 +136,18 @@ Each entry says what changed, and one of:
 - **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
   reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
   person's language as before.
-- **New, not for use yet: `LiveDb.openState`, for an app's window state, saved on a full disk too**
-  (T2063, D554). Wait with it: when two of the app's programs or connections make the database at the
-  same moment on a full disk, one can remove what the other has just made. The repair comes next, and
-  its entry here says "Act". Which state belongs there: what may be lost with the machine (windows, open folders, panel
+- **Act: `LiveDb.openState`, for an app's window state, saved on a full disk too** (T2063, D554). It is
+  ready for use: the fault that could remove a database another program had made is repaired, and no file
+  is removed any more. Which state belongs there: what may be lost with the machine (windows, open folders, panel
   sizes). Settings and drafts do not: they stay in `data/`, with their history.
   - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
     with its state in memory.
   - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
   - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
   - The rules: [app-structure.md](app-structure.md), "The app's small state".
+- **Note: the key for shortcuts can be kept, and nothing follows it yet** (T1796, D257). `keyboard.settings` in
+  `@rouge-kit/system` reads and writes it ([README](../packages/system/README.md#keyboardsettings)); apps and the
+  desktop go on with Command until the next step.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

@@ -11,9 +11,11 @@ import json
 import os
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 GUARD = "/run/rouge/memory"
@@ -24,6 +26,8 @@ USER = "mg1"
 PASSWORD = "mg1-password"
 DIR = "/run/mg1"
 LOAD = "/usr/libexec/rouge/test-memload"
+# The second person.
+OTHER = "mg2"
 
 
 def connect(path=GUARD):
@@ -59,18 +63,19 @@ def leader(where):
             f.write(text)
         os.replace(f"{where}/{name}.new", f"{where}/{name}")
 
-    watch, buf = None, b""
+    watch, orders, buf = None, None, b""
     while True:
         try:
             if os.path.exists(f"{where}/hold"):
                 if watch is not None:
                     watch.close()
+                    orders.close()
                     watch = None
                 put("state", "null")
                 time.sleep(0.2)
                 continue
             if watch is None:
-                watch = connect()
+                watch, orders = connect(), connect()
                 send(watch, "Watch", more=True)
                 buf = b""
             if select.select([watch], [], [], 0.2)[0]:
@@ -84,13 +89,59 @@ def leader(where):
             if os.path.exists(f"{where}/order"):
                 method, parameters = json.load(open(f"{where}/order"))
                 os.unlink(f"{where}/order")
-                with connect() as s:
-                    send(s, method, parameters)
-                    put("answer", s.recv(65536).rstrip(b"\0").decode())
+                send(orders, method, parameters)
+                got = orders.recv(65536)
+                if not got:
+                    raise OSError("closed")
+                put("answer", got.rstrip(b"\0").decode())
         except OSError:
             watch = None
             put("state", "null")
             time.sleep(0.5)
+
+
+def fakebus(path):
+    """A person's program in the place of their bus: it answers the sign-on,
+    then announces a message far larger than the guard may hold and sends it
+    for as long as it is read. Says `used` for each that signed on."""
+    os.unlink(path)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(16)
+
+    def serve(s):
+        try:
+            got = b""
+            while b"BEGIN\r\n" not in got:
+                part = s.recv(4096)
+                if not part:
+                    return
+                got += part
+                if b"AUTH" in got and b"BEGIN" not in got:
+                    s.sendall(b"OK 0123456789abcdef0123456789abcdef\r\nAGREE_UNIX_FD\r\n")
+            print("used", flush=True)
+            s.sendall(b"l\x02\x01\x01" + (100 << 20).to_bytes(4, "little") + (1).to_bytes(4, "little") + bytes(4))
+            block = bytes(1 << 16)
+            for _ in range((100 << 20) // len(block)):
+                s.sendall(block)
+        except OSError:
+            pass
+
+    while True:
+        s, _ = listener.accept()
+        threading.Thread(target=serve, args=(s,), daemon=True).start()
+
+
+def flood(path):
+    """Connects to PATH without end and at full speed, from two processes."""
+    os.fork()
+    while True:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.setblocking(False)
+            try:
+                s.connect(path)
+            except OSError:
+                pass
 
 
 def run(*cmd, timeout=60, **kw):
@@ -165,13 +216,14 @@ class Test:
         else:
             os.unlink(path)
 
-    def app(self, name, *cmd):
+    def app(self, name, *cmd, user=USER):
         """CMD in a scope of app.slice, started as a launcher starts an app."""
         unit = f"app-test-com.rougeos.{name}-1.scope"
         line = " ".join(cmd)
-        run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", f"--unit=launch-{name}", "--collect", "sh", "-c",
+        run("systemd-run", "-q", "-M", f"{user}@.host", "--user", f"--unit=launch-{name}", "--collect", "sh", "-c",
             f"exec systemd-run --user -q --scope --unit={unit} --slice=app.slice {line} > /tmp/mg1-{name}.log 2>&1")
-        self.wait(lambda: self.of(unit, "cgroup.events"), 10)
+        if user == USER:
+            self.wait(lambda: self.of(unit, "cgroup.events"), 10)
         return unit
 
     def stop(self, *units):
@@ -289,7 +341,7 @@ class Test:
         rc, out = run("systemctl", "restart", "systemd-oomd", "rouge-memory")
         status = self.capabilities()
         # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
-        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000082"] * 2, f"{out} {status}")
+        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["00000000000000c2"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
         self.check("root-refused", closed_to_us(GUARD), "a program of root's on the desktop's socket")
@@ -312,6 +364,22 @@ class Test:
                    f"{self.state().get('paused')} available {meminfo('MemAvailable')} MiB, swap free {meminfo('SwapFree')} MiB; "
                    f"the guard: {journal(since)[-300:] or 'nothing'}")
         self.stop(fine[1], fine[2])
+
+        # The desktop holds its two connections open, and is answered on them
+        # while another program connects without end.
+        self.check("held-ready", "parameters" in self.order("Watch"), "a call before the others start")
+        self.part("a flood of callers")
+        noise = subprocess.Popen(["setpriv", "--reuid=nobody", "--regid=nobody", "--clear-groups", "python3", "-I",
+                                  f"{DIR}/guest.py", "flood", GUARD], start_new_session=True)
+        time.sleep(1)
+        times = []
+        for _ in range(10):
+            t = time.monotonic()
+            said = self.order("Watch")
+            times.append(time.monotonic() - t if "parameters" in said else 15.0)
+        os.killpg(noise.pid, signal.SIGKILL)
+        noise.wait()
+        self.check("held-answered", max(times) < 2, f"the slowest of ten calls: {max(times):.2f} s")
 
         self.part("memory runs out")
         since = int(time.time())
@@ -343,6 +411,17 @@ class Test:
         self.check("manager-answers", told and out == "frozen" and time.monotonic() - t < 5, f"{out} in {time.monotonic() - t:.1f} s")
         rc, out = self.user("stop", hog, timeout=10)
         self.check("manager-refuses-a-stop", rc > 0, out[-200:])
+        # A paused app's memory is pushed to the compressed swap: pausing
+        # alone frees nothing.
+        pushed = self.wait(lambda: int(self.of(hog, "memory.swap.current") or 0) >= 100 << 20
+                           and meminfo("MemAvailable") >= 800, 40)
+        self.check("pushed-out", pushed and self.state().get("enough") is True,
+                   f"swapped {int(self.of(hog, 'memory.swap.current') or 0) >> 20} MiB, resident "
+                   f"{int(self.of(hog, 'memory.current') or 0) >> 20} MiB, available {meminfo('MemAvailable')} MiB, {self.state()}")
+        # A paused group cannot be renamed by its owner, so its path holds.
+        rc, out = run("setpriv", f"--reuid={self.uid}", f"--regid={self.uid}", "--clear-groups", "python3", "-I", "-c",
+                      "import os,sys; os.rename(*sys.argv[1:])", self.group(hog), self.group(hog) + ".away")
+        self.check("rename-refused", rc != 0 and "PermissionError" in out and os.path.isdir(self.group(hog)), out[-200:])
         image = f"/var/lib/rouge/homes/{USER}.home"
         t = time.monotonic()
         rc, out = run("cryptsetup", "open", "--test-passphrase", "--key-file=-", image, input=PASSWORD, timeout=60)
@@ -401,6 +480,39 @@ class Test:
         run("systemctl", "start", "rouge-memory")
         self.hold(False)
 
+        self.part("one person's programs and the pause for the others")
+        rc, out = run("rouge-accounts", "create", OTHER, "--size", "512M", env=dict(os.environ, NEWPASSWORD=PASSWORD), timeout=180)
+        rc2, out2 = run("rouge-accounts", "signin", OTHER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
+        import pwd
+        other = pwd.getpwnam(OTHER).pw_uid if rc == 0 else 0
+        run("systemd-run", "-q", "--unit=mg2-leader", "--collect", "-p", f"User={OTHER}", "-p", "PAMName=rouge-signin",
+            "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "sleep", "infinity")
+        self.wait(lambda: run("systemctl", "--user", "-M", f"{OTHER}@.host", "is-active", "app.slice")[0] == 0, 30)
+        self.app("Other", "sleep", "600", user=OTHER)
+        theirs = f"/sys/fs/cgroup/user.slice/user-{other}.slice/user@{other}.service/app.slice/app-test-com.rougeos.Other-1.scope"
+        started = self.wait(lambda: os.path.isdir(theirs), 10)
+        used = f"{DIR}/used"
+        with open(used, "w") as log:
+            fake = subprocess.Popen(["setpriv", f"--reuid={other}", f"--regid={other}", "--clear-groups", "python3", "-I",
+                                     f"{DIR}/guest.py", "fakebus", f"/run/user/{other}/bus"], stdout=log, stderr=log)
+        time.sleep(2)
+        pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1]
+        hog = self.app("Hog5", LOAD, "fill", "100000", "--rate", "500", "--seed", "17")
+        got = self.wait(lambda: self.paused_with(hog), 90)
+        # Longer than a batch of words to a manager has.
+        time.sleep(25)
+        with open(used) as f:
+            said = f.read()
+        self.check("others-stay-paused", rc2 == 0 and started and "used" in said and got and self.paused_with(hog)
+                   and self.of(hog, "cgroup.freeze") == "1" and run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1] == pid,
+                   f"{out[-100:]} {out2[-100:]} fake: {said[-200:]} guard {pid} then "
+                   f"{run('systemctl', 'show', '-P', 'MainPID', 'rouge-memory')[1]}; {self.state()}")
+        self.end(hog)
+        self.order("Resume")
+        fake.kill()
+        run("systemctl", "stop", "mg2-leader")
+        run("rouge-accounts", "signout", OTHER, timeout=60)
+
         self.part("a sign-out while paused")
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")
         self.check("paused-before-sign-out", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
@@ -425,6 +537,10 @@ class Test:
 def main():
     if sys.argv[1:2] == ["leader"]:
         leader(sys.argv[2])
+    if sys.argv[1:2] == ["fakebus"]:
+        fakebus(sys.argv[2])
+    if sys.argv[1:2] == ["flood"]:
+        flood(sys.argv[2])
     t = Test()
     try:
         t.test()

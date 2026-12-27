@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T06:08Z
+updated: 2026-12-27T20:55Z
 blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home
@@ -132,3 +132,4 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-27T00:13Z T1857 matched 576 search comparisons in eight languages, preserving both keys for two names displayed as Café. The optimized comparison took 5.77 ms for 48,000 generated names in Turkish, down from 20.78 ms for the first corrected version.
   - The signed change is with Kit for both Linux targets.
 - 2026-12-27T06:08Z I reviewed the T1972 drawings. Home distinguishes Dokumente and 문서 from their matching standard roles with a Documents hint. In the narrow German sidebar the selected label loses the hint. Preserve the names on disk and check the result with T1690 before installation.
+- 2026-12-27T20:55Z The T1690 menu example uses ordinary folder names. T2194 will combine it with the translated standard folders in a private copy. The current review stays in place.

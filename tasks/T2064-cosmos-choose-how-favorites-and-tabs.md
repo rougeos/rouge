@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:14Z
+updated: 2026-12-27T20:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
@@ -48,3 +48,12 @@ Lean: 1
 - 2026-12-27T13:09Z checked: Offer a short comparison of what happens to a Favorite after browsing, closing and reopening it. Keep the choice independent of tab placement.
 - 2026-12-27T13:09Z asked: When you choose Journal after following a link, should you return to the article or open the saved front page? Try T2058 in Open Preview. Close the article and choose Journal again. All three versions keep the saved address until you remove it. The Arc and Chrome study is in specs/cosmos-comparison.md. You can add any other features you want from the worksheet to your reply. (1: Resume the article in its open tab. Keep a separate shortcut that opens the front page after Close.; 2: Use one persistent item for both the Favorite and its tab. Closing the page leaves that item in place.; 3: Always open the saved front page like a bookmark. Keep the article independent.)
 - 2026-12-27T13:14Z The worksheet logic preserved all four kinds of choice while filtering, including when no row matched. Its reply kept all four marked items. Checked without opening a window or touching the clipboard.
+- 2026-12-27T20:30Z Open Preview in T2189 to compare these three choices in order. Choose Journal under Favorites in the sidebar.
+  - Each example starts with A winter crossing open in the background. The T2058 layout preview stays available separately.
+- 2026-12-27T20:32Z The expanded offline worksheet combines 46 feature choices with the three designs before and after choosing Journal. It also shows the top strip.
+  - Checked all nine views, links and reply logic with sample controls. Looking at an example leaves the preference undecided. A filter that hides everything keeps the draft intact.
+- 2026-12-27T20:56Z Bringing the four T2058 layouts and the other sample profile into the same local worksheet as T2189. Comparing a layout leaves both preferences open. The two live previews and the choice on the board remain unchanged.
+- 2026-12-27T20:58Z The offline comparison now puts the four T2058 layouts alongside all three T2189 Favorites examples. The owner can choose a starting layout separately or leave either setting undecided.
+  - Checked 38 image references, 15 local links and 36 combinations of layout and Favorite views. Filtering all 46 rows out of sight kept the draft. This used local sample controls, with no window or clipboard access.
+- 2026-12-27T20:59Z The 48 choices now include showing browser commands alone and copying an address without known tracking parameters. Both have separate entries from general palette search and copying several links.
+  - The Mac release notes describe the actions filter. Only an independent comparison connects TypeTravel to an empty command bar and Tab. The study marks that uncertainty. All 48 choices appeared in the local sample reply.

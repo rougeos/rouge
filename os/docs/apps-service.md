@@ -11,6 +11,7 @@ Four calls change nothing for an app:
 | `List()` | the apps installed, and the sources | no |
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
+| `About(id)` | who an installed app is from: what the question at its first start says of it | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
@@ -156,7 +157,7 @@ An app that someone installed for the whole computer (`flatpak install --system`
 - `in_image: false` means "not seen". Do not show it as "not part of the system".
 - An app of which the source has another build has `update_missing: "not-known"`.
 - `Look` leaves `can` out for an app that the account does not have, and `Install` gives `Failed` for it.
-- `Access` gives `Failed`, not `UnknownApp`, for one that the account does not have.
+- `Access` and `About` give `Failed`, not `UnknownApp`, for one that the account does not have.
 
 For a reader written before this field, `can` is a field that is missing with its reason beside it (rule 1), and `image_apps` is a new one (rule 2). It then takes `in_image: false` for a fact, so read `image_apps` too.
 
@@ -305,7 +306,7 @@ What it costs, measured on 2026-12-27 in a virtual machine (4 processors, aarch6
 
 ## Access(id)
 
-For an app that is installed: what the copy that runs gets here now, with what was granted to it counted in. It reads only what is on the machine.
+For an app that is installed: what the copy that runs gets here now, with what was granted to it and what the person allowed counted in. It reads only what is on the machine.
 
 ```json
 {"parameters": {
@@ -314,13 +315,54 @@ For an app that is installed: what the copy that runs gets here now, with what w
   "source": "flathub",
   "branch": "stable",
   "commit": "5c1f…64 characters…",
-  "access": {"gets": [ … ], "refused": [ … ]}
+  "access": {"gets": [ … ], "refused": [ … ]},
+  "first_start": false,
+  "asks": ["notifications", "files"]
 }}
 ```
 
 `branch` and `commit` are the installed build's, and `source` is where it came from. `access` has the same form as `permissions` in `Look`.
 
+**`first_start`** is true while the person was not asked about this install of the app. When it is opened next, it asks for every word that the app declares, whatever was said before. A program that shows switches says that in their place.
+
+- An app that was removed and installed again is another install, with its old data or without.
+- It is false once they were asked, or once the app was opened with nothing to ask. On an image that asks about nothing it is always false.
+- It does not say whether the app declares any of the words: `asks` does. One that declares none has no switches to replace.
+- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other.
+
+**`asks`** has the words of the image's list ([os/services/answers/words](../services/answers/words)) that the app declares, in the list's order: what its first question is about, and what has a switch.
+
+- Present and empty: there is nothing to ask.
+- It is the same whether this image asks or not, and whatever the person said. What the app gets is `access`.
+- When what the app says of itself cannot be read, `asks_missing` is `not-readable`. A service from before this field has neither of the two.
+
 An app that is not installed gives `UnknownApp`, or `Failed` while the system's own apps cannot be read.
+
+## About(id)
+
+Who an installed app is from. `rouge-permissions` asks it for the question at a first start ([os/services/permissions](../services/permissions/README.md)). It reads only what is on the machine, but for an app that is not ours the source's whole catalogue: up to 20 seconds.
+
+```json
+{"parameters": {
+  "id": "org.gnome.Maps",
+  "name": "Maps",
+  "name_from": "source",
+  "source": "flathub",
+  "title": "Flathub",
+  "maker": "confirmed",
+  "publisher": "gitlab.gnome.org/World",
+  "running": false
+}}
+```
+
+- **`name_from`** is `source` for the name in the source's signed catalogue, `app` for the one that the app gives itself. An app can call itself anything.
+- **`maker`** is `ours` for an app of our own source, `confirmed` when the source's signed catalogue says that it checked who publishes the app, else `not_confirmed`. No catalogue here, or one that cannot be read, is `not_confirmed` too.
+- **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one.
+- **What an app says of itself never counts.** Flathub's words are read where only Flathub writes them: it takes every `flathub::` key out of an app's own `<custom>` when it publishes the app. In `<metadata>` it leaves them, so nothing is read there.
+- **`title_missing`** is `unknown-source` for a source that the image does not have.
+- **The TEST image confirms the tests' own apps itself:** `/usr/share/rouge/flatpak/confirmed`, a line for each app or family of them. `title` is then the source's name, if the image does not have the source. A product image with that file is refused (`os/files/product-absent`).
+
+An app that is not installed gives `UnknownApp`.
 
 ## Permissions
 
@@ -356,6 +398,7 @@ Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](
 | `not-readable` | what the app says of itself cannot be read |
 | `too-many` | it says more than 64 KiB of itself, or asks for more than 500 things. Of Flathub's 4,224 apps the largest says 25 KiB, and the most demanding asks for 43 |
 | `rules-not-readable` | this computer's own rules are missing or broken. It is the computer's fault, not the app's: do not show it as "everything is refused" |
+| `answers-not-readable` | `Access` only: what the person allowed this app cannot be read. It is the computer's fault too. Until it can be read, the app starts without what it was allowed |
 
 The lists are whole or not there, never shortened.
 
@@ -553,7 +596,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `BadSignature` | Look, Refresh, a job | the source's list is not signed as it must be. Nothing was taken | that the source cannot be trusted now |
 | `UnknownSource` | Look, Refresh, Install, Update | not one of `List`'s `sources` | |
 | `SourceOff` | Look, Refresh, Install, Update | turned off or removed in this account | |
-| `UnknownApp` | Look, Access, an install's job | Look, Install: the source has no such app for this kind of machine. Access: the app is not installed | |
+| `UnknownApp` | Look, Access, About, an install's job | Look, Install: the source has no such app for this kind of machine. Access, About: the app is not installed | |
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
 | `NoCatalogue` | Refresh | the source answers, but publishes no catalogue. `Look` still works for its apps, without a name | |
 | `NoRoom` | Refresh, SetUpdates, a job | the disk is full | |

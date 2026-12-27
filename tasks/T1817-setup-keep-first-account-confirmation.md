@@ -5,7 +5,8 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T16:45Z
+updated: 2026-12-27T17:26Z
+blocked: G30 lands with the base's fourteenth joint branch (b923039f8)
 parent: T497
 ---
 
@@ -143,3 +144,17 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - Now that case wants the sign-in screen, the account, and nothing else said before it; seen red with a fault on the played computer. The operation's own way to its end after the record is shown by our suite only.
   - Times: G30 160 s (60 of them the wrong check's wait), the faults' machine 152 s. Its three faults were seen red, which counts only with a green G30.
   - The third run is 52139747944 at `178e408d8`.
+- 2026-12-27T17:25Z G30 is green: base run 52139747944 at `178e408d8`, 54 of 54 checks on three machines, in 113 s.
+  - In the same run the faults' machine put three faults into the operation, and each turned its check red.
+  - The operation that ships on main was tried against the real service, under the setup unit's own user and locks: to the key, over the program's death and a power cut, to the signed-in person, and with the service killed in confirm (before and after the record) and in the sign-in. No secret in the journal, the setup's folders or a dump.
+  - The branch to land is `base/t1817-g30` at `b923039f8`: the faults' machine is out again. That last commit had no run of its own.
+  - Not shown on the image: the operation's own way to its end after the record, since the service ends the setup first. Our suite has it.
+  - It is with the base's coordinator for their reading.
+- 2026-12-27T17:25Z blocked: the base's coordinator reads G30 (base/t1817-g30 at b923039f8), then it goes into a joint branch
+- 2026-12-27T17:26Z G30 read by the base's coordinator and accepted (b923039f8): the setup's own operation makes the first account against the real service, over a power cut and the service's end. It lands with the base's fourteenth joint branch.
+- 2026-12-27T17:26Z The base's coordinator has read G30 and takes it as it is: `b923039f8` goes into their fourteenth joint branch, whose full run covers it. The branch is left alone from here on.
+  - After the record, the service's own way out is what counts there.
+  - A change of the operation or of the trial alone starts no base run, and that stays so, since it would build whole images. Whoever changes one of them starts G30 by hand on an image that main has finished, about 20 minutes on one runner:
+  - `gh workflow run integrity.yml --ref <branch> -f run-id=<main's last green base run> -f kernel=rouge -f only=G30`
+  - The test's code comes from the branch, the image from that run. Read from the workflow's inputs, not tried yet.
+- 2026-12-27T17:26Z blocked: G30 lands with the base's fourteenth joint branch (b923039f8)

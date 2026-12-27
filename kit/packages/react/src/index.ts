@@ -29,10 +29,11 @@ export {
 } from "./drag.ts";
 export { TemplateList } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
-export { log, runtimeName, heapBytes, shellFeed, isCommandLogo, isWindowlessStart } from "./platform.ts";
+export { log, runtimeName, heapBytes, shellFeed, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
 export { useDisplayScale } from "./displayScale.ts";
+export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";
 export { usePassword } from "./password.ts";
 export type { Password, UsePasswordOptions } from "./password.ts";

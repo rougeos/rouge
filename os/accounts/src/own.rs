@@ -591,8 +591,8 @@ fn give_lines(name: &str, uid: u32) -> Res<()> {
 /// The same for a caller that holds the refresh lock.
 fn give_lines_locked(name: &str, uid: u32) -> Res<()> {
     let mut with_new = svc().area.records()?;
-    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, language: None,
-                           layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
+    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, app_data_changes: false, language: None,
+                           more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
                            generation: 0, provisional: false });
     subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
     Ok(())
@@ -1035,6 +1035,33 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     said
 }
 
+/// The name of the account under whose lock alone a call is judged once more, with
+/// `look` as the first judgement. An old press is refused there too. Only of an
+/// account that there is not is the answer had with the administrators' lock:
+/// whoever removed it holds that until every file is written.
+fn whose_lock(caller: &UnixStream, end: Instant, name_of: impl Fn() -> Res<Option<String>>, look: impl Fn() -> Res<Record>) -> Res<String> {
+    match look() {
+        Ok(r) => Ok(r.user_name),
+        Err(e) if e == ask::CHANGED => match name_of()? {
+            Some(name) => Ok(name),
+            None => second_look(caller, end, name_of, look).map(|r| r.user_name),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// The app data switch of an account set by `by`. Only the account's lock is held:
+/// nobody becomes an administrator by it, and a removal can take minutes.
+pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target: &ask::Target, on: bool) -> ask::Said {
+    let op = "set-app-data-changes";
+    // Of all its waits together.
+    let end = Instant::now() + CHECK_WAIT;
+    match whose_lock(caller, end, || ask::name_of(&svc().area, target), || ask::may_be_switched_by(&svc().area, by, target, on)) {
+        Ok(name) => asked_change(op, caller, end, &name, |begin| ask::set_app_data_changes(&ctx(), by, &name, target, on, begin)),
+        Err(e) => ask::not_begun(op, by.1, &e),
+    }
+}
+
 // --- what the sign-in screen's requests (greet.rs) ask of the service -------
 
 /// A request made in the service itself, in the logs as one from the socket is.
@@ -1175,10 +1202,12 @@ fn tell_session(dir: &Path, name: &str, (uid, gid): (u32, u32), lost: Option<boo
     }
 }
 
-/// The session's file taken away: at a sign-out, a wipe and a creation.
+/// The session's files taken away: at a sign-out, a wipe and a creation.
 fn forget_notice(name: &str, uid: u32) {
-    if let Err(e) = answer::forget(Path::new(answer::NOTICES), uid) {
-        rouge_peer::log!("{name}: the notice for the session: {e}");
+    for dir in [answer::NOTICES, answer::ANSWERS] {
+        if let Err(e) = answer::forget(Path::new(dir), uid) {
+            rouge_peer::log!("{name}: the notice for the session: {dir}: {e}");
+        }
     }
 }
 
@@ -2252,6 +2281,78 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    // Task T1988: the log's reader goes away in the middle of a change, and the
+    // change is finished. The service itself, built as the image builds it (a
+    // panic ends it), its log a stream socket as the journal's is.
+    #[test]
+    #[ignore = "needs root and the program beside the tests (accounts-root.yml)"]
+    fn a_change_is_finished_with_nobody_reading_the_log() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let program = std::env::current_exe().unwrap().with_file_name("rouge-accounts");
+        assert!(program.is_file(), "{} is not there", program.display());
+        // A mount namespace of its own, with nothing of the machine's in the
+        // service's folders. The change: the wipe of a record that cannot be
+        // read, which the service says in its log before it removes it.
+        let script = "mount -t tmpfs tmpfs /run && mount -t tmpfs tmpfs /var/lib && \
+            mkdir -p /var/lib/rouge/area/accounts/users /var/lib/rouge/homes && \
+            printf x > /var/lib/rouge/area/accounts/users/ghost.json && exec \"$0\" serve";
+        let (log, theirs) = UnixStream::pair().unwrap();
+        let mut service = std::process::Command::new("unshare")
+            .args(["-m", "--propagation", "private", "sh", "-c", script])
+            .arg(&program)
+            .stderr(std::os::fd::OwnedFd::from(theirs))
+            .spawn()
+            .unwrap();
+        // Ended whatever the test finds.
+        struct End<'a>(&'a mut std::process::Child);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let inside = format!("/proc/{}/root", service.id());
+        let mut service = End(&mut service);
+        let mut log = BufReader::new(log);
+        let mut said = String::new();
+        while !said.contains("listening on") {
+            assert!(log.read_line(&mut said).unwrap() > 0, "the service did not start: {said}");
+        }
+        let connect = || {
+            let s = UnixStream::connect(format!("{inside}{}", util::SOCKET)).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+            s
+        };
+        let answer = |mut s: UnixStream| {
+            let mut answer = String::new();
+            s.read_to_string(&mut answer).unwrap();
+            serde_json::from_str::<Value>(&answer).unwrap_or_else(|e| panic!("no answer ({e}): {answer:?}"))
+        };
+        let ask = |request: &str| {
+            let mut s = connect();
+            s.write_all(format!("{request}\n").as_bytes()).unwrap();
+            answer(s)
+        };
+        // It is past what it says as it starts.
+        assert_eq!(ask(r#"{"op":"ping"}"#)["ok"], true);
+        let mut change = connect();
+        change.write_all(br#"{"op":"wipe","user":"ghost"}"#).unwrap();
+        // The reader of the log goes away, with the request on its way.
+        drop(log);
+        change.write_all(b"\n").unwrap();
+        let mut done = String::new();
+        change.read_to_string(&mut done).unwrap();
+        if done.is_empty() {
+            std::thread::sleep(Duration::from_millis(200));
+            panic!("no answer; the service ended: {:?}", service.0.try_wait());
+        }
+        let done: Value = serde_json::from_str(&done).unwrap();
+        assert_eq!(done["ok"], true, "{done}");
+        assert!(!Path::new(&format!("{inside}{AREA}/users/ghost.json")).exists(), "the record is still there");
+        assert_eq!(ask(r#"{"op":"ping"}"#)["ok"], true, "the service is gone");
+        drop(service);
+    }
+
     // Task T2027: what the service's stop waits for, and for how long.
     #[test]
     fn a_stop_waits_for_what_had_begun_and_no_longer_than_its_limit() {
@@ -2466,6 +2567,26 @@ mod tests {
         assert_eq!(look(Instant::now() + short, 9), (Err(ask::CHANGED.to_string()), 2));
         // The change that was under way was undone: it goes on.
         assert_eq!(look(Instant::now() + short, 2), (Ok(()), 2));
+    }
+
+    /// While another account is removed: an old press waits for nobody, and a call
+    /// about an account that there is not for the removal's end.
+    #[test]
+    fn an_old_press_of_the_switch_does_not_wait_for_a_removal() {
+        let (caller, _program) = UnixStream::pair().unwrap();
+        let short = std::time::Duration::from_millis(300);
+        let changed = || -> Res<Record> { Err(ask::CHANGED.into()) };
+        let there = || Ok(Some("ben".to_string()));
+        let removal = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let t = Instant::now();
+        assert_eq!(whose_lock(&caller, t + short, there, || Ok(crate::record::sample("ben"))), Ok("ben".into()));
+        assert_eq!(whose_lock(&caller, t + short, there, changed), Ok("ben".into()));
+        assert_eq!(whose_lock(&caller, t + short, || panic!("asked for nothing"), || Err(ask::NOT_ALLOWED.into())), Err(ask::NOT_ALLOWED.into()));
+        assert!(t.elapsed() < short, "{:?}", t.elapsed());
+        assert_eq!(whose_lock(&caller, t + short, || Ok(None), changed), Err(turns::BUSY.into()));
+        assert!(t.elapsed() >= short);
+        drop(removal);
+        assert_eq!(whose_lock(&caller, Instant::now() + 20 * short, || Ok(None), changed), Err(ask::CHANGED.into()));
     }
 
     /// Between the two locks nobody can make the account another one: both are

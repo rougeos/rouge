@@ -26,7 +26,8 @@ back with the app's full permissions; an app could own a portal's name;
 The ceiling is a last step that only narrows. After every layer above,
 in `flatpak_run_app` and in `flatpak_context_load_for_deploy` (what
 `flatpak info --show-permissions` prints), the merged permissions are
-intersected with the ceiling and the app's grant file. Every start that
+intersected with the ceiling, the app's grant file, and what the person
+who starts it has allowed ([below](#the-ceiling-and-the-first-dialog)). Every start that
 goes through `flatpak run` is capped, the Flatpak portal's sub-sandboxes
 included (the portal starts them with `flatpak run`).
 
@@ -37,6 +38,10 @@ and read-only. An app's grant file is
 `/var/lib/rouge/flatpak/grants/<app id>`: what the system has granted to
 that one app beyond the ceiling. Both paths are compiled into Flatpak; no
 environment variable or option moves them.
+
+The grant file is for the whole computer, and no dialog writes it. What a
+person allowed is asked of `rouge-answers` at each start, never read from a
+file. Without an answer within 5 seconds nothing is added.
 
 Both are read strictly, and a file that fails any rule makes the ceiling
 grant **nothing** to the app being started (it still starts, with
@@ -106,6 +111,7 @@ refused). `flatpak info --show-permissions` prints the same line.
 | `portal` | an interface name of the desktop portal (`org.freedesktop.portal.FileChooser`) | which of `org.freedesktop.portal.Desktop`'s interfaces the app may call |
 | `portal-service` | a portal's own bus name (`org.freedesktop.portal.Documents`, `org.freedesktop.portal.Flatpak`) | which other portal services the app may call |
 | `run` | `devel`, `runtime` | `flatpak run --devel`; a runtime other than the app's own |
+| `ask` | `files`, `notifications`, in the image's ceiling only, no `OPEN-ANY` | caps nothing: the person is asked about it at an app's first start |
 
 How each is applied:
 
@@ -232,12 +238,17 @@ desktop's"), and the line makes the file unreadable.
 
 Two kinds of block, marked by comment lines that Flatpak skips, are for
 the lint: lines between `#open` and `#end` were asked again and are not
-ruled; lines between `#yes` and `#end` are given only on the person's
-yes. Both are allowed on the TEST image and refused on a product image.
+ruled; lines between `#yes` and `#end` are what the person is to be asked
+about, given to every app while no dialog can ask. Both are allowed on the TEST image and refused on a product image.
 They are marks for the lint, nothing more: to Flatpak they are comments,
 and every line in a block is in force like any other (on the TEST image,
-41 lines). "Given only on a yes" is what a product image will do,
-through grant files; it is not what the TEST image does.
+41 lines).
+
+**A product image must ask.** Its ceiling has the lines `ask files` and
+`ask notifications`, or the lint refuses it: without them our Flatpak asks
+nobody, and an app that needs files starts without them. On any image the
+lint refuses `ask files` beside a line that gives `~/user`, a part of it,
+the home or `host`: that would be given before the answer.
 
 The lint also refuses, on a product image, `socket session-bus` and
 `socket system-bus` (the raw bus socket passes every name and portal
@@ -304,8 +315,8 @@ socket is never given.
 `os/tools/flatpak-ceiling-lint` reads an image's ceiling with the same
 rules (`self-test` runs its cases). In the lint job of `base.yml` it
 reports each `OPEN-ANY`, `#open` and `#yes` line of the TEST image and
-passes; on a product image any of them fails the run, and an absent
-file passes. Test F9 of `os/tests/accounts.py` puts a
+passes; on a product image any of them fails the run, and so does a missing
+`ask` line. An absent file passes. Test F9 of `os/tests/accounts.py` puts a
 strict ceiling in place in the TEST image and checks that each widening
 measured in the audit is capped; on a Flatpak without the patch, each of
 them escapes and F9 fails.
@@ -319,23 +330,120 @@ and the bus are asked whether they know the files, so a place that they
 stopped reading fails the test (PipeWire is not asked). The image's override
 closes the manifest's way; the ceiling closes the two others.
 
-## The ceiling and the first-launch dialog
+## A screen or a camera through the portal
 
-The ceiling is the most any app can ever get; it is in the image and
-the same for every app. What one app gets beyond it is that app's grant
-file, `/var/lib/rouge/flatpak/grants/<app id>`, which only root can
-write: the dialog of D143 (not built) shows what the app asks for, and a
-service of the system's, running as root and reached only from that
-dialog, writes the person's yes answers there (the user's folder as
-`filesystem ~/user`, notifications as
-`portal org.freedesktop.portal.Notification`). Flatpak reads the grant
-file at every start of that app, through no symlink, and a no is simply
-no line. Neither the app nor another program of the person can widen it:
-the file is root's, and the user's own overrides are capped like
-everything else. Two of D190's yes items cannot be one line yet: sound
-recording shares the PulseAudio socket with playback (PipeWire's rules,
-below), and a grant file is per app, not per person (a machine with
-several people needs one per person and app: open).
+An app never opens PipeWire itself. For a picture of the screen, or for the
+cameras, the portal's front end makes the connection, sets what it may see and
+hands it to the app (T2057). **What the front end set for such a connection
+stands, and nothing widens it later.**
+
+- A connection for a picture sees that picture and what is needed to read it.
+- A connection for the cameras sees the cameras while the person allows them to
+  this app, in the portal's permission store, and what is needed to read one.
+- The front end's own connections, and every other program's, are as
+  WirePlumber has them.
+
+The rule is WirePlumber's to keep, in every image: a setting and its script,
+`os/files/sound/50-rouge-portal.conf` and `rouge-portal-connections.lua`, both
+installed by `rouge/sound.bst`, whose build fails when one is there without the
+other. The setting requires the script. So WirePlumber does not start without
+it. G32 checks it in a signed-in person's session, for now with connections
+stood in for: the image's front end offers apps neither a screen nor a camera
+yet.
+
+## The ceiling and the first dialog
+
+The ceiling is the most that any app gets without a question. It is in the
+image and the same for every app.
+
+An app's first start opens one dialog (D143, D443; task T1733). It lists
+what the app declares of the ceiling's `ask` lines. The person's answers are
+kept by `rouge-answers` ([os/services/answers](../services/answers/README.md)),
+for each person and app. Our Flatpak (patch `0014`) asks it at each start and
+adds what the person allowed. `rouge-permissions`
+([os/services/permissions](../services/permissions/README.md)) puts the
+question, and the start waits for it.
+
+**The two words, and what an app declares for them:**
+
+| Word | The app's package has | A yes gives |
+| --- | --- | --- |
+| `files` | `host`, `home`, a folder of the person's that is not hidden, one of the `xdg-` user folders, `/home`, `/media`, `/run/media` or `/mnt` | `filesystem ~/user`, to read and write |
+| `notifications` | `talk` or `own` for `org.freedesktop.Notifications` | nothing here: whoever shows notices reads the answer at each one |
+
+Only the package counts, never an override or the command line. A yes to
+something that the app does not declare gives nothing.
+
+**Without an `ask` line** Flatpak asks neither service, and an app starts as
+if the patch were not there. A grant file with an `ask` line is refused, like
+one with any other fault.
+
+**An answer belongs to one install of an app.** Flatpak makes the app's
+folder (`app/ID`) at the install, keeps it through updates, and takes it away
+with the app. Its number and birth are kept with the answer. After a removal
+and a new install the app is another one, and is asked about anew, also when
+nobody told `rouge-answers` of the removal.
+
+**When an app does not start,** `flatpak run` says why on standard error and
+ends with a status of its own:
+
+| Status | Why |
+| --- | --- |
+| 193 | the person closed the question of a first start |
+| 194 | nobody can be asked now, or this start must not ask |
+| 195 | the app was removed, updated or installed anew while its question stood |
+
+An app that did start ends with its own status, whatever that is.
+
+**A start that must not ask** has `ROUGE_START_WITHOUT_QUESTIONS=1` in the
+environment of `flatpak run`: at sign-in, for a window that is brought back,
+for an agent. It gets what the person said before, and an app they were never
+asked about does not start. Only the value 1 counts. Whatever the value, the
+variable reaches neither the app nor anything that the app starts.
+
+**A copy that a running app starts of itself,** by the `Spawn` call of
+Flatpak's portal, is never asked about: it always starts, with what the app has.
+
+- The portal says so with an option of `flatpak run` of its own,
+  `--running-copy=INSTALL`. Nothing else in the image passes it.
+- `INSTALL` is the install that the running app is from. Flatpak writes it at
+  the app's start into the file that says who the app is (`/.flatpak-info`,
+  `rouge-app-install`), which the portal reads and the app cannot write. A copy
+  of a copy has it too.
+- What was said about an install is for its own copies alone. When the app was
+  removed meanwhile, also when it was installed anew, the copy starts without
+  anything that is asked about.
+- With the portal's flag for the newest build (`LATEST_VERSION`) it is no copy
+  of what runs, but a start like any other: the person is asked what they were
+  not yet. The portal passes `--newest-copy=INSTALL`, and when the app is of
+  another install by then, the start ends with 195.
+- An app cannot say it. The portal builds the command line itself: the app is
+  the caller, as its sandbox names it, never an argument. What the caller
+  writes (the command, its arguments, the environment, the options) comes as
+  the value of an option that the portal names, after the app's name, or by a
+  file, never as an option of its own. `RP6` tries it.
+- A copy gets the answers that are kept for its install and nothing for what
+  was never answered. No answer is saved.
+- A program outside every sandbox can type the options, as it can start
+  anything else as the person. An app that they were never asked about starts
+  then without a question, and without anything that is asked about.
+
+So the options and the variable can only give an app less, never more.
+
+**When something fails, an app gets less, never more:**
+
+- `rouge-answers` gone, slow or its file damaged: the app starts without what
+  is asked about, and a line on standard error says so.
+- `rouge-permissions` gone or silent for 10 seconds: an app that was never
+  asked about ends with 194, another one starts with what it had.
+- Root and the system's services have no answers: their apps start with the
+  ceiling and the grant file alone.
+
+`flatpak info --show-permissions` counts what the person who runs it has
+allowed, and asks nobody.
+
+The time that this adds to a start is held to a limit by test `RP7` of
+`os/tests/accounts.py`.
 
 ## What an app would get, before it is installed
 
@@ -344,7 +452,8 @@ several people needs one per person and app: open).
 prints what `flatpak info --show-permissions ID` prints once the app is
 installed: its metadata, the overrides (the image's, then the person's),
 the ceiling and the app's grant file, through the same function (patch
-`0006`, task T782). It reads the commit's metadata from the source, as
+`0006`, task T782). The person's answers are not in it: before the install
+there are none, and what they will be asked about is listed as refused. It reads the commit's metadata from the source, as
 `remote-info` always does, and local files. Nothing of the app is
 downloaded and nothing is written but Flatpak's own cache.
 
@@ -366,10 +475,12 @@ downloaded and nothing is written but Flatpak's own cache.
 - **An installed app** is answered for the source's newest commit: what its
   update would get. Flatpak does not know the image's own apps.
 
-A program calls `flatpak_get_permissions_here()` in Flatpak's library,
-with the id from the app's ref and the metadata the library has already
+A program calls `flatpak_get_permissions_with()` in Flatpak's library,
+with the id from the app's ref, the metadata the library has already
 read (`flatpak_remote_ref_get_metadata`, or
-`flatpak_transaction_operation_get_metadata` at an install). Test F13 of
+`flatpak_transaction_operation_get_metadata` at an install), and the words
+the person said yes to for an app that is installed. It asks no service
+itself. Test F13 of
 `os/tests/accounts.py` compares the two answers for eleven apps, under four
 sets of rules; four of them, with their real answers, are the examples in
 `os/tests/flatpak-would-get/`.
@@ -378,8 +489,8 @@ sets of rules; four of them, with their real answers, are the examples in
 
 These are other pieces of D184's work, not done by the ceiling:
 
-- the service behind the first-launch dialog (D143) that would write
-  grant files;
+- whether a start waits for the person's answer, which is a patch of its
+  own (`0014`, below);
 - PipeWire's rules (what an app with the PipeWire socket may capture);
 - a network for apps without the host's loopback;
 - what the compositor offers an app, which is its own to say
@@ -411,8 +522,6 @@ And, inside Flatpak, what it leaves as Flatpak has it:
   Flatpak portal to start itself again without them, up to the ceiling
   (the portal's `Spawn` starts it with `flatpak run`, which caps it to
   the ceiling and the app's grants, not to how it was first started);
-- grants are per app for the whole machine until the per-person design
-  exists;
 - whether a start gets a scope is not the ceiling's: a patch of its own
   refuses a start that got none ([service.md](service.md), T686);
 - starts that do not go through `flatpak run` and

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T16:53Z
+updated: 2026-12-27T18:41Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -158,3 +158,8 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
   - One machine each, the two builds turn about. Every loss was in a run's first dozen presses.
   - The earlier patches' counts (0 of 40, 13 of 40) were chance: neither ran for these presses.
   - Now running: the menu set ten times with the third patch (gh-52140800595, gh-52140812213, gh-52140826237, gh-52140840398).
+- 2026-12-27T16:58Z Pin 9171de1b (904cb592 plus the press repair) is on kit/t1592-press-at-once, head 47f99bc9b, with the patch file, the tables and shell-menus.at-once back. Whole run started: kit 52141371930, desktop 52141372003.
+- 2026-12-27T17:21Z shell-menus.slide failing without the patch is the same cause (gh-52141410210): in each of its 4 failures out of 6 runs, the outside-press catcher had taken the press that opens the menu.
+  - Cost of the step before a press (gh-52140896127, gh-52140919242, 183/183 passed): the view was behind at 9 of 126 presses on x86_64 and 7 of 126 on arm64; most 0.56 ms then, no measurable time otherwise.
+- 2026-12-27T17:32Z Whole menu set with the repair, ten times, clean checks with at-once: 283 passed, 0 failed, 0 unjudged in each (x86_64 five: gh-52140800595, gh-52140812213; arm64 five: gh-52140826237, gh-52140840398).
+- 2026-12-27T18:41Z The lost press's repair is on main with 993d12960: none of 840 presses lost in its trials. Open: the comparison entry's list of controls (item 1).

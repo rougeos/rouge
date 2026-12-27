@@ -5,8 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:06Z
-blocked: the run on a TEST image (OS), and a change signal in the base's service
+updated: 2026-12-27T20:20Z
 parent: T1733
 ---
 
@@ -59,3 +58,25 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
 - 2026-12-26T22:56Z main's kit run 52018387347 is red in the unit job on both types, with this one line: the copy of the service's interface file is out of date since the service's own came to main. Everything else in it is green. The copy goes with this task's change, in the next landing. A later copy of this kind is read only while the base's own is not in the tree, so that its arrival turns nothing red.
 - 2026-12-26T23:59Z main's kit unit is red on my copy of the interface file (run 52018387347, from os-coordinator). ba5d97864 on kit/t1744-real-service drops the copy and reads the base's file; its 14 answers tests pass on the Mac. Asked kit-coordinator to land it.
 - 2026-12-27T00:06Z OS ran the trial on the test machine: 5 of 6 pass; a save from outside a session reads as not known where it should be refused (nothing was kept). Cause is in serviceCall.ts: a failed write ends the call before the refusal already sent is read. Reproduced on the Mac; asked the coordinator before changing it.
+- 2026-12-27T18:35Z From OS (T1733): the change signal is built, on the branch base/first-dialog at ada3b3a59. It is pushed with that branch's last run, after the thirteenth joint branch.
+  - The file: /run/rouge/answers/<user number>.json, {"version":1,"revision":N}, for that person and root alone. The answers come from Read as before.
+  - The rule: watch the folder, which is always there, then Read, then compare. Any other number than the one you have means Read again, and so does a file that goes.
+  - Heed only your own file's name. A file that is still not there after a Read says nothing: wait for the watch.
+  - It has the new number before the reply of a Save or a Forget that changed something. A refused call leaves it as it is.
+  - It goes when the service starts again and at a sign-out; the next Read brings it back.
+  - The whole text is at the head of com.rougeos.Answers.varlink.
+- 2026-12-27T19:03Z unblocked
+- 2026-12-27T19:03Z The base's change signal is public on base/first-dialog. The source that follows it is given to the agent that wrote the reader.
+- 2026-12-27T19:04Z Following the saved answers: branch kit/t1744-follow-answers from origin/main; plan sent to the coordinator, waiting for the answer.
+- 2026-12-27T19:38Z answers.list is built (kit/t1744-follow-answers, head 4916cb5b4), for the coordinator to read.
+  - Hosted arm64 and x86_64 (gh-52158493621, gh-52158500542): the two answers test files 29 of 29, five times; the package 306 tests, 305 passed, 0 failed, 1 skipped; 20 of 21 faults caught, and the one missed was a weak check, repaired.
+  - gh-52160494710 and gh-52160501607 on the repaired check: 14 of 14 five times, both faults caught.
+  - The trial file for a built system now also follows a change by another connection, the service started again, and a call held while it is stopped. It has not run on a built system.
+- 2026-12-27T19:53Z Branch kit/t1744-follow-answers at c269220a5.
+  - refresh() answers { isCurrent } (Apps' wish).
+  - An answer the file has passed on its way is not told; the third in a row is, so the list cannot stand still.
+  - Mac: types pass, the list's own checks 19 of 19.
+  - Hosted jobs running on both processor types.
+- 2026-12-27T20:20Z gh-52162710895 / gh-52162717394 at c269220a5: tests all pass on both types, 2 of 28 faults missed.
+  - Checks added for one; a dead condition removed for the other.
+  - Head 3a71b522e; short jobs gh-52166038159 and gh-52166047795 running.

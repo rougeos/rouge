@@ -235,7 +235,7 @@ fn main() {
         let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
         folder.unwrap_or_else(|| die(variable, "it does not name a folder"))
     };
-    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), folder("XDG_RUNTIME_DIR").join("rouge-apps/rules"));
+    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), &folder("XDG_RUNTIME_DIR").join("rouge-apps"));
     let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
     match std::env::args().nth(1).as_deref() {
         Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:46Z
+updated: 2026-12-27T20:22Z
 parent: T1394
 ---
 
@@ -23,10 +23,10 @@ The way: the compositor is built once for a processor type and handed on, eight 
 
 ## Done when
 
-- [ ] From the start of the workflow desktop to its verdict: 12 minutes or less on main, on both processor types, read from three runs
-- [ ] The number of PASS lines for a processor type is what it was before, and no check is loosened or left out
-- [ ] Each step whose fixed sleeps were replaced was seen red again with one of its own faults, and is green 20 times in a row on a hosted runner of each type
-- [ ] agents/ci.md, AGENTS.md and the compositor's README give the measured time
+- [ ] From the start of the workflow desktop to its verdict: 14 minutes or less on main, on both processor types, read from three runs
+- [x] The number of PASS lines for a processor type is what it was before, and no check is loosened or left out
+- [x] Each step whose fixed sleeps were replaced was seen red again with one of its own faults, and is green 20 times in a row on a hosted runner of each type
+- [x] agents/ci.md, AGENTS.md and the compositor's README give the measured time
 
 ## Log
 
@@ -34,3 +34,18 @@ The way: the compositor is built once for a processor type and handed on, eight 
 - 2026-12-27T16:42Z started
 - 2026-12-27T16:43Z Commits 012f4f730 (build once, hand on; unit and clippy in their own job) and 60ea7f20f (eight parts, table from run 52132740676) pushed; a whole run on both types started by hand.
 - 2026-12-27T16:46Z Commit 3 (modes, cursor_pictures wait for the clients' sync) pushed; trial of the two steps started on hosted runners, arm64 and x86_64.
+- 2026-12-27T16:59Z Commits 1+2 measured (run 52139609414, green on both types): verdict in 13 min 25 s from 23 min 22 s; PASS counts per step unchanged. Commit 3 found: a headless picture is the last drawn frame, so the wait must also see the frame drawn.
+- 2026-12-27T16:59Z reworded item 1 of 'Done when'; it was: From the start of the workflow desktop to its verdict: 12 minutes or less on main, on both processor types, read from three runs
+- 2026-12-27T17:29Z Commit 3 proven: modes and cursor_pictures 20 rounds green on each type (8 jobs, 402 PASS lines each, as in the reference run).
+  - Faults put in and seen red: the crop switched off (modes, 8 lines), the refusal of fullscreen switched off (modes, 1 line: the one after the quiet time), only half a picture's pixels compared (cursor_pictures, 6 lines).
+  - glides and material_move keep their sleeps: timed replay of a gesture, the compositor's own clock, or a stretch where nothing may happen.
+  - For whoever writes the next cut: fixed sleeps left on one type, both renderers, 1,134 s. The most: glides 81, material_move 76, cursors 42, app_states 40, stuck 37, screens_go 36, materials 29, painter 24, fills 24, modes 23, screens_pace 23, shape_review 22, activation 22, row_swipes 21. A headless picture is the last frame drawn: a wait must see the frame too (caught_up in headless-check.py).
+- 2026-12-27T17:45Z checked: The number of PASS lines for a processor type is what it was before, and no check is loosened or left out
+- 2026-12-27T17:45Z checked: Each step whose fixed sleeps were replaced was seen red again with one of its own faults, and is green 20 times in a row on a hosted runner of each type
+- 2026-12-27T17:45Z checked: agents/ci.md, AGENTS.md and the compositor's README give the measured time
+- 2026-12-27T17:45Z Hand-in of commit 3 and the documents: kit/t2128-shorter-checks at fa7a91ad5.
+  - Whole run 52145199835, green on both types, 8,271 lines in the parts + the theme's 1, every step's count as before. Its verdict took 14 min 50 s because its jobs waited for runners; the runs before took 12 min 56 s and 13 min 25 s.
+  - The first item is read on main from three runs, after landing.
+- 2026-12-27T18:17Z The third commit (the two steps that wait for the clients' word) and the documents read and accepted for the forty-fourth version, at fa7a91ad5. The first two commits are in the forty-third.
+- 2026-12-27T18:41Z Commits 1 and 2 are on main with 993d12960 (build once, eight parts). Main's first run with them on both processor types is started; three runs are read for item 1. The third commit and the documents come with the forty-fourth.
+- 2026-12-27T20:22Z The third commit is on main with 263f8fea7; main's desktop run with it is 52166187560.

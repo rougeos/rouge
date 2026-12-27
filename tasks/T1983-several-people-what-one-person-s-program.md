@@ -1,12 +1,11 @@
 ---
 id: T1983
 title: Several people: what one person's program can read about another's
-status: in-progress
+status: done
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:52Z
-blocked: Built and accepted; waits for the fourteenth joint branch, which takes it.
+updated: 2026-12-27T20:50Z
 parent: T1940
 ---
 
@@ -54,3 +53,8 @@ It lands before a second sign-in is offered to anybody.
   - Ticked: 1 (listed from an image, runs 52127054396 and 52130815307), 2 (nothing of the image changed, so nothing is hidden from any service), 3 (G28; on every image once merged), 4 (G28: the same look run as root finds the other person's program).
   - No item is left open here. What comes with the right to use the network is T2143's.
 - 2026-12-27T17:52Z blocked: Built and accepted; waits for the fourteenth joint branch, which takes it.
+- 2026-12-27T20:50Z done
+
+## Result
+
+On main. What an app of one person can learn about another's programs is listed and checked on every image (G28).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:52Z
+updated: 2026-12-27T19:58Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 ## Done when
 
 - [ ] The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
-- [ ] A crash of the engine leaves the app's window and its other pages' state; the page says so and can be loaded again
-- [ ] Measured against today's single process: the time from a key and a pointer move to the picture, memory for each app with a page open, and how soon it is given back after the last page closes
-- [ ] It is stated who owns a picture at each moment, and a check covers a picture that is given back late or never
+- [x] A crash of the engine leaves the app's window and its other pages' state; the page says so and can be loaded again
+- [x] Measured against today's single process: the time from a key and a pointer move to the picture, memory for each app with a page open, and how soon it is given back after the last page closes
+- [x] It is stated who owns a picture at each moment, and a check covers a picture that is given back late or never
 - [ ] What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
 
 ## Log
@@ -68,3 +68,52 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - Over them in a second, smaller test: a single input into a page at rest is 1.2 to 1.3 ms later in the middle (30 and 40 samples, twice).
   - On an animated page our own drawing follows the picture 3 to 7 ms later than before. Whether that stays with a card cannot be said on a hosted runner, so a pack for a real machine is made next.
   - The app's side and the native module's part wait for the coordinator's word.
+- 2026-12-27T17:10Z Piece (e) is written and in its first jobs (`9c389265d`).
+  - `WebView` is in a package of its own, `@rouge-kit/web`, and uses the engine's program on Linux.
+  - A page that stopped, or does not answer, says so under a notice with a Reload button. Its look is a proposal, with a canvas entry.
+  - A behavior part, `web-view`, drives it with real input over the stand-in engine.
+  - Of the pieces before: (a) 25 of 25 checks and 42 of 43 faults on both architectures. The one left is a slip in the job's own script, repaired there.
+  - The app and the engine's side of the limits for each page: 15 of 15 on x86_64; the faults run now.
+- 2026-12-27T17:28Z The behavior part `web-view` runs with a real window: a killed engine is said within 0.03 s, nothing else in the window changes, and Tab reaches Reload.
+  - The rest of its checks run now; its first two runs stopped on mistakes of the check itself (the painter, the key).
+  - The run of piece (a) showed a real fault in the new folder of one run: its name could come twice, so that the later removal took the next run's. Repaired in `4d4f4026f`, with a check.
+  - With the real engine: a page that is stopped before the next one answers, or reloaded while that loads, opens again itself (for T2133).
+- 2026-12-27T17:31Z `src` of a web view is the first address, not the present one: the rule, its example and the reason are in the page, the README and the change page (asked by Apps, T2147).
+  - A `src` equal to the address reported last stays a visit. The address changes only when the next page answers, so leaving it out would strand an app that goes back to B while C still loads.
+- 2026-12-27T17:36Z The gate is closed: on two real machines a page moves as evenly as before or more so, and a key press costs a little more, far less than the time of one picture.
+  - Why a key does and a pointer's move does not is not known; it stays as a note.
+- 2026-12-27T17:37Z The entry before this one in its right words: on two real machines a page moves as evenly as before or more so, and a key press costs a little more, far less than the time of one picture.
+- 2026-12-27T17:38Z (a) the messages and the socket, (c) the framework's side with its stand-in, and (d) the real engine's program are handed in for review, at `66bc0e08f`.
+  - (a): 43 of 43 faults seen on arm64, 42 on x86_64 (the last was a slip of the script, repaired since).
+  - (c): every fault seen, no engine left in 50 rounds of each kind of end, on both.
+  - (d): what the real engine says of a page, 8 of 8 on x86_64; the page's limits are in a table in `kit/docs/web-view.md`.
+- 2026-12-27T17:49Z The behavior part `web-view` is whole: 29 of 29 on arm64 (gh-52145640625) and x86_64 (gh-52145625609), about 20 s, with six faults seen on both. It does not judge how the surface rebuilds.
+  - The real engine: 9 of 9 on x86_64 (gh-52146320556), with a page that is stopped halfway among them.
+  - (a) and (c) are being read by outside readers, at `66bc0e08f`.
+- 2026-12-27T17:51Z The web package's texts have German and Korean drafts. With the native module built as the suites build it, the plain tests of files, preview, apps, fs and the command line package pass (gh-52147210822); types, lock file, plan, shards and notices pass too (gh-52145707897).
+  - An agent's own job can run on a hosted Mac: `remote start --hosted --macos`, in `1016e16e0`, a commit of its own; its first job runs.
+- 2026-12-27T17:51Z checked: A crash of the engine leaves the app's window and its other pages' state; the page says so and can be loaded again
+- 2026-12-27T17:51Z checked: Measured against today's single process: the time from a key and a pointer move to the picture, memory for each app with a page open, and how soon it is given back after the last page closes
+- 2026-12-27T17:51Z checked: It is stated who owns a picture at each moment, and a check covers a picture that is given back late or never
+- 2026-12-27T17:53Z An agent's job on a hosted Mac works (gh-52147914714: ready after 30 s); Linux jobs are as before (gh-52147893592). It is `1016e16e0`, to land by itself.
+  - Next: (f), the ports that carry the messages on macOS, in files of their own while (a) and (c) are read.
+- 2026-12-27T18:05Z (f), macOS: the ports that carry the messages run on a hosted Mac (gh-52149145192: 20 of 21 tests). The red one was a true finding: a program that greets and is gone at once was taken for one that broke a rule. Repaired in `065a5bb96`.
+  - A program that ends before it is let in, after strangers were at the door, is started once more; any other end is the end.
+  - A picture's surface is asked itself before it is drawn, and its port given back first: with the port alive the renderer would copy it.
+  - The piece (e) is handed in. The line's files wait for the outside readers' findings.
+- 2026-12-27T18:14Z (f): the ports and the picture's surface on a hosted Mac (gh-52149685451, macOS 15): 22 tests, five rounds, all green; 18 of 20 faults seen. Two are not proven yet: for one the fault put back was too weak, for the other the job did not count a crash. Both go into the next job on a Mac.
+  - Nothing uses these files yet: the line's own files stay as they are until the outside readers' findings are in.
+- 2026-12-27T18:18Z Both outside readings and the coordinator's are judged; the list of what is to change before it merges went to the agent. The component and its package are read and accepted. After the repairs it is read once more. The notice for a stopped page gets a small design round of its own later.
+- 2026-12-27T18:20Z The readings of the line, the program and the package are in. The shape stays; a list of repairs comes before it merges, in commits by theme. Then the checks of the line and the program once more on both processors, and one whole run of the branch.
+  - Hosted jobs on a Mac have their own branch, `kit/hosted-mac-job` (`3b42c4136`), to land by itself: tried on a Mac and on Linux (gh-52151178829, gh-52151186282).
+- 2026-12-27T18:51Z What the readings asked for is in the works, theme by theme, each a commit of its own on the branch: whose number a question has and what a page leaves behind; how long a text is on the line; a start that nobody waits for; a surface that is one producer's at a time; the line's room; a picture's files and a view's size.
+  - None of it is verified yet: the first two jobs were red on the checks' own mistakes and one line that did not compile (gh-52153046589, gh-52153853156), which are repaired. Running now: gh-52154552659, gh-52154566122 and the one for the newest commits.
+- 2026-12-27T19:49Z What the readings asked for is in the branch (head 2217e52be), by theme, and its page with it.
+  - Clean on x86_64 (gh-52160652620): 55 unit tests, 16 checks with the stand-in, clippy.
+  - Faults put back and seen: 56 for the readings' points, 2 for two repairs of my own, 42 of the line's older ones on both types, 47 of the framework side's older ones on x86_64; the last of those run on arm64.
+  - The real engine works as before on both types (gh-52157182063, gh-52157171021), and its program ran on a hosted Mac for the first time (gh-52158419167).
+  - Next: a look at today's engine on a hosted Mac, main merged once more, then the one whole run.
+- 2026-12-27T19:57Z Today's engine in the app's process crashes at some starts on macOS, on main as on this branch (gh-52159852456: 2 of 8 and 4 of 8 starts on a hosted Mac). It comes from main, not from this branch.
+  - Likely cause: the window tells the page's size before the engine's library is loaded. A repair of a few lines is being tried on a Mac (gh-52163184927).
+  - The macOS native module builds on the branch, and everything with the web view checks there.
+- 2026-12-27T19:58Z The framework side's 47 older faults are seen on arm64 too (gh-52159408675 and gh-52161212466). The first of the two jobs is marked failed: two faults in its older list no longer fitted the code, and were written anew for the second.
