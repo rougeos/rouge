@@ -48,6 +48,8 @@ const TRIES: &str = "/run/rouge/accounts";
 /// the screen.
 const READY: Duration = Duration::from_secs(20);
 const FRAME: Duration = Duration::from_secs(3);
+/// How long the sign-in screen is asked forward again after a try that failed.
+const BACK: Duration = Duration::from_secs(5);
 /// How long a session that is ending is waited for before another is started.
 const ENDING: Duration = Duration::from_secs(20);
 /// How long the permission to open holds after it is written: past any start
@@ -97,6 +99,8 @@ pub trait World {
     /// Whether the person's session unit runs or starts, once it is not on its
     /// way out; None if it stays on its way out or nobody can say.
     fn runs(&mut self, user: &str) -> Option<bool>;
+    /// Choose the session its terminal.
+    fn terminal(&mut self, user: &str) -> bool;
     /// Leave the permission to open for the unit's next start.
     fn permit(&mut self, user: &str) -> bool;
     fn withdraw(&mut self, user: &str) -> bool;
@@ -197,7 +201,8 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
             w.locked(user, &mut |w| {
                 if w.stands(user) {
                     t.started = true;
-                    begun = w.note(&t) && w.permit(user) && w.start(user);
+                    // The permission last: its time runs from here.
+                    begun = w.note(&t) && w.terminal(user) && w.permit(user) && w.start(user);
                 }
             });
             if !begun {
@@ -410,7 +415,11 @@ impl World for System<'_> {
             state = systemctl(&["show", "-P", "ActiveState", &unit]);
             (state.as_deref() != Some("deactivating")).then_some(true)
         });
-        state.filter(|s| s != "deactivating").map(|s| matches!(s.as_str(), "active" | "activating" | "reloading"))
+        state.filter(|s| s != "deactivating").map(|s| matches!(s.as_str(), "active" | "activating" | "reloading" | "refreshing" | "maintenance"))
+    }
+
+    fn terminal(&mut self, user: &str) -> bool {
+        terminal::give(user)
     }
 
     fn permit(&mut self, user: &str) -> bool {
@@ -432,9 +441,6 @@ impl World for System<'_> {
     }
 
     fn start(&mut self, user: &str) -> bool {
-        if !terminal::give(user) {
-            return false;
-        }
         let unit = session_unit(user);
         // A unit that reached its start limit before would refuse.
         let _ = util::run("systemctl", &["reset-failed", &unit], &[], Duration::from_secs(10));
@@ -470,8 +476,9 @@ impl World for System<'_> {
     }
 
     fn back(&mut self, user: &str) {
-        if may_cover(user, loginctl) {
-            activate_unit(self.screen);
+        // Where it does not come forward, the screen rules say what does.
+        if may_cover(user, loginctl) && !until(BACK, || activate_unit(self.screen).then_some(true)) {
+            ask_rules();
         }
     }
 
@@ -495,6 +502,9 @@ fn remove(path: &str) -> bool {
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
     undo_left(&mut System { caller: None, screen: GREETER_UNIT });
+    // A try that had already shown its session leaves the sign-in screen
+    // behind it: the screen rules see to that.
+    ask_rules();
 }
 
 /// A try as its note says it.
@@ -771,6 +781,10 @@ mod tests {
         fn runs(&mut self, _: &str) -> Option<bool> {
             self.running
         }
+        fn terminal(&mut self, _: &str) -> bool {
+            assert!(self.held);
+            self.does("terminal")
+        }
         fn permit(&mut self, _: &str) -> bool {
             assert!(self.held);
             self.does("permit")
@@ -865,7 +879,7 @@ mod tests {
     fn a_sign_in_starts_the_session_and_shows_it() {
         let (a, w, steps) = run(fake(done(false), false, ""), &HERE);
         assert_eq!(a.unwrap()["answer"], "done");
-        assert_eq!(w.did, ["permit", "start", "ready", "front", "frame", "signed in"]);
+        assert_eq!(w.did, ["terminal", "permit", "start", "ready", "front", "frame", "signed in"]);
         assert_eq!(w.counted, 0, "a unit just started: its first frame counts");
         assert_eq!(steps, ["checking", "starting", "showing"]);
         // Noted before the folder is opened.
@@ -945,7 +959,7 @@ mod tests {
             let (answer, w, steps) = run(fake(done(false), false, fails), &leaves());
             assert_eq!(answer, None, "{fails}");
             assert_eq!(steps, ["checking", "starting"]);
-            assert_eq!(w.did, ["permit", "start", "ready", "withdraw", "stop", "signout"], "{fails}");
+            assert_eq!(w.did, ["terminal", "permit", "start", "ready", "withdraw", "stop", "signout"], "{fails}");
         }
         // A session that ran before the try stays as it is, behind.
         let (answer, w, _) = run(fake(done(true), true, ""), &leaves());
@@ -955,17 +969,18 @@ mod tests {
         let asked = std::cell::Cell::new(0);
         let (answer, w, _) = run(fake(done(false), false, ""), &move || asked.replace(asked.get() + 1) > 1);
         assert_eq!(answer.unwrap()["answer"], "done");
-        assert_eq!(w.did, ["permit", "start", "ready", "front", "frame", "signed in"]);
+        assert_eq!(w.did, ["terminal", "permit", "start", "ready", "front", "frame", "signed in"]);
     }
 
     #[test]
     fn a_failure_brings_the_screen_back_and_then_undoes_what_the_try_did() {
         for (fails, at, before) in [
-            ("permit", "start", &["permit"][..]),
-            ("start", "start", &["permit", "start"]),
-            ("ready", "ready", &["permit", "start", "ready"]),
-            ("front", "front", &["permit", "start", "ready", "front"]),
-            ("frame", "frame", &["permit", "start", "ready", "front", "frame"]),
+            ("terminal", "start", &["terminal"][..]),
+            ("permit", "start", &["terminal", "permit"]),
+            ("start", "start", &["terminal", "permit", "start"]),
+            ("ready", "ready", &["terminal", "permit", "start", "ready"]),
+            ("front", "front", &["terminal", "permit", "start", "ready", "front"]),
+            ("frame", "frame", &["terminal", "permit", "start", "ready", "front", "frame"]),
         ] {
             let (a, w, _) = run(fake(done(false), false, fails), &HERE);
             assert_eq!(a.unwrap(), json!({"answer": "failed", "at": at}), "{fails}");
@@ -1027,7 +1042,7 @@ mod tests {
         let mut w = fake(done(false), false, "ready");
         w.signs_in_at = "start";
         let (_, w, _) = run(w, &HERE);
-        assert_eq!(w.did, ["permit", "start", "ready", "back", "withdraw", "stop"]);
+        assert_eq!(w.did, ["terminal", "permit", "start", "ready", "back", "withdraw", "stop"]);
     }
 
     #[test]
@@ -1037,7 +1052,7 @@ mod tests {
         (w.fails, w.was_open, w.reply) = ("ready", false, done(false));
         w.did.clear();
         let (_, w, _) = run(w, &HERE);
-        assert_eq!(w.did, ["signout", "permit", "start", "ready", "back", "withdraw", "stop", "signout"]);
+        assert_eq!(w.did, ["signout", "terminal", "permit", "start", "ready", "back", "withdraw", "stop", "signout"]);
         // And where it does not close again, this try still owes it.
         let (_, mut w, _) = run(fake(done(false), false, "signout"), &|| true);
         (w.was_open, w.reply) = (true, done(true));

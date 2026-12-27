@@ -16,9 +16,14 @@ echo "$sid" >"/run/rouge-session-id.$user"
 # The session's terminal. logind gave its file to the person when the
 # compositor took the session; whoever holds that file can change what is in
 # front, so it goes back to root at every start (task T1980).
-vt=$(timeout -k 1 2 loginctl show-session "$sid" -p VTNr --value) && [ "$vt" -gt 0 ] ||
-  { echo "session-up: the session's terminal is not known"; exit 1; }
-chown root:tty "/dev/tty$vt" || { echo "session-up: the terminal $vt stays the person's"; exit 1; }
+mine=${XDG_VTNR:-8}
+chown root:tty "/dev/tty$mine" || { echo "session-up: the terminal $mine stays the person's"; exit 1; }
+vt=$(timeout -k 1 2 loginctl show-session "$sid" -p VTNr --value) && [ "$vt" = "$mine" ] || {
+  # One that the login service gave instead goes back too.
+  [ -z "${vt:-}" ] || [ "$vt" = 0 ] || chown root:tty "/dev/tty$vt"
+  echo "session-up: the session is not on terminal $mine"
+  exit 1
+}
 
 # TimeoutStartSec= (20 s) holds for this command: the four below are bounded
 # to 2, 2, 2 and 7 s, and each is killed 1 s after that if it has not left.

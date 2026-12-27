@@ -1108,8 +1108,10 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     if c.data_may_be_lost {
         note_unsaved(name);
     }
-    // The session is over, and what it was told with it.
+    // The session is over, and what it was told with it, and its terminal's
+    // note.
     forget_notice(name, uid);
+    let _ = std::fs::remove_file(format!("{SESSION_RUN}/{name}.tty"));
     drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();

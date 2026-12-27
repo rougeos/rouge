@@ -121,9 +121,11 @@ cmd_user() {
     # The user's systemd manager runs from now on, as if the user were
     # signed in at a screen: `systemd-run -M dev@ --user ...` works.
     loginctl enable-linger "$user"
-    # Ctrl+Alt+F1 to F12 stay with dev at the screen (T1980). Put there with the
-    # account, so that a machine that has none has no such rule.
-    install -D -m 0644 /usr/libexec/rouge-test/dev/40-rouge-dev-front.rules /etc/polkit-1/rules.d/40-rouge-dev-front.rules
+    # Changing the screen in front stays with dev (T1980): the rule, and the
+    # text console's own switch keys, which are off elsewhere. Put there with
+    # the account, so that a machine that has none has neither.
+    install -D -m 0644 /usr/libexec/rouge-test/dev/05-rouge-dev-front.rules /etc/polkit-1/rules.d/05-rouge-dev-front.rules
+    loadkeys -q -d || log "the console's switch keys were not put back"
     log "test account $user signed in (folder /home/$user open, user manager started)"
     [ -s "$run/ssh_host_ed25519_key.pub" ] && log "SSH host key $(ssh-keygen -l -f "$run/ssh_host_ed25519_key.pub" | awk '{print $2, $4}')"
     return 0

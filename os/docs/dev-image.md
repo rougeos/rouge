@@ -49,7 +49,7 @@ How a client learns it: the console shows `rouge-dev: SSH host key SHA256:... (E
 
 `dev`, password `rouge-dev` (it is written here on purpose), an administrator, display name "Developer (TEST/dev image)". On a machine given a developer key, `rouge-dev-user.service` makes it at the first start if it is missing, signs it in at every start (its folder is opened at `/home/dev`), and starts its user manager (`loginctl enable-linger dev`). So, as root over SSH:
 
-At the screen, `dev` keeps Ctrl+Alt+F1 to F12: which session is in front is changed by root alone (task T1980), but for this account, by a polkit rule that is put there when the account is made (`/etc/polkit-1/rules.d/40-rouge-dev-front.rules`).
+At the screen, `dev` can bring any terminal forward, with Ctrl+Alt+F1 to F12 for one. Elsewhere which session is in front is changed by root alone, and the text console's own switch keys are off (task T1980). Both are given back when the account is made, by a polkit rule (`/etc/polkit-1/rules.d/05-rouge-dev-front.rules`) and the image's default console keymap.
 
 - `systemd-run -M dev@ --user --wait -P CMD` runs a command in dev's user manager;
 - T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open), with our compositor (`/usr/libexec/rouge-compositor`, since T301); `rouge-session start dev --compositor anvil` runs the TEST compositor instead, for that session; `rouge-session stop dev` ends it.

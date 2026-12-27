@@ -56,18 +56,31 @@ fn answer(prog: &'static str, args: &[&str]) -> Option<String> {
     }
 }
 
+/// The terminals of the login sessions there are. One that cannot be asked
+/// about is left out only where a second list no longer has it; None where
+/// that, or a list, cannot be known.
+fn logins(ask: impl Fn(&[&str]) -> Option<String>) -> Option<Vec<u32>> {
+    let ids = || ask(&["list-sessions", "--no-legend"]).map(|l| l.lines().filter_map(|l| l.split_whitespace().next()).map(String::from).collect::<Vec<_>>());
+    let vt = |id: &str| ask(&["show-session", id, "-p", "VTNr", "--value"]);
+    let mut logins = Vec::new();
+    for id in ids()? {
+        let said = match vt(&id) {
+            Some(v) => v,
+            None if !ids()?.contains(&id) => continue,
+            None => vt(&id)?,
+        };
+        // A login with no terminal (over the network) says nothing or 0.
+        logins.extend(said.trim().parse::<u32>().ok());
+    }
+    Some(logins)
+}
+
 /// Choose `user`'s session its terminal and write it down. False, with a line
 /// in the journal, where none is free or that cannot be known.
 pub(crate) fn give(user: &str) -> bool {
     let kinds = ["rouge-session@*.service", "getty@*.service", "autovt@*.service"];
     let Some(units) = answer("systemctl", &[&["list-units", LIVE, "--no-legend", "--plain"][..], &kinds].concat()) else { return false };
-    let Some(sessions) = answer("loginctl", &["list-sessions", "--no-legend"]) else { return false };
-    // One that has ended since the list holds nothing.
-    let logins: Vec<u32> = sessions
-        .lines()
-        .filter_map(|l| l.split_whitespace().next())
-        .filter_map(|id| answer("loginctl", &["show-session", id, "-p", "VTNr", "--value"])?.trim().parse().ok())
-        .collect();
+    let Some(logins) = logins(|args| answer("loginctl", args)) else { return false };
     let note = |of: &str| std::fs::read_to_string(format!("{SESSION_RUN}/{of}.tty")).ok();
     let Some(vt) = free(&taken(&units, note, &logins)) else {
         eprintln!("greet: no terminal from {FIRST} to {LAST} is free for {user}");
@@ -100,8 +113,29 @@ mod tests {
         let units = "rouge-session@ana.service loaded active running\ngetty@tty9.service loaded active running\n\
                      rouge-session@ben.service loaded activating auto-restart\ngetty@tty1.service loaded active running\n";
         assert_eq!(free(&taken(units, note, &[11])), Some(12));
+        // A holder left on a terminal does not take it.
+        assert_eq!(free(&taken("rouge-terminal@8.service loaded active running\n", note, &[])), Some(8));
         // One started by hand has no note.
         assert_eq!(free(&taken("rouge-session@cara.service loaded active running\n", note, &[])), Some(9));
+    }
+
+    #[test]
+    fn a_login_that_cannot_be_asked_about_is_not_taken_for_gone() {
+        // "2" never answers. `listed`: what the second list still has.
+        let ask = |listed: &'static str| {
+            let lists = std::cell::Cell::new(0);
+            move |args: &[&str]| match args {
+                ["list-sessions", ..] => {
+                    lists.set(lists.get() + 1);
+                    Some(if lists.get() == 1 { "1 1000 ana\n2 1001 ben\n" } else { listed }.to_string())
+                }
+                ["show-session", "1", ..] => Some("9".into()),
+                _ => None,
+            }
+        };
+        assert_eq!(logins(ask("1 1000 ana\n")), Some(vec![9]));
+        assert_eq!(logins(ask("1 1000 ana\n2 1001 ben\n")), None);
+        assert_eq!(logins(|_| None), None);
     }
 
     #[test]

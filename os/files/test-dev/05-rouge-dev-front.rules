@@ -1,6 +1,7 @@
 // DEVELOPMENT IMAGE ONLY (task T1980): the account dev, at the screen in front,
-// keeps Ctrl+Alt+F1 to F12, which the compositor asks the login service for as
-// that person. Read before 50-rouge-front.rules, which refuses everybody else.
+// may bring any terminal and any session forward, as Ctrl+Alt+Fn does, which
+// the compositor asks the login service for as that person. Read before
+// 10-rouge-front.rules, which refuses everybody else.
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.login1.chvt" && subject.user == "dev" &&
         subject.local && subject.active)

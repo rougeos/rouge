@@ -38,9 +38,15 @@ esac""",
     "loginctl": """echo "loginctl $*" >>$T/asked
 case "$1" in
   show-seat) [ ! -e $T/front.ActiveSession ] || cat $T/front.ActiveSession ;;
-  show-session) cat "$T/front.$4" 2>/dev/null ;;
+  show-session) # "3" is the screen's own session, on terminal 1.
+    if [ "$2 $4" = "3 VTNr" ]; then echo 1; else cat "$T/front.$4" 2>/dev/null; fi ;;
+  activate) [ -e $T/switch.fails ] || echo tty1 >$T/sys/class/tty/tty0/active ;;
 esac""",
-    "chvt": "echo \"chvt $*\" >>$T/asked", "udevadm": "", "modprobe": "", "flock": "",
+    "chvt": "echo \"chvt $*\" >>$T/asked; [ -e $T/switch.fails ] || echo tty$1 >$T/sys/class/tty/tty0/active",
+    "timeout": "shift 3; exec \"$@\"", "udevadm": "", "modprobe": "",
+    # The lock is had six times a run: a script that waits and tries again for
+    # ever ends there.
+    "flock": "[ \"$1\" = -u ] || { echo x >>$T/locks; [ \"$(wc -l <$T/locks)\" -le 6 ]; }",
     "python3": "echo python3 >>$T/asked; read -r s rest <$T/proc/uptime; echo ${s%.*}",
     # Time passes only when the script waits.
     "sleep": "read -r s rest <$T/proc/uptime; echo \"$((${s%.*} + 1)).0 0\" >$T/proc/uptime",
@@ -87,6 +93,7 @@ class Rules(unittest.TestCase):
     def run_rules(self, *words, args=()):
         self.put("words", "".join(w + "\n" for w in words))
         self.put("asked", "")
+        self.put("locks", "")
         r = subprocess.run(["sh", os.path.join(self.t, "rouge-screen"), *args], capture_output=True, text=True, timeout=120,
                            env={"PATH": f"{self.t}/bin:/usr/bin:/bin"})
         with open(os.path.join(self.t, "asked")) as f:
@@ -169,9 +176,18 @@ class Rules(unittest.TestCase):
         self.run_rules("not-new")
         os.unlink(os.path.join(self.t, "active.rouge-greeter.service"))
         self.screen_never_runs()
+        # No text login is started: the sign-in screen is tried again, after
+        # 5 s and then every 30 s at most, until it is there.
+        body = TOOLS["systemctl"].replace('start) echo active >"$T/active.$2" ;;',
+                                          'start) [ "$2" != rouge-greeter.service ] || echo x >>$T/tries\n    [ ! -e $T/tries ] || [ "$(wc -l <$T/tries)" -lt 4 ] || echo active >"$T/active.$2" ;;')
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n{body}\n")
+        self.put("bin/sleep", f"#!/bin/sh\nT={self.t}\n[ \"$1\" = 0.2 ] || [ \"$1\" = 0.1 ] || echo \"pause $1\" >>$T/asked\n{TOOLS['sleep']}\n")
         status, started, asked = self.run_rules("not-new", args=("ann",))
+        self.assertEqual(status, 0)
         self.assertNotIn("rouge-start-failed", asked)
-        self.assertIn("getty@tty1.service", started)
+        self.assertNotIn("getty@tty1.service", started)
+        self.assertEqual(re.findall(r"pause (\d+)", asked), ["5", "10", "20"])
+        self.assertEqual(started.count("rouge-greeter.service"), 4)
 
     def test_without_a_display_nothing_is_counted(self):
         self.without_the_text_login()
@@ -238,9 +254,63 @@ class Rules(unittest.TestCase):
         for who in ("ann", "-failed"):
             self.sessions(9, ben=9)
             self.in_front("user", "ben")
-            status, started, asked = self.run_rules("not-new", args=(who,) if who == "ann" else ())
-            self.assertEqual((status, started), (0, []))
+            # The screen has ended too often, as the -failed run asks.
+            self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n" +
+                     TOOLS["systemctl"].replace("*) echo success ;;", "*) echo start-limit-hit ;;") + "\n")
+            status, started, asked = self.run_rules("not-new", args=(who,))
+            self.assertEqual(status, 0, who)
+            self.assertNotIn("getty@tty1.service", started, who)
             self.assertNotIn("activate", asked)
+            self.assertNotIn("chvt", asked)
+
+    def mark(self, *users):
+        for user in users:
+            self.put(f"run/rouge-screen.ended/{user}", "")
+
+    def left(self, folder):
+        path = os.path.join(self.t, "run", folder)
+        return sorted(os.listdir(path)) if os.path.isdir(path) else []
+
+    def test_the_marks_of_ended_sessions_are_taken_and_kept_until_a_run_ends_well(self):
+        # ann and ben ended at once, and ben's closing session is still in front.
+        self.sessions(9, cara=10)
+        self.in_front("user", "ben")
+        self.mark("ann", "ben")
+        self.put("switch.fails", "")
+        self.screen_never_runs()
+        self.put("bin/loginctl", "#!/bin/sh\nexit 1\n")
+        self.assertEqual(self.run_rules("not-new", args=("--ended",))[0], 1)
+        self.assertEqual((self.left("rouge-screen.ended"), self.left("rouge-screen.took")), ([], ["ann", "ben"]))
+        self.put("bin/loginctl", f"#!/bin/sh\nT={self.t}\n{TOOLS['loginctl']}\n")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n{TOOLS['systemctl']}\n")
+        os.unlink(os.path.join(self.t, "switch.fails"))
+        status, started, asked = self.run_rules("not-new", args=("--ended",))
+        self.assertEqual(status, 0)
+        self.assertIn("rouge-greeter.service", started)
+        self.assertEqual(self.left("rouge-screen.took"), [])
+
+    def test_a_switch_that_does_not_happen_is_not_taken_for_a_screen(self):
+        self.without_the_text_login()
+        self.put("sys/class/tty/tty0/active", "tty9\n")
+        self.put("switch.fails", "")
+        self.put("proc/uptime", "10.0 0\n")
+        self.assertIn("rouge-start-failed@", self.run_rules("not-new")[2])
+        self.assertFalse(os.path.exists(os.path.join(self.t, "run/rouge-screen.shown")))
+
+    def test_a_front_of_another_kind_is_left_alone(self):
+        self.sessions(9)
+        self.in_front("lock-screen", "ann")
+        status, started, asked = self.run_rules("not-new", args=("ann",))
+        self.assertEqual((status, started), (0, []))
+        self.assertNotIn("activate", asked)
+
+    def test_a_sign_in_screen_left_behind_a_session_is_stopped_but_not_during_a_sign_in(self):
+        self.sessions(9, ben=9)
+        self.put("active.rouge-greeter.service", "active")
+        self.put("run/rouge/accounts/try-ben", "{}")
+        self.assertNotIn("systemctl stop", self.run_rules("not-new")[2])
+        os.unlink(os.path.join(self.t, "run/rouge/accounts/try-ben"))
+        self.assertIn("systemctl stop rouge-greeter.service", self.run_rules("not-new")[2])
 
     def test_a_session_on_the_terminal_in_front_keeps_it_while_logind_says_nothing_of_it(self):
         # A restart: its unit waits, and no login session is there.
@@ -264,6 +334,12 @@ class Rules(unittest.TestCase):
         status, _, asked = self.run_rules("not-new", args=("ann",))
         self.assertEqual(status, 0)
         self.assertNotIn("activate", asked)
+
+    def test_a_known_answer_ends_the_time_without_one(self):
+        self.put("run/rouge-screen.no-answer", "1\n")
+        self.sessions(8, ben=9)
+        self.assertEqual(self.run_rules("not-new", args=("ann",))[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.t, "run/rouge-screen.no-answer")))
 
     def test_a_front_that_cannot_be_known_ends_with_the_text_login_after_30_s(self):
         for break_it in (self.logind_does_not_answer,

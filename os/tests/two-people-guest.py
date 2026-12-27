@@ -118,6 +118,9 @@ def setup():
         check(f"{user} created", rc == 0, "" if rc == 0 else o[-200:])
     g.drop_in("rouge-greeter.service", "g27", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/greeter-guest.py greeter\n")
     sh("systemctl restart rouge-greeter")
+    # A holder left over on terminal 8 (its file was not root's in time): the
+    # first session there takes it as it is.
+    sh("systemctl start rouge-terminal@8.service")
     # PLAYED BY THE TEST: the account service waits for the desktop to say it
     # has shown a frame, and none says it yet (task T1934). Said here each time
     # the person's session comes to the front.
@@ -129,7 +132,7 @@ def setup():
     g.drop_in("rouge-session@.service", "g27", f"[Service]\nNotifyAccess=all\nExecStartPost=+-/bin/sh -c '{loop}'\n")
     rules = out("ls /etc/polkit-1/rules.d /run/polkit-1/rules.d /usr/share/polkit-1/rules.d 2>/dev/null")
     check("the refusal is there and the development rule is not (no developer's key)",
-          "50-rouge-front.rules" in rules and "rouge-dev" not in rules, rules.replace("\n", " "))
+          "10-rouge-front.rules" in rules and "rouge-dev" not in rules, rules.replace("\n", " "))
 
 
 def switch(vt, *sids):
@@ -191,10 +194,14 @@ def held(user, vt, label):
           and int(since[0]) < int(since[1]), f"pid={pid} tty={tty} started at {since}")
 
 
-def let_go(vt, label):
+def holder_pid(vt):
+    return out(f"systemctl show -P MainPID rouge-terminal@{vt}.service")
+
+
+def stays(vt, label):
     holder = f"rouge-terminal@{vt}.service"
-    check(f"{label}: terminal {vt} is let go, and stays root's",
-          wait(lambda: not g.active(holder), 10) and terminal(vt).startswith("root "), f"{out('systemctl is-active ' + holder)} {terminal(vt)}")
+    check(f"{label}: terminal {vt} stays held, and root's",
+          g.active(holder) and terminal(vt).startswith("root "), f"{out('systemctl is-active ' + holder)} {terminal(vt)}")
 
 
 def both():
@@ -213,6 +220,9 @@ def both():
 def refusals():
     refused(A, 8)
     refused(B, 8)
+    # Its own, which is in front, and the sign-in screen's.
+    refused(B, 9)
+    refused(B, 1)
 
 
 def restart_behind():
@@ -227,18 +237,50 @@ def restart_behind():
     held(A, 8, "after its restart")
 
 
+def greeter_starts():
+    return out("systemctl show -P InactiveExitTimestampMonotonic rouge-greeter")
+
+
+def crash(user):
+    """Kills USER's compositor; waits until it runs anew, or has failed."""
+    pid = out(f"systemctl show -P MainPID {unit(user)}")
+    sh(f"systemctl kill -s KILL {unit(user)}")
+    wait(lambda: out(f"systemctl is-failed {unit(user)}") == "failed"
+         or (running(user) and out(f"systemctl show -P MainPID {unit(user)}") not in (pid, "0")), 30)
+
+
+def crash_front():
+    """B's compositor dies in front: once, it is back in front; again and again,
+    the sign-in screen comes and A stays behind."""
+    before = greeter_starts()
+    crash(B)
+    time.sleep(3)
+    check("B's session starts again in front, and no sign-in screen came between",
+          running(B) and front() == "tty9" and wait(lambda: session(B).get("Active") == "yes", 5)
+          and greeter_starts() == before, where())
+    for _ in range(4):
+        if out(f"systemctl is-failed {unit(B)}") == "failed":
+            break
+        crash(B)
+    failed = out(f"systemctl is-failed {unit(B)}") == "failed"
+    check("B's session in front past its limit: the sign-in screen comes, A stays behind",
+          failed and wait(g.greeter_front, 30) and running(A) and session(A).get("Active") == "no", where())
+    check("B signs in again, on its own terminal", sign_in(B) and wait(lambda: front() == "tty9", 10), where())
+
+
 def end_behind():
     """A signs out behind: nothing changes. It signs in again, on the terminal
     that came free, and B stays."""
+    holder = holder_pid(8)
     rc, o = sh(f"rouge-accounts signout {A}")
     time.sleep(5)
     check("the end of a session behind changes nothing", rc == 0 and front() == "tty9" and running(B)
           and not g.active("rouge-greeter"), f"rc={rc} {o[-100:]} {where()}")
-    let_go(8, "after A signed out")
+    stays(8, "after A signed out")
     sign_in_screen()
     check("A signs in again: the terminal it left is free again", sign_in(A) and wait(lambda: front() == "tty8", 10), where())
     its_terminal(A, 8, "again")
-    held(A, 8, "again")
+    check("again: the same person's terminal keeps its holder", holder_pid(8) == holder, f"{holder} {holder_pid(8)}")
 
 
 def end_front():
@@ -264,10 +306,29 @@ def text_login():
     check("and the text login is left as it was",
           before and out("systemctl show -P InvocationID getty@tty8") == before and g.active("getty@tty8"), where())
     sh("systemctl stop getty@tty8.service")
+
+
+def another():
+    """Terminal 8 was A's; B's next session there gets it from a new holder."""
+    # The text login that was here hung it up; it is taken again a second
+    # after the login has gone.
+    wait(lambda: g.active("rouge-terminal@8.service"), 10)
+    holder = holder_pid(8)
+    for user in (A, B):
+        sh(f"rouge-accounts signout {user}")
+    check("both have signed out: the sign-in screen is in front", wait(g.greeter_front, 30), where())
+    check("B signs in, on the terminal that was A's", sign_in(B) and wait(lambda: front() == "tty8", 10), where())
+    its_terminal(B, 8, "after A")
+    now = holder_pid(8)
+    check("after A: the holder of terminal 8 was started anew", holder not in ("", "0") and now not in ("", "0", holder),
+          f"{holder} {now}")
     fact("at the end", out("loginctl list-sessions --no-legend"))
 
 
 if __name__ == "__main__":
     {"setup": setup, "switch": switch, "both": both, "refusals": refusals,
-     "restart-behind": restart_behind, "end-behind": end_behind, "end-front": end_front,
-     "text-login": text_login}[sys.argv[1]](*sys.argv[2:])
+     "restart-behind": restart_behind, "crash-front": crash_front, "end-behind": end_behind,
+     "end-front": end_front, "text-login": text_login, "another": another}[sys.argv[1]](*sys.argv[2:])
+    # The test takes a phase for run only with this line.
+    if sys.argv[1] != "switch":
+        print(f"end {sys.argv[1]}", flush=True)

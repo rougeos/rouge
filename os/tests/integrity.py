@@ -2221,7 +2221,8 @@ def t_greeter():
     qmp += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.greeter=1"]
     # This computer has no account and no developer's key, so it would show the
     # first start's setup (G26): these drop-ins turn that off.
-    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service"):
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
         qmp += smbios_cred(f"systemd.unit-dropin.{unit}~90-g20", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
     ev, checks = [], {}
     t0 = time.time()
@@ -3524,7 +3525,7 @@ except (ValueError, KeyError, TypeError):
             f"echo manager_session=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo manager_pid=$(systemctl show -P MainPID user@{uid}.service); "
             f"echo canary=$({mgr} systemctl --user show -P MainPID g5-canary.service 2>/dev/null); "
-            f"echo front_runs=$(journalctl -b -u rouge-screen@{user}.service -o cat --no-pager | grep -c '^Finished'); "
+            f"echo front_runs=$(journalctl -b -u rouge-screen@{user}.service -u rouge-screen-ended.service -o cat --no-pager | grep -c '^Finished'); "
             f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"pid=$(pgrep -u {uid} -f '^{ours}' | head -1); echo comp_pid=$pid; "
@@ -8583,9 +8584,9 @@ def t_two_people():
     title = "Two people signed in at once: a terminal for each, and the account service alone changes who is in front"
     crit = ("Two people who sign in at the sign-in screen have their sessions on terminals 8 and 9, each told so, and "
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
-            "also after a restart, and let go at the session's end; every way to change the front (chvt, the login service's "
+            "also after a restart, kept by it after the session, and started anew for another person's; every way to change the front (chvt, the login service's "
             "switch methods, the kernel's VT_ACTIVATE) is refused to both; a compositor that dies behind starts again "
-            "behind; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
+            "behind; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
@@ -8594,19 +8595,20 @@ def t_two_people():
             # The image shows the sign-in screen only where it is asked for.
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
-    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service"):
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
         args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g27", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
     ev, checks = [], {}
     t0 = time.time()
     v = vm(overlay("G27"), "G27", memory=6144, extra_args=args)
 
     def phase(name):
-        _, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
+        rc, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
         out = out.replace("\r", "")
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
-        if "Traceback (most recent call last)" in out:
-            checks[f"the guest ran: {name}"] = False
+        if rc != 0 or not re.search(rf"^end {name}$", out, re.M):
+            checks[f"the guest ran to its end: {name}"] = False
         ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
         print(ev[-1], flush=True)
 
@@ -8621,8 +8623,8 @@ def t_two_people():
         for name in ("two-people-guest.py", "greeter-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
-        for name in ("setup", "both", "refusals", "restart-behind", "end-behind", "end-front",
-                     "text-login"):
+        for name in ("setup", "both", "refusals", "restart-behind", "crash-front", "end-behind", "end-front",
+                     "text-login", "another"):
             phase(name)
         checks["ran to its end"] = True
         v.poweroff()

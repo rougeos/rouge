@@ -74,6 +74,7 @@ reserved rouge-sleep
 reserved rouge-start-failed
 reserved rouge-stick
 reserved rouge-system-programs
+reserved rouge-terminal
 reserved rouge-test
 reserved rouge-update
 reserved rouge-zram-setup
