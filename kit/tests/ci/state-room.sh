@@ -8,7 +8,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
 image=$(docker inspect -f '{{.Image}}' kit-box)
 exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
-  -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node -e KIT_STATE_FAULT="${KIT_STATE_FAULT:-}" "$image" bash -c '
+  -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node -e KIT_STATE_FAULT="${KIT_STATE_FAULT:-}" "$image" bash -lc '
     command -v mkfs.btrfs chattr dmsetup losetup >/dev/null || dnf install -y -q btrfs-progs e2fsprogs device-mapper util-linux >/dev/null
     code=0
     timeout 600 node packages/live-query/trial/full-volume.mjs || code=$?
