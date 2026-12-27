@@ -19,7 +19,7 @@ import json, os, sys, tempfile, time
 from pan import Canvas, check, failures, walk
 
 SIX = ["Foundations/Color/Colors", "Foundations/Focus/Focus ring", "Foundations/Icons/Icon twins", "Foundations/Color/Text colors",
-       "Code examples/Select", "Components/Progress bar/Progress bar"]
+       "Code examples/Select", "Components/Empty state/Empty state"]
 FIFTH = "Select"
 
 
@@ -87,8 +87,8 @@ check("focus.a-new-start-keeps-it", seen == [FIFTH], seen)
 c.stop()
 
 c = start([SIX[5], SIX[4], *SIX[:3]], c.work)
-seen = comes(c, "Progress bar")
-check("focus.other-pages-open-on-their-first", seen == ["Progress bar"], seen)
+seen = comes(c, "Empty state")
+check("focus.other-pages-open-on-their-first", seen == ["Empty state"], seen)
 c.stop()
 
 c = start(SIX[:3])
