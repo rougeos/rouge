@@ -5,12 +5,14 @@ in its window (`menu-blink.window`) and in a surface of its own (`.surface`):
 - `.gone`: the menu is in no tree right after the choice;
 - `.picture` (window): the chosen row's lit copy is unseen, then seen, while the menu's picture stays;
 - `.stays` (surface): the popup is destroyed about 100 ms after it is told it is finished;
-- `.key`: Space right after Return is held, then goes to the trigger, which opens the menu again;
+- `.key` (window): Space right after Return is held, then goes to the trigger, which opens the menu
+  again. In a surface of its own such a key is lost, with the blink or without it, so there the menu
+  is opened again a moment later;
 - `.press`: a press beside it right after Return arrives after the choice, once;
 - `.click`: the same after a choice by the pointer;
-- `.again` (surface): the menu opened again at once ends the blink;
-- `.locked` (window): chosen by an assistive client while the screen is locked, when no frame is
-  drawn, the choice still runs.
+- `.again` (surface): the menu opened again at once ends the blink, and the picture goes then.
+
+A window that draws nothing is packages/react/test/after-drawn.test.mjs.
 
     python3 packages/components/test/menu_blink.py   # after building test/app/menuBlink.tsx"""
 import os, re, sys, tempfile, time
@@ -22,7 +24,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import find  # noqa: E402
 import overlay_surfaces as o  # noqa: E402
-from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menu_blink.mjs")
 ENTER, DOWN, TAB, SPACE = 28, 108, 15, 57
@@ -99,6 +101,8 @@ def place(work, surfaces):
         time.sleep(0.3)
         n = len(said())
         o.key(ctl, ENTER)
+        if surfaces:
+            time.sleep(0.5)
         o.key(ctl, SPACE)
         got = did(n)
         again = bool(wait_for(opened, 3))
@@ -129,23 +133,16 @@ def place(work, surfaces):
             open_menu()
             row = at("edge-menu-two")
             n = len(said())
+            start = len(o.lines(a, "kit: overlay-finish"))
             o.click(ctl, *row)
             o.click(ctl, *trigger)
             got = did(n)
             again = bool(wait_for(opened, 3))
-            check("menu-blink.surface.again", got == ["chose two"] and again, f"said {got}, open again {again}")
+            walls = [float(x) for l in o.lines(a, "kit: overlay-finish")[start:] for x in re.findall(r"wall=([\d.]+)", l)]
+            stayed = round(walls[1] - walls[0]) if len(walls) == 2 else None
+            check("menu-blink.surface.again", got == ["chose two"] and again and stayed is not None and stayed < 85,
+                  f"said {got}, open again {again}, ms the finished one stayed: {stayed}")
             closed()
-        else:
-            # Locked first: nothing takes the focus from the window after, so the menu stays open.
-            n = len(said())
-            ask(ctl, {"cmd": "lock"})
-            time.sleep(0.5)
-            a.inspect.act("edge")
-            wait_for(lambda: find(a.tree(), "edge-menu-two") is not None, 3)
-            a.inspect.act("edge-menu-two")
-            ran = bool(wait_for(lambda: said()[n:] == ["chose two"], 2, 0.02))
-            ask(ctl, {"cmd": "unlock"})
-            check("menu-blink.window.locked", ran, f"said {said()[n:]}")
     finally:
         o.end(comp, log, log_path, a, f"blink-{path}")
 
