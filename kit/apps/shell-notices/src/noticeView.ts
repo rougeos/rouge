@@ -49,7 +49,7 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
   const { bytes = 0, percent } = dataOf(row);
   const isSmall = bytes < 1e9;
   const size = isSmall ? Math.round(bytes / 1e6) : Math.round(bytes / 1e8) / 10;
-  const unit = select(isSmall ? "mb" : "gb", { mb: "MB", other: "GB" });
+  const unit = isSmall ? t({ note: "Megabytes, after a number" })`MB` : t({ note: "Gigabytes, after a number" })`GB`;
   switch (row.kind) {
     case null:
       return { title: row.title || appName, body: row.body ?? "" };

@@ -307,6 +307,8 @@ export function updatedEntries(messages, before, language) {
       where: m.where,
       state,
       ...(state === "stale" && previous !== undefined ? { previous } : {}),
+      // Why a draft is a guess, for the person who reads it: gone when the English changes.
+      ...(state !== "stale" && old?.unsure ? { unsure: old.unsure } : {}),
       translation,
     });
   }
