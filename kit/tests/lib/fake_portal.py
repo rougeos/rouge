@@ -11,6 +11,8 @@ STATE is a JSON file, read again every 50 ms:
 - `scheme`: the color-scheme answered; a new value is sent as SettingChanged, as a desktop does
   when its appearance is switched. `null` at the start: no Settings interface at all, as a portal
   with no backend (the image's case): every call fails with "No such interface".
+- `tells`: at the start, sends SettingChanged for the value once the name is owned, as our desktop's
+  portal does when the front end comes back (T2124); read at the start only.
 - `delay`: seconds before the first answer to each client (an answer that comes after its first
   frame); read at the start only.
 
@@ -120,6 +122,13 @@ def main():
     # 1: the primary owner. Anything else: another portal has the name.
     if not reply or glib.g_variant_get_uint32(glib.g_variant_get_child_value(reply, 0)) != 1:
         sys.exit("fake-portal: could not own the name")
+    def tell():
+        gio.g_dbus_connection_emit_signal(conn, None, PATH, IFACE, b"SettingChanged",
+                                          variant("('org.freedesktop.appearance', 'color-scheme', <uint32 %d>)" % current[0]), None)
+        gio.g_dbus_connection_flush_sync(conn, None, None)
+
+    if state.get("tells"):
+        tell()
     print("fake-portal: ready", flush=True)
     while True:
         while glib.g_main_context_iteration(None, 0):
@@ -127,9 +136,7 @@ def main():
         now = read_state(state_path)
         if now is not None and scheme is not None and now.get("scheme") is not None and now["scheme"] != current[0]:
             current[0] = now["scheme"]
-            gio.g_dbus_connection_emit_signal(conn, None, PATH, IFACE, b"SettingChanged",
-                                              variant("('org.freedesktop.appearance', 'color-scheme', <uint32 %d>)" % current[0]), None)
-            gio.g_dbus_connection_flush_sync(conn, None, None)
+            tell()
             print("fake-portal: color-scheme %d" % current[0], flush=True)
         time.sleep(0.05)
 
