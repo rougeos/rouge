@@ -685,6 +685,19 @@ in a thread of its own ([threads.md](threads.md)); a slow frame does.
 
 A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
+## The first click in a window behind
+
+The click that brings a window forward acts as any other (D213), with two exceptions that the framework
+makes by itself:
+
+- on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
+- on a control marked `isDestructive` it does nothing.
+
+So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
+`Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
+menu at once, on these too. A press's event says whether it was that click (`isActivating`), for an element
+of the app's own that must treat it otherwise.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;

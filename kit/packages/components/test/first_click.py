@@ -1,63 +1,62 @@
 #!/usr/bin/env python3
-"""The press that brings a window forward (D213), on our compositor, which sends that press before the
-window has the keyboard. The app is test/app/firstClick.tsx: a window `a` and a window `b` put in
-front of it, apart from it, before each step.
+"""The press that brings a window forward (D213). On Linux on our compositor, which sends that press
+before the window has the keyboard; on macOS with input posted through the system, whose own word on
+the press the renderer takes. The app is test/app/firstClick.tsx: a window `a` and a window `b` put
+in front of it, apart from it, before each step. Linux's names begin `first-click.`, macOS's
+`os.mac.activating-press.`.
 
-- `first-click.caret`: it leaves the focused field's caret where it was. `.selection`: and the text
+- `.caret`: the press leaves the focused field's caret where it was. `.selection`: and the text
   selected in it. `.field`: it gives another field no focus, and the next press does. `.long`: nor a
-  multi-line field, pressed on its box's edge.
-- `.destructive`: it runs no destructive button, and the next press does.
+  multi-line field, pressed on its box's edge. `.word`: a quick double press into a field selects the
+  word, the press that brought the window forward being the first of the two.
+- `.destructive`: it runs no destructive button, and the next press does, once.
 - `.text`: it keeps the selection of selectable text. `.link`: a link in such text acts.
-- `.plain`: a plain button and an element of the app's own act on it. `.marked`: and both are told
+  `.holder`: a control that holds selectable text acts.
+- `.plain`: a plain button and an element of the app's own act on it. `.marked.*`: and both are told
   which press it was (`isActivating`), the next one not.
+- `.menu`: a right press opens its menu at once, on a destructive button too.
+- `.front`: a press in the window that is already in front waits for nothing.
+
+X11 is not judged here: no X server is driven by this check.
 
     python3 packages/components/test/first_click.py   # after building test/app/firstClick.tsx
 
-Exit status: the number of failures."""
-import os, sys, tempfile, time
+Exit status: on Linux the number of failures; on macOS 1 with a failure, 2 when a check could not be
+judged, else 0."""
+import os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from checks import check, failures  # noqa: E402
-from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+IS_MAC = sys.platform == "darwin"
+if IS_MAC:
+    sys.path.append(os.path.join(KIT, "tests", "conformance"))
+    from verdicts import check, failures, not_judged, unjudged  # noqa: E402
+else:
+    from checks import check, failures  # noqa: E402
+    from compositor import COMPOSITOR, ask  # noqa: E402
+from compositor import wait_for  # noqa: E402
 from edit_menu import OneOf, OursHand  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from reading import focused  # noqa: E402
-from several_windows import Ours  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "first_click.mjs")
+NAME = "os.mac.activating-press" if IS_MAC else "first-click"
+POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+# As the app has them (firstClick.tsx).
+WIDTHS = {420: "a", 400: "b"}
 
 
 class Desk:
-    """The two windows, and a hand on them."""
+    """The two windows, and a hand on them. A subclass says where they are and posts the input."""
 
-    def __init__(self, side, app):
-        self.side, self.app, self.a = side, app, OneOf(app, "a")
+    def __init__(self, app):
+        self.app, self.a = app, OneOf(app, "a")
 
-    def window(self, name):
-        return self.side.windows(self.app)[f"Window {name}"]
-
-    def apart(self):
-        if not wait_for(lambda: len(self.side.windows(self.app)) == 2, 10):
-            raise RuntimeError(f"two windows: {sorted(self.side.windows(self.app))}")
-        for name, x in (("b", 560), ("a", 10)):
-            before = self.window(name)
-            self.hand(name).move_to(x, 60)
-            wait_for(lambda: self.window(name)["x"] != before["x"], 3, 0.02)
-        a, b = self.window("a"), self.window("b")
-        if a["x"] + a["size"][0] > b["x"]:
-            raise RuntimeError(f"the windows cover each other: {a} {b}")
-
-    def hand(self, name):
-        return OursHand(lambda req: self.request(req), self.window(name))
-
-    def request(self, req):
-        answer = ask(self.side.ctl, req)
-        if not answer.get("ok"):
-            raise RuntimeError(f"{req}: {answer}")
-        return answer
+    def rest(self):
+        for name in ("a", "b"):
+            self.app.inspect.idle(5, surface=name)
 
     def node(self, id):
         node = find(self.a.tree(), id)
@@ -74,134 +73,335 @@ class Desk:
     def focus(self):
         return focused(self.a)
 
-    def rest(self):
-        for name in ("a", "b"):
-            self.app.inspect.idle(5, surface=name)
+    def has(self, id):
+        return bool(find(self.a.tree(), id))
 
     def press(self, id, at=0.5, down=0.5, times=1):
         """A press in `id` of window a, `at` of its width and `down` of its height."""
         x, y, w, h = self.node(id)["bounds"]
-        for _ in range(times):
-            self.hand("a").press(x + w * at, y + h * down)
+        self.click("a", x + w * at, y + h * down, times)
         self.rest()
 
     def behind(self):
         """Window b gets the keyboard: a is behind it."""
         # Longer than a double press, so that the next press is the first of its run.
-        time.sleep(0.7)
-        self.request({"cmd": "test_focus", "id": self.window("b")["id"]})
-        if not wait_for(lambda: self.window("b")["focused"] and not self.window("a")["focused"], 5, 0.02):
-            raise RuntimeError("window a kept the keyboard")
+        time.sleep(0.8)
+        self.take_b()
         self.rest()
 
     def front(self):
-        """A press on window a's empty top, so that it has the keyboard."""
-        self.hand("a").press(200, 24)
-        if not wait_for(lambda: self.window("a")["focused"], 5, 0.02):
-            raise RuntimeError("window a did not get the keyboard")
+        """Window a has the keyboard, by a press on its empty top."""
+        time.sleep(0.8)
+        self.click("a", 200, 24, 1)
+        self.wait_front("a")
         self.rest()
 
     def type(self, text):
-        self.hand("a").type(text)
+        self.send_text(text)
         self.rest()
 
     def chord(self, key):
-        self.hand("a").key(OursHand.KEYS[key], OursHand.CTRL)
+        self.send_chord(key)
         self.rest()
 
-    def clear(self, id):
-        self.front()
-        self.press(id)
-        self.chord("a")
-        self.hand("a").key(14)  # Backspace
+
+class OursDesk(Desk):
+    def __init__(self, side, app):
+        super().__init__(app)
+        self.side = side
+
+    def window(self, name):
+        return self.side.windows(self.app)[f"Window {name}"]
+
+    def request(self, req):
+        answer = ask(self.side.ctl, req)
+        if not answer.get("ok"):
+            raise RuntimeError(f"{req}: {answer}")
+        return answer
+
+    def hand(self, name):
+        return OursHand(self.request, self.window(name))
+
+    def apart(self):
+        if not wait_for(lambda: len(self.side.windows(self.app)) == 2, 10):
+            raise RuntimeError(f"two windows: {sorted(self.side.windows(self.app))}")
+        for name, x in (("b", 560), ("a", 10)):
+            before = self.window(name)
+            self.hand(name).move_to(x, 40)
+            wait_for(lambda: self.window(name)["x"] != before["x"], 3, 0.02)
+        a, b = self.window("a"), self.window("b")
+        if a["x"] + a["size"][0] > b["x"]:
+            raise RuntimeError(f"the windows cover each other: {a} {b}")
+
+    def click(self, name, x, y, times):
+        for _ in range(times):
+            self.hand(name).press(x, y)
+
+    def secondary(self, id):
+        x, y, w, h = self.node(id)["bounds"]
+        self.hand("a").secondary(x + w / 2, y + h / 2)
         self.rest()
+
+    def take_b(self):
+        self.request({"cmd": "test_focus", "id": self.window("b")["id"]})
+        if not wait_for(lambda: self.window("b")["focused"] and not self.window("a")["focused"], 5, 0.02):
+            raise RuntimeError("window a kept the keyboard")
+
+    def wait_front(self, name):
+        if not wait_for(lambda: self.window(name)["focused"], 5, 0.02):
+            raise RuntimeError(f"window {name} did not get the keyboard")
+
+    def send_text(self, text):
+        self.hand("a").type(text)
+
+    def send_chord(self, key):
+        self.hand("a").key(OursHand.KEYS[key], OursHand.CTRL)
+
+    def backspace(self):
+        self.hand("a").key(14)
+        self.rest()
+
+    def escape(self):
+        self.hand("a").escape()
+        self.rest()
+
+
+class Unasked(RuntimeError):
+    """The session does not take what the check posts."""
+
+
+class MacDesk(Desk):
+    # The keys' codes on every Mac keyboard.
+    CODES = {"a": 0, "c": 8, "v": 9}
+
+    def __init__(self, app, pointer):
+        super().__init__(app)
+        self.pointer = pointer
+
+    def run(self, *args):
+        return subprocess.run([self.pointer, *map(str, args)], capture_output=True, text=True, timeout=30).stdout
+
+    def post(self, *args):
+        front = self.run("front").strip()
+        if front != str(self.app.p.pid):
+            raise Unasked(f"another app is in front ({front}): {args} not posted")
+        self.run(*args)
+
+    def stacked(self):
+        """The app's windows on the screen, front to back: name, x, y, width, height."""
+        found = []
+        for line in self.run("own", self.app.p.pid).splitlines():
+            layer, x, y, w, h = (float(v) for v in line.split())
+            if layer == 0 and int(w) in WIDTHS:
+                found.append((WIDTHS[int(w)], x, y, w, h))
+        return found
+
+    def window(self, name):
+        for found in self.stacked():
+            if found[0] == name:
+                return found[1:]
+        raise RuntimeError(f"window {name} is not on the screen: {self.stacked()}")
+
+    def on_screen(self, name, x, y):
+        left, top, _, h = self.window(name)
+        # The frame has the title bar above the content.
+        x, y = left + x, top + h - OneOf(self.app, name).tree()["bounds"][3] + y
+        there = self.run("top", x, y).strip()
+        if there != str(self.app.p.pid):
+            raise Unasked(f"another window is over ours at {x},{y}: {there}")
+        return x, y
+
+    def apart(self):
+        if not wait_for(lambda: len(self.stacked()) == 2, 10):
+            raise RuntimeError(f"two windows: {self.stacked()}")
+        self.run("activate", self.app.p.pid)
+        for name, to in (("b", 520), ("a", 40)):
+            left, top, _, _ = self.window(name)
+            # By the title bar, right of its three buttons.
+            self.post("drag", left + 200, top + 14, to + 200, 60 + 14)
+            wait_for(lambda: abs(self.window(name)[0] - to) < 3, 3, 0.02)
+        a, b = self.window("a"), self.window("b")
+        if a[0] + a[2] > b[0]:
+            raise RuntimeError(f"the windows cover each other: {a} {b}")
+
+    def click(self, name, x, y, times):
+        self.post("click", *self.on_screen(name, x, y), times)
+
+    def secondary(self, id):
+        x, y, w, h = self.node(id)["bounds"]
+        self.post("rclick", *self.on_screen("a", x + w / 2, y + h / 2))
+        self.rest()
+
+    def take_b(self):
+        self.click("b", 200, 200, 1)
+        self.wait_front("b")
+
+    def wait_front(self, name):
+        if not wait_for(lambda: self.stacked()[0][0] == name, 5, 0.02):
+            raise RuntimeError(f"window {name} did not come to the front: {self.stacked()}")
+
+    def send_text(self, text):
+        self.post("type", text)
+
+    def send_chord(self, key):
+        self.post("cmdkey", self.CODES[key])
+
+    def backspace(self):
+        self.post("key", 51)
+        self.rest()
+
+    def escape(self):
+        self.post("key", 53)
+        self.rest()
+
+
+def judge(name, ok, seen):
+    check(f"{NAME}.{name}", ok, seen)
 
 
 def steps(desk):
     desk.front()
     desk.press("first")
     desk.type("ab")
-    check("first-click.arrives", desk.value("first") == "ab" and desk.focus() == ["first"], [desk.value("first"), desk.focus()])
+    judge("arrives", desk.value("first") == "ab" and desk.focus() == ["first"], [desk.value("first"), desk.focus()])
 
     desk.behind()
     desk.press("first", at=0.01)
     desk.type("c")
-    check("first-click.caret", desk.value("first") == "abc", desk.value("first"))
+    judge("caret", desk.value("first") == "abc", desk.value("first"))
 
     desk.chord("a")
     desk.behind()
     desk.press("first", at=0.9)
     desk.type("e")
-    check("first-click.selection", desk.value("first") == "e", desk.value("first"))
+    judge("selection", desk.value("first") == "e", desk.value("first"))
 
     desk.behind()
     desk.press("second")
     one = desk.focus()
+    time.sleep(0.8)
     desk.press("second")
-    check("first-click.field", [one, desk.focus()] == [["first"], ["second"]], [one, desk.focus()])
+    judge("field", [one, desk.focus()] == [["first"], ["second"]], [one, desk.focus()])
 
     desk.behind()
     desk.press("long", down=0.04)
-    check("first-click.long", desk.focus() == ["second"], desk.focus())
+    judge("long", desk.focus() == ["second"], desk.focus())
+
+    desk.front()
+    desk.press("first")
+    desk.chord("a")
+    desk.backspace()
+    desk.type("alpha bravo")
+    desk.behind()
+    desk.press("first", at=0.05, times=2)
+    desk.type("e")
+    judge("word", desk.value("first") == "e bravo", desk.value("first"))
 
     desk.behind()
     desk.press("delete")
     one = desk.out("deleted")
+    time.sleep(0.8)
     desk.press("delete")
-    check("first-click.destructive", [one, desk.out("deleted")] == ["0", "1"], [one, desk.out("deleted")])
+    judge("destructive", [one, desk.out("deleted")] == ["0", "1"], [one, desk.out("deleted")])
 
-    for id, readout, want in (("act", "tracked", ["1", "10"]), ("plain", "pressed", ["1", "10"])):
+    for id, readout in (("act", "tracked"), ("plain", "pressed")):
         desk.behind()
         desk.press(id)
         one = desk.out(readout)
+        time.sleep(0.8)
         desk.press(id)
-        check(f"first-click.marked.{id}", [one, desk.out(readout)] == want, [one, desk.out(readout)])
+        judge(f"marked.{id}", [one, desk.out(readout)] == ["1", "10"], [one, desk.out(readout)])
     desk.behind()
     desk.press("tile")
-    check("first-click.plain", desk.out("acted") == "1", desk.out("acted"))
+    judge("plain", desk.out("acted") == "1", desk.out("acted"))
+    desk.behind()
+    desk.press("inside", at=0.1)
+    judge("holder", desk.out("held") == "1", desk.out("held"))
 
     # A word of the selectable text, copied after the press from behind and pasted into a field.
-    desk.clear("second")
+    desk.front()
+    desk.press("second")
+    desk.chord("a")
+    desk.backspace()
     desk.press("words", at=0.05, times=2)
     desk.behind()
     desk.press("words", at=0.95)
     desk.chord("c")
     desk.press("second")
     desk.chord("v")
-    check("first-click.text", desk.value("second") == "alpha", desk.value("second"))
+    judge("text", desk.value("second") == "alpha", desk.value("second"))
 
     desk.behind()
     desk.press("help")
-    check("first-click.link", desk.out("linked") == "1", desk.out("linked"))
+    judge("link", desk.out("linked") == "1", desk.out("linked"))
+
+    desk.behind()
+    desk.secondary("delete")
+    is_open = wait_for(lambda: desk.has("ctx-menu"), 3, 0.05)
+    judge("menu", bool(is_open) and desk.out("deleted") == "1", [bool(is_open), desk.out("deleted")])
+    desk.escape()
+    wait_for(lambda: not desk.has("ctx-menu"), 3, 0.05)
+
+    desk.front()
+    before = desk.out("deleted")
+    desk.press("delete")
+    time.sleep(0.8)
+    desk.press("second")
+    judge("front", [desk.out("deleted"), desk.focus()] == [str(int(before) + 1), ["second"]], [before, desk.out("deleted"), desk.focus()])
 
 
-def main():
-    os.chdir(KIT)
-    if not os.path.exists(BUNDLE):
-        check("first-click.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
-        return 1
+def linux():
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("first-click.app", False, "no compositor, and this run must have one")
+            check(f"{NAME}.app", False, "no compositor, and this run must have one")
             return 1
-        print("UNJUDGED first-click: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        print(f"UNJUDGED {NAME}: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return 0
-    os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
+    from several_windows import Ours
     with tempfile.TemporaryDirectory(prefix="fc-", dir=os.path.join(KIT, "build")) as work:
         side = Ours(work)
         app = App(bundle=BUNDLE, cwd=KIT, env=side.env)
         try:
             app.wait_first_frame(30)
             app.wait_sockets()
-            desk = Desk(side, app)
+            desk = OursDesk(side, app)
             desk.apart()
             steps(desk)
         except RuntimeError as e:
-            check("first-click.steps", False, str(e))
+            check(f"{NAME}.steps", False, str(e))
         finally:
             app.stop()
             side.end()
     return len(failures)
+
+
+def mac():
+    with tempfile.TemporaryDirectory(prefix="fc-", dir=os.path.join(KIT, "build")) as work:
+        pointer = os.path.join(work, "macpointer")
+        subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], check=True, timeout=120)
+        app = App(bundle=BUNDLE, cwd=KIT)
+        try:
+            app.wait_first_frame(30)
+            app.wait_sockets()
+            desk = MacDesk(app, pointer)
+            desk.apart()
+            steps(desk)
+        except Unasked as e:
+            not_judged(NAME, "the session did not take what was posted", str(e))
+        except RuntimeError as e:
+            check(f"{NAME}.steps", False, str(e))
+        finally:
+            app.stop()
+    return 1 if failures else 2 if unjudged else 0
+
+
+def main():
+    os.chdir(KIT)
+    os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
+    if not os.path.exists(BUNDLE):
+        check(f"{NAME}.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
+        return 1
+    return mac() if IS_MAC else linux()
 
 
 if __name__ == "__main__":

@@ -27,6 +27,21 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: the click that brings a window forward leaves text and destructive buttons alone (T2210)
+
+**Act**: mark what destroys something. `Button`, `IconButton`, `Pressable` and `CommandButton` take
+`isDestructive`; a `Dialog` with `isDestructive` marks its confirm button itself.
+
+- The click that brings a window forward still acts, as on a Mac, on buttons, rows, links and menus. It no
+  longer moves a caret, drops a selection or gives a text field the focus: the next click does. A quick
+  double click into a field still selects the word.
+- On a destructive button that first click does nothing. A menu's destructive item needs no mark of its own:
+  the menu is already open in front.
+- No app writes a rule for this. One that must know which press it was reads `isActivating` on `onPress`,
+  `onLongPress`, `onTrack` or a row's action. It is `false` for a key, a touch, assistive technology and a
+  shell surface.
+- A test that presses into a window behind, to type, now presses twice.
+
 ## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
 
 **Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
