@@ -221,7 +221,7 @@ const Spacer = tiwi.view`
 const Shortcut = tiwi.text`
   ms-8
   shrink-0
-  text-secondary
+  text-secondary-material
 `;
 
 const Slot = tiwi.view`
@@ -236,7 +236,7 @@ const Slot = tiwi.view`
       lead: "me-[9px]",
       trail: `
         ms-3
-        text-secondary
+        text-secondary-material
       `,
     },
   }}
@@ -254,7 +254,7 @@ const Separator = tiwi.view`
 const GroupLabel = tiwi.text`
   ps-3.5
   pe-3.5
-  text-secondary
+  text-secondary-material
 `;
 
 // What a submenu is placed against: a zero-height line along its item's top, 4.5 pt above it and

@@ -120,11 +120,14 @@ const Segment = tiwi.view`
       flex-1
       min-w-0
     `,
-    dim: `selected:inactive:text-secondary`,
-    off: `text-disabled`,
+    dim: {
+      chrome: `selected:inactive:text-secondary`,
+      material: `selected:inactive:text-secondary-material`,
+    },
     // On a window's material (T185): the selected segment white in light, white 20% over the
     // track in dark, with the material's shadow in place of shadow-xs and its dark ring.
     material: `
+      text-secondary-material
       selected:bg-material-segment
       selected:active:bg-material-segment
       selected:shadow-material-control
@@ -132,6 +135,7 @@ const Segment = tiwi.view`
       dark:selected:active:bg-material-segment
       dark:selected:shadow-material-control
     `,
+    off: `text-disabled`,
   }}
 `;
 
@@ -181,7 +185,7 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const isOnMaterial = useOnMaterial();
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} $material={isOnMaterial} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={!isInToolbar ? undefined : isOnMaterial ? "material" : "chrome"} $material={isOnMaterial} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>

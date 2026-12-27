@@ -35,6 +35,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { t, type Text } from "@rouge-kit/intl";
@@ -252,21 +253,22 @@ const Pill = tiwi.view`
   text-xs
 
   ${{
+    // In a window behind another every name and icon is in the second gray, as the window's title
+    // is (owner, 2026-12-26, T862).
+    behind: {
+      chrome: "inactive:text-secondary",
+      material: "inactive:text-secondary-material",
+    },
     tone: {
       // A resting row is the primary ink, as a selected one: the fill alone marks the selection
-      // (owner, T285: fewer shades of gray in the sidebar). In a window behind another every name
-      // and icon is in the second gray, as the window's title is (owner, 2026-12-26, T862).
-      rest: `
-        text-primary
-        inactive:text-secondary
-      `,
+      // (owner, T285: fewer shades of gray in the sidebar).
+      rest: "text-primary",
       // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
       // except in the accent, which shows the focus by itself (selection-look.ts,
       // selectionShowsFocus).
       selected: `
         text-primary
         bg-fill-3
-        inactive:text-secondary
         inactive:bg-fill-2
         group-focus-visible:ring-2
         ring-focus-ring
@@ -275,13 +277,11 @@ const Pill = tiwi.view`
       focused: `
         text-accent-ink
         bg-accent
-        inactive:text-secondary
         inactive:bg-fill-2
       `,
       tint: `
         text-primary
         bg-accent-tint
-        inactive:text-secondary
         inactive:bg-fill-2
         group-focus-visible:ring-2
         ring-focus-ring
@@ -289,6 +289,7 @@ const Pill = tiwi.view`
       `,
       disabled: `
         text-primary
+        inactive:text-primary
         opacity-disabled
       `,
     },
@@ -345,18 +346,17 @@ const Badge = tiwi.text`
   ms-1.5
   me-1
   text-secondary
+  inactive:text-secondary
 
   ${{
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -370,20 +370,19 @@ const Action = tiwi.view`
   rounded-md
   corner-continuous
   text-secondary
+  inactive:text-secondary
   active:bg-fill-3
   dark:active:bg-fill-4
 
   ${{
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -406,6 +405,10 @@ const HeaderText = tiwi.text`
   text-xs
   font-semibold
   text-secondary
+
+  ${{
+    material: `text-secondary-material`,
+  }}
 `;
 
 //
@@ -426,6 +429,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isPreview = useFocusPreview();
   const isFocused = isFocusedOwn || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "sidebar");
+  const isOnMaterial = useOnMaterial();
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
@@ -556,7 +560,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           // The chevron button: toggles the row without selecting it; shown with the row
           // hovered or the keyboard's (`reveal`), or always in a preview.
           const disclosure = () => (
-            <Action $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={r.disclose} focusable={false} reveal={shouldRevealChevrons ? undefined : "hover"}
+            <Action $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={r.disclose} focusable={false} reveal={shouldRevealChevrons ? undefined : "hover"}
               testID={`${testID}-${r.key}-disclosure`} onPress={() => live.current.toggle(String(r.key))}>
               <icon glyph={r.chevron} stroke={2} style={SMALL} />
             </Action>
@@ -565,12 +569,13 @@ export const Sidebar: FC<SidebarProps> = props => {
           <RowBox role="none" style={{ h: rowHeight }}>
             {when(r.isHeader, (
               <Header role="none">
-                <HeaderText role="heading">{r.label}</HeaderText>
+                <HeaderText $material={isOnMaterial} role="heading">{r.label}</HeaderText>
               </Header>
             ))}
             {when(r.isItem, (
               <Outer role="none">
                 <Pill
+                  $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
@@ -594,9 +599,9 @@ export const Sidebar: FC<SidebarProps> = props => {
                   {/* After the label, before the count and the actions, so their columns line up on
                       every row; at the row's end when it has neither. */}
                   {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
-                    <Action key={a.id} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
+                    <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
                       <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
                     </Action>

@@ -209,6 +209,12 @@ const AppName = tiwi.text`
   font-medium
   text-secondary
   truncate
+
+  ${{
+    material: `
+      text-secondary-material
+    `,
+  }}
 `;
 
 // Under the controls, the time and the unread mark give way to the close control whole, never
@@ -220,6 +226,9 @@ const Time = tiwi.text`
   text-secondary
 
   ${{
+    material: `
+      text-secondary-material
+    `,
     covered: `
       opacity-0
     `,
@@ -358,9 +367,9 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       {tile}
       <Texts role="none">
         <Header role="none" $faded={isCovered}>
-          <AppName>{appName}</AppName>
+          <AppName $material={place === "banner"}>{appName}</AppName>
           {place === "column" && isUnread ? <Unread role="none" testID={`${testID}-unread`} $covered={isCovered} /> : null}
-          <Time $covered={isCovered}>{time}</Time>
+          <Time $material={place === "banner"} $covered={isCovered}>{time}</Time>
         </Header>
         <Lines role="none" style={bodyFade}>
           <Title $critical={isCritical}>{title}</Title>

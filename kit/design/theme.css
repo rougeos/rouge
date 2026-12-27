@@ -81,6 +81,10 @@
      (fields, dialogs, tooltips), where translucent ink would show the surface through. */
   --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
   --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
+  /* The same on the see-through material, stronger in dark: over a white window the other is
+     3.8:1 there, and this one 4.5 (T862, D250). The components take it by themselves on a
+     window's material (material-context.ts), and a menu always. */
+  --text-color-secondary-material: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.68));
   /* What cannot be used, where the words are alone: a link in a line of text, one segment. It is
      primary at 40%, the same in light and dark (T862, D250), and so what `opacity-disabled` makes
      of a label. Anything with parts (a control, a row, a menu's item) fades whole with that. */

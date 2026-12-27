@@ -3,6 +3,7 @@
 // an ellipsis when it does not fit, dimmer when the window is inactive.
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
+import { useOnMaterial } from "./material-context.ts";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -27,7 +28,10 @@ const Title = tiwi.text`
   shrink
 
   ${{
-    inactive: "text-secondary",
+    inactive: {
+      chrome: "text-secondary",
+      material: "text-secondary-material",
+    },
   }}
 `;
 
@@ -37,6 +41,7 @@ const Title = tiwi.text`
 
 export const WindowTitle: FC<WindowTitleProps> = props => {
   const { title, isInactive } = props;
+  const isOnMaterial = useOnMaterial();
 
-  return <Title $inactive={isInactive}>{title}</Title>;
+  return <Title $inactive={!isInactive ? undefined : isOnMaterial ? "material" : "chrome"}>{title}</Title>;
 };

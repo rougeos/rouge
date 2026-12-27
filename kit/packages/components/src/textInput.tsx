@@ -12,6 +12,7 @@ import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -131,7 +132,12 @@ const Field = tiwi.input`
     // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
     // contrast, as measured (secondary ink); the fill stays. The translucent one, as the
     // placeholder's: on the search field's fill the solid twin is fainter than it.
-    dim: "inactive:text-secondary",
+    dim: {
+      chrome: "inactive:text-secondary",
+      material: "inactive:text-secondary-material",
+    },
+    // The light field on a window's material (material-context.ts), where its fill is see-through.
+    material: "placeholder:text-secondary-material",
     $defaultVariants: { variant: "base" },
   }}
 `;
@@ -163,6 +169,7 @@ const Slot = tiwi.view`
       `,
       trailing: "inset-e-1",
     },
+    material: "text-secondary-material",
     off: "opacity-disabled",
   }}
 `;
@@ -208,6 +215,7 @@ export const TextInput: FC<TextInputProps> = props => {
   const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
+  const hasMaterial = useOnMaterial() && variant === "light";
   const m = useMetrics(useControlSize(sizeGiven));
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
@@ -227,7 +235,8 @@ export const TextInput: FC<TextInputProps> = props => {
     <Layout>
       <Field
         $variant={variant}
-        $dim={isInToolbar}
+        $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
+        $material={hasMaterial}
         $invalid={isInvalid}
         $invalidRing={isInvalid ? invalidRing : "accent"}
         style={style}
@@ -266,7 +275,7 @@ export const TextInput: FC<TextInputProps> = props => {
       ) : undefined}
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
         {leading ? (
-          <Slot $side="leading" $off={isDisabled} style={{ abs: [m.pad, 0, null, 0] }}>
+          <Slot $side="leading" $material={hasMaterial} $off={isDisabled} style={{ abs: [m.pad, 0, null, 0] }}>
             <Icon icon={leading} />
           </Slot>
         ) : undefined}

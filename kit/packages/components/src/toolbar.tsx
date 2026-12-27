@@ -31,6 +31,7 @@
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
 import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { InToolbar } from "./toolbar-context.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -79,6 +80,10 @@ const Title = tiwi.text`
   text-primary
   truncate
   inactive:text-secondary
+
+  ${{
+    material: `inactive:text-secondary-material`,
+  }}
 `;
 
 // 11 pt on a 14 pt line, which puts its cap height 6 pt under the title's baseline.
@@ -87,6 +92,10 @@ const Subtitle = tiwi.text`
   leading-[14px]
   text-secondary
   truncate
+
+  ${{
+    material: `text-secondary-material`,
+  }}
 `;
 
 const Space = tiwi.view`
@@ -114,11 +123,12 @@ export const Toolbar: FC<ToolbarProps> = props => {
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
 export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
   const { title, subtitle, testID } = props;
+  const isOnMaterial = useOnMaterial();
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
-      <Title role="heading">{title}</Title>
-      {subtitle ? <Subtitle>{subtitle}</Subtitle> : undefined}
+      <Title $material={isOnMaterial} role="heading">{title}</Title>
+      {subtitle ? <Subtitle $material={isOnMaterial}>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );
 };

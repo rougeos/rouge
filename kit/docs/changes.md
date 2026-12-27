@@ -40,6 +40,10 @@ Each entry says what changed, and one of:
   What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
 - **Note: in a window behind another, a sidebar's names and icons are in the second gray** (T862), as
   the window's title is. `Sidebar` does it; nothing to change.
+- **New: `text-secondary-material`** (T862): the second gray on the see-through material, 68% white in
+  dark where `text-secondary` is 58%. `Sidebar`, `List`, `ToolbarTitle`, `SegmentedControl`, the light
+  `TextInput` and the menus take it by themselves. An app writes it only for words of its own drawn
+  straight on a window's bar or sidebar in the unified layout.
 - **Act: no words in the accent, and no text color without a name** (T862; the owner: "I don't think
   we should use the accent as text for now. Let's go with black/white."). An action's words are
   `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
