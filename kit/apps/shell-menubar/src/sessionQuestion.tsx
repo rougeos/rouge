@@ -68,15 +68,16 @@ export const SessionQuestionDialog: FC = () => {
     } else {
       unfinished = t.string`${plural(count, { one: "# app is", other: "# apps are" })} not finished yet.`;
     }
-    const wait = select(end, {
+    // Whole sentences, one after the other; each has a name for the translator (D217).
+    const wait = String(select(end, {
       restart: "The computer can wait and restart by itself.",
       shutDown: "The computer can wait and shut down by itself.",
       other: "The computer can wait and sign you out by itself.",
-    });
+    }));
     return (
       <Dialog
         title={asked}
-        description={t`${unfinished} ${String(wait)}`}
+        description={t`${unfinished} ${wait}`}
         confirmLabel={t`Wait`}
         alternate={{ label: select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" }), onPress: endAnyway }}
         testID="session-question"
@@ -95,17 +96,17 @@ export const SessionQuestionDialog: FC = () => {
   if (question.kind === "signedIn") {
     const { people, administrators } = question;
     const names = people.join(", ");
-    const signedIn = plural(people.length + question.more, { one: `${names} is signed in.`, other: `${names} are signed in.` });
-    const needed = select(end, {
+    const signedIn = String(plural(people.length + question.more, { one: `${names} is signed in.`, other: `${names} are signed in.` }));
+    const needed = String(select(end, {
       shutDown: "A shutdown needs an administrator’s password.",
       other: "A restart needs an administrator’s password.",
-    });
-    const then = select(end, { shutDown: "The computer shuts down once the windows are closed.", other: "The computer restarts once the windows are closed." });
+    }));
+    const then = String(select(end, { shutDown: "The computer shuts down once the windows are closed.", other: "The computer restarts once the windows are closed." }));
     const administrator = chosen ?? administrators[0] ?? "";
     return (
       <Dialog
         title={asked}
-        description={t`${String(signedIn)} ${String(needed)} ${String(then)}`}
+        description={t`${signedIn} ${needed} ${then}`}
         confirmLabel={select(end, { shutDown: "Shut Down", other: "Restart" })}
         testID="session-question"
         onConfirm={confirm}
