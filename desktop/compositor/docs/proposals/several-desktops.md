@@ -1,6 +1,6 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 3 are
+Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 4 are
 done.
 The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
 gestures."
@@ -201,12 +201,12 @@ nobody sees takes a click.
 **What a hidden window's app is told:**
 
 - That it has left the screen, and that it is `suspended`, a state the standard protocol has for this
-  (D, [14]) and that we do not send yet (R).
-- Its frame callbacks come once a second, as a covered window's do today. **Two traps (R):** they are
-  sent from a screen's pass, and a hidden window is in none, so they need a timer of their own. And the
-  library remembers on which screen each surface was last seen, which has to be cleared as a desktop goes
-  out of sight. `forget_shown` does that already for a screen that goes.
-- It does not keep the screen on: that already counts only what is in sight (R).
+  (D, [14]). A covered window is not told so, as before.
+- Its frame callbacks come once a second, as a covered window's do. They have a timer of their own
+  (`answer_away`), set only while such a window waits for one: a screen's pass sends the others', and a
+  hidden window is in none.
+- It is not told why, nor that there are desktops.
+- It does not keep the screen on: that counts only what is in sight.
 
 **Before it is seen again.** Three fingers that rest a moment are reported before they move
 (D, [13]); a quick swipe is reported only once it moves. At the first of the two, the neighbors'
@@ -290,7 +290,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 3 are built and change nothing that can be
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 4 are built and change nothing that can be
 seen. Nobody can reach a second desktop before piece 6.
 The lines are estimates, without the checks.
 

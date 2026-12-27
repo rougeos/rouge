@@ -25,6 +25,7 @@
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
 //!   states                                       the last configure: "states max M full F size W H"
 //!   resizing                                     "resizing R": whether the last toplevel configure said so
+//!   suspended                                    "suspended S": the same of that state
 //!   layers-closed                                "closed N": the layer surfaces told `closed`
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
 //!   repaint argb|xrgb AARRGGBB                   commit a buffer of the window's own size in that format, every
@@ -548,6 +549,7 @@ struct State {
     /// The last toplevel configure's maximized and fullscreen states.
     last_states: (bool, bool),
     is_resizing: bool,
+    is_suspended: bool,
     layers_closed: u32,
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
@@ -2886,6 +2888,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("resizing {}", cx.state.is_resizing as u8)
             }
+            ["suspended"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("suspended {}", cx.state.is_suspended as u8)
+            }
             ["layers-closed"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("closed {}", cx.state.layers_closed)
@@ -5004,9 +5010,10 @@ impl Dispatch<XdgToplevel, ()> for State {
             xdg_toplevel::Event::Configure { width, height, states } => {
                 st.size = (width, height);
                 let has = |v: u32| states.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == v);
-                // xdg_toplevel.state: maximized 1, fullscreen 2, activated 4.
+                // xdg_toplevel.state: maximized 1, fullscreen 2, activated 4, suspended 9.
                 st.last_states = (has(1), has(2));
                 st.is_resizing = has(3);
+                st.is_suspended = has(9);
                 if has(4) != st.activated {
                     st.activated = has(4);
                     st.note(if has(4) { "active" } else { "inactive" });

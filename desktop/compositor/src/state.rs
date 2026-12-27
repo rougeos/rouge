@@ -336,6 +336,9 @@ pub struct Comp {
     /// (`activate_for`) or with a popup it shows while the button is down
     /// (`popup_answers`), and never if it starts a drag with it.
     pub activating: Option<Activating>,
+    /// The wake-up for the callbacks that windows out of sight wait for, and when (render.rs,
+    /// `answer_away`).
+    pub away_timer: Option<(RegistrationToken, std::time::Duration)>,
     /// The last button press sent to a client: what a drag from inside an open menu
     /// names (`drag_asked`).
     pub last_press: Option<LastPress>,
@@ -615,6 +618,7 @@ impl Comp {
             kept_presses: Vec::new(),
             menu_presses: Vec::new(),
             activating: None,
+            away_timer: None,
             last_press: None,
             recent_input: VecDeque::new(),
             key_presses: HashMap::new(),
@@ -2863,6 +2867,8 @@ impl CompositorHandler for Comp {
         let shown = self.screens_showing(&root);
         if shown != 0 {
             self.schedule_redraw_on(shown | shown_before);
+        } else if let Some(w) = self.window_of(surface).filter(|w| self.space.away(w).is_some()) {
+            self.answer_away(Some(&w));
         }
     }
 
@@ -2995,6 +3001,8 @@ impl Comp {
             d.session.is_returned = false;
         }
         self.space.unmap_elem(window);
+        // (Where it comes again is another matter.)
+        crate::desktops::tell(window, true);
         if let Some(t) = window.toplevel() {
             self.feed_gone(t.wl_surface());
         }

@@ -69,6 +69,36 @@ pub(crate) const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
 
+fn last_frame(states: &SurfaceData) -> &Cell<Option<LastFrame>> {
+    states.data_map.insert_if_missing(|| Cell::new(None::<LastFrame>));
+    states.data_map.get().unwrap()
+}
+
+/// A surface that no screen shows: the callbacks it waits for go out, unless its last ones did less
+/// than `FRAME_THROTTLE` ago. Then, when they do.
+fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
+    let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+    let pending = &mut attrs.current().frame_callbacks;
+    if pending.is_empty() {
+        return None;
+    }
+    let last = last_frame(states);
+    let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+    if time < due {
+        return Some(due);
+    }
+    for cb in pending.drain(..) {
+        cb.done(time.as_millis() as u32);
+    }
+    // All sent: nothing is owed until it asks again, and its commit is looked at.
+    last.set(Some(LastFrame(time)));
+    None
+}
+
+fn earlier(a: Option<Duration>, b: Option<Duration>) -> Option<Duration> {
+    a.into_iter().chain(b).min()
+}
+
 /// The screens whose last pass showed a surface through a material's blur alone
 /// (`seen_through`), a bit for each (`ScreenId::bit`): one screen's pass says nothing of another's.
 #[derive(Default)]
@@ -3094,28 +3124,11 @@ impl Comp {
         // The covered ones.
         let mut next: Option<Duration> = None;
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
-            states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
-            let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
             if frame_output(surface, states, screen, &output).is_some_and(|o| o == output) {
                 // Smithay sent them (or there were none): counted from now.
-                last.set(Some(LastFrame(time)));
-                return;
-            }
-            let mut attrs = states.cached_state.get::<SurfaceAttributes>();
-            let pending = &mut attrs.current().frame_callbacks;
-            if pending.is_empty() {
-                return;
-            }
-            let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
-            if time >= due {
-                for cb in pending.drain(..) {
-                    cb.done(time.as_millis() as u32);
-                }
-                // All sent: nothing is owed here until it asks again (its
-                // commit brings a frame pass, which counts from now).
-                last.set(Some(LastFrame(time)));
+                last_frame(states).set(Some(LastFrame(time)));
             } else {
-                next = Some(next.map_or(due, |n| n.min(due)));
+                next = earlier(next, answer_unseen(states, time));
             }
         };
         for w in self.windows_shown(screen) {
@@ -3127,6 +3140,34 @@ impl Comp {
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
             self.arm_overdue(screen, at);
+        }
+    }
+
+    /// The windows of the desktops out of sight are in no screen's pass: the callbacks they wait for go
+    /// out here, once a second as a covered window's do. `only`: one that has just asked for some.
+    /// Asked with each commit there, as a window goes there, and by the wake-up this sets.
+    pub fn answer_away(&mut self, only: Option<&Window>) {
+        let time = self.start.elapsed();
+        let mut next = None;
+        for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {
+            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+        }
+        let _ = self.dh.flush_clients();
+        let Some(at) = next else { return };
+        if let Some((token, when)) = self.away_timer {
+            if when <= at {
+                return;
+            }
+            self.handle.remove(token);
+            self.away_timer = None;
+        }
+        match self.handle.insert_source(Timer::from_duration(at.saturating_sub(time)), |_, _, state| {
+            state.away_timer = None;
+            state.answer_away(None);
+            TimeoutAction::Drop
+        }) {
+            Ok(token) => self.away_timer = Some((token, at)),
+            Err(e) => tracing::warn!("frame callbacks: the wake-up for windows out of sight could not be set ({e}); tried again at their next commit"),
         }
     }
 
