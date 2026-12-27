@@ -36,6 +36,11 @@ Environment=HOME=/run/rouge-setup XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=gre
 Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
 # Tells the program that it runs on the installed computer and not on the stick.
 Environment=ROUGE_SETUP=computer
+# The progress folder is the program's alone, under a name of its own:
+# STATE_DIRECTORY is where the compositor would keep its record of the windows,
+# which here stays in memory, under HOME.
+UnsetEnvironment=STATE_DIRECTORY
+Environment=ROUGE_SETUP_PROGRESS=/var/lib/rouge/area/services/rouge-setup
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 RestrictSUIDSGID=yes

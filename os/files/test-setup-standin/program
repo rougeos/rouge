@@ -55,7 +55,7 @@ def keep(args):
 
 
 def main():
-    log(f"ROUGE_SETUP={os.environ.get('ROUGE_SETUP')} STATE_DIRECTORY={os.environ.get('STATE_DIRECTORY')}")
+    log(f"ROUGE_SETUP={os.environ.get('ROUGE_SETUP')} ROUGE_SETUP_PROGRESS={os.environ.get('ROUGE_SETUP_PROGRESS')}")
     try:
         with open(SUGGESTIONS, encoding="utf-8") as f:
             log(f"suggested: {f.read()}")
@@ -75,7 +75,7 @@ def main():
         if state := one.read():
             break
     log(f"state: {state}")
-    with open(os.path.join(os.environ["STATE_DIRECTORY"], "progress.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(os.environ["ROUGE_SETUP_PROGRESS"], "progress.json"), "w", encoding="utf-8") as f:
         json.dump({"step": "settings"}, f)
     keep(["localectl", "set-locale", f"LANG={said['language']}"])
     keep(["localectl", "set-x11-keymap", said["layout"], "", said["variant"]])
