@@ -491,7 +491,10 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   return db;
 }
 
-/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). */
+/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). node:sqlite cannot set it, so
+ *  our native module does, loaded into this one connection as SQLite's extension
+ *  (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before anyone has the database.
+ *  Throws if the switch could not be set. */
 function keepLog(mod: any, raw: any) {
   if (isBun) {
     raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
@@ -501,8 +504,7 @@ function keepLog(mod: any, raw: any) {
 }
 
 /** Sets what node:sqlite cannot: our native module, loaded into this one connection as SQLite's
- *  extension, does at `entry` (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before
- *  anyone has the database. Throws if it could not be set. */
+ *  extension, does at `entry`. Loading is off again after. Throws if it could not be set. */
 function loadOwn(raw: any, entry: string) {
   try {
     raw.loadExtension(addonPath(), entry);
@@ -522,9 +524,68 @@ export async function readUserVersion(path: string, options?: OpenOptions): Prom
     // A log that is there is left: the close would write it into the file.
     if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
     raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
-    return Number(raw.prepare("PRAGMA user_version").get().user_version);
+    return userVersion(raw);
   } finally {
     raw.close();
+  }
+}
+
+/** It stands in the file's header, and is read where the list of tables cannot be. */
+function userVersion(raw: any): number {
+  return Number(raw.prepare("PRAGMA user_version").get().user_version);
+}
+
+/** Empties the database at `path` if it is damaged, in the file it is in: no file is removed or
+ *  renamed, so a program that has the database, or has just made it, keeps the same one. SQLite does it
+ *  under its own locks, all of it or nothing. One whose `user_version` is above `newest` is never emptied:
+ *  a newer SQLite may have written what this one cannot read, and calls damage. Throws SQLite's "busy"
+ *  where anyone else is at it. Does nothing under Bun, which has no way to it. */
+export async function emptyIfDamaged(path: string, waitMs: number, newest?: number): Promise<void> {
+  if (isBun) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  // One at a time: two that had each looked would each keep the other from emptying, and go on doing
+  // so. The lock is a file's beside the database, made only here, and the system frees it for a
+  // program that dies.
+  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
+  try {
+    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+    try {
+      // The close would delete the log otherwise, and the room that is in it.
+      keepLog(undefined, raw);
+      // The locking mode keeps what the look takes until the close, of a file that is no database too:
+      // nobody can write it between the look and the emptying, one that did not ask for the lock either.
+      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+      if (isSound(raw) || isNewer(raw, newest)) return;
+      raw.enableLoadExtension(true);
+      loadOwn(raw, "sqlite3_kit_reset");
+      raw.exec("VACUUM");
+    } finally {
+      raw.close();
+    }
+  } finally {
+    lock.close();
+  }
+}
+
+/** Whether a damaged one's `user_version` is above `newest`; one that is no database has none. */
+function isNewer(raw: any, newest: number | undefined): boolean {
+  if (newest === undefined) return false;
+  try {
+    return userVersion(raw) > newest;
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
+  }
+}
+
+/** SQLite's quick check. Throws for any fault but damage (SQLITE_CORRUPT, SQLITE_NOTADB). */
+function isSound(raw: any): boolean {
+  try {
+    return raw.prepare("PRAGMA quick_check(1)").get().quick_check === "ok";
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
   }
 }
 

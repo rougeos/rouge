@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { DatabaseSync } from "node:sqlite";
 
 const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../target/addon/kit_node_host.node", import.meta.url));
 process.env.KIT_ADDON = addon;
@@ -23,7 +24,7 @@ process.on("exit", () => {
 });
 const bundle = join(dir, "live.mjs");
 await build({
-  stdin: { contents: 'export * from "./src/index.ts";', resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "ts" },
+  stdin: { contents: 'export * from "./src/index.ts"; export { emptyIfDamaged } from "@rouge-kit/react/platform";', resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "ts" },
   outfile: bundle,
   bundle: true,
   platform: "node",
@@ -32,7 +33,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "error",
 });
-const { LiveDb } = await import(pathToFileURL(bundle).href);
+const { LiveDb, emptyIfDamaged } = await import(pathToFileURL(bundle).href);
 
 let made = 0;
 /** A database at version 8 in a folder of its own, as a newer version left it: closed, or its process
@@ -124,5 +125,33 @@ test("openState refuses a newer one and leaves it", needsAddon, async () => {
   assert.deepEqual(snapshot(first.path), before);
   const known = await LiveDb.openState("windows.sqlite", { newestVersion: 8 });
   assert.equal(known.isNew, true);
+  known.db.raw.close();
+});
+
+test("a newer one that this SQLite calls damaged is refused and left, not emptied", needsAddon, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const id = "com.example.Notes";
+  const reserved = join(homes, `${++made}`, id, "reserved");
+  mkdirSync(reserved, { recursive: true });
+  Object.assign(process.env, { KIT_APP_ID: id, ROUGE_RESERVED_DIR: reserved });
+  const path = join(reserved, "windows.sqlite");
+  // As a newer SQLite's words in the list of tables would be to this one.
+  const db = new DatabaseSync(`${pathToFileURL(path).href}?vfs=unix-excl`);
+  db.enableDefensive?.(false);
+  db.exec("PRAGMA journal_mode = WAL; CREATE TABLE t (a); PRAGMA user_version = 8; PRAGMA writable_schema = ON");
+  db.exec("UPDATE sqlite_schema SET sql = 'CREATE TABLE t (a) SOMETHING NEW' WHERE name = 't'");
+  db.close();
+  const other = new DatabaseSync(`${pathToFileURL(path).href}?vfs=unix-excl`);
+  assert.throws(() => other.prepare("PRAGMA quick_check(1)").all(), { errcode: 11 });
+  other.close();
+  const before = readFileSync(path);
+  assert.deepEqual(await LiveDb.openState("windows.sqlite", { newestVersion: 7 }), NEWER);
+  assert.deepEqual(readFileSync(path), before);
+  // Also where it is only seen to be newer once it is about to be emptied.
+  await emptyIfDamaged(path, 25, 7);
+  assert.deepEqual(readFileSync(path), before);
+  // An app that knows the version has a damaged one, and gets it emptied.
+  const known = await LiveDb.openState("windows.sqlite", { newestVersion: 8 });
+  assert.equal(known.isNew, true, known.reason);
   known.db.raw.close();
 });
