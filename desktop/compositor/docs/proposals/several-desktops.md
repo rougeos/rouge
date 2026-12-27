@@ -246,6 +246,8 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
 - An app whose window is seen on the way has its callbacks at the screen's pace, also on the desktop that
   is not in sight yet.
 - The spring is the one that the desktop's end edge moves by (`spring.rs`), with a step at each refresh.
+  The first picture of a movement may be late, for much is drawn anew in it. The step after it is one
+  refresh all the same: the row waits, and does not jump.
 - The bar and the dock are drawn over the moving pictures, so their own blur is made at each refresh.
   By their area that is less than half the cost of one 560x380 pt window's (E), which `blur-behind.md`
   has at 9 to 15 ms on our software renderers at scale 2. If that does not hold 60 Hz there, their
