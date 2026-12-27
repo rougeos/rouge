@@ -48,6 +48,9 @@ const child = spawn(path, [String(process.pid)], {
 - **A cancel (`signal`) and the time limit both kill it.** Ending a worker with `terminate()` kills nothing by
   itself. On Linux the parent signal below does it, since it follows the thread that started the helper.
 - **The app caps what it reads back**, and believes none of it before it is checked.
+- **Start it from a thread that outlives the work**: the app's own, or a worker that stays. That thread waits for
+  the child's end and collects it. An end that nobody waits for leaves an entry in the process table until the
+  app quits, and a worker that goes before its child cannot say how it ended.
 
 The helper does this first, before it reads a byte:
 
