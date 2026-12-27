@@ -655,12 +655,29 @@ def popup_grabs(renderer, target, work):
             time.sleep(0.3)
             return r
 
+        def way_out():
+            w, o = (next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i) for i in (wa["id"], wb["id"]))
+            x, y = free(w, o)
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            r = ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            return r
+
+        def hides():
+            b("unmap")
+            return {"ok": True}
+
         for what, change, old, new, ids in (("a change of scale", lambda: ask(ctl, {"cmd": "set_scale", "scale": 1.25}), a, b, (wb["id"], wa["id"])),
-                                            ("a screen that goes", goes, b, a, (wa["id"], wb["id"]))):
+                                            ("a screen that goes", goes, b, a, (wa["id"], wb["id"])),
+                                            ("the person's way out", way_out, a, b, (wb["id"], wa["id"])),
+                                            ("its window that goes", hides, b, a, (wa["id"],))):
             was = int(old("popup-done").split()[1])
             did, closed = change(), int(old("popup-done").split()[1]) - was
             wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
-            x, y = free(*(wins[i] for i in ids))
+            w = wins[ids[0]]
+            x, y = free(w, wins[ids[1]]) if ids[1:] else (w["x"] + 2, w["y"] + 2)
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
             front = focused()
             new("popup-destroy")
@@ -16883,6 +16900,14 @@ def stuck(renderer, target, work):
         m = byid(ctl, i1)
         check(r == "ok done 0" and marked and d1 == str(int(d0) + 1) and (m["x"] - x, m["y"] - y) == (60, 30),
               f"{name}: a client holding a popup grab that stops answering: its popup dismissed ({r}, done {d0} -> {d1}) and the first press, with no motion before it, moves its window by {(m['x'] - x, m['y'] - y)} (S1, pass 2 fault 1)")
+        # Its menu has ended as at the lock, before it can take it away: the next one opens.
+        p2, i2 = new()
+        w = byid(ctl, i2)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 5, "y": w["y"] + 5})
+        r = p2("popup 100 60 22aa22 grab last")
+        check(r == "ok done 0" and byid(ctl, i1).get("answering") is False, f"{name}: the next menu opens after one whose app stopped answering: {r} (T629)")
+        p2.close()
+        wait_for(lambda: byid(ctl, i1)["focused"], 3)
         # S1, a grab asked while stuck, with the serial of a key it was sent.
         p1("popup-destroy")
         ask(ctl, {"cmd": "test_key", "code": 30})
