@@ -8,6 +8,8 @@
 //   Up and Down move between those that can run; Left, Right, Home and End are the caret's. Return or a press runs the one, and the panel goes.
 //   Escape takes the text away, then the panel.
 //
+// The launcher's key turns the panel into the launcher. Its own key puts it away, as it opened it.
+//
 // A command that cannot run now is there too, dimmed: the list is what the keys are, not what they do
 // this moment. One that has no shortcut is found by the launcher.
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
@@ -35,7 +37,9 @@ interface PanelState {
 //
 
 const START: PanelState = { text: "", selectedId: undefined };
-const LIST_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape"];
+/** The launcher's key, Space with the shortcut modifier, as the field names it. */
+const LAUNCHER_KEY = "Mod+ ";
+const LIST_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", LAUNCHER_KEY];
 const SHEET_KEYS = [...LIST_KEYS, "ArrowLeft", "ArrowRight"];
 
 const hasShortcut = (command: AppCommand) => command.shortcut !== undefined;
@@ -85,6 +89,10 @@ export const ShortcutsPanel: FC<ShortcutsPanelProps> = props => {
 
   const onKey = (e: KeyDownEvent) => {
     const now = drawn.current;
+    if (e.cmd && e.key === " ") {
+      onSwitch();
+      return;
+    }
     if (e.key === "Escape") {
       if (now.text === "") {
         onClose();

@@ -39,7 +39,7 @@ const SHOWN: readonly Shown[] = ["launcher", "shortcuts", "closed"];
 
 const NOTES = [
   "The launcher: type “new” or “do”. The apps come first, then at most four commands of Files, with their place in its menus. A command that cannot run now is left out.",
-  "The button right of the field goes to the list of shortcuts, and there back to the apps. Command-? opens and closes the list too. (Command-Space is the Mac's own, so the button above opens the launcher here.)",
+  "The button right of the field goes to the list of shortcuts, and there back to the apps. Command-? goes to the list from anywhere, and Control-Space to the launcher: it stands for Command-Space, which is the Mac's own. Each puts its own panel away.",
   "The list: with nothing typed, the arrows move over the two columns. Up and Down stay in a column, on into the desktop's part; Left and Right change it. What cannot run is dimmed and skipped. Scroll down with the keys.",
   "What is picked runs in the Files window behind. What is fake: the apps, the disk, and what New Window, Close, Paste, the other views, Minimize, Zoom, the two bars and Files Help do.",
 ];
@@ -58,6 +58,8 @@ const DESKTOP_COMMANDS: readonly AppCommand[] = [["Launcher", "Mod+Space"], ["Sh
   .map(([name, shortcut]) => ({ id: `desktop.${name}`, name: name!, place: [], shortcut, isChecked: undefined, isDisabled: false }));
 
 const SHORTCUTS_KEY = parseStroke("Mod+?");
+// Command-Space is the Mac's own and never reaches the canvas: Control-Space stands for it here.
+const LAUNCHER_KEYS = [parseStroke("Mod+Space"), parseStroke("Ctrl+Space")];
 
 //
 // Functions.
@@ -161,9 +163,14 @@ const AppCommands: FC = () => {
     setClosings(n => n + 1);
   };
 
+  // Each key opens its own panel, from the other one too, and puts its own away. A panel that is open
+  // has already taken the other's key.
   useEffect(() => addKeyListener(e => {
-    if (matches(SHORTCUTS_KEY, e, currentPlatform())) {
+    const platform = currentPlatform();
+    if (matches(SHORTCUTS_KEY, e, platform)) {
       setKnobs({ shown: k.shown === "shortcuts" ? "closed" : "shortcuts" });
+    } else if (LAUNCHER_KEYS.some(stroke => matches(stroke, e, platform))) {
+      setKnobs({ shown: k.shown === "launcher" ? "closed" : "launcher" });
     }
   }), [k.shown]);
 

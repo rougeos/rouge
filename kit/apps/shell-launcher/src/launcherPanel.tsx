@@ -11,6 +11,9 @@
 //   caret's.
 // - Return or a press starts the app or runs the command, and the panel goes. Escape takes the text away, then the panel.
 //
+// The key of the list of shortcuts turns the panel into that list. The launcher's own key is the
+// desktop's: it puts the panel away.
+//
 // The keys act on what is on the screen (D175): they read what was last drawn. Once the person has
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
 // is installed meanwhile waits, and one that is removed stays.
@@ -59,8 +62,10 @@ const MOST_APPS = 8;
 /** An app with many commands does not take the list from the others. */
 const MOST_COMMANDS = 4;
 
-const LIST_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape"];
-const ALL_KEYS = ["Enter", "Escape", ...GRID_KEYS];
+/** The list of shortcuts' own key: taken by the field, which would otherwise keep it. */
+const SHORTCUTS_KEY = "Mod+?";
+const LIST_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", SHORTCUTS_KEY];
+const ALL_KEYS = ["Enter", "Escape", SHORTCUTS_KEY, ...GRID_KEYS];
 
 //
 // Props.
@@ -161,6 +166,10 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
 
   const onKey = (e: KeyDownEvent) => {
     const now = drawn.current;
+    if (e.cmd && e.key === "?") {
+      onSwitch?.();
+      return;
+    }
     if (e.key === "Escape") {
       if (now.text === "") {
         onClose();
