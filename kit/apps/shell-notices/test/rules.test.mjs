@@ -563,3 +563,32 @@ test("the column's groups: by the app, else each kind, the newest first", () => 
   assert.deepEqual(groups.map(group => group.map(r => r.id)), [[4, 2], [3], [1]]);
   assert.equal(groupsOf([row(1, "", "battery", 1), row(2, "battery", null, 2)]).length, 2, "an app may have the name of a kind as its id");
 });
+
+test("the file that a person has from before the desktop's database is read as it is, and not changed", async () => {
+  const at = path();
+  const file = sqlite(at);
+  // As the notices made it by themselves (T1781), letter for letter.
+  file.exec(`
+    CREATE TABLE IF NOT EXISTS notices (
+      id INTEGER PRIMARY KEY, kind TEXT, app TEXT NOT NULL, appKey TEXT NOT NULL, title TEXT, body TEXT,
+      actions TEXT, picture BLOB, data TEXT NOT NULL, posted INTEGER NOT NULL, isSeen INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS told (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+    PRAGMA user_version = 1;
+    INSERT INTO notices VALUES (7, NULL, 'org.example.Chat', 'k', 'a title', 'a body', NULL, NULL, '{}', 5, 1);
+    INSERT INTO told VALUES ('a', 'b');
+    INSERT INTO settings VALUES ('doNotDisturb', '1');
+  `);
+  const layout = () => file.all("SELECT name, sql FROM sqlite_schema ORDER BY name");
+  const before = layout();
+  const made = await store(at, { tables: NOTICE_TABLES });
+  assert.deepEqual(
+    [made.store.get("notices", 7).title, made.store.get("told", "a").value, made.store.get("settings", "doNotDisturb").value, made.logged],
+    ["a title", "b", "1", []],
+  );
+  made.store.put("notices", { ...made.store.get("notices", 7), isSeen: 0 });
+  assert.deepEqual([layout(), file.all("SELECT isSeen FROM notices")[0].isSeen], [before, 0]);
+  made.file.close();
+  file.close();
+});
