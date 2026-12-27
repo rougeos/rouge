@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T11:01Z
+updated: 2026-12-27T11:14Z
 parent: T118
 ---
 
@@ -110,6 +110,9 @@ Check which background jobs still serve current work when memory pressure delays
   - The OS test recorded a twentieth check after 101 seconds of silence. Its phase timeout is 600 seconds. I left it running.
 - 2026-12-27T11:01Z OS restored the second shared slot at 11:00 UTC after the two larger jobs finished. I verified two slots, a guest and a test in progress, and more than 16,500 MiB available in the build machine. The Mac showed normal pressure and no new swap writes from 10:30:47 through 11:01:49 UTC.
   - OS retained the 6 GiB soft threshold for disk and image jobs and keeps image work separate from native renderer builds. Report a renewed increase in swap to OS for a return to one slot.
+- 2026-12-27T11:14Z From 11:02:14 to 11:13:19 UTC swap usage grew by 3,320 MiB and the Mac wrote 10.06 GiB to swap. OS restored one heavy slot at 11:13:39. I verified the setting. OS confirmed account tests involving disk images, a 1 GiB test machine and small builds. Kit, Mac and Apps had no local builds. The share due to the file cache was not measured.
+  - One account test had lost its parent. Its executable and working directory were gone, with 100 sleeping threads and 169 MiB resident. Asked OS to retire that test separately.
+- 2026-12-27T11:14Z By 11:14:12 UTC the orphaned test had exited. I checked again at 11:14:36. There was no replacement orphan from the account tests or emulator. The swap-out count had stayed flat since 11:13:19 and memory pressure was normal at both ends.
 
 ## Result
 
