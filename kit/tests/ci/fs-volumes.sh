@@ -3,7 +3,7 @@
 # their own, which a test cannot mount: what a volume mounted again answers for the same items, and
 # for one made again under its name; then the checks of every file operation (crates/core/src/fs*) on
 # btrfs and ext4, with FAT and exFAT beside them; then what holding an item does on a volume that is
-# unmounted, mounted again, read only, and pulled out. On GitHub's runner, after the unit suite, whose test program and example it runs in
+# unmounted, mounted again, read only, and pulled out. On GitHub's runner, after the unit-rust suite, whose test program and example it runs in
 # the suite's container; the volumes are images mounted by the runner.
 #
 #   kit/tests/ci/fs-volumes.sh      # needs sudo, docker and the box started (box.sh)
@@ -99,7 +99,7 @@ hang=$!
 for _ in $(seq 50); do ! grep -q " $dir/hangs " /proc/mounts || break; sleep 0.1; done
 check hangs.mounted "$(grep -q " $dir/hangs " /proc/mounts && echo yes || echo no)" "a mount that does not answer"
 
-# The unit suite's test program, in the folder it was built in.
+# The unit-rust suite's test program, in the folder it was built in.
 program='for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
   if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" "$@"; fi
 done; echo "no test program of kit-core"; exit 1'
