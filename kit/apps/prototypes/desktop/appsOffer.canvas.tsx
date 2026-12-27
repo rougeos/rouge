@@ -21,7 +21,7 @@ import { NOW } from "../files/fixture.ts";
 //
 
 type Show = "bar" | "banner" | "column" | "mine" | "mineColumn" | "after" | "every" | "questions" | "setting";
-type Apps = "one" | "five" | "gone";
+type Apps = "one" | "five" | "gone" | "nine";
 
 interface Offer {
   readonly count: number;
@@ -38,13 +38,13 @@ const H = 900;
 /** The column's width (kit/design/notifications.md, section 15). */
 const WIDTH = 392;
 
-const OFFERS: Readonly<Record<Apps, Offer>> = { one: { count: 1, gone: 0 }, five: { count: 5, gone: 0 }, gone: { count: 4, gone: 1 } };
+const OFFERS: Readonly<Record<Apps, Offer>> = { one: { count: 1, gone: 0 }, five: { count: 5, gone: 0 }, gone: { count: 4, gone: 1 }, nine: { count: 9, gone: 0 } };
 
 const SHOWS: readonly { value: Show; label: string }[] = [
   { value: "bar", label: "1. Menu bar" },
   { value: "banner", label: "2. Notice" },
   { value: "column", label: "2. In the column" },
-  { value: "mine", label: "3. Mine" },
+  { value: "mine", label: "3. With its answers in sight" },
   { value: "mineColumn", label: "3. After Not Now" },
   { value: "after", label: "1, 2: after Not Now" },
   { value: "every", label: "Every case" },
@@ -56,24 +56,25 @@ const APPS: readonly { value: Apps; label: string }[] = [
   { value: "one", label: "One app" },
   { value: "five", label: "Five apps" },
   { value: "gone", label: "Five, one since removed" },
+  { value: "nine", label: "Nine apps" },
 ];
 
 const EVERY: readonly { design: AppsOfferDesign; controls: "hover" | "shown"; title: string }[] = [
   { design: "buttons", controls: "hover", title: "2. At rest" },
   { design: "buttons", controls: "shown", title: "2. Under the pointer" },
-  { design: "icons", controls: "shown", title: "3. Mine" },
+  { design: "icons", controls: "shown", title: "3. With its answers in sight" },
 ];
 
 const NOTES: Readonly<Record<Show, string>> = {
   bar: "1. As D242 words it: an item in the bar with a menu, and nothing else. It stays until one of the two is chosen, 7 days at most, then it goes without a word. On the locked screen and at sign-in: nothing.",
-  banner: "2. Our notice: a banner once, 6 s, then it waits in the column, 7 days at most. Its two buttons show under the pointer or with the keyboard, as every notice's do, and lie over half of the words; this picture shows them. No name of an app. On the locked screen and at sign-in: nothing.",
+  banner: "2. Our notice: a banner once, 6 s, then it waits in the column, 7 days at most. Its two buttons show under the pointer or with the keyboard, as every notice's do, over the end of the words; this picture shows them. Not Now ends the offer. No name of an app. On the locked screen and at sign-in: nothing.",
   column: "2. The same notice in the column the clock opens, where it stays until answered, 7 days at most. The clock has the mark of a notice not yet seen until the column is opened.",
-  mine: "3. The same notice, with the apps' icons and the two buttons always in sight: it asks a question, so its answers should show without the pointer. Icons, no names. Not Now only puts it away. On the locked screen and at sign-in: nothing.",
+  mine: "3. The same notice, with the apps' icons and the two buttons always in sight: it asks a question, so its answers should show without the pointer. Icons, no names; past six, the rest are counted. Not Now only puts it away. On the locked screen and at sign-in: nothing.",
   mineColumn: "3. After Not Now, or once the banner has gone: the offer waits in the column the clock opens, 7 days at most. Clearing it there (the close control, or Clear All) is what ends it.",
   after: "1 and 2 after Not Now, and all three after 7 days: the offer is gone, and nothing is left in the bar or the column. Each app still opens from the dock as ever, its windows where they were.",
   every: "Each case, both notices. With one of five removed since, four are offered and one line says so. Where every one has been removed, there is no offer at all.",
   questions: "The box is ticked each time the question opens. Not ticked: the next sign-in starts with an empty desktop, and nothing is offered. With the setting off, the question has no box.",
-  setting: "In Settings, under General, in a group for apps. Settings tells the desktop's own program, which keeps the value and tells the compositor; Settings never speaks to the compositor.",
+  setting: "In Settings, under General, in a group for apps.",
 };
 
 //
@@ -269,12 +270,12 @@ const BeforeTheEnd: FC = () => (
   <Questions role="none">
     <Asked title="Restart">
       <Dialog title={t`Restart?`} description={t`Your apps close and the computer restarts.`} confirmLabel={t`Restart`} onConfirm={noop} onCancel={noop}>
-        <Checkbox isInitiallyChecked>{t.string`Open These Apps Again`}</Checkbox>
+        <Checkbox isInitiallyChecked>{t.string`Open Them Again When You Sign In`}</Checkbox>
       </Dialog>
     </Asked>
     <Asked title="Sign out">
       <Dialog title={t`Sign Out?`} description={t`Your apps close.`} confirmLabel={t`Sign Out`} onConfirm={noop} onCancel={noop}>
-        <Checkbox isInitiallyChecked>{t.string`Open These Apps Again`}</Checkbox>
+        <Checkbox isInitiallyChecked>{t.string`Open Them Again When You Sign In`}</Checkbox>
       </Dialog>
     </Asked>
     <Asked title="With the setting off">

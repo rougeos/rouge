@@ -35,10 +35,12 @@ const OnBar = tiwi.view`
 
 export const AppsOfferStatus: FC<AppsOfferStatusProps> = props => {
   const { count, gone, isInitiallyOpen, testID, onOpen, onDismiss } = props;
-  const removed: MenuEntry[] = gone > 0 ? [{ group: t.string`${plural(gone, { one: "One app has since been removed", other: "# apps have since been removed" })}` }] : [];
+  const total = count + gone;
+  const stillHere = count === 1 ? t.string`1 of the ${total} apps that were open is still here` : t.string`${count} of the ${total} apps that were open are still here`;
+  const removed: MenuEntry[] = gone > 0 ? [{ group: stillHere }] : [];
   const entries: MenuEntry[] = [
     ...removed,
-    { value: "open", label: t`${plural(count, { one: "Open the App You Had", other: "Open the Apps You Had" })}` },
+    { value: "open", label: t`${plural(count, { one: "Open Your App Again", other: "Open Your Apps Again" })}` },
     { value: "dismiss", label: t`Not Now` },
   ];
 
