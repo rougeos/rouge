@@ -11,7 +11,7 @@
 //
 // The names are people's: they are in no log line and no error.
 import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
-import { followStateFile } from "./stateFile.ts";
+import { followStateFile, reread, type FollowedState } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
 /** What the reader may do with an account. `remove` is of one's own on the reader's own account, and of
@@ -120,17 +120,37 @@ export interface Accounts {
   readonly list: OwnSource<AccountList>;
 }
 
-/** The accounts as `file` lists them: for a test, a stand-in's (`startFakeAccounts`). An app takes
- *  `accounts`. */
-export function accountsAt(file: string): Accounts {
+export interface ListAt extends Accounts {
+  /** `reread` of what watches the list (stateFile.ts). For the calls (accountsService.ts). */
+  readonly reread: () => Promise<void>;
+}
+
+export function listAt(file: string): ListAt {
+  const following = new Set<FollowedState>();
   return {
     list: {
       family: `accounts ${file}`,
       name: "accounts.list",
-      observe: (onValue, onNoService, onUnknown) =>
-        followStateFile({ file, maxBytes: MAX_FILE, read: readAccountList }, onValue, onNoService, onUnknown).end,
+      observe: (onValue, onNoService, onUnknown) => {
+        const followed = followStateFile({ file, maxBytes: MAX_FILE, read: readAccountList }, onValue, onNoService, onUnknown);
+        following.add(followed);
+        return () => {
+          following.delete(followed);
+          followed.end();
+        };
+      },
     },
+    reread: () => reread(following),
   };
 }
 
-export const accounts: Accounts = accountsAt(`/run/rouge/accounts-list/${process.getuid?.()}.json`);
+/** The accounts as `file` lists them: for a test, a stand-in's (`startFakeAccounts`). An app takes
+ *  `accounts`. */
+export function accountsAt(file: string): Accounts {
+  return { list: listAt(file).list };
+}
+
+/** The list of the person the app runs as, with what `accountsService` reads it again by. */
+export const ownList: ListAt = listAt(`/run/rouge/accounts-list/${process.getuid?.()}.json`);
+
+export const accounts: Accounts = { list: ownList.list };
