@@ -160,9 +160,9 @@ export function listAt(file: string): ListAt {
       },
     },
     read: () => following.get(file)?.readNow() ?? Promise.resolve({ kind: "unknown" }),
-    reread: () => {
+    reread: async () => {
       const followed = following.get(file);
-      return reread(followed ? [followed] : []);
+      await reread(followed ? [followed] : []);
     },
   };
 }

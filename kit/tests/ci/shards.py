@@ -64,11 +64,16 @@ def declarations():
     return out + [(p, s, "tests/ci/shards.py") for p, s in STANDALONE.items()]
 
 
+def numbered(shard):
+    """For sorting shards' names: by their number, 10 after 9."""
+    return len(shard), shard
+
+
 def table():
     shards = {}
     for part, shard, _ in declarations():
         shards.setdefault(shard, []).append(part)
-    return dict(sorted(shards.items()))
+    return {s: shards[s] for s in sorted(shards, key=numbered)}
 
 
 def universe():
@@ -147,7 +152,7 @@ def listed(folders):
     sums = {}
     for k in now:
         sums[k[1]] = sums.get(k[1], 0) + took.get(k, 0)
-    print("seconds a shard:", ", ".join(f"{s}: {sums[s]:.0f}" for s in sorted(sums)))
+    print("seconds a shard:", ", ".join(f"{s}: {sums[s]:.0f}" for s in sorted(sums, key=numbered)))
 
 
 def even(count, folders, write):
