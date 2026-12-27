@@ -165,6 +165,7 @@ Its numbers and these are kept in one place, `kit/design/theme.css`.
 - At the lift, or at the key, the desktop is chosen. The keyboard goes to its front window at once.
 - A press or a scroll while the row still settles puts the row at rest first, then goes to what is
   under the pointer. So nothing is lost, and nothing goes to a window seen elsewhere.
+- Until then the pointer is over no window. The bar and the dock are reached as ever.
 - Three fingers that land while the row settles catch it where it is.
 - A key pressed again goes on from the desktop chosen last. Pressing quickly three times goes three
   desktops along, in one motion.
@@ -172,11 +173,12 @@ Its numbers and these are kept in one place, `kit/design/theme.css`.
 **The motion's length is in seconds,** never in frames: the same at 60 and at 120 Hz.
 
 **With reduced motion** the row still follows the fingers. At the lift it lands at once, and a key
-changes the desktop with a short fade in place: D229's rule for anything that travels.
+changes the desktop with a short fade in place: D229's rule for anything that travels. The desktop that
+was in sight fades over the one that is, in 0.18 s, as a window that closes does.
 
 **What is under way:**
 
-- A menu closes when the row begins to move.
+- A menu closes when the row begins to move, and the column beside the desktop goes back.
 - A window being dragged by its frame stays under the pointer, and is on the desktop in sight when it
   is let go. So is something dragged from an app, until it is dropped.
 - A resize ends.
@@ -236,8 +238,9 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
   the bar are drawn with its picture.
 - An app whose window is seen on the way has its callbacks at the screen's pace, also on the desktop that
   is not in sight yet.
-- The spring is there already, with a step at each refresh: the desktop's end edge moves by it (R,
-  `edge.rs`). The compositor also knows whether the person wants reduced motion.
+- The spring is the one that the desktop's end edge moves by (`spring.rs`), with a step at each refresh.
+  The first picture of a movement may be late, for much is drawn anew in it. The step after it is one
+  refresh all the same: the row waits, and does not jump.
 - The bar and the dock are drawn over the moving pictures, so their own blur is made at each refresh.
   By their area that is less than half the cost of one 560x380 pt window's (E), which `blur-behind.md`
   has at 9 to 15 ms on our software renderers at scale 2. If that does not hold 60 Hz there, their
@@ -306,7 +309,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 7 are built. From piece 6 on a person can reach
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 8 are built. From piece 6 on a person can reach
 a second desktop; before it nothing could be seen.
 The lines are estimates, without the checks.
 

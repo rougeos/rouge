@@ -50,7 +50,9 @@ use smithay::{
 
 use crate::{
     dialogs::{parent_of, parents, root_of},
+    row::{Fade, Going},
     screens::ScreenId,
+    spring::Spring,
     state::Comp,
 };
 
@@ -98,11 +100,15 @@ pub struct Row {
     pub is_kept: bool,
     /// Where it stands while it moves, in desktops from the first (row.rs); none: at rest.
     pub stands: Option<f64>,
+    /// Its way from there to the desktop in sight.
+    pub way: Option<Spring>,
+    /// With reduced motion: the desktop that was in sight, over the one that is.
+    pub fades: Option<Fade>,
 }
 
 impl Default for Row {
     fn default() -> Row {
-        Row { desktops: vec![DesktopId::new()], at: 0, is_kept: false, stands: None }
+        Row { desktops: vec![DesktopId::new()], at: 0, is_kept: false, stands: None, way: None, fades: None }
     }
 }
 
@@ -126,10 +132,10 @@ impl Row {
         new
     }
 
-    /// Those at the end that are left and empty go. Whether any did.
+    /// Those at the end that are left and empty go, once none of them is seen. Whether any did.
     fn tidy(&mut self, is_empty: impl Fn(DesktopId) -> bool) -> bool {
         let before = self.desktops.len();
-        while !self.is_kept && self.desktops.len() > self.at + 1 && self.desktops.last().is_some_and(|d| is_empty(*d)) {
+        while !self.is_kept && !self.is_moving() && self.desktops.len() > self.at + 1 && self.desktops.last().is_some_and(|d| is_empty(*d)) {
             self.desktops.pop();
         }
         self.desktops.len() != before
@@ -185,7 +191,7 @@ impl Comp {
             (None, Way::Right) if self.windows_in_sight().any(|w| self.desktop_of(w) == from) => self.screens[screen].row.add(),
             _ => return,
         };
-        if let Err(why) = self.go_to_desktop(to) {
+        if let Err(why) = self.go_to_desktop(to, Going::Seen) {
             tracing::debug!("desktop {} is not shown: {why}", to.0);
         }
     }
@@ -198,7 +204,7 @@ impl Comp {
     /// The shell asks for a desktop, at the person's press.
     pub fn desktop_said(&mut self, say: Say) {
         let to = self.desktop_numbered(say.desktop).filter(|_| !self.lock.is_shut()).ok_or("no such desktop, or the screen is locked");
-        if let Err(why) = to.and_then(|to| self.go_to_desktop(to)) {
+        if let Err(why) = to.and_then(|to| self.go_to_desktop(to, Going::Seen)) {
             tracing::debug!("desktop {}, asked for by the shell, is not shown: {why}", say.desktop);
         }
     }
@@ -231,15 +237,16 @@ impl Comp {
         self.screens.ids().find_map(|s| self.screens[s].row.position(desktop)).unwrap_or(0)
     }
 
-    /// A screen shows another desktop of its row, at once. The keyboard goes to that one's front
-    /// window. Where it has none, a window of another screen keeps the keyboard, and one that is out of
-    /// sight now leaves it to nobody.
-    pub fn go_to_desktop(&mut self, to: DesktopId) -> Result<(), &'static str> {
-        self.show_desktop(to, None)
+    /// A screen shows another desktop of its row. It is the one in sight from now on, wherever the row
+    /// is still seen on its way there (`going`). The keyboard goes to that one's front window. Where it
+    /// has none, a window of another screen keeps the keyboard, and one that is out of sight now leaves
+    /// it to nobody.
+    pub fn go_to_desktop(&mut self, to: DesktopId, going: Going) -> Result<(), &'static str> {
+        self.show_desktop(to, None, going)
     }
 
     /// The same. `first`: the window there that comes forward, in place of its front one.
-    fn show_desktop(&mut self, to: DesktopId, first: Option<&Window>) -> Result<(), &'static str> {
+    fn show_desktop(&mut self, to: DesktopId, first: Option<&Window>, going: Going) -> Result<(), &'static str> {
         let found = self.screens.ids().find_map(|s| Some((s, self.screens[s].row.position(to)?)));
         let Some((screen, position)) = found else { return Err("no such desktop") };
         let from = self.screens[screen].row.in_sight();
@@ -250,7 +257,10 @@ impl Comp {
         if !self.buttons_down.is_empty() {
             return Err("a button is held");
         }
-        self.row_stands(screen, None)?;
+        let was = self.screens[screen].row.place();
+        // What lies beside the desktop goes back as at a press on it, and the keyboard with it.
+        self.edge_back(crate::edge::Why::Desktop);
+        self.glide_end();
         // Menus on every screen: one left open would keep the keyboard.
         for s in self.screens.ids() {
             self.end_under_way(s, "another desktop is shown", InputTime::now());
@@ -261,6 +271,11 @@ impl Comp {
         self.desktop_changes.add(self.activation.presses.number(), from);
         self.hide(&leaving, from);
         self.show(&coming);
+        if going == Going::Seen {
+            self.row_goes(screen, was, from);
+        } else {
+            self.row_rests(screen);
+        }
         // (No menu that closed above fades on the desktop that comes.)
         self.leaving.screen_goes(screen);
         tracing::debug!("desktop {} is shown, and {} no longer: {} windows come and {} go", to.0, from.0, coming.len(), leaving.len());
@@ -294,7 +309,7 @@ impl Comp {
         if screen.is_none_or(|s| self.desktop_at(s, press) == desktop) {
             return false;
         }
-        match self.show_desktop(desktop, Some(w)) {
+        match self.show_desktop(desktop, Some(w), Going::Seen) {
             Ok(()) => true,
             Err(why) => {
                 tracing::debug!("window {}: its desktop does not come: {why}", crate::state::win_id(w));
