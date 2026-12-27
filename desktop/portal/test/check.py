@@ -60,12 +60,14 @@ class Bus:
     def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}):
         self.work, self.config = work, work / "home/config"
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
-        for folder in (self.config, work / "services", work / "portals", work / "run"):
+        # Of the external disks: the base system makes the first folder, rouge-disks the person's in it.
+        self.disks = work / "disks/1000"
+        for folder in (self.config, work / "services", work / "portals", work / "run", work / "disks"):
             folder.mkdir(parents=True)
         (work / "run").chmod(0o700)
         self.log = work / "log"
         # A shell between the bus and each program, for its log and its peak of memory.
-        self.service(NAME, f"exec {program} --folder {self.folder}")
+        self.service(NAME, f"exec {program} --folder {self.folder} --disks {self.disks}")
         for name, command in others.items():
             self.service(name, command)
         if front_end:
@@ -101,14 +103,34 @@ class Bus:
 
     def document_portal(self):
         """The front end asks the document portal for its folder as it starts, and does not start
-        without it. The real one mounts a file system; this answers that one question."""
-        node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.portal.Documents"><method name="GetMountPoint">'
-                                            '<arg type="ay" direction="out"/></method><property name="version" type="u" access="read"/></interface></node>')
+        without it. The real one mounts a file system; this answers that one question, and has the
+        files (`documents`: by their number, the path and each app's rights) that the program asks for
+        when a disk is closing. It notes what is granted, and with `is_portal_stuck` answers no more."""
+        self.documents, self.granted, self.is_portal_stuck = {}, [], False
+        method = lambda name, *arguments: f'<method name="{name}">' + "".join(f'<arg type="{kind}" direction="{way}"/>' for way, kind in arguments) + "</method>"
+        node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.portal.Documents">' + method("GetMountPoint", ("out", "ay"))
+                                            + method("List", ("in", "s"), ("out", "a{say}")) + method("Info", ("in", "s"), ("out", "ay"), ("out", "a{sas}"))
+                                            + method("GrantPermissions", ("in", "s"), ("in", "s"), ("in", "as"))
+                                            + '<property name="version" type="u" access="read"/></interface></node>')
+        def answer(*call):
+            name, arguments, asked = call[4], call[5].unpack(), call[-1]
+            if name == "GetMountPoint":
+                asked.return_value(GLib.Variant("(ay)", (b"/nowhere\0",)))
+            elif self.is_portal_stuck:
+                pass
+            elif name == "List":
+                asked.return_value(GLib.Variant("(a{say})", ({number: path.encode() + b"\0" for number, (path, _) in self.documents.items()},)))
+            elif name == "Info":
+                path, apps = self.documents[arguments[0]]
+                asked.return_value(GLib.Variant("(aya{sas})", (path.encode() + b"\0", apps)))
+            else:
+                self.granted.append(arguments)
+                asked.return_value(None)
         connection, loop = self.connect(), GLib.MainContext()
         def serve():
             loop.push_thread_default()
             connection.register_object("/org/freedesktop/portal/documents", node.interfaces[0],
-                                       lambda *call: call[-1].return_value(GLib.Variant("(ay)", (b"/nowhere\0",))),
+                                       answer,
                                        lambda *_: GLib.Variant("u", 5), None)
             while True:
                 loop.iteration(True)
@@ -448,7 +470,7 @@ def rests(bus):
     before = wakes()
     time.sleep(5)
     after = wakes()
-    check("nothing asked for 5 s: it does not wake", after == before and len(before) == 2, f"{sum(after.values()) - sum(before.values())} wakeups, {len(before)} threads, then {len(after)}")
+    check("nothing asked for 5 s: it does not wake", after == before and len(before) == 3, f"{sum(after.values()) - sum(before.values())} wakeups, {len(before)} threads, then {len(after)}")
     descriptors = len(os.listdir(f"/proc/{pid}/fd"))
     for number in range(30):
         bus.put({"colorScheme": "dark" if number % 2 else "light"})
@@ -558,6 +580,53 @@ def watched(bus):
         program.wait()
 
 
+def disks(bus):
+    """An external disk is to be taken out: the grants for its files are given again as they are."""
+    volume, other = "/run/media/ann/3f9a1c2b-41-p1-417", "/run/media/ann/3f9a1c2b-42-p1-418"
+    bus.documents.update({"a1": (f"{volume}/report.txt", {"org.example.One": ["read"], "org.example.Two": ["read", "write"]}), "b2": (f"{volume}/in/deep", {"org.example.One": ["read"]}),
+                          "c3": (f"{other}/report.txt", {"org.example.One": ["read"]}), "d4": ("/home/ann/user/x", {"org.example.One": ["read"]})})
+    ours = sorted([("a1", "org.example.One", []), ("a1", "org.example.Two", []), ("b2", "org.example.One", [])])
+
+    def write(eject=None, state="open", folder=volume):
+        disk = {"attachment": "3f9a1c2b-41", "volumes": [{"volume": "3f9a1c2b-41-p1", "state": state, "folder": folder}]} | ({"closing": {"eject": eject}} if eject else {})
+        (bus.disks / ".new").write_text(json.dumps({"version": 1, "written": time.monotonic_ns(), "disks": [disk], "ejected": [], "vanished": []}))
+        (bus.disks / ".new").rename(bus.disks / "state.json")
+
+    def granted(count):
+        """What was granted since the last look, once there is that much, and a moment later still."""
+        until(lambda: len(bus.granted) >= count)
+        time.sleep(0.3)
+        seen, bus.granted = sorted(bus.granted), []
+        return seen
+
+    bus.read_all()
+    bus.disks.mkdir()
+    write()
+    check("a disk is open: nothing is granted", (seen := granted(0)) == [], seen)
+    seconds = timed(lambda: (write(7, "closing"), until(lambda: len(bus.granted) == len(ours))))
+    check("it is closing: each app's grant for each of its files is given again, with no right added", (seen := granted(len(ours))) == ours, seen)
+    check("and soon enough: the service waits about a second", seconds < 0.5, f"{seconds * 1000:.0f} ms")
+    write(7, "closing")
+    check("the file written again during the same eject: nothing more", (seen := granted(0)) == [], seen)
+    write()
+    write(9, "closing")
+    check("the next eject: once more", (seen := granted(len(ours))) == ours, seen)
+    bus.stop()
+    bus.read_all()
+    check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
+    bus.is_portal_stuck = True
+    write(11, "closing")
+    time.sleep(0.2)
+    seconds = timed(bus.read_all)
+    check("the document portal answers no more: other questions do not wait for it", seconds < AT_ONCE, f"{seconds * 1000:.0f} ms")
+    bus.is_portal_stuck = False
+    write(13, "closing", other)
+    until(lambda: bus.granted, 7)
+    check("and the next disk has its turn after it", (seen := granted(1)) == [("c3", "org.example.One", [])], seen)
+    shutil.rmtree(bus.disks)
+    bus.documents.clear()
+
+
 def bus_ends(bus):
     """The last step: the bus is gone after it."""
     bus.read_all()
@@ -567,7 +636,7 @@ def bus_ends(bus):
     check("and it says why", "the session bus went away" in bus.log.read_text())
 
 
-STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, watched, front_end, bus_ends]
+STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, watched, disks, front_end, bus_ends]
 
 
 def main():
