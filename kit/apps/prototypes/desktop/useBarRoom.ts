@@ -9,7 +9,8 @@
 // it plays, the status items give way to the least of it, and it goes only when that does not fit
 // either; paused, it gives way before them.
 //
-// The titles are as wide as their words, so their widths are read once they are drawn, and kept.
+// The titles and the clock are as wide as their words, so their widths are read once they are drawn.
+// Only what does not depend on this layout is read: a frame may still show the one before it.
 import { native, type HostNode } from "@rouge-kit/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
@@ -40,7 +41,7 @@ export interface BarRoomAsked {
 
 export interface BarRoom {
   readonly barRef: RefObject<HostNode | null>;
-  readonly statusRef: RefObject<HostNode | null>;
+  readonly clockRef: RefObject<HostNode | null>;
   /** The ref of a title's place, by the title. */
   readonly titleRef: (title: string) => (node: HostNode | null) => void;
   /** The space before a title (or before the last menu, MORE): across the middle for the first one
@@ -76,6 +77,9 @@ const TITLE_GAP = 2;
 /** What one status item takes: its icon, and the row's `gap-3`. */
 const STATUS_ITEM = 16 + 12;
 
+/** The status row's sides (`px-2`), which it takes besides its items and the clock. */
+const STATUS_SIDES = 2 * 8;
+
 /** How long after a change the places are read, and how often again until all are drawn. */
 const READ_MS = 30;
 const READ_TRIES = 40;
@@ -84,12 +88,13 @@ const READ_TRIES = 40;
 // Hook.
 //
 
-/** `titles`: the app's menus, in order; `width` and `end`: the bar's width and the padding at its
- *  end; `items`: how many status items there are before the clock. Undefined `asked`: nothing is
+/** `titles`: the app's menus, in order; `size` and `end`: the bar's width and height, and the padding at
+ *  its end; `items`: how many status items there are before the clock. Undefined `asked`: nothing is
  *  read and nothing moves. */
-export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly string[], width: number, end: number, items: number): BarRoom => {
+export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly string[], size: readonly [number, number], end: number, items: number): BarRoom => {
+  const [width, height] = size;
   const barRef = useRef<HostNode | null>(null);
-  const statusRef = useRef<HostNode | null>(null);
+  const clockRef = useRef<HostNode | null>(null);
   const drawn = useRef(new Map<string, HostNode>());
   const widths = useRef(new Map<string, number>());
   const refs = useRef(new Map<string, (node: HostNode | null) => void>());
@@ -102,13 +107,14 @@ export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly str
   /** Reads what is drawn and lays it out; false while something is not drawn yet. */
   const read = (): boolean => {
     const bar = barRef.current && native.rect(barRef.current);
-    const status = statusRef.current && native.rect(statusRef.current);
+    const clock = clockRef.current && native.rect(clockRef.current);
     const boxes = titles.map(title => ({ title, r: drawn.current.has(title) ? native.rect(drawn.current.get(title)!) : null }));
-    if (!bar || !status || !(bar[2] > 0) || !(status[2] > 0) || !boxes[0]?.r || !(boxes[0].r[2] > 0)) {
+    if (!bar || !clock || !(bar[3] > 0) || !(clock[2] > 0) || !boxes[0]?.r || !(boxes[0].r[2] > 0)) {
       return false;
     }
-    // The canvas may be zoomed: the places are read in the window's points.
-    const scale = width / bar[2];
+    // The canvas may be zoomed: the places are read in the window's points. By the height, since the
+    // width drawn may still be the one before.
+    const scale = height / bar[3];
     for (const { title, r } of boxes) {
       if (r && r[2] > 0) {
         widths.current.set(title, r[2] * scale);
@@ -136,9 +142,8 @@ export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly str
       return { after, end: middle ? Math.max(x, middle.x + middle.w) : x };
     };
     const row = titles.map(title => ({ title, w: widths.current.get(title)! }));
-    const clock = status[2] * scale - was.statusCount * STATUS_ITEM;
     // Where the menus end at the latest: at the clock, with every status item gone.
-    const last = width - end - clock;
+    const last = width - end - STATUS_SIDES - clock[2] * scale;
     let titleCount = titles.length;
     let at = place(row);
     while (at.end > last && titleCount > 0) {
@@ -146,9 +151,14 @@ export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly str
       at = place([...row.slice(0, titleCount), { title: MORE, w: MORE_W }]);
     }
     const room = last - at.end;
-    const kept = asked && room >= asked.kept ? asked.kept : 0;
-    const statusCount = titleCount < titles.length ? 0 : Math.min(items, Math.floor((room - kept) / STATUS_ITEM));
-    const free = { start: at.end, end: last - statusCount * STATUS_ITEM };
+    const kept = asked?.kept ?? 0;
+    // With the last menu out, what is left over is less than a title: it stays empty, or what plays
+    // would come and go with the bar's width.
+    const hasMore = titleCount < titles.length;
+    // While something plays, the status items have gone before it does, and do not come back when it
+    // goes too.
+    const statusCount = hasMore ? 0 : Math.max(0, Math.min(items, Math.floor((room - kept) / STATUS_ITEM)));
+    const free = { start: hasMore ? last : at.end, end: last - statusCount * STATUS_ITEM };
     const isNear = (a: number | undefined, b: number | undefined) => Math.abs((a ?? 0) - (b ?? 0)) < 0.5;
     const isSame = was.statusCount === statusCount && was.titleCount === titleCount && was.after?.title === at.after?.title && isNear(was.after?.space, at.after?.space)
       && was.free !== undefined && isNear(was.free.start, free.start) && isNear(was.free.end, free.end);
@@ -174,7 +184,7 @@ export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly str
     };
     timer = setTimeout(again, READ_MS);
     return () => clearTimeout(timer);
-  }, [version, isAsked, titles.join("\n"), middle?.x, middle?.w, asked?.kept, width, end, items]);
+  }, [version, isAsked, titles.join("\n"), middle?.x, middle?.w, asked?.kept, width, height, end, items]);
 
   const titleRef = (title: string) => {
     const known = refs.current.get(title);
@@ -195,7 +205,7 @@ export const useBarRoom = (asked: BarRoomAsked | undefined, titles: readonly str
 
   return {
     barRef,
-    statusRef,
+    clockRef,
     titleRef,
     spaceBefore: title => (middle && places.after?.title === title ? places.after.space : 0),
     titleCount: Math.min(places.titleCount, titles.length),

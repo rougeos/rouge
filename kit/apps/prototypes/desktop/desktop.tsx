@@ -56,6 +56,7 @@ const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messag
 const OnBlack = createContext(false);
 
 const NO_TITLES: readonly string[] = [];
+const NO_SIZE = [0, 0] as const;
 
 /** How many status items there are before the clock. */
 const STATUS_ITEMS = 3;
@@ -424,6 +425,11 @@ const SystemMark = tiwi.view`
   px-2
 `;
 
+const ClockPlace = tiwi.view`
+  flex
+  shrink-0
+`;
+
 const StatusRow = tiwi.view`
   flex
   flex-row
@@ -633,7 +639,7 @@ const Status: FC<StatusProps> = props => {
   const isBlack = useContext(OnBlack);
   const count = room ? room.statusCount : STATUS_ITEMS;
   return (
-    <StatusRow ref={room?.statusRef} measure={room !== undefined} role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"} $endsInClock={isBlack && !!clock && !end}>
+    <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"} $endsInClock={isBlack && !!clock && !end}>
       {isBlack ? (
         // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
         // battery drawn to its level (82%, the bar's own canvas's).
@@ -655,7 +661,9 @@ const Status: FC<StatusProps> = props => {
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
-        <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+        <ClockPlace ref={room?.clockRef} measure={room !== undefined} role="none">
+          <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+        </ClockPlace>
       )}
       {end}
     </StatusRow>
@@ -741,7 +749,7 @@ export const Desktop: FC<DesktopProps> = props => {
   // The bar's padding is 8 pt short of where its first and last items' ink starts (the app's name
   // and the clock sit 8 pt into their own boxes).
   const frameStyle = f ? { h: f.h, pl: f.ps - 8, pr: f.pe - 8, ...(f.look === "strip" ? { mt: f.y, ml: f.x, mr: f.x, radius: f.radius } : {}) } : undefined;
-  const barRoom = useBarRoom(f ? barApp?.room : undefined, barApp ? barApp.menus.map(m => String(m.title)) : NO_TITLES, f?.w ?? 0, f ? f.pe - 8 : 0, STATUS_ITEMS);
+  const barRoom = useBarRoom(f ? barApp?.room : undefined, barApp ? barApp.menus.map(m => String(m.title)) : NO_TITLES, f ? [f.w, f.h] : NO_SIZE, f ? f.pe - 8 : 0, STATUS_ITEMS);
   const room = f && barApp ? barRoom : undefined;
   const c = isBlack ? crop : undefined;
   // The area's top edge over the bar (T310), the wallpaper and the windows held in place against it.
