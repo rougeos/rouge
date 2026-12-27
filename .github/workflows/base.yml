@@ -2590,6 +2590,10 @@ jobs:
           "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
         rm -rf "$k/private"
         verify | tee -a out/sign.txt
+        # And as the updater reads it, both architectures (task T2108).
+        printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' \
+          | sudo tee /etc/containers/registries.conf.d/zz-rehearsal.conf > /dev/null
+        os/tools/update-look "localhost:5000/rouge-dev:$SHA" "$VERSION" | tee -a out/sign.txt
         { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md
     # Task T1489: before `latest` moves. A list that names a version that is
     # not published, or drops one that `latest` has, stops the job here.
