@@ -148,9 +148,9 @@ impl Backend {
         }
     }
 
-    /// The picture of a popup that is being destroyed, as the last frame drew it, and its place
-    /// in the pass's pixels (leaving.rs).
-    pub fn keep_popup(&mut self, screen: ScreenId, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
+    /// The picture of a popup or a window that goes, as the last frame drew it, and its place in
+    /// the pass's pixels (leaving.rs).
+    pub fn keep(&mut self, screen: ScreenId, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
         use crate::leaving::{keep_gles, keep_pixman};
         match self {
             Backend::Headless(h) => {
@@ -167,6 +167,14 @@ impl Backend {
                     ScreenRenderer::Pixman(r) => keep_pixman(r, last, &shrink.blur_pixman),
                 }
             }
+        }
+    }
+
+    /// Whether the processor draws.
+    pub fn is_pixman(&self) -> bool {
+        match self {
+            Backend::Headless(h) => matches!(h.gfx, HeadlessGfx::Pixman { .. }),
+            Backend::Udev(u) => matches!(u.renderer, ScreenRenderer::Pixman(_)),
         }
     }
 

@@ -172,7 +172,7 @@ smithay::backend::renderer::element::render_elements! {
     Beside=Counted<Beside<AppSurface<R>>>,
     /// The black behind it.
     Black=Black,
-    /// A popup that has gone, as its picture (leaving.rs).
+    /// A popup or a window that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
@@ -236,6 +236,10 @@ pub struct SceneInput<'a> {
     pub focused: Option<Window>,
     /// The popups that have gone and are still seen (leaving.rs).
     pub gone: &'a [crate::leaving::Gone],
+    /// The windows, the same.
+    pub gone_windows: &'a [crate::leaving::GoneWindow],
+    /// The windows on their way in (entering.rs).
+    pub entering: &'a crate::entering::Entering,
     /// The front window is fullscreen, or a dialog over one (mode.rs).
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
@@ -250,7 +254,15 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if let Some(cost) = s.cost.filter(|c| crate::cost::counts(c)) {
+    tag_for(s.cost, elems, kind);
+}
+
+fn tag_for<R>(cost: Option<&std::cell::RefCell<crate::cost::Cost>>, elems: &[OutElem<R>], kind: &str)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(cost) = cost.filter(|c| crate::cost::counts(c)) {
         cost.borrow_mut().labels.extend(elems.iter().map(|e| (e.id().clone(), kind.to_string())));
     }
 }
@@ -260,6 +272,17 @@ impl SceneInput<'_> {
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
         self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
     }
+}
+
+/// What a window is drawn with beside its own (`window_framed`).
+pub struct Around<'a> {
+    /// `SceneInput`'s.
+    pub material: bool,
+    pub tint: crate::fill::Tint,
+    pub is_grabbed: bool,
+    pub is_focused: bool,
+    pub gone: &'a [crate::leaving::Gone],
+    pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -302,6 +325,8 @@ macro_rules! scene_input {
             carried: $c.carried_over(screen),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
+            gone_windows: &$c.leaving.windows,
+            entering: &$c.entering,
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
@@ -422,7 +447,9 @@ where
 {
     let mut out = cursor(r, s, s.scale);
     tag(s, &out, "pointer");
-    out.extend(content(r, s, s.scale, cards));
+    let content = content(r, s, s.scale, cards);
+    s.entering.after(out.len());
+    out.extend(content);
     out
 }
 
@@ -607,6 +634,9 @@ pub struct ShrinkCache {
     /// The wallpaper's (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
+    /// The pictures of the windows entering (entering.rs), the same way.
+    entering_gles: crate::entering::Pictures<GlesTexture>,
+    entering_pixman: crate::entering::Pictures<PixmanTexture>,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -1716,6 +1746,8 @@ where
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
+        // (Nothing of a window is held on under it.)
+        cache.entering_gles.clear();
         return c;
     }
     let mut c = desktop_gles(r, s, cache, screen);
@@ -1732,6 +1764,8 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
+        // (Nothing of a window is held on under it.)
+        cache.entering_pixman.clear();
         return c;
     }
     // SAFETY: the caller's, passed on.
@@ -1763,7 +1797,8 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: cards.states, failed: None, whole };
+            let entering = pass_px(s).and_then(|px| crate::entering::gather_gles(r, &mut elems, s, s.scale, px, &mut cache.entering_gles));
+            return Composed { elems, inner: both(cards.states, entering), failed: None, whole };
         }
         Err(e) => return fallback_gles(r, s, cache, e, screen),
     };
@@ -1779,10 +1814,11 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
+        let entering = crate::entering::gather_gles(r, &mut inner, s, s.scale, px, &mut cache.entering_gles);
         let (tex, mut states) = cache.picture.draw_gles(r, &inner, inner_size, s.scale, crate::card_times::Step::Picture)?;
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
-        states.states.extend(cards.states.into_iter().flat_map(|c| c.states));
+        states.states.extend(both(cards.states, entering).into_iter().flat_map(|c| c.states));
         Ok((tex, states))
     })();
     match made {
@@ -1797,6 +1833,18 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
+    }
+}
+
+/// What was seen in the pictures of a pass: the desktops' (row.rs) and those of the windows entering
+/// (entering.rs).
+fn both(cards: Option<RenderElementStates>, entering: Option<RenderElementStates>) -> Option<RenderElementStates> {
+    match (cards, entering) {
+        (Some(mut all), Some(more)) => {
+            all.states.extend(more.states);
+            Some(all)
+        }
+        (cards, entering) => cards.or(entering),
     }
 }
 
@@ -1815,6 +1863,8 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
+        let entering = crate::entering::gather_gles(r, &mut c.elems, s, outer, px, &mut cache.entering_gles);
+        c.inner = both(c.inner, entering);
     }
     c
 }
@@ -1831,7 +1881,11 @@ unsafe fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mu
     let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
         c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::leaving::prepass_pixman(r, &mut c.elems);
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
+        outer_filter(r, s, cache, outer, true, false);
+        let entering = crate::entering::gather_pixman(r, &mut c.elems, s, outer, px, &mut cache.entering_pixman);
+        c.inner = both(c.inner, entering);
         outer_filter(r, s, cache, outer, true, false);
     }
     c
@@ -1858,12 +1912,16 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
                 let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
                 tag(s, wall.as_slice(), "wallpaper");
                 elems.extend(wall);
+                crate::leaving::prepass_pixman(r, &mut elems);
                 let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: cards.states, failed: None, whole };
+            let entering = pass_px(s).and_then(|px| crate::entering::gather_pixman(r, &mut elems, s, s.scale, px, &mut cache.entering_pixman));
+            // (It may have set its own.)
+            outer_filter(r, s, cache, s.scale, true, screen);
+            return Composed { elems, inner: both(cards.states, entering), failed: None, whole };
         }
         // SAFETY: the caller's, passed on.
         Err(e) => return unsafe { fallback_pixman(r, s, cache, e, screen) },
@@ -1877,15 +1935,18 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
         tag(s, wall.as_slice(), "wallpaper");
         inner.extend(wall);
+        crate::leaving::prepass_pixman(r, &mut inner);
         let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
+        inner_filter(r, s, cache);
+        let entering = crate::entering::gather_pixman(r, &mut inner, s, s.scale, px, &mut cache.entering_pixman);
         inner_filter(r, s, cache);
         // SAFETY: the same.
         let (tex, mut states) = unsafe { cache.picture.draw_pixman(r, &inner, inner_size, s.scale) }?;
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
-        states.states.extend(cards.states.into_iter().flat_map(|c| c.states));
+        states.states.extend(both(cards.states, entering).into_iter().flat_map(|c| c.states));
         Ok((tex, states))
     })();
     match made {
@@ -1916,7 +1977,9 @@ where
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
     tag(s, &elems, "pointer");
-    elems.extend(content(r, s, outer, cards.elems));
+    let content = content(r, s, outer, cards.elems);
+    s.entering.after(elems.len());
+    elems.extend(content);
     Composed { elems, inner: cards.states, failed: Some(why), whole }
 }
 
@@ -2017,6 +2080,8 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // (The desktops that move were walked before: nothing of theirs is an element of this pass.)
+    s.entering.begin();
     over_everything(r, &mut out, s, scale);
     // As Smithay's space draws it (space_render_elements), with frames:
     // the layers above windows, the windows from the top, the layers below.
@@ -2299,6 +2364,11 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     for w in s.windows().rev() {
+        // What has gone from over it (leaving.rs).
+        if !s.gone_windows.is_empty() {
+            let id = crate::state::win_id(w);
+            crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over == Some(id));
+        }
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
         let before = out.len();
@@ -2330,6 +2400,7 @@ where
         if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
+        let own = out.len();
         // Its surfaces at its app's factor (app_scale.rs).
         let corner = crate::shape::sane_rect(w.geometry()).loc;
         let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
@@ -2352,8 +2423,16 @@ where
                 );
                 tag(s, &out[before..], "window");
             }
-            Some(f) => window_framed(r, out, w, f, &at, scale, s),
+            Some(f) => {
+                let around = Around { material: s.material, tint: s.tint, is_grabbed: s.grabbed == Some(w), is_focused: s.focused.as_ref() == Some(w), gone: s.gone, cost: s.cost };
+                window_framed(r, out, w, f, &at, scale, &around);
+            }
         }
+        s.entering.has(crate::state::win_id(w), own, out.len());
+    }
+    if !s.gone_windows.is_empty() {
+        let shown: Vec<u64> = s.windows().map(crate::state::win_id).collect();
+        crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
     }
 }
 
@@ -2427,14 +2506,14 @@ pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f6
 /// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
-fn window_framed<R>(
+pub fn window_framed<R>(
     r: &mut R,
     out: &mut Vec<OutElem<R>>,
     w: &Window,
     f: &crate::frames::Frame,
     at: &Placed,
     scale: f64,
-    s: &SceneInput<'_>,
+    s: &Around<'_>,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -2442,7 +2521,7 @@ fn window_framed<R>(
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
     let (material, tint) = (s.material, s.tint);
-    let (grabbed, focused) = (s.grabbed == Some(w), s.focused.as_ref() == Some(w));
+    let (grabbed, focused) = (s.is_grabbed, s.is_focused);
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
@@ -2458,7 +2537,7 @@ fn window_framed<R>(
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
         );
-        tag(s, &out[before..], "popup");
+        tag_for(s.cost, &out[before..], "popup");
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
         let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
@@ -2536,7 +2615,7 @@ fn window_framed<R>(
             }
         }
         let n = out.len() - before;
-        tag(s, &out[before..], "shadow");
+        tag_for(s.cost, &out[before..], "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
@@ -2546,7 +2625,7 @@ fn window_framed<R>(
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
-    tag(s, &out[before..], "title bar");
+    tag_for(s.cost, &out[before..], "title bar");
     let tree = |r: &mut R| -> Vec<AppSurface<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
@@ -2611,7 +2690,7 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
-        tag(s, &out[before..], "window");
+        tag_for(s.cost, &out[before..], "window");
         shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
@@ -2629,7 +2708,7 @@ fn window_framed<R>(
         Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
-    tag(s, &out[before..], "window");
+    tag_for(s.cost, &out[before..], "window");
     shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
@@ -3068,7 +3147,7 @@ impl Comp {
         if let Some(i) = self.drag_icon() {
             with_surfaces_surface_tree(i, update);
         }
-        self.popups_shown(screen);
+        self.leaving_shown(screen);
     }
 
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
@@ -3252,15 +3331,15 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // The desktop's edge on its way (edge.rs), a row of desktops (row.rs),
-        // a popup that leaves (leaving.rs), the cover that comes or goes (lock.rs): the next frame,
+        // The desktop's edge on its way (edge.rs), a row of desktops (row.rs), what leaves and what
+        // enters (leaving.rs, entering.rs), the cover that comes or goes (lock.rs): the next frame,
         // at the next refresh (on the screen, once this one's page flip is done).
         if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() {
             self.schedule_redraw();
-        } else if self.leaving.runs() && self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())) {
+        } else if self.leaves_on(screen) || self.enters_on(screen) {
             self.schedule_redraw_on(screen.bit());
         }
         self.after_pass(screen, drawn);
