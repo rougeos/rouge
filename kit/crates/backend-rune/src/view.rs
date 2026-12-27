@@ -1047,9 +1047,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     {
         root = crate::popups::after_build(h, cx, root);
     }
-    if crate::motion_reduced::needs_frame(h) {
-        cx.wake_at_unix(cx.unix_ms());
-    }
+    crate::motion_reduced::after_view(h);
     crate::image::prune(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);
@@ -1075,10 +1073,9 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(h: &mut Host, _now: f64, tx: &mut Tx) -> bool {
-    let is_moving = crate::motion_reduced::poll(h, tx);
+pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(h, tx) || is_moving;
+    return crate::popups::poll(_h, _tx);
     #[cfg(not(feature = "overlay-surfaces"))]
-    is_moving
+    false
 }

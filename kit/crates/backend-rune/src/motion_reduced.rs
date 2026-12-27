@@ -19,7 +19,8 @@ use kit_core::protocol::Event;
 use kit_core::style::{Insets, Style};
 use rune::{Anim, El, Tx};
 
-use crate::host::{Host, Slot};
+use crate::drawers::Drawer;
+use crate::host::{Host, OWN_WINDOW, Slot};
 
 /// The renderer's longest fade under Reduce Motion.
 const FADE: Duration = Duration::from_millis(180);
@@ -43,7 +44,7 @@ pub(crate) struct Seen {
     place: (Option<Insets>, Option<[f32; 2]>),
     born: Instant,
     moved: Option<Instant>,
-    /// Drawn unseen until the next poll.
+    /// Drawn unseen until the next commit.
     is_hidden: bool,
 }
 
@@ -79,7 +80,7 @@ pub(crate) fn before_view(h: &Host, is_reduced: bool) {
     let state = &h.motion;
     state.is_animated.set(state.was_asked.replace(false));
     let was = state.is_reduced.replace(Some(is_reduced));
-    // Kept until the poll, however often the view runs before it.
+    // Kept until released, however often the view runs before that.
     state.is_landing.set(is_reduced && (state.is_landing.get() || was == Some(false)));
     // Held while it is sent, so that an older one cannot pass it (`connected`).
     let mut told = TOLD.lock().unwrap();
@@ -120,14 +121,23 @@ pub(crate) fn element(h: &Host, id: NodeId, st: &Style, plan: &Plan, e: El) -> E
     }
 }
 
-/// Whether the view of `h` leaves something for a poll to do: the view then asks for a frame.
-pub(crate) fn needs_frame(h: &Host) -> bool {
-    h.motion.is_landing.get() || h.program.moving.borrow().values().any(|s| s.slot == h.slot && s.is_hidden)
+/// The view of `h` has run. What it drew unseen, and what is to land, takes another commit, which
+/// an update of the state asks for: it runs once this view's commit is made. (A wake asked from a
+/// view for a time that has come is not one the renderer keeps.)
+pub(crate) fn after_view(h: &Host) {
+    let is_hiding = h.program.moving.borrow().values().any(|s| s.slot == h.slot && s.is_hidden);
+    if !is_hiding && !h.motion.is_landing.get() {
+        return;
+    }
+    let own = || crate::HANDLE.get().filter(|_| h.slot == OWN_WINDOW).map(|handle| Drawer::Window(handle.app.clone()));
+    if let Some(state) = crate::drawers::of_slot(h.slot).or_else(own) {
+        state.update_if(release);
+    }
 }
 
 /// Lands what was under way as the setting came on, or lets what was drawn unseen fade in.
 /// Whether the view must run again.
-pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
+fn release(h: &mut Host, tx: &mut Tx) -> bool {
     if h.motion.is_landing.replace(false) {
         tx.settle_keep_scroll();
         return true;
@@ -170,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn a_place_that_changes_is_unseen_until_the_poll() {
+    fn a_place_that_changes_is_unseen_until_released() {
         let start = Instant::now();
         let mut seen = Seen::new(0, &at(-28.0), start);
         assert!(!drawn(&mut seen, -28.0, start, 500));
@@ -187,7 +197,7 @@ mod tests {
         let mut unseen = 0;
         for frame in 0..30 {
             unseen += u32::from(drawn(&mut seen, frame as f32 + 1.0, start, 1000 + 16 * frame));
-            // The poll before the next one.
+            // The release before the next one.
             seen.is_hidden = false;
         }
         assert_eq!(unseen, 1);
