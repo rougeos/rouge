@@ -3,12 +3,15 @@
 // Its names and types are those of its interface file, which test/answersService.test.mjs holds
 // this file to.
 //
-// `Watch` does not exist yet, so nothing tells an app of a change made elsewhere. Read again when
-// the app's window becomes active, and after each save, whatever it answered. Do not poll.
+// An app that goes on showing the answers reads `answers.list` (answersList.ts), which follows the
+// changes made elsewhere, and saves here: `save` has it read again before it ends.
 //
 // A word that an app is not given here is not allowed: never draw it as a yes.
+import { answersListOf, type AnswersList } from "./answersList.ts";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
+import type { OwnSource } from "./sources.ts";
+import { reread, type Followed } from "./stateFile.ts";
 
 /** What an app may be allowed to do. Today one word. */
 export type AnswerWordName = "notifications";
@@ -64,6 +67,18 @@ export interface AnswersService {
   ) => Promise<AnswersSave>;
 }
 
+export interface Answers {
+  /** What `read` without an app says, read again at each change. `noService`: there is no answers
+   *  service, which is never that anything was refused; `unknown`: it could not be read. For
+   *  Settings and the desktop alone: it names every app with an answer. */
+  readonly list: OwnSource<AnswersList>;
+  /** Reads `list` again: at a press of "Try Again", and when the app's window becomes active. Never
+   *  on a timer. `isCurrent`: `list` shows a reading that began after this call, which may be
+   *  `unknown` or `noService`. False: two seconds passed, or nothing watches `list`, and what it
+   *  shows may be from before. */
+  readonly refresh: () => Promise<{ readonly isCurrent: boolean }>;
+}
+
 const NAME = "com.rougeos.Answers";
 
 const REFUSALS: Readonly<Record<string, AnswersRefusal>> = {
@@ -77,26 +92,46 @@ const REFUSALS: Readonly<Record<string, AnswersRefusal>> = {
 const WORDS: readonly AnswerWordName[] = ["notifications"];
 const STATES: readonly AnswerState[] = ["yes", "no", "unanswered"];
 
-/** The service at `path`: for a test, that of a stand-in (`startFakeAnswers`). An app takes
- *  `answersService`. */
-export function answersServiceAt(path: string): AnswersService {
+/** The service at `path`, which writes each person's revision in `folder`: for a test, those of a
+ *  stand-in (`startFakeAnswers`). An app takes `answers` and `answersService`. */
+export function answersAt(path: string, folder: string): Answers & { readonly service: AnswersService } {
   const service = { interface: NAME, socket: { path } };
   const read: ServiceMethod<{ readonly app?: string }, { apps: readonly AppAnswers[]; revision: number }> = {
     service, method: "Read", read: readAll,
   };
   const save: ServiceMethod<object, { app: AppAnswers; revision: number }> = { service, method: "Save", read: readSaved };
+  const following = new Set<Followed>();
+  const reading: AnswersService["read"] = async (app, options) => asRead(await callService(read, { app }, options));
   return {
-    read: async (app, options) => asRead(await callService(read, { app }, options)),
-    // The other origins, `first` and `alone`, are the desktop's own questions.
-    save: async (app, answers, { revision, signal }) =>
-      asSave(await callService(save, { app, origin: "settings", answers, revision }, { signal })),
+    list: answersListOf(`${folder}/${process.getuid!()}.json`, () => reading(), following),
+    refresh: async () => {
+      const asked = [...following];
+      const isRead = await reread(asked);
+      // A watch that ended meanwhile was not read for: its end only stopped the wait.
+      return { isCurrent: isRead && asked.length > 0 && asked.every((one) => following.has(one)) };
+    },
+    service: {
+      read: reading,
+      // The other origins, `first` and `alone`, are the desktop's own questions.
+      save: async (app, answers, { revision, signal }) => {
+        const result = await callService(save, { app, origin: "settings", answers, revision }, { signal });
+        // Whatever it answered: only a reading says what is kept now.
+        await reread(following);
+        return asSave(result);
+      },
+    },
   };
 }
 
 /** Where the service listens. */
 export const ANSWERS_SOCKET = "/run/rouge-answers/answers";
 
-export const answersService: AnswersService = answersServiceAt(ANSWERS_SOCKET);
+/** Where the service writes each person's revision. */
+export const ANSWERS_FOLDER = "/run/rouge/answers";
+
+const ownAnswers = answersAt(ANSWERS_SOCKET, ANSWERS_FOLDER);
+export const answers: Answers = { list: ownAnswers.list, refresh: ownAnswers.refresh };
+export const answersService: AnswersService = ownAnswers.service;
 
 function asRead(result: ServiceResult<{ apps: readonly AppAnswers[]; revision: number }>): AnswersRead {
   switch (result.kind) {

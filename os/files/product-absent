@@ -18,6 +18,8 @@ services/secrets/secrets.bst  # an app's own secret (T1536): TEST/dev image only
 services/leave/leave.bst  # sign out, restart, shut down (T878): TEST/dev image only until both outside readings are done and the desktop calls it
 rouge/leave-rights.bst    # what the base lets rouge-leave do (T878): only with the service
 services/answers/answers.bst  # what an app may do, each person's answers (T1733): TEST/dev image only until both outside readings are done and the desktop asks
+rouge/answers-rights.bst  # what the base gives rouge-answers (T1733): only with the service
+services/permissions/permissions.bst  # the questions about what an app may do (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
 rouge/network-rights.bst  # what the base gives rouge-network (T898): only with the service
 services/disks/disks.bst  # external disks (T2034): TEST/dev image only until both outside readings are done
@@ -38,7 +40,7 @@ delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never
 delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
 delivery/repo.bst       # these in repositories, not signed (T245): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
-test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only
+test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only; and its list of the tests' apps that count as confirmed (T1733)
 test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only
 rouge/image-policy.bst  # the policy and public TEST keys for the published TEST/dev image (T1546): no product may trust them
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them
@@ -67,6 +69,7 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 /usr/lib/rouge/dev
 /usr/share/rouge/dev
 /usr/share/rouge/shell.d/dev-strip.shell
+/usr/share/rouge/flatpak/confirmed
 /usr/lib/bootc/kargs.d/*rouge-test*
 /usr/lib/rouge/keys/TEST-*
 /usr/lib/rouge/machine-secret/backends-test

@@ -3787,6 +3787,7 @@ MG1_CHECKS = """
 account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
+pushed-out rename-refused others-stay-paused held-ready held-answered
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
@@ -3797,7 +3798,8 @@ def t_memory_guard():
     spec 32 section 2.2), in a 4 GiB machine with no desktop."""
     crit = ("as shipped, rouge-memory watches with no capability and no socket, writes to the journal when it would "
             "pause apps and freezes nothing; switched on, a program that takes all memory is paused and not ended, "
-            "the person's manager answers and refuses to stop it, a password is checked in under 5 s, End gives its "
+            "the person's manager answers and refuses to stop it, its memory is pushed out and its group cannot be "
+            "renamed, another person's programs do not end the pause, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
             "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
     d = overlay("MG1")
@@ -10436,35 +10438,35 @@ G33_GENERATORS = [
 
 
 def t_start_places():
-    """G33 (task T2150): where a person's service manager takes what it starts
-    from, against the lists above. It plants nothing: it reads what the manager
-    of a signed-in person says, and which generators the image holds."""
+    """G33 (tasks T2150, T2157): what a person's service manager takes things
+    from at a sign-in, against the lists above, and the folders of a person's
+    that are not read, in start-places-guest.py, which plants a harmless file
+    in each before the manager starts."""
     crit = ("a signed-in person's service manager has the unit folders that are written down, in that order, and "
-            "the image holds the generators that are written down and no other")
-    user, pw = "noa", "Sign-in-33"
+            "the image holds the generators that are written down and no other; after a sign-in no container unit "
+            "file, temporary-file rule, data folder's D-Bus service file or sound server settings file of the "
+            "person's has been read; the image's temporary-file rules still run, Flatpak's exports are read, "
+            "after the image's service files, the sound server answers, a person cannot turn lingering on for "
+            "themselves and root can")
     d = overlay("G33")
     with vm(d, "G33") as v:
         v.login(300)
-        rc1, out1 = v.run(f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G", timeout=120)
-        rc2, out2 = v.run(f"PASSWORD='{pw}' rouge-accounts signin {user} && systemctl start user@$(id -u {user}).service",
-                          timeout=120)
-        _, uid = v.run(f"id -u {user}")
-        uid = uid.strip()
-        _, paths = v.run(f"setpriv --reuid={uid} --regid=$(id -g {user}) --init-groups env "
-                         f"XDG_RUNTIME_DIR=/run/user/{uid} systemctl --user show -P UnitPath")
-        _, generators = v.run("for d in {/run,/etc,/usr/local/lib,/usr/lib}/systemd/user{,-environment}-generators; "
-                              'do for f in "$d"/*; do [ ! -e "$f" ] || echo "$f"; done; done')
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "start-places-guest.py"),
+                  "/run/start-places-guest.py")
+        _, out = v.run("python3 -I /run/start-places-guest.py", timeout=600)
         v.poweroff()
-    want = [p.format(user=user, uid=uid) for p in G33_UNIT_PATH]
-    got = paths.split()
-    found = sorted(generators.split())
-    checks = {"signed in": rc1 == 0 and rc2 == 0, "unit folders": got == want, "generators": found == G33_GENERATORS}
-    record("G33", "The places a sign-in starts things from are the ones written down", crit, all(checks.values()),
-           f"checks: {checks}\nunit folders not written down: {[p for p in got if p not in want]}; "
-           f"written down and not there: {[p for p in want if p not in got]}\n" + "\n".join(got) +
-           f"\n--- generators\n{generators}" +
-           # The account's own words only when it failed: they hold its recovery key.
-           ("" if checks["signed in"] else f"\n--- account (rc {rc1}, {rc2})\n{out1[-500:]}\n{out2[-500:]}"))
+    try:
+        got = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        got = {}
+    paths = got.get("unit_path", [])
+    want = [p.format(user="noa", uid=got.get("uid")) for p in G33_UNIT_PATH]
+    checks = {"unit folders": paths == want, "generators": got.get("generators") == G33_GENERATORS,
+              **(got.get("checks") or {"the guest program ran": False})}
+    record("G33", "What a sign-in reads of a person's is what is written down", crit, all(checks.values()),
+           f"checks: {checks}\nunit folders not written down: {[p for p in paths if p not in want]}; "
+           f"written down and not there: {[p for p in want if p not in paths]}\n" + "\n".join(paths) +
+           f"\n--- generators\n{got.get('generators')}\n--- the guest\n{json.dumps(got.get('said')) if got else out[-3000:]}")
 
 
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,

@@ -1,0 +1,22 @@
+# The size limits of the product images (task T2110). The lint jobs of
+# base.yml fail over one, or when a product image has no line
+# (os/tools/image-size-check). One line a limit: KIND IMAGE ARCH LIMIT.
+#
+#   usr     /usr unpacked, in MB as `du -xsm` counts it (1,048,576 bytes).
+#   packed  the image's layers compressed as they are published (zstd), in
+#           bytes, added up from its manifest: what an update and a stick cost.
+#
+# Who raises a line: whoever needs more, in the same commit, and the commit
+# message says why. The new figure is the one the red lint job printed, plus
+# no more room than below. A line is lowered the same way after the image got
+# smaller. Room when a line is written: usr about 4 %, packed 3 %.
+# The figures when these lines were written, from run 52154152190, the first
+# image with noto-fonts and noto-cjk (the first release's languages, D262):
+# usr 3196, 3763 and 3693; packed 1260454491, 1423717172 and 1571232888.
+# The review's 3100 MB for rouge on x86_64 (T2098) is passed by those fonts.
+usr     rouge         x86_64   3320
+packed  rouge         x86_64   1298000000
+usr     rouge-nvidia  x86_64   3910
+packed  rouge-nvidia  x86_64   1466000000
+usr     rouge         aarch64  3840
+packed  rouge         aarch64  1618000000

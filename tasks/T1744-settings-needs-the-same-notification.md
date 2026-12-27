@@ -5,7 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T20:20Z
+updated: 2026-12-27T20:39Z
 parent: T1733
 ---
 
@@ -80,3 +80,9 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
 - 2026-12-27T20:20Z gh-52162710895 / gh-52162717394 at c269220a5: tests all pass on both types, 2 of 28 faults missed.
   - Checks added for one; a dead condition removed for the other.
   - Head 3a71b522e; short jobs gh-52166038159 and gh-52166047795 running.
+- 2026-12-27T20:36Z kit/t1744-follow-answers at f10a34c7a, main (forty-fourth) merged.
+  - gh-52167305918 and gh-52167313493 green on both types: package tests 313 pass, 0 fail, 1 skip; the answers files five times; the trial bundle passes against the stand-in.
+  - The one planted fault (an ended watch is current) was caught on both.
+  - Not run: the other Kit check parts; Apps' trial; the trial on a built system (waits for the base's change signal, with OS).
+  - Trial bundle for OS: build/t1744/answers-trial-follow.mjs in the agent's worktree, sha256 e758d65c781340a3b4d1882b75299bd469d15a3e352f62b9e67cadafc8ea0998.
+- 2026-12-27T20:39Z f10a34c7a read and joined to the forty-fifth's tree. Its package's tests are green on both types (gh-52167305918, gh-52167313493): 313 pass, 1 skipped. What is left is a trial against the installed service, on an image with the base's branch for the first dialog.

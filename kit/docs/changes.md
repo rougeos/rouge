@@ -37,6 +37,16 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
+- **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
+  (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
+  `useSystemValue`; it is read again after another window's or the desktop's change, and after your
+  `answersService.save`. In Settings, use it in place of your own `read`, call `answers.refresh()` on
+  "Try Again" and when the window becomes active, and never on a timer; it answers `{ isCurrent }`. `unknown` is not a no.
+- **Note: an app's window state is saved on a full disk with several connections writing too** (T2063).
+  Before, two writing without a pause could let the log of `openState` outgrow its room, and a write was
+  then told "full". Nothing to change if you write through `run` and `transaction`; `raw` writes are not
+  covered. A read held open is the limit ([app-structure.md](app-structure.md), "The app's small state").
+
 - **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
   and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
   held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
@@ -60,6 +70,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
+- **New. The first permission question for an installed app** (T2156). `appsService.access` now gives
+  `isFirstStart` and `asks` independently of the permission report. Show a pending question only
+  when the first is known to be true and the list is known and nonempty. An older service leaves both unknown.
+  `appsService.about` gives the origin of an installed app's name and whether its publisher was
+  confirmed. See [the system package](../packages/system/README.md#calling-a-service-of-the-systems).
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

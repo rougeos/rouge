@@ -17,6 +17,8 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+# The helper's tests load it, as the helper does.
+- freedesktop-sdk.bst:components/systemd-libs.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -37,7 +39,9 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --offline --manifest-path memory-guard/Cargo.toml --jobs "${MAXJOBS}"
-  - cargo test --release --frozen --offline --manifest-path memory-guard/Cargo.toml --jobs "${MAXJOBS}"
+  - cargo test --release --frozen --offline --manifest-path memory-guard/Cargo.toml --jobs "${MAXJOBS}" --no-run
+  # A test that waits for ever fails by itself.
+  - timeout --kill-after=10 300 cargo test --release --frozen --offline --manifest-path memory-guard/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 memory-guard/target/release/rouge-memory "%{install-root}%{libexecdir}/rouge-memory/rouge-memory"
   - install -Dm644 -t "%{install-root}%{unitdir}" memory-guard/units/rouge-memory.service

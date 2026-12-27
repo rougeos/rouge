@@ -2,8 +2,11 @@
 //! source's catalogue gives an app, whose id is in the environment (ID):
 //! arguments are open to every account of the machine. The catalogue
 //! (appstream.xml.gz) comes on the standard input, one line of JSON goes out:
-//! `[{"bundle": …, "name": …, "developer": …, "version": …}]`, one for each
-//! build it lists (`app/ID/ARCH/BRANCH`), null for what it does not say.
+//! `[{"bundle": …, "name": …, "developer": …, "version": …, "confirmed": …}]`,
+//! one for each build it lists (`app/ID/ARCH/BRANCH`), null for what it does
+//! not say. `confirmed` is there when the source says that it checked who
+//! publishes the app (Flathub's words, `flathub::verification::…`), with the
+//! website or the account it checked.
 //! Only that bundle says which app an entry is of. Its own id does not: a
 //! source could lend one app's name to another with it.
 //!
@@ -34,6 +37,14 @@ struct Found {
     /// Of the first release: a catalogue lists the newest one first. None
     /// when that one has no version, whatever the older ones have.
     version: Option<String>,
+    confirmed: Option<Confirmed>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Confirmed {
+    website: Option<String>,
+    provider: Option<String>,
+    login: Option<String>,
 }
 
 /// One `<component>` as far as it matters here.
@@ -42,6 +53,11 @@ struct Component {
     is_wanted: bool,
     /// Its first release was read.
     has_release: bool,
+    is_verified: Option<bool>,
+    /// It has a namespace: what looks like `custom` here may be something else
+    /// to the source, which then left the app's own words in it.
+    has_namespace: bool,
+    confirmed: Confirmed,
     found: Found,
 }
 
@@ -55,6 +71,17 @@ impl Component {
             self.found.version = version.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         }
     }
+
+    /// Looks for a namespace at the component itself or an element right in it.
+    fn namespace(&mut self, path: &[Vec<u8>], element: &BytesStart) {
+        self.has_namespace |= path.is_empty() && element.attributes().flatten().any(|a| a.key.as_ref().starts_with(b"xmlns"));
+    }
+
+    /// What the source says of who publishes it. Said twice, it is not a yes:
+    /// one of the two could be the app's own.
+    fn verification(&mut self, is_yes: bool) {
+        self.is_verified = Some(is_yes && self.is_verified.is_none());
+    }
 }
 
 /// Its fields that are read: which one an element inside a component is.
@@ -63,6 +90,10 @@ enum Field {
     Bundle,
     Name,
     Developer,
+    Verified,
+    Website,
+    Provider,
+    Login,
 }
 
 fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
@@ -77,6 +108,13 @@ fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
         [b"name"] if is_plain => Some(Field::Name),
         // The newer form, and the older one.
         [b"developer", b"name"] | [b"developer_name"] if is_plain => Some(Field::Developer),
+        // Here and nowhere else: Flathub takes an app's own words of this kind
+        // out of `custom` alone, so in `metadata` they would be the app's.
+        [b"custom", b"value"] => {
+            let is = |name: &str| has("key", Some(format!("flathub::verification::{name}").as_bytes()));
+            let known = [("verified", Field::Verified), ("website", Field::Website), ("login_provider", Field::Provider), ("login_name", Field::Login)];
+            known.into_iter().find_map(|(name, field)| is(name).then_some(field))
+        }
         _ => None,
     }
 }
@@ -92,8 +130,10 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Erro
         match xml.read_event_into(&mut buffer)? {
             Event::Start(e) if component.is_none() => {
                 if e.local_name().as_ref() == b"component" {
-                    component = Some(Component::default());
                     path.clear();
+                    let mut new = Component::default();
+                    new.namespace(&path, &e);
+                    component = Some(new);
                 }
             }
             Event::Empty(e) => {
@@ -104,6 +144,7 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Erro
             Event::Start(e) => {
                 if let Some(c) = component.as_mut() {
                     c.release(&path, &e);
+                    c.namespace(&path, &e);
                 }
                 path.push(e.name().as_ref().to_vec());
                 at = field(&path, &e);
@@ -129,11 +170,16 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Erro
                     }
                     Some(Field::Name) if !value.is_empty() => c.found.name = Some(value.into()),
                     Some(Field::Developer) if !value.is_empty() => c.found.developer = Some(value.into()),
+                    Some(Field::Verified) => c.verification(value == "true"),
+                    Some(Field::Website) if !value.is_empty() => c.confirmed.website = Some(value.into()),
+                    Some(Field::Provider) if !value.is_empty() => c.confirmed.provider = Some(value.into()),
+                    Some(Field::Login) if !value.is_empty() => c.confirmed.login = Some(value.into()),
                     _ => {}
                 }
                 if path.pop().is_none() {
                     // The end of the component itself.
                     if c.is_wanted {
+                        c.found.confirmed = (c.is_verified == Some(true) && !c.has_namespace).then(|| std::mem::take(&mut c.confirmed));
                         listed.push(std::mem::take(&mut c.found));
                     }
                     component = None;
@@ -206,7 +252,10 @@ fn main() -> std::process::ExitCode {
     }
     let unpacked = flate2::read::MultiGzDecoder::new(std::io::stdin().lock()).take(UNPACKED_MAX);
     let Ok(listed) = find(BufReader::with_capacity(64 << 10, unpacked), &id) else { return 4.into() };
-    let line = listed.iter().map(|f| serde_json::json!({ "bundle": f.bundle, "name": f.name, "developer": f.developer, "version": f.version }));
+    let confirmed = |c: &Confirmed| serde_json::json!({ "website": c.website, "provider": c.provider, "login": c.login });
+    let line = listed.iter().map(|f| {
+        serde_json::json!({ "bundle": f.bundle, "name": f.name, "developer": f.developer, "version": f.version, "confirmed": f.confirmed.as_ref().map(confirmed) })
+    });
     let line = serde_json::Value::Array(line.collect()).to_string();
     match std::io::stdout().write_all(line.as_bytes()) {
         Ok(()) => 0.into(),
@@ -264,6 +313,36 @@ mod tests {
         for none in ["org.example.NoBundle", "other", "org.example.Thir", "org.example", "org.example.Fourth"] {
             assert_eq!(find(CATALOGUE.as_bytes(), none).unwrap(), [], "{none}");
         }
+    }
+
+    #[test]
+    fn who_the_source_confirmed() {
+        let of = |custom: &str| {
+            let xml = format!(r#"<c><component><custom>{custom}</custom><bundle type="flatpak">app/org.example.X/a/b</bundle></component></c>"#);
+            find(xml.as_bytes(), "org.example.X").unwrap().remove(0).confirmed
+        };
+        let value = |name: &str, text: &str| format!(r#"<value key="flathub::verification::{name}">{text}</value>"#);
+        let yes = value("verified", "true");
+        assert_eq!(of(&(value("website", " jan.ai ") + &yes)), Some(Confirmed { website: Some("jan.ai".into()), ..Confirmed::default() }));
+        let account = yes.clone() + &value("login_provider", "kde") + &value("login_name", "teams/x");
+        assert_eq!(of(&account), Some(Confirmed { website: None, provider: Some("kde".into()), login: Some("teams/x".into()) }));
+        assert_eq!(of(&yes), Some(Confirmed::default()));
+        for no in ["".to_string(), value("website", "jan.ai"), value("verified", "false"), value("verified", "yes"), yes.clone() + &yes, value("verified", "false") + &yes, format!("<p>{yes}</p>"), yes.replace("flathub", "other"), yes.replace("flathub", "Flathub")] {
+            assert_eq!(of(&no), None, "{no}");
+        }
+        // Where the source does not look, the words are the app's own.
+        for own in [
+            format!("<component><metadata>{yes}</metadata>"),
+            format!("<component><x:custom>{yes}</x:custom>"),
+            format!(r#"<component><custom xmlns="x">{yes}</custom>"#),
+            format!(r#"<component xmlns="x"><custom>{yes}</custom>"#),
+        ] {
+            let xml = format!(r#"<c>{own}<bundle type="flatpak">app/org.example.X/a/b</bundle></component></c>"#);
+            assert_eq!(find(xml.as_bytes(), "org.example.X").unwrap()[0].confirmed, None, "{own}");
+        }
+        // One app's says nothing of the next.
+        let two = format!(r#"<c><component><custom>{yes}</custom><bundle type="flatpak">app/org.example.Y/a/b</bundle></component><component><bundle type="flatpak">app/org.example.X/a/b</bundle></component></c>"#);
+        assert_eq!(find(two.as_bytes(), "org.example.X").unwrap()[0].confirmed, None);
     }
 
     #[test]

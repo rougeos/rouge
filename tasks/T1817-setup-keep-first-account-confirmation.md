@@ -1,12 +1,11 @@
 ---
 id: T1817
 title: Setup — Keep first account confirmation and the sign-in handoff together
-status: in-progress
+status: done
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T17:26Z
-blocked: G30 lands with the base's fourteenth joint branch (b923039f8)
+updated: 2026-12-27T20:51Z
 parent: T497
 ---
 
@@ -158,3 +157,8 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - `gh workflow run integrity.yml --ref <branch> -f run-id=<main's last green base run> -f kernel=rouge -f only=G30`
   - The test's code comes from the branch, the image from that run. Read from the workflow's inputs, not tried yet.
 - 2026-12-27T17:26Z blocked: G30 lands with the base's fourteenth joint branch (b923039f8)
+- 2026-12-27T20:51Z done
+
+## Result
+
+On `main` with the base's fourteenth version (8cfe21dde), whose check G30 creates a first account with the real service on the built system and signs it in. The operation ends by itself also when the answer is lost, and nothing is sent twice.

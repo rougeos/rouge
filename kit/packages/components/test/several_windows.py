@@ -10,6 +10,8 @@ Two windows, `a` the app's first and `b` opened after it:
   it was. `.minimum`: each has its own smallest size.
 - `.keys`: a key goes to the window that has the keyboard, and no other hears it. `.field`: so does
   what is typed into a field. `.press`: a press is of the window under the pointer.
+- `.held-order`: a key pressed in `b` while the answer to a press there is not drawn in it waits for that,
+  though a later change is drawn in `a`.
 - `.commands`: each has the commands it published, and a request that names none is answered with those of
   the window used last.
 - `.menu`: a menu opens in its own window, is of that one to the display server and to the inspect
@@ -414,6 +416,42 @@ def input_goes_to_its_window(s, at):
     last = s.a.inspect.call("commands")
     judge(f"{at}.commands", published == {i: {"menus": [f"Menus of {i}"]} for i in "ab"} and last == published["b"], {"published": published, "used_last": last}, s)
     judge(f"{at}.press", [e["id"] for e in s.events("press")] == ["b"] and labels == ["pressed 0", "pressed 1"], {"labels": labels}, s)
+
+
+def held_order(work, side):
+    """What a person does in `b` waits for `b`'s own changes, also when a later one is drawn in `a`
+    already. `b` is kept from taking what the answer to its press changed (KIT_TEST_HOLD_SHARES, the
+    checks' build), `a` is changed after it, and `z` is pressed in `b`."""
+    held = os.path.join(work, f"{side.name}-held")
+    s = Several(work, side, "held-order", env={"KIT_TEST_HOLD_SHARES": held})
+    at = f"several.{side.name}"
+    try:
+        s.set("a", "b")
+        s.rest("a", "b")
+        if side.name == "ours":
+            side.apart(s)
+            s.rest("a", "b")
+        s.focus("b")
+        open(held, "w").close()
+        s.click("b", "press-b")
+        is_answered = wait_for(lambda: s.events("press") and s.a.inspect.call("busy")["unanswered_events"] == 0, 5, 0.02)
+        s.cmd("tick", id="a")
+        side.key("z")
+        time.sleep(QUIET_S)
+        early = [[e["id"], e["key"]] for e in s.events("key")]
+        # `a` goes on drawing meanwhile: each tick answers once it is on the screen.
+        is_drawing = "ms" in s.cmd("tick", id="a")
+        os.remove(held)
+        s.cmd("tick", id="a")
+        wait_for(lambda: s.events("key"), 3, 0.02)
+        s.rest("a", "b")
+        late = [[e["id"], e["key"]] for e in s.events("key")]
+        judge(f"{at}.held-order", is_answered and is_drawing and early == [] and late == [["b", "z"]],
+              {"answered": bool(is_answered), "drawing": is_drawing, "heard_while_held": early, "heard_after": late}, s)
+    finally:
+        if os.path.exists(held):
+            os.remove(held)
+        s.stop()
 
 
 def menu(s, at):
@@ -1256,6 +1294,7 @@ def cost(work, side):
 
 def run(work, side):
     series(work, side)
+    held_order(work, side)
     sign_out(work, side)
     signals(work, side)
     handover(work, side)

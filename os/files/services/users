@@ -34,6 +34,7 @@ rouge-answers            856     services/answers/answers.bst
 rouge-network            857     services/network/network.bst
 rouge-disks              858     services/disks/disks.bst
 rouge-apps               person   services/apps/apps.bst
+rouge-permissions        person   services/permissions/permissions.bst
 rouge-portal             person   services/portal/portal.bst
 rouge-power              person   services/power/power.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
