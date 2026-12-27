@@ -19,7 +19,13 @@ sources:
   manifest: services/idle-guard/Cargo.toml
   ref: 3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da
 - kind: local
-  path: files/license-texts
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/idle-guard
   directory: license-texts
 
 build-depends:
@@ -106,7 +112,7 @@ config:
     done
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
   # A crate that is built and brings no license text is given one by its line
-  # in files/license-texts, or stops the build (T1730).
+  # in files/license-texts/index.d/idle-guard, or stops the build (T1730).
   - |
     set -eu
     # To a file first: in a pipe, a failed cargo tree would leave an empty

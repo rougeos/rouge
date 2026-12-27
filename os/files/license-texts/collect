@@ -4,8 +4,6 @@
 #
 #   bash collect REPOSITORY TREE LOCK VENDOR OUT
 #
-# REPOSITORY is `-` for a program that is built without the repository's files: the index's
-# `protocol` lines are then passed over (the programs they are for have the repository).
 # TREE is `cargo tree -e normal,build --prefix none --format '{p}|{l}'` of what is built, LOCK its
 # lock file, VENDOR the folder of vendored crates, OUT the program's folder of licenses. Writes under
 # OUT/crates/NAME-VERSION/, OUT/parts/ID/ and OUT/protocols/. Stops the build when a compiled crate
@@ -69,7 +67,7 @@ text() { # FILE LICENSE COPYRIGHT: the copyright line, then each license's stand
   done
 }
 
-declare -A line_of=() source_license=() source_copyright=() without=()
+declare -A line_of=() source_license=() source_copyright=()
 parts=0 below=0 protocols=0
 # The index, line by line. A line of another program's crate or source is passed over.
 while IFS='|' read -r kind a b c d e; do
@@ -89,11 +87,9 @@ while IFS='|' read -r kind a b c d e; do
       else
         text "$out/parts/$id/LICENSE" "$c" "$d"; parts=$((parts + 1))
       fi ;;
-    without) without["$a $b $c"]=1 ;;
     below)
       name_of "$a"; path_of "$b"
       for version in ${versions[$a]:-}; do
-        [ -z "${without["$a $version $b"]:-}" ] || continue
         file="$vendor/$a-$version/$b"
         [ -f "$file" ] || stop "$a $version has no $b"
         mkdir -p "$out/crates/$a-$version/below"
@@ -101,7 +97,6 @@ while IFS='|' read -r kind a b c d e; do
         below=$((below + 1))
       done ;;
     protocol)
-      [ "$repo" != - ] || continue
       path_of "$a"
       [ -f "$repo/$a" ] || stop "$a is not there"
       head=""; inside=no

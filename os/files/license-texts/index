@@ -6,8 +6,6 @@
 # crate|NAME|VERSION|LICENSE|COPYRIGHT LINE
 #     A crate with no license file of its own. The texts are texts/<id> for each id of LICENSE; an
 #     empty copyright line is written as "The crate's source has no copyright line."
-#     A sixth field names the element that builds the crate, where its lock file is not in the
-#     repository or its lock is not one of what ships.
 # source|GIT URL|COMMIT|LICENSE|COPYRIGHT LINE
 #     The license file at the top of a git source, given to each of its crates. The commit is the one
 #     the lock files hold: a new pin reads that file again (kit/patches/rune/README.md).
@@ -15,8 +13,6 @@
 #     Another project's part inside a git source.
 # below|NAME|PATH
 #     A text a crate keeps in a folder below, or under another name.
-# without|NAME|VERSION|PATH
-#     A version that does not have the text of its `below` line. Above that line.
 # protocol|PATH
 #     A protocol description of this repository with its terms in its head.
 
@@ -35,23 +31,6 @@ crate|pixman|0.2.1|MIT|
 crate|pixman-sys|0.1.0|MIT|
 crate|profiling|1.0.18|MIT OR Apache-2.0|
 crate|profiling-procmacros|1.0.18|MIT OR Apache-2.0|
-crate|bcvk-qemu|0.20.0|MIT OR Apache-2.0||os/elements/rouge/bootc.bst
-crate|comma|1.0.0|MIT|Copyright (c) 2019 Ethan McTague|os/elements/rouge/bootc.bst
-crate|composefs|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-boot|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-ctl|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-fuse|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-ioctls|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-oci|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-splitdirfdstream|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|composefs-storage|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.|os/elements/rouge/bootc.bst
-crate|gvariant|0.5.1|MIT OR Apache-2.0||os/elements/rouge/bootc.bst
-crate|gvariant-macro|0.5.1|MIT OR Apache-2.0||os/elements/rouge/bootc.bst
-crate|tini|1.3.0|BSD-3-Clause|Copyright (c) 2016-2021, pinecrew|os/elements/rouge/bootc.bst
-crate|xshell-macros|0.2.7|MIT OR Apache-2.0||os/elements/rouge/bootc.bst
-crate|zlink-idl|0.8.0|MIT|Copyright (c) 2025 Zeeshan Ali Khan|os/elements/rouge/bootc.bst
-crate|hecs-macros|0.10.0|Apache-2.0|Copyright 2019 Google LLC|os/elements/rouge/xwayland-satellite.bst
-crate|spirv|0.4.0+sdk-1.4.341.0|Apache-2.0||os/elements/test/anvil.bst
 
 source|https://github.com/rougeos/rune|ed9fbb936f273861161a4792851949733ae46c4e|MIT|Copyright (c) 2026 Anomaly
 
@@ -63,7 +42,6 @@ part|unicode-tables|https://github.com/rougeos/rune|ed9fbb936f273861161a47928519
 part|x11-keysyms|https://github.com/rougeos/rune|ed9fbb936f273861161a4792851949733ae46c4e|MIT|Copyright The Open Group / X.Org contributors
 part|xkeysym|https://github.com/rougeos/rune|ed9fbb936f273861161a4792851949733ae46c4e|MIT|Copyright 2022-2023 John Nunley
 
-without|wayland-protocols|0.32.9|protocols/COPYING
 below|rune-a11y|THIRD_PARTY_NOTICES.md
 below|rune-text-fonts|assets/Inter-LICENSE.txt
 below|regex-syntax|src/unicode_tables/LICENSE-UNICODE

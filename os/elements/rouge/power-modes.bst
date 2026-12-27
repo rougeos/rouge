@@ -16,7 +16,13 @@ sources:
   manifest: services/power-modes/Cargo.toml
   ref: f3a5ce75ace8e00206e55516ba75b7d9eba31760ce369043239ef061a5d522db
 - kind: local
-  path: files/license-texts
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/power-modes
   directory: license-texts
 
 build-depends:
@@ -99,7 +105,7 @@ config:
     done
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
   # A crate that is built and brings no license text is given one by its line
-  # in files/license-texts, or stops the build (T1730).
+  # in files/license-texts/index.d/power-modes, or stops the build (T1730).
   - |
     set -eu
     # To a file first: in a pipe, a failed cargo tree would leave an empty
