@@ -65,9 +65,10 @@ def ink(pic, scale):
     return out
 
 
-def line_ends(pic, scale):
+def line_ends(pic, scale, gap=0):
     """Per band of inked rows (a line of text): the ink of its first and last inked columns, as
-    the most of the few columns at each end of its ink, against the line's most."""
+    the most of the few columns at each end of its ink, against the line's most. Bands no more than
+    `gap` rows apart are one line: a descender that has faded can stand off from its letter."""
     w, h, rows = pic
     ground = rows[0]
     def px_ink(y, x):
@@ -79,6 +80,8 @@ def line_ends(pic, scale):
             y0 = y
             while y < h and inked[y]:
                 y += 1
+            if bands and y0 - bands[-1][1] <= gap:
+                y0 = bands.pop()[0]
             bands.append((y0, y))
         y += 1
     out = []
@@ -165,7 +168,7 @@ def names_of(a, ground, look, scale):
     for control, lines in CONTROLS.items():
         for row in ("long", "he", "short"):
             pic = picture(a, f"names-{control}{sfx}-{row}", f"names-{control}-{row}-{ground}.{look}")
-            ends = line_ends(cropped(pic, scale), scale)
+            ends = line_ends(cropped(pic, scale), scale, gap=max(1, int(scale)))
             if row == "long":
                 good = all(first >= 0.6 and last <= 0.5 for first, last in ends)
             elif row == "he":
