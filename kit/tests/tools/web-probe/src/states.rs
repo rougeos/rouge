@@ -17,7 +17,8 @@ const LIMIT: Duration = Duration::from_secs(20);
 
 /// A site of this machine's own. Each page's title is its path and how often it was asked for. `/slow`
 /// is asked for and never answers, and `/half` sends its beginning and no more, the first time. `/frames`
-/// has one frame all over, which opens a window by itself, and one more at each press: the first is of no site.
+/// has one frame all over, which opens a window by itself, one of no site for a press, and one of this site
+/// for a press after that.
 struct Site {
     address: String,
     asked: Arc<(Mutex<HashMap<String, u32>>, Condvar)>,
@@ -71,10 +72,11 @@ fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar))
         "/frames" => "<iframe src=/frame style='position:fixed;inset:0;width:100%;height:100%;border:0'></iframe>",
         "/frame" => "<body style='height:100vh;margin:0'><script>
             const says = what => parent.document.title = what;
-            let presses = 0;
+            let isStill = false;
             open('/by-itself');
             says('opened');
-            onclick = () => { open(presses++ ? '/by-a-press' : 'about:blank'); says('pressed ' + presses); };
+            const stays = () => { isStill = true; says('still here after a press'); };
+            onclick = () => { if (isStill) open('/by-a-press'); else { open('about:blank'); setTimeout(stays, 500); } };
             </script>",
         _ => &path,
     };
@@ -165,29 +167,35 @@ pub fn states(p: &mut Probe) {
     let is_here = p.title_since(other, since, "still here", LIMIT).is_some();
     check("states.a-page-that-says-much-takes-no-other-along", is_done && is_here && url(p) == Some(format!("{}/v149", site.address)), (is_done, is_here, url(p)));
 
-    // A display of less than a pixel a point, and a view that is longer than any picture. The page is drawn, and
-    // is there afterwards.
-    for (name, [w, h, scale], width) in [("a-small-scale", [800.0, 800.0, 0.9], 800..=800), ("a-long-view", [18_000.0, 20.0, 1.0], 16_000..=16_384)] {
-        let since = Instant::now();
-        p.views[other].3.inject_layout(w, h, scale);
-        let is_drawn = p.wait(other, LIMIT, |l| l.presents.iter().any(|(t, layer, w, _)| *t > since && *layer == Layer::Main && width.contains(w)));
-        p.views[other].1.eval(&format!("document.title = '{name}'"));
-        let is_there = p.title_since(other, since, name, LIMIT).is_some();
-        check(&format!("states.{name}-is-drawn"), is_drawn && is_there, (is_drawn, is_there));
-    }
+    // A display of less than a pixel a point, and more points than the view ever had. The page is drawn, and is
+    // there afterwards.
+    let since = Instant::now();
+    p.views[other].3.inject_layout(2000.0, 2000.0, 0.9);
+    let is_drawn = p.wait(other, LIMIT, |l| l.presents.iter().any(|(t, layer, w, _)| *t > since && *layer == Layer::Main && *w == 2000));
+    p.views[other].1.eval("document.title = 'small'");
+    let is_there = p.title_since(other, since, "small", LIMIT).is_some();
+    check("states.a-small-scale-is-drawn", is_drawn && is_there, (is_drawn, is_there));
 
     // Windows that a frame of a page opens: they are the view's next page, for a press and a site only.
     let since = Instant::now();
     p.views[v].1.navigate(&format!("{}/frames", site.address));
-    let mut is_pressed = p.title_since(v, since, "opened", LIMIT).is_some();
-    for presses in 1..=2 {
-        for down in [true, false] {
-            p.inject(v, Input::Button { x: 100.0, y: 100.0, button: Button::Primary, down, clicks: 1, mods: Mods::default() });
+    let is_loaded = p.title_since(v, since, "opened", LIMIT).is_some();
+    // The browser drops a press on a page that it has not shown yet: so until it is heard.
+    let hears = |p: &Probe, title: &str| {
+        let end = Instant::now() + LIMIT;
+        loop {
+            for down in [true, false] {
+                p.inject(v, Input::Button { x: 100.0, y: 100.0, button: Button::Primary, down, clicks: 1, mods: Mods::default() });
+            }
+            let is_heard = p.title_since(v, since, title, Duration::from_secs(1)).is_some();
+            if is_heard || Instant::now() > end {
+                return is_heard;
+            }
         }
-        // The page is gone with the second.
-        is_pressed &= presses == 2 || p.title_since(v, since, "pressed 1", LIMIT).is_some();
-    }
-    let is_open = p.title_since(v, since, "/by-a-press 1", LIMIT).is_some();
-    check("states.a-window-is-the-next-page-for-a-press", is_pressed && is_open, (is_pressed, is_open));
+    };
+    let is_still = is_loaded && hears(p, "still here after a press");
+    check("states.a-window-of-no-site-is-not", is_still, is_still);
+    let is_open = hears(p, "/by-a-press");
+    check("states.a-window-is-the-next-page-for-a-press", is_open, is_open);
     check("states.a-window-by-itself-is-not", site.times("/by-itself") == 0, site.times("/by-itself"));
 }

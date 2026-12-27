@@ -347,7 +347,8 @@ launcher must account for it (and the reason should be found).
 - **Linux on a graphics card.** Frames reach the window as the card's own buffers, without a copy. A frame may
   tear, and at 120 pictures a second our window does not draw every one (`docs/proposals/web-view-frames.md`).
 - **A device scale of 2** (Linux): the engine asks, is told 2, and paints one pixel a point, on an open view
-  or a new one. `--force-device-scale-factor=2` did not change it.
+  or a new one. `--force-device-scale-factor=2` did not change it. Nor does it paint fewer for a view of more
+  than 16,384 points a side, as it is told to: such a view gets no new picture.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
