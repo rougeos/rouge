@@ -7,12 +7,13 @@ if [ "${1:-}" != in ]; then
   (bash "$here/prep.sh" >"$O/prep.log" 2>&1 || true; . /src/build/t378/env.sh || exit 1; export RUSTFLAGS="-L $R/usr/lib64"; echo "$R/usr/lib64" >"$O/lib"
    cd /src/desktop/compositor || exit 1; cp src/toolkit.rs "$O/toolkit.rs"
    git -C /src fetch -q --depth 1 origin main && git -C /src show FETCH_HEAD:desktop/compositor/src/toolkit.rs >src/toolkit.rs; echo "lines of the rule taken out: $(diff "$O/toolkit.rs" src/toolkit.rs | grep -c '^<')"
-   cargo build --locked --release --bins --examples 2>&1 | tail -1; mkdir -p "$O/before"; cp target/release/rouge-compositor "$O/before/"
+   cargo build --locked --release --features test-hooks --bins --examples 2>&1 | tail -1; mkdir -p "$O/before"; cp target/release/rouge-compositor "$O/before/"
    echo "=== app_scaled without the rule: it must fail"
-   timeout 600 python3 -I test/headless-check.py --renderer pixman --only app_scaled --target target/release >"$O/red.log" 2>&1; echo "exit $?, $(grep -c ^PASS "$O/red.log") pass"; grep -E "^FAIL|Traceback" "$O/red.log" | cut -c1-330
-   cp "$O/toolkit.rs" src/toolkit.rs; touch src/toolkit.rs; cargo build --locked --release --bins --examples 2>&1 | tail -1
+   timeout 600 python3 -I test/headless-check.py --renderer pixman --only app_scaled --target target/release >"$O/red.log" 2>&1; echo "exit $?, $(grep -c ^PASS "$O/red.log") pass"; grep -E "^FAIL|Traceback|Error" "$O/red.log" | cut -c1-330
+   cp "$O/toolkit.rs" src/toolkit.rs; touch src/toolkit.rs; cargo build --locked --release --features test-hooks --bins --examples 2>&1 | tail -1
    echo "=== with it"; cargo test --locked --release toolkit:: 2>&1 | grep -E "^test |test result: .* [1-9][0-9]* passed"
-   timeout 900 python3 -I test/headless-check.py --renderer all --only app_scaled,toolkits --target target/release >"$O/green.log" 2>&1; echo "exit $?, $(grep -c ^PASS "$O/green.log") pass"; grep -E "^FAIL|Traceback|libgegl" "$O/green.log" | cut -c1-330)
+   timeout 900 python3 -I test/headless-check.py --renderer all --only app_scaled,toolkits --target target/release >"$O/green.log" 2>&1; echo "exit $?, $(grep -c ^PASS "$O/green.log") pass"; grep -E "^FAIL|Traceback|Error|libgegl" "$O/green.log" | cut -c1-330; [ "$(grep -c ^PASS "$O/green.log")" -gt 100 ]) || exit 1
+  (true)
   (cd /src/desktop/portal && cargo build --locked --profile checked 2>&1 | tail -1)
   mkdir -p ~/.local/share/fonts ~/.local/share/dbus-1/services ~/config/desktop; cp /src/kit/fonts/files/*.ttf ~/.local/share/fonts/; fc-cache -f
   printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=/bin/sh -c "exec /src/desktop/portal/target/checked/rouge-portal --folder %s 2>>%s"\n' "$HOME/config/desktop" "$O/service.log" >~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge.service
