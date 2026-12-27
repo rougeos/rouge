@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T08:43Z
+updated: 2026-12-27T09:00Z
 ---
 
 ## Goal
@@ -150,3 +150,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - Each resize runs in a small program of the service's own, which holds the folder and cancels the resize when it is told to stop, also when the service has died.
   - A few small points beside it. The repeats on hosted runners go on, since the kernel's side stays the same.
   - Next: one push, one short reading of the difference, then it lands.
+- 2026-12-27T08:59Z The new test with a program writing beside the shrink hung: its writer was not stopped when the test's body ended. Found by the apps coordinator from the length of the job. The agent ends it, reads why the body ended, and gives each of these tests a limit.
+- 2026-12-27T09:00Z Why that test's body ended: beside the writer, one shrink that was told to stop ended with "no room" and not with "cancelled". Read in the kernel's source by the coordinator: no fault of the cancel. The kernel forgets the request when a chunk ends, finds no room for the next, and gives the folder its old size back.
+  - The service will read "no room" after its own stop like a cancel, so that nobody is told their disk is full when they are not.
+  - The test checks the size and every file in that case too.

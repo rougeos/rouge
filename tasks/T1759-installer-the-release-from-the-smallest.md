@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T08:39Z
+updated: 2026-12-27T09:14Z
 parent: T1558
 ---
 
@@ -58,3 +58,15 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
   - Unit tests are green. The first whole installation from a stick's store runs once the images are built.
 - 2026-12-27T08:39Z The images are built (run 52077737938, green, 46 minutes; no job for the kernel's or the driver's cache was behind it on this branch). Part IG alone runs on them now (run 52082680008): the first whole installation from a stick's store, and the installation beside another system.
 - 2026-12-27T08:39Z Correction to the entry before: the reason given there for the 46 minutes was a guess. Measured: the framework's native module alone took 14 minutes and the build 19, against none and 3 in run 52056199774. Why they were not in the cache was not looked into.
+- 2026-12-27T09:04Z The first whole installation from a stick's own store holds (I16, run 52082680008, attempt 1): no network, Secure Boot on, a made-up Nvidia card.
+  - The installed disk starts with Secure Boot on, with the fingerprint that the stick's signed command line gives, and follows its own name.
+  - A stick that lost its second system is refused before anything is written.
+  - 135 s for the installation: 61 s to copy the system from the store, 44 s to install it, 26 s to check it. The second system added 79 MB to the stick (two nearly equal test images).
+- 2026-12-27T09:05Z The second system installs from the stick's own store: test I16 passes in a virtual machine with Secure Boot on, no network and a made-up Nvidia card (run 52082680008).
+  - 135 s in all, 61 of them copying. A stick whose second system cannot be found is refused, and nothing else is offered in its place.
+  - The rest of the change (the rule for the cards held to Nvidia's own list, the smallest disk as a file of the image) is read by the coordinator and accepted. Both outside readers have it now.
+  - Not shown: a real Nvidia card, and the product's two images on one stick.
+- 2026-12-27T09:05Z Steps 2 to 4 are accepted, and main is merged into the branch locally (one line in a test met main's own repair of it; main's is kept). Unit tests are green on the merged tree. Not pushed: the outside readers' points come first, then one push with the images and the update tests.
+- 2026-12-27T09:14Z Both outside readers have read the change; their points are judged and the repairs are with the author. One push with a new image follows.
+  - Two readers found that the new check for the smallest disk could never pass, because of its name. That would have cost a whole image build.
+  - Reading the whole stick before the disk is erased is a task of its own.
