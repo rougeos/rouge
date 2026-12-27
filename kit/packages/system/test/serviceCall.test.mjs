@@ -283,3 +283,8 @@ test("a full queue: tried again until there is room, and busy when there is none
   child.stdin.write("1");
   assert.deepEqual(await call, { kind: "done", value: 1 }, "it is read, and the call that was busy never went out");
 });
+
+test("a wait of Infinity is no limit, and not a timer that fires at once", async (t) => {
+  const it = await fake(t, (call) => setTimeout(() => call.answer({ n: 4 }), 100));
+  assert.deepEqual(await callService({ ...it.at(get), timeoutMs: Infinity }, {}), { kind: "done", value: 4 });
+});

@@ -32,7 +32,12 @@ Each entry says what changed, and one of:
 - **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
   gives the reader's own account, the others, whether the list is whole and what may be done with
   each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
-  stands in for the service in tests. No call that changes an account is there yet.
+  stands in for the service in tests.
+- **New: `accountsService` asks for the other changes of an account** (T1830): `change` (name,
+  language, keyboard; no password), and `remove`, `setAdministrator` and `add` for an administrator.
+  Every call, `setPassword` and `removeOwn` included, now ends only once `accounts.list` has been read
+  again (or after two seconds of reading), so an app needs no reading of its own after one
+  ([the package](../packages/system/README.md), "Changing an account").
 - **Note: emoji are larger in small text, as on the Mac** (T131; the owner, 2026-12-27: "As close as
   possible to Mac size is what we're aiming for."). 1.25 em up to 16 pt, half a point more for each point
   of text above that, one em from 24 pt; monospace text keeps one em. The line, the caret and the selection
