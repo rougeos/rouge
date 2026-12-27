@@ -711,6 +711,10 @@ mod tests {
             let plain = fs::rename(s.path(b"c.txt"), s.path(b"C.txt"));
             say(&format!("case only: ours {ours:?}, names {after:?}; a plain rename {plain:?}, names {:?}", names(&s.path(b""))));
 
+            // Through a name of its own in between, measured too: what a repair could do.
+            let steps = fs::rename(s.path(b"c.txt"), s.path(b"between")).and_then(|()| fs::rename(s.path(b"between"), s.path(b"C.txt")));
+            say(&format!("case only: two plain renames {steps:?}, names {:?}; the held item is {}", names(&s.path(b"")), at(&a, &s, "C.txt")));
+
             // Move, with the held item and the held folder.
             let to = hold_entries(&Ticket::new(dir.as_fd()).unwrap(), dir.as_fd(), ["inner"]);
             let folder = to.entries[0].as_ref().unwrap();
@@ -783,7 +787,7 @@ mod tests {
                 assert!(names(&s.path(b"")).contains(&"space ".to_string()));
                 rename_without_replacing(dir.as_fd(), name("space "), name("b.txt")).unwrap();
             }
-            assert_eq!(names(&s.path(b"")).len(), 4, "nothing new under a refused name");
+            assert_eq!(names(&s.path(b"")), ["a.txt", "b.txt", "inner"], "nothing new under a refused name");
             say("a name the disk does not take: `invalidName` with `reason` from rename, move, copy and new folder");
 
             // A name that is not text, as the system answers for it on a disk mounted as a desktop does.
