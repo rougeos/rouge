@@ -124,9 +124,14 @@ def player_checks():
         return wait(is_recording, lambda r: r == want, 5) == want
 
     plays("silence")
+    # The bar's home is its own (the appearance file), but its caches stay the session's: the checks
+    # after this one (width_check) read frames, and count on what this bar's first draws compiled.
+    was = dict(os.environ)
+    os.environ.setdefault("XDG_CACHE_HOME", os.path.join(os.environ["HOME"], ".cache"))
     os.environ["KIT_WATCH_DRAWN"] = "bar-now-playing-level"
     bar = m.start_bar(theirs.fileno(), "UTC", 21, power, sound, image, home)
-    del os.environ["KIT_WATCH_DRAWN"]
+    os.environ.clear()
+    os.environ.update(was)
     theirs.close()
     player = None
     item = "bar-now-playing-item"
