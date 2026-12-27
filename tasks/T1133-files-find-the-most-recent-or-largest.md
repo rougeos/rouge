@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T18:48Z
+updated: 2026-12-27T19:50Z
 blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
@@ -117,3 +117,5 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T18:48Z List landed in 8b628d1f8 with 598a08a8c and 1478879f1. On both Linux targets the 680 and 980 pt test cases passed and all 22 visible labels matched the final frame on initial open, reopen and a concurrent change.
   - The installed image still uses an older desktop. Include a tall window, live edit, keyboard selection and both sort directions when desktop 43 reaches an image.
 - 2026-12-27T18:48Z blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
+- 2026-12-27T19:50Z Kit reported two intermittent firstRows failures under load. The assertion required real metadata reads to finish in 16 ms even though List may open without details when they take longer.
+  - T2180 will check the deadline with a controlled clock. The installed image check stays open.

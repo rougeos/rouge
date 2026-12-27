@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T19:48Z
+updated: 2026-12-27T19:50Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -71,3 +71,5 @@ Start with a private controller trial against generated replies. Keep the Settin
   - T2178 will compare answer and installation changes in both orders while the window stays active. The Kit change is still on its branch. The installed service and T372 review remain separate.
 - 2026-12-27T19:48Z In T2178 the Kit candidate followed another window’s save. Both reinstall orders hid the previous choice when a first question was pending. A delayed read still exposed a stale press.
   - A Save can return before the reread after two seconds. Keep a refused revision unavailable while waiting. I sent Kit the timing. Check the installed receiver and uncertain commits separately.
+- 2026-12-27T19:50Z In fda8b3bea Kit skips a reading if a newer revision notice reached it before the answer. An unseen change can still arrive too late. Kit plans to run the bounded version in group 45.
+  - I asked for a refresh result that distinguishes reaching the deadline from confirming the same revision. A save with an uncertain result must never run again automatically.
