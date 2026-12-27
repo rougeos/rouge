@@ -29050,14 +29050,15 @@ def popup_exit(renderer, target, work):
         # A second menu finished within the first one's second has a second of its own.
         menu()
         p("popup-finish")
-        time.sleep(0.6)
+        t0 = time.monotonic()
+        time.sleep(0.2)
         menu()
         n = done()
         p("popup-finish")
-        t0 = time.monotonic()
+        apart, t0 = time.monotonic() - t0, time.monotonic()
         went = bool(wait_for(lambda: done() > n, 3))
         after = time.monotonic() - t0
-        check(went and after > 0.8, f"{name}: a second finish has a second of its own: {went} after {after:.2f} s (finish twice)")
+        check(went and after > 0.8, f"{name}: a second finish has a second of its own: {went} after {after:.2f} s, {apart:.2f} s after the first (finish twice)")
         p("popup-destroy")
 
     run_at(1, pictures, painter=True)

@@ -22,7 +22,7 @@ use smithay::{
         calloop::{RegistrationToken, timer::{TimeoutAction, Timer}},
         wayland_server::{backend::ClientId, protocol::wl_surface::WlSurface},
     },
-    utils::{Logical, Rectangle, SERIAL_COUNTER},
+    utils::{Logical, Rectangle},
     wayland::{
         compositor::{RegionAttributes, SurfaceAttributes, TraversalAction, get_parent, with_states, with_surface_tree_upward},
         shell::xdg::PopupSurface,
