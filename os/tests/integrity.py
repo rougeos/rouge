@@ -2910,7 +2910,8 @@ def t_first_account():
             "one comes. Once confirmed the person is signed in, and the key that was shown opens the folder later, one with a "
             "letter changed does not. The service killed during confirm, before and after the account's record is written, "
             "and during the sign-in, leaves no picture that stays: a new key, or the sign-in screen with the account there, "
-            "before which the setup says nothing but that it is over. Neither the password nor a key is in the journal, the setup's folders or a dump")
+            "before which the setup says nothing but that it is over. Neither the password nor a key is in the journal, the "
+            "setup's folders or a dump")
     repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     kit = os.path.join(repo, "kit/packages/system")
     unit = "rouge-setup-first.service"
@@ -2974,27 +2975,6 @@ def t_first_account():
         v.stop()
     ev.insert(0, f"--- G30 took {time.time() - t0:.0f} s")
     record("G30", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
-
-    # NOT TO LAND: a commit of its own. The three checks of the operation seen red, on a fourth machine; it says
-    # something only where the three normal ones are green.
-    good = bool(checks) and all(checks.values())
-    ev.clear()
-    checks.clear()
-    t0 = time.time()
-    v = machine("G30-faults")
-    try:
-        v.start()
-        v.login(300)
-        part(v, "faults")
-        v.poweroff()
-    except (vmtest.Timeout, RuntimeError) as e:
-        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
-        checks["ran to its end"] = False
-    finally:
-        v.stop()
-    ev.insert(0, f"--- the faults took {time.time() - t0:.0f} s; G30 itself was {'green' if good else 'red'}")
-    record("G30F", "G30's checks are seen red with their faults", "Each fault turns its check red, in a run whose G30 is green",
-           all(checks.values()) if good else "inconclusive", f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_graphics():
