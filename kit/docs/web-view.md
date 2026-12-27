@@ -72,8 +72,18 @@ as with the Embedded Framework today, and what the renderer reads later may have
 
 ## The engine in a program of its own
 
-Being built (T2054). Today the engine runs in the app's process; what follows is what stands so
-far, in `crates/web/src/line.rs` and beside it, and nothing uses it yet.
+Being built (T2054), on Linux first. `<WebView>` still uses the engine in the app's process; what
+follows is what stands so far, and only the checks and `web-probe` use it.
+
+| | |
+| --- | --- |
+| `crates/web/src/line.rs` | the messages, their limits, and the socket |
+| `crates/web/src/engine.rs` | the framework's side: `Engine`, one an app, and `View` |
+| `crates/web/src/serve.rs` | the engine's side, as far as it is the same for every engine |
+| `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
+| `crates/web/src/bin/kit-web-stand-in.rs` | an engine without a browser, for the checks (`crates/web/tests/engine.rs`) |
+
+### The line
 
 The framework and the engine's program talk over one socket without a name, made for that one
 engine, with messages of ours that name no engine. A message and its files travel together. Both
@@ -101,6 +111,33 @@ the web's code.
 - **Unknown messages and fields are ignored**, so either side may be the newer one. A new value of a
   known field goes only to a side that said in its hello that it takes it.
 - **No text from a page is in an error or a log line.**
+
+### Its start and its end
+
+- **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
+  the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
+  started.
+- **The app waits for it nowhere**, at quit neither. An engine whose app is gone ends by itself: a thread
+  that does nothing else reads the line, and ends the program within 3 s of the line's end, also while a
+  page holds the engine's own thread.
+- **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
+  it is reloaded. Nothing starts it again by itself, so an engine that dies at each start is tried once a
+  press. The next one starts when the one before has ended, as both use the same folder.
+- **When it does not answer for 5 s its pages say so.** The question goes along with input, a command or a
+  load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
+  later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
+  with every page in it, and opens this page in a new one.
+- **It gets nothing else of the app's**: its end of the line as standard input, a process group of its own,
+  the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
+  as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial.
+- **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
+  one by one, each by its own reload.
+
+The program is told where it is by `KIT_WEB_ENGINE` until it has a package (T1662). It finds its library
+and resources beside itself.
+
+What today's engine does not do yet, so nobody builds on it: a page that opens another gets it in the same
+view (the messages carry an offer that the app answers), and neither visits, downloads nor questions are told.
 
 ## In React
 

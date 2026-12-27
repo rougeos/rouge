@@ -6,7 +6,8 @@
 //! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
 //!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
-//! - `animates`: a step for each picture that comes back.
+//! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
+//!   one back when the next has come.
 //! - `asks`: asks for the camera. The answer is in the title.
 //! - `itself`: the title is what the program got from the app.
 //! - `opens`: a press opens a page. `schedule-0` to `schedule-4`: a press opens a page that opens one more
@@ -138,8 +139,8 @@ mod linux {
             p.words = address.trim_start_matches("stand-in:").split(',').map(String::from).collect();
             p.address = address.clone();
             let has = |word: &str| p.has(word);
-            let (dies, asks, is_itself, visits, flips, fourth, large) =
-                (has("dies"), has("asks"), has("itself"), has("visits-without-end"), has("flips-without-end"), has("a-fourth-picture"), has("a-large-picture"));
+            let (dies, animates, asks, is_itself, visits, flips, fourth, large) =
+                (has("dies"), has("animates"), has("asks"), has("itself"), has("visits-without-end"), has("flips-without-end"), has("a-fourth-picture"), has("a-large-picture"));
             self.state(page, None, Life::Live, true);
             if dies {
                 std::process::abort();
@@ -147,6 +148,9 @@ mod linux {
             self.say(ToApp::Visit { page, address: address.clone() });
             self.state(page, is_itself.then(itself), Life::Live, false);
             self.draw(page);
+            if animates {
+                self.step(page);
+            }
             if asks {
                 self.given += 1;
                 let asks = Asks::Permission { wants: vec![Want::Camera], origin: "https://asks.example".into(), top: "https://top.example".into() };

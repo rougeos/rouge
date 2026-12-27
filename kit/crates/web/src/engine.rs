@@ -144,10 +144,15 @@ struct Run {
     has_greeted: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
+    /// Something was said since then, so the answer is followed by the next question.
+    asks_again: bool,
     is_silent: bool,
     /// Since when it has no page.
     idle: Option<Instant>,
 }
+
+/// What is the surface's to do.
+type ForHost = (Arc<dyn SurfaceHost>, ToApp);
 
 struct Offer {
     page: u32,
@@ -517,8 +522,13 @@ impl Shared {
     }
 
     fn ask(&self, s: &mut State) {
-        let Some(run) = s.run.as_mut().filter(|r| r.has_greeted) else { return };
-        let Some(mark) = run.ledger.ask() else { return };
+        let Some(run) = &mut s.run else { return };
+        // One question at a time, and the answer to it says nothing of what was sent after it.
+        let mark = if run.has_greeted { run.ledger.ask() } else { None };
+        let Some(mark) = mark else {
+            run.asks_again = true;
+            return;
+        };
         run.line.send(ToEngine::StillThere { mark }, vec![]).ok();
         let now = Instant::now();
         run.asked = Some(now);
@@ -616,6 +626,7 @@ impl Shared {
             offers: HashMap::new(),
             has_greeted: false,
             asked: Some(Instant::now()),
+            asks_again: false,
             is_silent: false,
             idle: None,
         })
@@ -762,20 +773,20 @@ impl State {
     }
 
     /// Judges a message and keeps what it says. Gives it back, with the surface, when it is the surface's.
-    fn take(&mut self, shared: &Shared, number: u64, message: ToApp, after: &mut After) -> Result<Option<(Arc<dyn SurfaceHost>, ToApp)>, End> {
+    fn take(&mut self, shared: &Shared, number: u64, message: ToApp, after: &mut After) -> Result<Option<ForHost>, End> {
         let Some(run) = self.run.as_mut().filter(|r| r.number == number) else { return Ok(None) };
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
         }
         let page = match &message {
             ToApp::Hello { .. } | ToApp::Here { .. } => {
-                let greets = !replace(&mut run.has_greeted, true);
+                run.has_greeted = true;
                 run.asked = None;
+                let asks_again = replace(&mut run.asks_again, false);
                 if replace(&mut run.is_silent, false) {
                     self.each_page(number, |slot| if slot.state.standing == Standing::Silent { slot.stand(Standing::Live, after) });
                 }
-                if greets {
-                    // Its first pages were asked for before this.
+                if asks_again {
                     shared.ask(self);
                 }
                 return Ok(None);

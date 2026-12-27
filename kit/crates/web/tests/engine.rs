@@ -202,10 +202,10 @@ fn is_gone(pid: i32) -> bool {
 }
 
 /// How long it took. A process cannot be waited for by one that did not start it, so this looks.
-fn gone_after(pid: i32, limit: Duration) -> Duration {
+fn gone_after(pid: i32, limit: Duration, how: &str) -> Duration {
     let start = Instant::now();
     while !is_gone(pid) {
-        assert!(start.elapsed() < limit, "the engine is still there after {limit:?}");
+        assert!(start.elapsed() < limit, "{how}: the engine is still there after {limit:?}");
         std::thread::sleep(Duration::from_millis(5));
     }
     start.elapsed()
@@ -385,10 +385,11 @@ fn what_no_engine_may_do_ends_it_and_not_the_app() {
         let engine = engine();
         let mut p = open(&engine, words);
         p.shown(|s| s.keeps = usize::MAX);
-        // Not heard until it is over: an app that is busy.
-        let end = Instant::now() + LIMIT;
+        // Not heard until it is over: an app that is busy. One that does not hear is told once, so this looks.
+        let start = Instant::now();
         while p.view.state().is_some_and(|s| s.standing == Standing::Live) {
-            assert!(p.news.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok(), "{words}: the engine went on");
+            assert!(start.elapsed() < LIMIT, "{words}: the engine went on");
+            std::thread::sleep(Duration::from_millis(5));
         }
         p.stands(Standing::Stopped, words);
         assert!(p.heard.len() <= 256, "{words}");
@@ -443,7 +444,7 @@ fn the_engine_ends_after_the_last_page() {
     std::thread::sleep(IDLE / 2 + Duration::from_secs(1));
     assert!(!is_gone(pid), "the count begins anew");
     drop(c);
-    let after = gone_after(pid, IDLE + Duration::from_secs(1));
+    let after = gone_after(pid, IDLE + Duration::from_secs(1), "asked to end");
     assert!(after > IDLE - Duration::from_secs(1), "gone after {after:?}");
     // One that does not listen.
     let mut hung = open(&engine, "hangs");
@@ -451,7 +452,7 @@ fn the_engine_ends_after_the_last_page() {
     assert_ne!(next, pid);
     hung.press();
     drop(hung);
-    let after = gone_after(next, IDLE + GRACE + Duration::from_secs(1));
+    let after = gone_after(next, IDLE + GRACE + Duration::from_secs(1), "one that hangs");
     assert!(after > IDLE + GRACE - Duration::from_secs(1), "killed after {after:?}");
 }
 
@@ -505,7 +506,8 @@ fn offers_are_told_in_every_order() {
         let mut a = open(&engine, &format!("schedule-{schedule}"));
         a.loaded();
         a.press();
-        a.until("the offer of B", |a| a.offers().len() == 1);
+        // The step comes after all that is said of B now.
+        a.until("the offer of B, and the step", |a| a.offers().len() == 1 && a.shown(|s| s.blue) == 1);
         let mut b = take(&engine, a.offers()[0]).unwrap();
         assert!(b.state.standing == Standing::Closed, "{schedule}: known when it is taken");
         assert!(take(&engine, a.offers()[0]).is_none(), "once");
@@ -555,7 +557,7 @@ fn an_offer_that_nobody_can_answer_is_refused() {
         assert!(a.news.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok(), "the third press");
     }
     drop((a, b));
-    gone_after(pid, IDLE + Duration::from_secs(1));
+    gone_after(pid, IDLE + Duration::from_secs(1), "an offer unheard");
 }
 
 /// An app for the check below, which starts this file's program again for it.
@@ -568,11 +570,20 @@ fn an_app_that_ends() {
     let pid = p.loaded();
     match how.as_str() {
         "hung" => {
+            // The wheel is answered and the press is not: the engine's thread is held by now.
+            p.wheel();
             p.press();
-            // A press that is not answered: the engine's thread is held by now.
             p.stands(Standing::Silent, "hung");
         }
-        "stopped" => signal(pid, libc::SIGSTOP),
+        "stopped" => {
+            signal(pid, libc::SIGSTOP);
+            // The signal is sent now, and each thread stops when it gets to it. When an app goes, the
+            // kernel ends the groups it leaves behind that are stopped, and only those.
+            let is_stopped = |thread: std::io::Result<std::fs::DirEntry>| std::fs::read_to_string(thread.unwrap().path().join("stat")).unwrap().contains(") T ");
+            while !std::fs::read_dir(format!("/proc/{pid}/task")).unwrap().all(is_stopped) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
         _ => {}
     }
     println!("\nengine {pid}");
@@ -606,7 +617,7 @@ fn nothing_is_left_when_the_app_is_gone() {
                     app.kill().unwrap();
                 }
                 app.wait().unwrap();
-                (how, gone_after(pid, Duration::from_secs(5)))
+                (how, gone_after(pid, Duration::from_secs(5), how))
             })
         })
         .collect();
