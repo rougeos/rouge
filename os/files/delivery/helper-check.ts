@@ -1,14 +1,14 @@
 // TEST only (task T2068): put into the TEST app by os/elements/delivery/test-app.bst, so that test
 // DL1 sees the installed app find its helper with appHelper() and start it by the rule of
 // kit/docs/app-helper.md. It reads the catalogue that the test puts in the app's own data folder,
-// once whole and once cut short, and says what came of it in one line of the app's journal.
+// once whole and once cut short, and writes what came of it to helper.json beside it.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { closeSync, existsSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appHelper } from "@rouge-kit/system";
+import { appFolders, appHelper } from "@rouge-kit/system";
 
-const data = join(homedir(), ".var/app/com.rougeos.TestSample/data");
+// The app's own data folder, the one place of the person's it can write.
+const data = appFolders().data!;
 const path = appHelper();
 
 function read(name: string) {
@@ -25,9 +25,15 @@ function read(name: string) {
   };
 }
 
+// Written whole and then named, so that the test never reads half of it.
+function say(what: object) {
+  writeFileSync(join(data, "helper.tmp"), JSON.stringify(what));
+  renameSync(join(data, "helper.tmp"), join(data, "helper.json"));
+}
+
 if (path !== undefined && existsSync(join(data, "catalog.xml.gz"))) {
   writeFileSync(join(data, "cut.xml.gz"), readFileSync(join(data, "catalog.xml.gz")).subarray(0, -1));
-  console.log(`T2068 helper: ${JSON.stringify({ path, whole: read("catalog.xml.gz"), cut: read("cut.xml.gz") })}`);
+  say({ path, whole: read("catalog.xml.gz"), cut: read("cut.xml.gz") });
 } else {
-  console.log(`T2068 helper: ${JSON.stringify({ path: path ?? null })}`);
+  say({ path: path ?? null });
 }

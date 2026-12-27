@@ -477,8 +477,11 @@ def install(user):
     # catalogue of our source as Flatpak fetched it, compressed, in the app's
     # own data folder, which its sandbox sees.
     arch = sh("flatpak --default-arch", check=True)[1]
-    rc, out = u(f'mkdir -p "$HOME/.var/app/{APP}/data" && gzip -c "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active/appstream.xml" '
-                f'> "$HOME/.var/app/{APP}/data/catalog.xml.gz"')
+    # Written from inside the sandbox, by the framework's Node: the stand-in
+    # Platform has a shell and little more.
+    write = 'require("fs");process.stdin.pipe(fs.createWriteStream(process.env.XDG_DATA_HOME+"/catalog.xml.gz"))'
+    rc, out = u(f'gzip -c "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active/appstream.xml" | '
+                f"flatpak run --user --command=/app/lib/kit/bin/node {APP} -e 'const fs={write}'")
     note(f"the catalogue given to the app (rc {rc})", out)
     u.background("app-delivery-app", f"exec {entry}")
     w = None
@@ -513,12 +516,12 @@ def helper(u, arch):
     catalogue (files/delivery/helper-check.ts)."""
     said = None
     for _ in range(30):
-        _, out = u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager")
-        lines = [line.partition("T2068 helper: ")[2] for line in out.splitlines() if "T2068 helper: " in line]
-        if lines:
-            said = json.loads(lines[0])
+        try:
+            with open(f"{u.home}/apps/{APP}/data/helper.json") as f:
+                said = json.load(f)
             break
-        time.sleep(1)
+        except OSError:
+            time.sleep(1)
     note("the helper, as the app said it", json.dumps(said))
     said = said or {}
     whole, cut = said.get("whole") or {}, said.get("cut") or {}
