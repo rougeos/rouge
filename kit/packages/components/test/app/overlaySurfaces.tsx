@@ -284,7 +284,7 @@ const App: FC = () => {
           <Button testID="listed" onPress={() => setIsListedOpen(true)}>Listed</Button>
           <Button testID="rowed" onPress={() => setIsRowedOpen(true)}>Rowed</Button>
           <Button testID="asking" onPress={() => setIsAskingOpen(true)}>Asking</Button>
-          <Button testID="arriving" onPress={() => { setIsLate(false); setIsArriving(true); setTimeout(() => setIsLate(true), LATE_AFTER_MS); }}>Arriving</Button>
+          <Button testID="arriving" onPress={() => { setIsLate(false); setAsking(""); setIsArriving(true); }}>Arriving</Button>
         </Top>
       )}
       {process.env.APP_FIELD && <TextInput label="Window" testID="field-window" spelling="off" onChange={setWindowTyped} />}
@@ -372,7 +372,10 @@ const App: FC = () => {
         {isArriving && (
           <Popover label="Arriving" anchor="asking" onClose={() => setIsArriving(false)}>
             <Out id="out-arrived" v={asking} />
-            {isLate && <TextInput label="Arrived" testID="arrived" shouldAutoFocus spelling="off" onChange={(v) => setAsking(`arrived:${v}`)} />}
+            {/* What has the focus goes as the field arrives: nothing has it then. */}
+            {isLate
+              ? <TextInput label="Arrived" testID="arrived" shouldAutoFocus spelling="off" onChange={(v) => setAsking(`arrived:${v}`)} />
+              : <TextInput key="before" label="Before" testID="before" shouldAutoFocus spelling="off" onSubmit={() => setIsLate(true)} />}
           </Popover>
         )}
         {isRowedOpen && (

@@ -54,8 +54,8 @@ What it reports, for each path:
   (`window`), a field in a row of a virtualised list takes what is typed (`virtual-row`). Focus the
   app asks for goes where it asked (`asked`), as the popover opens too (`asked-opening`), and to
   the first control of a part of it (`focus-first`); asked of one that closes it moves nothing
-  (`asked-gone`). In a surface of its own a field that asks by itself takes it as it arrives
-  (`arrived`), and the popover with a field is drawn within a frame of one without (`open-soon`);
+  (`asked-gone`); and a field that asks by itself takes it as it arrives in place of the focused one
+  (`arrived`). In a surface of its own the popover with a field is drawn within a frame of one without (`open-soon`);
 - `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
   and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
@@ -1040,6 +1040,7 @@ def read(work, surfaces):
         end(comp, log, log_path, a, path + "-read")
 
 
+ENTER = 28
 # A frame at 60 Hz: more than this over a popover without a field is a wait for a frame.
 ONE_FRAME_MS = 16.7
 
@@ -1216,19 +1217,19 @@ def popover_fields(work, surfaces):
         gone = bool(wait_for(lambda: bounds("asking-first") is None, 3))
         settle(a)
         check(f"os.{path}.field.asked-gone", gone and a.p.poll() is None, {"gone": gone, "app-ended": a.p.poll()})
-        # A field that asks by itself and arrives in a popover that had nothing to focus.
-        # In a surface of its own only: the popup's own first focus is in play there. In the window
-        # the press's button keeps the focus, and a field that arrives takes none.
-        if surfaces:
-            press("arriving")
-            wait_for(lambda: bounds("arrived"), 8, 0.05)
-            settle(a)
-            key(ctl, 48)
-            got = wait_for(lambda: a.p.poll() is None and readout(a, "out-arrived") == "arrived:b", 3)
-            check(f"os.{path}.field.arrived", bool(got), {"heard": readout(a, "out-arrived") if a.p.poll() is None else None, "app-ended": a.p.poll()})
-            key(ctl, ESC)
-            wait_for(lambda: bounds("arrived") is None, 3)
-            settle(a)
+        # A field that asks by itself and arrives in place of the one that had the focus.
+        press("arriving")
+        wait_for(lambda: bounds("before"), 5, 0.05)
+        settle(a)
+        key(ctl, ENTER)
+        there = wait_for(lambda: bounds("arrived"), 5, 0.05)
+        settle(a)
+        key(ctl, 48)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-arrived") == "arrived:b", 3)
+        check(f"os.{path}.field.arrived", bool(got), {"there": there, "heard": readout(a, "out-arrived") if a.p.poll() is None else None, "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("arrived") is None, 3)
+        settle(a)
         # From the press to the popover's first frame, with a field (it waits for a poll) and without.
         times = {}
         for name, trigger, node in (("with-field", "edge", "field-first"), ("without", "bare", None)):
