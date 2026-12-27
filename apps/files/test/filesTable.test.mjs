@@ -10,6 +10,7 @@ import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { byteNames } from "../src/byteNames.ts";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -102,6 +103,38 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   assert.equal(shortcut("a"), false);
   assert.equal(shortcut("o"), false);
   assert.deepEqual(opened, ["Work", "Work"]);
+});
+
+test("the Name column requests a middle cut and keeps the full text and selection keys", async t => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const prefix = "North coast survey and map of the surrounding islands for publication - rev ";
+  const names = ["01.pdf", "02.pdf", "02.docx"].map(end => prefix + end);
+  const bytes = Buffer.concat([Buffer.from(prefix), Buffer.of(255), Buffer.from(".pdf")]);
+  const [escaped] = byteNames([{ name: bytes }]);
+  const rows = [...names.map(name => ({ name, kind: "file" })), { ...escaped, kind: "file" }];
+  const registry = new CommandRegistry({ keymap: FILES_KEYMAP, platform: "other" });
+  const selected = [];
+  let tree;
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+  await act(() => {
+    tree = create(createElement(CommandWindow, { registry, isActive: false },
+      createElement(FilesTable, {
+        rows, selected: [names[2]], path: "", title: "Maps", emptyText: "Empty", testID: "files",
+        sort: { column: "name", direction: "ascending" },
+        onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
+      })));
+  });
+  const { columns } = tree.root.findByType(Table).props;
+  assert.deepEqual(columns.filter(column => column.cut === "middle").map(column => column.id), ["name"]);
+  const { items } = tree.root.findByType("tlist").props;
+  assert.deepEqual(items.map(item => item.c0), [...names, prefix + "\\xFF.pdf"]);
+  assert.deepEqual(items.filter(item => item.isSelected).map(item => item.key), [names[2]]);
+  const grid = tree.root.findByProps({ role: "grid" });
+  await act(() => grid.props.onKeyDown({ key: "ArrowDown" }));
+  assert.deepEqual(selected, [[escaped.name]]);
 });
 
 test("Control-W closes once on desktops where Control is the shortcut modifier", () => {
