@@ -10,6 +10,5 @@ SocketMode=0666
 DirectoryMode=0755
 FileDescriptorName=desktop
 Accept=no
-# Longer than what the service takes at one go (src/server.rs), so that
-# callers it turns away do not fill it and keep the desktop's call out.
+# Longer than what the service takes at one go (src/server.rs).
 Backlog=128

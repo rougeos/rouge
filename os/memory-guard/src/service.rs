@@ -57,7 +57,7 @@ fn host() -> Host {
 /// however it stopped. By file first, with or without anybody to tell.
 pub fn thaw() -> std::io::Result<()> {
     if Path::new(LIST).exists() {
-        let teller = Teller::start().map_err(|e| eprintln!("the managers cannot be told: {e}")).ok();
+        let teller = Teller::start().map_err(|e| rouge_peer::log!("the managers cannot be told: {e}")).ok();
         let mut guard = Guard::new(host(), teller);
         guard.recover(sys::now())?;
         // The managers' answers are waited for, and what failed is tried
@@ -81,7 +81,7 @@ fn read(sources: &Sources, unread: &mut bool) -> Option<Reading> {
         }
         Err(e) => {
             if !std::mem::replace(unread, true) {
-                eprintln!("{e}");
+                rouge_peer::log!("{e}");
             }
             None
         }
@@ -97,7 +97,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
     }
     let sources = Sources::default();
     let tree = Tree::default();
-    let trigger = sys::pressure_trigger().map_err(|e| eprintln!("no pressure trigger: {e}")).ok();
+    let trigger = sys::pressure_trigger().map_err(|e| rouge_peer::log!("no pressure trigger: {e}")).ok();
     let (mut judge, mut watch, mut journal) = (Judge::default(), Watch::default(), Journal::default());
     let mut unread = false;
     let mut wait = Duration::ZERO;
@@ -133,7 +133,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 if let Some(event) = watch.step(at, figures) {
                     let largest = || journal::largest(&tree.people().into_iter().flat_map(|u| tree.units(u)).collect::<Vec<_>>());
                     if let Some(line) = journal.line(at, event, room, share, false, largest) {
-                        eprintln!("{line}");
+                        rouge_peer::log!("{line}");
                     }
                 }
             }

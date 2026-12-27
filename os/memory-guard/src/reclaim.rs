@@ -281,7 +281,6 @@ impl Reclaim {
         self.round.fetch_add(1, Ordering::Release);
         let mut slot = self.shared.lock();
         slot.next = None;
-        slot.found = None;
     }
 
     pub fn busy(&self) -> bool {

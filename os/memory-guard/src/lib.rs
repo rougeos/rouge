@@ -7,7 +7,7 @@
 macro_rules! note {
     ($($line:tt)*) => {
         if !cfg!(test) {
-            eprintln!($($line)*)
+            rouge_peer::log!($($line)*)
         }
     };
 }

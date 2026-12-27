@@ -89,8 +89,12 @@ from apfs import (
     lzvn_decode,
 )
 from fwextract import (
+    ALS_CAL_RELPATH,
     APPLE_APFS_GPT_TYPE,
     APPLE_ISC_GPT_TYPE,
+    DEFAULT_ALS_CAL_SOURCE,
+    DEFAULT_ALS_MANIFEST_PATH,
+    DEFAULT_MANIFEST_PATH,
     EXIT_ERROR,
     EXIT_OK,
     EXIT_PARTIAL,
@@ -98,6 +102,7 @@ from fwextract import (
     EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     FACTORY_DATA_PATH,
+    MAX_ALS_CAL_BYTES,
     MAX_DT_NODES,
     MAX_DT_WALK_DEPTH,
     MAX_ISP_DAEMON_BYTES,
@@ -114,6 +119,7 @@ from fwextract import (
     parse_bt_filename,
     probe_device_tree,
     run_extraction,
+    stage_als_calibration,
     stage_files_atomically,
     validate_relpath,
 )
@@ -5764,6 +5770,500 @@ class TestSubsystemFaultIsolation(unittest.TestCase):
             self.assertEqual(isc2, [dev_root / "nvme0n1p1"])
             self.assertEqual(others2, [])
             self.assertLess(elapsed, 0.5)
+
+
+class TestALSCalibrationStaging(unittest.TestCase):
+    """Tests for T474 Phase 2 (--stage-als-cal / stage_als_calibration)."""
+
+    def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        cli = _load_cli_module()
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", out_buf), mock.patch.object(sys, "stderr", err_buf):
+            rc = cli.main(argv)
+        return rc, out_buf.getvalue(), err_buf.getvalue()
+
+    def _seed_existing_firmware(self, out_dir: Path) -> dict[Path, bytes]:
+        files = {
+            out_dir / "brcm" / "brcmfmac4378b1-pcie.apple,boarda.bin": b"WIFI-BIN-DATA",
+            out_dir / "brcm" / "brcmbt4378b1-apple,boarda.ptb": b"BT-PTB-DATA",
+            out_dir / "apple" / "mesacal-dev1.bin": b"TOUCHID-CAL-DATA",
+            out_dir / "apple" / "isp_1820_01XX.dat": b"ISP-SETFILE-DATA",
+        }
+        for path, payload in files.items():
+            path.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
+            path.write_bytes(payload)
+        return files
+
+    def test_constants_and_apfs_allowlist_still_rejects_als_cal(self) -> None:
+        self.assertEqual(
+            DEFAULT_ALS_CAL_SOURCE,
+            Path("/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin"),
+        )
+        self.assertEqual(
+            DEFAULT_ALS_MANIFEST_PATH,
+            Path("/run/rouge-apple-firmware/manifest-als.json"),
+        )
+        self.assertEqual(ALS_CAL_RELPATH, "apple/aop-als-cal.bin")
+        self.assertEqual(MAX_ALS_CAL_BYTES, 65536)
+        with self.assertRaises(ExtractError):
+            validate_relpath(ALS_CAL_RELPATH)
+
+    def test_absent_source_skips_cleanly_and_clears_stale_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            core_manifest = root / "manifest.json"
+            core_manifest.write_text('{"status": "core"}\n', encoding="utf-8")
+            als_manifest = root / "manifest-als.json"
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+
+            # Missing leaf in existing parent directory.
+            area_dir = root / "area"
+            area_dir.mkdir()
+            missing_src = area_dir / "aop-als-cal.bin"
+            rc, out, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--json",
+                    "--als-cal-source", str(missing_src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            self.assertEqual(err, "")
+            data = json.loads(out)
+            self.assertEqual(data["status"], "skipped")
+            self.assertEqual(data["exit_code"], EXIT_OK)
+            self.assertEqual(data["staged"], [])
+            self.assertFalse(als_manifest.exists(), "stale manifest-als.json must be removed")
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+            self.assertEqual(core_manifest.read_text(encoding="utf-8"), '{"status": "core"}\n')
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+            # Missing parent directory also skips cleanly and supports human output.
+            als_manifest.write_text('{"status": "stale2"}\n', encoding="utf-8")
+            rc2, out2, err2 = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(root / "nonexistent-area" / "aop-als-cal.bin"),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc2, EXIT_OK, f"stderr={err2}")
+            self.assertEqual(err2, "")
+            self.assertIn("skipped", out2)
+            self.assertFalse(als_manifest.exists())
+
+    def test_valid_file_stages_atomically_and_preserves_other_subsystems(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            core_manifest = root / "manifest.json"
+            core_manifest.write_text('{"status": "core"}\n', encoding="utf-8")
+            als_manifest = root / "manifest-als.json"
+
+            # Plant stale temporary dot-files to verify cleanup preserves real files.
+            stale_tmp_file = out_dir / "apple" / ".aop-als-cal.bin.999.deadbeef0123.tmp"
+            stale_tmp_file.write_bytes(b"stale")
+            stale_tmp_manifest = root / ".manifest-als.json.999.deadbeef0123.tmp"
+            stale_tmp_manifest.write_bytes(b"{}")
+
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            payload = b"SYNTHETIC-ALS-CAL-" + bytes(range(256))
+            src.write_bytes(payload)
+            expected_sha = hashlib.sha256(payload).hexdigest()
+
+            rc, out, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--json",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            self.assertEqual(err, "")
+            res = json.loads(out)
+            self.assertEqual(res["status"], "ok")
+            self.assertEqual(res["exit_code"], EXIT_OK)
+            self.assertEqual(res["path"], ALS_CAL_RELPATH)
+            self.assertEqual(res["size"], len(payload))
+            self.assertEqual(res["mode"], "0644")
+            self.assertEqual(res["sha256"], expected_sha)
+            self.assertEqual(len(res["staged"]), 1)
+            self.assertEqual(res["staged"][0]["sha256"], expected_sha)
+
+            target = out_dir / ALS_CAL_RELPATH
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), payload)
+            self.assertEqual(stat.S_IMODE(os.lstat(target).st_mode), 0o644)
+
+            self.assertTrue(als_manifest.is_file())
+            self.assertEqual(stat.S_IMODE(os.lstat(als_manifest).st_mode), 0o644)
+            mdata = json.loads(als_manifest.read_text(encoding="utf-8"))
+            self.assertEqual(mdata["status"], "ok")
+            self.assertEqual(mdata["sha256"], expected_sha)
+            self.assertEqual(mdata["size"], len(payload))
+            self.assertEqual(mdata["mode"], "0644")
+
+            self.assertFalse(stale_tmp_file.exists())
+            self.assertFalse(stale_tmp_manifest.exists())
+            self.assertEqual(core_manifest.read_text(encoding="utf-8"), '{"status": "core"}\n')
+            for path, old_bytes in existing.items():
+                self.assertEqual(path.read_bytes(), old_bytes)
+
+            # Exact MAX_ALS_CAL_BYTES (65536 bytes) boundary also succeeds and updates cleanly.
+            max_payload = b"\x5a" * MAX_ALS_CAL_BYTES
+            src.write_bytes(max_payload)
+            rc_max, out_max, err_max = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc_max, EXIT_OK, f"stderr={err_max}")
+            self.assertEqual(err_max, "")
+            self.assertIn(ALS_CAL_RELPATH, out_max)
+            self.assertEqual(target.read_bytes(), max_payload)
+            for path, old_bytes in existing.items():
+                self.assertEqual(path.read_bytes(), old_bytes)
+
+    def test_symlink_source_and_parent_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            als_manifest = root / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            real_file = area_dir / "real.bin"
+            real_file.write_bytes(b"real-als-payload")
+
+            # (a) Leaf symlink to regular file.
+            leaf_link = area_dir / "aop-als-cal.bin"
+            os.symlink(real_file, leaf_link)
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=leaf_link,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+            self.assertFalse(als_manifest.exists())
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+
+            rc, _, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(leaf_link),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_ERROR)
+            self.assertIn("symlink", err.lower())
+
+            # (b) Dangling leaf symlink must be refused, NOT treated as missing/skipped.
+            dangling_link = area_dir / "dangling-als.bin"
+            os.symlink(area_dir / "does-not-exist.bin", dangling_link)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=dangling_link,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+
+            # (c) Symlink parent directory must be refused.
+            parent_link = root / "area-link"
+            os.symlink(area_dir, parent_link)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=parent_link / "real.bin",
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+
+            # Pre-existing subsystem files remain untouched.
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+    def test_directory_fifo_empty_and_oversized_sources_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            als_manifest = root / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+
+            # (a) Directory source.
+            dir_src = area_dir / "als-dir"
+            dir_src.mkdir()
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=dir_src,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+            self.assertFalse(als_manifest.exists())
+
+            # (b) FIFO source (must not block, must refuse as non-regular).
+            fifo_src = area_dir / "als.fifo"
+            os.mkfifo(fifo_src)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=fifo_src,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+
+            # (c) Empty (0-byte) source.
+            empty_src = area_dir / "empty.bin"
+            empty_src.write_bytes(b"")
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            rc_empty, _, err_empty = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(empty_src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc_empty, EXIT_ERROR)
+            self.assertIn("empty", err_empty.lower())
+            self.assertFalse(als_manifest.exists())
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+
+            # (d) Oversized (65537-byte) source.
+            oversized_src = area_dir / "oversized.bin"
+            oversized_src.write_bytes(b"\xab" * (MAX_ALS_CAL_BYTES + 1))
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            rc_big, _, err_big = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--als-cal-source", str(oversized_src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc_big, EXIT_ERROR)
+            self.assertIn("exceeds", err_big.lower())
+            self.assertFalse(als_manifest.exists())
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+    def test_sealed_firmware_shadow_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            src.write_bytes(b"VALID-ALS-CAL-BYTES")
+
+            for suffix in ("", ".zst", ".xz"):
+                sealed = root / f"sealed_{suffix.lstrip('.') or 'raw'}"
+                shadow = sealed / f"{ALS_CAL_RELPATH}{suffix}"
+                shadow.parent.mkdir(parents=True, exist_ok=True)
+                shadow.write_bytes(b"sealed")
+                als_manifest = root / f"manifest_{suffix.lstrip('.') or 'raw'}.json"
+                with self.assertRaises(ExtractError, msg=f"suffix={suffix!r} should be refused"):
+                    stage_als_calibration(
+                        source_path=src,
+                        output_dir=out_dir,
+                        manifest_path=als_manifest,
+                        sealed_firmware_dir=sealed,
+                    )
+                self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+                self.assertFalse(als_manifest.exists())
+
+    def test_dry_run_validates_and_reports_sha256_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "fresh" / "firmware"
+            als_manifest = root / "fresh" / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            payload = b"DRY-RUN-ALS-PAYLOAD-1234"
+            src.write_bytes(payload)
+            expected_sha = hashlib.sha256(payload).hexdigest()
+
+            rc, out, err = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--dry-run",
+                    "--json",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc, EXIT_OK, f"stderr={err}")
+            self.assertEqual(err, "")
+            data = json.loads(out)
+            self.assertEqual(data["status"], "dry_run")
+            self.assertTrue(data["dry_run"])
+            self.assertEqual(data["exit_code"], EXIT_OK)
+            self.assertEqual(data["sha256"], expected_sha)
+            self.assertEqual(data["size"], len(payload))
+            self.assertEqual(data["mode"], "0644")
+            self.assertEqual(data["staged"][0]["path"], ALS_CAL_RELPATH)
+            self.assertFalse((root / "fresh").exists(), "--dry-run must not create any directories or files")
+
+            # Human output also prints cleanly without writing.
+            rc2, out2, err2 = self._run_cli(
+                [
+                    "--stage-als-cal",
+                    "--dry-run",
+                    "--als-cal-source", str(src),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(als_manifest),
+                    "--sealed-firmware-dir", str(root / "sealed"),
+                ]
+            )
+            self.assertEqual(rc2, EXIT_OK, f"stderr={err2}")
+            self.assertEqual(err2, "")
+            self.assertIn("dry-run", out2)
+            self.assertIn(expected_sha[:12], out2)
+            self.assertFalse((root / "fresh").exists())
+
+    def test_cli_mutual_exclusions_and_manifest_defaults(self) -> None:
+        cli = _load_cli_module()
+        self.assertEqual(cli.parse_args([]).manifest, str(DEFAULT_MANIFEST_PATH))
+        self.assertEqual(
+            cli.parse_args(["--stage-als-cal"]).manifest,
+            str(DEFAULT_ALS_MANIFEST_PATH),
+        )
+        self.assertEqual(
+            cli.parse_args(["--stage-als-cal", "--manifest", "/tmp/custom-als.json"]).manifest,
+            "/tmp/custom-als.json",
+        )
+        self.assertEqual(
+            cli.parse_args(["--stage-als-cal", "--manifest", ""]).manifest,
+            "",
+        )
+
+        for bad_argv in (
+            ["--stage-als-cal", "--only", "isp"],
+            ["--stage-als-cal", "--exclude", "isp"],
+            ["--stage-als-cal", "--isc-image", "/dev/null"],
+            ["--stage-als-cal", "--macos-image", "/dev/null"],
+            ["--stage-als-cal", "--check"],
+        ):
+            rc, _, err = self._run_cli(bad_argv)
+            self.assertEqual(rc, EXIT_USAGE, f"argv={bad_argv!r} returned {rc}, expected {EXIT_USAGE}")
+            self.assertIn("--stage-als-cal", err)
+
+    def test_write_and_manifest_errors_cleanup_without_touching_other_subsystems(self) -> None:
+        import errno as _errno
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = self._seed_existing_firmware(out_dir)
+            als_manifest = root / "manifest-als.json"
+            area_dir = root / "area"
+            area_dir.mkdir()
+            src = area_dir / "aop-als-cal.bin"
+            src.write_bytes(b"ALS-WRITE-FAILURE-TEST")
+
+            # (a) Write error on temp ALS file cleans up temp files and stale manifest.
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            real_write = sys.modules["fwextract"]._write_all_fd
+            call_count = 0
+
+            def fail_second_write(fd: int, data: bytes | bytearray) -> None:
+                nonlocal call_count
+                call_count += 1
+                if call_count == 2:
+                    raise OSError(_errno.ENOSPC, "No space left on device")
+                real_write(fd, data)
+
+            with mock.patch("fwextract._write_all_fd", side_effect=fail_second_write):
+                with self.assertRaises(OSError) as ctx:
+                    stage_als_calibration(
+                        source_path=src,
+                        output_dir=out_dir,
+                        manifest_path=als_manifest,
+                        sealed_firmware_dir=root / "sealed",
+                    )
+                self.assertEqual(ctx.exception.errno, _errno.ENOSPC)
+
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+            self.assertFalse(als_manifest.exists())
+            apple_tmps = [p.name for p in (out_dir / "apple").iterdir() if p.name.startswith(".")]
+            root_tmps = [p.name for p in root.iterdir() if p.name.startswith(".manifest-als")]
+            self.assertEqual(apple_tmps, [])
+            self.assertEqual(root_tmps, [])
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+            # (b) Manifest replace failure removes installed ALS file and stale manifest
+            # without touching any other subsystem's files.
+            als_manifest.write_text('{"status": "stale"}\n', encoding="utf-8")
+            real_replace = os.replace
+            replace_calls = 0
+
+            def fail_manifest_replace(src_p: Path, dst_p: Path) -> None:
+                nonlocal replace_calls
+                replace_calls += 1
+                if replace_calls == 2:
+                    raise OSError(_errno.EIO, "simulated manifest replace failure")
+                real_replace(src_p, dst_p)
+
+            with mock.patch("fwextract.os.replace", side_effect=fail_manifest_replace):
+                with self.assertRaises(OSError):
+                    stage_als_calibration(
+                        source_path=src,
+                        output_dir=out_dir,
+                        manifest_path=als_manifest,
+                        sealed_firmware_dir=root / "sealed",
+                    )
+
+            self.assertFalse((out_dir / ALS_CAL_RELPATH).exists())
+            self.assertFalse(als_manifest.exists())
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
+
+            # (c) Symlink target at apple/aop-als-cal.bin is refused.
+            os.symlink("/etc/hosts", out_dir / ALS_CAL_RELPATH)
+            with self.assertRaises(ExtractError):
+                stage_als_calibration(
+                    source_path=src,
+                    output_dir=out_dir,
+                    manifest_path=als_manifest,
+                    sealed_firmware_dir=root / "sealed",
+                )
+            for path, payload in existing.items():
+                self.assertEqual(path.read_bytes(), payload)
 
 
 if __name__ == "__main__":

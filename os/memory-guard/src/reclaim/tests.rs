@@ -177,9 +177,6 @@ fn what_a_walk_found_does_not_outlive_it() {
     };
     walked(&r);
     assert_eq!(r.found().map(|f| f.0), Some(vec![1]));
-    r.stop();
-    assert!(r.found().is_none(), "not of the next pause");
-    walked(&r);
     stuck.store(false, Ordering::Release);
     walked(&r);
     assert!(r.found().is_none(), "a walk that found otherwise");

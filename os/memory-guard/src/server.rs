@@ -143,8 +143,7 @@ impl Connection {
 }
 
 /// Callers taken from a socket at one serve: the loop has other things to
-/// do. Half the queue (the socket unit's Backlog=): a caller behind others
-/// who are turned away is taken at the next serve.
+/// do. Half the queue (the socket unit's Backlog=).
 const AT_ONCE: usize = 64;
 /// How long the desktop's socket is not looked at after `TOO_MANY` were
 /// turned away in one go. The loop goes before other programs, so one that
@@ -240,7 +239,7 @@ impl Server {
         let Some(who) = who(&stream) else {
             // Said for the first and one in a hundred: nobody fills the journal.
             if self.refused % 100 == 0 {
-                eprintln!("a caller was refused ({} so far)", self.refused + 1);
+                rouge_peer::log!("a caller was refused ({} so far)", self.refused + 1);
             }
             self.refused += 1;
             return false;

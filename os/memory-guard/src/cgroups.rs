@@ -124,7 +124,7 @@ impl Tree {
                 if seen > MOST_DIRS {
                     // Once a pause, not at every look.
                     if !SAID_TOO_MANY.swap(true, Ordering::Relaxed) {
-                        eprintln!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
+                        rouge_peer::log!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
                     }
                     return out;
                 }

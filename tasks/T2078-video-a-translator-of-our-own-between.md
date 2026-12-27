@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:40Z
+updated: 2026-12-27T18:05Z
 parent: T2071
 ---
 
@@ -67,3 +67,69 @@ Whoever writes it has not read the source of the existing one, and does not read
   - So the test with real players needs no virtual machine of ours.
   - That run is red only because its script called a tool that was not installed; the check job in it passed, with a minute of fuzzing.
   - Written since: the kernel's calls, opening the decoder, picture memory, and one film's queue. They compile; nothing has run them yet.
+- 2026-12-27T14:58Z Interlaced H.264 in VLC: no way found to make it go over to the processor by itself.
+  - Tried on the stub: refusing at the start of a picture, at its parameters and at its hand-over, each with six error codes. VLC 3.0.24 kept asking each time and took no picture for display.
+  - mpv does go over after 3 or 4 errors.
+  - The driver's own part is pushed (83132d438): libva's calls, the queues and the pictures' memory. A run with the kernel's virtual decoder is under way (52125547568).
+- 2026-12-27T15:08Z First runs with the virtual decoder: libva loads the driver, and with the call tracer FFmpeg decoded its 10 pictures through it (run 52126783193).
+  - At full speed with the kernel's traces switched on, FFmpeg hung. The thread that had handed over the first picture was gone, so a fault inside the kernel's tracing is suspected, not yet shown. The next run checks that (52127348330).
+  - An agent waits in the queue for the shared light slot for several minutes at times (five were waiting at 06:53).
+- 2026-12-27T15:10Z A whole film goes through the driver with the kernel's virtual decoder: FFmpeg, 50 of 50 HEVC pictures without an error, on x86_64 and arm64; copied to the processor they are 50 different pictures (run 52127348330).
+  - The virtual decoder decodes nothing, so this shows the way through, not that a picture is right.
+  - The hang was in the kernel, not in the driver: the virtual decoder's trace of an optional control that a request leaves out reads address 0. The test now leaves those two traces off.
+  - The pictures' parameters agree with GStreamer's but for the order of the list of earlier pictures. A comparison by meaning, over all of HEVC's controls, runs next.
+- 2026-12-27T15:21Z mpv plays an HEVC film through the driver on the virtual decoder: 50 of 50 pictures by the decoder, x86_64 and arm64 (run 52128927970).
+  - Two 8-bit films give the decoder the same as GStreamer does, 98 fields over 50 pictures. Two fields differ and cannot be known through libva; the README says why nothing is lost.
+  - Not yet: a 10-bit film with many tools is refused by the driver at each picture, and VLC did not get as far as the driver on the test's virtual screen. Both are being looked into.
+  - Found by reading and fixed: a slice list with one entry point only, and a decoder that takes one slice at a time but also offers whole pictures.
+- 2026-12-27T15:24Z 4:2:2 films (many cameras record them) are a later step for both formats, after the first try on a Mac: the pinned library has a profile for each.
+- 2026-12-27T15:37Z The comparison with GStreamer found a real fault of ours: HEVC's scaling lists were turned from the film's order into rows a second time. libva already has them in rows. Every film with such lists would have shown damaged pictures. Fixed, with a unit test; a film with lopsided lists now goes through the test.
+  - Also fixed: Main 10 was offered by a decoder that opens for 8 bits only, so a 10-bit film was refused at its first picture. Now a profile is offered with all its depths or not at all, and FFmpeg goes on with the processor (run 52129977729).
+  - The two short-term lists, even spacing without tiles, and zeros after a slice agree with GStreamer now, over four 8-bit films.
+  - Formats can name the kernel's menus that they want to ask (asked for T2088): commit 96b8c8a03.
+  - Open: on x86_64 one run hung at its last picture when slices went one by one, and the virtual decoder did not answer any program after that. It is being repeated.
+- 2026-12-27T15:56Z Five 8-bit HEVC films now give the virtual decoder the same as GStreamer does, on x86_64 and arm64: every field but two, for whole pictures and slice by slice, with lopsided scaling lists too (run 52133043662).
+  - The two fields are the ones that libva does not carry; they are in the README.
+  - The hang: the virtual decoder's own drawing read address 0 at the end of a film, when its file was closed with requests still on their way. The driver now waits for them first. Before: three of four first tries hung. After: none of eight.
+  - A decoder that does not answer can no longer hold the player: every wait has an end, and the closing of such a decoder goes on beside the player. No decoder that never answers has been tried yet.
+  - Main 10 cannot be shown on the virtual decoder, which has no 10-bit layout. The first real answer comes from the laptop.
+  - A folder for a real decoder is written: eight films, each picture's checksum against the processor's. On the virtual decoder it finds every picture wrong, as it must.
+  - Open: VLC does not decode through the driver yet in the test, for want of shared pictures in the test's software drawing.
+- 2026-12-27T16:06Z The whole test is green on x86_64 and arm64 (run 52134247764): five 8-bit HEVC films as GStreamer has them, a 10-bit film left to the processor, mpv, and a decoder that stops answering.
+  - The silent decoder: a test library whose first film gets no answer from its tenth picture on, and whose closing never ends. The driver notices it, a second film in the same player plays whole, and the player ends after 2 seconds.
+  - Found while writing that test and fixed: ending a film held a lock that other films need, for up to 2 seconds.
+  - VLC is out of the test. It needs a display whose graphics take shared pictures, which the test machines do not have. The README says so.
+  - The folder for the laptop is ready for the coordinator to read. Where there is no decoder it says "not tried".
+- 2026-12-27T16:12Z Stage 1 is accepted. Three things before the next stage:
+  - A fault that T2088 found is being repaired: a picture of more than 8 slices, handed over slice by slice, stopped the driver. The picture's memory went to the decoder only after its last slice, and the ninth slice waited for the first.
+  - The laptop's folder will open the decoder's two files only, chosen from what the kernel lists, so that no camera is opened.
+  - The structures are to be checked against the base's own libva, 2.24.1.
+- 2026-12-27T16:18Z The fault with more than 8 slices a picture is repaired (b39527cdb). A film with 12 slices plays whole and slice by slice on x86_64 and arm64, and agrees with GStreamer (run 52135748775). T2088's author has the commit.
+  - Our copies of libva's structures and numbers agree with the base's own version, 2.24.1: 261 places and numbers. The check fails when a field is moved, and runs with the others from now on.
+  - The laptop's folder now opens the decoder's two files only. Its test beside a virtual camera is running.
+- 2026-12-27T16:32Z Both outside readings are in and judged. Their first part is being repaired now, before the laptop's folder goes out.
+  - Done since the last entry: the library loads next to glibc 2.33, the oldest runtime in use, whatever it is built with. No old system is needed to build it.
+  - The 147 public HEVC conformance films are fetched and listed. A run of all of them on the virtual decoder is written and waits for the repairs.
+- 2026-12-27T16:45Z Review points repaired, the first part. Commit 699b3ffc8 on base/video-translator, run 52139137874: green on x86_64 and arm64.
+  - The films also play whole on a slow virtual decoder with as few places for pictures as can do.
+  - The library loads next to glibc 2.33 on both.
+  - The folder for the laptop is made from this commit. It was tried here without a decoder, and with the processor in the decoder's place.
+- 2026-12-27T16:48Z On the laptop: nine films of our own decode on an M1 with every picture right.
+  - 8 and 10 bits, twelve slices a picture, scaling lists of their own, odd sizes, and a large one. The kernel said nothing, and it was the first try.
+  - The player was FFmpeg in a folder of ours. VLC and mpv from Flathub have not been tried there, so that item stays open.
+  - Next: the second part of the review points, then the public conformance films, then one folder with both formats.
+- 2026-12-27T17:02Z One folder with both formats is ready for the laptop: the nine HEVC films, nine for H.264, and the rough parts.
+  - Rough parts: a film of each format opened ten times in a row, both at once, ended in the middle, and the player killed in the middle.
+  - Tried here without a decoder, and with the processor in the decoder's place. H.264 is as it stands on its branch (T2088), with the first part of the review points in.
+- 2026-12-27T17:17Z The rest of the review points is repaired: a4436b1e4 on base/video-translator, run under way.
+  - Each repair that a test without a decoder can show has one, and each of these fails with the repair taken out.
+  - New checks: our copies of the kernel's structures against its headers, libva's in two versions, and the crate's tests under Miri.
+  - The laptop script kills the player only with KILL=1.
+- 2026-12-27T17:23Z The review points' second part is in (a4436b1e4): the run is green on x86_64 and arm64.
+  - On the laptop: 8-bit H.264 is right, 10-bit is not yet. T2088 looks for our own fault first; until it is settled 10-bit H.264 is not offered.
+  - Next: every public HEVC conformance film on the virtual decoder. The first run is under way.
+- 2026-12-27T17:59Z Public HEVC conformance films: 131 of 147 pass on the virtual decoder, whole and slice by slice. The other 16 have their reason in the list (10 with 10 bits, 4 with a side it does not take, 2 that FFmpeg itself does not read whole).
+  - They found one fault of ours, repaired with a test: the order of long-term references.
+  - A recorder and a replay without a decoder are in. The run of the last commit is on its way.
+- 2026-12-27T18:05Z The run of the public HEVC films is green: 131 of 147 pass, 16 have their reason in the list, none fails without one. Not yet on a real decoder.
+  - Next: one folder for the laptop with both formats and these films, when T2088's own films are sorted.

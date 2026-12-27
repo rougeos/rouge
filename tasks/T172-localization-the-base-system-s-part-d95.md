@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T14:30Z
+updated: 2026-12-27T18:37Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ The OS owes:
 - [ ] A machine language setting that the screens before sign-in read
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
 - [ ] Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
-- [ ] Locale data in the image settled with the kit coordinator and the language list (Q153)
+- [x] Locale data in the image settled with the kit coordinator and the language list (Q153)
 
 ## Log
 
@@ -51,3 +51,37 @@ The OS owes:
   - Tried with one app from Flatpak, words in German: with formats of French Switzerland and French never fetched, the whole app is in English.
   - Repair, tried too: name the language in Flatpak's extra-languages at the change and update; 22 s, 117 MB for French, and the app is right.
   - So the app service gets a small piece of work beside the account service's. No code until Kit has answered.
+- 2026-12-27T15:19Z Kit's question, tried with a real app from Flathub: yes, an app installed as a Flatpak gets PANGO_LANGUAGE, LANGUAGE and LC_TIME from the session's service manager.
+  - Also when the program that starts it has none of them itself, and in a second start through Flatpak's portal.
+  - Not tried: an app that the session's bus starts.
+- 2026-12-27T15:19Z The fonts' full run (52122363377) has one red check so far, in a part this branch does not touch: NW4, "Leave ends a join, and the reply comes after the file", of the network service.
+  - After Leave was answered, the file still said that it joins, and the join ended with "replaced" and not as left.
+  - The fonts' own checks (F1, the lint of each image) are green. Three jobs still run; the red one is then run once more.
+- 2026-12-27T15:24Z Kit agrees with the page; the two fields of the account's record are begun, on a branch of their own.
+  - The fonts' run counts as read once its last job ends: the red check (NW4) is a fault of that test, repaired elsewhere.
+  - Still to try, in the image test of the two fields: an app that the session's bus starts.
+- 2026-12-27T15:28Z The two fields are written and committed locally on base/languages-account, not pushed: that waits for the twelfth joint branch on main.
+  - The account service's own tests are green (308), the mapping as a table of twelve cases among them. The 79 that need root run on GitHub.
+  - G25 is extended and not run yet: a list with a language that the image lacks, formats, and a program that the session's bus starts.
+  - Spec 26 has the mapping and what a rollback does.
+- 2026-12-27T15:34Z checked: Locale data in the image settled with the kit coordinator and the language list (Q153)
+- 2026-12-27T15:34Z The fonts' full run (52122363377) has ended, and the coordinator counts it as read. One red check in all of it: NW4, the fault of that test which is repaired in the twelfth joint branch.
+  - Everything else is green: images for both architectures, lint, integrity, updates and accounts.
+  - Item 5 is ticked: Kit needs no more than these locales.
+- 2026-12-27T16:05Z The two fields: more languages without a language of one's own is now refused by the name of what is missing, language, as the coordinator asked. The interface's text says so. The account tests run again.
+- 2026-12-27T16:09Z The account tests pass with it: 308 ok, 79 left for GitHub (root). Committed in the worktree, not pushed; it waits for the twelfth on main.
+- 2026-12-27T16:38Z base/languages-account is up to date with main as of the twelfth joint branch, and pushed.
+  - The refusal for languages without one's own stays in a person's own change; setting an administrator's right does not ask it.
+  - Account tests: 315 ok, 79 left for GitHub. The list's tests: 13 of 13 on Linux. On the loaded Mac one of them waits over 5 s for a file notice, on main's copy too.
+  - Neither of the thirteenth's two language branches is needed: main's image has every locale that the test uses.
+- 2026-12-27T17:47Z Both outside readings are judged; review points repaired in the worktree, each test seen red first.
+  - G25 was red in run 52138746755 by the test's own fault, twice:
+  - It asked for the change from the console's session, not from a program of the person's own session. The service refuses that, rightly, and did so before main was merged too. The test now asks from her session.
+  - The folder for a session's own bus services is made by the bus itself when it starts. The test takes it as it is.
+  - It also gives everything back at the end, and checks that nothing of it is left after the next sign-in. Next: G25 on a virtual machine with this run's image and the new service, before the push.
+- 2026-12-27T18:26Z Review points repaired: b87d417ae on base/languages-account, pushed without a run. It goes into the branch of T1607, whose run judges both.
+  - Account tests: 322 ok, 79 left for GitHub.
+  - G25 passes with the new service on this branch's own image (aarch64, a virtual machine), every check.
+  - It found one thing on the way: the compositor's fixed list of variables for the desktop's own pieces has no PANGO_LANGUAGE. They do not draw with Pango, so nothing is seen of it. The test names the exception; the list is Kit's.
+- 2026-12-27T18:30Z Merged into T1607's branch (a124b262c); its full run 52152607280 and root tests 52152607177 judge both. When it meets the joint branch, the one new log line in userdb.rs has to use the services' log macro.
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. Fonts and formats for the first release's languages are in it. An account's further languages and formats come with the fourteenth.

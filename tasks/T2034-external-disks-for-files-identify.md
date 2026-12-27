@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:32Z
+updated: 2026-12-27T17:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -115,3 +115,56 @@ Lean: 1
   - When a disk is closing, rouge-portal gives each app's grant for its files again, with an empty list of rights. No app gains or loses a right.
   - Checked against a stand-in for the document portal: once for each eject, within 0.06 s, also after a restart of the program, and a portal that does not answer holds up nothing else.
   - G29 tries the same call against the real one in its next run.
+- 2026-12-27T15:22Z The untried sequence works with the service's own rights (run 52121621906): its own user, no capability, only reading.
+  - Open the disk alone, have it written out, read its count of errors, then switch it off: on a good disk and on one that fails a write.
+  - On the failing disk the write-out reported no error. Only the count (6 against 0) shows it, so the count decides.
+  - A stick without a table of partitions opens and is ejected like any other.
+  - Still red: opening the disk inside the computer. udisks does not see the file system that was just made on it, though udev does.
+- 2026-12-27T15:33Z Steps 2 and 4 are pushed; run 52130863236 tries them (G29 only).
+  - In it: the base's text files, each with and without; rouge-portal letting go of a disk's files at `closing` (b520d3b35, 2da76beb3); the service's messages with their tests.
+  - The portal's check of what it holds at its end: my part of the late descriptor is fixed. Under a loaded machine main's version shows one too (10 at the start, 11 at the end), so that part was there before.
+  - Next: the service itself.
+- 2026-12-27T16:04Z Run 52130863236 read. It is red, and not by the base's files.
+  - Each text file (bus, polkit, mount options, udev) shows a difference without it.
+  - An app that has looked at a disk's file keeps the volume busy (11 tries), and its grant given again lets it go at the first try, with the real document portal. The app's file works after it. The case without the call right before the call is written, not run yet.
+  - The order as a whole works as the service's own user: alone on the disk, flush, count of errors, switched off. The disk that fails writes shows 6 errors although every answer was ok.
+  - Three lines are the test's own faults. The internal disk had no file system in the disk service's eyes, so nothing was refused there: it gets a partition.
+  - Without the udev file the raw disk could still be read: the disk had not been plugged in again, so it may have kept its group from before. Not certain yet: the next run plugs it in again and says the group.
+- 2026-12-27T16:04Z The service rouge-disks is written, on the branch only (not pushed): 33 unit tests and clippy pass.
+  - Its unit started in a build machine, with another user: 34 threads, 4 MB. It was 64 MB first, from the C library's big pages; two settings in the unit turn them off.
+  - Against stand-ins for the disk service and the sign-in service it opened, said busy, refused who is behind, followed a sign-out and a restart. An eject that ends well could not be shown there: the stand-in disk refuses to be flushed. G29 has to show it.
+- 2026-12-27T16:15Z Pushed: the service rouge-disks with its units, element, licences and README (threat list), and G29 rewritten against it. A run with G29 alone has started.
+  - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
+  - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
+  - G29 has an optical disc now too, in a virtual USB drive.
+- 2026-12-27T16:37Z Run 52136015633 failed in the image build, before G29: one of the service's unit tests.
+  - It wrote an access list for user 1000. Where the image is built only one user is known, and the kernel refuses a list that names another. Shown with the list alone, outside our code.
+  - The test now names whoever runs it. All 33 pass in both surroundings.
+- 2026-12-27T16:37Z Pushed again with main merged; run 52138762326 has G29 alone.
+  - New in it: the bus lets the service make its six calls to the disk service and no other, and keeps signals of other programs from it. Tried on a private bus so far.
+  - The coordinator's sleep test on the test PC is in the design and in os/docs/external-disks.md: where the port kept its power, an open disk stayed the same one through two sleeps. That says nothing of a port that loses its power, or of a laptop.
+- 2026-12-27T17:35Z Run 52138762326, the service on the real image for the first time: red, on G29 only.
+  - As wanted: opening, a held volume, two disks of one name, pulled out while writing, a call for a disk that has gone, a damaged and an encrypted volume, a disk that fails to write, 60 MB on a slow disk, the person behind, the power cut, signing out. 3 MB of memory.
+  - Fault: the end of a good eject was often not in the person's file, though the call had its answer. The disk was off the list too soon.
+  - Fault: after an end of the service in the middle of an eject, the next eject did not wait for the kernel's writing, and earlier errors of the disk were forgotten.
+  - Fault: a disk that goes in a sleep was not marked so. The kernel's clocks do not tell a sleep on every computer; the login service does.
+  - Three faults of the test itself: the optical drive, the replugging, the way it falls asleep.
+  - An app that has looked at a file still kept the disk: the image's portal is older than the change that repairs it. How the image gets it is asked of the coordinator.
+  - The repairs are written, with a test for each; the next run follows.
+- 2026-12-27T17:38Z The red rows of run 52138762326, each with its cause and its repair:
+  - `let-go-eject-file`: the disk was off the list before udisks had answered its switching off, so the file had no entry to end. It is kept until the end is written.
+  - `killed-again`: after the service's restart the kernel was still writing, and the eject gave up after 1 s. It waits as long as the disk is given something to write.
+  - `killed-whole`: follows from the row above; the test pulled the disk out after a true `failed`.
+  - `sleep-file`, `swap-file`: the kernel's clocks go on in this kind of sleep on a computer without deep idle states. The service asks the login service, and the test now falls asleep through it.
+  - `handed-with`, `behind-eject`: the image's portal is older than its change for disks. The elements move to a commit that has it, for this branch's run only.
+  - `disc-*`, `broken disc` (test): it looked at the machine's own empty drive. It looks for the drive with the disc.
+  - `right-udev-*`, `broken rights` (test): it kept a path that goes with the disk. It keeps the port's own.
+  - `form-*`, `broken form` (test): follow from the row above, the disk was still off.
+  - New since: what the disks had counted as errors is kept for the service's next process, before udisks is asked to open anything. If that cannot be read, an eject ends `failed`, never `done`.
+- 2026-12-27T17:39Z Pushed: the repairs, the kept error counts and the twelve elements on the trial commit, run 52146465647 (G29 alone).
+  - 35 tests of the service pass; each repair was taken away once in a copy, and a test was red each time.
+  - The three commits of the portal stay by themselves: b520d3b35, 2da76beb3, 03ec7bc4f. On main they need `os/services/disks/examples.jsonl` with them, because the portal's own test reads it.
+  - The trial commit, d9a62ab93, is for this run only and is dropped before the landing.
+- 2026-12-27T17:41Z The tries with one repair taken away were done again, all ten, on the pushed sources (d8046556f).
+  - Why: processes in the build machine were ended from outside while the last of them ran, and the first round had kept only the names of the red tests.
+  - As pushed: 35 passed, exit 0. Without each repair: exit 101, ended by itself, and the failing check's own line is in the output.

@@ -12,12 +12,12 @@ fn main() {
         ["tell", uid] if uid.parse::<u32>().is_ok() => helper::run(uid.parse().unwrap_or_default(), &format!("/run/user/{uid}")),
         ["tell", uid, folder] if uid.parse::<u32>().is_ok() => helper::run(uid.parse().unwrap_or_default(), folder),
         _ => {
-            eprintln!("usage: rouge-memory watch|pause|thaw");
+            rouge_peer::log!("usage: rouge-memory watch|pause|thaw");
             std::process::exit(2);
         }
     };
     if let Err(e) = done {
-        eprintln!("{e}");
+        rouge_peer::log!("{e}");
         std::process::exit(1);
     }
 }

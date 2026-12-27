@@ -168,6 +168,7 @@ export function writeServiceFiles(dir, out, opts) {
   const files = serviceFiles(decl, opts);
   const file = join(dir, "package.json");
   refuseUnknownFields(file, JSON.parse(readFileSync(file, "utf8")).kit);
+  if (decl.helper) throw new Error(`${file}: kit.helper: only a package carries a helper yet, not an app of the image`);
   if (decl.icon) files[iconPath(decl.id)] = readIcon(dir, decl.icon);
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(out, path)), { recursive: true });

@@ -75,11 +75,12 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
-| unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
+| unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network). The fast check in `npm test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
 | behaviour-1 to -6 | the behaviour checks in six shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | unit: volumes | on the runner itself, after the suite (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
+| unit: small state | on the runner itself, after the volumes (`tests/ci/state-room.sh`): a privileged container of the suite's image mounts a small btrfs volume, makes the app's `reserved` folder as the system does, and fills the volume while an app writes through `LiveDb.openState` (`packages/live-query/trial/full-volume.mjs`; T2063) |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 | macos-27 (arm64) | on `main` and with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run (below) |
@@ -1016,7 +1017,7 @@ A worktree whose Rust is main's does not compile the native module for macOS on 
 Mac: it takes the one the workflow `kit-mac-module` made (T673). On the evening of 2026-12-22 eight
 builds stood in line on that Mac, and the previews of the design rounds waited behind them.
 
-- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` only, builds the module as the
+- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` (and by hand on a branch, below), builds the module as the
   macOS job above does, stamps it (`apps/canvas/dev/addon-inputs`), loads it once in Node and keeps
   it as the artifact `kit-mac-module-<key>` for 3 days (about 16 MB). The key is a hash of the
   module's inputs, so a state that has its module already ends in seconds.
@@ -1034,6 +1035,28 @@ builds stood in line on that Mac, and the previews of the design rounds waited b
   pinned; it has no `pull_request` trigger and must not get one, since what it makes runs on a
   person's own machine. The unit job checks these (`tests/ci/mac_module_test.py`).
 - **Who uses it.** The previews and the pictures of a worktree. The main checkout compiles its own.
+
+**A branch's module** (T2087). A branch that changes Rust has its own built the same way, after the
+push:
+
+```sh
+kit/tests/tools/ci module --branch kit/NAME   # says the run
+```
+
+- Measured on 2026-12-27 (run 52126580199, a change in the core's Rust): the run 3 min 33 s from its
+  start, the fetch 6 s, the first picture 8 s more. About four minutes, and nothing compiled on the
+  Mac.
+- The workflow runs on a `kit/` branch only when started by hand. A branch has a line of its own, so
+  it never holds up main's; a second start cancels the first. It keeps no renderer build.
+- A worktree takes main's module first. Only when there is none does it take the branch's: a run by
+  hand on the branch it has checked out, whose commit is on that branch as `origin` has it and in the
+  worktree's own history, with the same inputs. A later push that changes nothing the module is made
+  of needs no new run. Digest, facts and stamp are checked as for main's.
+- **Trust.** A module runs on the owner's Mac with their rights. A branch's code is compiled and run
+  there already, by an agent's hand, for its preview; our workflow building the same pushed code adds
+  no new source of code. The worktree that fetches it writes the branch into the stamp, so no other
+  branch's checkout takes it, and never the main checkout.
+- The branch needs this workflow in its own copy: merge `main` first.
 
 ## The renderer's compile on a 16 GB runner
 

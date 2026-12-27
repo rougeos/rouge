@@ -24,16 +24,17 @@ on:
   # that every branch can restore from. Work branches (base/<name>) get runs
   # too, with no edit here: a push that needs no build says [skip ci] in its
   # head commit's message. A push that changes only Markdown under os/ starts
-  # no run (the pattern with `!`).
+  # no run (the pattern with `!`), and so does one under os/video-translator,
+  # which no image contains yet (T2078; its own workflow checks it).
   push:
     branches: [main, 'base/**']
-    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -211,6 +212,13 @@ jobs:
     - &src-image-absent
       name: Self-test of os/tools/image-absent
       run: python3 -I os/tools/image-absent self-test
+    # A log line that nobody reads ends no program of ours (os/tools/log-lines,
+    # task T1988).
+    - &src-log-lines
+      name: No program of ours ends on a log line
+      run: |
+        python3 -I os/tools/log-lines self-test
+        python3 -I os/tools/log-lines check
     # The absence list's own check (os/tools/product-absent, task T257): it
     # must pass a clean image and fail on a listed element carried, on a
     # failed listing and on a listed name that is not an element.
@@ -314,6 +322,10 @@ jobs:
     - &src-rouge-update
       name: Self-test of rouge-update
       run: python3 -I os/files/update/rouge-update self-test
+    # Game mode: what it refuses, sets and gives back (task T1955).
+    - &src-rouge-game
+      name: Self-test of rouge-game
+      run: python3 -I os/files/game-mode/rouge-game self-test
     # The initramfs guard's verdict on a made-up initramfs (task T358).
     - &src-initramfs-check
       name: Self-test of os/tools/initramfs-check
@@ -679,8 +691,25 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst rouge/compositor.bst test/compositor-hooks.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    # The compositor for people holds none of the checks' options and variables
+    # (T1915, T1995), read in the stripped program itself; the TEST image's
+    # build must be refused by the same reading, or the check sees nothing.
+    - name: The compositor for people holds nothing of the tests
+      run: |
+        for e in "people rouge/compositor.bst" "hooks test/compositor-hooks.bst"; do
+          set -- $e
+          sudo rm -rf os/.compositor-$1
+          sudo -E $BST artifact checkout --deps none --directory /src/.compositor-$1 $2
+        done
+        sudo os/tools/product-absent program os/.compositor-people/usr/libexec/rouge-compositor
+        if sudo os/tools/product-absent program os/.compositor-hooks/usr/libexec/rouge-compositor > /tmp/hooks-program 2>&1; then
+          echo "product-absent passed the build with the checks' hooks" >&2; exit 1
+        fi
+        cat /tmp/hooks-program
+        grep -q "holds --control" /tmp/hooks-program && grep -q "holds ROUGE_COMPOSITOR_TEST_" /tmp/hooks-program
+        sudo rm -rf os/.compositor-people os/.compositor-hooks
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
     # container, and the runner's signals go to the step's shell (GitHub's
@@ -1696,6 +1725,7 @@ jobs:
     # a fault in the run's first minute.
     - *src-services-checker
     - *src-image-absent
+    - *src-log-lines
     - *src-product-absence-check
     - *src-keepers-check
     - *src-key-days
@@ -1715,6 +1745,7 @@ jobs:
     - *src-mac-firmware-check
     - *src-dev-start-py
     - *src-rouge-update
+    - *src-rouge-game
     - *src-initramfs-check
     - *src-seal-image
     - *src-unit-locks
@@ -2155,6 +2186,22 @@ jobs:
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The languages of the first release (D262, T172): a font for a text in
+    # each, in its own shapes, and its regions, in every image. The same
+    # questions with Noto CJK taken away must fail for Chinese and Korean.
+    - name: Languages of each image
+      run: |
+        ask() { sudo podman run --rm --network none -v "$PWD/os/tests/languages-guest.sh:/run/languages.sh:ro" localhost/$1:${{ matrix.arch }} bash -c "$2 bash /run/languages.sh"; }
+        for v in $PRODUCTS rouge-test; do
+          ask $v "" > languages.txt || { echo "$v: a language of the first release:" >&2; grep -v "^ok" languages.txt >&2; exit 1; }
+          sed "s/^/languages_$v: /" languages.txt | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        if ask rouge-test "rm /usr/share/fonts/noto/Noto*CJK*;" > languages.txt; then
+          echo "the check of languages passes without the fonts for Chinese and Korean" >&2; exit 1
+        fi
+        for l in zh-cn ko; do
+          [ "$(grep -c "^BAD.font.$l" languages.txt)" = 3 ] || { echo "without its fonts $l is not told:" >&2; cat languages.txt >&2; exit 1; }
+        done
     # What our user space needs from a kernel, asked of the configuration our
     # kernel was built with (os/tools/kernel-check over
     # kernel-required-options). freedesktop-sdk's kernel (by hand only) is
@@ -2590,6 +2637,10 @@ jobs:
           "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
         rm -rf "$k/private"
         verify | tee -a out/sign.txt
+        # And as the updater reads it, both architectures (task T2108).
+        printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' \
+          | sudo tee /etc/containers/registries.conf.d/zz-rehearsal.conf > /dev/null
+        os/tools/update-look "localhost:5000/rouge-dev:$SHA" "$VERSION" | tee -a out/sign.txt
         { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md
     # Task T1489: before `latest` moves. A list that names a version that is
     # not published, or drops one that `latest` has, stops the job here.

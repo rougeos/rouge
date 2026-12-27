@@ -74,6 +74,8 @@ LIMITS = {
     ("set-password", ""): (8, "5.3 s"),
     # A sign-out and a wipe in one.
     ("remove-own", ""): (3, "0.24 s"),
+    ("remove", ""): (3, "0.31 s"),
+    ("set-administrator", ""): (3, "0.08 s"),
     ("wipe", ""): (3, "0.2 s"),
     ("room", ""): (10, "it moves space out of the open folders"),
     ("admin", ""): (2, "0.03 s"),
@@ -355,6 +357,7 @@ def judge(requests, faults=(), limits=None, main=None, host=None, disk=None):
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
                            + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
                            + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else "")
+                           + (f"; {r['beside']}" if r.get("beside") else "")
                            + (f"; {speed(host)}" if host else "")
                            + (f"; {disk.beside(r)}" if disk else ""))
     if host:

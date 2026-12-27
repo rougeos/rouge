@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:11Z
+updated: 2026-12-27T16:49Z
 ---
 
 ## Goal
@@ -24,3 +24,8 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 ## Log
 
 - 2026-12-26T23:11Z At the next base release, compare its portal front end with ours (rouge/xdg-desktop-portal-files.bst, T1835): the element stays only for as long as T1701 needs it.
+- 2026-12-27T15:08Z To look at with the move: does it bring dav1d 1.6.0 (1.5.4 today)? Less memory for AV1 films on computers without an AV1 decoder (T2071).
+- 2026-12-27T15:10Z At this move, and at each later one: a model reads the difference of the third-party sources we take in, and is asked only for hidden ways to run something and for unexplained encoded text.
+  - Why: a change in Debian's anacron passed review for a year with such a text in it (https://www.openwall.com/lists/oss-security/2026/12/24/12). We ship no anacron.
+  - One report says that a model of middle size flags that change at once (https://codon.org.uk/~mjg59/blog/p/anacron-was-backdoored-what-now/). To try on that very change first, so that we know what the reading is worth.
+- 2026-12-27T16:49Z At the move to PipeWire 1.6.12 (1.6.11 today): in os/files/sound/rouge-portal-connections.lua the second of the two update_permissions() calls goes, with its comment (T2057). G32 stays as it is.

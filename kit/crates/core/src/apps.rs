@@ -353,7 +353,7 @@ pub fn session_env(ours: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsS
 pub fn is_handed_on(variable: &str) -> bool {
     const OURS: [&str; 2] = ["KIT_", "RUNE_"];
     const UNITS: [&str; 3] = ["LISTEN_", "DBUS_STARTER_", "WATCHDOG_"];
-    const ONCE: [&str; 24] = [
+    const ONCE: [&str; 25] = [
         "WAYLAND_SOCKET",
         "MALLOC_ARENA_MAX",
         "INVOCATION_ID",
@@ -370,8 +370,9 @@ pub fn is_handed_on(variable: &str) -> bool {
         "CACHE_DIRECTORY",
         "LOGS_DIRECTORY",
         "CONFIGURATION_DIRECTORY",
-        // On the image, a folder of this app's own.
+        // On the image, folders of this app's own.
         "TMPDIR",
+        "ROUGE_RESERVED_DIR",
         "MEMORY_PRESSURE_WATCH",
         "MEMORY_PRESSURE_WRITE",
         "NODE_CHANNEL_FD",
@@ -1898,6 +1899,7 @@ mod tests {
             "DBUS_STARTER_ADDRESS",
             "PWD",
             "TMPDIR",
+            "ROUGE_RESERVED_DIR",
             "NODE_CHANNEL_FD",
             "NODE_CHANNEL_SERIALIZATION_MODE",
             "NODE_UNIQUE_ID",

@@ -253,7 +253,11 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             Err(None) => return,
         };
         let (raw, out) = block.parts();
+        let mut answering = None;
         let answer = read_by(&mut s, &mut raw[..length], end).map(|()| {
+            // A stop of the service waits for this answer (own.rs, `Requests`),
+            // from when its bytes are here: not for a caller that sends none.
+            answering = Some(crate::own::under_way());
             match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, out)) {
                 Some(n) => check(&s, &out[..n]),
                 None => Answer::Unavailable("request"),
@@ -265,6 +269,7 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         if ended(leader) || s.write_all(answer.line().as_bytes()).is_err() {
             return;
         }
+        drop(answering);
     }
 }
 
@@ -298,7 +303,7 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
                 Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| {
                     counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
                 }),
-                Err(e) => eprintln!("password check: no locked memory: {e}"),
+                Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
             }
         }));
     })?;
@@ -346,7 +351,7 @@ pub(crate) fn accept<T: Send + 'static>(listener: &UnixListener, what: &str, mos
             // One line a minute at most, so that no one fills the log.
             refused += 1;
             if said.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
-                eprintln!("{what}: a connection was refused ({refused} so far)");
+                rouge_peer::log!("{what}: a connection was refused ({refused} so far)");
                 said = Some(Instant::now());
             }
             continue;

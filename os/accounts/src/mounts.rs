@@ -146,7 +146,7 @@ fn remount_ro(home: &str) -> Result<(), String> {
         if i >= 10 {
             let killed = kill_root_writers(home);
             if !killed.is_empty() {
-                eprintln!("{home}: killed programs holding files in the root open for writing: {killed:?}");
+                rouge_peer::log!("{home}: killed programs holding files in the root open for writing: {killed:?}");
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(50));

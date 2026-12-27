@@ -28,8 +28,12 @@
 //!   whose window came first ahead, `ATTENTION_MAX` at most. With no such
 //!   key none asks. A window asks until it has the keyboard or is no longer
 //!   shown (activation.rs).
-//! - **The strings are claims**: an app id and a title are what a client
-//!   says, not who it is. Control characters (C0 and C1), the line and
+//! - **Whose window it is** (T2065): of an app in a sandbox, `app_id` is the id
+//!   that its sandbox gave (sandbox.rs), in `focus` and in `attention`, whatever
+//!   the window says; empty if it gave none, or none that is one. So such an app
+//!   shows its own name alone, and one name for all its windows.
+//! - **The other strings are claims**: a title, and the app id of a program in no
+//!   sandbox, are what a client says, not who it is. Control characters (C0 and C1), the line and
 //!   paragraph separators and the explicit bidirectional controls (U+202A
 //!   to U+202E, U+2066 to U+2069) are taken out, then the strings are cut
 //!   (512 and 255 characters). U+061C, U+200E and U+200F stay, on purpose:
@@ -212,9 +216,9 @@ use smithay::{
 
 use crate::{
     apps::{self, Which},
-    awake::Say,
+    awake::{Say, id_of},
     edge, restore,
-    state::{Comp, WinData},
+    state::{ClientState, Comp, WinData},
 };
 
 /// The environment variable that names the piece's descriptor.
@@ -701,6 +705,13 @@ pub fn app_id_of(s: &WlSurface) -> String {
     said(s, |app_id, _| clean(app_id, APP_ID_MAX))
 }
 
+/// The app id that a piece is told of a window. None: its client has gone.
+fn app_told(s: &WlSurface) -> Option<String> {
+    let client = s.client()?;
+    let data = client.get_data::<ClientState>()?;
+    Some(if data.app.is_some() { id_of(data).unwrap_or_default().to_string() } else { app_id_of(s) })
+}
+
 /// Cut in the library's lock: nothing longer is copied.
 fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
     with_states(s, |st| {
@@ -1109,7 +1120,7 @@ impl Comp {
         }
     }
 
-    /// The apps whose windows ask for attention, on any desktop, as those say.
+    /// The apps whose windows ask for attention, on any desktop.
     fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
             .windows()
@@ -1118,7 +1129,7 @@ impl Comp {
         asking.sort_by_key(|(id, _)| *id);
         let mut apps: Vec<String> = Vec::new();
         for (_, w) in asking {
-            let Some(app) = w.toplevel().map(|t| app_id_of(t.wl_surface())) else { continue };
+            let Some(app) = w.toplevel().and_then(|t| app_told(t.wl_surface())) else { continue };
             if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
                 apps.push(app);
             }
@@ -1228,8 +1239,8 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, (keys, awake, launcher, restores, may_lock, area, apps): Kind) -> String {
-        let mut v = match self.feed_focused().map(claims) {
-            Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
+        let mut v = match self.feed_focused() {
+            Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
         };
         if apps {

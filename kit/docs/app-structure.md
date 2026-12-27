@@ -398,6 +398,48 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+## After a crash
+
+An app whose run crashed with windows open can offer them at the next start that a person asks for.
+It learns of its own runs only, and of nothing but window `id`s.
+
+```ts
+import { crashedRun, forgetCrash, onLaunch } from "@rouge-kit/react";
+
+onLaunch(launch => {
+  if (launch.kind !== "activate" || !launch.isByPress) return;
+  const crashed = crashedRun();
+  if (!crashed) return;
+  // Offer those of crashed.windows that the app's data still has and that are not open, once.
+  forgetCrash(crashed.run);
+});
+```
+
+- **`crashedRun()`** is `{ run, windows }`, or `undefined`. It stays, through later runs, until
+  `forgetCrash(run)`. A later crash of a run with a window open takes its place. It is gone with the
+  session.
+- **Only a fault in the program is a crash:** SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP or
+  SIGSYS, as the app's unit saw it, of a run that had not begun to close. A kill (Force Quit, the
+  memory guard), the memory limit, an exit with any status, a quit and a sign-out are not. A crash of
+  the desktop ends an app with a status, so it is not one either.
+- **`windows`** are the `id`s that were open. One the person pressed to close is not among them, even
+  if the app had not dealt with that yet; a window without an `id` is never listed. More than 64, or an
+  `id` over 128 bytes: no record.
+- **`undefined` is no word that nothing crashed.** A run without its own unit (a start from a
+  terminal, a sandbox, macOS) is never recorded, `currentRun()` is `undefined` there, and a record
+  that could not be written whole is none. A crash between a press on a close button and the write of
+  the list still names that window.
+- **`isByPress`** of an `activate` says that the start came with an activation token, which is what a
+  person's press gives. A start the system makes by itself (at sign-in, after a crash) has none. An
+  app cannot tell whether the desktop will honour the token, and another program of the person's can
+  make one up: use it to decide whether to ask, never to allow anything.
+- **Any program of the person's that is not sandboxed** can end the app with one of these signals, or
+  write the file. An offer to open the app's own windows is all that may rest on it.
+
+The list is written by the framework as windows open and close, to the person's runtime folder, readable
+by them alone, and the unit keeps it as it stops (`kit-react did-not-start`). Checked by
+`packages/react/test/runs.test.mjs` and, in real user units, `test/crashed-run.units.mjs`.
+
 ## The app's database
 
 `await LiveDb.open(path)` opens a database for this process alone, on any number of connections and
@@ -413,6 +455,79 @@ write throws "database or disk is full", which the app shows as it shows any wri
   then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
+
+## A database that a newer version made
+
+After a rollback an app can find a database that a newer version of it wrote. With the highest
+`user_version` the app knows, such a file is not opened, and is left as it was:
+
+```ts
+const db = await LiveDb.open(path, { newestVersion: 7 });
+if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest: 7 }
+```
+
+- `openState(name, { newestVersion })` answers the same way. A newer database is never emptied, also
+  where this version's SQLite cannot read its list of tables and would call it damaged.
+- The version is read before anything is set, what stands in a log left behind included: the file, its
+  log and their folder stay byte for byte. A missing file opens as new. A locked or damaged one is told
+  as ever, and never as newer.
+- A journal left by a write that was cut off (a database not in WAL) is rolled back by any reading.
+- Under Bun, which has no switch for it, a log left behind is written into the file at the close.
+- A database opened with `isShared` may gain the `-shm` file that any reader of it makes.
+- The answer holds for what was read. Where two versions of an app can run at once, check again inside
+  the write transaction that migrates.
+
+## The app's small state
+
+`await LiveDb.openState("windows.sqlite")` opens the database of what has to be saved even when the
+disk is full: windows, open folders, panel sizes (T2063, D554). It answers, and does not throw for
+either of these:
+
+```ts
+const state = await LiveDb.openState("windows.sqlite");
+if (state.db !== undefined) createTables(state.db); // every table with CREATE TABLE IF NOT EXISTS
+// Without one, state.reason is "noFolder", "noRoom" or "inUse": keep the state in memory.
+```
+
+- **What goes there** is what may be lost with the machine: the folder is in no history and no backup,
+  and has no checksums. Settings, drafts and the record of work stay in `data/`.
+- **The room** is about 1 MB: 512 KB for rows, and a log of 512 KB that stays when the database
+  closes. The database grows no further, free disk or not: a write past the room fails as on a full
+  disk and the rows stay as they were. A change that makes no row longer still works then.
+- **One question** for every database of the framework's: `isDiskFull(error)`.
+- **`isNew`** is true while it holds no table: the first start, or one that was damaged and has been
+  emptied, or was gone. Two connections that open a new one at once may both be told so: make the tables in either,
+  with `CREATE TABLE IF NOT EXISTS`, and take `isNew` for what to say or fill in, never for who makes
+  them. On a slow disk a second connection may also be told `inUse` while the first makes the file: it
+  asks again, as below. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
+  until then the app keeps its state in memory and says nothing was remembered.
+- **No file of it is removed**, by any of the framework's calls, so that two programs never end up with
+  two files under one name. A damaged one is emptied in place, one program or connection at a time (a
+  file `<name>.lock` beside it, made only then, holds them apart). While someone else has it open the
+  answer is `inUse`. Where the disk is too full to empty it, `noRoom`. Under Bun a damaged one is not
+  emptied: the call rejects.
+- **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
+  from starting over, and it then grows into the disk. Live queries read and let go.
+- **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for
+  the other's to end, one second at the most, where every other database says "locked" at once. What
+  holds the lock is the other connection's write transaction, a few milliseconds as a rule. With two
+  threads writing without a pause on a full disk, one has waited up to a second for its turn.
+- **Another process** that has the file is answered "inUse" at once, within 100 ms: an app's last start
+  that is still ending too. Nothing waits for it, so that a start never stands still. An app that was
+  quit and opened again asks again, for as long as `LiveDb.open` would have waited:
+
+  ```ts
+  import { setTimeout as sleep } from "node:timers/promises";
+  let state = await LiveDb.openState("windows.sqlite");
+  for (let i = 0; state.reason === "inUse" && i < 20; i++) state = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
+  ```
+
+  Do not hold up with it what the start has to answer. State kept in memory meanwhile never replaces
+  what the database turns out to hold.
+- **A save that fails** ("locked" or full) is an ordinary one: keep the value in memory, write it with
+  the next change, and say it once in the log, without what was in it.
+- **A power cut** may lose the last writes, never the file.
+- A Mac has no such folder: the database is in `data/`, with no promise about room.
 
 ## Work under way
 
@@ -1022,7 +1137,7 @@ A launch is one of five things, and the app gets each as it comes with `onLaunch
 
 ```ts
 type Launch =
-  | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "activate"; readonly isByPress: boolean }     // show the app
   | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
   | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)

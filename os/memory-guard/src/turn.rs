@@ -45,6 +45,9 @@ pub struct Core<M, K = Host> {
     /// When memory was last pushed out, and whose: by ID, in their order.
     pushed: Duration,
     pushing: Vec<u64>,
+    /// When nothing was last paused: what a walk found before that says
+    /// nothing of this pause.
+    calm: Duration,
     /// Set by the caller before a turn.
     pub walk: Walk,
 }
@@ -68,7 +71,7 @@ pub struct Turn {
 impl<M: Manager, K: Kernel> Core<M, K> {
     pub fn new(guard: Guard<M, K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), walk: Walk::default() }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default() }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -184,7 +187,11 @@ impl<M: Manager, K: Kernel> Core<M, K> {
         let units = self.guard.frozen();
         let mut ids: Vec<u64> = units.iter().map(|u| u.id).collect();
         ids.sort_unstable();
-        let useless = self.walk.found.as_ref().is_some_and(|(of, when)| *of == ids && at.saturating_sub(*when) < BELIEVED);
+        // With fewer units than the walk found nothing new can be given.
+        if !paused {
+            self.calm = at;
+        }
+        let useless = self.walk.found.as_ref().is_some_and(|(of, when)| *when >= self.calm && at.saturating_sub(*when) < BELIEVED && !ids.is_empty() && ids.iter().all(|id| of.contains(id)));
         let short = paused && self.available < reclaim::ENOUGH;
         turn.stop_reclaim = self.pushing.iter().any(|id| !ids.contains(id));
         let again = looked && short && !self.walk.busy && !useless && !self.no_swap && at.saturating_sub(self.pushed) >= AGAIN;
@@ -211,7 +218,7 @@ impl<M: Manager, K: Kernel> Core<M, K> {
     #[cfg(test)]
     pub fn fingerprint(&self, at: Duration, rank: &std::collections::BTreeMap<u64, usize>) -> String {
         let ago = |t: Duration| at.saturating_sub(t).min(BELIEVED).as_millis();
-        format!("{}|{}|{:?} {} {} {} {} {:?}", self.guard.fingerprint(at, rank), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), self.pushing)
+        format!("{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at, rank), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
     }
 }
 

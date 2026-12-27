@@ -12,8 +12,22 @@ import { accountsServiceOver, type AccountsService } from "./accountsService.ts"
 import { networkAt, type Network } from "./network.ts";
 import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
+import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ComputerKeyboard, Remembered } from "./sources.ts";
+
+/** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
+ *  milliseconds between readings. Call the returned function to stop it. */
+export function observeRunningApps(
+  onValue: (value: readonly RunningApp[]) => void,
+  onNoService: () => void,
+  { folder, interval }: { readonly folder: string; readonly interval: number },
+): () => void {
+  // A missing option in a JavaScript test must never select the reader's session defaults.
+  if (typeof folder !== "string" || !folder) throw new TypeError("Expected an app.slice folder");
+  if (!Number.isInteger(interval) || interval < 1) throw new TypeError("Expected a positive interval in milliseconds");
+  return observe(onValue, onNoService, folder, interval);
+}
 
 export interface FakeCall {
   /** The method, without the interface's name. */

@@ -1,0 +1,39 @@
+---
+id: T2103
+title: Hacker News: read once a day for what helps us
+status: in-progress
+owner: t-daily-news
+area: os
+created: 2026-12-27
+updated: 2026-12-27T16:58Z
+blocked: The next reading is tomorrow's, from the written rule alone (item 3).
+---
+
+## Goal
+
+Hacker News is read once a day for projects and information that help our work, in every area.
+
+Owner, 2026-12-27, in chat: "Also, let's make sure to check hacker news daily for projects/info that could be useful to what we do."
+
+The rule stands in `agents/coordinators.md`. One agent reads for all areas; the OS coordinator starts it and passes on what it found.
+
+- What helps goes into the task it helps, or becomes a task, or goes to the area's coordinator.
+- The day's report names it in a line or two.
+- Nothing is posted there, and nothing about us goes into a request.
+
+## Done when
+
+- [x] The rule is in agents/coordinators.md and in AGENTS.md
+- [x] The first reading, of the last three days, is judged and passed on to the areas
+- [ ] A second day's reading was done from the written rule alone
+
+## Log
+
+- 2026-12-27T15:08Z started
+- 2026-12-27T15:08Z checked: The rule is in agents/coordinators.md and in AGENTS.md
+- 2026-12-27T15:09Z First reading done: 179 stories of the last three days.
+  - Five finds: user systemd units as a place to persist (for the sign-in list, T108), small local models' measured gap (T2096), Asahi 7.4 trackpad, speaker and scaler work (Mac), a model read of third-party diffs at each pin move (from the Debian anacron backdoor), dav1d 1.6.0 (T1693).
+  - Nothing for the security notes.
+- 2026-12-27T15:11Z checked: The first reading, of the last three days, is judged and passed on to the areas
+- 2026-12-27T15:11Z The first reading is judged and passed on: T114, T1693, T2096 and, for the Mac, the three points of Asahi's report on Linux 7.4.
+- 2026-12-27T16:58Z blocked: The next reading is tomorrow's, from the written rule alone (item 3).

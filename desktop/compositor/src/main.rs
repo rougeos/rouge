@@ -35,6 +35,7 @@ mod ending;
 mod entering;
 mod entries;
 mod feed;
+mod finished;
 mod foreign;
 mod frames;
 mod glide;
@@ -86,6 +87,7 @@ mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
 mod shell;
+mod shortcut_key;
 mod socket_file;
 mod state;
 mod swipe;
@@ -612,6 +614,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
+    // The key the person has chosen for shortcuts (shortcut_key.rs).
+    let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
+    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
+        tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
     let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it

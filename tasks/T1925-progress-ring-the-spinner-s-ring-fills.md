@@ -5,8 +5,11 @@ status: in-progress
 owner: t1925-progress-ring
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T14:18Z
+updated: 2026-12-27T15:28Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1609
+preview: canvas kit/t1925-progress-ring: Spinner: progress
 ---
 
 ## Goal
@@ -16,6 +19,22 @@ The standard spinner can also show how far something is.
 The owner chose the ring for this reason, 2026-12-27 (T1609): "I like with D that it can also be used as a progress bar that fills over time."
 
 It starts when T1609's spinner is on main.
+
+## Choice
+
+Is this the ring for an app that updates?
+
+1. Yes, with the percentage under the name
+2. Yes, the ring alone
+3. Not yet
+
+Lean: 1
+
+## Thread
+
+- 2026-12-27T15:28Z agent, iteration 1: Software's Updates page with made-up downloads: the ring takes the place of the Update button, turns while it prepares and then fills, with the percentage under the name.
+  - Press Update or Update All; Slower and Start Again are under the window.
+  - your turn: is this the ring for an app that updates? (answer in the inbox)
 
 ## Done when
 
@@ -41,3 +60,9 @@ It starts when T1609's spinner is on main.
 - 2026-12-27T13:59Z Pictures and a film of the updates entry sent to kit-coordinator (11a21d831; gh-52118301473 types and canvas, gh-52118907102 film). Seen in the film: the button's place is empty ~0.6 s after the press (the spinner's wait and fade); asked how to treat it.
 - 2026-12-27T14:09Z isImmediate added and the made-up download reports twice a second (03b334886). Film gh-52119946827: ring behind the words by up to 9.7 points with steps of up to 8; a travelling ring is one step behind when a report lands. Sent to the coordinator with choices for the travel rule.
 - 2026-12-27T14:18Z Made-up download now steps 1-4 points (82dbd1af0); stills sent to the coordinator. Words minus ring at most 6.8 (gh-52121072597). Waiting for the coordinator's word for the Mac build.
+- 2026-12-27T14:57Z Coordinator: the owner is asleep; hand in when done. Waiting for hosted job gh-52124214622 (checks after the fix), then handing in. The owner's round still needs the preview's module (T2087) or the Mac build.
+- 2026-12-27T15:03Z Handed in at 2c800af09. Spinner checks 9 PASS (gh-52126577382), seven faults each caught. Not landable until the owner has seen it: the round waits for the preview's module (T2087) or the Mac build.
+- 2026-12-27T15:15Z Pictures of both entries at 100% and 200%, light and dark, drawn on the Mac with the branch's hosted module (41b2c5be6, nothing compiled). Sent to the coordinator to look at before the round is posted.
+- 2026-12-27T15:28Z preview: canvas kit/t1925-progress-ring: Spinner: progress
+- 2026-12-27T15:28Z asked: Is this the ring for an app that updates? (1: Yes, with the percentage under the name; 2: Yes, the ring alone; 3: Not yet)
+- 2026-12-27T15:28Z Round 1 posted: preview Spinner: progress (kit/t1925-progress-ring at ba54d1cae), iteration 1 and the question in the owner's inbox. Pressed through in the inspect tree (gh-52129495110): Update, Update All (disabled once all are queued), Start Again; typecheck 0.

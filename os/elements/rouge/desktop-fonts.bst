@@ -19,7 +19,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: ae8d13980ba548f1a5c591efd76c63bae742b2c1
+  ref: d1042e094e6fbf498c69ab66d471d9021f8b55fc
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst

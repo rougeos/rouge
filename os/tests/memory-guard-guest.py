@@ -63,18 +63,19 @@ def leader(where):
             f.write(text)
         os.replace(f"{where}/{name}.new", f"{where}/{name}")
 
-    watch, buf = None, b""
+    watch, orders, buf = None, None, b""
     while True:
         try:
             if os.path.exists(f"{where}/hold"):
                 if watch is not None:
                     watch.close()
+                    orders.close()
                     watch = None
                 put("state", "null")
                 time.sleep(0.2)
                 continue
             if watch is None:
-                watch = connect()
+                watch, orders = connect(), connect()
                 send(watch, "Watch", more=True)
                 buf = b""
             if select.select([watch], [], [], 0.2)[0]:
@@ -88,9 +89,11 @@ def leader(where):
             if os.path.exists(f"{where}/order"):
                 method, parameters = json.load(open(f"{where}/order"))
                 os.unlink(f"{where}/order")
-                with connect() as s:
-                    send(s, method, parameters)
-                    put("answer", s.recv(65536).rstrip(b"\0").decode())
+                send(orders, method, parameters)
+                got = orders.recv(65536)
+                if not got:
+                    raise OSError("closed")
+                put("answer", got.rstrip(b"\0").decode())
         except OSError:
             watch = None
             put("state", "null")
@@ -338,7 +341,7 @@ class Test:
         rc, out = run("systemctl", "restart", "systemd-oomd", "rouge-memory")
         status = self.capabilities()
         # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
-        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000082"] * 2, f"{out} {status}")
+        self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["00000000000000c2"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
         self.check("root-refused", closed_to_us(GUARD), "a program of root's on the desktop's socket")
@@ -362,34 +365,21 @@ class Test:
                    f"the guard: {journal(since)[-300:] or 'nothing'}")
         self.stop(fine[1], fine[2])
 
-        # The desktop's call beside a program that connects at full speed,
-        # with the short queue and with the one that is shipped (T1622).
+        # The desktop holds its two connections open, and is answered on them
+        # while another program connects without end.
+        self.check("held-ready", "parameters" in self.order("Watch"), "a call before the others start")
         self.part("a flood of callers")
-        slowest = {}
-        short = "/run/systemd/system/rouge-memory.socket.d"
-        for backlog in (16, 0):
-            if backlog:
-                os.makedirs(short, exist_ok=True)
-                with open(f"{short}/90-mg1.conf", "w") as f:
-                    f.write(f"[Socket]\nBacklog={backlog}\n")
-            else:
-                os.unlink(f"{short}/90-mg1.conf")
-            run("systemctl", "daemon-reload")
-            run("systemctl", "stop", "rouge-memory", "rouge-memory.socket")
-            run("systemctl", "start", "rouge-memory.socket", "rouge-memory")
-            self.wait(lambda: self.state().get("paused") is False, 20)
-            noise = subprocess.Popen(["setpriv", "--reuid=nobody", "--regid=nobody", "--clear-groups", "python3", "-I",
-                                      f"{DIR}/guest.py", "flood", GUARD], start_new_session=True)
-            time.sleep(1)
-            times = []
-            for _ in range(10):
-                t = time.monotonic()
-                said = self.order("Watch")
-                times.append(time.monotonic() - t if "parameters" in said else 15.0)
-            os.killpg(noise.pid, signal.SIGKILL)
-            noise.wait()
-            slowest[backlog or 128] = round(max(times), 2)
-        self.check("flood-answered", slowest.get(128, 15) < 2, f"the slowest of ten calls, by Backlog=: {slowest}")
+        noise = subprocess.Popen(["setpriv", "--reuid=nobody", "--regid=nobody", "--clear-groups", "python3", "-I",
+                                  f"{DIR}/guest.py", "flood", GUARD], start_new_session=True)
+        time.sleep(1)
+        times = []
+        for _ in range(10):
+            t = time.monotonic()
+            said = self.order("Watch")
+            times.append(time.monotonic() - t if "parameters" in said else 15.0)
+        os.killpg(noise.pid, signal.SIGKILL)
+        noise.wait()
+        self.check("held-answered", max(times) < 2, f"the slowest of ten calls: {max(times):.2f} s")
 
         self.part("memory runs out")
         since = int(time.time())

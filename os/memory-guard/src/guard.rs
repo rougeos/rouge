@@ -397,7 +397,7 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
                 Ok(()) if e.frozen.is_some() => e.frozen = Some(freeze),
                 Ok(()) => e.retry = at + AGAIN,
                 // Never frozen and never said of: simply not paused.
-                Err(_) if freeze && e.word.is_none() => return false,
+                Err(_) if freeze && e.word.is_none() && e.frozen == Some(false) => return false,
                 Err(err) => {
                     note!("uid {}: a unit's freeze file could not be written, and is tried again: {err}", e.unit.uid);
                     e.retry = at + AGAIN;

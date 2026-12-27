@@ -179,7 +179,7 @@ impl Teller {
             crate::sys::wake(&self.wake);
         }
         if let Err(e) = line {
-            eprintln!("uid {uid}: the service manager was not told: {e}");
+            rouge_peer::log!("uid {uid}: the service manager was not told: {e}");
         }
     }
 
@@ -212,7 +212,7 @@ impl Manager for Teller {
         let this = self.clone();
         // It takes the lock first thing, so it starts when this returns.
         if let Err(e) = std::thread::Builder::new().name("managers".into()).stack_size(256 * 1024).spawn(move || this.run(uid)) {
-            eprintln!("uid {uid}: no thread to tell the service manager with: {e}");
+            rouge_peer::log!("uid {uid}: no thread to tell the service manager with: {e}");
             w.busy.remove(&uid);
         }
     }
@@ -282,6 +282,40 @@ mod tests {
         assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, "c".into(), Verb::Freeze));
         assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, "b".into(), Verb::Thaw));
         assert!(t.wait(s(2)));
+    }
+
+    /// What a person's helper is: says when it starts, hears, and ends.
+    struct Slow(mpsc::Sender<&'static str>);
+
+    impl Line for Slow {
+        fn say(&mut self, _: &str, verb: Verb, _: Duration) -> io::Result<Answer> {
+            self.0.send(if verb == Verb::Freeze { "freeze" } else { "thaw" }).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            Ok(Answer::Done)
+        }
+    }
+
+    impl Drop for Slow {
+        fn drop(&mut self) {
+            self.0.send("ended").unwrap();
+        }
+    }
+
+    #[test]
+    fn the_thaws_helper_starts_after_the_freezes_has_ended() {
+        let (told, heard) = mpsc::channel();
+        let told = Mutex::new(told);
+        let mut t = Teller::with(move |_| {
+            let told = told.lock().unwrap().clone();
+            told.send("started").unwrap();
+            Ok(Box::new(Slow(told)) as Box<dyn Line>)
+        })
+        .unwrap();
+        t.tell(1000, Verb::Freeze, vec![(1, "a".into())]);
+        let mut got = vec![heard.recv_timeout(s(2)).unwrap(), heard.recv_timeout(s(2)).unwrap()];
+        t.tell(1000, Verb::Thaw, vec![(2, "a".into())]);
+        got.extend((0..4).map(|_| heard.recv_timeout(s(2)).unwrap()));
+        assert_eq!(got, ["started", "freeze", "ended", "started", "thaw", "ended"]);
     }
 
     #[test]

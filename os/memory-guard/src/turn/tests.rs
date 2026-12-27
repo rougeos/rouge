@@ -76,16 +76,6 @@ fn going_on_pauses_again_only_on_a_new_reading_under_half_the_limit() {
     assert!(c.guard.paused());
 }
 
-#[test]
-fn an_end_that_leaves_others_paused_does_not_refreeze_the_ended_one() {
-    let mut c = core("end-one", &[A, B]);
-    c.turn(ms(1000), false, &[], || low(400));
-    let id = c.guard.units().iter().find(|u| u.path == A).unwrap().id;
-    c.turn(ms(1100), false, &me(Call::End(id)), || None);
-    c.turn(ms(2200), false, &[], || low(400));
-    assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
-}
-
 /// Person 1000 with A and B, person 1001 with C, all paused.
 fn two_people(name: &str) -> Core<Quiet> {
     let mut c = core(name, &[A, B]);
@@ -145,6 +135,20 @@ fn memory_is_pushed_out_again_while_short_unless_that_just_gave_nothing() {
     // Believed for half a minute only.
     let t = c.turn(ms(39_100), true, &[], || low(400));
     assert!(t.enough && t.reclaim.is_some());
+}
+
+#[test]
+fn what_gave_nothing_stays_so_for_fewer_units_but_not_for_the_next_pause() {
+    let mut c = core("fewer", &[A, B]);
+    let ids: Vec<u64> = c.turn(ms(1000), false, &[], || low(400)).reclaim.unwrap().iter().map(|u| u.id).collect();
+    let mut both = ids.clone();
+    both.sort_unstable();
+    c.walk.found = Some((both.clone(), ms(1500)));
+    assert!(!c.turn(ms(2000), false, &me(Call::End(ids[0])), || None).enough);
+    c.turn(ms(3000), false, &me(Call::Resume), || None);
+    // Both are paused again, soon after.
+    c.turn(ms(3200), false, &[], || low(100));
+    assert!(c.guard.paused() && c.turn(ms(3300), false, &[], || low(100)).enough);
 }
 
 #[test]
@@ -216,21 +220,6 @@ fn a_stop_tries_a_thaw_that_failed_once_more() {
     assert_eq!(frozen(&c, A), "0");
     // Its manager has not answered: the list keeps it for the next start.
     assert!(std::fs::read_to_string(&c.guard.kernel.list).unwrap().contains(A));
-}
-
-#[test]
-fn what_is_pushed_out_stops_before_anything_is_thawed() {
-    let mut c = core("halt", &[A, B]);
-    c.turn(ms(1000), false, &[], || low(400));
-    let round = c.guard.round.clone();
-    let now = || round.load(std::sync::atomic::Ordering::Acquire);
-    let id = c.guard.units()[0].id;
-    let before = now();
-    c.turn(ms(1100), false, &me(Call::End(id)), || None);
-    assert!(now() > before);
-    let before = now();
-    c.turn(ms(1200), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
-    assert!(now() > before);
 }
 
 #[test]

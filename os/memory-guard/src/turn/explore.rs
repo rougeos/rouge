@@ -28,6 +28,8 @@ struct Group {
     no_read: bool,
     no_write: bool,
     no_kill: bool,
+    /// Its file is read once more, and then no more.
+    reads_once: bool,
 }
 
 thread_local! {
@@ -101,7 +103,10 @@ impl Kernel for Kern {
     }
     fn is_frozen(&self, u: &Unit) -> io::Result<bool> {
         let i = self.group(u, |g| g.no_read)?;
-        Ok(self.0.borrow().group[i].frozen)
+        let mut f = self.0.borrow_mut();
+        let g = &mut f.group[i];
+        (g.reads_once, g.no_read) = (false, g.no_read || g.reads_once);
+        Ok(g.frozen)
     }
     fn populated(&self, u: &Unit) -> io::Result<bool> {
         let i = self.group(u, |g| g.no_read)?;
@@ -195,6 +200,7 @@ enum Ev {
     Gone(usize),
     Lost(usize),
     NoRead(usize),
+    ReadsOnce(usize),
     NoWrite(usize),
     NoKill(usize),
     Empty(usize),
@@ -206,7 +212,7 @@ enum Ev {
 fn events() -> Vec<Ev> {
     let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(31_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
     for i in 0..2 {
-        all.extend([Ev::End(i), Ev::Release(i), Ev::Done(i), Ev::Gone(i), Ev::Lost(i), Ev::NoRead(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i)]);
+        all.extend([Ev::End(i), Ev::Release(i), Ev::Done(i), Ev::Gone(i), Ev::Lost(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i)]);
     }
     all
 }
@@ -398,13 +404,14 @@ impl World {
                 self.at += 10;
                 self.turn(false, None, ev)?;
             }
-            Ev::NoRead(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) => {
+            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) => {
                 let g = &mut self.fake().group[i];
                 if !g.there {
                     return Ok(false);
                 }
                 match ev {
                     Ev::NoRead(_) => g.no_read = !g.no_read,
+                    Ev::ReadsOnce(_) => g.reads_once = !g.reads_once,
                     Ev::NoWrite(_) => g.no_write = !g.no_write,
                     Ev::NoKill(_) => g.no_kill = !g.no_kill,
                     Ev::Empty(_) => g.populated = !g.populated,
@@ -451,7 +458,7 @@ impl World {
     fn settles(&self) -> Result<(), &'static str> {
         let mut w = self.copy();
         for g in &mut w.fake().group {
-            (g.no_read, g.no_write, g.no_kill) = (false, false, false);
+            (g.no_read, g.reads_once, g.no_write, g.no_kill) = (false, false, false, false);
         }
         w.fake().fuse = None;
         w.short = false;
@@ -549,7 +556,7 @@ fn depth(or: usize) -> usize {
 fn must_hold(start: &[Ev], events: &[Ev], deep: usize) {
     let began = std::time::Instant::now();
     let (states, found) = explore(start, events, depth(deep));
-    println!("{states} states in {:?}", began.elapsed());
+    rouge_peer::log!("{states} states in {:?}", began.elapsed());
     let list: Vec<String> = found.iter().map(|(why, t)| format!("\n{why}: {t:?}")).collect();
     assert!(found.is_empty(), "{}", list.concat());
 }
@@ -567,6 +574,6 @@ fn every_order_from_a_pause() {
 /// Deeper, with one person's unit only.
 #[test]
 fn every_order_for_one_unit() {
-    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::Done(1) | Ev::Gone(1) | Ev::Lost(1) | Ev::NoRead(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1))).collect();
+    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::Done(1) | Ev::Gone(1) | Ev::Lost(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1))).collect();
     must_hold(&[Ev::Short], &one, 5);
 }
