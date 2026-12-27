@@ -32,7 +32,7 @@ use crate::{
     desktops::{DesktopId, Row},
     render::Picture,
     screens::ScreenId,
-    spring::Spring,
+    spring::{Spring, counted_from},
     state::Comp,
 };
 
@@ -60,9 +60,10 @@ pub struct Fade {
 }
 
 impl Fade {
-    /// Its step at the refresh of `now`; none: nothing of it is left.
-    fn step(self, now: u64) -> Option<Fade> {
-        let since = self.since.unwrap_or(now);
+    /// Its step at the refresh of `now`, `frame` after the last; none: nothing of it is left. (It is
+    /// whole in its first picture alone, which may be late.)
+    fn step(self, now: u64, frame: Duration) -> Option<Fade> {
+        let since = self.since.map_or(now, |since| counted_from(Some(since), self.strength == 1.0, now, frame));
         let strength = crate::leaving::faded(Duration::from_micros(now.saturating_sub(since)).as_secs_f64());
         (strength > 0.0).then_some(Fade { since: Some(since), strength, ..self })
     }
@@ -192,7 +193,7 @@ impl Comp {
         self.row_is(screen, |row| {
             row.way = row.way.and_then(|w| w.step(now, frame));
             row.stands = row.way.map(|w| row.rest() + w.left / pitch);
-            row.fades = row.fades.and_then(|f| f.step(now));
+            row.fades = row.fades.and_then(|f| f.step(now, frame));
         });
         if !self.screens[screen].row.goes() {
             self.tidy_desktops();
@@ -257,12 +258,16 @@ mod tests {
     fn a_desktop_fades_over_the_next_and_is_gone() {
         let mut row = Row::default();
         let (first, second) = (row.in_sight(), row.add());
-        let begun = Fade { from: second, since: None, strength: 1.0 }.step(1_000_000).unwrap();
-        let half = begun.step(1_090_000).unwrap();
+        const FRAME: Duration = Duration::from_micros(10_000);
+        let begun = Fade { from: second, since: None, strength: 1.0 }.step(1_000_000, FRAME).unwrap();
+        let next = begun.step(1_010_000, FRAME).unwrap();
+        // (Its first picture was late: it goes on from there.)
+        assert_eq!(begun.step(1_050_000, FRAME).unwrap().strength, next.strength);
+        let half = next.step(1_090_000, FRAME).unwrap();
         row.fades = Some(half);
         let cards = row.cards(1000.0);
         assert_eq!(cards.iter().map(|c| (c.desktop, c.away, c.x)).collect::<Vec<_>>(), [(second, Some(second), 0.0), (first, None, 0.0)]);
         assert!(begun.strength == 1.0 && (half.strength - 0.5).abs() < 0.01 && cards[1].strength == 1.0);
-        assert!(half.step(1_180_000).is_none() && row.is_moving() && row.goes());
+        assert!(half.step(1_180_000, FRAME).is_none() && row.is_moving() && row.goes());
     }
 }
