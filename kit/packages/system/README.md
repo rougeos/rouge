@@ -9,7 +9,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
-Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), and
+Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
+the path of [the app's own compiled program](../../docs/app-helper.md), and
 `callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
 
 ```ts
@@ -92,6 +93,13 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 
 `noService` when no sound server or session manager answers. `unknown` too when the server holds
 more outputs than the helper keeps (256) and the default is one it did not keep.
+
+### `sound.levels`
+
+What the output plays now, as four numbers from 0 to 1, low frequencies to high (`readonly
+number[]`), some twenty times a second; nothing is written while it does not change. It is served
+only while watched: the helper records what the output plays for as long as something watches it,
+so watch it only while what it moves can be seen (`useSystemValue(undefined)` watches nothing).
 
 ### `player.current`
 

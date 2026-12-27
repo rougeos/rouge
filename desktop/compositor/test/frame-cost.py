@@ -10,8 +10,8 @@ card's time.
 
     python3 -I test/frame-cost.py [--only SCENE,...] [--json FILE] [--elements]
         on a headless compositor of its own, at 2560x1600 and 5120x2880 at 2 (`scroll` also at
-        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --bins
-        --examples`. The times of a runner with no graphics card say nothing of a card.
+        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --features
+        test-hooks --bins --examples`. The times of a runner with no graphics card say nothing of a card.
 
     python3 -I test/frame-cost.py --read SECONDS [--only SCENE,...] [--json FILE] [--elements]
         against the running session ($XDG_RUNTIME_DIR, $WAYLAND_DISPLAY), whose compositor has

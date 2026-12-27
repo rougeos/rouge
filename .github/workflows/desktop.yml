@@ -175,6 +175,20 @@ jobs:
         rustup show active-toolchain || rustup toolchain install
         rustc --version
         cargo clippy --version
+    # The program as it is for people, without the features: first, and put aside before the
+    # build below takes its place.
+    - name: The program for people holds nothing of the checks (T1995)
+      run: |
+        cargo build --locked --profile checked --bin rouge-compositor
+        mkdir -p target/plain && cp target/checked/rouge-compositor target/plain/
+        mkdir -p ../../build
+        python3 -I test/plain-check.py --target target/plain 2>&1 | tee ../../build/plain-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/plain-check.log >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"
+    # (No unit tests of it: they are the same code, and the four parts run them.)
+    - name: Clippy, for people
+      run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build, with the check's orders
       run: cargo build --locked --profile checked --features scanout-check --bins --examples
     - name: Clippy, with the check's orders
@@ -227,14 +241,15 @@ jobs:
         tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
         exit "$rc"
-    # The word that a frame is on the screen (T1934), which the sign-in waits for: two sessions
+    # The word that a frame is on the screen (T1934), which the sign-in waits for, asked of the
+    # program for people, which starts here as a session starts it: two sessions
     # on the card, each in a login session of logind's on a virtual terminal, which is why as root.
     # The job's last step: logind's sessions take over the record the step above wrote for seatd's.
     - name: The word that a frame is on the screen
       if: ${{ !cancelled() }}
       run: |
         mkdir -p ../../build
-        sudo python3 -I test/shown-check.py --target target/checked 2>&1 | tee ../../build/shown-check.log
+        sudo python3 -I test/shown-check.py --target target/plain 2>&1 | tee ../../build/shown-check.log
         rc=${PIPESTATUS[0]}
         tail -1 ../../build/shown-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/shown-check.log; then echo "::warning::shown: UNJUDGED"; fi
@@ -283,13 +298,13 @@ jobs:
         cargo clippy --version
     - name: Build
       # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
-      run: cargo build --locked --profile checked --bins --examples
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
     - name: Unit tests
       if: strategy.job-index == 0
-      run: cargo test --locked --profile checked --bins
+      run: cargo test --locked --profile checked --features test-hooks --bins
     - name: Clippy
       if: strategy.job-index == 0
-      run: cargo clippy --locked --release --all-targets -- -D warnings
+      run: cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
     - name: A fence that a program can hold (the kernel's vgem)
       # For the step held_pictures (T1573): pictures that are finished when the check says so. Its
       # card node alone is opened to the check; the render node stays root's, so that no other step's
@@ -365,11 +380,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Install a bus, GLib's Python module, FUSE, a sandbox and the portal's front end
+    - name: Install a bus, GLib's Python module, FUSE, a sandbox, the portal's front end, and GTK 3 with a screen for it
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal
-        dpkg-query -W xdg-desktop-portal dbus-daemon
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal gir1.2-gtk-3.0 xvfb xauth
+        dpkg-query -W xdg-desktop-portal dbus-daemon libgtk-3-0t64
     - name: Install the toolchain (rust-toolchain.toml)
       run: |
         if ! command -v rustup >/dev/null; then
@@ -412,6 +427,11 @@ jobs:
         cp target/checked/rouge-portal-notices ../../build/as-shipped
         cargo build --locked --profile checked --features any-caller --bin rouge-portal-notices
         python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped ../../build/as-shipped 2>&1 | tee ../../build/portal-notices.log
+        exit "${PIPESTATUS[0]}"
+    # A few seconds: a real GTK 3, given the style file as our program writes it.
+    - name: The check of GTK 3's drop-down lists with our larger text (T1844)
+      run: |
+        python3 -I test/lists.py --program target/checked/rouge-gtk-style 2>&1 | tee ../../build/portal-lists.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the checks' logs
       if: always()
@@ -462,7 +482,7 @@ jobs:
       run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build the compositor and its probe
       working-directory: desktop/compositor
-      run: cargo build --locked --profile checked --bins --examples
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
     - name: A trace replayed twice, the same events (pixman, and OpenGL ES on llvmpipe)
       working-directory: desktop/compositor
       run: |

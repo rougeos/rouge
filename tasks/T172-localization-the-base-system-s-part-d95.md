@@ -1,11 +1,11 @@
 ---
 id: T172
 title: Localization, the base system's part (D95, D154)
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T02:43Z
+updated: 2026-12-27T16:09Z
 ---
 
 ## Goal
@@ -26,10 +26,47 @@ The OS owes:
 - [ ] A machine language setting that the screens before sign-in read
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
 - [ ] Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
-- [ ] Locale data in the image settled with the kit coordinator and the language list (Q153)
+- [x] Locale data in the image settled with the kit coordinator and the language list (Q153)
 
 ## Log
 
 - 2026-12-27T02:43Z Chinese and Korean come with the first release, without a download, as relayed by Kit from the owner on 2026-12-27. The full list is asked in T1923, and Kit writes the record (Q153).
   - What it means here once it is answered: the fonts for Chinese, Japanese and Korean, today only in the test image, go into the images for people; the locales of the list; and an engine for typing each language.
   - The engines are Kit's page (T1922): it says what each needs from the base. This task starts after both.
+- 2026-12-27T14:16Z assigned: t172-languages
+- 2026-12-27T14:16Z started
+- 2026-12-27T14:24Z Languages, items 1 to 3 of the brief, pushed on base/languages for one full run.
+  - Which 'Done when' items are true: item 2 is, item 5 nearly, item 1 in part; items 3 and 4 are missing.
+  - Fonts: Noto CJK (93 MB, 70 MB compressed) and the other Noto fonts (112 MB, 37 MB compressed) go into every image. Noto CJK alone would also draw English and French.
+  - Found: Spanish in Ecuador and English in the Seychelles are missing from the platform's locales, by a mistake in its build. An element of ours adds the two; the running list for upstream has the row.
+  - A new check of fonts and regions, language by language. It fails with Noto CJK taken away (tried in the development image).
+- 2026-12-27T14:25Z The coordinator's answer: both Noto sets go in every image now. The reason is in os/docs/fonts.md (Markdown only, so no new run).
+  - Next: a page on item 1, the person's ordered languages and region, before any code.
+- 2026-12-27T14:27Z The page on a person's languages and region is written, for the coordinator to read before any code.
+  - Seen in the development image: with English first and German second in LANGUAGE, programs answer in German; so the list ends at the first English.
+  - One LC_ variable that names a locale the image lacks turns a whole program to plain English.
+  - systemd's sign-in module can set all of it from the user record we already give it.
+- 2026-12-27T14:28Z The page on a person's languages and region is read and agreed on our side; its words went to the desktop's coordinator. No code before the answer.
+- 2026-12-27T14:30Z The page has what a sandboxed app and a dev environment see.
+  - Tried with one app from Flatpak, words in German: with formats of French Switzerland and French never fetched, the whole app is in English.
+  - Repair, tried too: name the language in Flatpak's extra-languages at the change and update; 22 s, 117 MB for French, and the app is right.
+  - So the app service gets a small piece of work beside the account service's. No code until Kit has answered.
+- 2026-12-27T15:19Z Kit's question, tried with a real app from Flathub: yes, an app installed as a Flatpak gets PANGO_LANGUAGE, LANGUAGE and LC_TIME from the session's service manager.
+  - Also when the program that starts it has none of them itself, and in a second start through Flatpak's portal.
+  - Not tried: an app that the session's bus starts.
+- 2026-12-27T15:19Z The fonts' full run (52122363377) has one red check so far, in a part this branch does not touch: NW4, "Leave ends a join, and the reply comes after the file", of the network service.
+  - After Leave was answered, the file still said that it joins, and the join ended with "replaced" and not as left.
+  - The fonts' own checks (F1, the lint of each image) are green. Three jobs still run; the red one is then run once more.
+- 2026-12-27T15:24Z Kit agrees with the page; the two fields of the account's record are begun, on a branch of their own.
+  - The fonts' run counts as read once its last job ends: the red check (NW4) is a fault of that test, repaired elsewhere.
+  - Still to try, in the image test of the two fields: an app that the session's bus starts.
+- 2026-12-27T15:28Z The two fields are written and committed locally on base/languages-account, not pushed: that waits for the twelfth joint branch on main.
+  - The account service's own tests are green (308), the mapping as a table of twelve cases among them. The 79 that need root run on GitHub.
+  - G25 is extended and not run yet: a list with a language that the image lacks, formats, and a program that the session's bus starts.
+  - Spec 26 has the mapping and what a rollback does.
+- 2026-12-27T15:34Z checked: Locale data in the image settled with the kit coordinator and the language list (Q153)
+- 2026-12-27T15:34Z The fonts' full run (52122363377) has ended, and the coordinator counts it as read. One red check in all of it: NW4, the fault of that test which is repaired in the twelfth joint branch.
+  - Everything else is green: images for both architectures, lint, integrity, updates and accounts.
+  - Item 5 is ticked: Kit needs no more than these locales.
+- 2026-12-27T16:05Z The two fields: more languages without a language of one's own is now refused by the name of what is missing, language, as the coordinator asked. The interface's text says so. The account tests run again.
+- 2026-12-27T16:09Z The account tests pass with it: 308 ok, 79 left for GitHub (root). Committed in the worktree, not pushed; it waits for the twelfth on main.

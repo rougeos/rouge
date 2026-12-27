@@ -3,7 +3,7 @@
 // pool.
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
+import { directoryDescriptor, meantItem, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** How it ended. After anything but `restored`, the item and its record are still in the Trash. */
@@ -24,8 +24,8 @@ export type PutBackResult =
   /** This file system cannot promise a move that does not replace. */
   | { readonly kind: "unsupported" }
   /** The name in the Trash (`from`) or in the destination (`to`) is not one entry's name: refused
-   *  before any call. */
-  | { readonly kind: "invalidName"; readonly name: "from" | "to" }
+   *  before any call. With `reason`, the name is one that the disk does not take. */
+  | { readonly kind: "invalidName"; readonly name: "from" | "to"; readonly reason?: "fileSystem" }
   /** The folder has no `files` and `info` that are the person's own, on its volume. */
   | { readonly kind: "noTrash" }
   /** The system refused for another reason: its code, such as `EACCES`; `ENOENT` where the
@@ -52,7 +52,7 @@ export async function putBack(
   // as soon as it has the promise.
   const trashDirectory = directoryDescriptor(trash, "putBack");
   const directory = directoryDescriptor(to.directory, "putBack");
-  const item = itemBytes(options, "putBack");
+  const item = meantItem(options, "putBack");
   const from = nameBytes(name, "putBack");
   if (!from) {
     return { kind: "invalidName", name: "from" };
@@ -65,12 +65,12 @@ export async function putBack(
   if (!host.putBack) {
     throw new Error("putBack: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.putBack(trashDirectory, from, item, directory, toName);
+  const answer = await host.putBack(trashDirectory, from, item.identity, directory, toName, item.hold, item.index);
   switch (answer.kind) {
     case "restored":
       return { kind: answer.kind, isRecordLeft: answer.isRecordLeft };
     case "invalidName":
-      return { kind: answer.kind, name: answer.name };
+      return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };
     case "failed":
       return { kind: answer.kind, code: getSystemErrorName(-answer.errno) };
     default:

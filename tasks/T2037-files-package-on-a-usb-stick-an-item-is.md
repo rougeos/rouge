@@ -5,7 +5,7 @@ status: in-progress
 owner: t2037-held-items
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T13:37Z
+updated: 2026-12-27T13:55Z
 parent: T2035
 ---
 
@@ -53,3 +53,4 @@ What is held keeps the volume busy: it cannot be ejected. So everything held on 
   - Sent the coordinator the measurements. Waiting: a hosted compile and test run on 482774193, then the behaviour jobs of 52113233625, until 40 minutes from now; then the next kit run.
 - 2026-12-27T13:33Z Coordinator said yes to the case-change repair (second name <old>.renaming). Committed 9e21efc21. Waiting for hosted run gh-52116215043 (until 15 minutes from now), then a kit run for the volume checks, then the three faults on that step.
 - 2026-12-27T13:37Z gh-52116215043 on 9e21efc21 passed (lint, typecheck, fs Node 84/0, core). Started a kit run with macOS for the volume checks; waiting until 40 minutes from now.
+- 2026-12-27T13:55Z Kit run 52116714560 (94fd3bb90): every volume check passed (FAT and exFAT both, 135/0 twice); unit red only because the interface list was not rewritten, done in 0d2092f57. Now pushed three faults on the volume step (no name check before a copy, stick holds not kept open, a pulled disk told as the source's side); waiting for its unit job until 25 minutes from now.

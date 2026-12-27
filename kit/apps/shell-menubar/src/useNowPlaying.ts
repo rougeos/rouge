@@ -29,9 +29,6 @@ import { useAppName } from "./useAppName.ts";
 export interface NowPlayingController {
   /** What plays, or undefined with nothing to show. */
   readonly nowPlaying: NowPlaying | undefined;
-  /** The level of each of a few bands of what plays, 0 to 1; undefined while nothing tells it (the
-   *  live spectrum is T1614). */
-  readonly levels: readonly number[] | undefined;
   readonly onPlayPause: () => void;
   readonly onNext: () => void;
   readonly onPrevious: () => void;
@@ -104,7 +101,6 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
 
   return {
     nowPlaying,
-    levels: undefined,
     onPlayPause: () => press("playPause"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),

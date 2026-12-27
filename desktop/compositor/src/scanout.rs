@@ -132,7 +132,7 @@ impl Comp {
             && self.screens.is_one()
             && self.scanout.told.as_ref().is_some_and(|w| !self.scanout.is_refused(w) && self.front_fullscreen(screen).as_ref() == Some(w));
         #[cfg(feature = "scanout-check")]
-        let open = open || (self.scanout.is_on && crate::scanout_check::is_set("NO_ASK"));
+        let open = open || (self.scanout.is_on && crate::scanout_check::is_set(crate::test_hooks::Hook::ScanoutNoAsk));
         flags(self.scanout.is_on, open)
     }
 

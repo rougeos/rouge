@@ -35,6 +35,7 @@ import collections
 import contextlib
 import ctypes
 import errno
+import glob
 import hashlib
 import json
 import os
@@ -757,7 +758,9 @@ def run_op(kind, user, newpw=None):
 
 KILLS = {
     # Part B-restart (B-homed with homed): the service stopped and started
-    # by systemd, its stop signing everyone out, during a request.
+    # by systemd, its stop signing everyone out, during a request. A sign-in
+    # is refused at its resize by that stop (T178): the later steps of a
+    # sign-in are interrupted by B-power and B-frontend.
     "restart": "systemctl restart rouge-accounts.service",
     "frontend": "systemctl kill -s KILL rouge-accounts.service",
     "kill": "systemctl kill -s KILL rouge-accounts.service",
@@ -2902,6 +2905,110 @@ def _standard_folders(user):
     return res
 
 
+def cmd_stopanswers(user):
+    """T2027: the service's stop with a request of `user` held by the test hook
+    where its lock is dropped and neither its end line nor its answer is
+    written. A sign-out held and let go once the stop is under way; then a
+    request that is never let go."""
+    res = {}
+
+    def held(op, *args, at_step=f"answer {user} 1"):
+        for p in (PAUSE, PAUSED):
+            if os.path.exists(p):
+                os.unlink(p)
+        with open(PAUSE, "w") as f:
+            f.write(at_step + "\n")
+        got = {}
+        th = threading.Thread(target=lambda: got.update(r=fe(op, *args)))
+        th.start()
+        end = time.time() + 120
+        while not os.path.exists(PAUSED) and th.is_alive() and time.time() < end:
+            time.sleep(0.05)
+        return th, got, os.path.exists(PAUSED)
+
+    def stop():
+        took = {}
+
+        def run():
+            t = time.monotonic()
+            took["rc"] = sh(["systemctl", "stop", "rouge-accounts.service"], timeout=300)[0]
+            took["s"] = round(time.monotonic() - t, 2)
+
+        th = threading.Thread(target=run)
+        th.start()
+        return th, took
+
+    def start():
+        sh(["systemctl", "start", "rouge-accounts.service"], timeout=300)
+        end = time.time() + 60
+        while not fe("ping")[0] and time.time() < end:
+            time.sleep(0.2)
+
+    cmd_prep(user, "in")
+    at = len(ops_log())
+    req, got, res["held"] = held("signout", user)
+    stopping, took = stop()
+    time.sleep(1)
+    res["stop_waits"] = stopping.is_alive()
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    req.join(120)
+    stopping.join(330)
+    ends = [e for e in log_entries(ops_log(at).decode("utf-8", "replace"))
+            if isinstance(e, dict) and e.get("event") == "end" and e.get("user") == user]
+    res["answered"] = got.get("r", (False, {}, 0))[:2]
+    res["end_lines"] = [[e["op"], e["ok"]] for e in ends]
+    res["stop"] = took
+    start()
+
+    cmd_prep(user, "in")
+    t0 = time.time_ns()
+    req, got, res["held_for_good"] = held("status", user)
+    stopping, took = stop()
+    stopping.join(330)
+    req.join(120)
+    note(t0, op="status", user=user, what="held by the test, then the service stopped")
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    res["unanswered"] = not got.get("r", (True,))[0]
+    res["stop_bounded"] = took
+    start()
+
+    # A sign-in that waits for the account's lock behind a sign-out held under
+    # it, then everyone signed out, then the hold let go.
+    def begun(op, at):
+        end = time.time() + 60
+        while time.time() < end:
+            if any(isinstance(e, dict) and e.get("event") == "start" and e.get("op") == op
+                   for e in log_entries(ops_log(at).decode("utf-8", "replace"))):
+                return True
+            time.sleep(0.05)
+        return False
+
+    cmd_prep(user, "in")
+    at = len(ops_log())
+    req, got, res["held_under_lock"] = held("signout", user, at_step=f"signout-space {user} 1")
+    queued = {}
+    second = threading.Thread(target=lambda: queued.update(r=fe("signin", user, env={"PASSWORD": S["users"][user]["pw"]})))
+    second.start()
+    res["queued"] = begun("signin", at)
+    stopping, took = stop()
+    res["all_out"] = begun("signout-all", at)
+    time.sleep(0.5)
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    req.join(120)
+    second.join(120)
+    stopping.join(330)
+    res["queued_answer"] = queued.get("r", (False, {}, 0))[:2]
+    res["open_after_the_stop"] = [_mounted(f"/home/{user}"), sorted(glob.glob(f"/dev/mapper/home-{user}*"))]
+    res["stop_queued"] = took
+    start()
+    cmd_prep(user, "out")
+    return res
+
+
 def cmd_standardfolders(new, old):
     """T493 (D407). `new` is signed in for the first time. `old` is made to
     look like an account from before the standard folders (none of them, no
@@ -3061,14 +3168,15 @@ def part_a(rounds):
 def fill(path_dir, user=None, reserve_mib=0):
     """Fill a file system until it refuses: preallocated files, halving the
     size each time one is refused, down to 1 MiB; then 64 KiB files, then
-    1-byte files, until ENOSPC (or EDQUOT)."""
+    1-byte files, until ENOSPC (or EDQUOT). With `reserve_mib` only what is
+    free above that level now, in preallocated files."""
     top = path_dir
 
     def f(path_dir=top):
         os.makedirs(path_dir, exist_ok=True)
         st = os.statvfs(path_dir)
         res = {"free_before": st.f_bavail * st.f_frsize, "preallocated": 0, "files": 0, "small": 0, "tiny": 0}
-        size = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024)
+        size = left = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024)
         i = 0
         while size >= 1024 * 1024:
             p = f"{path_dir}/big-{i}"
@@ -3078,6 +3186,11 @@ def fill(path_dir, user=None, reserve_mib=0):
                 res["preallocated"] += size
                 res["files"] += 1
                 i += 1
+                # Down to a level, that much is taken once and in all: going
+                # on until a file is refused would take the level too.
+                if reserve_mib:
+                    left -= size
+                    size = min(size, left)
             except OSError:
                 os.close(fd)
                 os.unlink(p)
@@ -5555,8 +5668,8 @@ def ac1(say):
         and now[ACA]["all"]["complete"] is True)
     # The one administrator is the last.
     may = {ACA: ["change", "password"], ACB: ["change", "password", "remove"], ACC: ["change", "password", "remove"]}
-    say("one row is the reader's own, and only with that one may they do something", now, all(
-        [r["name"] for r in v["all"]["accounts"] if r["own"]] == [u] and all(r["may"] == (may[u] if r["own"] else [])
+    say("one row is the reader's own, and each says what they may do with it", now, all(
+        [r["name"] for r in v["all"]["accounts"] if r["own"]] == [u] and all(r["may"] == (may[u] if r["own"] else ["remove", "administrator"])
         for r in v["all"]["accounts"]) for u, v in now.items()))
     f, d = os.stat(list_file(ACB)), os.stat(LIST_DIR)
     uid = S["users"][ACB]["uid"]
@@ -5625,15 +5738,15 @@ def ac2(say):
 
 def ac3(say):
     """A right given and taken, and a record that cannot be read."""
-    remove = account_call("Remove", password="eA==", account="x", revision=1, signed_in=False)
+    add = account_call("Add")
     first = lists()
-    refused = asks(ACC, remove)
+    refused = asks(ACC, add)
     ok, reply, _ = fe("admin", ACC, "on")
     given = lists()
     say("the right given: everybody in the file, before the answer", [reply, given[ACC]["all"]], ok and len(given[ACC]["rows"]) == 3
         and given[ACA]["rows"][ACC]["administrator"] is True)
     say("and only the administrators' files written", rewritten(first, given), sorted(rewritten(first, given)) == sorted([ACA, ACC]))
-    later = asks(ACC, remove)
+    later = asks(ACC, add)
     say("a call that is not there yet is that for an administrator, and refused to anybody else", [refused["reply"], later["reply"]],
         refused["reply"] == refusal("not_allowed") and later["reply"] == {"error": CALLS + "NotYet", "parameters": {}})
     ok, reply, _ = fe("admin", ACC, "off")
@@ -5711,13 +5824,14 @@ def held_change(say, user, what, step, name):
     return revision, held_call(say, user, what, step, account_call("Change", revision=revision, display_name=name))
 
 
-def held_call(say, user, what, step, call):
-    """`call` of `user` stopped at `step` of `what`: it goes on, in a thread.
-    Returns what to end it with, which gives its result."""
+def held_call(say, user, what, step, call, by=None):
+    """`call` of `by`, else of `user`, stopped at `step` of `what` of `user`'s
+    account: it goes on, in a thread. Returns what to end it with, which gives its
+    result."""
     with open(PAUSE, "w") as f:
         f.write(f"{what} {user} {step}")
     out = {}
-    t = threading.Thread(target=lambda: out.update(asks(user, call)))
+    t = threading.Thread(target=lambda: out.update(asks(by or user, call)))
     t.start()
     end = time.time() + 30
     while not os.path.exists(PAUSED) and time.time() < end:
@@ -6041,10 +6155,317 @@ def ac8(say):
         time.sleep(0.2)
     say("removed", [new, done, left_of(ACC, uid), list(rest)], new and done["reply"] == begun and left_of(ACC, uid) == [] and list(rest) == [ACA, ACB])
     say("of two administrators, the one who stays may not be removed any more", [two, rest[ACA]["may"]],
-        [two, rest[ACA]["may"]] == [["change", "password", "remove"], ["change", "password"]])
+        [two, rest[ACA]["may"]] == [["change", "password", "remove", "administrator"], ["change", "password"]])
     say("one removal in the log", changes_logged(log, "remove-own"), changes_logged(log, "remove-own") == (1, [(ACC, True, None)]))
     say("nobody else signed out, or their file written", list_read(ACB), is_open(ACA) and is_open(ACB) and list_read(ACB) == ben)
     S["users"].pop(ACC)
+
+
+def of_row(method, who, whom, password=None, **more):
+    """A call of `who` about the account `whom`, as `who`'s own file has it now."""
+    row = list_read(who)["rows"][whom]
+    return account_call(method, **{"password": base64_of(password or S["users"][who]["pw"]), "account": row["account"],
+                                   "revision": row["revision"], **more})
+
+
+def third_person():
+    """ACC, made again where a removal took it, no administrator, and signed in."""
+    if ACC not in S["users"] and not new_space_user(ACC):
+        raise RuntimeError(f"create {ACC}")
+    fe("admin", ACC, "off")
+    account_in(ACC)
+    return S["users"][ACC]["uid"]
+
+
+def beside(user, call):
+    """`call` of `user`, asked while something else goes on: what to wait with,
+    which gives its result."""
+    out = {}
+    t = threading.Thread(target=lambda: out.update(asks(user, call)))
+    t.start()
+
+    def finish(seconds=120):
+        t.join(seconds)
+        return dict(out)
+    return finish
+
+
+def ending_told(uid):
+    """How often the desktop of `uid` was told that its session ends."""
+    return int(sh(["sh", "-c", f"journalctl --sync; journalctl -b -u rouge-accounts-ending@{uid} -o cat --no-pager | grep -c ^Starting"])[1].split()[-1])
+
+
+def desktop_place(uid):
+    """A socket where the desktop of `uid` has its own, which nobody listens on: a
+    person without one is not told of a session's end."""
+    at = f"/run/user/{uid}/rouge-compositor"
+    os.makedirs(at, exist_ok=True)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(f"{at}/session")
+
+
+def ac9(say):
+    """Another person's account removed by an administrator."""
+    done = {"parameters": {}}
+    uid = third_person()
+    before = lists()
+
+    # What is refused before the password is looked at.
+    log = len(ops_log())
+    for what, who, call, want in [
+        ("their own account", ACA, of_row("Remove", ACA, ACA, "not it", signed_in=True), refusal("value", field="account")),
+        ("an old press", ACA, of_row("Remove", ACA, ACC, "not it", signed_in=True, revision=before[ACA]["rows"][ACC]["revision"] + 1), refusal("changed")),
+        ("a page that says they are signed out", ACA, of_row("Remove", ACA, ACC, "not it", signed_in=False), refusal("signed_in")),
+        ("no administrator", ACB, of_row("Remove", ACA, ACC, "not it", signed_in=True), refusal("not_allowed")),
+    ]:
+        got = asks(who, call)
+        say(f"{what}: refused, and it is no try", [got["reply"], tries_asked(who)], got["reply"] == want and tries_asked(who) == [0, 0])
+    wrong = asks(ACA, of_row("Remove", ACA, ACC, "not it", signed_in=True))
+    say("a wrong password is counted for who asks", [wrong["reply"], tries_asked(ACA), tries_asked(ACC)],
+        wrong["reply"] == refusal("wrong", seconds=0) and tries_asked(ACA) == [1, 0] and tries_asked(ACC) == [0, 0])
+    say("nothing removed, and nothing of a removal in the log", [lists(), changes_logged(log, "remove")], lists() == before and is_open(ACC)
+        and changes_logged(log, "remove") == (0, []))
+
+    # Signed out when the page was read, and back by the time it is done.
+    signout(ACC)
+    t0 = time.time_ns()
+    finish = held_call(say, ACA, "check", 1, of_row("Remove", ACA, ACC, signed_in=False))
+    ok, reply, _ = fe("signin", ACC, env={"PASSWORD": S["users"][ACC]["pw"]})
+    got = finish()
+    note(t0, op="check", user=ACA, what="held by the test")
+    say("somebody who signed in since is not removed", [ok, reply, got["reply"]], ok and got["reply"] == refusal("signed_in") and is_open(ACC))
+
+    def one_left():
+        return list_until(ACA, lambda r: ACA in r["rows"] and ACC not in r["rows"])["rows"]
+
+    # Killed once they are signed out, with nothing written down of the removal.
+    t0, old = time.time_ns(), of_row("Remove", ACA, ACC, signed_in=True)
+    finish = held_call(say, ACC, "wipe", 0, old, by=ACA)
+    service_killed()
+    got = finish()
+    note(t0, op="remove", user=ACC, what="held after the sign-out, then killed")
+    row = list_until(ACA, lambda r: ACC in r["rows"])["rows"].get(ACC, {})
+    say("killed after the sign-out: no reply, and the account is whole and signed out", [got.get("reply"), row], got.get("reply") == {"closed": ""}
+        and row.get("signed_in") is False and row.get("revision") == json.loads(old)["parameters"]["revision"] and not is_open(ACC))
+
+    # Signed out, as the page says; and the name made again: what the page had
+    # is another account.
+    got = asks(ACA, of_row("Remove", ACA, ACC, signed_in=False))
+    say("somebody who is signed out is removed", [got["reply"], left_of(ACC, uid)], got["reply"] == done and left_of(ACC, uid) == [])
+    S["users"].pop(ACC)
+    uid = third_person()
+    got = asks(ACA, old)
+    say("a name that was made again is another account", [got["reply"], tries_asked(ACA)], got["reply"] == refusal("changed") and is_open(ACC))
+
+    # Killed with the removal written down.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "wipe", 1, of_row("Remove", ACA, ACC, signed_in=True), by=ACA)
+    service_killed()
+    got, rest = finish(), one_left()
+    note(t0, op="remove", user=ACC, what="held at step 1 of the wipe, then killed")
+    say("killed once it is written down: no reply, and the next service has removed it", [got.get("reply"), left_of(ACC, uid), list(rest)],
+        got.get("reply") == {"closed": ""} and left_of(ACC, uid) == [] and list(rest) == [ACA, ACB])
+    S["users"].pop(ACC)
+    uid = third_person()
+
+    # Begun, and then the program that asked is gone.
+    desktop_place(uid)
+    told, t0, log = ending_told(uid), time.time_ns(), len(ops_log())
+    finish = held_call(say, ACC, "signout-space", 1, of_row("Remove", ACA, ACC, signed_in=True), by=ACA)
+    held = [os.path.exists(f"/run/rouge-session/{ACC}.leaving"), ending_told(uid) - told, list_read(ACA)["rows"][ACC]["signed_in"]]
+    own = asks(ACA, of_row("Remove", ACA, ACA, "not it", signed_in=True))
+    say("their own account is refused without waiting for the removal", own, own["reply"] == refusal("value", field="account") and own["seconds"] < 2)
+    pids = [int(p) for p in sh(["pgrep", "-u", str(S["users"][ACA]["uid"]), "-f", "account-caller.py"])[1].split()]
+    for pid in pids:
+        os.kill(pid, signal.SIGKILL)
+    finish()
+    rest = one_left()
+    end = time.time() + 30
+    while not changes_logged(log, "remove")[1] and time.time() < end:
+        time.sleep(0.2)
+    note(t0, op="remove", user=ACC, what="held by the test")
+    say("their programs are told of the end first, as at a sign-out", held, held == [True, 1, True])
+    say("the program that asked is gone: it is done whole all the same", [pids, left_of(ACC, uid), list(rest), changes_logged(log, "remove")],
+        bool(pids) and left_of(ACC, uid) == [] and list(rest) == [ACA, ACB] and changes_logged(log, "remove") == (1, [(ACC, True, None)]))
+    S["users"].pop(ACC)
+
+    # From start to end.
+    uid = third_person()
+    ben, log = list_read(ACB), len(ops_log())
+    got = asks(ACA, of_row("Remove", ACA, ACC, S["users"][ACA]["rk"], signed_in=True))
+    rows = [r["name"] for r in got["file"].get("accounts", [])]
+    say("removed, and the file says so at the reply", [got, left_of(ACC, uid)], got["reply"] == done and rows == [ACA, ACB]
+        and left_of(ACC, uid) == [] and changes_logged(log, "remove") == (1, [(ACC, True, None)]))
+    say("nobody else signed out, or their file written", list_read(ACB), is_open(ACA) and is_open(ACB) and list_read(ACB) == ben)
+    S["users"].pop(ACC)
+
+
+def sleep_times(user):
+    """Whether the groups of `user`'s session have the right, and whether the idle
+    guard, which asks for who is an administrator now, lets them set its times."""
+    rc, out = sh(["systemd-run", "-M", f"{user}@", "--user", "--wait", "-q", "-P", "/usr/bin/sh", "-c", "id -nG; exec varlinkctl call "
+                  "--json=short /run/rouge-idle-guard/socket com.rougeos.Sleep.GetTimes '{}'"])
+    try:
+        groups, said = out.strip().splitlines()[-2:]
+        return ["wheel" in groups.split(), json.loads(said)["may_set"]]
+    except (ValueError, KeyError):
+        return [rc, out[-400:]]
+
+
+def sleep_watch(user):
+    """A program of `user` that watches the computer's sleep times. Returns what
+    changes the time on battery, as root, and gives the message that the program
+    then has: the time, and whether they may set it."""
+    out = f"{AG}/account-sleep-watch"
+    with open(out, "w") as f:
+        subprocess.Popen(["systemd-run", "-M", f"{user}@", "--user", "--wait", "-q", "-P", "/usr/bin/varlinkctl", "call", "--more", "--timeout=infinity",
+                          "--json=short", "/run/rouge-idle-guard/socket", "com.rougeos.Sleep.Watch", "{}"], stdin=subprocess.DEVNULL, stdout=f, stderr=f)
+
+    def said():
+        with open(out) as f:
+            of = [json.loads(l) for l in f.read().splitlines() if l.startswith("{") and l.endswith("}")]
+        return [[m.get("battery"), m.get("may_set")] for m in of]
+
+    def told(battery=None):
+        if battery is not None:
+            sh(["varlinkctl", "call", "--json=short", "/run/rouge-idle-guard/socket", "com.rougeos.Sleep.SetTimes", json.dumps({"battery": battery})])
+        end = time.time() + 15
+        while time.time() < end and not (said() and battery in (None, said()[-1][0])):
+            time.sleep(0.1)
+        return (said() or [None])[-1]
+    return told
+
+
+def sleep_times_unanswered():
+    """What the idle guard tells a program of ACA, an administrator, while the
+    account service answers nobody, and root meanwhile: whether they may set its
+    times, and the seconds each waited. It does not show that another person is
+    answered meanwhile: every person's question needs the service that is stopped.
+    That one question holds up nobody else's is a unit test of rouge-peer."""
+    go = f"{AG}/account-go-times"
+    call = "varlinkctl call --json=short /run/rouge-idle-guard/socket com.rougeos.Sleep.GetTimes '{}'"
+    # Running already: nothing new starts for a person whom nobody knows.
+    p = subprocess.Popen(["systemd-run", "-M", f"{ACA}@", "--user", "--wait", "-q", "-P", "/usr/bin/sh", "-c",
+                          f"echo waiting; until [ -e {go} ]; do sleep 0.1; done; date +%s.%N; {call}; date +%s.%N"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    p.stdout.readline()
+    pid = int(service_pid())
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        open(go, "w").close()
+        time.sleep(1)
+        t0 = time.time()
+        root = json.loads(sh(["sh", "-c", call])[1])["may_set"]
+        roots = round(time.time() - t0, 2)
+        time.sleep(5)
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    out, _ = p.communicate(timeout=60)
+    start, said, end = out.strip().splitlines()[-3:]
+    return {"may": json.loads(said)["may_set"], "seconds": round(float(end) - float(start), 2), "root": root, "root's seconds": roots}
+
+
+def ac10(say):
+    """The right given and taken by an administrator, and two at once."""
+    third_person()
+
+    def right(who, whom, on, password=None):
+        return of_row("SetAdministrator", who, whom, password, administrator=on)
+
+    def administrators():
+        return [u for u in (ACA, ACB, ACC) if u in S["users"] and json.loads(list_record(u))["admin"]]
+
+    last = asks(ACA, right(ACA, ACA, False, "not it"))
+    say("the last administrator keeps it, and it is no try", [last["reply"], tries_asked(ACA)], last["reply"] == refusal("last_administrator")
+        and tries_asked(ACA) == [0, 0])
+    before, log, times, watch = lists(), len(ops_log()), [sleep_times(ACC)], sleep_watch(ACC)
+    told = [watch()]
+    battery = (told[0] or [600])[0]
+    given = asks(ACA, right(ACA, ACC, True))
+    now = lists()
+    times.append(sleep_times(ACC))
+    revision = before[ACA]["rows"][ACC]["revision"] + 1
+    say("given: the reply has the revision, and both files say so by then", [given, now[ACC]["all"]], given["reply"] == {"parameters": {"revision": revision}}
+        and list(now[ACC]["rows"]) == [ACA, ACB, ACC] and sorted(rewritten(before, now)) == sorted([ACA, ACC])
+        and [r["may"] for r in given["file"]["accounts"]] == [["change", "password", "remove", "administrator"]] + [["remove", "administrator"]] * 2)
+    again = asks(ACA, right(ACA, ACC, True))
+    say("so already: nothing is changed", [again["reply"], changes_logged(log, "set-administrator")], again["reply"] == given["reply"]
+        and changes_logged(log, "set-administrator") == (1, [(ACC, True, None)]))
+
+    told.append(watch(battery + 1))
+
+    # One of two takes their own.
+    own = asks(ACC, right(ACC, ACC, False))
+    told.append(watch(battery + 2))
+    now = lists()
+    times.append(sleep_times(ACC))
+    say("one of two takes their own: the reply has the revision, and both files say so by then", [own, now[ACA]["all"]],
+        own["reply"] == {"parameters": {"revision": revision + 1}} and [(r["name"], r["administrator"], r["may"]) for r in own["file"]["accounts"]]
+        == [(ACC, False, ["change", "password", "remove"])] and now[ACA]["rows"][ACA]["may"] == ["change", "password"]
+        and now[ACA]["rows"][ACC]["administrator"] is False and administrators() == [ACA])
+    say("a program that watches the sleep times all along hears of both, each at its next message", told, [t and t[1] for t in told] == [False, True, False]
+        and [t and t[0] for t in told] == [battery, battery + 1, battery + 2])
+    watch(battery)
+
+    # Given again, and the service killed with that written down and not done.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "update", 1, right(ACA, ACC, True), by=ACA)
+    still = administrators()
+    service_killed()
+    got = finish()
+    note(t0, op="set-administrator", user=ACC, what="held at step 1 of the update, then killed")
+    row = list_until(ACA, lambda r: r["rows"].get(ACC, {}).get("administrator"))["rows"].get(ACC, {})
+    theirs = list_until(ACC, lambda r: ACA in r["rows"])["rows"]
+    times.append(sleep_times(ACC))
+    say("killed as it is written down: no reply, and the next service has given it", [still, got.get("reply"), row, list(theirs), administrators()],
+        still == [ACA] and got.get("reply") == {"closed": ""} and row.get("administrator") is True and row.get("revision") == revision + 2
+        and list(theirs) == [ACA, ACB, ACC] and administrators() == [ACA, ACC])
+    revision += 2
+
+    # Both at each other, at once: the second is an administrator still when its
+    # password is checked, and none once it is its turn.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "check", 1, right(ACC, ACA, False))
+    first = beside(ACA, right(ACA, ACC, False))
+    waits = first(3) == {}
+    second, first = finish(), first()
+    for op, user in (("set-administrator", ACC), ("check", ACC), ("check", ACA)):
+        note(t0, op=op, user=user, what="held by the test")
+    say("two at each other: one is done, and the other is no administrator any more", [waits, first["reply"], second, administrators()], waits
+        and first["reply"] == {"parameters": {"revision": revision + 1}} and second["reply"] == refusal("not_allowed") and administrators() == [ACA]
+        and [r["name"] for r in second["file"]["accounts"]] == [ACC])
+
+    # Taken counts from the moment it is written down, since it is finished
+    # whatever comes: the second is refused at once. Their own file may lag, and
+    # say until the first is done that they are one.
+    asks(ACA, right(ACA, ACC, True))
+    theirs, t0 = right(ACC, ACA, False), time.time_ns()
+    finish = held_call(say, ACC, "update", 1, right(ACA, ACC, False), by=ACA)
+    second, first = asks(ACC, theirs), finish()
+    note(t0, op="set-administrator", user=ACC, what="held by the test")
+    say("taken is taken once it is written down: the other is refused at once", [first["reply"], second["reply"], second["seconds"], administrators()],
+        first["reply"] == {"parameters": {"revision": revision + 3}} and second["reply"] == refusal("not_allowed") and second["seconds"] < 2
+        and administrators() == [ACA] and list(list_read(ACC)["rows"]) == [ACC])
+    times.append(sleep_times(ACC))
+    say("another service goes by the right of the moment, in one session", times, times == [[False, False], [False, True], [False, False], [False, True], [False, False]])
+    unanswered, after = sleep_times_unanswered(), sleep_times(ACA)
+    say("and where the account service does not answer it is no, after 2 s, and nobody else waits", [unanswered, after], unanswered["may"] is False
+        and 1.9 <= unanswered["seconds"] < 4 and unanswered["root"] is True and unanswered["root's seconds"] < 1 and after[1] is True)
+
+    # The one who takes a right is removed meanwhile.
+    ok = asks(ACA, right(ACA, ACC, True))
+    t0, log, uid = time.time_ns(), len(ops_log()), S["users"][ACC]["uid"]
+    finish = held_call(say, ACC, "check", 1, right(ACC, ACA, False))
+    removal = beside(ACA, of_row("Remove", ACA, ACC, signed_in=True))
+    waits = removal(3) == {}
+    second, first = finish(), removal()
+    for op, user in (("remove", ACC), ("check", ACC), ("check", ACA)):
+        note(t0, op=op, user=user, what="held by the test")
+    S["users"].pop(ACC)
+    # Their program waits for the removal, and ends with their session.
+    say("removed by the one whose right they take: that is done, and nothing else", [ok["reply"], waits, first, second, left_of(ACC, uid)], waits
+        and first["reply"] == {"parameters": {}} and left_of(ACC, uid) == [] and administrators() == [ACA]
+        and str(second.get("reply")).startswith("no result: ") and changes_logged(log, "set-administrator") == (0, []))
 
 
 def cmd_calls(*only):
@@ -6060,7 +6481,7 @@ def cmd_calls(*only):
     for user in (ACA, ACB, ACC):
         account_in(user)
     got = run_checks([("AC1", ac1), ("AC2", ac2), ("AC3", ac3), ("AC4", ac4), ("AC5", ac5), ("AC6", ac6), ("AC7", ac7),
-                      ("AC8", ac8)], only)
+                      ("AC8", ac8), ("AC9", ac9), ("AC10", ac10)], only)
     for user in (ACA, ACB):
         signout(user)
     return got
@@ -6133,6 +6554,8 @@ def main():
         res = cmd_prep(*args)
     elif cmd == "standardfolders":
         res = cmd_standardfolders(*args)
+    elif cmd == "stopanswers":
+        res = cmd_stopanswers(*args)
     elif cmd == "calibrate":
         res = cmd_calibrate()
     elif cmd == "partA":

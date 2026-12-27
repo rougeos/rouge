@@ -51,7 +51,7 @@ use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regular_file, rename_without_replacing, stat_at};
+use super::{Item, OpenError, RenameError, Which, entry_name, identify_open, is_refused, open_regular_file, rename_without_replacing, stat_at};
 
 /// What is read, written, waited for and counted at a time, with a look for a cancel each time. Only
 /// where the disk is slow to take a step does a cancel wait longer, for that step.
@@ -118,6 +118,8 @@ pub enum CopyError {
     NoSpace,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
+    /// The destination's file system does not take such a name; nothing was copied.
+    NameRefused(Which),
     /// The system refused for another reason: its own error, which names no path.
     Other(Side, io::Error),
 }
@@ -135,6 +137,7 @@ impl fmt::Display for CopyError {
             CopyError::NoSpace => f.write_str("the destination is full"),
             CopyError::InvalidName(Which::Source) => f.write_str("the name in the source is not a single entry's name"),
             CopyError::InvalidName(Which::Destination) => f.write_str("the name in the destination is not a single entry's name"),
+            CopyError::NameRefused(_) => f.write_str("the destination's file system does not take such a name"),
             CopyError::Other(Side::Source, e) => write!(f, "the file could not be read: {e}"),
             CopyError::Other(Side::Destination, e) => write!(f, "the copy could not be written: {e}"),
         }
@@ -206,7 +209,7 @@ impl CopyControl {
 pub fn copy_without_replacing(
     from_directory: BorrowedFd<'_>,
     from: &OsStr,
-    item: Option<&[u8]>,
+    item: Option<Item<'_>>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
     control: &CopyControl,
@@ -219,7 +222,7 @@ pub fn copy_without_replacing(
 /// reading. No name is looked up for it, and its reading position is neither used nor moved.
 pub fn copy_open_without_replacing(
     file: File,
-    item: Option<&[u8]>,
+    item: Option<Item<'_>>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
     control: &CopyControl,
@@ -230,7 +233,7 @@ pub fn copy_open_without_replacing(
 /// The file to copy and, where the caller knows it, the identity it must have.
 struct Asked<'a> {
     source: Source<'a>,
-    item: Option<&'a [u8]>,
+    item: Option<Item<'a>>,
 }
 
 enum Source<'a> {
@@ -285,13 +288,19 @@ fn copy(
     }
     let name = entry_name(to).ok_or(CopyError::InvalidName(Which::Destination))?;
     let source = from.source.open()?;
-    if let Some(item) = from.item
-        && !identify_open(source.as_fd()).is_ok_and(|found| found.as_bytes() == item)
-    {
+    let is_meant = match from.item {
+        None => true,
+        Some(Item::Identity(item)) => identify_open(source.as_fd()).is_ok_and(|found| found.as_bytes() == item),
+        Some(Item::Held(held)) => held.is_open_file(&source),
+    };
+    if !is_meant {
         return Err(CopyError::OtherItem);
     }
     let before = facts(&source)?;
     control.total.store(before.len(), Ordering::Relaxed);
+    if is_refused(to_directory.as_raw_fd(), &name) {
+        return Err(CopyError::NameRefused(Which::Destination));
+    }
     // Asked before anything is copied, for a quick answer; the end decides.
     match stat_at(to_directory.as_raw_fd(), &name) {
         Ok(stat) => {
@@ -300,6 +309,11 @@ fn copy(
         }
         Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {}
         Err(e) => return Err(refused(e)),
+    }
+    // FAT holds no file of 4 GiB: said before anything is written, with the system's own code.
+    #[cfg(target_os = "linux")]
+    if before.len() > u64::from(u32::MAX) && super::sys::file_system(to_directory.as_raw_fd()).map_err(refused)? == super::held::MSDOS {
+        return Err(refused(io::Error::from_raw_os_error(libc::EFBIG)));
     }
     control.go_on()?;
     // An empty file has nothing to share.
@@ -445,7 +459,8 @@ impl<'a> Unfinished<'a> {
             RenameError::Unsupported => CopyError::Unsupported,
             RenameError::Missing => gone(),
             RenameError::InvalidName(which) => CopyError::InvalidName(which),
-            RenameError::Other(e) => refused(e),
+            RenameError::NameRefused(which) => CopyError::NameRefused(which),
+            RenameError::Other(e) | RenameError::LeftAs { error: e, .. } => refused(e),
         })
     }
 
@@ -965,7 +980,7 @@ mod tests {
                 let (work, archive) = (Scratch::within(place, "meant-work"), Scratch::within(place, "meant-archive"));
                 let (from, to) = (work.dir(), archive.dir());
                 let go = |item: &[u8], to_name: &str, at: &mut dyn FnMut(CopyPhase)| {
-                    let asked = Asked { source: Source::Entry { directory: from.as_fd(), name: OsStr::new("a") }, item: Some(item) };
+                    let asked = Asked { source: Source::Entry { directory: from.as_fd(), name: OsStr::new("a") }, item: Some(Item::Identity(item)) };
                     copy(asked, to.as_fd(), OsStr::new(to_name), &CopyControl::new(), way, at)
                 };
                 assert!(matches!(go(b"any", "b", &mut |_| ()), Err(CopyError::Missing)));
@@ -1174,6 +1189,47 @@ mod tests {
         }
     }
 
+    /// A disk pulled out while a copy runs: the runner takes it away when this check says so
+    /// (`KIT_FS_PULLED`, the folder of the volume; `KIT_FS_PULL`, the folder where the two leave word,
+    /// tests/ci/fs-volumes.sh).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_disk_pulled_out_while_it_is_written() {
+        let (Some(pulled), Some(word)) = (std::env::var_os("KIT_FS_PULLED"), std::env::var_os("KIT_FS_PULL")) else {
+            return;
+        };
+        let (pulled, word) = (std::path::PathBuf::from(pulled), std::path::PathBuf::from(word));
+        let work = Scratch::new("pulled");
+        work.write(b"a", &"x".repeat(32 * CHUNK));
+        let folder = File::open(&pulled).unwrap();
+        let hold = |directory: &File, name: &str| {
+            let ticket = crate::fs::Ticket::new(directory.as_fd()).unwrap();
+            crate::fs::hold_entries(&ticket, directory.as_fd(), [name]).entries.pop().unwrap().unwrap()
+        };
+        let held = hold(&work.dir(), "a");
+        let mut is_out = false;
+        let result = copy_without_replacing(work.dir().as_fd(), OsStr::new("a"), None, folder.as_fd(), OsStr::new("first"), &CopyControl::new());
+        result.expect("the disk takes a copy before it is pulled out");
+        let there = hold(&folder, "first");
+        let from = work.dir();
+        let asked = Asked { source: Source::Entry { directory: from.as_fd(), name: OsStr::new("a") }, item: Some(Item::Held(&held)) };
+        let result = copy(asked, folder.as_fd(), OsStr::new("second"), &CopyControl::new(), Way::default(), |phase| {
+            if phase == CopyPhase::Copying && !is_out {
+                is_out = true;
+                fs::write(word.join("now"), "").unwrap();
+                let start = std::time::Instant::now();
+                while !word.join("done").exists() {
+                    assert!(start.elapsed() < Duration::from_secs(60), "the runner did not pull the disk out");
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        });
+        println!("on a disk pulled out: copy {result:?}; a held item of it: {:?}", there.is_at(folder.as_fd(), Some(OsStr::new("first"))));
+        assert!(matches!(result, Err(CopyError::Other(Side::Destination, _))), "{result:?}");
+        crate::fs::release_held(crate::fs::Ticket::new(folder.as_fd()).unwrap());
+        assert!(matches!(there.is_at(folder.as_fd(), Some(OsStr::new("first"))), crate::fs::Still::Released));
+    }
+
     /// The process ends in the middle, as in a crash.
     #[cfg(target_os = "linux")]
     #[test]
@@ -1320,13 +1376,13 @@ mod tests {
             };
             let other = identify_open(File::open(work.path(b"other")).unwrap().as_fd());
             let item = other.as_ref().map_or(&b"any"[..], |i| i.as_bytes());
-            let result = go(Asked { source: Source::Open(open()), item: Some(item) }, "b", &CopyControl::new());
+            let result = go(Asked { source: Source::Open(open()), item: Some(Item::Identity(item)) }, "b", &CopyControl::new());
             assert!(matches!(result, Err(CopyError::OtherItem)), "{result:?}");
             if let Ok(meant) = identify_open(open().as_fd()) {
                 // Its identity is that of the open file, also once it has no name.
                 let file = open();
                 fs::remove_file(work.path(b"a")).unwrap();
-                go(Asked { source: Source::Open(file), item: Some(meant.as_bytes()) }, "meant", &CopyControl::new()).unwrap();
+                go(Asked { source: Source::Open(file), item: Some(Item::Identity(meant.as_bytes())) }, "meant", &CopyControl::new()).unwrap();
                 fs::remove_file(archive.path(b"meant")).unwrap();
                 fs::write(work.path(b"a"), content()).unwrap();
             }

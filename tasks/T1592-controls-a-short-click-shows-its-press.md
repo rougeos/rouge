@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T12:36Z
+updated: 2026-12-27T14:03Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -119,3 +119,17 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T10:57Z The renderer's change is green on a clean build (280 PASS, 0 FAIL, then 77 twice more), and two of its three faults turn the checks red. The third, a menu opened during the blink that gets no hold on the keyboard, passed unseen: the check now asks for that and runs again. The red line of the bar's menu read by a screen reader, seen once in the fortieth's first run, is still to be explained.
 - 2026-12-27T12:29Z Hand-in run started: kit/t1592-menu-blink with main merged, the renderer pinned to the work branch popup-release-grab (c31c8b74), both processor types.
 - 2026-12-27T12:36Z Read whole at b734e598d and joined into the forty-first version, with the renderer's one new patch (PopupHost::release_grab). The joined tree's whole runs are going: framework 52109414893, desktop 52109299390, both processor types and macOS.
+- 2026-12-27T13:42Z shell-menus.at-once red, what is known at 13:45Z:
+  - The same check on main's code (no blink) fails 2 of 14 runs on hosted x86_64 with the same line (gh-52115020737, trial branch kit/t1592-main-trial).
+  - No second menu is opened at all: the press on the bar right after the dock menu's keyboard pick is lost.
+  - Being measured: whether the bar's outside-press catcher, still drawn until its next frame, takes it (gh-52117286861).
+- 2026-12-27T13:42Z The red line of the forty-first's checks is not the blink's: the same check on main's code fails too, 2 of 14 on x86_64. A press in the menu bar at the very moment of a choice in the dock's menu can be lost, today on main as well. The cause is being measured.
+  - The blink waits for that repair and goes into the forty-second version; the forty-first lands without it.
+- 2026-12-27T13:58Z The cause of the at-once red is found, and it is not the blink:
+  - A press on another surface (the bar) just after a choice in the dock's menu is taken by the outside-press catcher, which that surface still draws until its next frame (traced: 14 ms after the menu closed, gh-52117286861).
+  - Main has it too: 2 of 14 on x86_64 (gh-52115020737). With the blink's branch it failed more often in some runs; why was not measured.
+  - A person meets it only by pressing within about a frame of their own choice; a busy machine widens that (not measured here).
+  - Being tried: with the blink, the catcher leaves at the chosen moment (branch kit/t1592-blink-press, on kit/joint-41-5). It narrows the gap, it does not close it for a slow frame.
+- 2026-12-27T14:03Z The repair moves to the renderer, by the coordinator's decision: a press is judged against the view as it is.
+  - Trial patch on c31c8b74: before a button or finger goes down, the window or surface takes what is queued and, if its view is behind, builds and lays it out without drawing. Keys, moves and releases are untouched.
+  - Being checked with the backend part taken out, 20 runs on each processor type and the menu parts on x86_64. Nothing verified yet.

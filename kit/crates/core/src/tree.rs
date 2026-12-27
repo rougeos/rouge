@@ -839,7 +839,7 @@ impl Tree {
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.
     pub fn takes_edits(&self, id: NodeId) -> bool {
-        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled)
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input) && !self.is_disabled_within(id)
     }
 
     /// Whether the app may insert text in this node: one that takes edits, and not a secure one,
@@ -1001,6 +1001,11 @@ impl Tree {
     /// Whether node `id` is a menu or inside one.
     pub fn is_in_menu(&self, id: NodeId) -> bool {
         std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.role == Some(Role::Menu))
+    }
+
+    /// Whether node `id` is switched off, by itself or by what it is in.
+    pub fn is_disabled_within(&self, id: NodeId) -> bool {
+        std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.disabled)
     }
 
     /// The node with this key that is drawn for `root`.

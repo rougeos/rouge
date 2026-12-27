@@ -1,11 +1,11 @@
 ---
 id: T2057
 title: Apps: show the screen or a window to others, picked by the person
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:51Z
+updated: 2026-12-27T16:15Z
 parent: T1733
 ---
 
@@ -23,3 +23,46 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 
 - [ ] A page agreed with Kit says who draws the choice, who gives the picture and how it reaches the app
 - [ ] A sandboxed app shows one window to another computer after the person picked it, and nothing without that
+
+## Log
+
+- 2026-12-27T14:13Z started
+- 2026-12-27T14:14Z The repository's own sources are read. Found: rouge-portal lives in desktop/portal (Kit's), not under os/services. What a hidden window looks like in a shared screen is already proposed (T1139). The agents' desktop already asks for a picture of one window alone, so one piece in the compositor can serve both. Next: how the portal's front end, the browsers and PipeWire do it, in their source.
+- 2026-12-27T14:21Z The outside sources are read: Chromium 159, Electron, Firefox 162, PipeWire 1.6.11, the portal's front end 1.22.1, niri and COSMIC.
+  - Browsers share one capturer: it asks for one source, wants the pointer apart from the picture, and Chromium and Electron ask twice for one choice, so a choice has to be handed on once.
+  - niri makes the picture's stream inside its compositor, COSMIC in its portal's process. The page proposes a small process of its own.
+  - Next: writing the page.
+- 2026-12-27T14:23Z The page is written: build/t2057/page.md (232 lines), for the two coordinators, with three questions for the owner at its end.
+  - In short: the compositor has the choice drawn and takes the answer itself; a small process of its own speaks PipeWire; the screen always goes first; the person picks each time; one window first, then the whole screen.
+  - Everything outside our repository is read, nothing is tried. Section 6 says what a machine has to answer first.
+- 2026-12-27T14:24Z The page stands (build/t2057/page.md) and is read by the coordinator; it is with the desktop's coordinator now. Three questions go to the owner once it is agreed.
+- 2026-12-27T14:24Z blocked: Kit's word on the page
+- 2026-12-27T14:25Z A correction to the page: main has the portal's front end at 1.22.2 since 2026-12-26 (T1835), not 1.22.1.
+  - The files that the page rests on were compared in both releases; no claim of the page changes.
+  - Waiting for Kit's answer. The files and versions for the trial are listed; nothing of it is started.
+- 2026-12-27T14:25Z The page's line on the portal's front end is corrected (1.22.2, both releases compared).
+  - The trial's frame is settled with the coordinator: the rule and its test cover the camera's connections and the picture's; first the TEST image in a virtual machine, then one script for the test PC.
+  - It starts when Kit has agreed to the page.
+- 2026-12-27T14:34Z unblocked
+- 2026-12-27T14:34Z The desktop's coordinator agrees with the page, with five changes that are being written in. The trial's first half (the session manager's rule, a browser in its sandbox, a made-up source) starts; the drawing half waits for the desktop's forty-second version. The owner's three questions come after the trial.
+- 2026-12-27T14:35Z Kit has agreed to the page and to who does what. Its six points are in the page:
+  - the compositor makes the buffers; what is behind a see-through window is never in its picture; a whole screen is a copy of the finished frame where nothing is left out; a picture is begun only when it fits before the next pass; the question uses the mechanism of an app's first dialog (T1734); a minimized window goes on like a covered one.
+  - Started: the base's half of the trial. A rule for the session manager and a browser in its sandbox, with a made-up source, for the camera's and the picture's connections.
+- 2026-12-27T14:54Z The base's half of the trial runs in the build machine, with a real Flatpak app and made-up sources.
+  - The rule for the session manager is written: a small settings piece and a script, for the camera's and the picture's connections.
+  - Each case was run without the rule first and came out red where it has to; with the rule all 21 hold: the app gets its picture or the camera, and sees and reads nothing else.
+  - Next: Firefox in its sandbox, then the same on the TEST image in a virtual machine. The build machine has PipeWire 1.6.12, the image 1.6.11.
+- 2026-12-27T15:28Z The base's half of the trial, run with the programs of a TEST image of ours in a container (PipeWire 1.6.11, WirePlumber 0.5.19, our Flatpak): without our rule red where it has to be, with it all 25 cases hold.
+  - Firefox 162 and Chromium 159 in their sandboxes, on the build machine: a page shows the made-up picture and the camera, is told when it ends, gets nothing after a no. The person is asked once.
+  - The trial changed the rule twice: it is loaded before the session manager handles its first connection, and it ends a camera that runs when the person takes their yes back.
+  - Not shown: that Chromium asks twice for one choice (page, section 1). The switch that answers its own picker for the test skips the first question, so this stays read, not tried.
+  - Next: one run in a virtual machine with the TEST image, which runs the test PC's script as it is. The shared slot for short jobs held me up: up to ten minutes a run this morning, with six to eight jobs waiting.
+- 2026-12-27T16:10Z On the TEST image in a virtual machine (main at 7fcbf3843; PipeWire 1.6.11, the portal's front end 1.22.2, our Flatpak): red without our rule where it has to be, and all 39 cases hold with it, in 153 seconds for both runs.
+  - That is a sandboxed app of ours, Firefox 162 and Chromium 159, each with the made-up picture and the made-up camera.
+  - The run was the test PC's script as it is, with its clean-up. Two points of it are being run once more: a piece of Chromium that stayed behind, and the rule inside the account's own session manager.
+  - The wait for the machine's slot was about ten minutes each time.
+- 2026-12-27T16:15Z The base's half of the trial is done on the TEST image: the second run is clean too.
+  - Without our rule 22 of 39 cases red, with it none, twice. The test PC's script leaves nothing behind.
+  - The account's own session manager starts with the rule in the place where the image will have it, and other programs see what they saw. Without the rule's script it does not start: the rule cannot fall out unnoticed.
+  - Ready for the coordinator: the rule, and the pack for the test PC (328 MB, about three minutes, Firefox alone).
+  - Not tried here: buffers on a graphics card, the pointer apart from the picture, the choice handed on once. They need Kit's half.
