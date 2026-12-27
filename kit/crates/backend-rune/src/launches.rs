@@ -507,14 +507,20 @@ pub(crate) fn bring(root: NodeId) {
     windows::slot_with(root).into_iter().for_each(bring_slot);
 }
 
-/// An open window comes forward by the app's own right, unless it has the keyboard already: a press
-/// of the person's is not to be spent on that.
+/// An open window comes forward by the app's own right. On Linux not one that has the keyboard
+/// already: a press of the person's is not to be spent on that.
+///
+/// `window_in_use` is no word on whether the window is in front, or has the keyboard now: it is what
+/// the window has heard. The renderer queues a window's loss of the keyboard for its next frame, so
+/// an order in between found it "in use" behind the window that had just opened, and was dropped for
+/// good (T2212). Our compositor's word that a window is no longer the active one is heard at once;
+/// macOS gives none, has no press to keep, and is always asked.
 fn bring_slot(slot: Slot) {
     if let Some(app) = windows::of_slot(slot) {
         let again = app.clone();
         app.update_if(move |h: &mut Host, _| {
             crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{}"#, h.window_in_use));
-            if !h.window_in_use {
+            if cfg!(target_os = "macos") || !h.window_in_use {
                 show(&again);
             }
             false
