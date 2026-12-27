@@ -25,8 +25,15 @@ previous, play or pause and next; the media keys press the same player. A press 
 panel's line goes to that place in the track, where the player can. The item stays while the
 pill shows; the panel and the pill are never out together: a change while the panel is out takes
 its place, in the same shape, and the panel comes back after it if the pointer has stayed
-(`src/useCenterRules.ts`). The design is the prototype's (T313, T194) with the owner's changes
-since; where the real data differs (no picture from the player yet, no live level until the spectrum, a stream's
+(`src/useCenterRules.ts`). Beside the title, four small bars move with what the computer plays, low frequencies to high
+(T1614): the sound helper's `sound.levels.4`, about 23 readings a second, the bars stepping to
+each with nothing drawn in between (`src/useNowPlayingLevels.ts`). They are dots while paused or muted, and the design's still
+bars with Reduce Motion, while the screen is locked and while there are no numbers. The sound is
+recorded only while the bars can be seen to move: a song playing, its item in the bar (not the
+panel or the new-song moment), the screen unlocked, motion not reduced, the output not muted. Under
+a full-screen window the bar cannot know it is covered, and goes on. The numbers are written to no
+log. The design is the prototype's (T313, T194) with the owner's changes
+since; where the real data differs (no picture from the player yet, a stream's
 unknown length, no artist, a button the player cannot use) the canvas entry "Menu bar: now
 playing, real data" puts the two side by side.
 
@@ -39,16 +46,14 @@ the compositor's feed; a press on one goes there.
 
 ## Known limits
 
-- Reduced motion: the bar cannot read the setting yet (the system's values, T556, have no source
-  for it, and neither has the framework), so the overlay's pill grows as it always does, and what changes is only what the renderer does
+- Reduced motion: the level bars are still; the overlay's pill does not read the setting, so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
   visible: the prototype has no form for it. With no player shown, the media keys do nothing.
 - No picture from the player yet (T555): the bar makes no network request and decodes no file a
   player names, so every song has a gradient, picked by a hash of its title and artist, which
-  stays the artwork of a song with no picture. The tiny live level beside the title comes with the
-  spectrum (step 4). Where the system knows no length or no position (T610: a stream, a
+  stays the artwork of a song with no picture. Where the system knows no length or no position (T610: a stream, a
   player that does not say), the panel's lower row says the player's name.
 - The panel's line takes no press in the running bar yet (T555): the system's player has no way to
   ask for a place in the track, so `canSeek` is false there and the line only shows where the track
