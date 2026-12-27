@@ -221,16 +221,21 @@ socket is never given.
   `os/files/product-absent`). It follows D190: given are the network,
   Wayland, sound (the PulseAudio socket), the graphics card, a private
   `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
-  network monitor, and two style files to read (below). In a `#yes`
+  network monitor, the Secret portal (D196: a secret of the app's own,
+  `os/services/secrets/`), and two style files to read (below). In a `#yes`
   block, because no dialog can say yes yet: the user's folder and
   notifications. In an `#open` block, asked
   again: a short list of session bus names (the app menu registrar,
-  StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Secret,
-  Settings and Trash among them). Everything else is refused: the whole
+  StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Settings
+  and Trash among them). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
   ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
+  The sound permission gives the sandbox the sound server's socket and no
+  device files (patch 0010; ALSA programs go through the server by the
+  runtime's default), and through it an app plays and records; the server
+  loads no module for a program (`os/files/sound/`; T1740, G24).
 - **The two style files** (D235, T761, T1188), on the owner's word:
   `filesystem xdg-config/gtk-4.0/gtk.css:ro` and
   `filesystem xdg-config/gtk-3.0/gtk.css:ro`, in the ceiling and in the

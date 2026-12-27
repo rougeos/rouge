@@ -9,6 +9,9 @@
 // `unknown`: the call went out and its end was not seen, so whoever asked decides what to do; it
 // is never sent again from here. Closing the connection stops the answers, not the work.
 //
+// A service may refuse a caller and close before it has taken the call. The write then fails, and
+// the answer lies in the socket, where it is read.
+//
 // Node's connect does not wait: a service whose queue is full refuses it (EAGAIN), so it is tried
 // again for a moment. Node's socket module is taken at the first call.
 import type { Socket } from "node:net";
@@ -56,7 +59,8 @@ export type ServiceResult<R> =
 
 /** Nothing reached the service. `noService`: there is none here, or this app cannot see it, as in a
  *  sandbox. `notAllowed`: the system does not let this app open the socket. `busy`: its queue
- *  stayed full. `tooLong`: the call is longer than a service takes. */
+ *  stayed full. `tooLong`: the call is longer than a service takes. `noConnection`: the socket could
+ *  not be used, or the service closed it before it had taken the call, and said nothing. */
 export type NotSentReason = "noService" | "notAllowed" | "busy" | "tooLong" | "noConnection" | "stopped";
 
 /** The call was sent, and its end was not seen. `closed`: the service ended, was full, or would not
@@ -141,6 +145,8 @@ function exchange<P extends object, R>(
     let socket: Socket | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let isSent = false;
+    /** The write failed, so the service never had the call: it ends with its zero byte. */
+    let isUntaken = false;
     let isOver = false;
 
     const end = (settle: () => void) => {
@@ -153,7 +159,8 @@ function exchange<P extends object, R>(
       settle();
     };
     const finish = (result: ServiceResult<R>) => end(() => resolve(result));
-    const lose = (reason: UnknownReason) => finish({ kind: "unknown", reason });
+    // Without an answer, a call that was never taken is not one that may have been acted on.
+    const lose = (reason: UnknownReason) => finish(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason });
     const stop = () => (isSent ? lose("stopped") : finish({ kind: "notSent", reason: "stopped" }));
     const wait = setTimeout(() => (isSent ? lose("timeout") : finish({ kind: "notSent", reason: "busy" })), timeoutMs);
     signal?.addEventListener("abort", stop);
@@ -205,12 +212,33 @@ function exchange<P extends object, R>(
       }
     };
 
+    // Node destroys the socket at a failed write, before it has read a byte of it, and until then
+    // only its descriptor can be read: which Node does not offer, so this takes it from inside.
+    // Where that fails, there is no answer.
+    const readWhatLies = (s: Socket) => {
+      isUntaken = true;
+      try {
+        const { readSync } = process.getBuiltinModule("node:fs");
+        const fd = (s as Socket & { readonly _handle?: { readonly fd?: number } })._handle?.fd;
+        const buffer = Buffer.alloc(65536);
+        let taken = 0;
+        for (let n = 0; fd !== undefined && !isOver && taken <= maxBytes && (n = readSync(fd, buffer)) > 0; taken += n) {
+          onData(Buffer.from(buffer.subarray(0, n)));
+        }
+      } catch {
+        // Nothing more lies there.
+      }
+      lose("closed");
+    };
+
     const connect = () => {
       const s = createConnection(path);
       socket = s;
       s.on("connect", () => {
         isSent = true;
-        s.write(call);
+        s.write(call, (error) => {
+          if (error && !isOver) readWhatLies(s);
+        });
       });
       s.on("data", onData);
       s.on("error", (error: NodeJS.ErrnoException) => {

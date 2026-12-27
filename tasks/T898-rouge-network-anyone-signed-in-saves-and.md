@@ -1,11 +1,11 @@
 ---
 id: T898
 title: rouge-network: anyone signed in saves and forgets networks, and nobody reads a password
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:46Z
+updated: 2026-12-27T02:43Z
 parent: T197
 ---
 
@@ -28,3 +28,49 @@ The setup user of a new computer uses the same service (T863).
 
 - 2026-12-23T15:46Z A correction by the coordinator: D411 in the goal is not a decision yet. The number is kept for the owner's answer to T197.
   - This service is needed only if NetworkManager is the answer.
+- 2026-12-27T01:47Z started
+- 2026-12-27T01:52Z Read: the decisions, spec 04, the service guide, two services as models, the accounts interface, and what the desktop and the apps ask for. The design comes first; nothing is built.
+  - Worktree on base/network-service, from base/joint-8, not pushed.
+- 2026-12-27T01:57Z Tried in a container with Fedora's NetworkManager 1.56.1, no radio (two minutes, no virtual machine):
+  - As shipped, an ordinary account reads its state and hears its messages. A bus rule of ours stops both, and the permission service still works.
+  - Our service's own account can save a network, change it and forget it without ever being able to ask for its password: the bus refuses that one call to it as well, and a change keeps the password.
+  - A network can be tried in memory and saved to the disk afterwards, without sending the password a second time.
+  - Not tried: anything with a radio. How a wrong password shows (WPA2, WPA3) is the first test of the first stage.
+- 2026-12-27T02:03Z The design and the interface are written and wait for the coordinator, then for the desktop and the apps. Nothing is built, committed or pushed.
+  - A file says how things are; nine calls do the rest; a network is saved once it has been joined.
+  - Who may: the person at the screen and the setup, outside a sandbox. Nothing asks for an administrator.
+  - NetworkManager is reached by our service alone. The update service, which asks it whether data is counted, has to read our file instead.
+  - Four stages, tests NW4 to NW15. The first stage makes the menu work: the state, the list, joining, leaving, on and off.
+  - Three questions for the owner, each with a recommendation; none holds up the first stage.
+- 2026-12-27T02:03Z Tried again with four of NetworkManager's 17 rights only: saving, changing and forgetting work, and the password stays closed to our own service.
+  - Not known until there is a radio: how a wrong password shows, with WPA3 above all; whether leaving a network keeps the computer off it; how fast the old network is back after a failed join.
+- 2026-12-27T02:08Z The design and the interface are read and accepted by the coordinator, and are with Kit and Apps.
+  - The rules that close NetworkManager to every account land with T897 already, not with stage 1.
+  - To hold for good: a password that is kept is used only for the name and the kind of security it was typed for. Another name or kind is a new network, with the password typed again.
+  - That only the person at the screen may change networks is narrower than D112. It goes to the owner with the three questions.
+- 2026-12-27T02:11Z Apps: the first stage fits. Three requests, all taken: a revision never repeats within one start of the computer; joining a saved network with a new password says when that password could not be kept; the file never runs behind an answer already given.
+  - The build of stage 1 starts with the tests on virtual radios: how a wrong password shows comes first.
+- 2026-12-27T02:11Z The design is accepted by the coordinator and stage 1 is to be built. First a test bed with virtual radios, which has to answer three questions before the rest is written: how a wrong password shows, what leaving a network does, how fast the old network is back.
+  - The rules that close NetworkManager land with T897.
+- 2026-12-27T02:18Z Kit has read the design as well: stage 1 is a yes from both teams. Six changes to the interface, taken now, with the examples as a file, before the rest.
+  - The test bed and the questions to it are written; the parts that need no radio are being tried in a container.
+- 2026-12-27T02:23Z The interface file and the examples are ready to land by themselves: d350d74f6 on base/network-service, not pushed. 68 lines: each call, each end, each kind of state; checked against the interface both ways.
+  - Kit's six points and the four from before are in it. One is written wider than agreed: after Leave the file may name another known network that the computer went to by itself.
+  - The first piece, the test bed, is committed too and waits to be read. It asks how a wrong password shows (WPA2, WPA3, both, and a saved one that changed), what leaving does, and how fast the old network is back.
+  - Tried without a radio: the base stations' settings, the addresses and the reading of messages. With a radio: nothing yet, and it needs T897 in the image.
+  - Found: every image of ours carries the virtual radio module, the product's too by the kernel's settings. How it is left out is put to the coordinator.
+- 2026-12-27T02:29Z The interface and an example of every line go on main ahead of the service, so that the Wi-Fi menu (T1897) can start.
+  - The test bed is read: one virtual radio for the computer, base stations of the test's own.
+  - Its first run, NW0, answers what a wrong password, a refused join and leaving look like. The service's reasons are written from it.
+- 2026-12-27T02:30Z Merged T897's 27f3bb40d and pushed once, for NW0 alone (b2a00d09f): how a wrong password shows, what leaving does, how fast the old network is back.
+  - Meanwhile, without waiting for it: the service's part that no answer changes, in local commits.
+- 2026-12-27T02:30Z T897's finished rules (57c71a34c) came a minute after the push, so they are merged on top and pushed at once: the run of b2a00d09f is replaced in its first minutes, and the one that counts has both.
+- 2026-12-27T02:34Z The interface, one gap closed after a reading by Apps: Join says `password_saved` too.
+  - It matters when the network was saved already, by somebody else a moment before or under a hidden name typed again, and the new password could not be kept.
+  - Two examples more (70 in all), and the file passes systemd's own reader now.
+- 2026-12-27T02:39Z The interface as it is on main now (75b62577b: Join says whether the new password was kept) is taken over. systemd's own reader accepts the file; a test on the image will run that.
+  - The service is written without the part that joins networks: the socket, who may call, the calls and their ends, the open list, the file and its count, the unit with its locks, user 857.
+  - 15 tests pass, one of them over all 70 lines of the examples. Not pushed; the radio run is still going.
+- 2026-12-27T02:39Z The interface says that the file's folder is there from the computer's start and stays while the service is away, as promised to Kit (T1897). NW8 will check it: the service killed with ABRT, the folder keeps its owner and mode, the file is gone until the service is back.
+- 2026-12-27T02:43Z rouge-apps reads from our file whether data costs, and its errand to NetworkManager is gone. Since T897's rules that errand gets no answer, so updates would come over a phone's connection: the two have to land together, or this first.
+  - 117 of its tests pass on the build machine, one of them new. Not pushed.

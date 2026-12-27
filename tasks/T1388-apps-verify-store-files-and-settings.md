@@ -1,12 +1,11 @@
 ---
 id: T1388
 title: Apps — Verify Store, Files and Settings with the new storage reader
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: The fourteen independent changes passed and landed through T1426 in 6f1f9640f. Still waiting for Preview T1367 with the T426 interface and Settings T1384 with the T1379 account reader.
+updated: 2026-12-26T13:25Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ Separate the measured controller results from the installed image and the screen
 ## Done when
 
 - [x] Check the proposed changes together on Linux arm64. Compare service calls and results with the previous build and check disk accounting on incomplete reports.
-- [ ] Verify both Linux results on the accepted revision, compare the exact inputs on main and identify anything still outstanding.
+- [x] Verify both Linux results on the accepted revision, compare the exact inputs on main and identify anything still outstanding.
 
 ## Log
 
@@ -56,3 +55,10 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T12:17Z blocked: Awaiting comparison on main. T1426 checks an independent way to land the fourteen changes that work with the current framework. T1384 remains outside both builds.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: The fourteen independent changes passed and landed through T1426 in 6f1f9640f. Still waiting for Preview T1367 with the T426 interface and Settings T1384 with the T1379 account reader.
+- 2026-12-26T13:25Z T1426 landed the independent files. The remaining reviewed inputs now match main in 604d05e9f and 0b08482bb. Run 51946648963 on e9c5898f6 passed 881 app tests with two expected helper skips per target, 65 Files checks and the two-window case. Both storage checks used the published Kit types.
+- 2026-12-26T13:25Z checked: Verify both Linux results on the accepted revision, compare the exact inputs on main and identify anything still outstanding.
+- 2026-12-26T13:25Z done
+
+## Result
+
+Closed the comparison with main after checking the Preview window and Settings calculations on both Linux architectures. A live storage report and an installed session check remain separate.

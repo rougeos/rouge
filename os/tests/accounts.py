@@ -14,9 +14,10 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 and F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV14 and SV16, os/tests/service-guest.py), CT (containers: CT1 to CT10,
+service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
+app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -39,6 +40,7 @@ forwarded to its second console (journal-<part>.log). Exits non-zero if any
 result is not a pass.
 """
 import argparse
+import atexit
 import base64
 import functools
 import glob
@@ -47,8 +49,10 @@ import os
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -180,11 +184,15 @@ class Box:
         self.crash_hits = []
         self.homed_ran = []
         self.netdev = ""
+        # Options of the disk and further arguments of QEMU, for a part that
+        # holds the disk (GB8) or needs a device (CT11).
+        self.drive_opts, self.extra_args = "", []
 
     def vm(self, tpm=None):
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
                          secure_boot=A.secure, tpm_dir=tpm or self.tpm, memory=A.memory, accel=A.accel,
-                         console_log=self.journal, netdev_opts=self.netdev)
+                         console_log=self.journal, netdev_opts=self.netdev, drive_opts=self.drive_opts,
+                         extra_args=self.extra_args)
 
     def boot(self, tpm=None, prepare=True):
         self.v = self.vm(tpm)
@@ -637,6 +645,31 @@ def part_o():
     good = b.ag("pam", "u1", u1["pw"])["result"]
     gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
+    notes = b.ag("notes", "u1", "u32", timeout=600)["result"]
+    one, two = notes.get("later_other", {}), notes.get("later_user", {})
+    record("O32", "The last sign-in and what a sign-out could not save",
+           "`list` ranks by last sign-in whoever signed in last and says of neither that anything was not saved; after "
+           "a sign-out that says data_may_be_lost it says so of that account, its place unchanged, until the "
+           "account's next sign-in",
+           one.get("u32", {}).get("last_signin", 0) > (one.get("u1", {}).get("last_signin") or 0) > 0
+           and two.get("u1", {}).get("last_signin", 0) > (two.get("u32", {}).get("last_signin") or 0) > 0
+           and not any(two.get(u, {}).get("unsaved") for u in ("u1", "u32"))
+           and notes.get("lost_signout") is True and notes.get("unsaved", {}).get("unsaved") is True
+           and notes.get("unsaved", {}).get("state") == "inactive" and notes.get("unsaved_same_place") is True
+           and notes.get("after_next_signin", {}).get("unsaved") is False, json.dumps(notes))
+    cut = b.ag("logcut", "u33", timeout=1200)["result"]
+    record("O33", "A folder whose log cannot be played back opens without it, and the session is told",
+           "a closed folder left as by a power cut, its log damaged: the service is killed once the log is set aside; "
+           "the next sign-in opens the folder with what was committed and without what was only in the log; the journal "
+           "has the line before and the line after; /run/rouge/notices/<uid>.json says it, readable by that account and "
+           "by no other; it is gone at sign-out and says false at the sign-in after. The log is set aside only on the "
+           "kernel's own words for it: a new kernel that words them otherwise turns this red",
+           cut.get("opened") == 0 and cut.get("damaged", 0) > 0 and cut.get("held") is True and cut.get("signin") is True
+           and cut.get("files") == [True, False] and cut.get("told") == {"last_changes_lost": True}
+           and cut.get("rights") == [0, True, "0o440"] and cut.get("read_own") == 0 and cut.get("read_other") != 0
+           and cut.get("journal") == [1, 1] and cut.get("signout") is True and cut.get("after_signout") is None
+           and cut.get("next_signin") is True and cut.get("after_next_signin") == {"last_changes_lost": False}
+           and cut.get("last_signout") is True, json.dumps(cut))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
@@ -837,11 +870,14 @@ def part_o():
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
 
 
-def record_times(part):
+def record_times(part, host=None):
     """The part's requests, judged: no part passes with a slow one, nor with
     none collected (task T1117)."""
     requests = [r for b in BOXES for r in b.times.requests]
-    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults])
+    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults], host=host)
+    if host:
+        for r in requests:
+            r["host"] = host
     BOXES.clear()
     TIMES.extend(requests)
     with open(os.path.join(A.out, "request-times.json"), "w") as f:
@@ -1205,6 +1241,19 @@ def part_b(kind):
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
 
+def ts_with_imports(folder, *names):
+    """The files `names` of a folder of TypeScript, and those of the same
+    folder that they import, however many files their owners make of them."""
+    found, left = [], list(names)
+    while left:
+        name = left.pop()
+        if name not in found:
+            found.append(name)
+            with open(os.path.join(folder, name)) as f:
+                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", f.read())
+    return [os.path.join(folder, name) for name in sorted(found)]
+
+
 def part_f():
     n, n_power = COUNTS["F"], COUNTS["F_power"]
     b = new_box("F")
@@ -1470,11 +1519,18 @@ LK = {
             "check needs: not available, memory; the recovery key is right; the kernel ended nothing; free again, the password is right"),
     "LK6": ("A check beside other requests", "two accounts at once are both answered; a sign-out that comes during a "
             "check waits for that check and no longer"),
+    "WT1": ("Wrong passwords wait, and a recovery key does not", "at the lock screen: three tries are free, the fourth is "
+            "too early even with the right password, also after a restart of the service; the recovery key is right "
+            "during the wait, a wrong one is not counted; a right answer sets the count back (task T1307)"),
+    "WT2": ("A wrong password is counted before it is answered", "the service killed right after the answer, and between "
+            "the count and the answer: the count is there"),
+    "WT3": ("A count goes with its account and its password", "a wipe removes it, a new account of the name starts "
+            "at none, a change of password and a repair set it back, and no password may have a recovery key's form"),
 }
 
 
 def lock_checks(b):
-    """LK1 to LK6 (task T1305), on part HC's machine."""
+    """LK1 to LK6 (task T1305) and WT1 to WT3 (T1307), on part HC's machine."""
     try:
         got = b.ag("lock")["result"]
     except Exception:  # noqa: BLE001
@@ -1483,13 +1539,44 @@ def lock_checks(b):
         record(tid, *LK[tid], *got.get(tid, (False, "not run")))
 
 
+FA = {
+    "FA1": ("A new computer is known as new, and only its setup screen can ask", "State says new; the socket is "
+            "rouge-setup's, 0600; another user cannot connect, root is closed without an answer; admin, size and any other "
+            "field is refused, and so is a name of the system's; nothing is made"),
+    "FA2": ("The recovery key comes before the account, and without a yes there is none", "after the key: no account "
+            "in the list, other requests answered in under 2 s, a second creation told busy; the connection dropped, another line sent, the "
+            "service killed, or another request for that name: no folder, record, note of the creation or ID range is "
+            "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
+            "to another account meanwhile: that account and both files of ID ranges are untouched"),
+    "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
+            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
+            "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
+    "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
+            "that were shown, nor the password"),
+}
+
+
+def part_fa():
+    """FA1 to FA4 (task T863), on a machine without accounts."""
+    b = Box("FA")
+    b.boot()
+    try:
+        got = b.ag("first")["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in FA}
+    for tid in FA:
+        record(tid, *FA[tid], *got.get(tid, (False, "not run")))
+    b.crashscan("0")
+    b.poweroff()
+
+
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
 
 SG = os.path.join(HERE, "service-guest.py")
 
 
 SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
-SV_AFTER = ["SV8", "SV13", "SV14", "SV11"]
+SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
             "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
@@ -1543,6 +1630,10 @@ SV_TITLES = {
              "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
              "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
              "fails if SV2 failed"),
+    "SV15": ("The partition's metadata has its room, and keeps it", "after the restart: the test disk was "
+             "made with it, so at the first start rouge-metadata-room.service ran, before the account service started, "
+             "and found nothing to do, as at this start; the metadata's total on the test disk is what the rule says for its size, no "
+             "filler is left, and btrfs's own taking back of metadata chunks is off (spec 26 section 10)"),
     "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
              "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
              "that can be opened are seen"),
@@ -1565,7 +1656,7 @@ def sv_take(out, want, phase):
 
 
 def part_sv():
-    """SV1 to SV14: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV15: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -1623,6 +1714,76 @@ def part_sv():
     b.poweroff()
 
 
+AN_TITLES = {
+    "AN1": ("Starts at its first call, hardened", "as its fixed user 856, with no capability, no new privileges and a syscall "
+            "filter; systemd-analyze security at most 1.0; 37 threads and no room for another; its folder in the machine "
+            "area, 0700, with a declared limit of 1 MiB"),
+    "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
+            "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
+            "nothing (Changed); all of it is there in the next process after a kill"),
+    "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
+            "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
+            "closed without an answer while another person is served, and the first is served again after it; stopped, the "
+            "service starts again at the next call"),
+    "AN4": ("Refuses everyone but the person's own programs", "root, a service of the system, and a program in an app's scope "
+            "and sandbox that was given the socket get NotAllowed; the person, in the same run, an answer"),
+    "AN5": ("The answers follow the folder", "nothing for a person whose folder is closed; the same answers when it is open "
+            "again, also when the first opening is still held by a program (both are there at once, on one file system)"),
+    "AN6": ("A power cut leaves the old answers or the new", "cut during saves that follow each other: the file is read, its "
+            "revision is not before the last one answered, the answer is the one that belongs to it, nothing is left of a save "
+            "that was cut, and the next save goes on"),
+    "AN7": ("A removed account's answers are gone", "its file goes at the first call after a start; a new account with the same "
+            "number has none, not even with an old file put back"),
+    "AN8": ("An app's answers go with it", "with rouge-apps and a small signed repository: a yes is gone after a removal, "
+            "after an install of the app that was not there, and at the service's start for an app that was removed by the "
+            "flatpak command; what is installed keeps its answer, and so does an app of the system's own; from inside "
+            "rouge-apps.service there is no way to the answers' socket, from outside there is"),
+}
+
+
+def part_an():
+    """AN1 to AN8: rouge-answers (os/services/answers, task T1733), with two
+    people signed in and a third who is removed. The machine is cut while one
+    of them saves, and started again."""
+    t0 = time.time()
+    b = Box("AN")
+    phase = "AN-first"
+
+    def guest(args, timeout=600):
+        b.run("mkdir -p /run/an && chmod 755 /run/an", check=True)
+        b.push(os.path.join(HERE, "answers-guest.py"), "/run/an/an.py")
+        b.push(FG_REPO, "/run/an/flatpak-repo.sh")
+        b.run("chmod 644 /run/an/an.py", check=True)
+        rc, out = b.run(f"python3 -I /run/an/an.py {args} 2>/run/an/err", timeout=timeout)
+        if rc != 0:
+            raise RuntimeError(f"{args}: the guest script ended with {rc}: {out[-2000:]}")
+        return out
+
+    def take(out, want):
+        for tid, passed, evidence in sv_take(out, want, phase)[0]:
+            record(tid, *AN_TITLES[tid], passed, evidence)
+
+    try:
+        b.boot()
+        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5"])
+        phase = "AN-apps"
+        take(guest("apps"), ["AN8"])
+        phase = "AN-cut"
+        revision = last_json(guest("saves 200"))["revision"]
+        b.power_cut()
+        b.boot()
+        take(guest(f"second {int(revision)}"), ["AN6", "AN7"])
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/an/err", timeout=60)
+        record(phase, "What each person said an app may do (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("AN-time", "Part AN's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
 ADG = os.path.join(HERE, "audio-dsp-guest.py")
 AD_IDS = ["AD1", "AD2", "AD3"]
 AD_TITLES = {
@@ -1674,7 +1835,7 @@ def part_ad():
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
-CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT6", "CT7", "CT9"]
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT11", "CT6", "CT7", "CT9"]
 CT_AFTER = ["CT4", "CT8"]
 CT_TITLES = {
     "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
@@ -1712,6 +1873,10 @@ CT_TITLES = {
     "CT10": ("A container reads no kernel log and loads no unused module", "as root inside a container, dmesg fails, "
              "while root on the machine reads the log; asking netlink for the nbd family, which the kernel has as a "
              "module, loads nothing, and the kernel answers that there is no such family (task T513)"),
+    "CT11": ("A container that asks for the card opens it, one that does not reaches none", "on the machine's virtio "
+             "card: --device system/gpu=all gives the render node alone, opened as the container's root and as another "
+             "user; a container that did not ask has no graphics device; nvidia.com/gpu is refused; podman info lists "
+             "the name; the account cannot write a description. It opens the node and does not draw (task T1562)"),
 }
 
 
@@ -1745,7 +1910,41 @@ def gb_during_ok(r):
 
 
 def gb_after_ok(r):
-    return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+    return gb_in(r.get("signin") or {}) and (r.get("loop") or {}).get("direct_io") is True and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def qmp(path, command, arguments):
+    """One command to a machine's QMP socket."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
+        s.connect(path)
+        f = s.makefile("rw")
+        f.readline()
+        for cmd in ({"execute": "qmp_capabilities"}, {"execute": command, "arguments": arguments}):
+            f.write(json.dumps(cmd) + "\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "return" in r or "error" in r:
+                    break
+            if "error" in r:
+                raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+
+
+def disk_writes_held(path, rate):
+    """The machine's disk held to `rate` bytes of writes a second; 0 frees it."""
+    qmp(path, "block_set_io_throttle", {"device": "main", "bps": 0, "bps_rd": 0, "bps_wr": rate,
+                                        "iops": 0, "iops_rd": 0, "iops_wr": 0})
+
+
+TOLD_SIZE, TOLD_RATE = 128 << 20, 10 << 20
+
+
+def gb_told_ok(r):
+    # Held to the rate, the whole size takes this long to arrive; less a fifth
+    # for what the throttle lets through at once.
+    return (r.get("direct_io") is True and r.get("block") == 4096 and r.get("on_disk_when_told", 0) >= r.get("size", 1 << 62)
+            and r.get("told_seconds", 0) >= 0.8 * TOLD_SIZE / TOLD_RATE)
 
 
 def gb_wipe_ok(r):
@@ -1755,17 +1954,37 @@ def gb_wipe_ok(r):
 
 
 def part_gb():
-    """GB1 to GB7: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB8: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
     sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
     b.state["seed"] = A.seed
+    qsock = os.path.join(tempfile.mkdtemp(prefix="gb-"), "qmp.sock")  # short: a socket path has a length limit
+    atexit.register(shutil.rmtree, os.path.dirname(qsock), True)
+    b.drive_opts, b.extra_args = ",id=main", ["-qmp", f"unix:{qsock},server=on,wait=off"]
     b.boot()
     r = b.ag("gb-alone", "g1", timeout=900)["result"]
     record("GB1", "With one account, a sign-out only cuts the folder's empty end",
            "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
            gb_alone_ok(r), json.dumps(r, indent=1))
+    disk_writes_held(qsock, TOLD_RATE)
+    try:
+        r = b.ag("gb-told", "g1", str(TOLD_SIZE), timeout=600)["result"]
+    except BaseException:
+        try:
+            disk_writes_held(qsock, 0)
+        except Exception as e:  # noqa: BLE001
+            # What stopped the reading is the error to see.
+            print(f"GB8: the disk's writes were not given free again: {e!r}", flush=True)
+        raise
+    # After a good answer a failure here ends the part: the disk would stay
+    # slow for what follows.
+    disk_writes_held(qsock, 0)
+    record("GB8", "A write told as done is on the disk",
+           "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
+           "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",
+           gb_told_ok(r), json.dumps(r, indent=1))
     # g1 keeps the first layout; g2 is made one of the second (task T783), so
     # that one boot has both. From GB3 on, g2 is the one signed out.
     r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
@@ -1827,12 +2046,40 @@ def part_gb():
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
            "the folder is one of the second layout, whose second mount is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
+    space_checks(b)
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
     b.poweroff()
     record("GB5", "No crash and no failed check during part GB", "no crash line, no event",
            not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
+
+
+SPC = {
+    "SPC2": ("An ordinary account's answer on where the space is holds nothing of another", "read whole: the version, view, serial, time, the "
+             "capacity and the six parts, which add up to it; no name or user ID of another account"),
+    "SPC3": ("An administrator's role given and taken shows at once", "with the role: a line for each other account, adding up to "
+             "the others' figure; without it: none; each as soon as the change is answered, with a higher serial"),
+    "SPC4": ("Only its account reads a file, and nobody but root writes it", "root's, its account's group, 0440, in root's folder 0755; "
+             "another account cannot read it; its own cannot write, add, remove, replace or open it up"),
+    "SPC5": ("A folder in the middle of a step is said, never counted as whole", "while another's sign-out is held: the others and "
+             "the unused space in part, busy; whole again after"),
+    "SPC6": ("A stopped service leaves no figures behind", "stopped: no file; started or killed: written anew, above every old serial"),
+    "SPC8": ("No file is left to the next one", "gone at sign-out and at wipe, before they are answered; a new account reads only its own"),
+    "SPC9": ("The figures are the disk's own", "two accounts, one signed out, after writes in each: capacity, used, free, others and "
+             "system against root's stat and statvfs, and the parts add up"),
+    "signed-in": ("The accounts of the space checks sign in", "-"),
+}
+
+
+def space_checks(b):
+    """SPC2 to SPC6, SPC8 and SPC9 (task T803), on part GB's machine."""
+    try:
+        got = b.ag("spc", timeout=1800)["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in SPC}
+    for tid in SPC:
+        record("SPC-in" if tid == "signed-in" else tid, *SPC[tid], *got.get(tid, (False, "not run")))
 
 
 def part_ct():
@@ -1844,6 +2091,8 @@ def part_ct():
     t0 = time.time()
     b = Box("CT")
     b.netdev = ",restrict=on"
+    # A graphics card for CT11: virtio's, which has a render node.
+    b.extra_args = ["-device", "virtio-gpu-pci"]
     pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
     phase = "CT-before"
     try:
@@ -1855,6 +2104,12 @@ def part_ct():
         res, carry = sv_take(out, CT_BEFORE, phase)
         for tid, passed, evidence in res:
             record(tid, *CT_TITLES[tid], passed, evidence)
+        _, out = b.run(f"python3 -I /run/ct/cg.py spc7 ct1 '{pw['ct1']}' 2>>/run/ct/cg.err", timeout=900)
+        sp = last_json(out)
+        inside = sp["container"]
+        record("SPC7c", "A container does not see the files of where the space is", "rootless Podman runs and finds no "
+               "/run/rouge, while the account's file is there outside (task T803)",
+               sp["file"] in sp["host"].split() and inside[0] == 0 and "ran" in inside[1] and "SEEN" not in inside[1], json.dumps(sp))
         phase = "CT-after"
         b.poweroff()
         b.boot()
@@ -1881,7 +2136,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 67  # so that one that is not reached fails
+APPS_CHECKS = 73  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2159,16 +2414,152 @@ def judge_portal(p, after, person="u1"):
     }
 
 
+def judge_secrets(s, signed_out, after, person="u1"):
+    """F23's verdicts, by name, from what flatpak-guest.py secrets(),
+    secrets_signed_out() and secrets_after() saw."""
+    def got(key):
+        v = s.get(key) or {}
+        return (v.get("n"), v.get("sha"))
+
+    first = got("first")
+    mine = first[0] == 64 and first[1] is not None
+
+    def same(v):
+        return mine and (v.get("n"), v.get("sha")) == first
+
+    def other(v):
+        return mine and v.get("n") == 64 and v.get("sha") != first[1]
+
+    def nothing(v):
+        return mine and v.get("n") == 0
+
+    def run(key):
+        return s.get(key) or [None, ""]
+
+    def refused(key):
+        return run(key)[0] not in (0, None) and re.search(r"ServiceUnknown|AccessDenied", run(key)[1]) is not None
+
+    def answers(key):
+        return run(key)[0] == 0 and "uint32 1" in run(key)[1]
+
+    journal = s.get("journal") or ""
+    inside = run("inside")[1]
+    link, short, pipe = s.get("link") or {}, s.get("short") or {}, s.get("full_pipe") or {}
+    killed, restarted = s.get("killed") or {}, s.get("restarted") or {}
+    later = after.get("second_app") or {}
+    session = s.get("session") or {}
+    # Each time the front end was started again, the wait for the portal.
+    starts = [(s.get(k) or [None, None])[1] for k in ("known", "forgotten")]
+    starts += [s.get("other_front"), after.get("front")]
+
+    def again(d):
+        pids = d.get("pids") or ["", ""]
+        return same(d.get("asked") or {}) and not {"", "0"} & set(pids) and pids[0] != pids[1]
+
+    sv = s.get("service") or {}
+    exposure = re.search(r"exposure level for \S+: ([0-9.]+)", sv.get("exposure") or "")
+    status = sv.get("status") or ""
+    memory = sum(int(n) for n in re.findall(r"(\d+) kB", sv.get("memory") or ""))
+    return {
+        "started with the session": (session.get("wanted") == ["../xdg-desktop-portal.service", "../rouge-secrets.service"]
+                                     and session.get("active") == ["active", "active"]),
+        "offered again after each start of the front end": all((w or {}).get("offered") == [0, "u 1"]
+                                                               and w.get("seconds", 99) <= 10 for w in starts),
+        "offered": (s.get("offered") or [1, ""]) == [0, "u 1"],
+        "64 bytes, the same again": mine and same(s.get("again") or {}),
+        "kept in the app's folder": s.get("file") == [f"{person} 600 64 regular file", first[1]],
+        "another app's differ": other(s.get("second_app") or {}),
+        "another person's differ": other(s.get("second_person") or {}),
+        "the app does not see the file": "control=yes" in inside and "looked=yes" in inside and "found=" not in inside,
+        "the app cannot call the backend": (answers("inside_front") and answers("person_back")
+                                            and refused("inside_back") and refused("inside_back_asked")),
+        "only the front end is answered": (nothing(s.get("direct") or {}) and "ua{sv} 2 0" in s["direct"].get("words", "")
+                                           and "not the portal's front end" in journal),
+        "no id, nothing": nothing(s.get("no_id") or {}) and "not an app id" in journal,
+        "no folder, nothing made": (nothing(s.get("no_folder") or {}) and s.get("no_folder_made") is False
+                                    and "the app has no folder" in journal),
+        "a full disk leaves nothing": (run("full_mount")[0] == 0 and nothing(s.get("full") or {})
+                                       and s.get("full_left") == "filler" and other(s.get("full_freed") or {})),
+        "a full pipe holds nobody up": (same(pipe.get("next") or {}) and pipe.get("flags_kept") is True
+                                        and pipe.get("seconds", 99) < 5
+                                        and "could not be written at once" in journal),
+        "a link is not followed": (nothing(link.get("asked") or {}) and link.get("after") == ["symbolic link", "fg-kept"]
+                                   and "the secret cannot be opened" in link.get("said", "")),
+        "a short file is left": (nothing(short.get("asked") or {}) and short.get("after") == "10"
+                                 and "the secret is damaged" in short.get("said", "")
+                                 and same(s.get("restored_file") or {})),
+        "the same after a kill": again(killed),
+        "the same after a restart": again(restarted),
+        "deleted with the app's data": s.get("deleted_left") is False and other(s.get("reinstalled") or {}),
+        "back with its folder": run("snapshot")[0] == 0 and run("restore")[0] == 0 and same(s.get("restored") or {}),
+        "hardened": (exposure is not None and float(exposure.group(1)) <= 1.0
+                     and re.search(r"NoNewPrivs:\s+1", status) is not None and re.search(r"Seccomp:\s+2", status) is not None
+                     and re.search(r"CapEff:\s+0{16}", status) is not None
+                     and re.search(r"core file size\s+0\s+0", status) is not None),
+        "sees only the apps": sv.get("home") == ["apps"],
+        "no swap": sv.get("swap") == "0",
+        "small at rest": 0 < memory < 3000,
+        "signed out, not started, nothing written": (nothing(signed_out.get("asked") or {}) and bool(signed_out.get("before"))
+                                                     and signed_out.get("before") == signed_out.get("after")
+                                                     and signed_out.get("unit") != "active"
+                                                     and "step NAMESPACE" in signed_out.get("journal", "")),
+        "the same after a start of the machine": (same(after.get("app") or {}) and later.get("n") == 64
+                                                  and later.get("sha") == got("second_app")[1]),
+    }
+
+
+def f23_secrets(b):
+    """F23 (T1536): an app's own secret through the Secret portal. Last in the
+    part, with a start of the machine of its own."""
+    def guest(args, key, timeout):
+        rc, out = b.run(f"python3 /run/ag/fg.py {args} 2>/run/ag/fg.err", timeout=timeout)
+        try:
+            return last_json(out)[key]
+        except (ValueError, KeyError):
+            _, err = b.run("tail -c 3000 /run/ag/fg.err", timeout=60)
+            return {"harness_error": out[-2000:] + "\n" + err}
+
+    s = guest("secrets u1 u2", "secrets", 1500)
+    b.poweroff()
+    b.boot()
+    b.push(FG, "/run/ag/fg.py")
+    signed_out = guest("secrets-signed-out u2", "secrets-signed-out", 600)
+    signed_in = b.ag("prep", "u1", "in")
+    after = guest("secrets-after u1", "secrets-after", 600)
+    f23 = judge_secrets(s, signed_out, after)
+    record("F23", "A sandboxed app has a secret of its own, which no other app gets",
+           "the session starts the portal's front end and the service, and after each start of the front end again the "
+           "portal is offered within 10 s; under the TEST image's ceiling an app asks the Secret portal and gets "
+           "64 bytes, the same again, after the service is killed or restarted and after a start of the machine; another app, and the same app for another "
+           "person, get others. They are in apps/<id>/secret, the person's, 0600, which the app does not see, and it "
+           "cannot call the backend, also when it asks for the name, while the person's program can ask the backend its "
+           "version. The backend answers nobody but the front end. No id, no folder, a full disk, a link or a short file "
+           "in the file's place: nothing is written to the app's pipe and nothing made or changed; a full pipe holds no "
+           "other app up. Deleting the app with its data deletes the secret; its folder put back from a snapshot brings "
+           "it back. With the person signed out the service does not start and nothing is "
+           "written in their folder. The service runs hardened (exposure at most 1.0, no capability, no core file), sees only the apps' folders of the person's, and holds "
+           "under 3 MB of private memory",
+           all(f23.values()), ", ".join(f"{k} {v}" for k, v in f23.items()) + f"; u1 signed in after the start: {signed_in}\n"
+           + json.dumps({"secrets": s, "signed_out": signed_out, "after": after}, indent=1)[:12000])
+
+
 def judge_message_size(m):
     """F24's verdicts, by name, from what flatpak-guest.py message_size() saw."""
     limit = 16 * 1024 * 1024
-    before, after = m.get("before") or [], m.get("after") or []
-    both = len(before) == 2 and "0" not in before
+
+    def bus(name, saw, service):
+        before, after = saw.get("before") or [], saw.get("after") or []
+        both = len(before) == 2 and "0" not in before
+        return {
+            f"a message just under is answered on the {name} bus": saw.get("under") == [0, f"{limit - 1024} answered"],
+            f"a message over is refused on the {name} bus": saw.get("over") == [0, f"{limit + 1024} refused"],
+            f"the {name} bus and {service} go on": (both and before == after and saw.get("ping") == 0
+                                                   and saw.get("ping_after") == 0),
+        }
     return {
-        "the bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
-        "a message just under is answered": m.get("under") == [0, f"{limit - 1024} answered"],
-        "a message over is refused": m.get("over") == [0, f"{limit + 1024} refused"],
-        "the bus and the front end go on": (both and before == after and m.get("ping") == 0 and m.get("ping_after") == 0),
+        "the session bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
+        **bus("session", m, "the front end"),
+        **bus("system", m.get("system") or {}, "the name resolver"),
     }
 
 
@@ -2359,6 +2750,11 @@ def part_fp():
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
              and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
+    sp = g.get("space", {})
+    app = sp.get("app") or [1, ""]
+    record("SPC7", "A Flatpak does not see the files of where the space is", "the app the policy gives most runs and finds "
+           "no /run/rouge, while the account's file is there outside (task T803)",
+           sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
@@ -2524,13 +2920,13 @@ def part_fp():
            "loaded, and the kernel answers that there is no such family (task T513)",
            all(f22.values()), ", ".join(f"{k} {v}" for k, v in f22.items()) + "\n" + json.dumps(kr, indent=1)[:3000])
 
-    # F24: the size of one message on the session bus (T1538).
+    # F24: the size of one message on a bus (T1538, T1698).
     ms_ = r.get("message_size", {})
     f24 = judge_message_size(ms_)
-    record("F24", "A message far larger than any program needs is refused by the session bus",
-           "the person's bus runs with our settings; a call of the portal's front end of just under 16 MiB is "
-           "answered, one just over is refused with its sender's connection, and the bus and the front end are the "
-           "same processes and answer on",
+    record("F24", "A message far larger than any program needs is refused by the session bus and the system bus",
+           "the person's bus runs with our settings; on it a call of the portal's front end, and on the system bus "
+           "one of the name resolver, of just under 16 MiB is answered, one just over is refused with its sender's "
+           "connection, and each bus and the service called are the same processes and answer on",
            all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).
@@ -2694,8 +3090,8 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
-    for name in ("appsService.ts", "serviceCall.ts"):
-        b.push(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src", name), f"/run/ag/{name}")
+    for path in ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts"):
+        b.push(path, f"/run/ag/{os.path.basename(path)}")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
@@ -2734,6 +3130,7 @@ def part_fp():
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+    f23_secrets(b)
     b.crashscan("0")
     b.poweroff()
 
@@ -2913,10 +3310,10 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F24")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -2929,20 +3326,23 @@ TABLE = [
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
-    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 10)),
+    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
+    # The first account (30 to 40 s of requests on a build machine, and a start; not measured on a runner yet).
+    Part("FA", part_fa, "short-9", "O", ids=numbered("FA", 4)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
-    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 8) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
     Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),
     Part("SV", part_sv, "short-8", "O", ids=numbered("SV", 14)),
-    # Part F (350 s) and the account service restarted during requests
-    # (150 s).
+    # Part F (350 s), the account service restarted during requests (150 s),
+    # and what each person said an app may do.
     stressed("F", part_f, "short-9", "F"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
+    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 8)),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))
@@ -3067,16 +3467,18 @@ def main():
     print(f"accounts tests: parts {A.parts}, {'short' if A.short else 'full'} counts {COUNTS}, seed {A.seed}", flush=True)
     for part in A.parts.split(","):
         t0 = time.time()
+        request_times.host_begin()
         try:
             PARTS[part].run()
         except Exception:
             unstressed = part in PARTS and not PARTS[part].stress
             record(part if unstressed else f"S-{part}", f"{part} (harness error)", "-", "error", traceback.format_exc())
             stress_line(part, "error", {"note": "harness error, see results.md"}) if not unstressed else None
+        host = request_times.host_end()
         if part != "AD":  # it makes no request to the account service
-            record_times(part)
+            record_times(part, host)
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
-               person_times.CRITERION, *person_times.report(A.out))
+               person_times.CRITERION, *person_times.report(A.out, host))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

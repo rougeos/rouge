@@ -149,6 +149,16 @@ def switch_values(args):
     return out
 
 
+def quiet_start(args):
+    """The words of ARGS about a quiet start, which keeps the picture of
+    start-up on the screen (T217, D424): quiet, loglevel= and
+    vt.global_cursor_default=, in order and with any value, so that a later
+    word that overrides one shows. A product image has the three, the TEST
+    image none."""
+    keys = ("quiet", "loglevel", "vt.global_cursor_default")
+    return [a for a in args if a.split("=", 1)[0] in keys]
+
+
 def kargs_d(root, arch):
     """The arguments of ROOT/usr/lib/bootc/kargs.d as bootc 1.17.6 joins them
     (get_kargs_in_root, parse_kargs_toml): a file's kargs joined by spaces;
@@ -203,12 +213,13 @@ def main():
         args = kargs_d(a.root, a.arch)
         inst = install_kargs(a.root)
         out = {"kargs": args, "switch": switch_values(args), "import": verdict(args),
-               "install_kargs": inst,
+               "quiet_start": quiet_start(args), "install_kargs": inst,
                "install_switch": {p: switch_values(v) for p, v in inst.items() if switch_values(v)}}
     else:
         with open(a.file) as f:
             args = split(f.read())
-        out = {"kargs": args, "switch": switch_values(args), "import": verdict(args)}
+        out = {"kargs": args, "switch": switch_values(args), "import": verdict(args),
+               "quiet_start": quiet_start(args)}
     json.dump(out, sys.stdout)
     print()
 

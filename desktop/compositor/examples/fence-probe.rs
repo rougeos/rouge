@@ -243,6 +243,38 @@ fn main() {
                     }
                 }
             }
+            // T1729: two pictures of its own in turn, one at each frame callback, for SECONDS.
+            "spin" => {
+                let (w, h) = (number(1), number(2));
+                let pictures: Vec<Picture> = (0..2)
+                    .map(|_| {
+                        let mut db = c.card.create_dumb_buffer((w as u32, h as u32), drm::buffer::DrmFourcc::Xrgb8888, 32).expect("dumb buffer");
+                        let fd = c.card.buffer_to_prime_fd(db.handle(), drm::CLOEXEC | drm::RDWR).expect("prime fd");
+                        let params = c.dmabuf.create_params(&c.qh, ());
+                        params.add(fd.as_fd(), 0, 0, db.pitch(), 0, 0);
+                        let format = drm::buffer::DrmFourcc::Xrgb8888 as u32;
+                        let buffer = params.create_immed(w, h, format, zwp_linux_buffer_params_v1::Flags::empty(), &c.qh, ());
+                        c.fill(&mut db, color(3));
+                        (db, buffer)
+                    })
+                    .collect();
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(number(4) as u64);
+                for k in 0.. {
+                    if std::time::Instant::now() >= end {
+                        break;
+                    }
+                    let before = state.frames;
+                    surface.attach(Some(&pictures[k % 2].1), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.frame(&qh, ());
+                    surface.commit();
+                    let late = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                    while state.frames == before && std::time::Instant::now() < late {
+                        roundtrip(&mut queue, &mut state).expect("frame");
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                    }
+                }
+            }
             "finish" => c.finish(),
             "keep" => {
                 // SAFETY: the flag of a descriptor that is ours and open.

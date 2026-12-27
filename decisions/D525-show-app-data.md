@@ -1,12 +1,12 @@
 ---
 id: D525
 title: Confirm before showing app data in Files
-status: decided
+status: refined
 date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D534, D535]
 refines: []
 specs:
   - specs/16-files-app.md
@@ -32,7 +32,7 @@ T778 offered browsing and copying out, editing when the app is closed, or showin
 
 People can inspect and copy out their own saved data, settings and state after confirming. Cancelling leaves the Apps list in place. Installation and permission records, caches and temporary files stay outside the view.
 
-Files enforces the default in its own interface. This leaves filesystem permissions and the limits on other apps’ Open and Save requests unchanged. The warning adds a step even for a read. T1115 asks about the scope of the administrator setting.
+Files enforces the default in its own interface. This leaves filesystem permissions and the limits on other apps’ Open and Save requests unchanged. The warning adds a step even for a read. On 26 December 2026 the owner refined the [per-account setting](D534-app-data-account-switch.md) and the [lifetime of an authorized copy](D535-authorized-recovery-copy.md).
 
 This supersedes no earlier decision. [D520](D520-files-app-removal.md) governs the separate choice to keep or remove data.
 

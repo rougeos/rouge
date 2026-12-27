@@ -11,10 +11,25 @@ killed the service under it, cut the power) is left out by name and counted.
         the parts' request-times.json, beside those of a run of main; all
         the times go to standard error, as one list, for the next run's table
 
+A part also says how fast its machine was (task T1679), so that a slow
+product is not taken for a slow machine: the seconds a fixed piece of
+computing took before and after the part's tests, and the share of the time
+between them that the machine's own host took away (steal). It changes no
+limit and no verdict.
+
 Tests without a machine: test_request_times.py.
 """
 import json
 import sys
+import time
+
+# The fixed piece of computing: this many turns of a loop, one thread.
+TURNS = 3_000_000
+# What it takes on a hosted runner, in seconds, to be read from the runs'
+# times files (`host`); until then the seconds are printed with no comparison.
+USUAL = None
+# The reading at the start of the part under way.
+BEFORE = None
 
 # (kind, condition): the limit in seconds, and what was measured: 13 runs,
 # 2026-12-20 to 2026-12-24, on GitHub's x86_64 runners. A condition is
@@ -32,6 +47,8 @@ GIVEN = "an emptied folder given back"
 MANY = "many passwords at once"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
+    # The first account, once its recovery key is confirmed (T863).
+    ("confirm", ""): (3, "not measured on a runner yet"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
     ("passwd", ""): (8, "6.1 s, beside heavy writing; half are under 5.1 s"),
     ("repair", ""): (10, "3.9 s"),
@@ -75,6 +92,54 @@ LIMITS = {
     # folder's last blocks down for 10 s at most (T617), then closes it.
     ("signout", GIVEN): (15, "3.2 s, of three (run 51506429826)"),
 }
+
+
+def compute(turns=TURNS):
+    """The seconds the fixed piece of computing takes now."""
+    t0 = time.perf_counter()
+    x = 0
+    for i in range(turns):
+        x = (x * 31 + i) & 0xffffff
+    return time.perf_counter() - t0
+
+
+def ticks(path="/proc/stat"):
+    """(taken away, all) of the processors' time since the start, in ticks;
+    None where there is none to read."""
+    try:
+        with open(path) as f:
+            n = [int(x) for x in f.readline().split()[1:]]
+        # user nice system idle iowait irq softirq steal; guest time is in user.
+        return n[7], sum(n[:8])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def host_begin():
+    """A part's tests begin: read the machine."""
+    global BEFORE
+    BEFORE = (compute(), ticks())
+
+
+def host_end():
+    """A part's tests are over: how fast the machine was, None without a
+    reading at their start."""
+    if BEFORE is None:
+        return None
+    (seconds, t0), t1 = BEFORE, ticks()
+    steal = None
+    if t0 and t1 and t1[1] > t0[1]:
+        steal = round(100 * (t1[0] - t0[0]) / (t1[1] - t0[1]), 1)
+    return {"before": round(seconds, 3), "after": round(compute(), 3), "steal": steal}
+
+
+def speed(host, usual=None):
+    """What is said of the machine beside a time over its limit."""
+    usual = USUAL if usual is None else usual
+    steal = "" if host["steal"] is None else f", {host['steal']} % of its time taken away"
+    if usual:
+        return f"the machine was {max(host['before'], host['after']) / usual:.1f} times slower than usual{steal}"
+    return f"the machine's fixed computing took {host['before']:.2f} s before and {host['after']:.2f} s after{steal}"
 
 
 class Box:
@@ -156,9 +221,11 @@ def middle_slowest(s):
     return f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}"
 
 
-def judge(requests, faults=(), limits=None, main=None):
+def judge(requests, faults=(), limits=None, main=None, host=None):
     """(what is wrong, the table's lines). Nothing collected is wrong too.
-    `main`: the requests of a run of main, shown beside these, not judged."""
+    `main`: the requests of a run of main, shown beside these, not judged.
+    `host`: how fast the machine was (host_end), said once and beside each
+    time over its limit."""
     limits = LIMITS if limits is None else limits
     bad, rows = list(faults), {}
     for r in requests:
@@ -185,7 +252,10 @@ def judge(requests, faults=(), limits=None, main=None):
             if r.get("out") is None and r["seconds"] > most:
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
                            + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
-                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else ""))
+                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else "")
+                           + (f"; {speed(host)}" if host else ""))
+    if host:
+        lines.append(speed(host))
     return bad, lines
 
 

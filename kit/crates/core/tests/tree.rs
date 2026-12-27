@@ -584,7 +584,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
     assert_eq!(t.take_touched(), vec![3]);
     // What goes is told where it was, and made and gone in one batch is not told of but for what
     // is answered.
-    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9],["fp",6,10]]"#);
+    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9],["fp",6,10],["pi",6,11]]"#);
     assert_eq!(t.take_touched(), vec![1]);
     assert_eq!(
         t.take_effects_by_root(),
@@ -595,6 +595,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
             (Place::Program, Effect::Deleted(vec![6])),
             (Place::Program, Effect::FocusFirst(6, 9)),
             (Place::Program, Effect::FocusPlace(6, 10)),
+            (Place::Program, Effect::PresentedIn(6, 11)),
         ]
     );
     // At the top in no root: the first root's.
