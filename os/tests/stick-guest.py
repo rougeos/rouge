@@ -292,7 +292,8 @@ def main():
     p = (got or {}).get("plan", {})
     _, refused = call("Start", plan=p.get("plan", ""))
     rc, text = command(target, follow)
-    say("windows' protection is on: nothing starts", made and [n["code"] for n in p.get("windows", [])] == ["windows_active"]
+    say("windows' protection is on: nothing starts", made
+        and [(n["code"], n["names"].get("disk")) for n in p.get("windows", [])] == [("windows_active", str(other))]
         and "WindowsNotConfirmed" in str(refused) and rc == 1 and "nothing written" in text
         and "manage-bde -protectors -disable" in text and ends(f"/dev/{target}") == before and state()["state"] == "idle",
         f"{why or ''} {p.get('windows')}; Start: {refused}; the command: {rc} {text[-300:]!r}")
@@ -302,10 +303,13 @@ def main():
     got, why = call("Plan", disk=disk)
     p = (got or {}).get("plan", {})
     back = names["i9-c"] = put_back("i9-c")
+    listed, _ = call("Probe")  # it has a new number now, and the plan stays good
+    now = next((d["id"] for d in (listed or {}).get("disks", []) if d["serial"] == "i9-c"), None)
     _, refused = call("Start", plan=p.get("plan", ""))
     say("a windows disk that comes after the plan: nothing starts", gone and p.get("windows") == [] and back
+        and now not in (None, other)
         and "DiskChanged" in str(refused) and "not asked about" in journal() and ends(f"/dev/{target}") == before
-        and state()["state"] == "idle", f"{why or ''} out: {gone}; {p.get('windows')}; back as {back}; Start: {refused}")
+        and state()["state"] == "idle", f"{why or ''} out: {gone}; {p.get('windows')}; back as {back}, {other} is now {now}; Start: {refused}")
     made = put_windows(names["i9-c"], 0, 0x100, 0x800)
     got, why = call("Probe")
     say("windows' protection is paused: it is said", made and (got or {}).get("computer", {}).get("start_windows") is True,

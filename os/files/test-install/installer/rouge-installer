@@ -270,8 +270,8 @@ def busy(seq):
 
 
 def looked(names):
-    """[(description or None, Disk)] of the disks named, all looked at at
-    once."""
+    """[(name, description or None, Disk)] of the disks named, all looked at
+    at once."""
     running = ri.running_disks()
     seqs = {n: sequence(n) for n in names}
     free = [n for n in names if not busy(seqs[n])]
@@ -298,14 +298,14 @@ def looked(names):
                                            else f"{getattr(answer[1], 'detail', None) or answer[1]!r}"))
             t, d = None, unread(name)
         if d:
-            found.append((t, d))
+            found.append((name, t, d))
     return found
 
 
 def windows_states(found):
     """{disk: the states of the drives that Windows encrypted} of what looked
     gave. On a disk that could not be read one may be."""
-    return {d["id"]: t["windows"] if t else ["unknown"] for t, d in found}
+    return {d["id"]: t["windows"] if t else ["unknown"] for _, t, d in found}
 
 
 def paused(windows, erased=None):
@@ -317,9 +317,11 @@ def windows_locks(found, states, disk):
     """Notes: the Windows drives on the disks that stay, which may ask for
     their recovery key after an installation on disk."""
     locks = []
-    for _, d in found:
-        called = d["model"] or "a disk without a name"
-        why = ri.windows_lock(states[d["id"]], called, d["model"] or "", d["serial"] or "",
+    for name, _, d in found:
+        # Two disks can have the same model, or none: the kernel's name tells
+        # the sentences apart, and the Disk's id the notes.
+        called = f"/dev/{name}" + (f" ({d['model']})" if d["model"] else "")
+        why = ri.windows_lock(states[d["id"]], called, d["id"], d["model"] or "", d["serial"] or "",
                               d["size_bytes"]) if d["id"] != disk else None
         if why:
             locks.append(note(why.code, str(why), **why.names))
@@ -463,7 +465,7 @@ class Service:
         with self.working:
             self.idle_only()
             found = looked(disk_names())
-            return {"computer": self.computer(sum(windows_states(found).values(), [])), "disks": [d for _, d in found]}
+            return {"computer": self.computer(sum(windows_states(found).values(), [])), "disks": [d for _, _, d in found]}
 
     def Plan(self, disk):
         with self.working:
@@ -474,7 +476,7 @@ class Service:
             machine = self.computer(sum(windows.values(), []))
             if machine["refusal"]:
                 raise Error("ComputerRefused", note=machine["refusal"])
-            found = next(((t, d) for t, d in everything if d["id"] == disk), None)
+            found = next(((t, d) for _, t, d in everything if d["id"] == disk), None)
             if not found:
                 raise Error("UnknownDisk")
             t, d = found
@@ -508,7 +510,7 @@ class Service:
             # nothing may be asked now that was not confirmed.
             disk, everything = t["diskseq"], looked(disk_names())
             windows = windows_states(everything)
-            same, why = ri.same_description(t, next((now for now, d in everything if d["id"] == disk), None))
+            same, why = ri.same_description(t, next((now for _, now, d in everything if d["id"] == disk), None))
             new = [x for x in ri.windows_asked(windows, disk) if x not in asked]
             if not same or new:
                 ri.journal(f"not asked about: {new}" if same else why)

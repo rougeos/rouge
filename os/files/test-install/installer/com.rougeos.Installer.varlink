@@ -35,13 +35,18 @@ type Note (code: string, names: [string]string, sentence: string)
 #   set (kind): it belongs to a set, which may have other disks.
 #   set_raid (kind): the same, for a RAID set, whose disks are not counted.
 # Why an installation stops for Windows (InstallPlan.windows), each with the
-# disk that the drive is on:
-#   windows_active (model, serial, size_bytes): Windows encrypted a drive on it,
-#     and the drive's protection is on.
-#   windows_no_key (model, serial, size_bytes): the same, and it has no recovery
-#     key: if Windows asks for one, nobody can open the drive.
-#   windows_unknown (model, serial, size_bytes): whether there is such a drive on
-#     it, or whether its protection is on, cannot be read.
+# disk that the drive is on. disk is its Disk.id as a string, the same number
+# as in the last answer of Probe. A screen finds its row by that alone, never by
+# the order, the sentence or the model: two disks can have the same, or none.
+# Only a disk that was taken out and put back since, or whose medium changed, has
+# a new id, which the list does not hold. The screen then calls Probe again and
+# shows that list; the plan stays good. If it is not there either, Plan again.
+#   windows_active (disk, model, serial, size_bytes): Windows encrypted a drive
+#     on it, and the drive's protection is on.
+#   windows_no_key (disk, model, serial, size_bytes): the same, and it has no
+#     recovery key: if Windows asks for one, nobody can open the drive.
+#   windows_unknown (disk, model, serial, size_bytes): whether there is such a
+#     drive on it, or whether its protection is on, cannot be read.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -83,7 +88,8 @@ type Computer (
 )
 
 type Disk (
-  # The kernel's sequence number: never reused while the stick runs.
+  # The kernel's sequence number: never reused while the stick runs, and the
+  # same in every answer until the disk is taken out or its medium changed.
   id: int,
   model: ?string,
   serial: ?string,

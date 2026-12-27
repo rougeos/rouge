@@ -83,6 +83,8 @@ def describe(p):
     t = disks[name] if name in disks else next(t for t in disks.values() if str(t["diskseq"]) == name)
     if t.get("hangs"):
         time.sleep(30)
+    if t.get("fails"):
+        raise OSError(5, "a dying disk")
     return dict(t)
 
 
@@ -111,7 +113,7 @@ with open(s.FOLLOW_FILE, "w") as f:
 check("the smallest disk asked for", s.look("/dev/sdb", {"sda"})[1]["verdict"] != "not_offered" and asked_size[-1] == 64 * 10 ** 9, asked_size)
 os.rename(s.SMALLEST_FILE, s.SMALLEST_FILE + ".away")
 kept_journal, ri.journal = ri.journal, lambda msg: None
-check("no file, no disk", {d["verdict"] for _, d in s.looked(sorted(disks))} == {"not_offered"})
+check("no file, no disk", {d["verdict"] for _, _, d in s.looked(sorted(disks))} == {"not_offered"})
 ri.journal = kept_journal
 os.rename(s.SMALLEST_FILE + ".away", s.SMALLEST_FILE)
 with open(os.path.join(files, "installer", "smallest-disk")) as f:
@@ -425,7 +427,7 @@ for state in ("active", "no_key", "unknown"):
     p, computer = windows(state)
     n = p["windows"][0]
     check(f"a Windows drive, {state}: the plan names its disk", [x["code"] for x in p["windows"]] == [f"windows_{state}"]
-          and n["names"] == {"model": ri.printable(disks["sdc"]["model"])[:64], "serial": "S1", "size_bytes": str(64 << 30)}
+          and n["names"] == {"disk": "8", "model": ri.printable(disks["sdc"]["model"])[:64], "serial": "S1", "size_bytes": str(64 << 30)}
           and len(n["sentence"]) < 300 and not p["start_windows"] and not computer["start_windows"], p["windows"])
     for word in ({}, {"windows_confirmed": None}, {"windows_confirmed": False}):
         r = call(address, "Start", {"plan": p["plan"], **word})
@@ -493,6 +495,31 @@ check("one on and one paused on the same disk: both count", [x["code"] for x in 
       and p["start_windows"] and computer["start_windows"], (p, computer))
 p, computer = windows("paused", "active")
 check("a paused one stops nothing and is told", p["windows"] == [] and p["start_windows"] and computer["start_windows"], (p, computer))
+# Two disks of one size with neither a model nor a serial: the number alone
+# says which row of the list a note belongs to.
+windows(None)
+kept_journal, ri.journal = ri.journal, lambda msg: None
+for what, ways, want in (("both", ({"windows": "unknown"}, {"windows": "unknown"}), ["30", "31"]),
+                         ("only the second", ({}, {"windows": "unknown"}), ["31"]),
+                         ("neither can be read", ({"fails": True}, {"fails": True}), ["30", "31"])):
+    for name, seq, more in zip(("sdx", "sdy"), (30, 31), ways):
+        disks[name] = disk(seq, name=name, model="", serial="", **more)
+    rows = [d for d in call(address, "Probe")["parameters"]["disks"] if d["id"] in (30, 31)]
+    notes = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["windows"]
+    check(f"two disks without a name, {what}: each note says its disk's id", [n["names"].get("disk") for n in notes] == want
+          and {**rows[0], "id": 0} == {**rows[1], "id": 0} and {n["code"] for n in notes} == {"windows_unknown"}
+          and all({**n["names"], "disk": ""} == {"disk": "", "model": "", "serial": "", "size_bytes": str(64 << 30)} for n in notes), notes)
+    check(f"two disks without a name, {what}: no two sentences are the same", len({n["sentence"] for n in notes}) == len(want), notes)
+# One is taken out and put back after the list was made: the plan has its new
+# number, the next list has it too, and asking for that leaves the plan good.
+disks["sdy"]["diskseq"] = 32
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+told = [n["names"].get("disk") for n in p["windows"]]
+rows = [str(d["id"]) for d in call(address, "Probe")["parameters"]["disks"]]
+check("a disk put back since the list: the next list has the plan's number", told == ["30", "32"] and set(told) < set(rows), (told, rows))
+check("and the plan is still good", error(call(address, "Start", {"plan": p["plan"]})) == "WindowsNotConfirmed")
+del disks["sdx"], disks["sdy"]
+ri.journal = kept_journal
 for what, there, how, want in (("on a disk that stays, installed", "paused", "ok", True),
                                ("on a disk that stays, failed", "paused", "fail", True),
                                ("on the disk that was erased", None, "ok", False),
@@ -1239,6 +1266,23 @@ for ending, state, untouched, code, *more in (
                                   capture_output=True, text=True, timeout=60).stdout.splitlines()
             check(f"stand-in {ending}: where Start waits for the stick, each percentage is said", [json.loads(x) for x in said]
                   == [*({"percent": n} for n in range(last + 1)), {"stick": "damaged" if code else "whole"}], said[-3:])
+    finally:
+        standin.kill()
+        standin.wait()
+
+# Two of its disks that only their numbers tell apart.
+for which, want in (("both", ["15", "16"]), ("second", ["16"])):
+    at = os.path.join(tmp, f"standin-unnamed-{which}")
+    standin = subprocess.Popen([sys.executable, STANDIN, at, "--unnamed", which, "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+    try:
+        there = eventually(lambda: answers(at))
+        probe = call(at, "Probe")["parameters"] if there else {"disks": []}
+        rows = {str(d["id"]): {**d, "id": 0} for d in probe["disks"]}
+        plan = call(at, "Plan", {"disk": 11})["parameters"] if there else {"plan": {"windows": []}}
+        notes = plan["plan"]["windows"]
+        check(f"stand-in, two disks without a name, {which}: each note says its disk's id", there and fits(probe, replies["Probe"])
+              and fits(plan, replies["Plan"]) and rows["15"] == rows["16"] and not rows["15"]["model"] and not rows["15"]["serial"]
+              and [(n["code"], n["names"].get("disk")) for n in notes] == [("windows_unknown", n) for n in want], (probe, notes))
     finally:
         standin.kill()
         standin.wait()

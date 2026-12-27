@@ -1545,26 +1545,27 @@ def windows_here():
     return here
 
 
-def windows_lock(states, disk, model="", serial="", size_bytes=""):
+def windows_lock(states, called, disk="", model="", serial="", size_bytes=""):
     """Why an installation stops for drives in these states on a disk that
-    stays, or None. The firmware's settings have changed by now, or the stick
+    stays, or None. called: the disk in the sentence; disk: its sequence
+    number. The firmware's settings have changed by now, or the stick
     would not have started, so all it can do is say so in time. Unplugging is
     the way out for somebody else's drive alone: this computer's own Windows
     meets the changed settings when its disk is back."""
     state = states[0] if states else None
-    drive = f"{disk} holds a drive that Windows encrypted, and its protection is on"
+    drive = f"{called} holds a drive that Windows encrypted, and its protection is on"
     unplug = "If it belongs to another computer, unplug it."
     if state == "active":
         return Why("windows_active", f"{drive}. After this installation Windows may ask for its recovery key. {unplug}",
-                   model=model, serial=serial, size_bytes=size_bytes)
+                   disk=disk, model=model, serial=serial, size_bytes=size_bytes)
     if state == "no_key":
         return Why("windows_no_key", f"{drive}. It has no recovery key: if Windows asks for one after this "
                                      f"installation, nobody can open it. {unplug}",
-                   model=model, serial=serial, size_bytes=size_bytes)
+                   disk=disk, model=model, serial=serial, size_bytes=size_bytes)
     if state == "unknown":
-        return Why("windows_unknown", f"It cannot be read whether {disk} holds a drive that Windows encrypted. If it "
+        return Why("windows_unknown", f"It cannot be read whether {called} holds a drive that Windows encrypted. If it "
                                       f"does, Windows may ask for its recovery key after this installation. {unplug}",
-                   model=model, serial=serial, size_bytes=size_bytes)
+                   disk=disk, model=model, serial=serial, size_bytes=size_bytes)
     return None
 
 
