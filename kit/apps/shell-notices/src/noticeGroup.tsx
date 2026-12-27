@@ -16,6 +16,8 @@ interface NoticeGroupProps {
   /** The newest first; at least one. */
   readonly notices: readonly NoticeView[];
   readonly testID: string;
+  /** These are cleared ones, in the list of those. */
+  readonly isCleared?: boolean;
   readonly onOpen: (notice: NoticeView) => void;
   readonly onClear: (ids: readonly number[]) => void;
 }
@@ -40,7 +42,7 @@ const More = tiwi(Row)`
 //
 
 export const NoticeGroup: FC<NoticeGroupProps> = props => {
-  const { notices, testID, onOpen, onClear } = props;
+  const { notices, testID, isCleared, onOpen, onClear } = props;
   const [isAllShown, setIsAllShown] = useState(false);
   const shown = isAllShown ? notices : notices.slice(0, 1);
   const others = notices.length - 1;
@@ -61,7 +63,8 @@ export const NoticeGroup: FC<NoticeGroupProps> = props => {
           controls="hover"
           isAnnounced={false}
           isCritical={notice.isCritical}
-          isUnread={notice.isUnread}
+          isUnread={notice.isUnread && !isCleared}
+          isCleared={isCleared}
           testID={`column-${notice.kind}-${notice.id}`}
           onOpen={notice.isOpenable ? () => onOpen(notice) : undefined}
           onClose={() => onClear([notice.id])}

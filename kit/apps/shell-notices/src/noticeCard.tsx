@@ -81,6 +81,8 @@ interface NoticeCardProps {
   readonly isCritical: boolean;
   /** Not seen yet: a dot before the time, in the column. */
   readonly isUnread: boolean;
+  /** One of the cleared ones: its close control removes it for good, and says so. */
+  readonly isCleared?: boolean;
   /** The text area, for the focus to be moved to. */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -336,7 +338,7 @@ const Bare = tiwi(Row)`
 
 export const NoticeCard: FC<NoticeCardProps> = props => {
   const {
-    appName, title, body, time, tile, actions, picture, footer, place, controls, motion, isAnnounced, isCritical, isUnread, focusRef, testID,
+    appName, title, body, time, tile, actions, picture, footer, place, controls, motion, isAnnounced, isCritical, isUnread, isCleared, focusRef, testID,
     onOpen, onClose, onAction, onPointerOver,
   } = props;
   const [isOver, setIsOver] = useState(false);
@@ -361,6 +363,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
     ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
     : undefined;
   const keys = place === "banner" ? ["Escape", "Delete", "Backspace"] : ["Delete", "Backspace"];
+  const closeLabel = place === "banner" ? t`Close ${title}` : isCleared ? t`Delete ${title}` : t`Clear ${title}`;
   const onKey = (_e: KeyDownEvent) => onClose();
   const contents = (
     <>
@@ -417,7 +420,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       {!hasFooter && !isOverlaid && actions.length > 0 ? <Actions role="none" testID={`${testID}-actions`}>{buttons}</Actions> : null}
       {isShown && !isOverlaid ? (
         <CloseSpot role="none" $tight={place === "column"}>
-          <IconButton label={place === "banner" ? t`Close ${title}` : t`Clear ${title}`} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
+          <IconButton label={closeLabel} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </CloseSpot>
       ) : null}
       {hasActions ? (
@@ -427,7 +430,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       ) : null}
       {isShown && isOverlaid ? (
         <OverTop role="none">
-          <IconButton label={place === "banner" ? t`Close ${title}` : t`Clear ${title}`} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
+          <IconButton label={closeLabel} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </OverTop>
       ) : null}
     </Card>

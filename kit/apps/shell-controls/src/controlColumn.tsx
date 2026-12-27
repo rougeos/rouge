@@ -88,7 +88,7 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
   };
 
   return (
-    <Scroller>
+    <Scroller testID={`${testID}-scroll`}>
       <Layout role="dialog" aria-label={t`Controls and Notifications`} keys={KEYS} testID={testID} onKeyDown={onKey}>
         <Tiles role="group" aria-label={t`Quick Controls`} focusGroup testID={`${testID}-tiles`}>
           <DoNotDisturbTile toggleRef={takeFirst} testID={`${testID}-do-not-disturb`} />

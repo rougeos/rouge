@@ -1,0 +1,285 @@
+{
+  "language": "de",
+  "messages": {
+    "DXyUul3I": {
+      "source": "Notification banners",
+      "where": [
+        "src/noticeBanners.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "Mitteilungsbanner"
+    },
+    "OtVxO6BY": {
+      "source": "Close {$title}",
+      "where": [
+        "src/noticeCard.tsx:366"
+      ],
+      "state": "draft",
+      "translation": "{$title} schließen"
+    },
+    "8kOqChOT": {
+      "source": "Delete {$title}",
+      "where": [
+        "src/noticeCard.tsx:366"
+      ],
+      "state": "draft",
+      "translation": "{$title} löschen"
+    },
+    "0HkRiw7K": {
+      "source": "Clear {$title}",
+      "where": [
+        "src/noticeCard.tsx:366"
+      ],
+      "state": "draft",
+      "translation": "{$title} entfernen"
+    },
+    "Thry0Gri": {
+      "source": "{$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:392"
+      ],
+      "state": "draft",
+      "translation": "{$appName}: {$title}"
+    },
+    "bUW6N8vR": {
+      "source": "Open {$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:411"
+      ],
+      "state": "draft",
+      "translation": "{$appName} öffnen: {$title}"
+    },
+    "hzS5fUmf": {
+      "source": "{$title}. {$body}",
+      "where": [
+        "src/noticeCard.tsx:415"
+      ],
+      "state": "draft",
+      "translation": "{$title}. {$body}"
+    },
+    "8wM9abZ9": {
+      "source": "Show Less",
+      "where": [
+        "src/noticeGroup.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Weniger anzeigen"
+    },
+    "Pua4-qzM": {
+      "source": {
+        "match": [
+          "others"
+        ],
+        "other": "{$others} more from {$name}"
+      },
+      "where": [
+        "src/noticeGroup.tsx:77"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "others"
+        ],
+        "one": "{$others} weitere von {$name}",
+        "other": "{$others} weitere von {$name}"
+      }
+    },
+    "eNygzrNi": {
+      "source": "Recently Cleared",
+      "where": [
+        "src/noticeList.tsx:123",
+        "src/noticeList.tsx:133",
+        "src/noticeList.tsx:137",
+        "src/noticeList.tsx:157",
+        "src/noticeList.tsx:180"
+      ],
+      "state": "draft",
+      "translation": "Kürzlich entfernt"
+    },
+    "iDNBZe9e": {
+      "source": "Notifications",
+      "where": [
+        "src/noticeList.tsx:123",
+        "src/noticeList.tsx:153",
+        "src/noticeList.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "Mitteilungen"
+    },
+    "5y9wkBt4": {
+      "source": "Back to Notifications",
+      "where": [
+        "src/noticeList.tsx:132"
+      ],
+      "state": "draft",
+      "translation": "Zurück zu den Mitteilungen"
+    },
+    "aqsDdBZY": {
+      "source": "Kept for a day",
+      "where": [
+        "src/noticeList.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Bleibt einen Tag lang"
+    },
+    "RUYsn0BH": {
+      "source": "Clear All",
+      "where": [
+        "src/noticeList.tsx:160"
+      ],
+      "state": "draft",
+      "translation": "Alle entfernen"
+    },
+    "hG1UlXq-": {
+      "source": "No Notifications",
+      "where": [
+        "src/noticeList.tsx:164"
+      ],
+      "state": "draft",
+      "translation": "Keine Mitteilungen"
+    },
+    "l8A47N2t": {
+      "source": "{$month} {$date}",
+      "where": [
+        "src/noticeView.ts:42"
+      ],
+      "state": "draft",
+      "translation": "{$date}. {$month}"
+    },
+    "Ek_wIqEd": {
+      "source": {
+        "match": [
+          "half"
+        ],
+        "am": "{$hour}:{$minute} AM",
+        "other": "{$hour}:{$minute} PM"
+      },
+      "where": [
+        "src/noticeView.ts:50"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "half"
+        ],
+        "am": "{$hour}:{$minute}",
+        "other": "{$hour}:{$minute}"
+      }
+    },
+    "xpTvIvId": {
+      "source": "{$appName} quit unexpectedly",
+      "where": [
+        "src/noticeView.ts:62"
+      ],
+      "state": "draft",
+      "translation": "{$appName} wurde unerwartet beendet"
+    },
+    "2GDiKY8b": {
+      "source": "You can open it again.",
+      "where": [
+        "src/noticeView.ts:62"
+      ],
+      "state": "draft",
+      "translation": "Du kannst die App wieder öffnen."
+    },
+    "QVa1p0NX": {
+      "source": "Recent changes may be missing",
+      "where": [
+        "src/noticeView.ts:64"
+      ],
+      "state": "draft",
+      "translation": "Letzte Änderungen fehlen womöglich"
+    },
+    "Z9cSpehq": {
+      "source": "The computer lost power before everything was saved. Check your latest work.",
+      "where": [
+        "src/noticeView.ts:64"
+      ],
+      "state": "draft",
+      "translation": "Der Computer hatte keinen Strom mehr, bevor alles gesichert war. Prüfe deine letzte Arbeit."
+    },
+    "2lQmByug": {
+      "source": "Disk space is low",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "Wenig Speicherplatz"
+    },
+    "RgQ4zkLx": {
+      "source": "{$size} {$unit} is left. Delete files you no longer need.",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "Noch {$size} {$unit} frei. Lösche Dateien, die du nicht mehr brauchst."
+    },
+    "oEUXedFT": {
+      "source": "The disk is almost full",
+      "where": [
+        "src/noticeView.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Die Festplatte ist fast voll"
+    },
+    "vcme4tBV": {
+      "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
+      "where": [
+        "src/noticeView.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Noch {$size} {$unit} frei. Apps können deine Arbeit womöglich nicht sichern."
+    },
+    "QPLsRm1j": {
+      "source": "Battery is low",
+      "where": [
+        "src/noticeView.ts:71"
+      ],
+      "state": "draft",
+      "translation": "Batterie fast leer"
+    },
+    "Qze32pjS": {
+      "source": "Plug in the power adapter.",
+      "where": [
+        "src/noticeView.ts:72"
+      ],
+      "state": "draft",
+      "translation": "Schließe das Netzteil an."
+    },
+    "D6QoJPdu": {
+      "source": {
+        "match": [
+          "percent"
+        ],
+        "other": "{$percent}% is left. Plug in the power adapter."
+      },
+      "where": [
+        "src/noticeView.ts:72"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "percent"
+        ],
+        "one": "Noch {$percent} %. Schließe das Netzteil an.",
+        "other": "Noch {$percent} %. Schließe das Netzteil an."
+      }
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/noticeView.ts:85"
+      ],
+      "state": "draft",
+      "translation": "System"
+    },
+    "n7laGhbv": {
+      "source": "Open Again",
+      "where": [
+        "src/noticeView.ts:89"
+      ],
+      "state": "draft",
+      "translation": "Erneut öffnen"
+    }
+  }
+}
