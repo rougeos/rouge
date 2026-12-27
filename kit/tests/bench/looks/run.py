@@ -58,6 +58,11 @@ class Machine:
     def __init__(self):
         self.uid = self.gid = None
 
+    def commit(self):
+        """What the pack was made from."""
+        with self.root(), open(os.path.join(HERE, "commit")) as f:
+            return f.read().strip()
+
     # --- who does what ----------------------------------------------------------------
 
     @contextlib.contextmanager
@@ -455,9 +460,7 @@ class Run:
         with self.m.root():
             if os.path.exists(self.journal):
                 raise Stop("a run before this one was not put back: python3 -I run.py restore")
-        with self.m.root(), open(os.path.join(HERE, "commit")) as f:
-            commit = f.read().strip()
-        self.say(f"Looks on the image (T2213), {time.strftime('%Y-%m-%d %H:%M')}, pack of {commit}")
+        self.say(f"Looks on the image (T2213), {time.strftime('%Y-%m-%d %H:%M')}, pack of {self.m.commit()}")
         data = self.keep()
         try:
             if not data["was_masked"]:

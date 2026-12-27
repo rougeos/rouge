@@ -43,6 +43,9 @@ class Trial(run.Machine):
     def root(self):
         return contextlib.nullcontext()
 
+    def commit(self):
+        return "a trial"
+
     def find(self):
         self.session_start()
 
