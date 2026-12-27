@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:58Z
+updated: 2026-12-27T14:07Z
 parent: T1003
 ---
 
@@ -35,3 +35,7 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
 - 2026-12-27T13:58Z unblocked
 - 2026-12-27T13:58Z started
 - 2026-12-27T13:58Z Building the element from the reader at 9bfb635d2. The packaging trial uses Kit's branch at 10e282c51, on a throw-away branch.
+- 2026-12-27T14:07Z Element written, waiting for the crate digest.
+  - A check script refuses a helper the stock Platform could not start.
+  - The reader is pinned apart from the other elements (9bfb635d2 is newer than their pin), so own-elements check gets a named exception.
+  - The image job builds it by name: one word added to the build line of base.yml.

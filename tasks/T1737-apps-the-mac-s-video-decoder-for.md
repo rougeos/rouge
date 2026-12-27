@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:57Z
+updated: 2026-12-27T14:10Z
 parent: T603
 ---
 
@@ -82,6 +82,7 @@ Lean: 1
   - The build is the engine that our browser and every web view use, so it is Kit's work and one build, not two.
   - It cannot be built on this Mac or on GitHub's free machines. Kit brings you the question of renting one, with its price, before that step.
 - 2026-12-27T13:56Z owner: Ok. Good.
+- 2026-12-27T14:10Z agent: Where it stands: the half that lets apps open the decoder, and never the camera, is written and in its test run. The translator's design is being written now. On a Mac neither opens for people before the decoder's driver has its repairs.
 
 ## Done when
 

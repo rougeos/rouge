@@ -5,7 +5,7 @@ status: in-progress
 owner: t1632-small-writes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:16Z
+updated: 2026-12-27T14:06Z
 parent: T1207
 ---
 
@@ -44,3 +44,8 @@ T1632 tried the ways to do it. The only fast one that kept writing while another
   - One way of making the folders for apps of the image and for Flatpaks. An app always starts, also when its folder cannot be made.
   - It costs a start 0.4 ms.
   - The test fills an account to its last byte with another program still filling, checks that an ordinary write is refused, and then asks for 200 of 200 saved changes, while running and after a new start.
+- 2026-12-27T14:06Z Base run 52114003437 (dec0ed787, every job): all integrity jobs passed, and accounts but for short-5.
+  - G8 passed, the full account included: 200 of 200 while running and after a new start.
+  - F3, F5, F12 and DL4 passed (Flatpak's folders and a sub-sandbox's variable).
+  - The one failure is part CDE's harness (shrinkDied), which e8e2e594c on main mends; this branch is older than it.
+  - A program opened by Files gets no ROUGE_RESERVED_DIR.

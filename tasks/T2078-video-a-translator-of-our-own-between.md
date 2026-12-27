@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:52Z
+updated: 2026-12-27T14:01Z
 parent: T2071
 ---
 
@@ -35,3 +35,8 @@ Whoever writes it has not read the source of the existing one, and does not read
   - The design names the border between the common part and the formats, so that a second agent can take one format.
   - Read so far: the kernel's and VA-API's headers and the kernel's documentation, side by side.
   - Next: a small recording driver, to see which calls and fields the players really send.
+- 2026-12-27T14:01Z A small recording driver ran under VLC 3.0.24, mpv 0.40 and FFmpeg 7.1 in a container. It decodes nothing; it writes down what they ask.
+  - All three want a picture's memory before they name a codec. VLC makes 46 pictures at once for the HEVC clip and cycled through 42.
+  - VLC never waits for a picture before it shows it, so our library has to wait.
+  - Written in Rust it is 333 KB, exports one name, and needs nothing newer than glibc 2.33. The oldest runtime in use on Flathub is Freedesktop 21.08.
+  - Next: field-coded and 10-bit films, then the design page.

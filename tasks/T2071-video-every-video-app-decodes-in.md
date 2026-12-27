@@ -5,9 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:57Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T14:04Z
 parent: T1737
 ---
 
@@ -48,6 +46,14 @@ I tried four apps on the test PC, which has an Nvidia card:
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T14:03Z option 2: Switch it on in the other browsers too
+
+## Thread
+
+- 2026-12-27T14:04Z agent: Recorded as D446. Our store will switch it on in mpv, Chromium, Chrome and Brave (T2083). First I try it properly on the Nvidia card: jumping in a film, small videos, calls, an hour of play. If something does not hold, I come back to you. I read your answer as a yes to the second point too: we may ask other projects for small changes, one at a time, and you see the text first.
+
 ## Done when
 
 - [x] The table, each cell with its source or with the picture and the counter that show it
@@ -85,3 +91,4 @@ Lean: 1
 - 2026-12-27T13:57Z Tried on a PC with an Nvidia card: Showtime decodes all four formats on the card as it is; mpv and Chromium do once a setting is changed; VLC opens no window, since X11 apps still wait for our Flatpak's half of T919.
 - 2026-12-27T13:57Z checked: The table, each cell with its source or with the picture and the counter that show it
 - 2026-12-27T13:57Z checked: The ways to reach the apps that do not, with a recommendation, and the owner's questions among them asked
+- 2026-12-27T14:03Z answered: option 2 (Switch it on in the other browsers too)

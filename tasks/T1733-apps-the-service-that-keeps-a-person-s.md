@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:57Z
+updated: 2026-12-27T14:01Z
 parent: T277
 ---
 
@@ -164,3 +164,7 @@ Lean: 1
 - 2026-12-27T13:57Z The design follows D443 and is accepted. Flatpak's half and the holding of a start are begun, for the person's folder and notifications.
   - The desktop has the draft of the dialog's words, with four questions.
   - How a package says microphone and camera waits for T2079.
+- 2026-12-27T14:01Z Three choices before the code, so that this can land before the desktop's dialog is there.
+  - The question is switched on by lines in the image's ceiling: `ask files` and `ask notifications`. Without them Flatpak does exactly what it does today. With them and no dialog, no newly installed app would start.
+  - Flatpak reads from the app's metadata which of the two it asks for, and says so when it asks to start. So there is one place that decides it.
+  - An answer is tied to one install of the app (its folder's number and birth). So an app that was removed and installed again, by whatever program, never gets an old yes.
