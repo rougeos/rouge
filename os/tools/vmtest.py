@@ -221,7 +221,9 @@ class VM:
 
             f.readline()
             ask("qmp_capabilities")
-            for letter in ("w", "t"):
+            # "9": login() keeps the kernel's lines off the console, and
+            # only the heading of a dump gets through that. "1": as it was.
+            for letter in ("9", "w", "t", "1"):
                 ask("chardev-send-break", id="ser0")
                 time.sleep(0.2)
                 self.send(letter)
@@ -290,9 +292,9 @@ class VM:
         time.sleep(2)
         for _ in range(20):
             m = self.mark()
-            # kernel.sysrq: the image ships 16; the 8 more are the dumps of
-            # what_waits(), in this test guest alone.
-            self.send("\nstty -echo; dmesg -n 1; sysctl -qw kernel.sysrq=24; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            # kernel.sysrq: the image ships 16; the 8 and the 2 more are the
+            # dumps and the log level of what_waits(), in this test guest alone.
+            self.send("\nstty -echo; dmesg -n 1; sysctl -qw kernel.sysrq=26; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
                 return self.boot_seconds
