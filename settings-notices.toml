@@ -418,6 +418,12 @@ ships = true
 keeper = "kit"
 
 [[packages]]
+# The program that reads a store's list for Software, beside the app in its package.
+lock = "apps/app-store/catalog-reader/Cargo.lock"
+ships = true
+keeper = "apps"
+
+[[packages]]
 lock = "os/accounts/Cargo.lock"
 ships = true
 keeper = "os"
