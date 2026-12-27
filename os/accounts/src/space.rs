@@ -3243,6 +3243,13 @@ fn punch_unmounted(user: &str, image: &File) -> Res<()> {
     // Refused by the kernel while the device is mounted, in any namespace,
     // and while it is held nothing mounts it.
     let mut dev = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_EXCL).open(&node).map_err(|e| format!("{node}: {e}"))?;
+    // The device's cached blocks are dropped first (nothing is dirty, with
+    // nothing mounted): an old superblock would give the size from before a
+    // growth, and the punch would be into files.
+    // SAFETY: BLKFLSBUF takes no argument.
+    if unsafe { libc::ioctl(dev.as_raw_fd(), BLKFLSBUF as _) } != 0 {
+        return Err(format!("drop the cached blocks of {node}: {}", std::io::Error::last_os_error()));
+    }
     let mut b = vec![0u8; 4096];
     {
         use std::io::{Read, Seek, SeekFrom};
@@ -3256,6 +3263,9 @@ fn punch_unmounted(user: &str, image: &File) -> Res<()> {
     }
     punch(image, punch_from(DATA_OFFSET + size), len)
 }
+
+/// `_IO(0x12, 97)`.
+const BLKFLSBUF: libc::c_ulong = 0x1261;
 
 #[cfg(test)]
 static FAIL_PUNCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
