@@ -9,7 +9,7 @@
   "counts": {
     "events": 48,
     "examples": 111,
-    "fields": 300,
+    "fields": 301,
     "kinds": 13,
     "listen": 20,
     "operations": 22,
@@ -347,6 +347,7 @@
       "moves_window": "bool",
       "multiline": "bool",
       "multiselectable": "bool",
+      "needs_window_controls": "bool",
       "no_scroll_bar": "bool",
       "overlay": "overlay::Overlay or null",
       "panning": "props::Panning",

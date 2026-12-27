@@ -8,7 +8,8 @@ fits so, then moved toward the end away from the controls, and only then cut.
 - `tr.<window>`: where the title begins and how wide it is, in points from the window's start.
   `emoji-W` and `documents-W` are windows W wide with that title; `long-W` with a title of 221
   points (315 holds it whole and moved, 200 cuts it, 480 centers it); `end-W` have their controls
-  at the end; `own-160` is an app's own window, which has no controls here: its room begins 13 in.
+  at the end; `own-W` is an app's own window, which has no controls here: nothing is kept for them,
+  its room begins 13 in and a title that fits is centered in the window.
 Linux, in the headless session (tests/lib/session.sh).
   python3 title_room.py"""
 import os, sys, time
@@ -50,7 +51,7 @@ def main():
             natural[name] = got[1] if got else 0
             print(f"REPORT tr.natural.{name}: {natural[name]}")
         check("tr.titles", 25 < natural["emoji"] < 45 and 60 < natural["documents"] < 80 and 200 < natural["long"] < 240, natural)
-        ids = [f"{n}-{w}" for n in ("emoji", "documents") for w in (160, 200, 300, 400)] + ["long-200", "long-315", "long-480", "end-160", "end-200", "end-400", "own-160"]
+        ids = [f"{n}-{w}" for n in ("emoji", "documents") for w in (160, 200, 300, 400)] + ["long-200", "long-315", "long-480", "end-160", "end-200", "end-400", "own-160", "own-400"]
         for id in ids:
             kind, w = id.rsplit("-", 1)
             w = int(w)
@@ -61,7 +62,7 @@ def main():
                 x = max(12, min((w - t - 1) / 2, w - 77 - t))
             elif kind == "own":
                 width = min(t, w - 25)
-                x = max(13, (w - t - 63) / 2)
+                x = max(13, (w - t + 1) / 2)
             else:
                 width = min(t, w - 89)
                 x = max(77, (w - t + 1) / 2)

@@ -818,6 +818,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
+  if (p.needsWindowControls) w.needs_window_controls = true;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
