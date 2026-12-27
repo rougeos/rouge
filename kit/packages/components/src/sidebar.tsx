@@ -400,7 +400,10 @@ const NameCell = tiwi.view`
         grow
         max-w-full
       `,
-      own: "min-w-0",
+      own: `
+        shrink
+        min-w-0
+      `,
     },
   }}
 `;
