@@ -313,12 +313,6 @@ impl Asker {
     }
 }
 
-/// Whether the app watches the artwork, if the line says which sources it watches.
-pub fn is_watched(line: &[u8]) -> Option<bool> {
-    let line: Json = serde_json::from_slice(line).ok()?;
-    Some(line.get("watch")?.as_array()?.iter().any(|name| name == SOURCE))
-}
-
 /// One run. `cancel` sent, or dropped, asks the program to end; it is waited for, so that there is
 /// never a second one beside it.
 pub async fn run(key: Key, cancel: oneshot::Receiver<()>) -> Answer {
@@ -732,10 +726,6 @@ mod tests {
         assert_eq!(base64(b""), "");
         assert_eq!((base64(b"h"), base64(b"he"), base64(b"hel")), ("aA==".into(), "aGU=".into(), "aGVs".into()));
         assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
-        assert_eq!(is_watched(br#"{"watch":["player.artwork"]}"#), Some(true));
-        assert_eq!(is_watched(br#"{"watch":[]}"#), Some(false));
-        assert_eq!(is_watched(br#"{"write":"player.current","id":1}"#), None);
-        assert_eq!(is_watched(b"x"), None);
         let address = |text: &str| Address::of(&Metadata::from([("mpris:artUrl".to_string(), OwnedValue::try_from(Value::from(text.to_string())).unwrap())]));
         assert_eq!(address(""), None);
         assert!(address("FILE:///a").is_some_and(|a| a.is_file));

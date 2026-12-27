@@ -365,7 +365,7 @@ async fn follow(
                 }
             }
             Some(Event::Artwork(answer)) => asker.ended(answer, Instant::now()),
-            Some(Event::Input(line)) => match artwork::is_watched(&line) {
+            Some(Event::Input(line)) => match lines::is_watched(&line, artwork::SOURCE) {
                 Some(is_watched) => {
                     before.watch_artwork(is_watched);
                     last_artwork = None;
@@ -435,7 +435,7 @@ impl BeforeBus {
                 // The input has ended, and the process with it.
                 Ok(None) => return work.await,
             };
-            match artwork::is_watched(&line) {
+            match lines::is_watched(&line, artwork::SOURCE) {
                 Some(is_watched) => {
                     self.watch_artwork(is_watched);
                     self.say_no_artwork();

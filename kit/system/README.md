@@ -347,10 +347,11 @@ bus and what it read of its song, and only while the source is watched (`helper/
 
 ### `apps`
 
-One source, `apps.names`: the name and the icon's file of every installed app, by its id. The menu bar
-looks the focused window's id up in it. The design and the coordinator's rulings are in
+`apps.names`: the name and the icon's file of every installed app, by its id. The menu bar looks the
+focused window's id up in it. The design and the coordinator's rulings are in
 [docs/proposals/app-names.md](../docs/proposals/app-names.md) and, for the icons,
-[docs/proposals/app-icons.md](../docs/proposals/app-icons.md).
+[docs/proposals/app-icons.md](../docs/proposals/app-icons.md). A second source, `apps.pictured`, is for the
+desktop's program alone, and is described below.
 
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …]}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
@@ -384,6 +385,20 @@ not only one its windows have; 2 for an app of the image; 4 for one that a list 
   it. Our own names are the declaration's in every language, until apps have catalogs
   (packages/intl, stage 4).
 - **A name** is cleaned as a player's text is and cut at 64 characters. It is shown, never trusted.
+
+**`apps.pictured`** is the ids of the apps whose windows may be kept as pictures for the next start, in a list
+(T426; [hidden-from-captures.md](../docs/proposals/hidden-from-captures.md), "Which apps have no kept
+picture"). It is served on demand, and the package has it at an entry of its own, `@rouge-kit/system/pictured-apps`,
+for the desktop's program and no app.
+
+- **Any app that an entry names,** among those named above, unless it is left out:
+  - an entry of its id says `WebBrowser` or `Security` in `Categories`, or `x-scheme-handler/http` or `https`
+    in `MimeType`. It counts from every folder, also where another entry stands for it: a copy in the
+    person's folder takes no word away;
+  - its id is on our list, `helper/src/unpictured.txt`. The list says how it was counted, and a test holds it and
+    the page together.
+- **Not said before every folder was read once,** since one that was not may hold the word against an app.
+- **No line on the error output says which apps these are.**
 
 **The icon** is given by the entry that names the id. The helper finds its file and opens none: who
 draws it has it decoded in the base's sandbox.

@@ -88,12 +88,12 @@ pub fn run(outside: Outside) -> ExitCode {
         return appearance::run();
     }
 
-    // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
-    if family != "player" && family != "units" && family != "computer" {
-        input::spawn(|_| true, || std::process::exit(0));
-    }
     if family == "apps" {
         apps::run();
+    }
+    // Power, the storage report and the notices take nothing: their input only ends them. The others read their own.
+    if family != "player" && family != "units" && family != "computer" {
+        input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "notices" {
         notices::run(&outside.notices, outside.space_owner);

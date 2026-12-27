@@ -29,6 +29,8 @@
 // - For the piece that starts the last session's apps again (`restoresApps`, T426), the state line
 //   also says `"restore":{"start":["org.example.Mail"],…}`: the apps to start now, in that order. Each
 //   stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`.
+//   `"pictures":true` in it: the compositor keeps windows' pictures for the next start, of the apps of
+//   which the program says `{"restore":"pictures","id":"…","on":true}` (`sayOfPictures`).
 //
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
@@ -96,6 +98,16 @@ const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volume
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
 
+/** The longest line that the compositor hears, in bytes; after a longer one it hears nothing more. */
+const MOST_SAID = 512;
+
+/** How much is written at once, in bytes: a socket takes so little whole or not at all, so what is said
+ *  between two of them cuts no line. */
+const MOST_AT_ONCE = 4096;
+
+/** How long until a socket that was full is tried again. */
+const FULL_FOR_MS = 50;
+
 //
 // The feed, read once for the process.
 //
@@ -107,6 +119,12 @@ const launcherListeners = new Set<(event: LauncherEvent) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
+const picturesListeners = new Set<() => void>();
+let keepsPictures = false;
+/** Whole lines, each of these within MOST_AT_ONCE, that wait for room in the socket; the oldest first. */
+const unsaid: string[] = [];
+let isTryingAgain = false;
+let isOver = false;
 let area: DesktopArea | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
@@ -148,6 +166,14 @@ function publishAppsToStart(start: readonly string[]): void {
   restoreListeners.forEach((listener) => listener(start));
 }
 
+function publishKeepsPictures(): void {
+  if (keepsPictures) {
+    return;
+  }
+  keepsPictures = true;
+  picturesListeners.forEach((listener) => listener());
+}
+
 function publishLocked(isLocked: boolean): void {
   if (isLocked === locked) {
     return;
@@ -174,6 +200,11 @@ function areaOf(value: unknown): DesktopArea | undefined {
 function appsToStartOf(value: unknown): readonly string[] {
   const start = value !== null && typeof value === "object" ? (value as { start?: unknown }).start : undefined;
   return Array.isArray(start) ? start.filter((id): id is string => typeof id === "string") : [];
+}
+
+/** Whether a line says that the compositor keeps windows' pictures. */
+function saysPictures(value: unknown): boolean {
+  return value !== null && typeof value === "object" && (value as { pictures?: unknown }).pictures === true;
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -244,6 +275,9 @@ function openFeed(): void {
     }
     if ("restore" in message) {
       publishAppsToStart(appsToStartOf(message.restore));
+      if (saysPictures(message.restore)) {
+        publishKeepsPictures();
+      }
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
@@ -267,6 +301,9 @@ function openFeed(): void {
   socket.on("error", (e) => log(`[shell-feed] the compositor's feed failed: ${e.message}`));
   socket.on("close", () => {
     log("[shell-feed] the compositor's feed ended: nothing of it is shown");
+    // The descriptor is closed, and its number may be another file's from now on.
+    isOver = true;
+    unsaid.length = 0;
     publishFocus(undefined);
     publishCapsLock(undefined);
     publishArea(undefined);
@@ -348,6 +385,58 @@ export function sayOfApp(word: "started" | "failed", id: string): void {
     writeSync(fd, `${JSON.stringify({ restore: word, id })}\n`);
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
+  }
+}
+
+/** Whether the compositor keeps windows' pictures for the next start, and hears of which apps it may;
+ *  once it has said so that stays. `listener` is called as it says it; returns the way to stop. */
+export function watchKeepsPictures(listener: () => void): { readonly now: boolean; readonly stop: () => void } {
+  openFeed();
+  picturesListeners.add(listener);
+  return { now: keepsPictures, stop: () => picturesListeners.delete(listener) };
+}
+
+/** Says of each of these apps whether its windows may be pictured for the next start, to a compositor
+ *  that keeps pictures. It may be a thousand of them: what the socket has no room for follows, in order.
+ *  An id that is too long for a line is passed over, and has no picture. No log line names an app. */
+export function sayOfPictures(ids: readonly string[], isOn: boolean): void {
+  if (!keepsPictures || isOver) {
+    return;
+  }
+  for (const id of ids) {
+    const line = JSON.stringify({ restore: "pictures", id, on: isOn });
+    if (Buffer.byteLength(line) > MOST_SAID) {
+      continue;
+    }
+    const last = unsaid.at(-1);
+    if (last !== undefined && Buffer.byteLength(last) + Buffer.byteLength(line) < MOST_AT_ONCE) {
+      unsaid[unsaid.length - 1] = `${last}${line}\n`;
+    } else {
+      unsaid.push(`${line}\n`);
+    }
+  }
+  if (!isTryingAgain) {
+    sayUnsaid();
+  }
+}
+
+function sayUnsaid(): void {
+  isTryingAgain = false;
+  const fd = shellFeed();
+  while (fd !== undefined && unsaid[0] !== undefined) {
+    try {
+      writeSync(fd, unsaid[0]);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EAGAIN") {
+        isTryingAgain = true;
+        setTimeout(sayUnsaid, FULL_FOR_MS);
+        return;
+      }
+      unsaid.length = 0;
+      log(`[shell-feed] the compositor could not be told which apps may be pictured: ${(e as Error).message}`);
+      return;
+    }
+    unsaid.shift();
   }
 }
 

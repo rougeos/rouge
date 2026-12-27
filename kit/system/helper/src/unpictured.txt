@@ -1,0 +1,29 @@
+# Apps whose windows are not kept as pictures for the next start, though their launcher files say
+# neither "web browser" nor "security" and offer no web links (entry.rs): they keep passwords, or the
+# codes of a second step at a sign-in. One id a line, sorted. The page that says why, and names each
+# of them: kit/docs/proposals/hidden-from-captures.md, "Which apps have no kept picture".
+#
+# Counted on 2026-12-27 in Flathub's public list for x86_64 (appstream.xml.gz of its repository): the
+# 3,430 desktop apps in it, without the 92 that a browser's or security's word leaves out already.
+# Of the rest, those whose name, summary, keywords or description speak of passwords, passphrases,
+# credentials, secrets, passkeys, one-time codes, authenticators or keyrings were read one by one,
+# and those that keep such things are here. Left out by hand: what only makes passwords, what holds
+# digital money, encrypted folders and notes, and apps that only ask for a password or a code.
+app.drey.KeyRack
+com.artemchep.keyguard
+com.bitwarden.desktop
+com.cloudchewie.cloudotp
+com.github.emmanueltouzery.projectpad
+com.rabbit_company.passky
+com.yubico.yubioath
+dev.bitritter.BitRitter
+dev.mariinkys.Clockode
+io.ente.auth
+io.github.glitterware.Passy
+io.github.mihnea_radulescu.passwordsecure
+io.github.polypixeldev.Polypass
+one.k8ie.Identities
+org.chipass.ChiPass
+org.gnome.World.Secrets
+org.kde.keepsecret
+org.kde.keysmith

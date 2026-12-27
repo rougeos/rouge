@@ -8,7 +8,7 @@ exits non-zero on any FAIL. The folders are laid out as on our image, for a help
 menu bar starts it: a stand-in for /usr (KIT_SYSTEM_IMAGE), a home, the person's data folder said
 and the person's Flatpak apps found by the helper itself. Nothing of the machine's own is read.
 
-The cases: who names an id; whose file its icon is; the session's language; an entry added, changed, removed, and its rights
+The cases: who names an id; which apps may be pictured; whose file its icon is; the session's language; an entry added, changed, removed, and its rights
 changed while the helper runs, and folders that come later; what no watch sees, read by the clock; a
 folder that never answers, at the start and later (calls.py); hostile files and folders, with the
 time and the memory they cost, and what is opened of them; more files, and more in them, than are
@@ -58,6 +58,20 @@ class Helper:
             self.buf += chunk
         line, self.buf = self.buf.split(b"\n", 1)
         return json.loads(line)
+
+    def watch(self, *sources):
+        """Which of the sources served on demand the app watches."""
+        self.proc.stdin.write(json.dumps({"watch": sources}).encode() + b"\n")
+        self.proc.stdin.flush()
+
+    def pictured_once(self, want, timeout=5.0):
+        """The apps that may be pictured, once they are `want`, or the last that came; and how long it
+        took. The names that come between are passed over."""
+        t, last = time.monotonic(), None
+        while last != want and (line := self.line(max(0, timeout - (time.monotonic() - t)))) is not None:
+            if line.get("source") == "apps.pictured":
+                last = line["value"]
+        return last, time.monotonic() - t
 
     def is_quiet(self, seconds):
         """Whether it says nothing for so long, and is there to say it."""
@@ -306,6 +320,73 @@ def names():
     code, took = h.end()
     report(code == 0 and took < 1, "ends-with-its-input", f"exit {code} in {took:.2f} s")
     report(h.said() == [], "nothing-on-its-error-output", str(h.said())[:200])
+
+
+def pictured():
+    """Which apps may be pictured: said while it is watched, whole, and again at each change."""
+    root = fresh()
+    usr, site, persons, flatpak = folders_of(root)
+    put(f"{usr}/film.desktop", entry("Film", "StartupWMClass=film-window", "Categories=AudioVideo;"))
+    put(f"{usr}/web.desktop", entry("Web", "Categories=Network;WebBrowser;"))
+    put(f"{site}/links.desktop", entry("Links", "MimeType=text/html;x-scheme-handler/https;"))
+    put(f"{site}/safe.desktop", entry("Safe", "Categories=Utility;Security;"))
+    put(f"{site}/com.bitwarden.desktop.desktop", entry("On Our List", "Categories=Utility;"))
+    put(f"{persons}/safe.desktop", entry("Safe", "Categories=Utility;"))
+    h = Helper(root)
+    got, _, _ = h.names_once(lambda n: "safe" in n)
+    report(got and h.is_quiet(0.5), "pictured-is-not-said-unasked", json.dumps(got))
+    h.watch("apps.pictured")
+    got, took = h.pictured_once(["film"])
+    report(got == ["film"] and took < 1, "pictured-as-it-is-watched", f"{got} in {took:.2f} s")
+    h.watch("apps.pictured")
+    got, took = h.pictured_once(["film"])
+    report(got == ["film"] and took < 1, "pictured-said-again-to-a-new-watch", f"{got} in {took:.2f} s")
+
+    # Installed later; updated to say that it is a browser; the copy without the word removed, and back.
+    put(f"{flatpak}/org.example.Player.desktop", entry("Player"))
+    got, took = h.pictured_once(want := ["film", "org.example.Player"])
+    report(got == want and took < 1, "pictured-an-app-installed-later", f"{got} in {took:.2f} s")
+    put(f"{flatpak}/org.example.Player.desktop", entry("Player", "Categories=WebBrowser;"))
+    got, took = h.pictured_once(["film"])
+    report(got == ["film"] and took < 1, "pictured-an-app-that-says-so-later", f"{got} in {took:.2f} s")
+    put(f"{site}/safe.desktop", entry("Safe"))
+    got, took = h.pictured_once(want := ["film", "safe"])
+    report(got == want and took < 1, "pictured-the-last-word-against-it-gone", f"{got} in {took:.2f} s")
+    put(f"{persons}/safe.desktop", "[Desktop Entry]\nHidden=true\n")
+    got, took = h.pictured_once(["film"])
+    report(got == ["film"] and took < 1, "pictured-an-app-removed", f"{got} in {took:.2f} s")
+    # What changes no app's word is no line, and neither is anything once it is not watched.
+    put(f"{persons}/note.desktop", entry("Note", "Categories=Security;"))
+    names = h.line(5)
+    report(names and names["source"] == "apps.names" and h.is_quiet(1), "pictured-no-line-without-a-change", "")
+    h.watch()
+    put(f"{persons}/more.desktop", entry("More"))
+    names = h.line(5)
+    report(names and names["source"] == "apps.names" and h.is_quiet(1), "pictured-not-said-once-unwatched", "")
+    report(h.end()[0] == 0 and h.said() == [], "pictured-ends-with-its-input", str(h.said())[:200])
+
+    # Asked for before the helper has read anything: the names' first line is the image's all the same.
+    h = Helper(root)
+    h.watch("apps.pictured")
+    first = h.names()
+    got, took = h.pictured_once(want := ["film", "more"])
+    report(first == {"film": "Film", "film-window": "Film", "web": "Web"} and got == want, "pictured-asked-for-at-once", f"{first}, {got} in {took:.2f} s")
+    h.end()
+
+    # And asking for it does not have the names told before the image's are read.
+    calls = Calls(holds=lambda path: path.startswith(usr))
+    h = Helper(root, calls)
+    h.watch("apps.pictured")
+    report(h.is_quiet(1) and calls.held, "pictured-asked-for-before-the-image-answers", f"{len(calls.held)} calls held")
+    h.end()
+
+    # A folder that never answers may hold the word against an app: none is said to be free of it.
+    calls = Calls(holds=lambda path: path.startswith(site))
+    h = Helper(root, calls)
+    h.watch("apps.pictured")
+    got, _ = h.pictured_once(want, 7)
+    report(got is None and calls.held, "pictured-none-while-a-folder-does-not-answer", f"{got}, {len(calls.held)} calls held")
+    h.end()
 
 
 def icons():
@@ -722,7 +803,7 @@ def nothing():
     h.end()
 
 
-cases = [names, icons, by_the_clock, stuck, stuck_icons, hostile, allowance, many, without_end, full, nothing]
+cases = [names, pictured, icons, by_the_clock, stuck, stuck_icons, hostile, allowance, many, without_end, full, nothing]
 try:
     for case in cases:
         if not sys.argv[2:] or case.__name__ in sys.argv[2:]:

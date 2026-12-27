@@ -1,6 +1,7 @@
-//! The apps family: the source `apps.names`, the name of every installed app by its id.
+//! The apps family: the source `apps.names`, the name of every installed app by its id; and
+//! `apps.pictured`, for the desktop's program alone.
 //!
-//! What the app is told, one line each time it changes:
+//! What the app is told of the names, one line each time they change:
 //! - a value: `apps`, a row for every id that has a name (none is a value too): the id, the name,
 //!   what it is (`IS_APP` and the others, added), and where it has an icon, three more: `n`, the
 //!   file's name in the folder `n` of `iconFolders`, and a text that is another when the file is.
@@ -17,13 +18,18 @@
 //! that the image names (by a declaration, or by an entry in `/usr/share/applications`) keeps
 //! the image's name, whatever the person's folders say. Who names an id gives its icon (icons.rs).
 //!
+//! `apps.pictured`, served on demand: the ids of the apps whose windows may be kept as pictures for
+//! the next start (docs/proposals/hidden-from-captures.md), once every folder was read. An app is
+//! among them if an entry names it, unless any entry of its id, also one that another stands for,
+//! says that it is a browser or there for security, or it is on our own list (unpictured.txt).
+//!
 //! Each folder has a thread of its own that reads and watches it (folders.rs). This one puts what
 //! they hold together and writes the line, at most ten a second.
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 use serde_json::{Value as Json, json};
 
@@ -31,10 +37,13 @@ use crate::app_folders::{AppFolders, app_folders};
 use crate::entry::{Entry, Languages, MAX_NAME, Said, is_id};
 use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Place, Share, names_in, read_file};
 use crate::icons::{Icon, Sources};
-use crate::lines;
+use crate::{input, lines};
 use crate::player::clean;
 
 const SOURCE: &str = "apps.names";
+const PICTURED: &str = "apps.pictured";
+/// Our own list of those that are not pictured and whose entries do not say so: an id a line.
+const UNPICTURED: &str = include_str!("unpictured.txt");
 /// How many ids are named: the image's first, so that no other folder can crowd them out.
 const MAX_APPS: usize = 1000;
 /// How much of the line the icons take, the image's first, as the app counts a text: a line of more
@@ -49,15 +58,27 @@ const IS_UNLISTED: u8 = 4;
 /// How many folders of data are read.
 const MAX_FOLDERS: usize = 32;
 
-/// Writes the source's value, and again each time it changes.
+/// Writes the sources' values, and again each time they change.
 pub fn run() -> ! {
     let places = Places::of_the_session();
-    let declared = declared(&places.declarations);
     // The seconds between two readings of a folder where nothing is seen to change, for the checks.
     let again = std::env::var("KIT_SYSTEM_AGAIN").ok().and_then(|s| s.parse().ok()).filter(|s| *s > 0).unwrap_or(AGAIN);
     let all: Vec<Place> = [places.image].into_iter().chain(places.others).collect();
     let count = all.len();
     let folders = Folders::new(all.clone(), Languages::of_the_session(), again);
+    let (watches, watched) = mpsc::channel();
+    let waker = folders.clone();
+    let on_line = move |line: Vec<u8>| {
+        if let Some(is_watched) = lines::is_watched(&line, PICTURED) {
+            let _ = watches.send(is_watched);
+            waker.wake();
+        }
+        true
+    };
+    input::spawn(on_line, || std::process::exit(0));
+    let declared = declared(&places.declarations);
+    let mut is_watched = false;
+    let mut sent_pictured = None;
     let mut share = Share::of(count + 1);
     let mut said = HashSet::new();
     let mut sent = None;
@@ -65,9 +86,19 @@ pub fn run() -> ! {
         let (found, late) = folders.next();
         let names = names_of(&declared, &found);
         let is_full = names.is_full;
+        // Each line that says it is watched is answered, also with what was said before.
+        for is_on in watched.try_iter() {
+            is_watched = is_on;
+            sent_pictured = None;
+        }
+        let pictured = if is_watched { pictured(&names, &found) } else { None };
         if sent.as_ref() != Some(&names) {
             lines::send(&names.line());
             sent = Some(names);
+        }
+        if pictured.is_some() && sent_pictured != pictured {
+            lines::send(&json!({ "source": PICTURED, "state": "value", "value": pictured }));
+            sent_pictured = pictured;
         }
         // Each is said once, so that whatever happens this is a few lines: a pipe that nobody reads
         // cannot fill and hold the names up. One that is gone is no reason to end.
@@ -139,6 +170,21 @@ fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> Name
     names.put_image(declared, found.next().flatten().unwrap_or(&Found::default()));
     names.put_others(found.flatten());
     names
+}
+
+/// The apps whose windows may be pictured. None before every folder was read: one that was not may
+/// hold the word against an app.
+fn pictured(names: &Names, found: &[Option<Arc<Found>>]) -> Option<Vec<String>> {
+    let found = found.iter().map(Option::as_deref).collect::<Option<Vec<_>>>()?;
+    let by_their_word = found.iter().flat_map(|f| &f.entries).filter(|(_, said)| matches!(said, Said::App(entry) if entry.is_unpictured)).map(|(id, _)| &id[..]);
+    let left_out: HashSet<&str> = by_their_word.chain(unpictured()).collect();
+    Some(names.all.iter().filter(|(id, row)| row.kind & IS_APP != 0 && !left_out.contains(&id[..])).map(|(id, _)| id.clone()).collect())
+}
+
+/// The ids of our own list.
+fn unpictured<'a>() -> impl Iterator<Item = &'a str> {
+    let list: &'a str = UNPICTURED;
+    list.lines().filter(|line| !line.starts_with('#'))
 }
 
 #[derive(PartialEq)]
@@ -381,7 +427,7 @@ mod tests {
     }
 
     fn folder(entries: &[(&str, &str, Option<&str>)]) -> Option<Arc<Found>> {
-        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into), icon: None, is_unlisted: false }) };
+        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into), icon: None, is_unlisted: false, is_unpictured: false }) };
         Some(Arc::new(Found { entries: entries.iter().map(|(id, name, class)| (id.to_string(), said(name, *class))).collect(), ..Found::default() }))
     }
 
@@ -424,12 +470,57 @@ mod tests {
         );
     }
 
+    /// Which of `found`'s apps may be pictured. A `*` at the end of an entry's name: it says that it may not.
+    fn told_pictured(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> Option<Vec<String>> {
+        let marked: Vec<_> = found.iter().map(|f| f.as_deref().map(|f| {
+            let entries = f.entries.iter().map(|(id, said)| (id.clone(), match said {
+                Said::App(entry) => Said::App(Entry { is_unpictured: entry.name.ends_with('*'), ..entry.clone() }),
+                Said::Removed => Said::Removed,
+            }));
+            Arc::new(Found { entries: entries.collect(), ..Found::default() })
+        })).collect();
+        pictured(&names_of(declared, &marked), &marked)
+    }
+
+    #[test]
+    fn which_apps_may_be_pictured() {
+        let image = folder(&[("film", "Film", Some("film-window")), ("web", "Web*", None), ("ours", "Ours", None)]);
+        let person = folder(&[("web", "Notes", None), ("notes", "Notes", None), ("bank", "Bank", None), ("com.bitwarden.desktop", "Notes", None), ("gone", "(removed)", None)]);
+        let site = folder(&[("bank", "Bank*", None), ("film", "Film*", None), ("gone", "Gone", None), ("tool", "Tool", None)]);
+        let declared = [("ours".to_string(), "Ours".to_string()), ("bare".to_string(), "Bare".to_string())];
+        // Not the window's other id, nor the one with a declaration alone, nor the removed one. A word against
+        // an id counts from any folder: `web` has it from the image, `film` and `bank` from the site alone.
+        assert_eq!(told_pictured(&declared, &[image.clone(), person.clone(), site]).unwrap(), ["notes", "ours", "tool"]);
+        assert_eq!(told_pictured(&declared, &[image.clone(), person.clone(), folder(&[])]).unwrap(), ["bank", "film", "notes", "ours"]);
+        assert_eq!(told_pictured(&declared, &[image, person, None]), None, "one that was not read may say it");
+        assert_eq!(told_pictured(&[], &[folder(&[])]), Some(vec![]));
+        // Those past the number that is named have none.
+        let many: Vec<String> = (0..MAX_APPS + 5).map(|i| format!("app-{i:05}")).collect();
+        let found = folder(&many.iter().map(|id| (&id[..], "A", None)).collect::<Vec<_>>());
+        assert_eq!(told_pictured(&[], &[found]).unwrap(), many[..MAX_APPS]);
+    }
+
+    /// Our own list, and the page that says why each of them is on it.
+    #[test]
+    fn the_list_and_its_page_name_the_same_apps() {
+        let list: Vec<&str> = unpictured().collect();
+        assert!(list.is_sorted_by(|a, b| a < b) && list.iter().all(|id| is_id(id) && id.trim() == *id && id.contains('.')), "{list:?}");
+        let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/proposals/hidden-from-captures.md");
+        let page = std::fs::read_to_string(page).unwrap();
+        let (_, part) = page.split_once("\n**Our list").expect("the page's part on our list");
+        let part = part.split("\n\n**").next().unwrap().split("\n## ").next().unwrap();
+        // Between backticks, with a dot in it and no slash: an id.
+        let mut named: Vec<&str> = part.split('`').skip(1).step_by(2).filter(|word| word.contains('.') && !word.contains('/')).collect();
+        named.sort_unstable();
+        assert_eq!(named, list);
+    }
+
     /// The package reads a line of at most 1 MiB, counted as JavaScript counts a text.
     #[test]
     fn the_longest_line_is_one_the_package_reads() {
         // Ids and names of nothing but what JSON writes as two: the longest there can be.
         let id = |i: usize| (0..entry::MAX_ID).map(|bit| if bit < 16 && i >> bit & 1 == 1 { '"' } else { '\\' }).collect::<String>();
-        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_unlisted: false }))).collect();
+        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_unlisted: false, is_unpictured: false }))).collect();
         // And every icon in a folder of its own, each as long as a path can be.
         let icons = (0..2 * MAX_APPS).map(|i| (id(i), icon(&format!("/{i}{}", "\\".repeat(4000)), "x.svg"))).collect();
         let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))]);

@@ -187,6 +187,14 @@ impl Folders {
         self.changed.notify_one();
     }
 
+    /// Has `next` give what every folder holds though nothing of it is new, if any was read.
+    pub fn wake(&self) {
+        let mut state = self.state();
+        state.is_new |= state.held.iter().any(|h| h.found.is_some());
+        drop(state);
+        self.changed.notify_one();
+    }
+
     /// Sleeps until each of `which` was read once, at most for `time`.
     pub fn wait_for_the_first(&self, which: Range<usize>, time: Duration) {
         let is_unread = |state: &mut State| state.held[which.clone()].iter().any(|h| h.found.is_none());

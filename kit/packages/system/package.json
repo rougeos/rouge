@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
+    "./pictured-apps": "./src/picturedApps.ts",
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts"
   },

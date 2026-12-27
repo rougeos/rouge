@@ -25,6 +25,20 @@ if (process.argv[2] === "area") {
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   sayMotion(true);
   askForDesktopEdge(392);
+} else if (process.argv[2] === "pictures") {
+  globalThis.__kitShellFeed = 3;
+  const { sayOfApp, sayOfPictures, watchKeepsPictures } = await import("../src/index.ts");
+  const count = Number(process.argv[3]);
+  const say = () => {
+    // The third is too long for a line of the compositor's by one byte, the fourth just fits.
+    const long = (bytes) => "x".repeat(bytes - JSON.stringify({ restore: "pictures", id: "", on: true }).length);
+    sayOfPictures(["org.example.Film", 'odd"\\é', long(513), long(512), ...Array.from({ length: count }, (_, i) => `org.example.App${i}`)], true);
+    sayOfPictures(["org.example.Film"], false);
+    sayOfApp("started", "org.example.Mail");
+    process.stdout.write("SAID\n");
+  };
+  sayOfPictures(["org.example.Early"], true);
+  if (watchKeepsPictures(say).now) say();
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
@@ -105,6 +119,47 @@ if (process.argv[2] === "area") {
       ["focus", null],
       ["capsLock", null],
     ]);
+  });
+
+  const keeps = '{"feed":1}\n{"focus":null,"restore":{"on":true,"start":[],"offer":[],"pictures":true}}\n';
+
+  test("which apps may be pictured is told to a compositor that says it keeps pictures, and to no other (T426)", async () => {
+    const without = await seen([keeps.replace(',"pictures":true', "")], "pictures");
+    assert.equal(without.back, "");
+    // Said once, however often the compositor says that it does.
+    const { back } = await seen([keeps, keeps.split("\n")[1] + "\n"], "pictures");
+    const lines = back.split("\n").slice(0, -1);
+    assert.deepEqual(lines.map((line) => Buffer.byteLength(line) > 512), lines.map(() => false));
+    const said = lines.map((line) => JSON.parse(line));
+    assert.deepEqual(said.map(({ restore, id, on }) => [restore, id.slice(0, 20), on]), [
+      ["pictures", "org.example.Film", true], ["pictures", 'odd"\\é', true], ["pictures", "x".repeat(20), true],
+      ["pictures", "org.example.Film", false], ["started", "org.example.Mail", undefined],
+    ]);
+  });
+
+  test("all of them reach a compositor that reads nothing for a while, whole and in order (T426)", async () => {
+    const count = 20_000;
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "pictures", String(count)], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
+    const closed = once(child, "close");
+    const feed = child.stdio[3];
+    feed.write(keeps);
+    // It has said all that it had to say, and its socket has been full since.
+    await once(child.stdout, "data");
+    await new Promise((done) => setTimeout(done, 300));
+    let back = "";
+    let isAll;
+    const all = new Promise((done) => (isAll = done));
+    feed.setEncoding("utf8").on("data", (chunk) => {
+      back += chunk;
+      if (back.endsWith('"on":false}\n')) isAll();
+    });
+    await all;
+    feed.end();
+    assert.deepEqual(await closed, [0, null]);
+    const ids = back.split("\n").slice(0, -1).map((line) => JSON.parse(line)).filter(({ restore }) => restore === "pictures").map(({ id }) => id);
+    assert.equal(ids.length, count + 4);
+    assert.deepEqual(ids.slice(3, -1), Array.from({ length: count }, (_, i) => `org.example.App${i}`));
+    assert.equal(ids.at(-1), "org.example.Film", "what was said last comes last");
   });
 
   test("a feed of another version is not read", async () => {

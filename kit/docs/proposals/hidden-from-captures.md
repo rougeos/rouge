@@ -1,7 +1,7 @@
 # A window that stays out of captures (T1139)
 
-**Status: which windows have a kept picture is decided (2026-12-27); how an app says no is a proposal. Nothing is
-built.** The compositor lets nothing capture the screen today **(R)**, so the word can be there before the first
+**Status: which windows have a kept picture is decided (2026-12-27), and built with the pictures themselves (T426); how an
+app says no is a proposal, and nothing of the mark is built.** The compositor lets nothing capture the screen today **(R)**, so the word can be there before the first
 capture is.
 
 The owner, 2026-12-24: "For private windows: is there a mechanism on linux to exclude some surfaces from screenshots
@@ -64,16 +64,34 @@ managers have the gray frame alone. When the pictures are taken and deleted is i
 **How the desktop knows them:** by what the app's own launcher file says, and by a short list of ours for those that do
 not say it.
 
-| It has the frame alone when | Of the 3,429 apps in Flathub's list of 2026-12-27 **(M)** |
+| It has the frame alone when | Of the 3,430 apps in Flathub's list of 2026-12-27 **(M)** |
 | --- | --- |
 | it says "web browser", or offers to open web links | 41 |
-| it says "security" | 51, with KeePassXC, 1Password, Proton Pass and Enpass among them |
-| it is on our list, which is still to be written | 17 more that keep passwords or codes, by their descriptions: Bitwarden and GNOME's Secrets among them |
+| it says "security" | 52, with KeePassXC, 1Password, Proton Pass and Enpass among them |
+| it is on our list | 18 more that keep passwords or sign-in codes, by their descriptions |
+
+**Our list** is `kit/system/helper/src/unpictured.txt`, with the way it was counted; a test holds the two together:
+
+- **Passwords:** Bitwarden (`com.bitwarden.desktop`), GNOME's Secrets (`org.gnome.World.Secrets`), KeepSecret
+  (`org.kde.keepsecret`), Key Rack (`app.drey.KeyRack`), Keyguard (`com.artemchep.keyguard`), Passky
+  (`com.rabbit_company.passky`), Passy (`io.github.glitterware.Passy`), Password Secure
+  (`io.github.mihnea_radulescu.passwordsecure`), Polypass (`io.github.polypixeldev.Polypass`), Identities
+  (`one.k8ie.Identities`), ChiPass (`org.chipass.ChiPass`), BitRitter (`dev.bitritter.BitRitter`), Projectpad
+  (`com.github.emmanueltouzery.projectpad`).
+- **Sign-in codes:** Ente Auth (`io.ente.auth`), Yubico Authenticator (`com.yubico.yubioath`), Keysmith
+  (`org.kde.keysmith`), CloudOTP (`com.cloudchewie.cloudotp`), Clockode (`dev.mariinkys.Clockode`).
+- **Not on it:** apps that only make passwords, and those that hold digital money. Neither is a password manager.
+
+**What follows from it:**
 
 - **Too many rather than too few:** some download managers and VPN programs have the frame too. It costs them a picture.
 - **An app that nobody has named, and that says nothing, is pictured.** The person can hide it for good with "Hide in
   Captures", and we add it to the list.
-- The desktop's program reads the file and tells the compositor. Until it has, the app has no picture.
+- **If two launcher files name the same app, one that says it is enough.** A copy in the person's own folder cannot turn a
+  browser's pictures on.
+- **An app with no launcher file has the frame alone,** and so has one past the 1,000 that the desktop names.
+- The framework's helper reads the files and follows them, and the desktop's program tells the compositor of each app, at
+  the start and at a change **(R)**. Until it has, the app has no picture. No app is told, and no log line says it.
 - A maker who leaves the word out harms their own users only. It gives an app no power.
 
 ## How an app says no

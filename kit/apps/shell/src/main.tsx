@@ -12,6 +12,7 @@ import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
 import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
+import { sayWhichArePictured } from "./sayWhichArePictured.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
 
 render(
@@ -24,3 +25,5 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
+// And which apps' windows may be pictured for the next one. It draws nothing either.
+sayWhichArePictured();

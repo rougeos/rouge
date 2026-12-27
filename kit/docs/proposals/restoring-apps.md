@@ -274,7 +274,7 @@ pixels, the size of a large one:
   field of ours is covered in every picture, the field alone and not its window.
 - **Of browsers and password managers,** which have the frame alone (the owner, 2026-12-27). How the desktop knows
   them is on that page. All other apps are pictured, terminals and messengers with them.
-- **Of an app that the desktop cannot place by its sandbox,** or whose kind it has not been told yet.
+- **Of an app that the desktop cannot place by its sandbox or its unit,** or whose kind it has not been told yet.
 
 ## What an app of ours writes
 
@@ -623,8 +623,13 @@ The compositor takes the pictures, keeps them and deletes them (`shots.rs`, `pic
 does not go to `main` before the look is settled.
 
 - **Which apps may be pictured** is the desktop's program's to say, one line for each app:
-  `{"restore":"pictures","id":"org.example.Mail","on":true}`. Until it has, that app has the frame alone. How the
-  program knows is in [hidden-from-captures.md](hidden-from-captures.md).
+  `{"restore":"pictures","id":"org.example.Mail","on":true}`. Until it has, that app has the frame alone. A
+  program that starts says it of every app anew, and what the one before it said counts no more. How it knows is in
+  [hidden-from-captures.md](hidden-from-captures.md): from the launcher files and a list of ours, read by the system
+  helper (`kit/system`, `apps.pictured`).
+- **Which app a window is of** is what its sandbox or its unit says, and never the window itself. One that calls itself
+  by another app's id is judged by where its program runs. So an app that is known by its unit alone, as ours are, can
+  have pictures too.
 - **A picture has the window's own surfaces and its fill.** Where the window has a material, and so shows what is behind
   it, the picture is clear, and the gray frame is seen there.
 - **The computer stops** by the login service's word alone. When that comes on top of a sign-out they are taken as well.

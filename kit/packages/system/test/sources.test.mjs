@@ -2,7 +2,9 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as system from "../src/index.ts";
 import { apps, folders, mediaPositionAt, notices, player, power, sound } from "../src/index.ts";
+import { picturedApps } from "../src/picturedApps.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
@@ -99,6 +101,14 @@ test("the apps installed, by their ids, whatever the id", () => {
     assert.deepEqual([got.names.size, got.icons.size], [1, 0], JSON.stringify(icon));
   }
   for (const json of [null, undefined, 7, {}, { apps: null }, { apps: "x" }]) assert.equal(read(json).names.size, 0);
+});
+
+test("the apps that may be pictured, which only the desktop's program comes across", () => {
+  assert.deepEqual([...picturedApps.read(["org.example.Film", 7, null, "__proto__"], 0)], ["org.example.Film", "__proto__"]);
+  for (const json of [null, undefined, 7, {}, "x"]) assert.equal(picturedApps.read(json, 0).size, 0);
+  assert.equal(picturedApps.family, apps.names.family, "one helper says both");
+  const all = Object.values(system).flatMap((group) => (group !== null && typeof group === "object" ? Object.values(group) : []));
+  assert.ok(all.includes(apps.names) && !all.some((source) => source?.name === picturedApps.name));
 });
 
 test("a source read in the app's own process shares its family with no other", () => {

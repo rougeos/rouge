@@ -1,5 +1,6 @@
 //! A desktop entry, as far as an app's name needs it: its `Name` in the session's language and the
-//! window class it says its windows have (the Desktop Entry Specification).
+//! window class it says its windows have (the Desktop Entry Specification). And whether it says that
+//! its windows are not to be pictured: that it is a web browser, or there for security.
 //!
 //! Any process of the person can write one, so nothing here trusts it: the bytes are read once
 //! from start to end, up to the first group's end, and a line that is not understood is passed
@@ -23,7 +24,14 @@ pub struct Entry {
     pub icon: Option<String>,
     /// `NoDisplay`: a list of apps to start leaves it out.
     pub is_unlisted: bool,
+    /// `Categories` or `MimeType` has one of `UNPICTURED`.
+    pub is_unpictured: bool,
 }
+
+/// What an entry says of an app whose windows are not to be kept as pictures for the next start
+/// (docs/proposals/hidden-from-captures.md): a browser, by its category or by the links it opens, and
+/// what is there for security, as most that keep passwords are.
+const UNPICTURED: [&[u8]; 4] = [b"WebBrowser", b"Security", b"x-scheme-handler/http", b"x-scheme-handler/https"];
 
 /// What an entry says of its id.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,6 +101,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
     let mut window_class = None;
     let mut icon = None;
     let mut is_unlisted = false;
+    let mut is_unpictured = false;
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.trim_ascii();
         if line.first() == Some(&b'[') {
@@ -111,6 +120,8 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
             b"Type" => is_app = value == b"Application",
             b"Hidden" if value == b"true" => return Some(Said::Removed),
             b"NoDisplay" => is_unlisted = value == b"true",
+            // (Written twice, each of them counts.)
+            b"Categories" | b"MimeType" => is_unpictured |= value.split(|b| *b == b';').any(|word| UNPICTURED.iter().any(|w| w.eq_ignore_ascii_case(word.trim_ascii()))),
             b"StartupWMClass" => window_class = text(value).filter(|class| is_id(class)),
             b"Icon" => icon = text(value).filter(|icon| !icon.is_empty() && icon.len() <= MAX_ICON),
             _ => {
@@ -123,7 +134,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
         }
     }
     let (_, name) = name.filter(|_| is_app)?;
-    Some(Said::App(Entry { name, window_class, icon, is_unlisted }))
+    Some(Said::App(Entry { name, window_class, icon, is_unlisted, is_unpictured }))
 }
 
 /// A value of the type string, its escapes read.
@@ -222,6 +233,19 @@ mod tests {
     }
 
     #[test]
+    fn what_says_that_its_windows_are_not_to_be_pictured() {
+        let says = |lines: &str| app(format!("[Desktop Entry]\nType=Application\nName=A\n{lines}\n[Desktop Action new]\nCategories=Security;\n").as_bytes(), "").unwrap().is_unpictured;
+        for lines in ["Categories=Network;WebBrowser;", "Categories=Security", "Categories = Utility ; security ;", "MimeType=text/html;x-scheme-handler/https;",
+                      "MimeType=x-scheme-handler/HTTP", "Categories=Security;\nCategories=Utility;"] {
+            assert!(says(lines), "{lines:?}");
+        }
+        for lines in ["", "Categories=", "Categories=Network;WebDevelopment;", "Categories=X-Security;", "MimeType=x-scheme-handler/httpx;text/html;", "Keywords=Security;WebBrowser;",
+                      "Categories[fr]=Security;"] {
+            assert!(!says(lines), "{lines:?}");
+        }
+    }
+
+    #[test]
     fn a_name_is_cleaned_and_cut() {
         let one = |value: &str| name(&format!("[Desktop Entry]\r\nType=Application\r\nName = {value}\r\n"), "");
         assert_eq!(one("A\\sB\\\\C\\q").as_deref(), Some("A B\\C\\q"));
@@ -295,7 +319,7 @@ mod tests {
             }
             lines.push("Name[fr]=Another");
             let text = lines.join("\n");
-            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()), icon: None, is_unlisted: false }), "{text}");
+            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()), icon: None, is_unlisted: false, is_unpictured: false }), "{text}");
         }
     }
 

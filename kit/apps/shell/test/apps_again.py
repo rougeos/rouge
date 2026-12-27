@@ -18,7 +18,9 @@ session opens the apps and is signed out of; the next one, on the same record, i
 - with the setting off, nobody is started;
 - one that the person opens by hand while the list names it asks for its windows itself, and the
   program's call that comes afterwards is nothing to it: no window, none raised, no launch;
-- with Shift held at the sign-in, one that runs is asked nothing.
+- with Shift held at the sign-in, one that runs is asked nothing;
+- the compositor is told which apps' windows may be pictured for the next start, as their launcher files
+  and our list have it: at the start, as an app comes, goes or changes, and anew by a program that starts.
 
 The compositor's binary as for the painter's (painter.py); without one all of it is UNJUDGED, except
 on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system; from
@@ -492,6 +494,34 @@ def shift_held(person):
           {"launches": person.launches(), "started": person.began(), "told": told})
 
 
+def pictured(person):
+    """Which apps may be pictured, as the compositor was told it. (The machine's own apps are none of ours.)"""
+    listed = "com.bitwarden.desktop"
+    ours = {A, B, C, listed}
+    d = person.sign_in([A, B, listed])
+    told = lambda: sorted(ours & set(person.restore()["pictured"]))
+    becomes = lambda want: bool(wait_for(lambda: told() == want, 20, 0.05))
+    seen = [(becomes([A, B]), told())]
+    with open(os.path.join(d.apps, B + ".desktop"), "a") as f:
+        f.write("Categories=Network;WebBrowser;\n")
+    seen.append((becomes([A]), told()))
+    person.install(d, C)
+    seen.append((becomes([A, C]), told()))
+    os.unlink(os.path.join(d.apps, A + ".desktop"))
+    seen.append((becomes([C]), told()))
+    check("again.told-which-apps-may-be-pictured", all(ok for ok, _ in seen), {"told": [now for _, now in seen]})
+    # Between two programs an app is removed: the next one says nothing of it, and what was said is forgotten.
+    first = d.pid()
+    os.kill(first, signal.SIGSTOP)
+    os.unlink(os.path.join(d.apps, C + ".desktop"))
+    person.install(d, A)
+    os.kill(first, signal.SIGKILL)
+    is_anew = becomes([A])
+    check("again.told-it-anew-by-the-next-program", is_anew and d.pid() != first, {"told": told()})
+    lines = [l for l in d.text().splitlines() if listed in l]
+    check("again.no-line-names-an-app-that-has-no-picture", lines == [], {"lines": lines[:3]})
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         is_required = os.environ.get("GITHUB_ACTIONS") and os.uname().machine == "aarch64"
@@ -501,7 +531,7 @@ def main():
         check("again.stand-in", False, "no kit-system-fake-units in target/addon or system/target/release (the build job or behaviour.sh makes it)")
         return 1
     for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off),
-                           ("opened-by-hand", opened_by_hand), ("shift-held", shift_held)):
+                           ("opened-by-hand", opened_by_hand), ("shift-held", shift_held), ("pictured", pictured)):
         person = Person()
         try:
             scenario(person)
