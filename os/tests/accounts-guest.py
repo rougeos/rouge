@@ -3654,14 +3654,18 @@ def cmd_shrink_died():
     res = {"tries": []}
     for n in range(5):
         # 1 GiB of data above a large piece that is then deleted: the shrink
-        # has to move it.
+        # has to move it. What the try before left goes first, or it is
+        # counted as room that is taken.
         unfill(fillp)
+        run(f"cd {home} && rm -f below data && sync -f .")
         time.sleep(8)
         st = os.statvfs(home)
-        below = max((st.f_bavail * st.f_frsize) - (1500 << 20), 0)
-        run(f"cd {home} && rm -f below data && fallocate -l {below} below && head -c 1G /dev/urandom > data && "
+        below = (st.f_bavail * st.f_frsize) - (1500 << 20)
+        run(f"cd {home} && fallocate -l {below} below && head -c 1G /dev/urandom > data && "
             f"sync -f . && rm below && sync -f .")
-        whole = run(f"sha256sum {home}/data").split()[0]
+        whole = "".join(run(f"sha256sum {home}/data").split()[:1])
+        if not whole:
+            return {"error": f"try {n + 1}: the test's own data was not written, with {below} bytes for the piece below it"}
         time.sleep(3)
         t0, before = time.time(), size_mib()
         fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
