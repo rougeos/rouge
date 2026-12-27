@@ -1,20 +1,17 @@
 // The lock screen's clock (T205): the time in large white figures of equal width, over the date
 // (lockDay.tsx). Two sizes: 96 pt (with the users on the same screen) and 128 pt (the clock alone,
 // before a key). Semibold: at these sizes a lighter weight thins out over a busy background.
-// Read as one text, "10:24, Tuesday, March 3". The time is an animated number (T310): when the
+// Read as one text, with the date. The time is an animated number (T310): when the
 // minute changes, the digits that change roll up with a blur fade. When what draws it changes (the
 // gold's light, or the interface over a wallpaper), it crosses with a blur fade, the date staying.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { AnimatedNumber, Column, CrossFade, Row } from "@rouge-kit/components";
-import { strings } from "./strings.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
 //
-
-/** The prototype's time, in minutes since midnight: 10:24. */
-export const LOCK_MINUTES = 10 * 60 + 24;
 
 /** Hours and minutes written as the animated number's m:ss of a count of minutes. */
 const HOURS_MINUTES = { kind: "clock", pattern: "m:ss" } as const;
@@ -24,7 +21,9 @@ const HOURS_MINUTES = { kind: "clock", pattern: "m:ss" } as const;
 //
 
 interface LockClockProps {
-  /** The time's id: a scene drawn around the clock names it (lockScreen.tsx). A new id crosses from
+  /** The time and the date, as a screen reader says them: "10:24, Tuesday, March 3". */
+  readonly label: Text;
+  /** The time's id: a scene drawn around the clock names it (`shapeOf`). A new id crosses from
    *  the old time to the new one. */
   readonly timeID: string;
   /** How long that crossing takes, in milliseconds: the background's own. */
@@ -76,12 +75,11 @@ const Time = tiwi(Row)`
 //
 
 export const LockClock: FC<LockClockProps> = props => {
-  const { timeID, fadeLength = 600, minutes, isLarge } = props;
-  const time = strings.time(minutes);
+  const { label, timeID, fadeLength = 600, minutes, isLarge } = props;
   const size = isLarge ? "large" : "medium";
 
   return (
-    <Layout role="group" aria-label={`${time}, ${strings.date}`} testID="lock-clock">
+    <Layout role="group" aria-label={label} testID="lock-clock">
       <CrossFade contentKey={timeID} duration={fadeLength} blurFade={12} resize="instant">
         <Time role="none" testID={timeID} $size={size}>
           <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />

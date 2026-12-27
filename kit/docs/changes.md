@@ -77,6 +77,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
   Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
   ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
+
+- **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
+  programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
+  move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
+
 - **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
   (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
   `useSystemValue`; it is read again after another window's or the desktop's change, and after your
