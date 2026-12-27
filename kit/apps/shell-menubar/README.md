@@ -19,6 +19,9 @@ workflow the build job builds it and hands it to the checks beside the native mo
 the checks' part builds it where cargo is (`kit/docs/ci.md`). Without it the volume stays unknown
 and the keys do nothing.
 
+Before the status there is a dot for each of the screen's desktops while there are several (T629), from
+the compositor's feed; a press on one goes there.
+
 ## Known limits
 
 - Reduced motion: the bar cannot read the setting yet (the system's values, T556, have no source

@@ -26,6 +26,7 @@ import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
+import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 
 //
@@ -116,7 +117,8 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
  *  and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center): readonly Fake[] => [
+const fakesOf = (state: State, center: Center, desktops: number, inSight: number): readonly Fake[] => [
+  fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
@@ -139,6 +141,9 @@ interface ScreenProps {
   readonly hasExtras: boolean;
   /** What the middle of the bar holds. */
   readonly center: Center;
+  /** How many desktops there are, one if not said, and the one shown, from 1. */
+  readonly desktops?: number;
+  readonly inSight?: number;
 }
 
 //
@@ -258,7 +263,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras, center } = props;
+  const { state, wallpaper, height, hasExtras, center, desktops = 1, inSight = 1 } = props;
   const extras = hasExtras ? (
     <>
       <Icon icon={wifi} label="Wi-Fi" />
@@ -268,7 +273,7 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
-      <Fakes fakes={fakesOf(state, center)}>
+      <Fakes fakes={fakesOf(state, center, desktops, inSight)}>
         <TopBar status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
         <BarCenter />
@@ -361,6 +366,18 @@ export const States = entry("Menu bar: every case", () => (
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+/** One desktop, which shows nothing; then the first, a middle one and the last of several. */
+const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];
+
+export const SeveralDesktops = entry("Menu bar: several desktops", () => (
+  <Page>
+    {ROWS.flatMap(([desktops, inSight]) => [
+      <Label key={`${desktops}-label`}>{`Desktop ${inSight} of ${desktops}`}</Label>,
+      <Screen key={`${desktops}-screen`} state={CASES.tasks} wallpaper="dark" height={64} hasExtras={false} center="rest" desktops={desktops} inSight={inSight} />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, ROWS.length * (18 + 64 + 2 * 12) + 48], padding: 24, background: "sunken" });
 
 export const CapsLock = entry("Menu bar: Caps Lock overlay", () => (
   <Page>
