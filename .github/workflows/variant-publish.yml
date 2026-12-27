@@ -146,6 +146,7 @@ jobs:
         echo "$DIGEST" > out/digest.txt
         python3 -I os/tests/dev-start.py out/disk.raw out --accel "$ACCEL" --follow "$FOLLOW" \
           --digest-file out/digest.txt --version "$VERSION" --timeout 1800 | tee out/dev-start.txt
+        df -BG --output=avail / | tail -1 | sed 's/^ */free after the start, with the image twice and the disk: /' | tee out/disk-free.txt
         rm -f out/disk.raw
     - name: Sign, read back and tag (rehearsal)
       if: env.PUBLISH != 'true'

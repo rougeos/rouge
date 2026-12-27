@@ -281,6 +281,8 @@ gh workflow run base.yml -R rougeos/rouge --ref main -f variant=apple -f variant
 
 After the variant job passed: `variant dev (apple)` seals the TEST image with throwaway keys, reads it for firmware of Apple's and of its radio chips' maker (`os/tools/mac-firmware-check`: the sealed image file by file and the initramfs inside its UKI; it stops the run before anything is pushed), pushes `ghcr.io/rougeos/rouge-dev:<commit>-apple`, installs it on a disk and starts it in a virtual machine. `dev sign` signs it with the TEST/dev image's key and reads it back with the image's own policy; `variant tag` then writes `rouge-dev:apple-<version>` and moves `rouge-dev:apple`, never backwards (`os/tools/lab-tag --profile apple`). From another branch the same run is a rehearsal against a registry on the runner, and publishes nothing.
 
+How long it takes (rehearsal run 52079493582, 2026-12-27): 57 minutes. The variant job took 50, of which the build 43, with the kernel from the cache and many of our own elements built anew; `variant dev (apple)` took 6.5, of which sealing 2.5 and installing and starting 2.5. The start, emulated, reached its login after 95 seconds.
+
 A Mac installed with `rouge-install --follow ghcr.io/rougeos/rouge-dev:apple ...` updates from that tag, takes only signed images and goes back with `rouge-update back`. A version listed in `os/files/update/steps` is looked for as `rouge-dev:apple-<version>`, so it has to be published here too: `variant tag` stops otherwise.
 
 The image holds none of linux-firmware's `brcm/` and `cypress/`: a Mac's radios take the files that `rouge-apple-fwextract` reads from its own macOS partition.
@@ -305,7 +307,7 @@ On your own hardware, with your boot chain: the UKI is a normal EFI program for 
 
 In our CI, on every build: its kernel element's own checks (for `pages16k`: 16 KiB pages and the release, as built); `kernel-check`; `variant-check`; `bootc container lint`; the initramfs guard; sealing with its digest check.
 
-Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our aarch64 image under emulation there did not finish in 35 minutes ([spec 36](../../specs/36-page-sizes.md)). So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
+Not in CI for a variant's own build: starting it. The hosted arm64 runners have no KVM. (An earlier start of our aarch64 image under emulation there did not finish in 35 minutes, [spec 36](../../specs/36-page-sizes.md); the Mac's image, 16 KiB kernel, does start in the publishing run above.) So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
 
 ## Not built yet
 
