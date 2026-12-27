@@ -1,5 +1,5 @@
-# Checks the video translator (os/video-translator): its tests, the linter, and each format's fuzz
-# target for a minute. The second job plays a film through it and the kernel's virtual decoder, which
+# Checks the video translator (os/video-translator): its tests, also under Miri, the linter, and each
+# format's fuzz target for a minute. The second job plays a film through it and the kernel's virtual decoder, which
 # the hosted machines' kernel has.
 name: video-translator
 
@@ -36,7 +36,12 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
-          tests/libva
+      - name: The same tests under Miri, which sees each wrong use of memory
+        working-directory: os/video-translator
+        run: |
+          nightly=nightly-2026-12-24
+          rustup toolchain install $nightly --profile minimal --component miri,rust-src
+          MIRIFLAGS=-Zmiri-disable-isolation cargo +$nightly miri test --locked --lib
       - name: Each format's fuzz target, for a minute
         working-directory: os/video-translator
         run: |
@@ -58,6 +63,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: libva's and the kernel's structures, as a C compiler sees them
+        if: matrix.format == 'hevc'
+        working-directory: os/video-translator
+        run: |
+          tests/libva
+          tests/kernel
       - name: Play films through the translator, and compare what the virtual decoder got
         run: os/video-translator/tests/virtual-decoder ${{ matrix.format }} "$RUNNER_TEMP/results"
       - name: Keep what the players and the kernel said

@@ -9,7 +9,7 @@ pub use crate::places::State;
 use crate::say::{is_on, say, say_all};
 use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind, Result};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -50,8 +50,9 @@ impl From<Error> for Unsent {
 }
 
 pub struct Queue {
-    video: Video,
+    // Before the decoder's file, so that nothing holds that one open when it is closed.
     inputs: Vec<Input>,
+    video: Video,
     places: Places<Arc<Picture>>,
     time: u64,
     /// How many requests were sent.
@@ -75,8 +76,39 @@ impl Drop for Queue {
     }
 }
 
+/// A decoder that did not answer and is left to a thread of its own, with the memory of its film.
+struct Left;
+
+static LEFT: AtomicUsize = AtomicUsize::new(0);
+/// How many of them there may be before no other is opened. A guess: one may be bad luck, and each
+/// holds a film's pictures.
+const MOST_LEFT: usize = 4;
+
+impl Left {
+    fn new() -> Left {
+        LEFT.fetch_add(1, Ordering::Relaxed);
+        Left
+    }
+
+    fn are_too_many() -> bool {
+        LEFT.load(Ordering::Relaxed) >= MOST_LEFT
+    }
+}
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        LEFT.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 impl Queue {
     pub fn new(video: Video, media: &Media) -> Result<Queue> {
+        if Left::are_too_many() {
+            say(format_args!(
+                "no other is opened: {MOST_LEFT} decoders do not answer"
+            ));
+            return Err(Error::new(ErrorKind::ResourceBusy, "decoders that do not answer"));
+        }
         let count = video.reserve(Side::Film, Memory::Own, REQUESTS)?;
         let inputs = (0..count)
             .map(|at| {
@@ -239,8 +271,12 @@ impl Queue {
             if self.wait(&request, until).is_err() {
                 say(format_args!("the decoder does not answer and is left to itself"));
                 // The library stays loaded for it (build.rs). Without a thread, it ends here.
-                let left = std::thread::Builder::new().name("video-translator".into());
-                let _ = left.spawn(move || drop(self));
+                let thread = std::thread::Builder::new().name("video-translator".into());
+                let left = Left::new();
+                let _ = thread.spawn(move || {
+                    drop(self);
+                    drop(left);
+                });
                 return false;
             }
         }
@@ -284,5 +320,19 @@ impl Queue {
             return Err(Error::new(ErrorKind::TimedOut, "the decoder does not answer"));
         }
         self.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decoders_that_do_not_answer_are_not_opened_without_end() {
+        let mut left: Vec<_> = (0..MOST_LEFT).map(|_| Left::new()).collect();
+        assert!(Left::are_too_many());
+        // One of them ended after all.
+        left.pop();
+        assert!(!Left::are_too_many());
     }
 }

@@ -55,6 +55,7 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         pixel_format: kind.pixel_format,
         pitch: 0,
         size,
+        is_whole: true,
     };
     if video.set_layout(Side::Film, &data).map_err(failed)?.pixel_format != kind.pixel_format {
         return Err(Refusal::Profile);
@@ -92,21 +93,28 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         };
         layout = video.set_layout(Side::Pictures, &wanted).map_err(failed)?;
     }
-    // What we tell the player of the memory rests on this answer, so it must hold together.
-    let row = width as u64 * if film.depth > 8 { 2 } else { 1 };
-    let rows = layout.height as u64 * 3 / 2;
-    let is_whole = layout.pixel_format == pixel_format
-        && layout.width >= width
-        && layout.height >= height
-        && layout.pitch as u64 >= row
-        && layout.size as u64 >= layout.pitch as u64 * rows;
-    is_whole
+    (layout.pixel_format == pixel_format && holds(&layout, film))
         .then_some(Opened {
             video,
             format,
             layout,
         })
         .ok_or(Refusal::Decoder("its pictures' layout"))
+}
+
+/// Whether a film's pictures fit into a layout. What we tell the player of the memory rests on the
+/// decoder's answer, so it must hold together.
+fn holds(layout: &Layout, film: &Film) -> bool {
+    let row = layout.width as u64 * if film.depth > 8 { 2 } else { 1 };
+    // Colour has half the rows, and each row has as many bytes: a pair of them for two columns.
+    let rows = layout.height as u64 + layout.height.div_ceil(2) as u64;
+    let bytes = (layout.pitch as u64).checked_mul(rows);
+    layout.is_whole
+        && layout.width >= film.width.next_multiple_of(2)
+        && layout.width.is_multiple_of(2)
+        && layout.height >= film.height
+        && layout.pitch as u64 >= row
+        && bytes.is_some_and(|it| it <= layout.size as u64)
 }
 
 /// Leaves out a profile that did not open with each of its depths. A player asks for a profile and
@@ -138,6 +146,16 @@ fn pair(named: &str) -> Option<(PathBuf, PathBuf)> {
 }
 
 impl Decoder {
+    /// A decoder that is not there, with these profiles, for the tests of libva's calls.
+    #[cfg(test)]
+    pub fn none(profiles: &[(i32, u8)]) -> Decoder {
+        Decoder {
+            video: "/dev/null".into(),
+            media: "/dev/null".into(),
+            profiles: profiles.to_vec(),
+        }
+    }
+
     /// The first decoder that takes one of our formats, among the files this process may open.
     /// `VIDEO_TRANSLATOR_FILES` is for tests on a computer that also has a camera: it names the
     /// one pair to look at, and nothing else is opened then, not even to ask what it is.
@@ -327,6 +345,55 @@ mod tests {
         assert_eq!(whole(all[..2].iter().copied()), all[..1]);
         assert_eq!(whole(all[1..].iter().copied()), all[1..]);
     }
+
+    #[test]
+    fn a_layout_has_room_for_every_row() {
+        let film = |depth| Film {
+            profile: PROFILE_HEVC_MAIN,
+            width: 1919,
+            height: 1081,
+            depth,
+        };
+        let layout = Layout {
+            width: 1920,
+            height: 1081,
+            pitch: 1920,
+            // 1,081 rows of brightness and 541 of colour.
+            size: 1920 * 1622,
+            is_whole: true,
+            ..Default::default()
+        };
+        assert!(holds(&layout, &film(8)));
+        assert!(!holds(&layout, &film(10)));
+        let most = u32::MAX;
+        for wrong in [
+            Layout {
+                size: layout.size - 1,
+                ..layout
+            },
+            Layout {
+                width: 1919,
+                ..layout
+            },
+            Layout {
+                height: 1080,
+                ..layout
+            },
+            Layout {
+                is_whole: false,
+                ..layout
+            },
+            Layout {
+                height: most,
+                pitch: most,
+                size: most,
+                ..layout
+            },
+        ] {
+            assert!(!holds(&wrong, &film(8)), "{wrong:?}");
+        }
+    }
+
     #[test]
     fn a_named_pair_is_two_files_or_nothing() {
         let both = ("/dev/video3".into(), "/dev/media1".into());

@@ -1,6 +1,7 @@
 //! Structures of numbers, read from bytes and written as bytes.
 use std::cell::UnsafeCell;
 use std::mem::{size_of, MaybeUninit};
+use std::sync::{Mutex, MutexGuard};
 
 /// A structure for which any bytes are a valid value.
 ///
@@ -88,10 +89,14 @@ unsafe impl<T: Readable, const N: usize> Readable for [T; N] {}
 unsafe impl<T: Writable, const N: usize> Writable for [T; N] {}
 
 /// Bytes that the player writes through a pointer we gave it, while we hold them.
-pub struct Shared(Box<[UnsafeCell<u8>]>);
+pub struct Shared {
+    bytes: Box<[UnsafeCell<u8>]>,
+    /// Held while we copy in or out ourselves: a player may ask for both at once, on two threads.
+    ours: Mutex<()>,
+}
 
-// SAFETY: the bytes are only ever copied in and out; the player promises, as VA-API asks, not to
-// write while it asks us to read.
+// SAFETY: the bytes are only ever copied in and out, under the lock; the player promises, as VA-API
+// asks, not to write through its pointer while it asks us to read.
 unsafe impl Send for Shared {}
 // SAFETY: as above.
 unsafe impl Sync for Shared {}
@@ -102,27 +107,43 @@ impl Shared {
         let mut cells = Vec::new();
         cells.try_reserve_exact(size).ok()?;
         cells.resize_with(size, || UnsafeCell::new(0));
-        Some(Shared(cells.into_boxed_slice()))
+        Some(Shared {
+            bytes: cells.into_boxed_slice(),
+            ours: Mutex::default(),
+        })
     }
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.bytes.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.bytes.is_empty()
     }
+    /// For the player.
     pub fn pointer(&self) -> *mut u8 {
-        self.0.as_ptr() as *mut u8
+        // Through the cells: they are what allows a write behind a shared reference.
+        UnsafeCell::raw_get(self.bytes.as_ptr())
+    }
+    fn lock(&self) -> MutexGuard<'_, ()> {
+        self.ours.lock().unwrap_or_else(|it| it.into_inner())
     }
     pub fn copy_out(&self) -> Vec<u8> {
-        // SAFETY: the box holds `len` bytes, all written at the start.
-        unsafe { std::slice::from_raw_parts(self.pointer(), self.len()).to_vec() }
+        let mut out = vec![0; self.len()];
+        let _ours = self.lock();
+        // SAFETY: both have `len` bytes, all of them written, and `out` is new memory.
+        unsafe { std::ptr::copy_nonoverlapping(self.pointer(), out.as_mut_ptr(), out.len()) };
+        out
     }
-    /// Copies `from` in at `at`; nothing if it does not fit.
-    pub fn copy_in(&self, at: usize, from: &[u8]) -> bool {
-        let fits = at.checked_add(from.len()).is_some_and(|end| end <= self.len());
-        if fits {
-            // SAFETY: the range lies inside the box, and `from` is not part of it.
-            unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), self.pointer().add(at), from.len()) }
+    /// Copies `size` bytes in at `at`; false, and nothing copied, if they do not fit.
+    ///
+    /// # Safety
+    /// `from` has as many bytes, none of them in here, and nobody writes them meanwhile.
+    #[must_use]
+    pub unsafe fn copy_in(&self, at: usize, from: *const u8, size: usize) -> bool {
+        let fits = at.checked_add(size).is_some_and(|end| end <= self.len());
+        if fits && size > 0 {
+            let _ours = self.lock();
+            // SAFETY: inside the box, and the caller's promise.
+            unsafe { std::ptr::copy_nonoverlapping(from, self.pointer().add(at), size) }
         }
         fits
     }

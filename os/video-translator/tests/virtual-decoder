@@ -54,15 +54,15 @@ for path in "$out"/*."$suffix"; do
     judge "the controls mean the same, for each picture's first slice" \
         tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first
     # Again and again: the film's end, with slices still on their way, once stopped the kernel.
-    for _ in 1 2 3 4; do
-        judge "FFmpeg plays it slice by slice" played "$name-slices" \
+    for round in 1 2 3 4; do
+        judge "FFmpeg plays it slice by slice" played "$name-slices-$round" \
             env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
             ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+        judge "all of it, without an error" \
+            grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-slices-$round.log"
+        judge "the controls mean the same, for all slices" \
+            tests/compare-traces "$format" "$out/$name-slices-$round.trace" "$out/$name-theirs.trace"
     done
-    judge "all of it, without an error" \
-        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-slices.log"
-    judge "the controls mean the same, for all slices" \
-        tests/compare-traces "$format" "$out/$name-slices.trace" "$out/$name-theirs.trace"
 done
 if [ -n "$beyond" ]; then
     echo "== $beyond: refused at the opening, so the processor plays it"
@@ -103,16 +103,19 @@ took=$SECONDS
 said silent 'frames decoded\|video-translator: [^rp]'
 judge "it is noticed" grep -q 'left to itself' "$out/silent.log"
 judge "the player ends by itself, after $took seconds" test $took -lt 20
-judge "the other film is whole" grep -q "$pictures frames decoded; 0 decode errors" "$out/silent.log"
+# FFmpeg's last lines tell the films apart: "Input stream #1:0 (video): ... 50 frames decoded; ...".
+judge "the other film is whole" \
+    grep -q "Input stream #1:0.* $pictures frames decoded; 0 decode errors" "$out/silent.log"
 
 echo "== mpv"
 judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-device="$card" --vo=null --ao=null \
     --untimed "$out/plain.$suffix"
 said mpv 'hardware\|error\|fail\|video-translator: [^rp]'
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
+
 echo "== the folder for a real decoder"
 # The virtual one draws a pattern of its own, so the folder's script must find every picture wrong.
-tests/pack "$drivers/translator_drv_video.so" "$out/pack" visl >/dev/null
+tests/pack "$drivers/translator_drv_video.so" "$out/pack" visl "$format" >/dev/null
 # A camera stands beside the decoder here: the kernel's virtual one. The script must open the
 # decoder's two files and no other, though it could.
 wanted=$(for it in /dev/video* /dev/media*; do echo "$it"; done)
@@ -122,15 +125,18 @@ sudo chmod a+rw /dev/video* /dev/media*
 echo "with the camera: $(echo /dev/video* /dev/media*)"
 judge "a camera is there" test "$(echo /dev/video* | wc -w)" -gt 1
 opened() { grep -o '"/dev/\(video\|media\|v4l\)[^"]*"' "$1" | tr -d '"' | sort -u; }
-strace -f -qq -e trace=open,openat,openat2 -o "$out/pack.opened" "$out/pack/run" >"$out/pack.log" 2>&1 || true
-grep '^==\|PASSED\|FAILED\|VERDICT' "$out/pack.log"
+# KILL=1: this machine may stop, so the player is killed here too.
+KILL=1 strace -f -qq -e trace=open,openat,openat2 -o "$out/pack.opened" "$out/pack/run" >"$out/pack.log" 2>&1 || true
+grep '^==\|PASSED\|FAILED\|NOT TAKEN\|VERDICT' "$out/pack.log"
 grep 'dev/video\|dev/media\|taken' "$out/pack.log" | sort | uniq -c
 judge "the decoder is described" grep -q 'taken: /dev/video0 and /dev/media0' "$out/pack.log"
 judge "of the video files, the decoder's two are opened and no other" \
     test "$(opened "$out/pack.opened")" = "$(sort -u <<<"$wanted")"
 judge "it names no computer and no path" eval '! grep -rqF -e "$(uname -n)" -e "$out" "$out"/pack/results/*.log "$out/pack/results/results.txt"'
 judge "wrong pictures are found" grep -q 'FAILED: 50 of 50 pictures differ, the first is number 0' "$out/pack.log"
-judge "a film that is not taken is no picture" grep -q 'FAILED: no picture from the decoder' "$out/pack.log"
+judge "a film that is not for this decoder is told apart" grep -q 'NOT TAKEN' "$out/pack.log"
+judge "the player was killed in the middle, and is gone" \
+    eval 'grep -q "ended in the middle: the player is killed" "$out/pack.log" && ! grep -q "VERDICT: stopped" "$out/pack.log"'
 judge "nothing passed" eval '! grep -q PASSED "$out/pack.log"'
 echo unknown >"$out/pack/decoder"
 strace -f -qq -e trace=open,openat,openat2 -o "$out/none.opened" "$out/pack/run" >"$out/none.log" 2>&1 || true

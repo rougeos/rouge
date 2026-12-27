@@ -36,7 +36,7 @@ impl Recording {
             for _ in 0..number(from)? {
                 slices.push(Slice {
                     parameters: run(from)??,
-                    data: run(from)??,
+                    data: run(from)??.into(),
                 });
             }
             pictures.push((
@@ -107,12 +107,74 @@ pub fn write_picture(surface: u32, sent: &Sent) -> Vec<u8> {
     run(Some(&sent.picture));
     run(sent.matrix.as_deref());
     let mut slices = (sent.slices.len() as u32).to_le_bytes().to_vec();
-    for bytes in sent.slices.iter().flat_map(|it| [&it.parameters, &it.data]) {
+    for bytes in sent.slices.iter().flat_map(|it| [&it.parameters[..], &it.data]) {
         slices.extend((bytes.len() as u32).to_le_bytes());
         slices.extend(bytes);
     }
     out.extend(slices);
     out
+}
+
+/// A recording with single bytes changed: three bytes of `by` for each, its place and what to turn
+/// round in it. Its lengths may change too; `None` if it cannot be read then.
+pub fn changed(recording: &Recording, by: &[u8]) -> Option<Recording> {
+    let mut bytes = write_film(&recording.film);
+    for (surface, sent) in &recording.pictures {
+        bytes.extend(write_picture(*surface, sent));
+    }
+    for [low, high, turned] in by.as_chunks::<3>().0 {
+        let place = u16::from_le_bytes([*low, *high]) as usize;
+        let size = bytes.len();
+        bytes[place % size] ^= turned;
+    }
+    Recording::read(&bytes)
+}
+
+/// Writes a header bit by bit, as an encoder would.
+#[derive(Clone, Debug, Default)]
+pub struct Writer(Vec<bool>);
+
+impl Writer {
+    pub fn bits(mut self, value: u32, count: u32) -> Self {
+        self.0.extend((0..count).rev().map(|at| value >> at & 1 == 1));
+        self
+    }
+    /// The specifications' ue(v), as values and their widths.
+    pub fn golomb_bits(value: u32) -> [(u32, u32); 2] {
+        let size = (value + 1).ilog2();
+        [(0, size), (value + 1, size + 1)]
+    }
+    pub fn golomb(self, value: u32) -> Self {
+        let [(zeros, size), (value, width)] = Self::golomb_bits(value);
+        self.bits(zeros, size).bits(value, width)
+    }
+    /// The specifications' se(v).
+    pub fn signed(self, value: i32) -> Self {
+        let twice = value.unsigned_abs() * 2;
+        self.golomb(if value > 0 { twice - 1 } else { twice })
+    }
+    /// A 1 and zeros up to the end of a byte.
+    pub fn end(mut self) -> Vec<u8> {
+        self.0.push(true);
+        let byte = |bits: &[bool]| (0..8).fold(0, |all, at| all << 1 | *bits.get(at).unwrap_or(&false) as u8);
+        self.0.chunks(8).map(byte).collect()
+    }
+}
+
+/// A structure of libva's as a player sends it: these fields, and 0 in all others.
+#[macro_export]
+macro_rules! sent {
+    ($kind:ident { $($field:ident: $value:expr),* $(,)? }) => {{
+        let mut all: $kind = $crate::border::plain::zeroed();
+        let mut bytes = vec![0; std::mem::size_of::<$kind>()];
+        $(
+            all.$field = $value;
+            let value = all.$field.to_le_bytes();
+            let at = std::mem::offset_of!($kind, $field);
+            bytes[at..at + value.len()].copy_from_slice(&value);
+        )*
+        bytes
+    }};
 }
 
 fn number(from: &mut &[u8]) -> Option<u32> {
@@ -146,7 +208,7 @@ mod tests {
         };
         let slice = Slice {
             parameters: vec![1, 2],
-            data: vec![3],
+            data: vec![3].into(),
         };
         let sent = Sent {
             picture: vec![9; 5],

@@ -6,6 +6,7 @@
 use crate::border::kernel_abi::{HEVC_PROFILE, PIX_HEVC_SLICE};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 pub mod hevc;
 
@@ -136,12 +137,13 @@ pub struct Sent {
     pub slices: Vec<Slice>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Slice {
     /// libva's slice parameters for the format.
     pub parameters: Vec<u8>,
-    /// The buffer they point into. Offsets and sizes in the parameters are not checked.
-    pub data: Vec<u8>,
+    /// The buffer they point into, which slices may share. Offsets and sizes in the parameters are
+    /// not checked.
+    pub data: Arc<[u8]>,
 }
 
 /// The timestamp by which the kernel knows each picture that was decoded.
