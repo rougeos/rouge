@@ -32,6 +32,27 @@ OF_MORE = {"LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8", "PANGO_LANGUAGE": "fr_CH.UTF-8
 # None of it again.
 BACK = {"more_languages": [], "formats": ""}
 
+# The shapes of Chinese characters follow the list too (T2093). English comes
+# first, and Japanese or Simplified Chinese only further down; a file in Files
+# has a name of characters that the two write differently.
+FILES, HAN = "com.rougeos.Files", "\u76f4\u9aa8\u4eca\u4ee4.txt"
+JAPANESE, CHINESE = ({"language": "en_US.UTF-8", "more_languages": [x], "formats": ""} for x in ("ja_JP.UTF-8", "zh_CN.UTF-8"))
+
+# What the compositor's control socket answers, with the sha256 of the picture
+# that follows, if one does.
+ASK = r'''
+import hashlib, json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+n = sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]
+s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(os.path.join(rt, n))
+s.sendall(sys.argv[1].encode() + b"\\n")
+f = s.makefile("rb")
+r = json.loads(f.readline())
+if r.get("bytes"):
+    r["sha256"] = hashlib.sha256(f.read(r["bytes"])).hexdigest()
+print(json.dumps(r))
+'''
+
 # The caller's own change of their account, and the answer.
 CHANGE = r'''
 import json, os, socket, sys
@@ -217,6 +238,88 @@ def visit(name, user, uid, own, more=None, change=None):
     check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
 
 
+def shapes(user, uid, name, alone):
+    """Two pictures of the list of files in a window of Files, on a folder that
+    holds the one file: as the session has it, and then with `alone` as the one
+    language that Files' text has (T2093). Each is a digest of the picture, or
+    None. The words of the window stay English in both."""
+    program = f"{as_person(uid)} systemd-run --user -q --pipe --wait --expand-environment=no"
+    home = out(f"getent passwd {user} | cut -d: -f6")
+    folder, unit = f"{home}/user/han", f"app-{FILES}.service"
+    drop = f"/run/user/{uid}/systemd/user/{unit}.d"
+
+    def control(ask):
+        said = sh(f"{program} python3 -I -c \"$ASK\" '{json.dumps(ask)}' 2>&1", env={"ASK": ASK})[1]
+        try:
+            return json.loads(said.splitlines()[-1])
+        except (ValueError, IndexError):
+            return {}
+
+    def windows():
+        return [w for w in control({"cmd": "windows"}).get("windows", []) if w.get("app_id") == FILES]
+
+    def picture():
+        """The window's list, once it has come to rest."""
+        wait(lambda: len(windows()) == 1 and windows()[0].get("width"), 40)
+        if len(windows()) != 1:
+            return None, windows()
+        w = windows()[0]
+        # Inside the window: clear of the column of places at the left and of
+        # what the window says below the list, such as the room that is left.
+        rect = [w["x"] + w["width"] // 3, w["y"], w["width"] * 2 // 3 - 8, w["height"] * 3 // 4]
+        last = None
+        for _ in range(30):
+            time.sleep(1)
+            now = control({"cmd": "picture", "rect": rect}).get("sha256")
+            if now and now == last:
+                return now, rect
+            last = now
+        return None, rect
+
+    def shot(label):
+        sh(f"{program} systemctl --user stop {unit} 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service' 2>&1")
+        # With nothing kept from the last window, this one is like it.
+        sh(f"{program} rm -rf {home}/apps/{FILES}/data 2>&1")
+        sh(f"{program} systemctl --user start {unit} 2>&1")
+        rc, said = sh(f"{program} gdbus call --session --timeout 30 --dest {FILES} --object-path /{FILES.replace('.', '/')} "
+                      f"--method org.freedesktop.Application.Open \"['file://{folder}']\" '@a{{sv}} {{}}' 2>&1")
+        got, rect = picture()
+        print(f"{name}, {label}: open rc {rc} {said[-200:]}; picture {got} of {rect}", flush=True)
+        return got
+
+    sh(f"{program} mkdir -p {folder} 2>&1")
+    # A time of its own would be another word in the list each day.
+    sh(f"{program} touch -d 2020-01-02T03:04:05Z {folder}/{HAN} 2>&1")
+    listed = shot("as the session has it")
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/t2093.conf", "w") as f:
+        f.write(f"[Service]\nEnvironment=PANGO_LANGUAGE={alone}\n")
+    sh(f"{program} systemctl --user daemon-reload")
+    one = shot(f"with {alone} alone")
+    os.unlink(f"{drop}/t2093.conf")
+    sh(f"{program} systemctl --user daemon-reload; {program} systemctl --user stop {unit}")
+    return listed, one
+
+
+def shapes_visit(name, user, uid, language, change=None):
+    """A session of `user`, in which Files shows the Han name (see `shapes`);
+    `change` is what they ask of their account before they sign out."""
+    program = f"{as_person(uid)} systemd-run --user -q --pipe --wait --expand-environment=no"
+    ok = sh(f"rouge-accounts signin {user}", env={"PASSWORD": PASSWORD})[0] == 0
+    rc, said = sh(f"rouge-session start {user} 2>&1")
+    check(f"{name}_signed_in", ok and rc == 0, said)
+    got = languages(out(f"{program} env").splitlines())
+    check(f"{name}_listed", got.get("PANGO_LANGUAGE") == f"en_US.UTF-8:{language}", got)
+    pictures = shapes(user, uid, name, language)
+    check(f"{name}_shapes", pictures[0] and pictures[0] == pictures[1], pictures)
+    if change:
+        rc, said = sh(f"{program} python3 -I -c \"$CHANGE\" '{json.dumps(change)}' 2>&1", env={"CHANGE": CHANGE})
+        check(f"{name}_changes", rc == 0 and '"parameters"' in said, (rc, said))
+    rc, said = sh(f"rouge-accounts signout {user}")
+    check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
+    return pictures[0]
+
+
 def screen(name, own):
     """The sign-in screen's language."""
     got = of_process(out("systemctl show -P MainPID rouge-greeter.service"))
@@ -270,7 +373,10 @@ def main():
     # from this one, and nothing of them is left in the one after she has given
     # them back.
     visit("mia_more", MIA, mia, OWN, OF_MORE, change=BACK)
-    visit("mia_back", MIA, mia, OWN)
+    visit("mia_back", MIA, mia, OWN, change=JAPANESE)
+    japanese = shapes_visit("mia_japanese", MIA, mia, "ja_JP.UTF-8", CHINESE)
+    chinese = shapes_visit("mia_chinese", MIA, mia, "zh_CN.UTF-8")
+    check("shapes_differ", japanese and chinese and japanese != chinese, (japanese, chinese))
 
     check("file_after_visits", files() == before, files())
     started_anew("service_anew", "rouge-accounts", ("stop", "start"))

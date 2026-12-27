@@ -259,6 +259,9 @@ for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; do
 mkdir -p $rt/bin && cp @SPAWN@ $rt/bin/flatpak-spawn
 "$ld" --list @SPAWN@ | grep -o '/usr[^ ]*' | while read -r l; do with "$l"; done
 with /usr/libexec/glycin-loaders/2+/glycin-image-rs
+# With which an app of the tests calls another one (T661); the stock Platform
+# has its own.
+with /usr/bin/gdbus
 # The MIME database's files by which the framework tells a file's kind, and the
 # picture library a picture's (magic, its first bytes).
 for f in globs2 subclasses aliases magic; do take /usr/share/mime/$f; done
@@ -328,6 +331,47 @@ done
 """
 
 
+# The framework's call for a picture, timed from the call to the file's size
+# and to the pixels (T1016). askHelper and helperInFlatpak are the framework's:
+# readPicture is these two and the picture made of the pixels.
+TIMED = r"""
+import { open } from "node:fs/promises";
+import { askHelper, helperInFlatpak } from "./helper.ts";
+for (const name of ["dl1.jpeg", "dl1.png"]) {
+  const file = await open(new URL(name, import.meta.url), "r");
+  const said = {};
+  const start = performance.now();
+  const answer = await askHelper(helperInFlatpak("/app/lib/kit/libexec/rouge/picture-helper"), {
+    file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png"],
+    isBackground: false, signal: new AbortController().signal,
+    onFacts: facts => { said.size_ms = performance.now() - start; said.size = facts.original; },
+  }, () => {});
+  said.picture_ms = performance.now() - start;
+  said.kind = answer.kind;
+  await file.close();
+  console.log("said=" + JSON.stringify([name, said]));
+}
+"""
+
+
+def timed(u, own):
+    """How long a picture takes an app of ours in its sandbox. The times are
+    printed; the limits only catch a call that hangs on something."""
+    with open(f"{WORK}/timed.mjs", "w") as f:
+        f.write(TIMED)
+    os.chmod(f"{WORK}/timed.mjs", 0o644)
+    _, out = u(f"cp {WORK}/timed.mjs /run/apprepo/helper.ts {own}/ && "
+               f"flatpak run --user --command=/app/lib/kit/bin/node {APP} {own}/timed.mjs 2>&1")
+    note("a picture through the framework's call, and its times", out)
+    said = dict(json.loads(line[5:]) for line in out.splitlines() if line.startswith("said="))
+    for name, kind in (("dl1.jpeg", "JPEG"), ("dl1.png", "PNG")):
+        a = said.get(name, {})
+        checks[f"the framework's call gives a {kind}'s size, then its pixels, in time"] = (
+            a.get("kind") == "pixels" and a.get("size") == {"width": 60, "height": 40, "unit": "pixels"}
+            and a.get("size_ms", 1e9) < 5000 and a.get("picture_ms", 1e9) < 10000)
+    u(f"rm -f {own}/timed.mjs {own}/helper.ts")
+
+
 def pictures(u):
     """The picture helper the framework's extension carries (T1017), found and
     started from inside the app: a JPEG, which its own decoder reads, and a
@@ -373,6 +417,7 @@ def pictures(u):
         "unconfined=1" in lines and said["unconfined"][0].get("error") == "cannotConfine" and not said["unconfined"][1])
     if not all(f"{k}=0" in lines for k in files):
         note("the portal's journal", u.direct("journalctl", "--user", "-u", "flatpak-portal", "-o", "cat", "--no-pager", "-n", "30")[1])
+    timed(u, own)
     u(f"rm -f {own}/dl1.*")
 
 
@@ -678,6 +723,7 @@ def folder(user):
     os/files/flatpak/no-folders.list) and to anyone's app; then a file given
     to ours through its exported entry, as a file manager gives one."""
     u = User(user)
+    dies_at_start(user)
     u(f"flatpak kill {APP}")
     d = f"{u.home}/user/dl-folder"
     u(f"mkdir -p {d} && echo the-chosen-one > {d}/chosen.txt && echo the-neighbour > {d}/neighbour.txt")
@@ -728,6 +774,13 @@ def folder(user):
         # Not the unit's alone: Flatpak has moved the app to a scope of its own.
         note("the user's journal", u.direct("journalctl", "--user", "-o", "cat", "--no-pager", "-n", "40")[1])
         return
+    # The app is open. Another app, from its own sandbox and let through to it
+    # by the bus proxy, asks it to come forward, as a second start of it would
+    # (T661): the app itself refuses, by name.
+    _, out = u(f"flatpak run --user --talk-name={APP} --command=gdbus {ORDINARY} call --session --timeout 20 "
+               f"--dest {APP} --object-path /{APP.replace('.', '/')} --method org.freedesktop.Application.Activate '@a{{sv}} {{}}' 2>&1")
+    note("another app's launch of it, from that app's sandbox", out)
+    checks["a launch from another app's sandbox is refused by the app, as not a copy of it"] = "com.rougeos.Launch.NotACopy" in out
     beside = os.path.dirname(given)
     # Read by the app itself: another start of the same id, a shell this time.
     _, out = u(f"flatpak run --user --command=sh {APP} -c '"
@@ -744,6 +797,36 @@ def folder(user):
 
 
 FILES, TRIAL = "com.rougeos.Files", "org.example.FilesTrial"
+
+
+def dies_at_start(user):
+    """An app of the image that crashes before it has its name (T714): its
+    unit, given a program that does, in place of its own. Without the unit's
+    own answer the caller would be held for the bus's 120 s."""
+    u = User(user)
+    unit = f"app-{FILES}.service"
+    drop = f"/run/user/{pwd.getpwnam(user).pw_uid}/systemd/user/{unit}.d"
+    os.makedirs(drop, exist_ok=True)
+    shutil.chown(os.path.dirname(drop), user)
+    shutil.chown(drop, user)
+    with open(f"{drop}/t714.conf", "w") as f:
+        f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'sleep 0.3; kill -SEGV $$$$'\n")
+    u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
+    t = time.monotonic()
+    rc, out = u.direct("gdbus", "call", "--session", "--timeout", "30", "--dest", FILES, "--object-path",
+                       f"/{FILES.replace('.', '/')}", "--method", "org.freedesktop.Application.Activate", "@a{sv} {}", timeout=60)
+    took = time.monotonic() - t
+    note(f"a launch of Files, which crashes at its start (rc {rc}, {took:.2f} s)", out)
+    checks["a launch of an app that crashes at its start is answered, with the app's name"] = (
+        "com.rougeos.Launch.DidNotStart" in out and FILES in out and took < 10)
+    shutil.rmtree(drop)
+    u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
+    rc, out = u(f"systemctl --user start {unit} && systemctl --user is-active {unit}")
+    checks["and the app starts again once it can"] = rc == 0 and out.splitlines()[-1:] == ["active"]
+    if rc:
+        note("the start after it", u.direct("journalctl", "--user", "-u", unit, "-o", "cat", "--no-pager", "-n", "20")[1])
+
+
 MARKER, OTHER_NAME = "SharedHomeMarker.txt", "SharedHomeRenamed.txt"
 # As the user: what the compositor's control socket answers to a request, and
 # the sha256 of the picture that follows it, if one does.

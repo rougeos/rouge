@@ -3614,6 +3614,8 @@ def t_own_language():
                            "system_same", "signed_out")]
     visits += [f"mia_more_{what}" for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "bus",
                                                "every_process", "layout", "system_same", "changes", "signed_out")]
+    visits += ["mia_back_changes", "mia_japanese_changes", "shapes_differ"]
+    visits += [f"mia_{of}_{what}" for of in ("japanese", "chinese") for what in ("signed_in", "listed", "shapes", "signed_out")]
     checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "mia_computer_changes", "computer_chosen",
               "screen_anew", "screen_computer", "screen_after_mia", "file_after_visits", "service_anew",
               "file_after_service", "file_wiped", "finished"]
@@ -3630,7 +3632,9 @@ def t_own_language():
             "them all but the one that the image lacks (the desktop's own pieces, which do not use it, go without), and eight LC_ have the "
             "formats, in each of those places and in a program "
             "that the session's bus starts. There she gives them back, and after the next sign-in none of it is left. The file is the same one after the "
-            "sign-outs and after the service's stop and start, and is gone once the account is wiped")
+            "sign-outs and after the service's stop and start, and is gone once the account is wiped. Two sessions more, with English "
+            "first and then Japanese, or Simplified Chinese, further down the list (T2093): a window of Files on a file whose name "
+            "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
     # The TEST image has a sign-in screen where this credential asks for it.
@@ -5806,6 +5810,53 @@ def crashes(v, drive, asked, checks):
     return out
 
 
+# `scale.py VALUE` asks the compositor for that scale, or "default", as the
+# signed-in user (T361).
+G7_SCALE = """import json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(os.path.join(rt, sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))[0]))
+value = sys.argv[1] if sys.argv[1] == "default" else float(sys.argv[1])
+s.sendall(json.dumps({"cmd": "set_scale", "scale": value}).encode() + b"\\n")
+print(s.makefile().readline().strip())
+"""
+
+
+def g7_scale_and_back(windows, scale, checks, ev):
+    """T361, on the windows that are up: at 1.5 one that no longer fits is
+    fitted, and back at the screen's own scale each is where and as large as it
+    was. `windows` lists them and `scale` asks for one."""
+    def places():
+        return {w["id"]: (w.get("x"), w.get("y"), w.get("width"), w.get("height")) for w in windows() if w.get("mapped")}
+
+    def rest(want=None, seconds=30):
+        """The places once two readings are the same, and equal `want` when it is given."""
+        end, last = time.time() + seconds, None
+        while True:
+            time.sleep(2)
+            now = places()
+            if now and now == last and want in (None, now):
+                return now
+            last = now
+            if time.time() >= end:
+                return now
+
+    before = rest()
+    rc_up, up = scale("1.5")
+    at_15 = rest()
+    rc_down, down = scale("default")
+    after = rest(before)
+    ev.append(f"--- a change of scale to 1.5 and back (T361): before {before}; at 1.5 {at_15} (rc {rc_up}) {up[-300:]}; "
+              f"back {after} (rc {rc_down}) {down[-300:]}")
+    # Said, not judged: two windows side by side can still overlap by a pixel (T361, its second part).
+    ev.append(f"--- places at 1.5 in the screen's pixels: {[(x * 1.5, y * 1.5) for x, y, _, _ in at_15.values() if x is not None]}")
+    checks["a change of scale to 1.5 fits a window that no longer fits (T361)"] = (
+        rc_up == 0 and '"ok":true' in up.replace(" ", "") and set(at_15) == set(before) and at_15 != before)
+    checks["and back at the screen's own scale every window is where and as large as it was (T361)"] = (
+        rc_down == 0 and bool(before) and after == before)
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -5847,7 +5898,9 @@ def t_play():
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
     crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
             "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
-            "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
+            "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). While Files and a GTK window "
+            "are up, a change of scale to 1.5 moves or resizes what no longer fits, and back at the screen's own scale every "
+            "window is where and as large as it was (T361). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
             "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
@@ -7997,6 +8050,11 @@ def t_play():
         _, ws = wait_windows({"Files": is_files, "GTK": is_gtk}, seconds=60)
         time.sleep(5)
         screendump(qsock, "G7-emoji")
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+            t.write(G7_SCALE)
+        push_file(v, t.name, "/run/g7/scale.py")
+        os.unlink(t.name)
+        g7_scale_and_back(windows, lambda to: rcrun(f"{mgr} python3 /run/g7/scale.py {to}", timeout=60, lines=1), checks, ev)
         checks["Files and a GTK window stand for the picture of emoji (G7-emoji.png)"] = (
             rc_l == 0 and any(is_files(w) for w in ws) and any(is_gtk(w) for w in ws))
         ev.append(f"--- Files and GTK with the two lines (rc {rc_l}) {o_l}; windows: {json.dumps(ws)[:2000]}")
@@ -9315,7 +9373,8 @@ def t_delivery():
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
-                "JPEG and a PNG; started without that sandbox it refuses (T1017). The app's own appHelper() names the compiled program its package "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). The framework's own call for each, from inside the app, "
+                "gives the file's size and then its pixels, within 5 and 10 s; both times are recorded (T1016). The app's own appHelper() names the compiled program its package "
                 "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Its command started "
                 "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
                 "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
@@ -9336,7 +9395,10 @@ def t_delivery():
                 "~/user is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
                 ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
-                "same seven and still reads and writes ~/user. A text file given to the TEST app "
+                "same seven and still reads and writes ~/user. Files, given a program that crashes before it has the app's name, "
+                "answers a launch of it with DidNotStart and its id within 10 s, and starts again once it has its own program "
+                "(T714). The TEST app, open, refuses as not a copy of it a launch from the ordinary app's sandbox, which the bus "
+                "proxy lets through (T661). A text file given to the TEST app "
                 "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
                 "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
                 "to the document"),
