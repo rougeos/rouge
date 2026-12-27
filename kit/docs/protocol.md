@@ -449,7 +449,8 @@ the unit in which a Rust `str` is indexed and `str::rfind` answers.
 ### Style objects
 
 The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the field list there
-is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
+is the reference; any other key is dropped, and in development an inline `style` that holds one is
+named in the log). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
 `{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
 conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
