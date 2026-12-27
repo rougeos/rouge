@@ -32,7 +32,12 @@ Each entry says what changed, and one of:
 - **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
   gives the reader's own account, the others, whether the list is whole and what may be done with
   each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
-  stands in for the service in tests. No call that changes an account is there yet.
+  stands in for the service in tests.
+- **New: `accountsService` asks for the other changes of an account** (T1830): `change` (name,
+  language, keyboard; no password), and `remove`, `setAdministrator` and `add` for an administrator.
+  Every call, `setPassword` and `removeOwn` included, now ends only once `accounts.list` has been read
+  again, so an app needs no reading of its own after one ([the package](../packages/system/README.md),
+  "Changing an account").
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
   lists what is near by, and the computer looks only while a component that calls it is on screen;

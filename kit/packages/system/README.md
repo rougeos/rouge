@@ -704,6 +704,27 @@ Nothing tells of a change made elsewhere yet: read again when the window becomes
 save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
 a no.
 
+### Changing an account
+
+`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
+own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
+`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
+here: its calls come with the native part that shows the key (stage 4 of the service).
+
+- **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,**
+  whether anything changed or not. So when it resolves, `accounts.list` shows what is so: draw that, and
+  nothing that was guessed from the fields. `removeOwn` that is `done` ends at once: the removal has only
+  begun.
+- **Nothing is asked again by itself,** and there is no time limit.
+- **With `value` and `taken`, `field` is the parameter's name here,** such as `displayName` or `signInName`.
+- **`isSignedIn` of `remove` is what the page showed as the person pressed,** not what the list says by then.
+- `may` decides what a page offers. A call that it does not have still goes out, and ends as `notYet` or
+  `notAllowed`.
+
+In a test, `startFakeAccounts` (`@rouge-kit/system/testing`) is the file and the socket together: its
+`service` and `accounts` are the app's two, and `onCall` can lose a reply, refuse, or never answer.
+
 ### A call that takes a password
 
 The app has no password, only the handle of its field (`usePassword`, D248;

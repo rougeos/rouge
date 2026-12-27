@@ -7,7 +7,8 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accountsAt, type Accounts } from "./accountsList.ts";
+import { listAt, type Accounts } from "./accountsList.ts";
+import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
 import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
@@ -423,24 +424,99 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
 export interface FakeAccounts {
   /** `accounts`, read from this stand-in's file. */
   readonly accounts: Accounts;
+  /** `accountsService`, asked of this stand-in. */
+  readonly service: AccountsService;
   readonly file: string;
+  /** The calls that came, by method, in order. */
+  readonly calls: readonly string[];
   /** The file is put in its place whole: a list as the service writes it, or a text as it is.
    *  `undefined` removes it. */
   readonly setList: (list: Readonly<Record<string, unknown>> | string | undefined) => Promise<void>;
   readonly stop: () => Promise<void>;
 }
 
-/** A stand-in for the accounts service's file. With no `list`, not even its folder is there, as on a
- *  system without the service. */
-export async function startFakeAccounts(list?: Readonly<Record<string, unknown>> | string): Promise<FakeAccounts> {
+/** The usual end of a call: the file is written, then the call answered. `isLost`: the connection closes
+ *  in place of the answer. */
+export type FakeAccountsServe = (how?: { readonly isLost: boolean }) => Promise<void>;
+
+type AccountRow = Readonly<Record<string, unknown>>;
+
+/** A stand-in for the accounts service: its file and its socket. With no `list`, the file's folder is not
+ *  there, as on a system without the service.
+ *
+ *  A call changes the list as the service would, and ends as `changed` for another revision than the row
+ *  has. It judges nothing else. A test that wants another end takes the call in `onCall`: `call.fail`
+ *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
+ *  comes, or `serve` for the usual one.
+ *
+ *  No password reaches it: a call that takes one goes to it without a native part, with no more of a field
+ *  than whether something was typed. So `noPassword` and `notSame`, which come from the fields, are not
+ *  played here. */
+export async function startFakeAccounts(
+  list?: Readonly<Record<string, unknown>> | string,
+  onCall: (call: FakeCall, serve: FakeAccountsServe) => void = (_, serve) => void serve(),
+): Promise<FakeAccounts> {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   const file = join(folder, "accounts-list", "1000.json");
+  let now = list;
+  let added = 0;
   const setList: FakeAccounts["setList"] = async (next) => {
+    now = next;
     if (next === undefined) return rm(file, { force: true });
     await mkdir(dirname(file), { recursive: true });
     await writeFile(`${file}.new`, typeof next === "string" ? next : JSON.stringify(next));
     await rename(`${file}.new`, file);
   };
+
+  const serve = async (call: FakeCall, isLost: boolean) => {
+    const answer = (parameters: object) => (isLost ? call.close() : call.answer(parameters));
+    const refuse = (reason: string) => call.fail("Refused", { reason });
+    if (typeof now !== "object") return refuse("failed");
+    const rows = now.accounts as readonly AccountRow[];
+    const put = (accounts: readonly AccountRow[]) => setList({ ...(now as object), accounts });
+    const given = call.parameters;
+    if (call.method === "Add") {
+      const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
+      await put([...rows, {
+        account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
+        administrator: given.administrator, signed_in: false, may: [],
+      }]);
+      return answer({ account: id });
+    }
+    const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
+    if (row === undefined || row.revision !== given.revision) return refuse("changed");
+    if (call.method === "RemoveOwn") return answer({});
+    if (call.method === "Remove") {
+      await put(rows.filter((one) => one !== row));
+      return answer({});
+    }
+    const next: Record<string, unknown> = { ...row, revision: (given.revision as number) + 1 };
+    if (call.method === "SetAdministrator") next.administrator = given.administrator;
+    if (call.method === "Change") {
+      const { display_name: displayName, language, keyboard } = given as { display_name?: string; language?: string; keyboard?: { layout: string } };
+      if (displayName !== undefined) next.display_name = displayName;
+      // Empty is the computer's again, which the file says by leaving the field out.
+      if (language !== undefined) next.language = language || undefined;
+      if (keyboard !== undefined) next.keyboard = keyboard.layout ? keyboard : undefined;
+    }
+    await put(rows.map((one) => (one === row ? next : one)));
+    answer({ revision: next.revision });
+  };
+
   if (list !== undefined) await setList(list);
-  return { accounts: accountsAt(file), file, setList, stop: () => rm(folder, { recursive: true, force: true }) };
+  const service = await startFakeService(
+    { interface: "com.rougeos.Accounts", socket: { path: "" } },
+    (call) => onCall(call, (how) => serve(call, how?.isLost === true)),
+    folder,
+  );
+  const source = listAt(file);
+  return {
+    accounts: { list: source.list },
+    service: accountsServiceOver({ path: join(folder, "service") }, undefined, source.reread),
+    file, calls: service.calls, setList,
+    stop: async () => {
+      await service.stop();
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
 }
