@@ -2582,13 +2582,16 @@ fn main() {
                 p.grab(cx.state.seat.as_ref().unwrap(), serial);
                 surface.commit();
                 cx.state.popup_configured = false;
-                while !cx.state.popup_configured {
+                // One refused as it is made has popup_done and no configure.
+                while !cx.state.popup_configured && cx.state.popup_done == done_before {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
-                let buf = cx.buffer(w, h, rgb);
-                surface.attach(Some(&buf), 0, 0);
-                surface.damage_buffer(0, 0, w, h);
-                surface.commit();
+                if cx.state.popup_configured {
+                    let buf = cx.buffer(w, h, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.commit();
+                }
                 cx.roundtrip();
                 submenu = Some(Popup { surface, xdg, popup: p, fractional: None });
                 cx.dispatch_for(Duration::from_millis(300));
