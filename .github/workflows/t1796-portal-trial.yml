@@ -1,0 +1,16 @@
+# A trial on this branch alone (T1796); never lands.
+name: t1796 portal trial
+on:
+  push:
+    branches: [trial/t1796-portal]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - run: docker run --rm --privileged -v "$PWD/trial-t1796:/t:ro" "$(grep -v '^#' kit/tests/ci/box-base | grep -m1 .)" bash /t/run.sh
