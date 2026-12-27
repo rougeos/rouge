@@ -47,12 +47,27 @@ try:
     print(f"  a program in no sandbox that says org.example.Notes: the menu bar says {settle(bar)!r}", flush=True)
     run(); until(lambda: len(its()) > 1, 60); time.sleep(6); print(f"  opened by itself: {[(say(w), w['attention']) for w in its()]}\n  the strip says {strip()!r}", flush=True); picture("asking")
     each("first start"); picture("welcome"); end()
-    run("--writer"); until(its, 60); time.sleep(8); each("Writer"); w = next((w for w in its() if "Untitled" in w["title"]), None)
+    run("--writer"); until(lambda: len(its()) > 1, 60); time.sleep(8)
+    print(f"  Writer, opened by itself: {[(say(w), w['attention']) for w in its()]}\n  the strip says {strip()!r}", flush=True); picture("both-ask")
+    each("Writer"); hello = next((w for w in its() if "Welcome" in w["title"]), None)
+    if hello:
+        hc.ask(ctl, {"cmd": "test_focus", "id": hello["id"]}); time.sleep(1); picture("welcome-focused"); key(1)
+        print("  the welcome goes at Escape:", bool(until(lambda: hello["id"] not in {x["id"] for x in its()}, 10)), flush=True)
+    w = next((w for w in its() if "Untitled" in w["title"]), None)
+    def close(meanwhile=None):
+        hc.ask(ctl, {"cmd": "test_focus", "id": w["id"]}); time.sleep(1); had = {x["id"] for x in its()}
+        key(29, "press"); key(17); key(29, "release")
+        if meanwhile: hc.ask(ctl, {"cmd": "test_focus", "id": meanwhile}); key(30)
+        return until(lambda: [x for x in its() if x["id"] not in had], 10) or []
     if w:
-        hc.ask(ctl, {"cmd": "test_focus", "id": w["id"]}); time.sleep(1); picture("writer"); had = {x["id"] for x in its()}
+        hc.ask(ctl, {"cmd": "test_focus", "id": w["id"]}); time.sleep(1); picture("writer")
         for c in (30, 48, 46): key(c); time.sleep(0.2)
-        time.sleep(1); key(29, "press"); key(17); key(29, "release"); asks = until(lambda: [x for x in its() if x["id"] not in had], 10)
-        print(f"  its question at saving: {[say(x) for x in asks or []]}; the menu bar says {settle(bar)!r}", flush=True); picture("saving")
+        time.sleep(1); asks = close(); time.sleep(1)
+        print(f"  its question at saving: {[say(x) for x in asks]}; the menu bar says {settle(bar)!r}", flush=True); picture("saving")
+        gone = lambda: not ({x["id"] for x in asks} & {x["id"] for x in its()})
+        key(1); print("  the question goes at Escape:", bool(until(gone, 10)), flush=True)
+        probe = next(x["id"] for x in mapped(ctl) if not x["sandbox"]); asks = close(probe); time.sleep(2)
+        print(f"  asked while the person types in another window: {[(say(x), x['attention']) for x in its()]}\n  the menu bar says {settle(bar)!r}, the strip says {strip()!r}", flush=True); picture("saving-asks")
     end(); o.close()
 finally:
     hc.stop(comp, log)
