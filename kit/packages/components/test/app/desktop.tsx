@@ -27,6 +27,13 @@ const SECTIONS: SidebarSection[] = [
   ] },
 ];
 const LONG: SidebarSection[] = [{ id: "all", title: "All", items: Array.from({ length: 2000 }, (_, i) => ({ id: `n${i}`, label: `Note ${i + 1}`, icon: fileText })) }];
+// Disks that share one action, named for each row (T2038).
+const DISKS: SidebarItem[] = [
+  { id: "ssd", label: "Field SSD", icon: hardDrive },
+  { id: "usb", label: "USB Drive", icon: hardDrive },
+  { id: "card", label: "Camera Card", icon: hardDrive },
+];
+const EJECT: SidebarAction[] = [{ id: "eject", label: (item) => t`Eject ${item.label}`, icon: eject }];
 
 //
 // Props.
@@ -36,13 +43,6 @@ interface OutProps {
   readonly id: string;
   readonly v: unknown;
 }
-// Disks that share one action, named for each row (T2038).
-const DISKS: SidebarItem[] = [
-  { id: "ssd", label: "Field SSD", icon: hardDrive },
-  { id: "usb", label: "USB Drive", icon: hardDrive },
-  { id: "card", label: "Camera Card", icon: hardDrive },
-];
-const EJECT: SidebarAction[] = [{ id: "eject", label: (item) => t`Eject ${item.label}`, icon: eject }];
 
 //
 // Style.
