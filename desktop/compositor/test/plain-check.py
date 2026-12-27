@@ -21,6 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # What a person or the system sets, in every build (README, "Run").
 STAY = [b"ROUGE_COMPOSITOR_LOG", b"ROUGE_COMPOSITOR_RENDERER", b"ROUGE_COMPOSITOR_SCANOUT", b"ROUGE_COMPOSITOR_SCREENS",
         b"ROUGE_CURSOR_RECOGNITION", b"ROUGE_REDUCED_MOTION", b"ROUGE_SHELL_FEED"]
+# The names of our protocols' tables (protocols/*.xml), in the program's symbols: no variables.
+PROTOCOL = re.compile(rb"ROUGE_[A-Z_]+_V[0-9]+_INTERFACE")
 # A value that each test option takes (None: it takes none).
 VALUES = {"--headless": None, "--size": "800x600", "--physical-size": "300x200", "--internal": None, "--scale-way": "exact",
           "--control": None, "--control-path": "control"}
@@ -74,7 +76,7 @@ def main():
     check(not there, f"no name of a test variable is in the program: {there}")
     # A variable read past the module has a name too: every one of ours in the program is one that stays.
     others = sorted({program[m.start():m.start() + 48].split(b"\0")[0] for m in re.finditer(b"ROUGE_", program)
-                     if not any(program.startswith(name, m.start()) and not re.match(rb"_[A-Z]", program[m.start() + len(name):m.start() + len(name) + 2])
+                     if not PROTOCOL.match(program, m.start()) and not any(program.startswith(name, m.start()) and not re.match(rb"_[A-Z]", program[m.start() + len(name):m.start() + len(name) + 2])
                                 for name in STAY)})
     check(not others, f"every ROUGE_ name in the program is one that stays: {others}")
 
