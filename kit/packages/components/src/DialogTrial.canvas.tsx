@@ -22,10 +22,10 @@ type Kind = "short" | "warning" | "choices" | "long";
 //
 
 const OPTIONS: readonly DialogTrial[] = [
-  { line: 17, above: 8, between: 12, below: 16 },
+  { line: 16, above: 8, between: 12, below: 16 },
+  { line: 18, above: 10, between: 14, below: 18 },
   { line: 19, above: 10, between: 14, below: 18 },
   { line: 20, above: 10, between: 16, below: 20 },
-  { line: 21, above: 12, between: 16, below: 20 },
 ];
 
 const HEIGHTS: Record<Kind, number> = { short: 160, warning: 240, choices: 290, long: 250 };
@@ -131,13 +131,13 @@ const Compare: FC = () => {
     <Page>
       <SegmentedControl
         label="Line height"
-        options={[{ value: "all", label: "Side by Side" }, ...OPTIONS.map(o => ({ value: String(o.line), label: o.line === 17 ? "17 (today)" : String(o.line) }))]}
+        options={[{ value: "all", label: "Side by Side" }, ...OPTIONS.map(o => ({ value: String(o.line), label: o.line === 16 ? "16 (13 as it comes)" : String(o.line) }))]}
         value={shown}
         onChange={setShown}
         testID="line"
       />
       <Line>
-        {options.map(o => <Caption key={o.line}>{`${o.line === 17 ? "Today: line 17" : `Line ${o.line}`}, ${o.above} under the title, ${o.below} above the buttons`}</Caption>)}
+        {options.map(o => <Caption key={o.line}>{`${o.line === 16 ? "13 as it comes: line 16" : `Line ${o.line}`}, ${o.above} under the title, ${o.below} above the buttons`}</Caption>)}
       </Line>
       {(Object.keys(HEIGHTS) as Kind[]).map(kind => (
         <Line key={kind}>

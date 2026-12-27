@@ -5,7 +5,7 @@ import { createContext } from "react";
 
 export interface DialogTrial {
   /** The description's line, in points. */
-  readonly line: 17 | 19 | 20 | 21;
+  readonly line: 16 | 18 | 19 | 20;
   /** Title to description. */
   readonly above: number;
   /** Description to the choices under it. */

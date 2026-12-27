@@ -151,15 +151,15 @@ const Middle = tiwi.scroll`
 
 const Description = tiwi.text`
   shrink-0
-  text-sm
+  text-xs
   text-secondary
   whitespace-normal
 
   ${{
     trial: {
+      line18: "leading-[18px]",
       line19: "leading-[19px]",
       line20: "leading-[20px]",
-      line21: "leading-[21px]",
     },
   }}
 `;
@@ -236,7 +236,7 @@ export const Dialog: FC<DialogProps> = props => {
                 testID={testID && `${testID}-middle`}
                 style={trial && { pt: description ? trial.above : 12, pb: trial.below, gap: trial.between }}
               >
-                {description ? <Description $trial={trial && trial.line !== 17 ? `line${trial.line}` : undefined}>{description}</Description> : undefined}
+                {description ? <Description $trial={trial && trial.line !== 16 ? `line${trial.line}` : undefined}>{description}</Description> : undefined}
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
