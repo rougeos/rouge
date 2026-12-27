@@ -12,7 +12,10 @@ import subprocess
 USER, PASSWORD = "noa", "Sign-in-33"
 HOME = f"/home/{USER}"
 CONFIG = f"{HOME}/config/xdg/config"
+DATA = f"{HOME}/config/xdg/data"
+EXPORTS = f"{HOME}/config/flatpak/exports/share"
 RAN = f"{HOME}/user/g33"  # what a file that was read leaves behind
+APP_TMP = f"{HOME}/apps/org.rouge.Test.G33/tmp"
 
 
 def run(*cmd, env=None, timeout=60):
@@ -48,7 +51,10 @@ UID, GID = run("id", "-u", USER)[1], run("id", "-g", USER)[1]
 
 # Before the person's service manager starts: its start is the sign-in.
 put(f"{RAN}/.here", "")
+put(f"{APP_TMP}/left", "")
 put(f"{CONFIG}/containers/systemd/g33-config.container", "[Container]\nImage=localhost/none\n")
+for name, folder in (("config", CONFIG), ("data", DATA), ("exports", EXPORTS)):
+    put(f"{folder}/user-tmpfiles.d/g33-{name}.conf", f"f {RAN}/tmpfiles-{name} 0644\n")
 
 run("systemctl", "start", f"user@{UID}.service", timeout=120)
 person("systemctl --user is-system-running --wait", timeout=120)
@@ -69,6 +75,8 @@ generators = sorted(f for d in ("/run", "/etc", "/usr/local/lib", "/usr/lib")
 
 checks = {
     "a person's container files make no unit": set(units.values()) == {"not-found"},
+    "a person's temporary-file rules are not read": not any(ran(f"tmpfiles-{n}") for n in ("config", "data", "exports")),
+    "the image's temporary-file rules still run": not os.path.exists(f"{APP_TMP}/left") and os.path.isdir(f"{HOME}/config/desktop"),
 }
 said = {"left": sorted(os.listdir(RAN))}
 said["units"] = units
