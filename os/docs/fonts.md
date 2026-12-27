@@ -4,7 +4,7 @@ Task T373. Which fonts each image carries, where the preferences that choose amo
 
 ## What is where
 
-- **The fonts** are freedesktop-sdk's, unchanged. Every image has those of freedesktop-sdk's platform (DejaVu, Liberation, GNU FreeFont and TeX Gyre among them; the lint job records how many each image has). The TEST/dev image adds Noto, Noto CJK and Noto Color Emoji (`oci/test/stack.bst`, T231), and the desktop's own, Rouge System's files (below) and Fira Code, in `/usr/share/fonts/rouge` (`rouge/desktop-fonts.bst`, T341), from the repository's one copy in `kit/fonts/files`; the product images do not carry them yet. A sandboxed app is shown `/usr/share/fonts`, so it has them too.
+- **The fonts** are freedesktop-sdk's, unchanged but for the emoji (below). Every image has those of freedesktop-sdk's platform (DejaVu, Liberation, GNU FreeFont and TeX Gyre among them; the lint job records how many each image has). The TEST/dev image adds Noto and Noto CJK (`oci/test/stack.bst`, T231), our emoji font in the place of the platform's (`rouge/emoji-font.bst`, T131), and the desktop's own, Rouge System's files (below) and Fira Code, in `/usr/share/fonts/rouge` (`rouge/desktop-fonts.bst`, T341), from the repository's one copy in `kit/fonts/files`; the product images do not carry them yet. A sandboxed app is shown `/usr/share/fonts`, so it has them too.
 - **The preferences** are one fontconfig file of ours, `os/files/fonts/52-rouge-fonts.conf`, written by the desktop side (T251) and installed by `rouge/fonts.bst` in every image. It gives Noto for sans-serif, serif, monospace and emoji, Noto for Arabic, Hebrew, Thai and Devanagari, and the Noto CJK variant of the text's language for Han (Japanese, Korean, Simplified, Traditional, Hong Kong; Simplified for bare `zh`). A family that an image lacks is passed over, so in the product images the platform's fonts still answer.
 - **In the image** the file is `/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf`, under `/usr` so that it is verified with the rest of the system. The link `/etc/fonts/conf.d/52-rouge-fonts.conf` points at it; fontconfig reads that folder. `/etc` is made again from the image at every start, so an update brings the link with it.
 - **Its number**, 52, puts it after `50-user.conf` and `51-local.conf`: a person's own preferences (`fontconfig/fonts.conf` in their configuration folder) and the machine's `/etc/fonts/local.conf` come before ours, as long as they bind their families as strongly as ours does (`binding="same"` or `"strong"`). A plain `<alias><prefer>` binds weakly and loses to ours.
@@ -16,6 +16,17 @@ Task T373. Which fonts each image carries, where the preferences that choose amo
 ## The interface font
 
 `Rouge System` is one name for an order (D232): Inter, a file of ours for Thai, one for Korean, then what `sans-serif` gives. Programs that are not ours ask for it as `system-ui`. Where the files come from is in `kit/fonts/README.md`. Our own apps are given the files by path (`KIT_FONT_SCRIPTS`, set by `kit-react` and by the framework's `kit-run`).
+
+## Emoji
+
+The TEST/dev image draws emoji with Noto 3D, chosen by the owner (T131), at the size of the Mac's. `rouge/emoji-font.bst` makes the font from Google's published one with `os/files/emoji-font/emoji-font.py`, which says what it changes and why. The product images keep freedesktop-sdk's flat font until they carry the desktop.
+
+- **One file, one name.** It is installed over freedesktop-sdk's `/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf` and keeps the family name, Noto Color Emoji, which programs ask for. A sandboxed app may see its own runtime's flat font beside it: fontconfig gives the higher version, ours (3.054 against 2.x), in whichever order the folders come (tried with 2.17).
+- **It lands with the framework's switch.** In text under 24 points the Mac draws emoji larger than the text. A font cannot say that, so the framework's renderer does it (`rune::text::set_emoji_by_text_size`, `kit/patches/rune/README.md`). The font without the switch gives emoji that are too small in our apps; the switch with another font gives emoji that are too large. Other programs draw them at the text's size: 0.98 em, where the flat font's are 1.0 (Qt) to 1.17 em.
+- **A line with an emoji is as high as one without**, at 12 to 28 px and scales 1, 1.25, 1.5 and 2, in our apps, GTK 4 (4.22, both its renderers) and Qt 6 (6.11), and emoji are drawn whole. One exception: in our apps, in a text of 12 to 16 points that is cut to its box, the tallest emoji lose one device pixel at the top at some scales, for they are larger than the text there. In Chromium (159), where a page sets no line height, such a line is one device pixel higher at some sizes: at 9 of those 28 with this font, at 1 with the flat one.
+- **The published font cannot be used as it is**: GTK 4 cuts off the lower two fifths of each emoji, and Qt makes a line of 12 px text 176 px high ([upstream.md](upstream.md), "Observed, no patch").
+
+To move to a new release: change the tag and the two `ref` lines in the element, run the script on the new file, and write the sum it gives in the element. The script stops when a number it counts on has changed. Then draw a line with and without an emoji in our own app, a GTK and a Qt program.
 
 ## Checking them
 
