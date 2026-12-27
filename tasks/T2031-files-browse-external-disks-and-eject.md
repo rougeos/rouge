@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:20Z
+updated: 2026-12-27T16:54Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -81,3 +81,13 @@ Start with a focused design round and the interface with the system. Check the i
   - Choosing another writable folder and confirming again must be explicit. Real access and handoff need the Kit interface and portal.
 - 2026-12-27T14:16Z OS shared the interface on f3920b37b. Updated state before reply gives the latest volumes, including a partially successful eject. Let go of idle handles within a second of closing and leave active writes alone. T2085 checks what happens when an earlier sort returns.
 - 2026-12-27T14:20Z T2085 exposed a selection that followed a name to a new disk. Key a visit by opening and clear selection before showing its replacement. When a delayed lookup kept a folder open past a second, local shutdown left eject unconfirmed. Check the system result before advising removal.
+- 2026-12-27T14:49Z Kit confirmed the list can show closing while Open or Eject is still waiting. Read it again after a lost reply. Give removal advice only on the system result.
+  - T2045 will reject new work as soon as a folder retires. It will also count handles until the last one closes. In the delayed sort from T2085 expect a retired folder with one open handle until the lookup completes.
+- 2026-12-27T16:42Z Kit T2037 landed in 160142f5a. T2132 follows a selection through a queued copy, a replacement question and closing the disk. T2035 and T2045 still need to provide the volume list and the directory for each opening.
+- 2026-12-27T16:43Z T2132 found that Kit’s releaseHeld example aborts copies. The system closing signal should release idle handles and prevent new work while existing writes finish. Asked Kit to distinguish that from explicitly stopping a copy.
+- 2026-12-27T16:45Z On a disk that cannot supply durable item identities, the current chooser cannot pass its held item to pinChoice. Asked Kit how Save can confirm the same existing item and parent during handoff. D532 covers initial Open. Keep Replace separate.
+- 2026-12-27T16:46Z Kit corrected its instructions on main in c05e2b8d4. Release idle holds individually on closing. Wait for every running call before releasing the volume’s remaining items and directory. Stopping a transfer is the person’s choice.
+- 2026-12-27T16:50Z I repeated the T2132 trial. The current Files queue rejects a held item because it expects identity bytes. In the model, a new disk or a changed file could not inherit the earlier Replace confirmation. The Kit reader preserved the disk-specific refusal and released a delayed hold on cancellation.
+  - Real FAT and exFAT transfers, chooser grants and system eject are still outstanding.
+- 2026-12-27T16:54Z Kit T2137 will accept held items at confirmation in Open and Save. Hold only the chosen folder and selected items. Release unused holds on deselection, dialog close or volume closing.
+  - At the subsequent handoff the service lacks a lasting file number on FAT and exFAT. Test the two stages separately. T2137 is queued behind T2045.

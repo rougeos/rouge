@@ -123,17 +123,17 @@ impl Shared {
     }
 
     /// The answer to one message; `may_set` says whether this caller may.
-    pub fn answer(&self, message: &[u8], may_set: bool) -> Answer {
+    pub fn answer(&self, message: &[u8], may_set: &dyn Fn() -> bool) -> Answer {
         let Ok(call) = serde_json::from_slice::<Call>(message) else {
             return error("BadRequest");
         };
         let Parameters { battery, plugged } = call.parameters;
         let bare = battery.is_none() && plugged.is_none();
         match call.method.as_str() {
-            "com.rougeos.Sleep.GetTimes" if bare && !call.more => Answer::Reply(times(self.read(), may_set, false)),
+            "com.rougeos.Sleep.GetTimes" if bare && !call.more => Answer::Reply(times(self.read(), may_set(), false)),
             "com.rougeos.Sleep.Watch" if bare && call.more => Answer::Watch,
             "com.rougeos.Sleep.SetTimes" => {
-                if !may_set {
+                if !may_set() {
                     return error("NotAllowed");
                 }
                 match Stored::called(battery, plugged) {
@@ -147,7 +147,7 @@ impl Shared {
     }
 
     /// The times now and at each change, until the caller goes.
-    fn watch(&self, stream: &mut UnixStream, may_set: bool) {
+    fn watch(&self, stream: &mut UnixStream, may_set: &dyn Fn() -> bool) {
         let Ok((mut notice, ours)) = UnixStream::pair() else {
             return;
         };
@@ -169,7 +169,7 @@ impl Shared {
         loop {
             let now = self.read();
             if sent != Some(now) {
-                if write_message(stream, times(now, may_set, true).as_bytes(), WRITE_TIME).is_err() {
+                if write_message(stream, times(now, may_set(), true).as_bytes(), WRITE_TIME).is_err() {
                     break;
                 }
                 sent = Some(now);
@@ -200,38 +200,10 @@ fn told(caller: BorrowedFd<'_>, notice: BorrowedFd<'_>) -> bool {
     }
 }
 
-/// Who may set the times: root, and an administrator (wheel) outside a
-/// sandbox. The one place that says so.
-fn may_set(root: bool, unsandboxed_user: bool, groups: &[u32], wheel: Option<u32>) -> bool {
-    root || (unsandboxed_user && wheel.is_some_and(|w| groups.contains(&w)))
-}
-
-/// The groups the caller's process had when it connected, as the kernel says:
-/// its own and the supplementary ones. None where it does not say.
-fn groups_of(socket: BorrowedFd<'_>) -> Vec<u32> {
-    let mut groups = vec![0u32; 1024];
-    let mut len = std::mem::size_of_val(&groups[..]) as libc::socklen_t;
-    // SAFETY: at most `len` bytes are written, into a buffer of that size.
-    let r = unsafe {
-        libc::getsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERGROUPS, groups.as_mut_ptr().cast(), &mut len)
-    };
-    if r != 0 {
-        return Vec::new();
-    }
-    groups.truncate(len as usize / std::mem::size_of::<u32>());
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: u32::MAX };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: getsockopt fills one ucred.
-    let r = unsafe { libc::getsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) };
-    if r == 0 {
-        groups.push(cred.gid);
-    }
-    groups
-}
-
-fn wheel() -> Option<u32> {
-    let group = std::fs::read_to_string("/etc/group").ok()?;
-    group.lines().find_map(|l| l.strip_prefix("wheel:")?.split(':').nth(1)?.parse().ok())
+/// Who may set the times: root, and an administrator outside a sandbox. The one
+/// place that says so. Asked anew for each answer, a watcher's too.
+fn may_set(caller: &Caller) -> bool {
+    *caller.kind() == Kind::Root || caller.is_administrator()
 }
 
 fn handle(shared: &Shared, mut stream: UnixStream, caller: Caller) {
@@ -244,12 +216,12 @@ fn handle(shared: &Shared, mut stream: UnixStream, caller: Caller) {
             return;
         }
     };
-    let may = may_set(*caller.kind() == Kind::Root, caller.is_user_unsandboxed(), &groups_of(stream.as_fd()), wheel());
-    match shared.answer(&message, may) {
+    let may = || may_set(&caller);
+    match shared.answer(&message, &may) {
         Answer::Reply(reply) => {
             let _ = write_message(&mut stream, reply.as_bytes(), WRITE_TIME);
         }
-        Answer::Watch => shared.watch(&mut stream, may),
+        Answer::Watch => shared.watch(&mut stream, &may),
         Answer::Restart => std::process::exit(1),
     }
 }
@@ -269,6 +241,7 @@ pub fn serve(listener: UnixListener, shared: Arc<Shared>) -> std::io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
     #[test]
     fn the_calls() {
@@ -277,7 +250,7 @@ mod tests {
         std::fs::create_dir_all(folder.join("image")).unwrap();
         std::fs::write(folder.join("image/50.conf"), "battery=600\nplugged=1800\n").unwrap();
         let shared = Shared::new(&folder, &folder.join("image"), Arc::default());
-        let call = |m: &str, may| shared.answer(m.as_bytes(), may);
+        let call = |m: &str, may| shared.answer(m.as_bytes(), &|| may);
         let get = r#"{"method":"com.rougeos.Sleep.GetTimes"}"#;
         let reply = |s: &str| Answer::Reply(s.into());
         assert_eq!(call(get, false), reply(r#"{"parameters":{"battery":600,"plugged":1800,"may_set":false}}"#));
@@ -305,12 +278,28 @@ mod tests {
         assert!(!told(service.as_fd(), other.as_fd()));
     }
 
+    /// Whether they may is asked for each message, also on a connection that began
+    /// while they could.
     #[test]
-    fn who_may_set() {
-        assert!(may_set(true, false, &[], None));
-        assert!(may_set(false, true, &[1000, 998], Some(998)));
-        assert!(!may_set(false, true, &[1000], Some(998)));
-        assert!(!may_set(false, false, &[998], Some(998)), "a sandbox or a system unit");
-        assert!(!may_set(false, true, &[998], None));
+    fn a_watcher_hears_whether_they_may_at_that_moment() {
+        let folder = std::env::temp_dir().join(format!("rouge-idle-guard-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("image")).unwrap();
+        std::fs::write(folder.join("image/50.conf"), "battery=600\nplugged=1800\n").unwrap();
+        let shared = Shared::new(&folder, &folder.join("image"), Arc::default());
+        let right = AtomicBool::new(true);
+        let (mut caller, mut service) = UnixStream::pair().unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| shared.watch(&mut service, &|| right.load(SeqCst)));
+            let mut hears = || String::from_utf8(read_message(&mut caller, MESSAGE_MAX, READ_TIME).unwrap()).unwrap();
+            assert_eq!(hears(), times(Times { battery: Some(600), plugged: Some(1800) }, true, true));
+            for (plugged, may) in [(300, false), (400, true)] {
+                right.store(may, SeqCst);
+                assert_ne!(shared.set(Stored::called(None, Some(plugged)).unwrap()), error("Failed"));
+                assert_eq!(hears(), times(Times { battery: Some(600), plugged: Some(plugged) }, may, true));
+            }
+            drop(caller);
+        });
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

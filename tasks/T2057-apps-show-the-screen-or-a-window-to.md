@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:35Z
+updated: 2026-12-27T16:15Z
 parent: T1733
 ---
 
@@ -48,3 +48,21 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 - 2026-12-27T14:35Z Kit has agreed to the page and to who does what. Its six points are in the page:
   - the compositor makes the buffers; what is behind a see-through window is never in its picture; a whole screen is a copy of the finished frame where nothing is left out; a picture is begun only when it fits before the next pass; the question uses the mechanism of an app's first dialog (T1734); a minimized window goes on like a covered one.
   - Started: the base's half of the trial. A rule for the session manager and a browser in its sandbox, with a made-up source, for the camera's and the picture's connections.
+- 2026-12-27T14:54Z The base's half of the trial runs in the build machine, with a real Flatpak app and made-up sources.
+  - The rule for the session manager is written: a small settings piece and a script, for the camera's and the picture's connections.
+  - Each case was run without the rule first and came out red where it has to; with the rule all 21 hold: the app gets its picture or the camera, and sees and reads nothing else.
+  - Next: Firefox in its sandbox, then the same on the TEST image in a virtual machine. The build machine has PipeWire 1.6.12, the image 1.6.11.
+- 2026-12-27T15:28Z The base's half of the trial, run with the programs of a TEST image of ours in a container (PipeWire 1.6.11, WirePlumber 0.5.19, our Flatpak): without our rule red where it has to be, with it all 25 cases hold.
+  - Firefox 162 and Chromium 159 in their sandboxes, on the build machine: a page shows the made-up picture and the camera, is told when it ends, gets nothing after a no. The person is asked once.
+  - The trial changed the rule twice: it is loaded before the session manager handles its first connection, and it ends a camera that runs when the person takes their yes back.
+  - Not shown: that Chromium asks twice for one choice (page, section 1). The switch that answers its own picker for the test skips the first question, so this stays read, not tried.
+  - Next: one run in a virtual machine with the TEST image, which runs the test PC's script as it is. The shared slot for short jobs held me up: up to ten minutes a run this morning, with six to eight jobs waiting.
+- 2026-12-27T16:10Z On the TEST image in a virtual machine (main at 7fcbf3843; PipeWire 1.6.11, the portal's front end 1.22.2, our Flatpak): red without our rule where it has to be, and all 39 cases hold with it, in 153 seconds for both runs.
+  - That is a sandboxed app of ours, Firefox 162 and Chromium 159, each with the made-up picture and the made-up camera.
+  - The run was the test PC's script as it is, with its clean-up. Two points of it are being run once more: a piece of Chromium that stayed behind, and the rule inside the account's own session manager.
+  - The wait for the machine's slot was about ten minutes each time.
+- 2026-12-27T16:15Z The base's half of the trial is done on the TEST image: the second run is clean too.
+  - Without our rule 22 of 39 cases red, with it none, twice. The test PC's script leaves nothing behind.
+  - The account's own session manager starts with the rule in the place where the image will have it, and other programs see what they saw. Without the rule's script it does not start: the rule cannot fall out unnoticed.
+  - Ready for the coordinator: the rule, and the pack for the test PC (328 MB, about three minutes, Firefox alone).
+  - Not tried here: buffers on a graphics card, the pointer apart from the picture, the choice handed on once. They need Kit's half.

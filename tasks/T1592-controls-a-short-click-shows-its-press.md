@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T14:03Z
+updated: 2026-12-27T16:53Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -39,10 +39,10 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 ## Done when
 
 - [ ] A canvas entry to compare, with a switch for how long a press stays visible (as today, and at least three lengths), on buttons, icon buttons, joined buttons, a switch, a checkbox, a row that opens and a card
-- [ ] In the same round, the chosen item of a menu, a context menu and a select's list flashes before the menu leaves, with a switch: as today, and at least two forms of the flash
-- [ ] What each choice costs is measured and written in the task: how much later the action runs and the menu is gone, in milliseconds, for the pointer and for the keyboard
-- [ ] The owner has chosen, for controls and for menus
-- [ ] The choice is built in the library for every control, with a check that a short click is visible and that the action is not later than chosen; a decision record; an entry in kit/docs/changes.md
+- [x] In the same round, the chosen item of a menu, a context menu and a select's list flashes before the menu leaves, with a switch: as today, and at least two forms of the flash
+- [x] What each choice costs is measured and written in the task: how much later the action runs and the menu is gone, in milliseconds, for the pointer and for the keyboard
+- [x] The owner has chosen, for controls and for menus
+- [x] The choice is built in the library for every control, with a check that a short click is visible and that the action is not later than chosen; a decision record; an entry in kit/docs/changes.md
 
 ## Log
 
@@ -133,3 +133,28 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T14:03Z The repair moves to the renderer, by the coordinator's decision: a press is judged against the view as it is.
   - Trial patch on c31c8b74: before a button or finger goes down, the window or surface takes what is queued and, if its view is behind, builds and lays it out without drawing. Keys, moves and releases are untouched.
   - Being checked with the backend part taken out, 20 runs on each processor type and the menu parts on x86_64. Nothing verified yet.
+- 2026-12-27T14:59Z 15:02Z: the first renderer patch (draw the pressed surface if behind) does not work.
+  - at-once still red with it (gh-52121881332), and the surface pressed was not found behind.
+  - Read: when the press lands, the surface with the closed menu is the one not yet drawn, so the others have not been told.
+  - Trying the second: every window and surface that is behind is built before a press, then the pressed one again (gh-52126529326, gh-52126544976, gh-52126561651).
+  - Not in the forty-second yet. The backend-only change on kit/t1592-blink-press is not verified.
+- 2026-12-27T15:45Z 15:45Z: the second patch is not enough either.
+  - at-once red 3 of 20 on x86_64 (gh-52126529326) and 10 of 20 on arm64 (gh-52126544976); one red in the menu set (gh-52126561651).
+  - The first patch gave 0 of 40 (19 on x86_64, 20 on arm64); why the two differ is not known.
+  - Tracing what each surface holds at a lost press (gh-52132406369, gh-52132416989).
+- 2026-12-27T16:03Z 16:05Z, correcting the two earlier entries: neither renderer patch ran for a press on the bar or the dock.
+  - These surfaces read their pointer from their own connection (OverlayCore::surface_input), not through window_event, which is all that was hooked.
+  - So the first patch's 0 of 40 and the second's 13 of 40 were the runners' variance. at-once repeated 20 times does not tell a repair from none.
+  - Trying a third: the same step in surface_input, the pressed surface only; judged with a trace and presses timed to the menu's close, beside a control (gh-52134608304, gh-52134623061).
+- 2026-12-27T16:40Z checked: In the same round, the chosen item of a menu, a context menu and a select's list flashes before the menu leaves, with a switch: as today, and at least two forms of the flash
+- 2026-12-27T16:40Z checked: What each choice costs is measured and written in the task: how much later the action runs and the menu is gone, in milliseconds, for the pointer and for the keyboard
+- 2026-12-27T16:40Z checked: The owner has chosen, for controls and for menus
+- 2026-12-27T16:40Z checked: The choice is built in the library for every control, with a check that a short click is visible and that the action is not later than chosen; a decision record; an entry in kit/docs/changes.md
+- 2026-12-27T16:40Z On main with the forty-second version (c8de522f3): the chosen row of a menu blinks once as the menu leaves (D249).
+  - Still at work: a press on another menu's title, made at the very moment of a choice, is sometimes lost. The version on main before had this too.
+- 2026-12-27T16:53Z The third patch (the same step in the surfaces' own input path, the pressed surface only) passes the side-by-side gate:
+  - x86_64 (gh-52136384626): with 0 lost of 420 presses, without 7 of 420 (1.7%), all taken by the catcher.
+  - arm64 (gh-52136397449): with 0 of 420, without 3 of 420 (0.7%), all taken by the catcher.
+  - One machine each, the two builds turn about. Every loss was in a run's first dozen presses.
+  - The earlier patches' counts (0 of 40, 13 of 40) were chance: neither ran for these presses.
+  - Now running: the menu set ten times with the third patch (gh-52140800595, gh-52140812213, gh-52140826237, gh-52140840398).

@@ -1,0 +1,25 @@
+---
+id: T2104
+title: Bump variants/apple/biometrics.bst pin to pick up latest os/peer hardening
+status: in-progress
+owner: mac-coordinator
+area: mac
+created: 2026-12-27
+updated: 2026-12-27T16:41Z
+---
+
+## Goal
+
+Found during T2101 weekly organization review: os/elements/variants/apple/biometrics.bst is pinned at 350a5d2469e70f, behind 9 newer commits in its path dependency os/peer on main (including 90eb1e44b sandboxed-caller mount check, 2ddb7ea53 locked memory for secrets, and 6ce282dd7 review repairs).
+
+Track biometrics.bst forward via os/tools/bst source track, verify cargo tests and warm Apple variant CI, and land on main.
+
+## Done when
+
+- [ ] Bump os/elements/variants/apple/biometrics.bst ref to pick up latest os/peer hardening commits and pass local + warm Apple variant CI
+- [ ] Verify rouge-apple-biometrics Varlink status and unit health on bare-metal M1
+
+## Log
+
+- 2026-12-27T16:41Z started
+- 2026-12-27T16:41Z Pushed mac/t474-als-biometrics (971660255) bumping variants/apple/biometrics.bst and variants/apple/fwextract.bst to 62ed2c99d015ac6262c8ba17d8c9e853fe8c0c08 after passing local BuildStream sandbox build of config.bst, fwextract.bst (85/85 tests), and biometrics.bst (all 4 cargo test modes against updated os/peer). Warm Apple variant-only CI run 52139148199 is in progress.

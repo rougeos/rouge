@@ -5,7 +5,8 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T14:12Z
+updated: 2026-12-27T16:40Z
+blocked: Files' side, T2077: the start by hand after a crash, with a really installed app.
 parent: T1678
 ---
 
@@ -20,7 +21,7 @@ Identify the smallest supported way to tie evidence of a crash to the particular
 ## Done when
 
 - [ ] Show a genuine app crash followed by a manual launch and the non-crash cases. Cover a reused placement, a second launch and stale or absent evidence.
-- [ ] Document the interface or existing route, how Files can identify the right run, and its limits. Send the result to Apps.
+- [x] Document the interface or existing route, how Files can identify the right run, and its limits. Send the result to Apps.
 
 ## Log
 
@@ -34,3 +35,10 @@ Identify the smallest supported way to tie evidence of a crash to the particular
 - 2026-12-27T13:57Z Plan accepted: an offer only after a certain crash (a fault signal, in a run that showed a window and had not begun to close); everything else is unknown and makes no offer. The framework keeps the ids of the windows a run shows, so a window the person closed is never offered. Being built, for the forty-second version.
 - 2026-12-27T13:57Z The coordinator said go. Building on kit/t2075-crashed-run from main.
 - 2026-12-27T14:12Z Built on kit/t2075-crashed-run (5e994bcf9): record in the unit's stop-post, currentRun/crashedRun/forgetCrash, activate.isByPress. 230 react tests and tsc pass on the Mac, each new record test seen red with its fault. The Rust part, the interface lists and the real-unit check are on a hosted run (gh-52120525219); not read yet.
+- 2026-12-27T14:22Z A Rust panic in the drawing loop ends the app by SIGABRT (exit 134), so it counts as a crash: tried with a throwaway panic on a hosted runner, gh-52121730495.
+- 2026-12-27T14:58Z Handed in: kit/t2075-crashed-run at 41d8e5242. Run 52121312209: arm64 passed, x86_64 partly still running. Real user units 26/26, nine faults each seen red (run 52124804465).
+- 2026-12-27T14:58Z checked: Document the interface or existing route, how Files can identify the right run, and its limits. Send the result to Apps.
+- 2026-12-27T14:58Z Done-when 1: genuine and non-crash ends and stale evidence are shown by the real-unit check. Not shown: the manual launch through Files, and a reused placement (Files' side, T2077).
+- 2026-12-27T15:05Z Run 52121312209 passed in full, both processor types.
+- 2026-12-27T16:40Z On main with the forty-second version (c8de522f3). Left is the side of Files (T2077): the start by hand after a crash, and a reused window place.
+- 2026-12-27T16:40Z blocked: Files' side, T2077: the start by hand after a crash, with a really installed app.

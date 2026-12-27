@@ -440,6 +440,11 @@ export interface OpenOptions {
   /** Other processes open the database too. Without it the database is this process's alone, on any
    *  number of connections and threads: another process is refused with "database is locked". */
   readonly isShared?: boolean;
+  /** The log stays when the last connection closes, with the room it has (`LiveDb.openState`). SQLite
+   *  deletes it otherwise, and on a full disk could not make it again. */
+  readonly keepsLog?: boolean;
+  /** How long the opening tries while another process has the file; without it, five seconds. */
+  readonly openWaitMs?: number;
 }
 
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
@@ -466,7 +471,8 @@ function forOneProcess(path: string): string {
 function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
   const isFile = path !== ":memory:" && path !== "";
-  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path);
+  const nodeOptions = options?.keepsLog ? { allowExtension: true } : {};
+  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path, nodeOptions);
   const cache = new Map<string, any>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -480,9 +486,32 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
     exec: (sql) => raw.exec(sql),
     close: () => raw.close(),
   };
-  db.exec(`PRAGMA busy_timeout = ${LAST_START_MS}; PRAGMA journal_mode = WAL`);
-  db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
+  try {
+    if (options?.keepsLog) keepLog(mod, raw);
+    db.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}; PRAGMA journal_mode = WAL`);
+    db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
+  } catch (error) {
+    // Left open it would hold the file until the collector finds it.
+    raw.close();
+    throw error;
+  }
   return db;
+}
+
+/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). node:sqlite cannot set it, so
+ *  our native module does, loaded into this one connection as SQLite's extension
+ *  (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before anyone has the database.
+ *  Throws if the switch could not be set. */
+function keepLog(mod: any, raw: any) {
+  if (isBun) {
+    raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
+    return;
+  }
+  try {
+    raw.loadExtension(addonPath());
+  } finally {
+    raw.enableLoadExtension(false);
+  }
 }
 
 /** Calls `onWrite` at each write to the file at `path`, also while its writer keeps it open; and

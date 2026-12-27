@@ -43,7 +43,7 @@ operators supply them at runtime via `--baseline`, `--baselines-dir`, or
 Run the synthetic offline test suite (no hardware or external baselines needed):
 
 ```sh
-python3 -I -m unittest discover -s hardware/apple/hil -v
+python3 -IB -m unittest discover -s hardware/apple/hil -v
 ```
 
 ## Validating an External Baseline Offline
@@ -52,7 +52,7 @@ Validate any external baseline JSON file against `baseline.schema.json` rules
 and non-destructive safety invariants without attached hardware:
 
 ```sh
-python3 -I hardware/apple/hil/rouge-hil.py --validate-baseline /path/to/board.json
+python3 -IB hardware/apple/hil/rouge-hil.py --validate-baseline /path/to/board.json
 ```
 
 `validate_baseline` enforces that `bootargs` contains both
@@ -64,7 +64,7 @@ python3 -I hardware/apple/hil/rouge-hil.py --validate-baseline /path/to/board.js
 Attach to an already-booted `ROUGEEL2` target without rebooting:
 
 ```sh
-python3 -I hardware/apple/hil/rouge-hil.py \
+python3 -IB hardware/apple/hil/rouge-hil.py \
   --baseline /path/to/board.json \
   --no-boot \
   --gates boot,idle_power,sep_security,peripherals
@@ -79,7 +79,7 @@ export ROUGE_HIL_AURA_BIN=/path/to/aura.bin
 export ROUGE_HIL_PROXY_PYTHON=/path/to/proxy-venv/bin/python
 export ROUGE_HIL_AURA_TOOLS=/path/to/aura/proxyclient/tools
 
-python3 -I hardware/apple/hil/rouge-hil.py \
+python3 -IB hardware/apple/hil/rouge-hil.py \
   --board <board-id> \
   --bundle /path/to/kernel-bundle \
   --report /path/to/hil-report.json \
@@ -104,8 +104,8 @@ features), rendered deterministically into [`SUPPORT.md`](SUPPORT.md):
 ### Validate the Matrix & Scorecard Offline
 
 ```sh
-python3 -I hardware/apple/hil/rouge-hil.py validate-matrix
-python3 -I hardware/apple/hil/rouge-hil.py render-support --check
+python3 -IB hardware/apple/hil/rouge-hil.py validate-matrix
+python3 -IB hardware/apple/hil/rouge-hil.py render-support --check
 ```
 
 ### Run an Automated Read-Only Matrix Sweep on a Target
@@ -114,7 +114,7 @@ On a running Rouge Apple Silicon machine (strictly read-only — never modifies
 NVRAM, speaker unlock state, or triggers sleep):
 
 ```sh
-python3 -I hardware/apple/hil/rouge-hil.py matrix \
+python3 -IB hardware/apple/hil/rouge-hil.py matrix \
   --kernel-release "$(uname -r)" \
   --receipt /tmp/matrix-receipt.json
 ```
@@ -125,13 +125,13 @@ Board detection reads `/sys/firmware/devicetree/base/compatible` automatically
 ### Apply a Sweep Receipt or Manual Check & Render `SUPPORT.md`
 
 ```sh
-python3 -I hardware/apple/hil/rouge-hil.py matrix-update \
+python3 -IB hardware/apple/hil/rouge-hil.py matrix-update \
   --receipt /tmp/matrix-receipt.json \
   --image-commit <commit-sha> \
   --render-support
 
 # Record a manual physical check (e.g. reboot, lid-close mic/Touch ID):
-python3 -I hardware/apple/hil/rouge-hil.py matrix-update \
+python3 -IB hardware/apple/hil/rouge-hil.py matrix-update \
   --board j313 \
   --feature reboot \
   --state pass \

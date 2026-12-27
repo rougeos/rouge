@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T14:34Z
+updated: 2026-12-27T16:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -105,3 +105,10 @@ Lean: 1
 - 2026-12-27T14:34Z unchecked: Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
 - 2026-12-27T14:34Z The trial confirms that a temporary window is feasible. Keep the behavior open until the owner chooses how to handle a fresh launch.
 - 2026-12-27T14:34Z Kit accepted the startup delay in T2063. It aims to report an unavailable store within 100 ms. Retest with a separate writer once that change is available.
+- 2026-12-27T14:47Z Kit reports a 50 ms wait on fad6fc98f. Repeating the same held-writer trial against that branch while the fallback question remains open.
+- 2026-12-27T14:48Z Both replays with fad6fc98f reported inUse in 58.4 to 84.5 ms across ten calls with a second process holding the state database. All nine scenario outcomes still matched the earlier trial.
+  - A separate connection in the same process is a different case. It opened successfully, then the first Files schema transaction waited 1,093 to 1,113 ms before failing. That is the intended one-second writer wait. Files must still handle the first write failing. These times are for the calls on the Mac, not the full launch.
+- 2026-12-27T16:29Z OS T2062 landed in fc0859799. The new directory is for small state on a full disk. Keep transfer records in backed-up data. The choice of what to show when the store is unavailable remains open.
+- 2026-12-27T16:42Z Do not use openState in Files until Kit T2063 is repaired. In T2130 a failed allocation on one connection removed the folder another connection had saved and closed. The second connection had already read it back.
+  - Kit confirmed the ordering and marked the API unavailable in c8de522f3. Current apps do not call it. Recheck the fix before moving any saved window. The four transfer records and earlier window in the separate database stayed intact.
+- 2026-12-27T16:50Z T2130 reproduced the loss on 0ee44f5af. Nine simulated cases passed on Kit repair 884d19468, including a retry against partial files. Wait for Kit to clear T2063 and test the installed version. The owner’s choice in Q545 remains open.

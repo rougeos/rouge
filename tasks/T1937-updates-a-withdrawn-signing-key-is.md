@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:12Z
+updated: 2026-12-27T16:08Z
 blocked: a real computer with a person beside it: whether its firmware asks for a code, and the notice given for real
 parent: T246
 ---
@@ -60,3 +60,4 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
 - 2026-12-27T14:12Z unblocked
 - 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba): K1 to K5 hold it in every full run. Left: a real computer with a person beside it.
 - 2026-12-27T14:12Z blocked: a real computer with a person beside it: whether its firmware asks for a code, and the notice given for real
+- 2026-12-27T16:08Z Before the first withdrawal notice: the lab's key folder needs KEK.crt and the offline certificates, or an image carrying a notice does not seal there.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass, field
+import errno
 import fcntl
 import hashlib
 import json
@@ -56,6 +57,11 @@ from img4 import (
 
 DEFAULT_OUTPUT_DIR = Path("/run/rouge-apple-firmware/firmware")
 DEFAULT_MANIFEST_PATH = Path("/run/rouge-apple-firmware/manifest.json")
+DEFAULT_ALS_CAL_SOURCE = Path(
+    "/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin"
+)
+DEFAULT_ALS_MANIFEST_PATH = Path("/run/rouge-apple-firmware/manifest-als.json")
+ALS_CAL_RELPATH = "apple/aop-als-cal.bin"
 DEFAULT_SEALED_FIRMWARE_DIR = Path("/usr/lib/firmware")
 DEFAULT_DT_ROOT = Path("/sys/firmware/devicetree/base")
 DEFAULT_SYS_ROOT = Path("/sys")
@@ -86,6 +92,7 @@ MAX_WIFI_FILE_BYTES = 8 * 1024 * 1024
 MAX_BT_FILE_BYTES = 4 * 1024 * 1024
 MAX_ISP_DAEMON_BYTES = 20 * 1024 * 1024
 MAX_TOUCHID_RECORD_BYTES = 1 * 1024 * 1024
+MAX_ALS_CAL_BYTES = 65536
 MAX_TRUST_OBJECTS = 16
 MAX_STAGED_FILES = 64
 MAX_TOTAL_STAGED_BYTES = 32 * 1024 * 1024
@@ -1789,6 +1796,308 @@ def merge_files_atomically(
                     os.unlink(tmp_manifest)
                 except OSError:
                     pass
+
+
+def _read_als_calibration_source(src_path: Path) -> Optional[bytes]:
+    """Read and validate the per-machine ALS calibration file strictly read-only.
+
+    Refuses symlink parent directories, symlink leaves (including dangling),
+    non-regular files, empty files, and files exceeding MAX_ALS_CAL_BYTES.
+    Returns None when the source path (or its parent directory) does not exist.
+    """
+    parent_flags = (
+        os.O_RDONLY
+        | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    try:
+        parent_fd = os.open(src_path.parent, parent_flags)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR) and src_path.parent.is_symlink():
+            raise ExtractError(
+                f"ALS calibration source parent {src_path.parent} must not be a symlink"
+            ) from exc
+        raise ExtractError(
+            f"cannot open ALS calibration source parent {src_path.parent}: {exc}"
+        ) from exc
+
+    file_flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    fd = -1
+    try:
+        try:
+            fd = os.open(src_path.name, file_flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise ExtractError(
+                    f"ALS calibration source {src_path} must not be a symlink"
+                ) from exc
+            raise ExtractError(
+                f"cannot open ALS calibration source {src_path}: {exc}"
+            ) from exc
+
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                raise ExtractError(
+                    f"ALS calibration source {src_path} is not a regular file"
+                )
+            if st.st_size > MAX_ALS_CAL_BYTES:
+                raise ExtractError(
+                    f"ALS calibration source {src_path} exceeds {MAX_ALS_CAL_BYTES} bytes"
+                )
+            chunks: list[bytes] = []
+            total = 0
+            while total <= MAX_ALS_CAL_BYTES:
+                piece = os.read(fd, MAX_ALS_CAL_BYTES + 1 - total)
+                if not piece:
+                    break
+                chunks.append(piece)
+                total += len(piece)
+            if total == 0:
+                raise ExtractError(f"ALS calibration source {src_path} is empty")
+            if total > MAX_ALS_CAL_BYTES:
+                raise ExtractError(
+                    f"ALS calibration source {src_path} exceeds {MAX_ALS_CAL_BYTES} bytes"
+                )
+            return b"".join(chunks)
+        except OSError as exc:
+            raise ExtractError(
+                f"cannot read ALS calibration source {src_path}: {exc}"
+            ) from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        os.close(parent_fd)
+
+
+def stage_als_calibration(
+    source_path: Path | str = DEFAULT_ALS_CAL_SOURCE,
+    output_dir: Path | str = DEFAULT_OUTPUT_DIR,
+    manifest_path: Optional[Path | str] = DEFAULT_ALS_MANIFEST_PATH,
+    sealed_firmware_dir: Optional[Path] = DEFAULT_SEALED_FIRMWARE_DIR,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Stage per-machine ALS calibration from the machine area into output_dir.
+
+    apple/aop-als-cal.bin is intentionally excluded from ALLOWED_RELPATH_PATTERNS
+    so untrusted NVMe APFS parsing can never stage it. This helper stages only
+    ALS_CAL_RELPATH from the trusted per-service machine area without touching
+    or removing pre-existing files from other subsystems.
+    """
+    t0 = time.monotonic()
+    raw_src = os.fspath(source_path)
+    if not raw_src or "\x00" in raw_src:
+        raise ExtractError(f"invalid ALS calibration source path {source_path!r}")
+    if raw_src.endswith("/"):
+        raise ExtractError(
+            f"ALS calibration source {source_path!r} is not a regular file"
+        )
+    src_path = Path(raw_src)
+    if src_path.name in ("", ".", ".."):
+        raise ExtractError(f"invalid ALS calibration source path {source_path!r}")
+
+    out_path = _ensure_safe_output_dir(output_dir, create_parent=not dry_run)
+    manifest_obj: Optional[Path] = (
+        None if manifest_path is None else Path(os.fspath(manifest_path))
+    )
+
+    with contextlib.ExitStack() as stack:
+        if not dry_run:
+            stack.enter_context(_staging_lock(out_path))
+            _validate_manifest_path(out_path, manifest_obj)
+            _cleanup_stale_dot_entries(
+                out_path,
+                manifest_path=manifest_obj,
+                include_subdir_tmps=True,
+            )
+
+        tmp_file: Optional[Path] = None
+        tmp_manifest: Optional[Path] = None
+        file_installed = False
+        manifest_installed = False
+        target_path: Optional[Path] = None
+        subdir: Optional[Path] = None
+
+        try:
+            data = _read_als_calibration_source(src_path)
+            if data is None:
+                if not dry_run:
+                    _cleanup_failed_manifest(out_path, manifest_obj)
+                elapsed_ms = (time.monotonic() - t0) * 1000.0
+                return {
+                    "schema_version": 1,
+                    "exit_code": EXIT_OK,
+                    "status": "skipped",
+                    "detail": f"ALS calibration source not present: {src_path}",
+                    "dry_run": dry_run,
+                    "output_dir": str(out_path),
+                    "source": str(src_path),
+                    "elapsed_ms": round(elapsed_ms, 2),
+                    "staged": [],
+                }
+
+            check_no_sealed_shadow(ALS_CAL_RELPATH, sealed_firmware_dir)
+
+            sha256 = hashlib.sha256(data).hexdigest()
+            size = len(data)
+            mode_str = "0644"
+            staged_entry = {
+                "path": ALS_CAL_RELPATH,
+                "size": size,
+                "mode": mode_str,
+                "sha256": sha256,
+            }
+
+            if dry_run:
+                elapsed_ms = (time.monotonic() - t0) * 1000.0
+                return {
+                    "schema_version": 1,
+                    "exit_code": EXIT_OK,
+                    "status": "dry_run",
+                    "detail": f"validated {ALS_CAL_RELPATH} ({size} bytes)",
+                    "dry_run": True,
+                    "output_dir": str(out_path),
+                    "source": str(src_path),
+                    "path": ALS_CAL_RELPATH,
+                    "size": size,
+                    "mode": mode_str,
+                    "sha256": sha256,
+                    "elapsed_ms": round(elapsed_ms, 2),
+                    "staged": [staged_entry],
+                }
+
+            open_flags = (
+                os.O_CREAT
+                | os.O_EXCL
+                | os.O_WRONLY
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_CLOEXEC", 0)
+            )
+
+            result: dict[str, Any] = {
+                "schema_version": 1,
+                "exit_code": EXIT_OK,
+                "status": "ok",
+                "detail": f"staged {ALS_CAL_RELPATH} ({size} bytes)",
+                "dry_run": False,
+                "output_dir": str(out_path),
+                "source": str(src_path),
+                "path": ALS_CAL_RELPATH,
+                "size": size,
+                "mode": mode_str,
+                "sha256": sha256,
+                "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "staged": [staged_entry],
+            }
+
+            # Stage and fsync the manifest first, before touching output_dir.
+            if manifest_obj is not None:
+                manifest_obj.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
+                manifest_bytes = (
+                    json.dumps(result, indent=2, sort_keys=True) + "\n"
+                ).encode("utf-8")
+                tmp_manifest = (
+                    manifest_obj.parent
+                    / f".{manifest_obj.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
+                )
+                mfd = os.open(tmp_manifest, open_flags, 0o644)
+                try:
+                    os.fchmod(mfd, 0o644)
+                    _write_all_fd(mfd, manifest_bytes)
+                    os.fsync(mfd)
+                finally:
+                    os.close(mfd)
+
+            if not out_path.exists():
+                os.mkdir(out_path, 0o755)
+                os.chmod(out_path, 0o755)
+                _fsync_dir(out_path.parent)
+            elif out_path.is_symlink() or not stat.S_ISDIR(os.lstat(out_path).st_mode):
+                raise ExtractError(f"output directory {out_path} is not a real directory")
+
+            subdir_name, filename = ALS_CAL_RELPATH.split("/")
+            subdir = out_path / subdir_name
+            if subdir.is_symlink():
+                raise ExtractError(f"target subdirectory {subdir} must not be a symlink")
+            if not subdir.exists():
+                os.mkdir(subdir, 0o755)
+                os.chmod(subdir, 0o755)
+                _fsync_dir(out_path)
+            elif not stat.S_ISDIR(os.lstat(subdir).st_mode):
+                raise ExtractError(f"target subdirectory {subdir} is not a directory")
+
+            target_path = subdir / filename
+            try:
+                tst = os.lstat(target_path)
+            except FileNotFoundError:
+                tst = None
+            if tst is not None:
+                if stat.S_ISLNK(tst.st_mode):
+                    raise ExtractError(
+                        f"refusing to replace symlink target {target_path}"
+                    )
+                if not stat.S_ISREG(tst.st_mode):
+                    raise ExtractError(
+                        f"refusing to replace non-regular target {target_path}"
+                    )
+
+            tmp_file = (
+                subdir / f".{filename}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
+            )
+            fd = os.open(tmp_file, open_flags, 0o644)
+            try:
+                os.fchmod(fd, 0o644)
+                _write_all_fd(fd, data)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
+            os.replace(tmp_file, target_path)
+            file_installed = True
+            _fsync_dir(subdir)
+            _fsync_dir(out_path)
+
+            if tmp_manifest is not None and manifest_obj is not None:
+                os.replace(tmp_manifest, manifest_obj)
+                manifest_installed = True
+                _fsync_dir(manifest_obj.parent)
+
+            result["elapsed_ms"] = round((time.monotonic() - t0) * 1000.0, 2)
+            return result
+        except BaseException:
+            with _ignore_sigterm():
+                if not dry_run:
+                    if file_installed and not manifest_installed and target_path is not None:
+                        try:
+                            os.unlink(target_path)
+                            if subdir is not None:
+                                _fsync_dir(subdir)
+                        except OSError:
+                            pass
+                    _cleanup_failed_manifest(out_path, manifest_obj)
+            raise
+        finally:
+            with _ignore_sigterm():
+                if tmp_file is not None and not file_installed:
+                    try:
+                        os.unlink(tmp_file)
+                    except OSError:
+                        pass
+                if tmp_manifest is not None and not manifest_installed:
+                    try:
+                        os.unlink(tmp_manifest)
+                    except OSError:
+                        pass
 
 
 def run_extraction(
