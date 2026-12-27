@@ -570,22 +570,13 @@ const Badge = tiwi.view`
   }}
 `;
 
+// White on the accent and on the near-black it turns to in a row selected in the accent: no words
+// or numbers are in the accent (owner, 2026-12-26, T862).
 const BadgeText = tiwi.text`
   text-on-accent
   font-semibold
   text-[11px]
   leading-[14px]
-
-  ${{
-    ink: {
-      none: "",
-      contrast: `
-        text-accent
-        inactive:text-on-accent
-      `,
-      primary: "",
-    },
-  }}
 `;
 
 //
@@ -739,7 +730,7 @@ export const List: FC<ListProps> = props => {
                             </TextLine>
                             <TextLine role="none">
                               <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
-                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText>{r.badge}</BadgeText></Badge>)}
                             </TextLine>
                           </Texts>
                         ) : (
@@ -748,7 +739,7 @@ export const List: FC<ListProps> = props => {
                             {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
                           </Texts>
                         )}
-                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText>{r.badge}</BadgeText></Badge>)}
                         {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
                       </Line>
                     </Band>

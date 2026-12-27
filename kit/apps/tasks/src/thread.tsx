@@ -76,7 +76,7 @@ const Badge = tiwi.text`
 
   ${{
     tone: {
-      latest: "text-accent",
+      latest: "text-primary",
       earlier: "text-secondary",
     },
   }}

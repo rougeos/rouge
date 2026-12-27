@@ -80,6 +80,8 @@ What each name is for (the owner, 2026-12-27, T862: "These colors need to be sta
 - `text-disabled`: words alone that cannot be used. A control or a row has `isDisabled`, which fades it whole: it is not given this color by hand.
 - `text-primary-solid`, `text-secondary-solid`: the first two on an opaque surface, where the translucent ones would let it show through.
 
+Words are never in the accent (the owner, 2026-12-26: "I don't think we should use the accent as text for now. Let's go with black/white."): an action's words are primary, and a count on the accent is `on-accent`. Icons, marks and fills keep it. `packages/components/test/text-colors.test.mjs` refuses a text color that has no name here, and the accent on words.
+
 There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 to 1), and a third gray that reads is black at 54% or more, which is the second one.
 
 ### Accent, inverse, status

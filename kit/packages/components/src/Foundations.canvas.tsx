@@ -237,7 +237,7 @@ const DangerInk = tiwi.view`
   text-danger
 `;
 
-const TertiaryInk = tiwi.view`
+const SecondaryInk = tiwi.view`
   text-secondary
 `;
 
@@ -504,7 +504,7 @@ export const Icons = entry("Icons", () => (
     <Line4>
       <AccentInk><Icon icon={icons.star} isFilled size={16} /></AccentInk>
       <DangerInk><Icon icon={icons.triangleAlert} size={16} /></DangerInk>
-      <TertiaryInk><Icon icon={icons.info} size={16} /></TertiaryInk>
+      <SecondaryInk><Icon icon={icons.info} size={16} /></SecondaryInk>
       <Icon icon={icons.folder} size={48} stroke={1} />
     </Line4>
   </Stack4>

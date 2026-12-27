@@ -40,6 +40,11 @@ Each entry says what changed, and one of:
   What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
 - **Note: in a window behind another, a sidebar's names and icons are in the second gray** (T862), as
   the window's title is. `Sidebar` does it; nothing to change.
+- **Act: no words in the accent, and no text color without a name** (T862; the owner: "I don't think
+  we should use the accent as text for now. Let's go with black/white."). An action's words are
+  `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
+  apps' sources too (`packages/components/test/text-colors.test.mjs`): `text-white`, `text-[#828282]`
+  and `text-primary/60` are refused. A color that must have none is listed there, with its reason.
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the

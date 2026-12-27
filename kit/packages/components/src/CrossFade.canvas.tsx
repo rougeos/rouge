@@ -169,7 +169,7 @@ const StatusLabel = tiwi.text`
 
 const StatusMore = tiwi.text`
   text-sm
-  text-accent
+  text-primary
 `;
 
 const IconLine = tiwi(Row)`
