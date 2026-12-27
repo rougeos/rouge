@@ -1821,7 +1821,8 @@ RP_TITLES = {
             "without what is asked about, and says so; root and a service are never asked and get nothing of it; another person's yes gives nothing"),
     "RP5": ("Two starts, a removal and a new install", "two starts of one app share one question; an app that is removed while its question stands ends with "
             "195 and the question is taken down; a new install of an app has none of its old answers"),
-    "RP6": ("Other ways to start an app", "a copy that a running app asks the Flatpak portal for is never asked about: after an update it has what the app has, after a removal nothing; a call on the bus "
+    "RP6": ("Other ways to start an app", "a copy that a running app asks the Flatpak portal for is never asked about: after an update it has what the app has, after a removal nothing; an app that says the portal's word for a copy itself, in each "
+            "place that the call lets it write, gets no more than it has and starts no other app; a call on the bus "
             "whose caller gave up opens the app once, after the answer; an app's own exit status is left as it is; the variable reaches neither the app nor what it starts, and only its value 1 counts"),
     "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
     "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes; the command line gives nothing that was not answered; without the ask "

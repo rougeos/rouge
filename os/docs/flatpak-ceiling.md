@@ -377,10 +377,24 @@ for an agent. It gets what the person said before, and an app they were never
 asked about does not start. Only the value 1 counts. Whatever the value, the
 variable reaches neither the app nor anything that the app starts.
 
-A copy that a running app starts of itself, by Flatpak's portal, is never asked
-about: it always starts, with what the app has. The portal says so with an
-option of `flatpak run` of its own, `--running-copy`. All that this option and
-the variable can do is give an app less.
+**A copy that a running app starts of itself,** by the `Spawn` call of
+Flatpak's portal, is never asked about: it always starts, with what the app has.
+
+- The portal says so with an option of `flatpak run` of its own,
+  `--running-copy`. It passes it for every `Spawn`, and nothing else in the
+  image passes it.
+- An app cannot say it. The portal builds the command line itself: the app is
+  the caller, as its sandbox names it, never an argument. What the caller
+  writes (the command, its arguments, the environment, the options) comes as
+  the value of an option that the portal names, after the app's name, or by a
+  file, never as an option of its own. `RP6` tries it.
+- A copy gets the answers that are kept for the app and nothing for what was
+  never answered. No answer is saved.
+- A program outside every sandbox can type the option, as it can start
+  anything else as the person. An app that they were never asked about starts
+  then without a question, and without anything that is asked about.
+
+So the option and the variable can only give an app less, never more.
 
 **When something fails, an app gets less, never more:**
 

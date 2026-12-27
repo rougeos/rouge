@@ -18,6 +18,7 @@ ceiling with the two `ask` lines, put in the place of the image's.
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...]}. A result passes only when every one of its checks ran and held.
 """
+import glob
 import json
 import os
 import pwd
@@ -47,7 +48,7 @@ CHECKS = {
     "RP3": ["not-shown", "not-shown-later", "no-desktop", "must-not", "must-not-later", "service-gone", "service-gone-later", "service-silent"],
     "RP4": ["gone", "slow", "damaged", "well-again", "root", "service", "other-person"],
     "RP5": ["together", "removed", "taken-down", "reinstalled"],
-    "RP6": ["copy", "copy-after-update", "copy-after-removal", "bus", "own-status", "variable", "only-1"],
+    "RP6": ["copy", "copy-after-update", "copy-after-removal", "copy-own-words", "bus", "own-status", "variable", "only-1"],
     "RP7": ["call", "start"],
     "RP8": ["shown", "access", "command-line", "switch-off"],
 }
@@ -526,6 +527,17 @@ done
 """
 
 
+# The same call with the portal's own word for a copy in each place that an app
+# can write: the options, the variable, and the command and its arguments,
+# which on a command line of Flatpak's would start another app.
+OWN_WORDS = SPAWN.split("for g in")[0] + r"""
+spawn() { busctl --user -- call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn 'ayaaya{uh}a{ss}ua{sv}' $(ay /) "$@"; }
+spawn 3 $(ay bash) $(ay -c) $(ay "${W/copy/copy-options}") 0 0 0 2 running-copy b true extra-args as 2 --running-copy --filesystem=home
+spawn 3 $(ay bash) $(ay -c) $(ay "${W/copy/copy-variable}") 0 1 ROUGE_START_WITHOUT_QUESTIONS 1 0 0
+spawn 5 $(ay --running-copy) $(ay --command=bash) $(ay OTHER) $(ay -c) $(ay "${W/copy/copy-command}") 0 0 0 0
+"""
+
+
 def rp6(repo, d):
     data = f"/home/rp1/apps/{app('Later')}/data"
 
@@ -576,6 +588,27 @@ def rp6(repo, d):
     wrote = open(f"{data}/copy").read().strip() if there else "no copy"
     s.end()
     note("RP6", "copy-after-removal", removed[0] == 0 and wrote == "files=no variable=unset" and not d.new(n), (removed, s, wrote, d.new(n)))
+
+    # An app that was told no, and one that the person was never asked about.
+    # Only the portal says that a start is a running app's copy: the app's own
+    # words bring it no more than it has, and no other app. Typed by the
+    # person, the option starts that other app with nothing, and keeps nothing.
+    mine, other = (f"/home/rp1/apps/{app(x)}/data" for x in ("Both", "Never"))
+    sh(f"rm -f {mine}/copy* {other}/copy*")
+    with open(f"{mine}/rp-own", "w") as f:
+        f.write(OWN_WORDS.replace("OTHER", app("Never")))
+    n = len(d.questions())
+    s = Start("rp1", app("Both"), '. "$XDG_DATA_HOME/rp-own"')
+    until(lambda: all(os.path.exists(f"{mine}/copy-{x}") for x in ("options", "variable")), 20)
+    s.end()
+    time.sleep(3)
+    wrote = {x: sh(f"cat {x}")[1].split(" ")[0] for x in sorted(glob.glob(f"{mine}/copy*") + glob.glob(f"{other}/copy*"))}
+    nobody = answers_of("rp1", app("Never"))
+    typed = as_user("rp1", f"flatpak run --running-copy --command=bash {app('Never')} -c "
+                           "'echo files=$([ -e ~/user/rp-mark ] && echo yes || echo no); echo > $XDG_DATA_HOME/copy-command' 2>&1")
+    note("RP6", "copy-own-words", wrote == {f"{mine}/copy-options": "files=no", f"{mine}/copy-variable": "files=no"}
+         and typed[0] == 0 and "files=no" in typed[1] and os.path.exists(f"{other}/copy-command")
+         and answers_of("rp1", app("Never")) == nobody and not d.new(n), (s, wrote, typed, nobody, d.new(n)))
 
     # A call on the bus, whose caller gives up before the person answers: the
     # app opens then, once.

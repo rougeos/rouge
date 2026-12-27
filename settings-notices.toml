@@ -33,6 +33,7 @@ text = [
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
     "os/services/network/LICENSE",
+    "os/services/permissions/LICENSE",
     "os/services/power/LICENSE",
     "os/services/power-modes/LICENSE",
     "os/services/secrets/LICENSE",
@@ -469,6 +470,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/network/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/permissions/Cargo.lock"
 ships = true
 keeper = "os"
 
