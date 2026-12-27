@@ -171,6 +171,13 @@ fn the_message_after_the_most_that_wait_ends_the_line() {
     assert_eq!(close(0), Err(End::Broken("too many messages wait")));
     assert_eq!(close(0), Err(End::Broken("too many messages wait")), "and it stays ended");
     assert_eq!(next(&app).err(), Some(End::Broken("too many messages wait")));
+    // The first word of a line that was held comes before as many.
+    let app = AppSide::held(pair().unwrap().0).unwrap();
+    for n in 0..WAITING {
+        app.send(ToEngine::Close { page: n as u32 }, vec![]).unwrap();
+    }
+    app.begin(ToEngine::End);
+    assert_eq!(app.send(ToEngine::Close { page: 0 }, vec![]), Err(End::Broken("too many messages wait")));
 }
 
 #[test]
@@ -396,6 +403,7 @@ fn what_nobody_took_holds_nobody_up() {
 #[test]
 fn a_file_that_nobody_answers_for_holds_nobody_up() {
     alone("line::channel::tests::an_engine_with_a_file_system");
+    alone("line::channel::tests::an_engine_with_a_file_system_in_an_epoll");
 }
 
 /// From now on this thread, and those that it starts, wait without an end in each call about the file
@@ -424,13 +432,32 @@ fn unanswered(number: RawFd) -> OwnedFd {
 #[test]
 #[ignore = "started by a_file_that_nobody_answers_for_holds_nobody_up"]
 fn an_engine_with_a_file_system() {
+    let number = sent_with_nobody_there(File::open("/dev/null").unwrap().into(), 0);
+    let is_there = std::fs::read_link(format!("/proc/self/fd/{number}")).is_ok_and(|to| to.ends_with("null"));
+    assert!(is_there, "another file than the one that this is about");
+}
+
+/// What the kernel says of an epoll waits for whoever asks the files in it how they are, and that may be waiting
+/// for such a file system. So it is the reading of it that never ends here: from the second number after the
+/// file's, as the rule for that has the first.
+#[test]
+#[ignore = "started by a_file_that_nobody_answers_for_holds_nobody_up"]
+fn an_engine_with_a_file_system_in_an_epoll() {
+    // SAFETY: a new descriptor, taken over at once.
+    let epoll = unsafe { OwnedFd::from_raw_fd(check(libc::epoll_create1(libc::EPOLL_CLOEXEC)).unwrap()) };
+    sent_with_nobody_there(epoll, 2);
+}
+
+/// Sends the file to an app that waits for good when it asks for the number that the file gets there, or
+/// `further` from it. Gives back that first number.
+fn sent_with_nobody_there(file: OwnedFd, further: RawFd) -> RawFd {
     let (app, engine) = hostile();
-    raw(&engine, &message::write(&picture(1), 1).unwrap(), &[File::open("/dev/null").unwrap().into()]);
+    raw(&engine, &message::write(&picture(1), 1).unwrap(), &[file]);
     let place = File::open("/dev/zero").unwrap();
     let number = place.as_raw_fd();
     let ((tell, told), (go, goes)) = (mpsc::channel(), mpsc::channel::<()>());
     std::thread::spawn(move || {
-        let _asked = unanswered(number);
+        let _asked = unanswered(number + further);
         tell.send(None).unwrap();
         goes.recv().unwrap();
         tell.send(next(&app).err()).unwrap();
@@ -440,6 +467,5 @@ fn an_engine_with_a_file_system() {
     drop(place);
     go.send(()).unwrap();
     assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(Some(End::Broken("a file that is no picture"))));
-    let is_there = std::fs::read_link(format!("/proc/self/fd/{number}")).is_ok_and(|to| to.ends_with("null"));
-    assert!(is_there, "another file than the one that this is about");
+    number
 }

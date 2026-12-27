@@ -108,6 +108,7 @@ mod open {
     use std::fs::File;
     use std::io::Read;
     use std::os::fd::{AsRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::FileExt;
 
     use super::*;
@@ -134,6 +135,7 @@ mod open {
             self.smaller = if length < self.bytes.capacity() / 4 { self.smaller + 1 } else { 0 };
             if self.smaller == SMALLER || length > self.bytes.capacity() {
                 self.bytes = vec![0; length];
+                self.smaller = 0;
             }
             self.bytes.resize(length, 0);
             &mut self.bytes
@@ -192,9 +194,16 @@ mod open {
     /// Whether it is a graphics driver's buffer. The kernel says so of the descriptor, in the one line that
     /// only such a file has. A question to the file itself (its file system, its length) goes to whoever is
     /// behind it.
+    ///
+    /// Its name comes first, which the kernel knows by itself: what it says of a descriptor may come from the
+    /// file, and one that waits for others (an epoll) waits for theirs. A name alone could be any file's path.
     fn is_dmabuf(file: &OwnedFd) -> bool {
+        let of_it = |what: &str| format!("/proc/self/{what}/{}", file.as_raw_fd());
+        if !std::fs::read_link(of_it("fd")).is_ok_and(|name| name.as_os_str().as_bytes().starts_with(b"/dmabuf:")) {
+            return false;
+        }
         let mut about = [0; 1024];
-        let read = File::open(format!("/proc/self/fdinfo/{}", file.as_raw_fd())).and_then(|mut f| f.read(&mut about));
+        let read = File::open(of_it("fdinfo")).and_then(|mut f| f.read(&mut about));
         read.is_ok_and(|n| about[..n].split(|b| *b == b'\n').any(|line| line.starts_with(b"exp_name:")))
     }
 

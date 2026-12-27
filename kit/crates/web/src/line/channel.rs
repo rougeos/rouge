@@ -113,7 +113,8 @@ impl<Out: Message, In: Message> Line<Out, In> {
         if let Some(at) = older {
             out.waiting.remove(at);
         }
-        if out.waiting.len() == Out::WAITING.0 || out.waiting.iter().map(|w| w.2).sum::<usize>() + bytes.len() > Out::WAITING.1 {
+        // A first word may have come before the most that wait.
+        if out.waiting.len() >= Out::WAITING.0 || out.waiting.iter().map(|w| w.2).sum::<usize>() + bytes.len() > Out::WAITING.1 {
             return Err(self.close(&mut out, End::Broken("too many messages wait")));
         }
         let at = older.filter(|_| Out::KEEPS_PLACE).unwrap_or(out.waiting.len());
