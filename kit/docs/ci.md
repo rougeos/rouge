@@ -61,9 +61,9 @@ moved it, and both whole runs were spent on a tree that did not compile.)
 
 ## What the jobs run
 
-On `main`, thirty-six jobs per run: on each architecture the build, fourteen test jobs (unit, unit-rust,
-pictures, conformance, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check and the debug check, and two macOS jobs (below). On a `kit/` branch, eighteen:
+On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
+compositor"), on arm64 the behaviour check and the debug check, and two macOS jobs (below). On a `kit/` branch, nineteen:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -81,8 +81,8 @@ started from the prepared image when there is one.
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | unit-rust: volumes | on the runner itself, after the suite (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
-| unit-rust: small state | on the runner itself, after the volumes (`tests/ci/state-room.sh`): a privileged container of the suite's image mounts a small btrfs volume, makes the app's `reserved` folder as the system does, and fills the volume while an app writes through `LiveDb.openState` (`packages/live-query/trial/full-volume.mjs`; T2063) |
-| conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
+| unit: small state | on the runner itself, after the suite (`tests/ci/state-room.sh`): a privileged container of the suite's image mounts a small btrfs volume, makes the app's `reserved` folder as the system does, and fills the volume while an app writes through `LiveDb.openState` (`packages/live-query/trial/full-volume.mjs`; T2063) |
+| conformance, conformance-frames | `tests/conformance/run.sh --job NAME`, with the `scroll_trace` the build job made. Two jobs side by side, each with its own session (T2140): `conformance-frames` runs the groups that `FRAMES` in `tests/conformance/run.py` names (the first frames, the lists, `clean-install` and others, about half of the time), `conformance` every other one. Each group's line says how long it took |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 | macos-27 (arm64) | on `main` and with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run (below) |
 
@@ -336,7 +336,7 @@ part had printed UNJUDGED, and the run was green: the list missed that part, the
 part and the renderer's pin. `[painter]` and `ci painter` are gone with the list.
 
 **x86_64 after arm64, on a branch** (T417). When a branch's run has the x86_64 jobs, they start
-only once every arm64 test job (conformance, unit, pictures and the behaviour shards) has
+only once every arm64 test job (conformance, unit, unit-rust, pictures and the behaviour shards) has
 passed: the job `build (x86_64, after arm64)` needs them, and its own test jobs follow it. A red
 arm64 run starts no x86_64 job. `[x86_64-now]` in the head commit's message asks for x86_64 at
 once, beside arm64, as before (the job `build (x86_64)` and its tests); it also counts as asking

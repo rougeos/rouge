@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -61,7 +61,8 @@ build)
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
 # The unit tests in two jobs, side by side (T2140): `unit` is what needs no cargo, `unit-rust` what
-# does, with the task tool and, as steps of the workflow after it, the checks on real volumes.
+# does, with the task tool. The checks on real volumes are steps of the workflow after them: the file
+# operations after `unit-rust`, an app's small state after `unit`.
 unit)
   setup
   stage typecheck "npm run typecheck" || failed=1
@@ -163,11 +164,12 @@ debug-check)
   stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
     | sed -E 's#^([^ ]+: error.*)#FAIL clippy kit/system/\1#' || { echo 'FAIL clippy kit/system'; exit 1; }" || failed=1
   ;;
-conformance)
+# The conformance groups in two jobs, side by side (tests/conformance/run.py, FRAMES; T2140).
+conformance|conformance-frames)
   setup
-  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
+  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --job $1" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
 suite "${1:-}"
