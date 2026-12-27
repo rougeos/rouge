@@ -18,12 +18,14 @@ use kit_core::surface::Layer;
 
 use crate::engine::{GRACE, POPUP};
 use crate::line::message::{ADDRESS, Message, ToApp, ToEngine, WORDS, lets_go};
-use crate::line::{LENT, Line, NUMBER, PAGES, WAITING};
+use crate::line::{LENT, Line, NUMBER, PAGES, WAITING, WAITING_BYTES};
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
-/// How many events of a page may be on their way before the app has heard them. It takes twice as many.
+/// How many events of a page may be on their way before the app has heard them, and how long those of all
+/// pages may be together. It takes twice as many, and as much.
 pub const UNHEARD: usize = 32;
+pub const UNHEARD_BYTES: usize = WAITING_BYTES / 2;
 
 /// The engine's end of the line.
 pub struct Served {
@@ -44,7 +46,8 @@ struct Pages {
 
 #[derive(Default)]
 struct Unheard {
-    count: usize,
+    /// How long each event on its way is.
+    sizes: VecDeque<usize>,
     /// The newest visit and the newest failure since the app fell behind.
     later: Vec<ToApp>,
 }
@@ -141,6 +144,8 @@ impl Pages {
     fn say(&mut self, message: ToApp, files: Vec<OwnedFd>, line: &Line<ToApp, ToEngine>) -> bool {
         let Some(page) = message.page() else { return line.send(message, files).is_ok() };
         let open = self.known.len();
+        let bytes = message.event_bytes();
+        let is_full = bytes > 0 && self.known.values().flat_map(|k| &k.sizes).sum::<usize>() + bytes > UNHEARD_BYTES;
         // After its last word nothing more is said of a page.
         let Some(known) = self.known.get_mut(&page) else { return false };
         if let ToApp::Closed { .. } = message {
@@ -148,7 +153,7 @@ impl Pages {
             self.known.remove(&page);
             self.questions.retain(|_, p| *p != page);
         } else if message.is_event() {
-            if known.count >= UNHEARD {
+            if is_full || known.sizes.len() >= UNHEARD {
                 // Where it is now, and why it is not elsewhere, is worth telling later.
                 let is_kept = matches!(message, ToApp::Visit { .. } | ToApp::LoadFailed { .. });
                 if is_kept {
@@ -172,7 +177,7 @@ impl Pages {
                 }
                 _ => {}
             }
-            known.count += 1;
+            known.sizes.push_back(bytes);
             if let ToApp::Offered { page: new, .. } = message {
                 self.known.insert(new, Unheard::default());
             }
@@ -188,9 +193,11 @@ impl Pages {
             ToEngine::Answer { question, .. } => _ = self.questions.remove(question),
             ToEngine::Heard { page, count } => {
                 if let Some(known) = self.known.get_mut(page) {
-                    known.count = known.count.saturating_sub(*count as usize) + known.later.len();
-                    known.later.drain(..).for_each(|m| _ = line.send(m, vec![]));
+                    known.sizes.drain(..known.sizes.len().min(*count as usize));
                 }
+                // Of every page: another's long addresses may have been in its way.
+                let later: Vec<ToApp> = self.known.values_mut().flat_map(|k| std::mem::take(&mut k.later)).collect();
+                later.into_iter().for_each(|m| _ = self.say(m, vec![], line));
                 return false;
             }
             _ => {}

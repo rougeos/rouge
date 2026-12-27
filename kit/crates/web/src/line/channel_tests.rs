@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::super::message::tests::Chance;
-use super::super::message::{Command, ToApp, ToEngine};
+use super::super::message::{ADDRESS, Command, ToApp, ToEngine};
 use super::super::{Picture, Pixels};
 use super::*;
 use kit_core::surface::{Cursor, Input, Layer, Mods};
@@ -157,6 +157,20 @@ fn the_message_after_the_most_that_wait_ends_the_line() {
 }
 
 #[test]
+fn what_waits_has_an_end_in_bytes_too() {
+    let (_app, engine) = joined();
+    let visit = || ToApp::Visit { page: 1, address: "x".repeat(ADDRESS) };
+    let length = message::write(&visit(), 0).unwrap().len();
+    while engine.outbox().waiting.is_empty() {
+        engine.send(visit(), vec![]).unwrap();
+    }
+    for _ in 1..WAITING_BYTES / length {
+        engine.send(visit(), vec![]).unwrap();
+    }
+    assert_eq!(engine.send(visit(), vec![]), Err(End::Broken("too many messages wait")));
+}
+
+#[test]
 fn how_a_page_is_now_waits_once() {
     let (app, engine) = joined();
     let cursor = |n: u32| ToApp::Cursor { page: 1, cursor: if n.is_multiple_of(2) { Cursor::Text } else { Cursor::Pointer } };
@@ -169,7 +183,7 @@ fn how_a_page_is_now_waits_once() {
     }
     engine.send(visit(), vec![]).unwrap();
     engine.send(cursor(20_000), vec![]).unwrap();
-    let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, _)| m.clone()).collect();
+    let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, ..)| m.clone()).collect();
     assert_eq!(waiting, [caret(19_999), visit(), cursor(20_000)]);
     drop(app);
 }

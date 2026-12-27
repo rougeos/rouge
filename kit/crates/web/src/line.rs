@@ -10,7 +10,8 @@
 //! - A message is at most [`MESSAGE_BYTES`] long and carries at most [`HANDLES`] descriptors, and
 //!   exactly as many as it says it does.
 //! - Every text, number and list in it has a limit, checked as it is read ([`message::read`]).
-//! - At most [`WAITING`] messages wait to be sent. The one after that ends the line.
+//! - At most [`WAITING`] messages wait to be sent, of [`WAITING_BYTES`] together. The one after that
+//!   ends the line.
 //! - **No page gets so far by itself.** The engine's side stops each page earlier (`serve::Served::say`),
 //!   or one page would take all the others along.
 //! - What was not asked for is not taken: a page nobody opened, an answer to no question, a picture
@@ -38,6 +39,7 @@ pub const NUMBER: u32 = 1;
 pub const MESSAGE_BYTES: usize = 64 * 1024;
 pub const HANDLES: usize = 4;
 pub const WAITING: usize = 4096;
+pub const WAITING_BYTES: usize = 8 * 1024 * 1024;
 
 /// Why a line ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -29,7 +29,7 @@ use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, Su
 
 use crate::ViewOptions;
 use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, ToApp, ToEngine, lets_go};
-use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, pair};
+use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, WAITING_BYTES, pair};
 
 /// How long the engine may take to answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -176,8 +176,9 @@ struct Slot {
     opened: Instant,
     has_picture: bool,
     heard: VecDeque<Event>,
-    /// How many of those the engine counts.
+    /// How many of those the engine counts, and how long they were on the line.
     unheard: u32,
+    unheard_bytes: usize,
     is_woken: bool,
 }
 
@@ -276,6 +277,7 @@ impl View {
         let Some(slot) = views.get_mut(&self.id) else { return VecDeque::new() };
         slot.is_woken = false;
         let count = replace(&mut slot.unheard, 0);
+        slot.unheard_bytes = 0;
         if let (Some(run), Some(page), true) = (run, slot.page, count > 0) {
             run.line.send(ToEngine::Heard { page, count }, vec![]).ok();
         }
@@ -479,6 +481,7 @@ impl Slot {
             has_picture: false,
             heard: VecDeque::new(),
             unheard: 0,
+            unheard_bytes: 0,
             is_woken: false,
         }
     }
@@ -803,6 +806,7 @@ impl State {
             return Ok(None);
         }
         let Some(page) = message.page() else { return Ok(None) };
+        let bytes = message.event_bytes();
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
@@ -871,12 +875,13 @@ impl State {
             }
             _ => return Ok(slot.map(|v| (v.host.clone(), message))),
         };
+        let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
         if let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) {
-            // Each a line's own words at most, and only from pages that the app opened or took.
-            if slot.unheard >= UNHEARD {
+            if bytes > 0 && (slot.unheard >= UNHEARD || held + bytes > WAITING_BYTES) {
                 return Err(End::Broken("more events than the app has heard"));
             }
-            slot.unheard += u32::from(!matches!(event, Event::Closed));
+            slot.unheard += u32::from(bytes > 0);
+            slot.unheard_bytes += bytes;
             slot.tell(event, after);
         }
         Ok(None)

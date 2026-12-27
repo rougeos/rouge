@@ -403,6 +403,12 @@ fn what_no_engine_may_do_ends_it_and_not_the_app() {
         p.until("a page after that", |p| p.state.standing == Standing::Live && p.state.address == "stand-in:" && !p.state.is_loading);
         engine.quit();
     }
+    // Fewer than are too many of one page, and too long together. Nobody hears them.
+    let engine = engine();
+    let mut quiet = open(&engine, "");
+    let _pages: Vec<Page> = (0..5).map(|_| open(&engine, "far-unheard")).collect();
+    quiet.stands(Standing::Stopped, "far-unheard");
+    engine.quit();
 }
 
 /// What a page may do as often as it likes. Its engine stops it before a limit that would end the line, so
@@ -445,6 +451,14 @@ fn a_page_at_its_limits_takes_no_other_along() {
     lives_on("a thousand visits");
     p.until("the newest visit", |p| p.heard.iter().any(|e| matches!(e, Event::Visit { address } if address == "stand-in:999")));
     assert_eq!(count(&p, |e| matches!(e, Event::Visit { .. })), 33, "what was on its way, and the newest");
+
+    // Each says as much as it may by itself, which is too much together.
+    let mut far: Vec<Page> = (0..9).map(|_| open(&engine, "far")).collect();
+    lives_on("nine pages with long addresses");
+    for p in &mut far {
+        p.until("the newest of them", |p| p.heard.iter().any(|e| matches!(e, Event::Visit { address } if address.starts_with("stand-in:59/"))));
+    }
+    drop(far);
 
     let mut p = open(&engine, "flips");
     lives_on("a cursor and a title that flip");

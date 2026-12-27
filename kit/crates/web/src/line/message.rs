@@ -124,6 +124,11 @@ impl ToApp {
         }
     }
 
+    /// How long an event is on the line, and 0 for everything else.
+    pub fn event_bytes(&self) -> usize {
+        if self.is_event() { write(self, 0).map_or(0, |bytes| bytes.len()) } else { 0 }
+    }
+
     /// Something that happened: the app hears each one, in order, when it gets to it.
     pub fn is_event(&self) -> bool {
         matches!(self, ToApp::LoadFailed { .. } | ToApp::Question { .. } | ToApp::Offered { .. } | ToApp::Visit { .. } | ToApp::Download { .. })

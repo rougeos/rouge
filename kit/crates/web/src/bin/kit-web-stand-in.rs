@@ -14,10 +14,11 @@
 //! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `hangs`: a press keeps the engine's thread for good.
-//! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `flips`
+//! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `far`
+//!   sixty that are as long as they may be, `flips`
 //!   its cursor and its title 20,000 times, and `long`: an address of 1 MB, a title of 4 KB, and a download
 //!   whose name is a way.
-//! - What no engine may do: `visits-unheard`, `a-fourth-picture`, `a-large-picture`.
+//! - What no engine may do: `visits-unheard`, `far-unheard`, `a-fourth-picture`, `a-large-picture`.
 //!
 //! Under another name the program speaks by itself (`by_hand`).
 
@@ -153,6 +154,7 @@ mod linux {
             p.address = address.clone();
             let has = |word: &str| p.has(word);
             let (dies, animates, is_itself, fourth, large) = (has("dies"), has("animates"), has("itself"), has("a-fourth-picture"), has("a-large-picture"));
+            let (far, far_unheard) = (has("far"), has("far-unheard"));
             let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
             self.state(page, None, Life::Live, true);
             if dies {
@@ -174,6 +176,9 @@ mod linux {
             if visits {
                 (0..1000).for_each(|n| _ = self.say(ToApp::Visit { page, address: format!("stand-in:{n}") }));
             }
+            let distant = |n: u32| ToApp::Visit { page, address: format!("stand-in:{n}/{}", "x".repeat(31_000)) };
+            (0..if far { 60 } else { 0 }).for_each(|n| _ = self.say(distant(n)));
+            (0..if far_unheard { 60 } else { 0 }).for_each(|n| _ = self.served.line.send(distant(n), vec![]));
             if unheard {
                 (0..300).for_each(|_| _ = self.served.line.send(ToApp::Visit { page, address: address.clone() }, vec![]));
             }

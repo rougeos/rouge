@@ -107,8 +107,8 @@ in order never meets the app's limits; they are for one that a page has taken ov
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
 | Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
-| Events of a page that the app has not heard | 65 | after 32 only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
-| Messages that wait to be sent | 4,097, on either side | how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `how_a_page_is_now_waits_once` |
+| Events of a page that the app has not heard | 65, or 8 MiB of all pages together | after 32, or 4 MiB of all pages, only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
+| Messages that wait to be sent | 4,097 or 8 MiB, on either side | how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `how_a_page_is_now_waits_once` |
 | What a person does while a page holds the engine's thread | (the same) | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
 | A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave | `what_no_engine_may_do_ends_it_and_not_the_app` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |

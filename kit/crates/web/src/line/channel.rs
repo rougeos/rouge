@@ -12,7 +12,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::message::{self, Message};
-use super::{End, HANDLES, MESSAGE_BYTES, WAITING};
+use super::{End, HANDLES, MESSAGE_BYTES, WAITING, WAITING_BYTES};
 
 /// Room for the descriptors of one message and no more: the kernel closes what does not fit, and says so.
 // SAFETY: arithmetic only.
@@ -28,7 +28,8 @@ pub struct Line<Out, In> {
 }
 
 struct Outbox<Out> {
-    waiting: VecDeque<(Out, Vec<OwnedFd>)>,
+    /// Each with its files, and its length on the line.
+    waiting: VecDeque<(Out, Vec<OwnedFd>, usize)>,
     /// Why nothing more is said.
     ended: Option<End>,
 }
@@ -62,14 +63,14 @@ impl<Out: Message, In: Message> Line<Out, In> {
         if out.waiting.is_empty() && self.put(&bytes, &files).map_err(|e| self.close(&mut out, e))? {
             return Ok(());
         }
-        if files.is_empty() && out.waiting.back_mut().is_some_and(|(last, _)| last.merge(&message)) {
+        if files.is_empty() && out.waiting.back_mut().is_some_and(|(last, ..)| last.merge(&message)) {
             return Ok(());
         }
-        out.waiting.retain(|(older, _)| !message.replaces(older));
-        if out.waiting.len() == WAITING {
+        out.waiting.retain(|(older, ..)| !message.replaces(older));
+        if out.waiting.len() == WAITING || out.waiting.iter().map(|w| w.2).sum::<usize>() + bytes.len() > WAITING_BYTES {
             return Err(self.close(&mut out, End::Broken("too many messages wait")));
         }
-        out.waiting.push_back((message, files));
+        out.waiting.push_back((message, files, bytes.len()));
         if out.waiting.len() == 1 {
             self.wake();
         }
@@ -126,7 +127,7 @@ impl<Out: Message, In: Message> Line<Out, In> {
         if let Some(end) = out.ended {
             return Err(end);
         }
-        while let Some((message, files)) = out.waiting.front() {
+        while let Some((message, files, _)) = out.waiting.front() {
             let put = message::write(message, files.len()).and_then(|bytes| self.put(&bytes, files));
             if !put.map_err(|e| self.close(&mut out, e))? {
                 return Ok(true);

@@ -14,7 +14,7 @@ fn an_address_is_told_whole_or_as_whose_it_is() {
     assert_eq!(short(&whole), whole);
     // Quotes take two bytes on the line, so half as many are too many for a message.
     assert_eq!(short(&format!("data:,{}", "\"".repeat(ADDRESS / 2))), "data:");
-    let long = x(ADDRESS);
+    let long = x(ADDRESS + 1);
     for (address, whose) in [
         (format!("https://a.example/{long}"), "https://a.example/"),
         (format!("https://a.example?{long}"), "https://a.example/"),
