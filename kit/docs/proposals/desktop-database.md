@@ -87,7 +87,7 @@ The sound output through the database, against the same program reading the help
 - To the shown frame the medians are 27 to 29 ms in all three. The headless compositor's own timing spreads this figure up to 1.6 s on main itself, so it cannot tell 1 ms apart.
 - Not measured: a real key, sound service or screen, and x86_64.
 
-So no further value is moved until the first change's cost is settled.
+**Taking the path once after the first frame did not help**, so it is not done: over 12 starts the first change took 3.84 ms in the middle and 4.75 at worst, against 1.86 to 1.91 and 3.64 on main; of the 288 later changes one took 5.07 ms, against 2.15 at worst on main (run gh-52180700339).
 
 ## Never written
 
