@@ -2544,7 +2544,10 @@ def cmd_gb_waits(user, other, third):
                                                    for r in res[what]["pass"] for line in r or [])
             if what == "first" and ok:
                 # The passes: what they give the new folder. One is had at
-                # once, so the size is judged against the sign-in's own.
+                # once, so the size is judged against the sign-in's own. The
+                # filling goes first: it may have taken what the service had
+                # just made free, and then nobody has anything left to give.
+                os.unlink(f"{IMAGES}/.fill-waits/{what}/f")
                 end = time.time() + 30
                 while size_mib() <= res[what]["fs_size"] >> 20 and time.time() < end:
                     time.sleep(0.5)

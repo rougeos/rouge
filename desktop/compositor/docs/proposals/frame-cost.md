@@ -314,3 +314,47 @@ not taken: at the screen's edges its picture differed, and it was not the faster
 
 The check is the `material_shared` step. `test/blur-trial.py --sizes --alone` reads the same scenes
 with every blur on its own.
+
+## A 5K screen with windows drawn on the card (T1803)
+
+The speed trial (`test/pack`, T1753) was read on two real machines. Its windows draw on the card, as
+apps do, and redraw all of themselves in every picture: the hard case. The figures are not given
+here.
+
+One machine stays well within a picture's time in every scene. The other does at 2560x1600, or
+nearly, and not at 5120x2880 once three windows lie over each other, or a blur is among them.
+
+**Where the time goes on that one**, as far as these readings can say:
+
+- Little of it is the compositor's own processor time. Most is the card working on our picture.
+- The card's time goes roughly with the number of pixels.
+- Each further window adds to it. The trial's windows do not say what of them is opaque, so each is
+  blended over all that lies under it, seen or not.
+- A blur adds to it, and adds more the more windows lie under it: what is behind the blurred strip
+  is drawn a second time, into the blur's own picture, before the filter runs.
+- Waiting for the apps' own drawing on the same card is a small part at the middle. This is rough: it
+  is the time to the card's fence less the other two, which come from separate runs. The card's timer
+  may also count time in which the card worked on an app.
+
+**Real windows are not the trial's.** The compositor already leaves out what a window covers, in the
+picture and in the blur's, where the window says that it is opaque. Our framework's windows say so
+(`kit/patches/rune/host-opaque-region.patch`, `kit/crates/backend-rune/src/material.rs`); the
+trial's do not. No reading of our own windows has been taken at this size, so what the desktop
+really costs there is not known.
+
+**What to do, in the order of what it is likely to save.** Every saving but the first's direction is
+a guess until the reading below.
+
+| | Cut | Saves | Risk | How it would be checked |
+| --- | --- | --- | --- | --- |
+| 0 | Not a cut: the trial's windows made as ours are (opaque content, glass at the side) | nothing; it says how much of the miss is the trial's own making, most likely much of what the covered windows cost | none | the same scenes, both kinds, by turns |
+| 1 | What is behind a blur drawn at half size at once, in place of at full size and then halved | a guess: the largest step's writes and one reading of them, for each blur | the pictures are not the same to the byte; thin lines behind glass could shimmer as they move | each step's time with the card's timer before and after; still and moving pictures side by side |
+| 2 | A compressed layout for our own pictures, where only the plain one is shared (row 3 above) | a guess: memory traffic of every picture | a layout that the screen shows wrong | what `frame_cost` says is shared, on the machine |
+| 3 | The material's ring drawn once, the blur's picture and the window's pixels together (row 6 above) | little: the material's own pixels | a drawing program of our own | pixels counted, pictures compared |
+
+Drawing less because little changed is no cut here: the hard case changes every pixel of its windows
+in every picture, and a desktop at rest draws nothing already.
+
+**The reading needed next**, one pack for the slower machine: the scenes at 5120x2880 with windows
+as ours are and as the trial's are now, and for the blurred ones each step's time (`card_times`,
+`steps`). Only that says whether cut 1 is worth its change of look.

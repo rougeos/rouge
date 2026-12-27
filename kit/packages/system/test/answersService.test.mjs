@@ -2,16 +2,17 @@
 // stand-in (`startFakeAnswers`), and both held to the service's interface file. Run with Node's type
 // stripping.
 import { test } from "node:test";
+import { execFile } from "node:child_process";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { answersServiceAt } from "../src/answersService.ts";
 import { callService } from "../src/serviceCall.ts";
 import { fakeAnswers, startFakeAnswers } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
-const COPY = readFileSync(new URL("com.rougeos.Answers.varlink", import.meta.url), "utf8");
-const FILE = readInterface(COPY);
-const OWN = new URL("../../../../os/services/answers/com.rougeos.Answers.varlink", import.meta.url);
+const FILE = readInterface(readFileSync(new URL("../../../../os/services/answers/com.rougeos.Answers.varlink", import.meta.url), "utf8"));
 
 const MAPS = "org.gnome.Maps";
 const ON = [{ word: "notifications", yes: true }];
@@ -43,12 +44,8 @@ function conforms(value, type, at) {
   return conforms(value, FILE.types[type.name], at);
 }
 
-test("the interface file: the copy is the service's own, once that is in the tree", () => {
-  assert.equal(FILE.name, "com.rougeos.Answers");
-  if (existsSync(OWN)) assert.equal(COPY.slice(COPY.indexOf("\n") + 1), readFileSync(OWN, "utf8"));
-});
-
 test("our calls and the stand-in's answers are what the interface file says", async (t) => {
+  assert.equal(FILE.name, "com.rougeos.Answers");
   const calls = [];
   const fake = await standIn(t, { [MAPS]: false }, (call, serve) => {
     calls.push([call.method, call.parameters]);
@@ -142,6 +139,13 @@ test("every error of the interface file, and one that is not in it", async (t) =
   }
 });
 
+test("the stand-in: a switch in Settings without a revision is a bad request, as the file says", async (t) => {
+  const fake = await standIn(t);
+  const save = { service: { interface: FILE.name, socket: { path: fake.path } }, method: "Save", read: (answer) => answer };
+  const result = await callService(save, { app: MAPS, origin: "settings", answers: ON });
+  assert.equal(result.error, `${FILE.name}.BadRequest`);
+});
+
 test("no service at all: never a no", async (t) => {
   const fake = await standIn(t);
   const service = answersServiceAt(`${fake.path}-that-is-not-there`);
@@ -228,4 +232,17 @@ test("a revision is a whole number up to 2^53 - 1, or the answer is not taken", 
     assert.deepEqual(await fake.service.read(), { kind: "notRead", reason: "unreadable" }, revision);
     assert.deepEqual(await fake.service.save(MAPS, ON, { revision: 41 }), fakeAnswers.notKnown, revision);
   }
+});
+
+// The trial that runs against the real program on a built system (answersTrial.mjs), here against
+// the stand-in. `ANSWERS_TRIAL` names the file bundled from it, which is what goes to the system.
+const TRIAL = process.env.ANSWERS_TRIAL ?? fileURLToPath(new URL("answersTrial.mjs", import.meta.url));
+const trial = (...args) => promisify(execFile)(process.execPath, [TRIAL, ...args]);
+
+test("the trial passes against the stand-in, in a session and outside one, and takes its answers away", async (t) => {
+  const fake = await standIn(t);
+  assert.match((await trial("--person", "--at", fake.path)).stdout, /^PASS: 0 failed$/m);
+  assert.deepEqual((await fake.service.read()).apps, []);
+  const refusing = await standIn(t, {}, (call) => call.fail("NotAllowed"));
+  assert.match((await trial("--outside", "--at", refusing.path)).stdout, /^PASS: 0 failed$/m);
 });

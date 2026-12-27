@@ -350,7 +350,7 @@ def t_measure(tag):
         staged = verity_in(st)
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
-        p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+        p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
         if p is None:
             ok = False
             ev.append("no login after the restart")
@@ -457,7 +457,7 @@ def t_sequence(spec):
             names.setdefault(staged, tag)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
-            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
             if p is None:
                 ev.append("no login after the restart")
                 ok = False
@@ -842,7 +842,7 @@ def t_room_update(tag):
         if took:
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
-            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
             if p:
                 v.login(60)
                 booted = image_digest(v)
@@ -1129,7 +1129,7 @@ def kept_of(st):
 def restart(v, ev, what, settled=False):
     mk = v.mark()
     v.send("\nsystemctl reboot\n")
-    p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+    p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
     if p is None:
         ev.append(f"--- {what}: no login after the restart")
         return False
@@ -1579,13 +1579,13 @@ def started(m, v=None, since=0, timeout=400):
     on the same disk, variables and TPM. Returns (the VM or None, note)."""
     if v is None:
         v = m.start()
-    p, _ = v.wait([r"\(automatic login\)", r"login: root", STRANDED], timeout, since=since)
+    p, _ = v.wait([vmtest.LOGIN, STRANDED], timeout, since=since)
     if p is None or p == STRANDED:
         tail = " ".join(v.text()[-300:].split())
         return None, ("STRANDED: the firmware found nothing to start: " if p else "no login: ") + tail[-160:]
     if since:
         # login() looks from the start of the console.
-        p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+        p, _ = v.wait([vmtest.LOGIN], 60, since=since)
     v.login(60)
     return v, ""
 
@@ -2334,7 +2334,7 @@ def t_install():
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
             img2 = dig2 = ver2 = None
-            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+            if v.wait([vmtest.LOGIN], 400, since=mk)[0] is not None:
                 v.login(60)
                 img2, dig2, ver2 = install_marker(v), image_digest(v), booted_digest(v)
             V.note("I2", "upgrade", "RC=0" in up and bool(staged) and ver2 == staged and staged != ver and img2 == "two"
@@ -2345,7 +2345,7 @@ def t_install():
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
             img3 = dig3 = ver3 = None
-            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+            if v.wait([vmtest.LOGIN], 400, since=mk)[0] is not None:
                 v.login(60)
                 img3, dig3, ver3 = install_marker(v), image_digest(v), booted_digest(v)
                 v.poweroff()
@@ -2900,7 +2900,7 @@ def reboot_until_login(v, timeout=600):
     (True, how many times the firmware started the loader)."""
     mk = v.mark()
     v.send("\nsystemctl reboot\n")
-    p, _ = v.wait([r"\(automatic login\)"], timeout, since=mk)
+    p, _ = v.wait([vmtest.LOGIN], timeout, since=mk)
     if p is None:
         return False, 0
     v.login(60)
@@ -2924,7 +2924,7 @@ def went_back(v, a, since, timeout):
     p, _ = v.wait([re.escape(GONE_BACK)], timeout, since=since)
     if p is None:
         return False
-    p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+    p, _ = v.wait([vmtest.LOGIN], 60, since=since)
     v.login(60)
     ok, _ = wait_for(v, "systemctl is-active rouge-boot-fallback.service; systemctl list-jobs | grep -c rouge-boot-fallback",
                      r"^0$", 120)

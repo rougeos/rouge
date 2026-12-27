@@ -68,6 +68,10 @@ export interface NativeOpenRequest {
   giveUp(): AppsAnswer[];
   /** For a press taken earlier (`takePress`), not the one the app answers now. Before what opens. */
   press?(press: NativePress): void;
+  /** No press goes with it, not even the one the app answers now. Before what opens. */
+  withoutPress?(): void;
+  /** Of a start: the app runs already. Before what starts. */
+  runsAlready?(): void;
 }
 
 /** A press of the person's, taken to be handed on later. Opaque: it is only given back. */
@@ -118,6 +122,8 @@ export interface NativeHost {
   apply(batch: string): number;
   request(json: string): string;
   quit(): void;
+  /** The logo key is Command here (absent from older modules). */
+  isCommandLogo?(): boolean;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
   /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
@@ -299,6 +305,15 @@ export function loadHost(): NativeHost {
   const g = globalThis as any;
   if (!g.__kitHost) g.__kitHost = createRequire(import.meta.url)(addonPath());
   return g.__kitHost;
+}
+
+/**
+ * Whether the logo key is Command here, as on our desktop (docs/commands.md, "The platforms"): what
+ * the native module found, which also told the renderer. False where no module is loaded (a test
+ * under plain Node), which it does not load.
+ */
+export function isCommandLogo(): boolean {
+  return (globalThis as any).__kitHost?.isCommandLogo?.() === true;
 }
 
 /**

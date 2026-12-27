@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T10:49Z
+updated: 2026-12-27T02:13Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,24 +22,52 @@ Not a first brick: nothing is blocked on it until a language that needs it is su
 
 ## Choice
 
-You asked why we couldn't put the emoji into the field ourselves. We can, and it needs no copy and paste.
+You pick an emoji in the picker, and it should land in the text field of the app in front. That works in every app we tried, with no copy and paste for you to do. There are three ways to do it. The one that suits most apps fails in Chromium and Electron apps, so the choice is what we do in those.
 
-The desktop types it, as if it came from the keyboard. In the trial it arrived in GNOME's apps old and new, KDE's apps, Firefox, LibreOffice, our own apps and the terminals, and typing accents stayed as it was.
+**A. Type it, like a key on the keyboard**
 
-One family does not take it: Chromium, and apps built with Electron, which is how VS Code, Slack and Discord are made. They cut such a key short, so a wrong character or nothing arrives. That is in their code, and we cannot change it from outside.
+The desktop gives the app a keyboard layout that has the emoji on a key, presses that key, and gives the normal layout back. It takes a few milliseconds.
 
-For them there is a second way: the desktop hands over the finished text, as it does for Japanese or Chinese typing. In the trial both took every emoji that way, and their accents still worked.
+- Relies on: the keyboard part of Wayland (`wl_keyboard`). Every app that takes typing already uses it.
+- Works in: GNOME's apps (GTK 3 and GTK 4), KDE's apps (Qt 6), Firefox, LibreOffice, five terminals, small SDL game programs, and our own apps.
+- Fails in: Chromium, and apps built with Electron, such as VS Code, Slack and Discord. They cut the emoji's code short, so a wrong character arrives, or nothing.
+- For it: the app needs nothing special and is told nothing new. Accents keep working.
+- Against it: the desktop can't see where the text cursor is, so the picker opens in the middle of the window. It can't tell a password field from another. An accent you began and didn't finish is lost, or the emoji is.
 
-What needs your word is offering that second way to apps that are not ours. The app gets the emoji you chose and nothing else. It can tell the desktop where its text cursor is, which helps us place the picker.
+**B. Hand over the finished text**
 
-GNOME's older apps (GTK 3) look the same to the desktop as Electron does, so they would be offered it too. They worked as before in the trial. GNOME's newer apps would not be: they are the ones it broke accents in, and typing works there.
+The app says that a text field is in use, and the desktop answers "insert this".
 
-Two small limits stay either way. An accent you began and did not finish is lost if you pick an emoji in between. And a password field takes an emoji if you choose one there.
+- Relies on: a part of Wayland made for this, `text-input-v3`. Typing in Japanese or Chinese and on-screen keyboards use it too.
+- Works in: Chromium, Electron, Firefox, GTK 3 and Qt 6. In GTK 4 the emoji arrives too, but accents break. Not tried in terminals and games.
+- For it: it is made for the job. The app says where its text cursor is, so the picker can open beside it. It also says which field is a password, so we can refuse there.
+- Against it: once a desktop offers this, GTK 4 stops making accents itself and leaves them to the desktop. The accent key and then e gives a plain e, in the whole app, even if you never open the picker. We tried making the accents for it, and very fast typing then came out in the wrong order.
+- What the app learns: the emoji you chose, and that the picker was opened. What the desktop learns: the place of the cursor and the kind of field. Some apps also send the words around the cursor. The desktop throws those away.
 
-May the desktop hand the emoji to Chromium and Electron apps this way?
+**C. Paste it for you**
 
-1. Yes: typed into every app, handed over as text in Chromium and Electron apps
-2. No: typed everywhere else, and no emoji from the picker in Chromium and Electron apps
+The desktop puts the emoji on the clipboard and presses Control-V in the app.
+
+- Relies on: the clipboard (`wl_data_device`) and the app's own paste key.
+- Works in: Chromium, Electron, Firefox, Qt 6 and GTK 4. Not in terminals, where Control-V means something else.
+- For it: the app needs nothing new.
+- Against it: it replaces what you had copied. In GTK 4, a letter typed right after it landed before the emoji.
+
+**What I would do**
+
+A in every app, and B only in Chromium and Electron. Then the emoji arrives in every app we tried, accents keep working, and what you copied stays.
+
+One side effect: when an app starts, the desktop can't tell an Electron app from an older GNOME app (GTK 3), so those are offered B as well. Their accents kept working in the trial.
+
+Not tried yet: programs that still use the older window system, X11.
+
+This is about the emoji picker alone. Typing in Japanese or Chinese needs B in every app, GTK 4 included, and I will bring that to you separately when we get there.
+
+How should the emoji get into Chromium and Electron apps?
+
+1. B, hand over the text: it arrives, and what you copied stays
+2. C, paste it: it arrives, and replaces what you had copied
+3. Neither: no emoji from the picker in those apps
 
 Lean: 1
 
@@ -73,3 +101,5 @@ Lean: 1
   - If it works in all of them, it becomes the one way for every app, and no app gets a copy. This task is then again only about typing in Japanese, Chinese and other languages that need a composing step.
 - 2026-12-26T10:49Z asked: You asked why we couldn't put the emoji into the field ourselves. We can, and it needs no copy and paste. The desktop types it, as if it came from the keyboard. In the trial it arrived in GNOME's apps old and new, KDE's apps, Firefox, LibreOffice, our own apps and the terminals, and typing accents stayed as it was. One family does not take it: Chromium, and apps built with Electron, which is how VS Code, Slack and Discord are made. They cut such a key short, so a wrong character or nothing arrives. That is in their code, and we cannot change it from outside. For them there is a second way: the desktop hands over the finished text, as it does for Japanese or Chinese typing. In the trial both took every emoji that way, and their accents still worked. What needs your word is offering that second way to apps that are not ours. The app gets the emoji you chose and nothing else. It can tell the desktop where its text cursor is, which helps us place the picker. GNOME's older apps (GTK 3) look the same to the desktop as Electron does, so they would be offered it too. They worked as before in the trial. GNOME's newer apps would not be: they are the ones it broke accents in, and typing works there. Two small limits stay either way. An accent you began and did not finish is lost if you pick an emoji in between. And a password field takes an emoji if you choose one there. May the desktop hand the emoji to Chromium and Electron apps this way? (1: Yes: typed into every app, handed over as text in Chromium and Electron apps; 2: No: typed everywhere else, and no emoji from the picker in Chromium and Electron apps)
 - 2026-12-26T10:49Z assigned: kit-coordinator
+- 2026-12-27T02:10Z answered: I still don't have a good understanding of my choice here. Explain clearly what the different ways to do this are, and give pros and cons for each. Explain the underlying APIs it relies on, and what apps are compatible with each.
+- 2026-12-27T02:13Z asked: You pick an emoji in the picker, and it should land in the text field of the app in front. That works in every app we tried, with no copy and paste for you to do. There are three ways to do it. The one that suits most apps fails in Chromium and Electron apps, so the choice is what we do in those. **A. Type it, like a key on the keyboard** The desktop gives the app a keyboard layout that has the emoji on a key, presses that key, and gives the normal layout back. It takes a few milliseconds. - Relies on: the keyboard part of Wayland (`wl_keyboard`). Every app that takes typing already uses it. - Works in: GNOME's apps (GTK 3 and GTK 4), KDE's apps (Qt 6), Firefox, LibreOffice, five terminals, small SDL game programs, and our own apps. - Fails in: Chromium, and apps built with Electron, such as VS Code, Slack and Discord. They cut the emoji's code short, so a wrong character arrives, or nothing. - For it: the app needs nothing special and is told nothing new. Accents keep working. - Against it: the desktop can't see where the text cursor is, so the picker opens in the middle of the window. It can't tell a password field from another. An accent you began and didn't finish is lost, or the emoji is. **B. Hand over the finished text** The app says that a text field is in use, and the desktop answers "insert this". - Relies on: a part of Wayland made for this, `text-input-v3`. Typing in Japanese or Chinese and on-screen keyboards use it too. - Works in: Chromium, Electron, Firefox, GTK 3 and Qt 6. In GTK 4 the emoji arrives too, but accents break. Not tried in terminals and games. - For it: it is made for the job. The app says where its text cursor is, so the picker can open beside it. It also says which field is a password, so we can refuse there. - Against it: once a desktop offers this, GTK 4 stops making accents itself and leaves them to the desktop. The accent key and then e gives a plain e, in the whole app, even if you never open the picker. We tried making the accents for it, and very fast typing then came out in the wrong order. - What the app learns: the emoji you chose, and that the picker was opened. What the desktop learns: the place of the cursor and the kind of field. Some apps also send the words around the cursor. The desktop throws those away. **C. Paste it for you** The desktop puts the emoji on the clipboard and presses Control-V in the app. - Relies on: the clipboard (`wl_data_device`) and the app's own paste key. - Works in: Chromium, Electron, Firefox, Qt 6 and GTK 4. Not in terminals, where Control-V means something else. - For it: the app needs nothing new. - Against it: it replaces what you had copied. In GTK 4, a letter typed right after it landed before the emoji. **What I would do** A in every app, and B only in Chromium and Electron. Then the emoji arrives in every app we tried, accents keep working, and what you copied stays. One side effect: when an app starts, the desktop can't tell an Electron app from an older GNOME app (GTK 3), so those are offered B as well. Their accents kept working in the trial. Not tried yet: programs that still use the older window system, X11. This is about the emoji picker alone. Typing in Japanese or Chinese needs B in every app, GTK 4 included, and I will bring that to you separately when we get there. How should the emoji get into Chromium and Electron apps? (1: B, hand over the text: it arrives, and what you copied stays; 2: C, paste it: it arrives, and replaces what you had copied; 3: Neither: no emoji from the picker in those apps)

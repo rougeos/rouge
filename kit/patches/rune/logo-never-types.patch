@@ -1,0 +1,30 @@
+commit 9b4d3aa8788a47f143453ed7a6945ea1cd0f52d2
+Date:   Sat Dec 26 15:17:09 2026 -0800
+
+    keys: a character with the logo key is never typed off macOS
+    
+    A character pressed with the logo key off macOS is a chord of the desktop's or the application's.
+    Only Control and Alt made a character a command chord, so it was typed into the focused field, over
+    any selection.
+
+diff --git a/changelog/unreleased/linux-logo-key-never-types.md b/changelog/unreleased/linux-logo-key-never-types.md
+new file mode 100644
+index 000000000..01e45f8f8
+--- /dev/null
++++ b/changelog/unreleased/linux-logo-key-never-types.md
+@@ -0,0 +1 @@
++- **A character pressed with the logo key is never typed off macOS.** Such a press is a chord of the desktop's or the application's. Only Control and Alt made a character a command chord, so it was typed into the focused field, over any selection. It still reaches key handlers.
+diff --git a/crates/rune-core/src/keys.rs b/crates/rune-core/src/keys.rs
+index cdc1b6c55..6d9d5e1c8 100644
+--- a/crates/rune-core/src/keys.rs
++++ b/crates/rune-core/src/keys.rs
+@@ -498,7 +498,8 @@ impl KeyEvent {
+             return false;
+         }
+         let h = held(self.mods, platform);
+-        if platform.mac() { h & (PRIMARY | CTRL) != 0 } else { (h & PRIMARY != 0) ^ (h & ALT != 0) }
++        // Off macOS a character with the logo key is the desktop's or the app's, never text.
++        if platform.mac() { h & (PRIMARY | CTRL) != 0 } else { h & SUPER != 0 || (h & PRIMARY != 0) ^ (h & ALT != 0) }
+     }
+ 
+     /// The standard edit command this is (paste, copy, cut, select all, undo, redo, format):

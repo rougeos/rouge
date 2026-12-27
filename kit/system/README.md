@@ -25,6 +25,10 @@ Lines of JSON on its standard output, one a message.
   `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
   to ask: none running, or no system bus at all, as in a sandbox, or one that does not answer), or
   `"state":"unknown"` (it could not read it for another reason, said on its standard error).
+- **What `unavailable` proves, in every family: nothing was sent.** A write that may have happened ends
+  `unknown`, and so does every write under way when a helper that was running goes (the package says that one).
+  Sound and player say `unavailable` for no output, no player, no tool or no service; appearance for a file it
+  could not read, lock or make a folder for; units for no bus.
 - Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
@@ -80,6 +84,18 @@ and tells every app; this family is how it is written (the desktop's program and
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
 
+### `notices`
+
+One source, `notices.session`: what the account service says to the session at its start, from
+`/run/rouge/notices/<uid>.json` (T1621; the uid is the helper's own). It is read once: the service
+writes it before the session starts, so there is nothing to watch, and who has read it stops watching,
+which ends the helper.
+
+The value: `lastChangesLost` (true where the file says `last_changes_lost: true`: the computer stopped
+without shutting down, and the last changes may be missing) and `stamp`, the file's time of last
+change, another at the next sign-in. `noService` with no file, or one that is a link, not a regular
+file, not root's, over 4 KiB or not a JSON object. A field not known is passed over.
+
 ### `storage`
 
 One source, `storage.report`: where the disk's space is, from the file the account service writes
@@ -119,7 +135,8 @@ The value: `isPresent` (false on a machine with no battery: the service runs, an
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
 battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
 `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
-against its design, 0 to 100) and `chargeCycles`. Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
+`critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
 ### `sound`
@@ -149,7 +166,7 @@ vector and never through a shell, and links no library of theirs:
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
   the tool's first line that is not the server's own log line. A tool that has not ended after
   2 seconds is ended and reaped, whether or not it has closed its output, its write answered
-  `unavailable` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
+  `unknown` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
   against a server that answers it takes 4 to 6 ms (20 runs, PipeWire 1.6.12 on aarch64).
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
@@ -272,7 +289,7 @@ nothing has to be put together from what a player said and what it answered.
   shown changes or is not known any more. While the value is `unknown` a write is `unavailable`. One call at a time; a waiting play or pause is replaced by a later one, skips
   count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
   at once in the helper's words, as the interface says such a call does nothing; an error of the
-  player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
+  player's is refused in its words; a player that has not answered in 2 seconds is `unknown`
   ("the player did not answer in 2 s"), and the next write goes on.
 - **A place in the track.** `{"action":"seek","player":N,"track":M,"seconds":S}` is the interface's
   `SetPosition`. `canSeek` is true where the player's `CanSeek` is and its track has a length and an
@@ -489,7 +506,8 @@ A unit that waits to be started again runs no longer, and its next start is anot
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
-app does not end. `unavailable`: the manager or the bus went.
+app does not end. `unknown`: the manager or the bus went, and it may have taken the word before. `unavailable`:
+there was no bus to ask.
 
 A write needs no list. One that comes before the first, or while the manager reloads, goes to the manager all the
 same, which says whether there is such a start; one that is no app's is refused. So is the id of all zeros: for the
@@ -497,6 +515,29 @@ manager it means the unit of whoever asks, the app's own.
 
 An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
 family: what it asked for then waits too.
+
+### `computer`
+
+Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
+`{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
+[package's README](../packages/system/README.md#what-the-computer-remembers).
+
+- **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
+  signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
+  are not started again for that: the base looks at its files after each use of them, so asking at each look
+  would start them for ever. Signals are hints: one
+  question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
+  was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
+  first, and if that fails too the write ends `unavailable`.
+- **Kept** is from the base's list, `/run/rouge-computer/answered.json`
+  ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
+  folder watched.
+- **A write** is one call, `SetX11Keyboard`, `SetLocale` or `SetTimezone`, that lets the user be asked for a
+  password. The model, the options and the `LC_` lines that are there go with it. It is `done` when the list
+  has the value and was looked at after the call was sent (`looked` against CLOCK_MONOTONIC); 3 s after the
+  answer without that, `notKept` or `unknown`. It is left out, and `done`, only when both have the value.
+- **One call at a time.** After one with no answer (120 s), nothing more goes to that service until the list
+  shows its value or the service loses its owner; a write that has waited 30 s for that ends `unavailable`.
 
 ### What a family costs at rest
 

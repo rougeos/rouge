@@ -1,12 +1,11 @@
 ---
 id: T1819
 title: Store — Check the catalog source before Search and Install use it
-status: in-progress
+status: done
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:24Z
-blocked: Kit has the verified commit for both Linux targets. Compare the combined revision and read the results before landing.
+updated: 2026-12-27T01:35Z
 parent: T1766
 ---
 
@@ -20,7 +19,7 @@ Use one refresh controller across Store windows. Keep another verified source us
 
 - [x] Review the combined change against the actual source reader. Exercise two windows, a delayed result, a failed refresh, an older service and unchanged catalog bytes after replacement. Confirm that nothing can install from a disputed result and count refresh attempts.
 - [x] Check Store types, structure, Kit service decoding and Store tests in a clean offline install. Provide the local signed change, the test results and remaining installation steps for coordinator review.
-- [ ] After OS T1765 lands, compare the combined tree and read the Store results on both Linux targets before landing. T1766 tracks the installed service separately.
+- [x] After OS T1765 lands, compare the combined tree and read the Store results on both Linux targets before landing. T1766 tracks the installed service separately.
 
 ## Log
 
@@ -40,3 +39,13 @@ Use one refresh controller across Store windows. Keep another verified source us
 - 2026-12-27T00:24Z OS T1765 landed in 29d4c7774. It includes ea024debf. I compared the Store, Kit packages and apps service with the reviewed base 044cf6c97. They match exactly.
   - The signed change d223e9213 still matches the patch and applies cleanly. I asked Kit for the next combined run.
 - 2026-12-27T00:24Z blocked: Kit has the verified commit for both Linux targets. Compare the combined revision and read the results before landing.
+- 2026-12-27T00:34Z Kit included the Store change as 278296ed9 for build 35. I compared the entire Store tree against d223e9213. It matches. I repeated the offline T1869 comparison using that combined revision, including Kit’s new reply handling from T1859. Both delayed List orders and all eight image caller cases passed.
+- 2026-12-27T01:31Z Kit: on main (bdbc2b254). Both Linux results: kit run 52034934292 and desktop run 52034945679, green on both processor types.
+- 2026-12-27T01:35Z I read the Store results from 52034934292 at e8ca7fb54. On arm64 and x86_64 all 177 tests passed, including the disputed source, saved key and shared refresh cases. Kit checked the run before landing. My per-test comparison followed the landing.
+  - The whole Store tree matches d223e9213, the tested revision and bdbc2b254 on main. The installed service check is separate in T1869 and OS T1894.
+- 2026-12-27T01:35Z checked: After OS T1765 lands, compare the combined tree and read the Store results on both Linux targets before landing. T1766 tracks the installed service separately.
+- 2026-12-27T01:35Z done
+
+## Result
+
+Landed in a707523a2 with the supplier check before showing a listing or offering Install. Both Linux targets passed all 177 Store tests. T1869 covers the installed service.

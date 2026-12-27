@@ -74,13 +74,15 @@ const MAX_LINE: usize = 4096;
 /// passed: on our image they are not at the defaults (the home is
 /// read-only), and they only name folders the process could write anyway.
 /// The list grows on request.
-const PASSED: [&str; 14] = [
+const PASSED: [&str; 15] = [
     "HOME",
     "USER",
     "LOGNAME",
     "XDG_RUNTIME_DIR",
     "XDG_SESSION_ID",
     "XDG_SEAT",
+    // Tells our framework that the logo key is Command (kit/docs/commands.md).
+    "XDG_CURRENT_DESKTOP",
     "XDG_CONFIG_HOME",
     "XDG_CACHE_HOME",
     "XDG_DATA_HOME",

@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D435]
 refines: [D184]
 specs:
   - specs/02-desktop-environment.md
@@ -16,7 +16,7 @@ specs:
 
 The desktop hands an app the contents of the clipboard only within five seconds of a key or a click in that app. The click that brings a window to the front counts as one. At any other time the app gets nothing.
 
-**Status:** decided on 2026-12-26 by the owner, on task T781, after a first answer on 2026-12-23. Being built. The owner looks at it again once it is on an image.
+**Status:** decided on 2026-12-26 by the owner, on task T781, after a first answer on 2026-12-23. On `main` since the same day. The owner looks at it again once it is on an image.
 
 ## Context
 

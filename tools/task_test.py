@@ -1622,6 +1622,27 @@ class ListenTest(unittest.TestCase):
         code, out, err = self.finish(p)
         self.assertEqual((code, out), (0, "T090 new: Written in two goes (unassigned, nobody has it yet)\n"), err)
 
+    def test_a_listener_of_named_tasks_reads_no_other_file(self):
+        a, b = self.new("Rows"), self.new("Bars")
+        # Whoever opens this one stands still: nobody writes to the pipe.
+        os.mkfifo(os.path.join(self.tasks, "T900-other.md"))
+        p = self.start("--as", "rows agent", "--task", a, "--task", f"{b}:90")
+        self.assertTrue(self.until(lambda: f"task {a}" in self.ok("listen", "--who").stdout))
+        path = self.ok("path", b).stdout.strip()
+        os.rename(path, os.path.join(self.tasks, f"{b}-bars-renamed.md"))
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())
+        self.ok("done", b, "--by", "coordinator")
+        code, out, _ = self.finish(p)
+        self.assertEqual((code, out), (0, f"{b} done: Bars\n"))
+        # with an area beside the task the whole board is read, so a new task is news
+        os.unlink(os.path.join(self.tasks, "T900-other.md"))
+        p = self.start("--as", "kit coordinator", "--task", a, "--area", "kit")
+        self.assertTrue(self.until(lambda: "area kit, task " + a in self.ok("listen", "--who").stdout))
+        time.sleep(1.5)
+        c = self.new("Lists", owner="unassigned")
+        self.assertEqual(self.finish(p)[1], f"{c} new: Lists (unassigned, nobody has it yet)\n")
+
     def test_an_event_while_nobody_listens_is_told_at_the_next_run_once(self):
         self.listen("--as", "k", "--area", "kit")
         p = self.start("--as", "k", "--area", "kit")

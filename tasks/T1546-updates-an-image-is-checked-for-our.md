@@ -1,11 +1,11 @@
 ---
 id: T1546
 title: Updates: an image is checked for our signature before it is staged
-status: in-progress
+status: done
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T01:56Z
 parent: T214
 ---
 
@@ -47,7 +47,7 @@ Lean: 1
 ## Done when
 
 - [x] Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
-- [ ] Releases sign the image and what names its version, with the TEST key until the real one exists
+- [x] Releases sign the image and what names its version, with the TEST key until the real one exists
 - [x] An unsigned image, one signed by another key, and one with a changed version are not staged, by our updater and by a typed command, in every build's update tests
 - [x] A second trusted key works, so that a key can be changed without locking a computer out
 - [x] Specs 08 and 21 say what was built
@@ -120,3 +120,18 @@ Lean: 1
 - 2026-12-27T00:21Z unblocked
 - 2026-12-27T00:21Z On `main` with the seventh joint branch. In its full run, 52017867956, the update tests refuse an unsigned image, one signed by another key and one with a changed version, by our updater and by a typed command (TS1 to TS4).
   - Left: the first image that `main` signs with the lasting test key, and the test PC following it.
+- 2026-12-27T01:18Z Main has signed for the first time with the real test key (run 52030909826): the index and both images under rouge-dev, read back with the policy inside each image and accepted.
+  - The name latest did not move, as it should: one test of the desktop was red (T1887). That test runs again; then the test PC moves over.
+- 2026-12-27T01:55Z The test PC follows the public development image now, and runs the signed build of 29d4c7774.
+  - One command, 56 seconds until it answered again; the build before it stays as the way back.
+  - Tried there: an older build without a signature. Our updater ends with "This update could not be shown to come from us, so it was not installed. Nothing on this computer changed."; the engine underneath refuses it too.
+  - The release run signed the image with the TEST key, moved the name, replaced the release files and deleted nothing.
+- 2026-12-27T01:55Z checked: Releases sign the image and what names its version, with the TEST key until the real one exists
+- 2026-12-27T01:56Z done
+
+## Result
+
+The development image is signed by the run that publishes it, and a computer installs only what carries that signature.
+- In every build: an unsigned image, one signed with another key and one with a changed version are refused, by our updater and by a typed command. A second key is trusted from the start.
+- On the test PC: it follows the public name since today, and refused an unsigned build.
+- Left for later: the old lab name goes away with the next change to the release files (T1571); the real key and its keeping are the owner's questions in T246.

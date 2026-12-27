@@ -26,11 +26,16 @@
 //   its own, when the key found no panel ready. The program can say one thing back,
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
+// - For the piece that starts the last session's apps again (`restoresApps`, T426), the state line
+//   also says `"restore":{"start":["org.example.Mail"],…}`: the apps to start now, in that order. Each
+//   stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`.
+//
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
 //   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
 //   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
-//   compositor that says no `area` cannot do any of it, and is told nothing.
+//   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
+//   says `"locked"`: whether the screen is locked (T1781).
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -100,7 +105,11 @@ const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
+const restoreListeners = new Set<(start: readonly string[]) => void>();
+let appsToStart: readonly string[] = [];
 let area: DesktopArea | undefined;
+const lockedListeners = new Set<(isLocked: boolean) => void>();
+let locked: boolean | undefined;
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -131,6 +140,22 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
 }
 
+function publishAppsToStart(start: readonly string[]): void {
+  if (start.length === appsToStart.length && start.every((id, i) => id === appsToStart[i])) {
+    return;
+  }
+  appsToStart = start;
+  restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishLocked(isLocked: boolean): void {
+  if (isLocked === locked) {
+    return;
+  }
+  locked = isLocked;
+  lockedListeners.forEach((listener) => listener(isLocked));
+}
+
 function publishArea(next: DesktopArea | undefined): void {
   if (next?.end === area?.end && next?.backs === area?.backs && next?.why === area?.why) {
     return;
@@ -143,6 +168,12 @@ function publishArea(next: DesktopArea | undefined): void {
 function areaOf(value: unknown): DesktopArea | undefined {
   const { end, backs, why } = (value !== null && typeof value === "object" ? value : {}) as { end?: unknown; backs?: unknown; why?: unknown };
   return typeof end === "number" && typeof backs === "number" ? { end, backs, why: typeof why === "string" ? why : undefined } : undefined;
+}
+
+/** The apps a line says are to be started; none for one that is not understood. */
+function appsToStartOf(value: unknown): readonly string[] {
+  const start = value !== null && typeof value === "object" ? (value as { start?: unknown }).start : undefined;
+  return Array.isArray(start) ? start.filter((id): id is string => typeof id === "string") : [];
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -196,7 +227,11 @@ function openFeed(): void {
     if (version !== FEED_VERSION) {
       return;
     }
+    // A state line, which every one of them names the focus: a compositor that says no `locked` in
+    // it has nothing of the column's to keep behind a lock. Before the area: what the lock closes is
+    // not seen.
     if ("focus" in message) {
+      publishLocked(message.locked === true);
       publishFocus(focusOf(message.focus));
     }
     if (typeof message.capsLock === "boolean") {
@@ -206,6 +241,9 @@ function openFeed(): void {
       const key = message.key as SystemKey;
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
+    if ("restore" in message) {
+      publishAppsToStart(appsToStartOf(message.restore));
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
@@ -232,6 +270,7 @@ function openFeed(): void {
     publishFocus(undefined);
     publishCapsLock(undefined);
     publishArea(undefined);
+    publishAppsToStart([]);
   });
 }
 
@@ -291,12 +330,41 @@ export function askForLauncher(opening: number | undefined): void {
   }
 }
 
+/** The apps of the last session that are to be started now, and each change of the list; returns the
+ *  way to stop. */
+export function watchAppsToStart(listener: (start: readonly string[]) => void): { readonly now: readonly string[]; readonly stop: () => void } {
+  openFeed();
+  restoreListeners.add(listener);
+  return { now: appsToStart, stop: () => restoreListeners.delete(listener) };
+}
+
+/** Says of an app that was to be started that it runs, or that it could not be or has ended. */
+export function sayOfApp(word: "started" | "failed", id: string): void {
+  const fd = shellFeed();
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word, id })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
+  }
+}
+
 /** The desktop's end edge now (undefined: the compositor cannot move it), and each change of it;
  *  returns the way to stop. */
 export function watchDesktopArea(listener: (area: DesktopArea | undefined) => void): { readonly now: DesktopArea | undefined; readonly stop: () => void } {
   openFeed();
   areaListeners.add(listener);
   return { now: area, stop: () => areaListeners.delete(listener) };
+}
+
+/** Whether the screen is locked (undefined: not said yet), and each change of it; returns the way
+ *  to stop. Without a feed there is no lock. */
+export function watchLocked(listener: (isLocked: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  lockedListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
 }
 
 /** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know

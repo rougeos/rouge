@@ -5,8 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:24Z
-blocked: Waiting on Kit T1819 for both Linux targets and a separate comparison with the installed service.
+updated: 2026-12-27T01:35Z
+blocked: Waiting for the installed catalog comparison in OS T1894 and Apps T1869.
 parent: T1727
 ---
 
@@ -61,3 +61,6 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
 - 2026-12-26T22:45Z The combined T1819 change now has a signed local commit d223e9213. The actual reader on 044cf6c97 passed all 177 Store tests and 22 Kit service tests in my replay. Kit has the request for joint verification after T1765 lands.
 - 2026-12-27T00:24Z OS T1765 landed in 29d4c7774. A catalog from an older service has no supplier mark until refresh succeeds. T1819 is ready for Kit to combine. Asked OS for an image to repeat the installed comparison with the new reader.
 - 2026-12-27T00:24Z blocked: Waiting on Kit T1819 for both Linux targets and a separate comparison with the installed service.
+- 2026-12-27T00:36Z The two-window comparison at 278296ed9 matched d223e9213. On a mismatched source, neither direct nor saved search offered the original entry. After a verified refresh with identical bytes, saved search still waited for the new source key. OS has the caller for the installed image check in T1869.
+- 2026-12-27T01:35Z T1819 landed on main at bdbc2b254. The tested Store tree matched the reviewed change and passed all 177 tests on both Linux architectures. OS T1894 includes the F14 check with the Store reader.
+- 2026-12-27T01:35Z blocked: Waiting for the installed catalog comparison in OS T1894 and Apps T1869.

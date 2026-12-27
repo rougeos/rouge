@@ -45,6 +45,16 @@ The owner took the recommended option and gave no further reason. The reasons gi
 - A new folder of patches comes with its `NOTICE` in the same commit.
 - The repository is under MIT but for these patches and the data that D221 names. Each such folder says so.
 
+## Asked again: a fork for Flatpak?
+
+On 2026-12-26 the owner asked whether our Flatpak patches belong in a fork, as the Mac's kernel does, and agreed that they stay here for now.
+
+- They are nine patches that add about 1,400 lines to one release. The kernel's tree differs by 55 MB.
+- A patch lands together with its permission list, its tests and its page, in one commit.
+- What a fork would do better: seven of the nine change the same file, and Git would help carry them to a new version.
+
+They have not been moved to a new Flatpak version yet. If that first move is hard, the fork is looked at again.
+
 ## Links
 
 - [D122](D122-mit-license.md), [D195](D195-a-kernel-fork-of-our-own-for-the-mac-variant.md), [D221](D221-attribution-licensed-data-with-notices.md)

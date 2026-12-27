@@ -1,11 +1,11 @@
 ---
 id: T1820
 title: Setup — Let a person finish an edit after an uncertain save
-status: in-progress
+status: done
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:50Z
+updated: 2026-12-27T00:45Z
 parent: T1816
 ---
 
@@ -44,3 +44,8 @@ For example, a person wants to select a different keyboard before creating the f
   - Package tests on both types (gh-52020182777 arm64, gh-52020391934 x86_64): 147 pass, 1 skipped, 1 fail. The red line is main's own, the interface file's copy, which lands with T1744; the three cases of after unknown pass on both.
 - 2026-12-26T22:50Z checked: Explain to Apps what a caller can observe to safely accept a fresh reading or offer another explicit edit after a timeout and after a new helper starts. Cover a delayed result and loss of the service owner. Keep unknown distinct from refused or unsent.
 - 2026-12-26T22:50Z checked: Give a repeatable generated example. If a caller lacks the information, agree the smallest change with OS and Apps and verify it. Never submit an edit again automatically.
+- 2026-12-27T00:45Z done
+
+## Result
+
+On main in c2607f420. The README's part After unknown says what a caller may rely on: nothing is sent again by itself, and saved means what the disk's list shows now.

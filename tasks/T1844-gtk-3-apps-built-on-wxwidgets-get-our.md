@@ -5,8 +5,11 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:57Z
+updated: 2026-12-27T01:31Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T482
+preview: page Lists in GTK apps
 ---
 
 ## Goal
@@ -19,12 +22,27 @@ Most likely cause, read in the sources: the desktop tells such an app by the lib
 
 The cut lists may stay after that: the app gives them a fixed height that our font may not fit. If so, it comes back as a question with pictures.
 
+## Choice
+
+Some GTK 3 apps, such as the audio editor Tenacity, give their drop-down lists a fixed height. Our larger letters do not fit in it, so the text is cut off at the bottom.
+
+One more line in the style file we give to GTK 3 apps cures it. It also makes ordinary lists in all GTK 3 apps 2 points lower, which puts them level with the buttons beside them.
+
+Open Preview shows both, before and after.
+
+Shall we add the line?
+
+1. Yes, add it
+2. No, leave GTK's lists as they are
+
+Lean: 1
+
 ## Done when
 
 - [x] The cause is seen and not argued: which libraries such an app has mapped at its first window, on a hosted machine with the package from Flathub
 - [x] An app built on wxWidgets with GTK 3 is recognized as GTK 3, also when it has SDL loaded; an app that draws its own windows with SDL is still left alone. Seen red
-- [ ] Pictures of two such apps before and after, their drop-down lists included
-- [ ] desktop/portal/docs/gtk-style.md says what is true today
+- [x] Pictures of two such apps before and after, their drop-down lists included
+- [x] desktop/portal/docs/gtk-style.md says what is true today
 
 ## Log
 
@@ -41,3 +59,25 @@ The cut lists may stay after that: the app gives them a fixed height that our fo
   - The recorder's lists are still cut after that. With the text size GNOME uses they are whole, so our larger text is what cuts them.
   - Being known as GTK 3 also brings the scrolling nearer to the finger: 100 points moved a list 840 points before and 147 now, a plain page 300 and 52.
   - The next job (gh-52028164706) tries two gentle rules for the lists, and looks whether they change anything where a list has the room it asks for.
+- 2026-12-27T00:14Z The second trial (gh-52028164706): a rule of one line cures the cut lists, and the other apps' pictures stay the same but for the mouse pointer.
+  - The rule lets the text use 3 px of the empty space above and below it in a list. It is a proposal and is not on the branch: how these apps look is the owner's.
+  - A fault seen beside this one: apps on GTK 3 that scroll by themselves drop the parts of a finger's distance that are smaller than one unit. After the division a very slow finger does not move them at all, a slow one a third less. FileZilla and the like have it today; the recorder and Aegisub get it with this change, where they went 5 to 12 times too far before.
+  - Running: the desktop workflow on the branch (unit tests, linter, all steps), and gh-52030078749, which looks whether the one line changes a list that has room.
+- 2026-12-27T00:20Z - An ordinary GTK 3 window, five times (none, lower, box, cell, none again; hosted job gh-52030078749, arm64, scale 2):
+  - today a plain drop-down list is 36 high beside buttons, entries and file buttons of 34; lists that an app holds at 25 or 27 are cut
+  - with 'cell' (one line, 3 off above and below the list's text) the plain list is 34 like its neighbors, and the lists at 25 and 27 show their text whole
+  - 'box' gives the same picture; 'lower' takes the plain list down to 28, so it is not proposed
+  - none and none again are the same picture to the pixel
+  - Correction to an earlier line: the fault was in wxWidgets apps that are built with SDL (Tenacity, Aegisub), not in every one; FileZilla and Poedit were recognized before the change.
+  - Waiting for the desktop run on d41237424.
+- 2026-12-27T00:20Z checked: Pictures of two such apps before and after, their drop-down lists included
+- 2026-12-27T00:20Z checked: desktop/portal/docs/gtk-style.md says what is true today
+- 2026-12-27T00:38Z - The desktop run on d41237424 is green (52030069117, arm64: the four parts of the compositor, portal, touchpad, scan-out; x86_64 does not run on a branch): app_scaled has the new case with both renderers, 463 unit tests and clippy pass, no line is failed or unjudged. Nothing under kit/ changed, so there is no kit run.
+  - Ready to be read: kit/t1844-wxwidgets at d41237424. The trial branch kit/t1844-trial never lands.
+  - Not seen: a real screen, the image, x86_64.
+- 2026-12-27T00:38Z blocked: the coordinator's reading of the branch, and the owner's answer on the line that cures the cut lists
+- 2026-12-27T00:54Z preview: page Lists in GTK apps
+- 2026-12-27T00:54Z Both commits are read and joined into the thirty-fifth build's tree: an app built on wxWidgets counts as GTK 3, and the portal's page says where text and size are decided.
+  - The line that would cure the cut-off lists is not in it. It changes how every GTK 3 app looks, so it is the owner's choice.
+- 2026-12-27T00:54Z asked: Some GTK 3 apps, such as the audio editor Tenacity, give their drop-down lists a fixed height. Our larger letters do not fit in it, so the text is cut off at the bottom. One more line in the style file we give to GTK 3 apps cures it. It also makes ordinary lists in all GTK 3 apps 2 points lower, which puts them level with the buttons beside them. Open Preview shows both, before and after. Shall we add the line? (1: Yes, add it; 2: No, leave GTK's lists as they are)
+- 2026-12-27T01:31Z On main (bdbc2b254). What is left is the question in the inbox, one line of style for drop-down lists.

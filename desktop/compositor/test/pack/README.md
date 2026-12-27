@@ -5,7 +5,9 @@ as apps do (T1753). Unpack the pack that `job.sh` makes, then:
 
     ./run.sh
 
-Under ten minutes. No root, nothing installed, no screen, session or setting touched: each run is
+    ./run.sh --sharing
+
+Under ten minutes the first, about five the second. No root, nothing installed, no screen, session or setting touched: each run is
 a compositor of the pack's own that draws with this machine's card into a picture at 120 Hz. Close
 what else is heavy, keep the machine on mains power, and leave it alone while it runs.
 
@@ -27,5 +29,14 @@ changing at all):
 - what an app's picture takes the card, by the client's own timer;
 - each picture over twice the middle one, and what was going on. A card's or a processor's speed
   is read only where the system tells it without root.
+
+`./run.sh --sharing` reads what the blurs' shared steps are worth: one, three and eight blurred
+strips over a window that draws, each blur on its own and with the steps shared, by turns
+(`sharing.txt`). With one strip there is nothing to share: those scenes are the control (no blur
+in shared steps in either turn), not a result. "On its own" is today's compositor with the sharing off, not the build from before
+it.
+
+One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
+how often goes by the number of hand-overs.
 
 The last scene reads what the trial's own telling of the fence costs, with and without.
