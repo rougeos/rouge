@@ -596,6 +596,29 @@ def ask(user):
     return res
 
 
+# --- F25: a running app's build set aside twice (patch 0011; T1916) ------------
+
+
+def aside(user):
+    """An app is opened and removed while it runs, twice: the same build is
+    set aside under .removed both times."""
+    app, res = "org.rouge.Test.Ceil.None", {"rounds": []}
+    for i in (1, 2):
+        one = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=600)}
+        one["start"] = as_user(user, f"systemd-run --user --collect --unit=fg-aside-{i} flatpak run --command=bash {app} "
+                                     "-c 'exec gdbus monitor --session --dest org.freedesktop.DBus'")
+        for _ in range(60):
+            one["running"] = as_user(user, "flatpak ps --columns=application")[1].split().count(app)
+            if one["running"] >= i:
+                break
+            time.sleep(0.5)
+        one["remove"] = as_user(user, f"flatpak uninstall --user -y --noninteractive {app} 2>&1", timeout=600)
+        one["aside"] = sorted(os.listdir(f"/home/{user}/config/flatpak/.removed"))
+        res["rounds"].append(one)
+    res["stop"] = as_user(user, "systemctl --user stop fg-aside-1.service fg-aside-2.service")
+    return res
+
+
 # --- F9: the permission ceiling (os/docs/flatpak-ceiling.md; T277) -----------
 #
 # Our Flatpak's patch 0003 caps every app's permissions to a list in the
@@ -685,6 +708,33 @@ busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpa
 """
 
 
+# A second name (D414): what each app of flatpak-repo.sh's "named" gets of
+# the names its package asks for, and of the ones under them.
+NAMES_PROBE = r'''for n in "$@"; do r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.RequestName "$n" 4 2>&1); echo "$n=${r//$'\n'/ }"; done'''
+NAME = "org.rouge.Test.Name"
+NAMES_GIVEN = {
+    f"{NAME}.Office": [f"{NAME}.OfficeIpc0", f"{NAME}.OfficeFam.one", "org.rouge.test.name.officeCaps"],
+    "org.bleachbit.BleachBit": ["org.gnome.Bleachbit"],
+}
+NAMES_REFUSED = {
+    # A lowercase letter continues the word; another app's id and under it;
+    # the three given to no app; and a line of the list for another app.
+    f"{NAME}.Office": [f"{NAME}.Officepart", f"{NAME}.OfficeOther", f"{NAME}.OfficeOther.Sub",
+                       "org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther",
+                       "org.gnome.Bleachbit"],
+}
+NAMES_NEVER = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
+
+
+def names(user, run):
+    """run(app, names) -> {name: given}; a name the proxy refuses has no reply."""
+    out = {}
+    for app in sorted(set(NAMES_GIVEN) | set(NAMES_REFUSED)):
+        asked = NAMES_GIVEN.get(app, []) + NAMES_REFUSED.get(app, [])
+        out[app] = run(app, asked)
+    return out
+
+
 def ceiling(user):
     res = {"checks": {}}
     home = f"/home/{user}"
@@ -692,12 +742,14 @@ def ceiling(user):
     share = f"{WORK}/ceil-share"
     sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
     res["image_ceiling"] = sh(f"stat -c '%U %a %s' {CEIL_SHARE}/ceiling")[1]
+    sh(f"cp {CEIL_SHARE}/ceiling {WORK}/ceil-image")
     res["grants_dir_before"] = os.path.exists(CEIL_GRANTS)
     with open(f"{WORK}/ceil.sh", "w") as f:
         f.write(CEIL_PROBE)
     os.chmod(f"{WORK}/ceil.sh", 0o644)
     apps = ("org.rouge.Test.Ceil.None org.rouge.Test.Ceil.Wild org.rouge.Test.Ceil.Cond "
-            "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2")
+            "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2 "
+            f"{NAME}.Office {NAME}.OfficeOther org.bleachbit.BleachBit")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
     # Under the TEST image's own list: an app keeps its own MPRIS name and
     # gets the player names its package declares, no other (D408); asking
@@ -901,6 +953,28 @@ def ceiling(user):
                 "[ -e $XDG_RUNTIME_DIR/app/org.rouge.FgOther/x ] && echo other=seen; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
     r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
     as_user(user, f"rm -r /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain")
+    ceil_file(CEIL_STRICT)
+
+    # A second name, under the strict ceiling with the image's own-for lines;
+    # then with lines that give the three no app gets; then with an own-for
+    # line that names one, which makes the file unreadable.
+    with open(f"{WORK}/names.sh", "w") as f:
+        f.write(NAMES_PROBE)
+    os.chmod(f"{WORK}/names.sh", 0o644)
+    own_for = sh(f"grep '^own-for ' {WORK}/ceil-image")[1] + "\n"
+
+    def ask_names(app, asked):
+        out = as_user(user, f"flatpak run --command=bash {app} -c \"$(cat {WORK}/names.sh)\" names {' '.join(asked)} 2>&1",
+                      timeout=180)[1]
+        said = kv(out)
+        return {n: "(uint32" in said.get(n, "") for n in asked} | {"out": out[-900:]}
+
+    ceil_file(CEIL_STRICT + own_for)
+    res["names"] = names(user, ask_names)
+    ceil_file(CEIL_STRICT + own_for + "own org.freedesktop.secrets\nown org.freedesktop.ReserveDevice1.*\nown org.kde.*\n")
+    res["names_lines"] = ask_names(f"{NAME}.Office", NAMES_NEVER)
+    ceil_file(CEIL_STRICT + f"own-for {NAME}.Office org.freedesktop.secrets\n")
+    res["names_bad_line"] = start(f"{NAME}.Office")[-400:]
     ceil_file(CEIL_STRICT)
 
     # Back as it was: the image's own ceiling, no grants.
@@ -2377,6 +2451,7 @@ def main():
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
     step("message_size", lambda: message_size(user))
+    step("aside", lambda: aside(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))

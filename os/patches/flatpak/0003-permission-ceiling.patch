@@ -16,7 +16,14 @@ one interface at a time, the desktop portal's (FileChooser,
 Notification, ...) on its object, with the request and session objects
 its answers come through. A wildcard bus name in the ceiling covers the
 names under it, but an app that asks to own every media player's name
-(org.mpris.MediaPlayer2.*) gets none by it. The own of the app's id that
+(org.mpris.MediaPlayer2.*) gets none by it. A second name, outside the
+app's id and the names under it, is owned when it begins with the id,
+capitals aside, with no letter that continues a word after it, or when an
+"own-for ID NAME" line of the ceiling ties it to the app; never a name
+other programs answer (as below), never one that is another installed
+app's id, lies under one or covers one, and never the keyring
+(org.freedesktop.secrets), a sound card (org.freedesktop.ReserveDevice1)
+or all of KDE's names. The own of the app's id that
 Flatpak gives every app is not given when the id is, or is above or
 under, a name other programs answer (the portals, Flatpak, D-Bus,
 systemd, logind, the accessibility bus, and the names the ceiling
@@ -78,10 +85,18 @@ index fcd17ba..803588f 100644
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 878f305..616fe26 100644
+index 878f305..b46baca 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
-@@ -34,6 +34,9 @@
+@@ -23,6 +23,7 @@
+ 
+ #include "config.h"
+ #include "flatpak-context-private.h"
++#include "flatpak-dir-private.h"
+ 
+ #include <string.h>
+ #include <fcntl.h>
+@@ -34,6 +35,9 @@
  #include <sys/personality.h>
  #include <grp.h>
  #include <unistd.h>
@@ -91,7 +106,7 @@ index 878f305..616fe26 100644
  #include <gio/gunixfdlist.h>
  
  #include <glib/gi18n-lib.h>
-@@ -43,6 +46,7 @@
+@@ -43,6 +47,7 @@
  
  #include "flatpak-error.h"
  #include "flatpak-metadata-private.h"
@@ -99,7 +114,7 @@ index 878f305..616fe26 100644
  #include "flatpak-usb-private.h"
  #include "flatpak-utils-base-private.h"
  #include "flatpak-utils-private.h"
-@@ -1178,6 +1182,8 @@ flatpak_context_free (FlatpakContext *context)
+@@ -1178,6 +1183,8 @@ flatpak_context_free (FlatpakContext *context)
    g_hash_table_destroy (context->device_permissions);
    g_hash_table_destroy (context->socket_permissions);
    g_hash_table_destroy (context->features_permissions);
@@ -108,7 +123,7 @@ index 878f305..616fe26 100644
    g_slice_free (FlatpakContext, context);
  }
  
-@@ -3604,7 +3610,7 @@ flatpak_context_add_bus_filters (FlatpakContext *context,
+@@ -3604,7 +3611,7 @@ flatpak_context_add_bus_filters (FlatpakContext *context,
    switch (bus)
      {
      case FLATPAK_SESSION_BUS:
@@ -117,7 +132,7 @@ index 878f305..616fe26 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4629,604 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4630,750 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -141,15 +156,18 @@ index 878f305..616fe26 100644
 +  CEILING_FILESYSTEM, CEILING_SEE, CEILING_TALK, CEILING_OWN,
 +  CEILING_SYSTEM_SEE, CEILING_SYSTEM_TALK, CEILING_SYSTEM_OWN,
 +  CEILING_A11Y_OWN, CEILING_POLICY, CEILING_USB, CEILING_PORTAL, CEILING_PORTAL_SERVICE,
-+  CEILING_RUN,
++  CEILING_RUN, CEILING_OWN_FOR,
 +  CEILING_N_KINDS
 +} CeilingKind;
 +
 +static const char *ceiling_kinds[] = {
 +  "shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
 +  "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
-+  "portal", "portal-service", "run", NULL
++  "portal", "portal-service", "run", "own-for", NULL
 +};
++
++/* Apps the image itself carries. */
++#define CEILING_IMAGE_APPS "/usr/share/rouge/flatpak/core"
 +
 +static const char *ceiling_run_values[] = { "devel", "runtime", NULL };
 +static const char *ceiling_user_dirs[] = {
@@ -222,6 +240,35 @@ index 878f305..616fe26 100644
 +  return ceiling_has (ceiling, CEILING_RUN, what);
 +}
 +
++static char *
++ceiling_name_base (const char *name)
++{
++  return g_strndup (name, strlen (name) - (g_str_has_suffix (name, ".*") ? 2 : 0));
++}
++
++static gboolean
++ceiling_is_under (const char *name, const char *parent)
++{
++  gsize l = strlen (parent);
++  return strncmp (name, parent, l) == 0 && (name[l] == '\0' || name[l] == '.');
++}
++
++/* Owned by no app, whatever a line says: the keyring, a sound card, and
++ * KDE's names all at once. */
++static gboolean
++ceiling_never_own (const char *name)
++{
++  g_autofree char *base = ceiling_name_base (name);
++
++  if (ceiling_is_under (base, "org.freedesktop.ReserveDevice1") ||
++      strcmp (base, "org.freedesktop.secrets") == 0)
++    return TRUE;
++  return g_str_has_suffix (name, ".*") &&
++         (ceiling_is_under ("org.freedesktop.secrets", base) ||
++          ceiling_is_under ("org.freedesktop.ReserveDevice1", base) ||
++          ceiling_is_under ("org.kde", base));
++}
++
 +static gboolean
 +ceiling_add_value (FlatpakCeiling *ceiling, CeilingKind kind, const char *value, GError **error)
 +{
@@ -267,6 +314,20 @@ index 878f305..616fe26 100644
 +          fs_mode = MAX (fs_mode, GPOINTER_TO_INT (old));
 +        g_hash_table_insert (ceiling->values[kind], g_steal_pointer (&fs), GINT_TO_POINTER (fs_mode));
 +        return TRUE;
++      }
++
++    case CEILING_OWN_FOR:
++      {
++        g_auto(GStrv) words = g_strsplit (value, " ", -1);
++
++        if (g_strv_length (words) != 2 || *words[0] == '\0' || *words[1] == '\0')
++          return glnx_throw (error, "not \"own-for ID NAME\"");
++        if (!flatpak_is_valid_name (words[0], -1, error) ||
++            !flatpak_verify_dbus_name (words[1], error))
++          return FALSE;
++        if (ceiling_never_own (words[1]))
++          return glnx_throw (error, "\"%s\" is given to no app", words[1]);
++        break;
 +      }
 +
 +    case CEILING_SEE:
@@ -363,7 +424,8 @@ index 878f305..616fe26 100644
 +          return glnx_throw (error, "line %u: a character other than printable ASCII", i + 1);
 +
 +      space = strchr (line, ' ');
-+      if (space == NULL || space == line || space[1] == '\0' || strchr (space + 1, ' ') != NULL)
++      if (space == NULL || space == line || space[1] == '\0' ||
++          (strchr (space + 1, ' ') != NULL && !g_str_has_prefix (line, "own-for ")))
 +        return glnx_throw (error, "line %u: not \"KIND VALUE\"", i + 1);
 +
 +      kind_name = g_strndup (line, space - line);
@@ -373,6 +435,10 @@ index 878f305..616fe26 100644
 +          kind = k;
 +      if (kind < 0)
 +        return glnx_throw (error, "line %u: unknown kind \"%s\"", i + 1, kind_name);
++
++      /* A second name is the image's to give, not a grant file's. */
++      if (kind == CEILING_OWN_FOR && (!allow_open_any || strcmp (value, CEILING_OPEN_ANY) == 0))
++        return glnx_throw (error, "line %u: own-for is not allowed here", i + 1);
 +
 +      if (strcmp (value, CEILING_OPEN_ANY) == 0)
 +        {
@@ -569,6 +635,106 @@ index 878f305..616fe26 100644
 +  return FALSE;
 +}
 +
++/* Whether name is, or is above or under, one that other programs answer on
++ * this OS. */
++static gboolean
++ceiling_system_name (FlatpakCeiling *ceiling, const char *name)
++{
++  for (int i = 0; ceiling_reserved_names[i] != NULL; i++)
++    if (ceiling_names_overlap (name, ceiling_reserved_names[i]))
++      return TRUE;
++  return ceiling_any_name_overlaps (ceiling, CEILING_SEE, name) ||
++         ceiling_any_name_overlaps (ceiling, CEILING_TALK, name) ||
++         ceiling_any_name_overlaps (ceiling, CEILING_PORTAL, name) ||
++         ceiling_any_name_overlaps (ceiling, CEILING_PORTAL_SERVICE, name);
++}
++
++/* Whether name is the id of another installed app, lies under one, or is a
++ * family that covers one. TRUE also when that cannot be told. An app that is
++ * not installed yet is not known. */
++static gboolean
++ceiling_other_app (FlatpakCeiling *ceiling, const char *name)
++{
++  g_autofree char *base = ceiling_name_base (name);
++  g_autofree char *lower = g_ascii_strdown (base, -1);
++  gboolean is_family = g_str_has_suffix (name, ".*");
++  g_autoptr(GPtrArray) dirs = g_ptr_array_new_with_free_func (g_object_unref);
++  g_autoptr(GError) error = NULL;
++  GPtrArray *system = flatpak_get_system_base_dir_locations (NULL, &error);
++
++  if (error != NULL || system == NULL)
++    return TRUE;
++  g_ptr_array_add (dirs, flatpak_get_user_base_dir_location ());
++  g_ptr_array_add (dirs, g_file_new_for_path (CEILING_IMAGE_APPS));
++  for (guint i = 0; i < system->len; i++)
++    g_ptr_array_add (dirs, g_object_ref (g_ptr_array_index (system, i)));
++
++  for (guint i = 0; i < dirs->len; i++)
++    {
++      g_autofree char *path = g_build_filename (g_file_peek_path (g_ptr_array_index (dirs, i)), "app", NULL);
++      g_autoptr(GError) dir_error = NULL;
++      g_autoptr(GDir) dir = g_dir_open (path, 0, &dir_error);
++      const char *entry;
++
++      if (dir == NULL)
++        {
++          if (g_error_matches (dir_error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
++            continue;
++          return TRUE;
++        }
++      while ((entry = g_dir_read_name (dir)) != NULL)
++        {
++          g_autofree char *other = NULL;
++
++          if (strcmp (entry, ceiling->app_id) == 0)
++            continue;
++          other = g_ascii_strdown (entry, -1);
++          if (ceiling_is_under (lower, other) || (is_family && ceiling_is_under (other, lower)))
++            return TRUE;
++        }
++    }
++  return FALSE;
++}
++
++/* A second name, outside the app's id and the names under it (D414): one
++ * that begins with the id, capitals aside, with no letter that continues a
++ * word after it (Office|Ipc0, not Foo|bar), or one that an own-for line of
++ * the image ties to this app. Never a name of the system's or another
++ * app's. */
++static gboolean
++ceiling_second_name (FlatpakCeiling *ceiling, const char *name)
++{
++  g_autofree char *base = NULL;
++  gboolean is_given = FALSE;
++  GHashTableIter iter;
++  gpointer key;
++  gsize id_len;
++
++  if (ceiling->app_id == NULL || ceiling->error != NULL)
++    return FALSE;
++
++  base = ceiling_name_base (name);
++  id_len = strlen (ceiling->app_id);
++  is_given = g_ascii_strncasecmp (base, ceiling->app_id, id_len) == 0 && !g_ascii_islower (base[id_len]);
++
++  g_hash_table_iter_init (&iter, ceiling->values[CEILING_OWN_FOR]);
++  while (!is_given && g_hash_table_iter_next (&iter, &key, NULL))
++    {
++      const char *line = key;
++      const char *given;
++      gsize l;
++
++      if (strncmp (line, ceiling->app_id, id_len) != 0 || line[id_len] != ' ')
++        continue;
++      given = line + id_len + 1;
++      l = strlen (given);
++      is_given = strcmp (given, name) == 0 ||
++                 (g_str_has_suffix (given, ".*") && strncmp (name, given, l - 1) == 0);
++    }
++
++  return is_given && !ceiling_system_name (ceiling, name) && !ceiling_other_app (ceiling, name);
++}
++
 +static void
 +ceiling_cap_policy (FlatpakCeiling *ceiling, int see, int talk, int own, GHashTable *policy)
 +{
@@ -582,8 +748,10 @@ index 878f305..616fe26 100644
 +
 +      /* A media player's name is an app's when the app names it; never every
 +       * player's at once, whatever the ceiling or a grant file says. */
-+      if (ceiling_has_name (ceiling, own, key) &&
-+          !g_str_equal (key, "org.mpris.MediaPlayer2.*"))
++      if (((ceiling_has_name (ceiling, own, key) &&
++            !g_str_equal (key, "org.mpris.MediaPlayer2.*")) ||
++           (own == CEILING_OWN && ceiling_second_name (ceiling, key))) &&
++          !(own == CEILING_OWN && ceiling_never_own (key)))
 +        max = FLATPAK_POLICY_OWN;
 +      else if (talk >= 0 && ceiling_has_name (ceiling, talk, key))
 +        max = FLATPAK_POLICY_TALK;
@@ -700,14 +868,7 @@ index 878f305..616fe26 100644
 +  context->ceiling_implicit_own = TRUE;
 +  if (ceiling->app_id != NULL && !ceiling_has_name (ceiling, CEILING_OWN, ceiling->app_id))
 +    {
-+      for (int i = 0; ceiling_reserved_names[i] != NULL; i++)
-+        if (ceiling_names_overlap (ceiling->app_id, ceiling_reserved_names[i]))
-+          context->ceiling_implicit_own = FALSE;
-+      for (int k = CEILING_SEE; k <= CEILING_TALK; k++)
-+        if (ceiling_any_name_overlaps (ceiling, k, ceiling->app_id))
-+          context->ceiling_implicit_own = FALSE;
-+      if (ceiling_any_name_overlaps (ceiling, CEILING_PORTAL, ceiling->app_id) ||
-+          ceiling_any_name_overlaps (ceiling, CEILING_PORTAL_SERVICE, ceiling->app_id))
++      if (ceiling_system_name (ceiling, ceiling->app_id))
 +        context->ceiling_implicit_own = FALSE;
 +    }
 +

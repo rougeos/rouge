@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F25, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
@@ -2856,9 +2856,24 @@ def part_fp():
                "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
+    # A second name (D414).
+    office, bleach = "org.rouge.Test.Name.Office", "org.bleachbit.BleachBit"
+    said, lines = ce.get("names") or {}, ce.get("names_lines") or {}
+    names_given = {office: ["org.rouge.Test.Name.OfficeIpc0", "org.rouge.Test.Name.OfficeFam.one",
+                            "org.rouge.test.name.officeCaps"],
+                   bleach: ["org.gnome.Bleachbit"]}
+    never = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
+    names_refused = never + ["org.rouge.Test.Name.Officepart", "org.rouge.Test.Name.OfficeOther",
+                             "org.rouge.Test.Name.OfficeOther.Sub", "org.gnome.Bleachbit"]
+    names_wrong = ([f"{n} not given to {app}" for app, ns in names_given.items() for n in ns
+                    if (said.get(app) or {}).get(n) is not True]
+                   + [f"{n} given to {office}" for n in names_refused if (said.get(office) or {}).get(n) is not False]
+                   + [f"{n} given by a line" for n in never if lines.get(n) is not False])
+    bad_line = ce.get("names_bad_line") or ""
+    names_ok = not names_wrong and "Nothing is granted to" in bad_line
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
     dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
-    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and names_ok and (ce.get("mount") or [1])[0] == 0
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
@@ -2880,11 +2895,29 @@ def part_fp():
            "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
            "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
-           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           "not owned by root grants nothing and says so. A second name (D414), asked of the bus under the strict ceiling "
+           "with the image's own own-for lines: an app owns one that begins with its id, capitals aside, a family of them, "
+           "and one a line ties to it; not one where a lowercase letter continues the id's last word, not another "
+           "installed app's id or a name under it, not one a line ties to another app; and nobody owns the keyring's name, "
+           "a sound card's or all of KDE's, by any line, and an own-for line that names one makes the ceiling grant "
+           "nothing. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
-           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}; "
+           f"second names wrong: {names_wrong}, a line naming the keyring: {bad_line[-120:]!r}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F25: a build set aside twice (patch 0011, T1916).
+    rounds = r.get("aside", {}).get("rounds") or []
+    kept = rounds[-1].get("aside", []) if rounds else []
+    aside_ok = (len(rounds) == 2 and all(o.get("running", 0) >= i and (o.get("remove") or [1])[0] == 0
+                                         for i, o in enumerate(rounds, 1))
+                and len([n for n in kept if n.startswith("org.rouge.Test.Ceil.None-")]) == 2)
+    record("F25", "A running app's build is set aside a second time without an error",
+           "an app is installed, opened and removed while it runs, then installed, opened and removed again while both "
+           "copies run: both removals end well, and both set-aside folders are kept under .removed (our Flatpak's "
+           "patch 0011; without it the second ends with \"Directory not empty\")",
+           aside_ok, json.dumps(rounds, indent=1)[:4000])
 
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
@@ -3313,7 +3346,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).

@@ -185,6 +185,21 @@ ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
 ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
 ceil GetsEvery '[Context]\nfilesystems=~/user;\n'
 ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
+# A second name (F9, D414): an app that asks to own names outside its id;
+# another app, whose id one of them is; and an app under the id of one the
+# image's list has a line for.
+named() {
+  local id=$1 context=$2 d="$dir/named-$1"
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Session Bus Policy]\n%b' \
+    "$id" "$arch" "$arch" "$context" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+n=org.rouge.Test.Name
+named $n.Office "$n.OfficeIpc0=own\n$n.OfficeFam.*=own\norg.rouge.test.name.officeCaps=own\n$n.Officepart=own\n$n.OfficeOther=own\n$n.OfficeOther.Sub=own\norg.freedesktop.secrets=own\norg.freedesktop.ReserveDevice1.Audio0=own\norg.kde.*=own\norg.gnome.Bleachbit=own\n"
+named $n.OfficeOther "$n.Elsewhere=own\n"
+named org.bleachbit.BleachBit "org.gnome.Bleachbit=own\n"
 # An app whose id falls under the portals' names (it must not own it).
 d="$dir/ceil-portalid"
 mkdir -p "$d/files" "$d/export"
