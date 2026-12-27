@@ -21,7 +21,7 @@ export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator
 echo "== machine"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    ffmpeg vainfo strace gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
     gstreamer1.0-plugins-bad >"$out/apt.log" 2>&1
 sudo modprobe visl
 # libva wants a graphics card's file to open; it is asked for nothing.
@@ -46,15 +46,34 @@ traced() {
     echo 1 | sudo tee $tracing/events/visl_hevc_controls/enable >/dev/null
     echo 1 | sudo tee $tracing/tracing_on >/dev/null
     local status=0
-    timeout 60 "$@" >"$out/$name.log" 2>&1 || status=$?
+    # After 40 s it is asked to stop, and what still hangs is looked at before it is ended.
+    timeout -k 10 40 "$@" >"$out/$name.log" 2>&1 &
+    local job=$!
+    (
+        sleep 45
+        for task in $(pgrep -P $job | xargs -I{} sh -c 'ls -d /proc/{}/task/*'); do
+            echo "$(cat "$task/comm") waits in $(sudo cat "$task/wchan"), call $(sudo cat "$task/syscall")"
+            sudo cat "$task/stack" | head -8
+        done >"$out/$name.stuck" 2>&1
+    ) &
+    local watch=$!
+    wait $job || status=$?
+    kill $watch 2>/dev/null || true
     echo 0 | sudo tee $tracing/tracing_on >/dev/null
     sudo cat $tracing/trace >"$out/$name.trace"
     echo "$name: exit $status, $(grep -c v4l2_ctrl_hevc_decode_params "$out/$name.trace" || true) pictures traced"
     tail -15 "$out/$name.log"
+    if [ -s "$out/$name.stuck" ]; then cat "$out/$name.stuck"; fi
 }
 
 echo "== vainfo"
-vainfo --display drm --device "$card" 2>&1 | tail -15 || true
+timeout -k 5 20 vainfo --display drm --device "$card" 2>&1 | tail -15 || true
+echo "== the first pictures, call by call"
+timeout -k 5 30 strace -f -r -e trace=ioctl,poll,ppoll,openat,close,mmap,munmap -o "$out/calls" \
+    ffmpeg -v verbose -hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi \
+    -i "$out/film.h265" -frames:v 4 -f null - 2>&1 | tail -12 || true
+grep -n 'dev/video\|dev/media\|VIDIOC\|MEDIA\|_IOC\|poll' "$out/calls" | grep -v 'QUERY_EXT_CTRL\|QUERYMENU\|ENOENT\|EACCES' |
+    tail -110 | cut -c1-330
 echo "== the translator, with FFmpeg"
 traced translator ffmpeg -v verbose -hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi \
     -i "$out/film.h265" -f null -
