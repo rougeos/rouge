@@ -132,15 +132,30 @@ pub fn now_ns() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
 }
 
+/// The most a log takes before it begins anew. It is in memory, and a person's
+/// programs can make the service write to it (ask.rs).
+const LOG_MAX: u64 = 16 << 20;
+
 /// Append one line to a log under RUN_DIR and flush it.
 pub fn log_line(file: &str, line: &str) {
     let path = format!("{RUN_DIR}/{file}");
     crate::slow::timed("writing the log", || {
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
             write_line(&mut f, line);
             let _ = f.sync_data();
         }
+        begin_anew(&path, LOG_MAX);
     })
+}
+
+/// A log of `most` bytes or more is set aside as `<path>.old`, in the place of
+/// the one set aside before it.
+fn begin_anew(path: &str, most: u64) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if std::fs::metadata(path).is_ok_and(|m| m.len() >= most) {
+        let _ = std::fs::rename(path, format!("{path}.old"));
+    }
 }
 
 /// `line` and its end in one write, so that two written at once by different
@@ -237,5 +252,20 @@ mod tests {
         let _ = std::fs::remove_file(path);
         assert_eq!(text.lines().count(), 1600);
         assert!(text.lines().all(|l| l == entry));
+    }
+
+    #[test]
+    fn a_log_that_is_full_begins_anew_beside_the_one_before() {
+        let path = std::env::temp_dir().join(format!("rouge-accounts-full-{}", std::process::id())).to_str().unwrap().to_string();
+        let old = format!("{path}.old");
+        for text in ["12345678", "abcdefgh"] {
+            std::fs::write(&path, &text[1..]).unwrap();
+            begin_anew(&path, 8);
+            assert!(std::fs::exists(&path).unwrap(), "not full");
+            std::fs::write(&path, text).unwrap();
+            begin_anew(&path, 8);
+            assert_eq!((std::fs::exists(&path).unwrap(), std::fs::read_to_string(&old).unwrap().as_str()), (false, text));
+        }
+        std::fs::remove_file(old).unwrap();
     }
 }
