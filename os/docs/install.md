@@ -203,14 +203,25 @@ What the image's generators make on a stick (they run at the same time as ours, 
 
 - `make-stick DISK.raw stick.efi IMAGE` adds that second system to the store of the stick's own, which keeps a file that both have once. It has no start entry on the stick. The stick's boot image is copied last, so a run that ends early leaves no stick.
 - It is sealed first. `SEAL_STICK_NVIDIA=DIGEST:CONFIG` with `seal-image` then puts two digests of it on the stick's signed command line: its composefs digest, and the sha256 of its config, which names every layer by its own.
-- The installer takes the second system by these two alone. Before anything is written it looks at the config and works out the composefs digest from the store. While it copies, it compares the config again and each layer; at the end, the installed disk.
+- The installer takes the second system by these two alone. The stick's own is taken in the same way: its composefs digest is on that command line too, and bootc names its manifest. Before anything is written, each is compared with its signed digest, worked out from the store. While it is copied, its config is compared again and each layer; at the end, the installed disk.
 - The service picks, and the person is not asked: a graphics card of Nvidia numbered from `1E00` up means the second system, anything else the standard one. The build of the driver's files looks at the list in Nvidia's package: the last card of the older drivers and the first of this one must be the two that `os/elements/nvidia/userspace.bst` names, and the rule lies between them. The journal says which card was seen and which system was taken.
 - `/usr/lib/rouge/installer/follow` has a line for each system, `standard NAME` and `nvidia NAME`: the name it takes its updates from. The TEST image's has the first alone, because that image holds both drivers.
 - A stick that should hold the second system (by `follow` or by its signed command line) and does not, or not whole, says that it must be made again. It never installs the standard one in its place. A new disk that is full or fails is told as that, not as a damaged stick.
 
+**The stick is read whole before a disk is erased** (T2016). A stick can be damaged and still start. A digest that the kernel is asked for does not show it: the kernel answers from what it noted when the file was written. So everything the installation takes is read once:
+
+- From the screens' first `Probe` on, a child of the service (`rouge-installer --check`) reads each layer from the store, as the copy will, and compares it. It reads one thing at a time, with the lowest priority, so that the screens go first.
+- It reads the stick's own system always, since the installer runs from it, and the second one where this computer gets that. A layer that both have is read once. The journal says which systems were read, how many bytes, and how long it took.
+- `Start` erases nothing before this has ended well. If it goes on, `Watch` says `checking` with a percentage. The disk is untouched in this step, but there is no way back from it: no call ends a run, and `Restart` is `Busy`.
+- One damaged place is enough, and so are five minutes without a byte. Then nothing can be installed from this stick: `Probe` and `Plan` refuse the computer with the code `source`, and a `Start` that waited fails with it and `disk_untouched: true`.
+- A stick that fails later, once the disk was erased, is told with the same code and `disk_untouched: false`. After that too, nothing more is offered.
+- A reading that was ended from outside (short of memory, say) says nothing of the stick: a `Start` that waited fails with `not_started`, and the next call reads again.
+
+`rouge-install` typed by hand does not read the stick first.
+
 **The smallest disk** the screens ask for is in `/usr/lib/rouge/installer/smallest-disk`, in bytes, as such a disk is sold. One up to 5 % smaller is taken, since built-in flash is often a little smaller than its name. The engine's own 24 GiB hold whatever the file says, and without the file no disk is offered. The TEST image's file says 24 GiB; the product's will say 64 GB.
 
-**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `stopped`); `--help` says more. A run takes 20 s (`--seconds`).
+**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. `--help` says more. A run takes 20 s (`--seconds`).
 
 Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
 
@@ -468,8 +479,13 @@ Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, pa
 Updates test I16 (`os/tests/updates.py --stick-second`, workflow `updates`, part IG; task T1759) starts a stick with a second system in its store, under Secure Boot and with no network. The image `two` plays the system for Nvidia cards. The test's script lays a made-up card, a `follow` with two lines and the size of 64 GB over the real files before the service starts.
 
 - A disk of 62 GB is offered, and one of 60 GB is refused as too small.
-- With the store's list of images hidden, the plan is refused.
-- The second system is installed. Its disk starts alone with Secure Boot on, has the composefs digest that the stick's command line gives, and follows the second name.
+- With the store's names of images hidden, the computer is refused.
+- The stick is read whole, and only then the second system is installed. Its disk starts alone with Secure Boot on, has the composefs digest that the stick's command line gives, and follows the second name.
+
+Updates tests I17 and I18 (same part; task T2016) start that stick with one bit flipped on its disk, below the file system. It is a USB stick there that gives 30 MB/s.
+
+- I17, a file of the stick's own system, and a person who is quick: `Start` waits with a percentage, then says that the stick is damaged. The target disk holds, bit for bit, what it held.
+- I18, a file that only the second system has, and 1 GiB of memory: refused on a computer that gets this system, offered on another. It also notes how late a timer and small reads from the stick come while it is read.
 
 Not shown: a real Nvidia card, and the product's two images on one stick.
 
