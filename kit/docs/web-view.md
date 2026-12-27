@@ -145,7 +145,8 @@ A text is as long as it is written on the line: a quote takes two bytes, and a c
   another page, or the next engine, asks.
 - **A file is judged before it is touched** (`line/picture.rs`), by what the kernel alone knows of it. A
   question to the file itself, closing it included, goes to its file system, and one of the engine's own may
-  never answer. So a file of another kind is closed on a thread that nobody waits for.
+  never answer. So a file of another kind is closed on a thread that nobody waits for, and so is the app's end
+  of the line, with what waits in it unread.
 - **A picture's file is as long as its rows need, where the rows are plain.** How a graphics card lays them
   otherwise only its driver knows: that is judged when the renderer imports the picture, which it refuses for
   a file shorter than the driver asks for. Memory is read, never mapped: a file that the engine cuts short
@@ -168,7 +169,8 @@ A text is as long as it is written on the line: a quote takes two bytes, and a c
   the program within 3 s of the line's end, also while a page holds the engine's own thread.
 - **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
   it is reloaded. Nothing starts it again by itself, so an engine that dies at each start is tried once a
-  press. The next one starts when the one before has ended, as both use the same folder.
+  press. The next one starts when the one before has ended, as both use the same folder, or 3 s after that one
+  was killed.
 - **When it does not answer for 5 s its pages say so**; a start may take 30 s. The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
   later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
