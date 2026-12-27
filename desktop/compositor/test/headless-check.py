@@ -656,15 +656,16 @@ def popup_grabs(renderer, target, work):
 
         for what, change, old, new, ids in (("a change of scale", lambda: ask(ctl, {"cmd": "set_scale", "scale": 1.25}), a, b, (wb["id"], wa["id"])),
                                             ("a screen that goes", goes, b, a, (wa["id"], wb["id"]))):
-            did, closed = change(), old("popup-done")
+            was = int(old("popup-done").split()[1])
+            did, closed = change(), int(old("popup-done").split()[1]) - was
             wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
             x, y = free(*(wins[i] for i in ids))
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
             front = focused()
             new("popup-destroy")
             r = new("popup 40 40 ff0000 grab last")
-            check(did["ok"] and closed.startswith("done 1") and front == [ids[0]] and r == "ok done 0",
-                  f"{renderer}: a menu closed by {what} has ended, and the next one opens: {closed}, then {r} (T629)")
+            check(did["ok"] and closed == 1 and front == [ids[0]] and r == "ok done 0",
+                  f"{renderer}: a menu closed by {what} has ended, and the next one opens: closed {closed} time(s), then {r} (T629)")
     finally:
         for p in probes:
             p.close()
