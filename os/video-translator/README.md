@@ -137,9 +137,9 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   `tests/conformance/fetch` gets the films; none is kept here. A push leaves out the refused films that
   the list marks "by hand", keeping two of each reason, and says how many; a run of the workflow by hand
   plays the whole list.
-  GStreamer, which ours is held against, has crashed by chance on a film it had played before: it
-  gets three tries, and the films that needed them are named at the end. FFmpeg through the translator
-  is never tried twice.
+  GStreamer, which ours is held against, can crash. Such a film keeps the result of our own play, its
+  line says that it was not held against GStreamer, and the end names it. More than three in a run fail
+  it. Any other error of GStreamer's fails the film. Nothing is played a second time.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 - `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER DECODER` makes a folder for a computer with a real decoder, and

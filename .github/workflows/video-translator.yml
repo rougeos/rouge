@@ -123,4 +123,5 @@ jobs:
             ${{ runner.temp }}/results/results.tsv
             ${{ runner.temp }}/results/*.log
             ${{ runner.temp }}/results/*.compared
+            ${{ runner.temp }}/results/crash-*.trace
           retention-days: 3
