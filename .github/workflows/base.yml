@@ -327,6 +327,11 @@ jobs:
     - &src-unit-locks
       name: Self-test of os/tests/unit-locks-guest.py
       run: python3 -I os/tests/test_unit_locks.py
+    # A wait takes the attempt asked for, and says when a rerun was never
+    # queued (task T2110), over recorded answers.
+    - &src-ci-wait
+      name: Self-test of os/tools/ci-wait
+      run: python3 -I -B os/tools/ci-wait self-test
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -1718,6 +1723,7 @@ jobs:
     - *src-initramfs-check
     - *src-seal-image
     - *src-unit-locks
+    - *src-ci-wait
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
