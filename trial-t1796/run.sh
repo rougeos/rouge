@@ -8,7 +8,7 @@ rpm -q xdg-desktop-portal flatpak
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || exit 1
 flatpak install -y --noninteractive flathub org.freedesktop.Platform//25.08 >/dev/null || exit 1
 export XDG_RUNTIME_DIR=/tmp/run XDG_CURRENT_DESKTOP=Rouge XDG_DESKTOP_PORTAL_DIR=/tmp/portals GSETTINGS_BACKEND=memory GIO_USE_VFS=local
-mkdir -p $XDG_RUNTIME_DIR $XDG_DESKTOP_PORTAL_DIR /srv/share; chmod 700 $XDG_RUNTIME_DIR
+mkdir -p $XDG_RUNTIME_DIR $XDG_DESKTOP_PORTAL_DIR /srv/share /tmp/doc/by-app/org.freedesktop.Platform; chmod 700 $XDG_RUNTIME_DIR
 printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge\nUseIn=rouge\nInterfaces=org.freedesktop.impl.portal.Settings;\n' > $XDG_DESKTOP_PORTAL_DIR/rouge.portal
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS

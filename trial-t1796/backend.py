@@ -35,7 +35,7 @@ def call(connection, sender, path, interface, method, arguments, invocation):
                                GLib.Variant("(ssv)", (OURS, "shortcut-key", GLib.Variant("s", value[0]))))
         invocation.return_value(None)
     else:
-        invocation.return_value(GLib.Variant("(ay)", (b"/nowhere\0",)))
+        invocation.return_value(GLib.Variant("(ay)", (b"/tmp/doc\0",)))
 
 
 node = Gio.DBusNodeInfo.new_for_xml(XML)
