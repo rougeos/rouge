@@ -131,7 +131,8 @@ shares no build with the renderer.
       GIMP, whose image library (`libgegl-0*`) loads plugins that need SDL (T2091).
     - wxWidgets counts a scroll in whole 120ths of a wheel's click, 12 to a point, and drops what is left
       of one at each movement. A slow scroll moved its own widgets less far, or not at all. It gets
-      whole steps of three of them, and the rest with the next (T1881).
+      whole steps of three of them, and the rest with the next (T1881;
+      [docs/toolkits.md](docs/toolkits.md), "wxWidgets").
     - The steps are of the app's own points, also in a window shown at another size.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
       on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
