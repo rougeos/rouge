@@ -23,9 +23,10 @@ def main():
             d.blurred(4)
             shots = {}
             for half in (False, True):
+                # Counted from before the switch: it draws a frame at once, which may be the only one.
+                before = asked(d.ctl, cmd="material")["stats"]["halved"]
                 asked(d.ctl, cmd="set_material", on=True, half=half, reblur=True)
                 time.sleep(2)
-                before = asked(d.ctl, cmd="material")["stats"]["halved"]
                 png = hc.ask(d.ctl, {"cmd": "picture"}, timeout=60)["png"]
                 time.sleep(1)
                 drawn = asked(d.ctl, cmd="material")["stats"]["halved"] - before
