@@ -122,4 +122,4 @@ export const HeldOff = entry("Off by a switch", () => <Case controller={{ ...ON,
 
 export const Cable = entry("Connected by cable", () => <Case controller={{ ...NOT_JOINED, shown: { kind: "cable" } }} />, OPTIONS);
 
-export const Unknown = entry("Status not known", () => <Case controller={{ ...ON, shown: { kind: "unknown" }, isOn: undefined, rows: [] }} />, OPTIONS);
+export const Unknown = entry("Status not known, no item", () => <Case controller={{ ...ON, shown: { kind: "unknown" }, isOn: undefined, rows: [] }} />, OPTIONS);

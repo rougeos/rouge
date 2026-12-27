@@ -1,8 +1,8 @@
 // Wi-Fi's item at the bar's end, before the battery: the signal of the network joined, and on a press
-// the menu the column's tile has too. Nothing without the network service or a Wi-Fi device, and
-// nothing before the service's first word.
+// the menu the column's tile has too. Nothing without the network service or a Wi-Fi device, nothing
+// before the service's first word, and nothing while its state is not known: an item is a claim.
 import { useState, type FC } from "react";
-import { ethernetPort } from "@rouge-kit/icons";
+import { ethernetPort, wifiZero, type FilledIcon } from "@rouge-kit/icons";
 import { Icon, Menu, Pressable } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
@@ -17,6 +17,14 @@ interface WifiStatusProps {
   /** Previews only: the menu open. */
   readonly isMenuInitiallyOpen?: boolean;
 }
+
+//
+// Constants.
+//
+
+// Wi-Fi on and nothing joined: the empty fan, whole, at the secondary ink (design/status-items.md,
+// section 4.1). `wifiZero`'s own parts are all faint, which on the bar's black all but vanishes.
+const NOT_CONNECTED: FilledIcon = { name: "wifi-zero-bar", o: "", f: wifiZero.faint ?? "" };
 
 //
 // Style.
@@ -40,7 +48,7 @@ const ItemBox = tiwi(Pressable)`
   ${{
     ink: {
       full: `text-white/90`,
-      dim: `text-white/40`,
+      secondary: `text-white/58`,
     },
   }}
 `;
@@ -54,19 +62,19 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useWifi(isMenuOpen);
   const { shown, isOn } = controller;
-  if (shown.kind === "absent") {
+  if (shown.kind === "absent" || shown.kind === "unknown") {
     return undefined;
   }
   const name = shown.kind === "joined" || shown.kind === "joining" ? shown.name : "";
-  const label = shown.kind === "unknown" ? t`Wi-Fi, status not available`
-    : shown.kind === "cable" ? t`Network: connected by cable`
+  const label = shown.kind === "cable" ? t`Network: connected by cable`
     : shown.kind === "heldOff" || shown.kind === "off" ? t`Wi-Fi off`
     : shown.kind === "notJoined" ? t`Wi-Fi, not connected`
     : shown.kind === "joining" ? t`Wi-Fi, connecting to ${name}`
     : shown.internet === "none" ? t`Wi-Fi ${name}, no internet connection`
     : shown.internet === "signIn" ? t`Wi-Fi ${name}, sign in required`
     : t`Wi-Fi ${name}`;
-  const isDim = shown.kind === "unknown" || shown.kind === "notJoined" || shown.kind === "joining";
+  const isUnconnected = shown.kind === "notJoined" || shown.kind === "joining";
+  const glyph = shown.kind === "cable" ? ethernetPort : isUnconnected ? NOT_CONNECTED : wifiGlyph(shown, isOn);
 
   return (
     <Menu
@@ -76,8 +84,8 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-wifi"
       trigger={
-        <ItemBox label={label} $ink={isDim ? "dim" : "full"} testID="menu-bar-wifi-item">
-          <Icon icon={shown.kind === "cable" ? ethernetPort : wifiGlyph(shown, isOn)} />
+        <ItemBox label={label} $ink={isUnconnected ? "secondary" : "full"} testID="menu-bar-wifi-item">
+          <Icon icon={glyph} />
         </ItemBox>
       }
       onAction={wifiPick(controller)}
