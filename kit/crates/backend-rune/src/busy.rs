@@ -27,7 +27,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::Thread;
 use std::time::Duration;
 
@@ -307,21 +307,26 @@ static UNAPPLIED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
 /// for the fields of another window takes a turn more, so a batch that the app sent later may be applied first.
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
+/// The set, taken from a poisoned lock too: a panic elsewhere must not take every later key with it.
+fn unapplied() -> MutexGuard<'static, BTreeSet<u64>> {
+    UNAPPLIED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A batch from the app was handed to the interface thread (on the app's own). Its number, for
 /// [`batch_applied`].
 pub fn batch_submitted() -> u64 {
     #[cfg(target_os = "linux")]
     crate::ping::code_turned();
     // Numbered and noted in one step: whoever reads the number finds the batch.
-    let mut unapplied = UNAPPLIED.lock().unwrap();
+    let mut waiting = unapplied();
     let batch = SUBMITTED.fetch_add(1, Ordering::AcqRel) + 1;
-    unapplied.insert(batch);
+    waiting.insert(batch);
     batch
 }
 
 /// The interface thread applied the batch numbered `batch`: every window it changed has taken it.
 pub fn batch_applied(batch: u64) {
-    UNAPPLIED.lock().unwrap().remove(&batch);
+    unapplied().remove(&batch);
     settle_held();
 }
 
@@ -339,7 +344,7 @@ pub fn call_ends() {
 
 /// Of the first `batches` that the app submitted those not applied yet, and its calls.
 pub(crate) fn not_applied(batches: u64) -> u64 {
-    UNAPPLIED.lock().unwrap().range(..=batches).count() as u64 + CALLS.load(Ordering::Acquire)
+    unapplied().range(..=batches).count() as u64 + CALLS.load(Ordering::Acquire)
 }
 
 /// The unit tests that submit batches take turns: what is not applied is the process's.
@@ -924,7 +929,7 @@ mod tests {
 
     #[test]
     fn a_later_batch_does_not_stand_in_for_one_that_is_not_applied() {
-        let _alone = TEST_BATCHES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _alone = TEST_BATCHES.lock().unwrap_or_else(PoisonError::into_inner);
         let [first, second] = [batch_submitted(), batch_submitted()];
         batch_applied(second);
         assert_eq!(not_applied(first), 1);
