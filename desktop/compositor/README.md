@@ -1305,6 +1305,12 @@ shares no build with the renderer.
   - It never waits for the service manager (T1739, `Manager` in `src/session.rs`). While that one's socket is
     full, what it was to be told is told again with the next word, or 100 ms later: of each name the last word.
     The log says so once. If `READY=1` cannot be told at all, the compositor ends.
+  - On a screen it says `STATUS=shown N` once a frame is on the screen (T1276, T1934): at the first
+    page flip that completes when the session starts in front, and again after each return (for a
+    session started behind, when the screen is first set up, its first picture with it). N is one
+    higher each time, whichever screen is first. The account service waits for it before it ends
+    the sign-in screen, so nothing else writes `STATUS` after it: the text `listening on
+    wayland-N` of `READY=1` is left out when a frame came first. Checked by `test/shown-check.py`.
   - It sends `READY=1` once every shell process it waits for (all but a piece with `shows = no`)
     is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
