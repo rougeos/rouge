@@ -50,7 +50,8 @@ back() { cp "$W/blur.rs.kept" src/blur.rs; cp "$W/check.kept" test/headless-chec
 plant() { python3 -I -c 'import sys; p, o, n = sys.argv[1:]; s = open(p).read(); assert s.count(o) == 1, (o, s.count(o)); open(p, "w").write(s.replace(o, n))' "$@"; }
 echo "== every blur step with half size on from the start (nothing in them widened)"
 plant src/blur.rs 'pub static HALF_BEHIND: AtomicBool = AtomicBool::new(false);' 'pub static HALF_BEHIND: AtomicBool = AtomicBool::new(true);'
-plant test/headless-check.py 'told("set_material", on=True, half=False)' 'told("set_material", on=True, half=True)'
+# (material_shared turns it off again after each of its two half-size parts.)
+python3 -I -c 'import sys; p = sys.argv[1]; s = open(p).read(); o = "told(\"set_material\", on=True, half=False)"; assert s.count(o) == 2, s.count(o); open(p, "w").write(s.replace(o, o.replace("False", "True")))' test/headless-check.py
 build
 check on materials,blur_look,material_shared,card_times || { tail -15 "$W/on.log"; bad=1; }
 back
@@ -83,7 +84,7 @@ plant src/blur.rs '    let halving = is_half.then(|| Halving::new(size));
     let drawn = r.bind(&mut levels[usize::from(is_half)])' '    let halving = is_half.then(|| Halving::new(size));
     let _ = r.downscale_filter(if is_half { TextureFilter::Nearest } else { TextureFilter::Linear });
     let drawn = r.bind(&mut levels[usize::from(is_half)])'
-caught f5 half_behind 'moving a pixel a frame: the picture changes'
+caught f5 half_behind 'moving a pixel a frame: the picture changes by [0-9]+ of 255 at most, [1-9]'
 build
 cp "$W/off.log" "$W/on.log" "$KIT_JOB_FILES/"
 echo "JOB: bad=$bad"
