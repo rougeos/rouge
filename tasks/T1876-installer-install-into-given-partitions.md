@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T01:26Z
+updated: 2026-12-27T02:23Z
 parent: T1619
 ---
 
@@ -50,3 +50,5 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T01:26Z checked: The engine takes the start-up partition and the root partition by their unique ids, checks what they are, and never writes the disk's partition table
 - 2026-12-27T01:26Z checked: A start-up partition that already holds files keeps them, and a second one on the disk is not touched
 - 2026-12-27T01:26Z checked: Disks with 4096-byte sectors work, whole and into given partitions
+- 2026-12-27T02:23Z I15's first steps passed in an emulated machine: set up, the question, and a power cut inside bootc install (the machine killed) that left every byte outside the two given partitions as before.
+  - A whole installation takes over 20 minutes emulated, so for the rest of the test's checks the installations are done beside the machine, by the same engine and bootc on the same disk. Each start waits until the memory of the computer it runs on is fine.

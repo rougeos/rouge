@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:18Z
+updated: 2026-12-27T02:29Z
 parent: T197
 ---
 
@@ -54,3 +54,11 @@ The setup user of a new computer uses the same service (T863).
   - The rules that close NetworkManager land with T897.
 - 2026-12-27T02:18Z Kit has read the design as well: stage 1 is a yes from both teams. Six changes to the interface, taken now, with the examples as a file, before the rest.
   - The test bed and the questions to it are written; the parts that need no radio are being tried in a container.
+- 2026-12-27T02:23Z The interface file and the examples are ready to land by themselves: d350d74f6 on base/network-service, not pushed. 68 lines: each call, each end, each kind of state; checked against the interface both ways.
+  - Kit's six points and the four from before are in it. One is written wider than agreed: after Leave the file may name another known network that the computer went to by itself.
+  - The first piece, the test bed, is committed too and waits to be read. It asks how a wrong password shows (WPA2, WPA3, both, and a saved one that changed), what leaving does, and how fast the old network is back.
+  - Tried without a radio: the base stations' settings, the addresses and the reading of messages. With a radio: nothing yet, and it needs T897 in the image.
+  - Found: every image of ours carries the virtual radio module, the product's too by the kernel's settings. How it is left out is put to the coordinator.
+- 2026-12-27T02:29Z The interface and an example of every line go on main ahead of the service, so that the Wi-Fi menu (T1897) can start.
+  - The test bed is read: one virtual radio for the computer, base stations of the test's own.
+  - Its first run, NW0, answers what a wrong password, a refused join and leaving look like. The service's reasons are written from it.
