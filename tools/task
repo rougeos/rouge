@@ -1600,14 +1600,18 @@ def needs_coordinator(t):
     return None
 
 
-def refresh_cache(folder, cache):
+def refresh_cache(folder, cache, only=None):
     """Brings `cache` up to date with the folder. It maps a file name to (its stat, the task read
     from it): a file is read again only when its size or time changed, and one that cannot be read
-    (caught while being written, or broken) keeps what was read of it before. Returns False when a
-    file could not be read, so the caller looks again soon."""
+    (caught while being written, or broken) keeps what was read of it before. `only` is the task
+    numbers to read, or None for the whole board: a process that follows one task for hours need
+    not hold the other thousands (T1880). Returns False when a file could not be read, so the
+    caller looks again soon."""
     ok = True
     seen = set()
-    for _, name in task_files(folder):
+    for num, name in task_files(folder):
+        if only is not None and num not in only:
+            continue
         seen.add(name)
         path = os.path.join(folder, name)
         try:
@@ -2434,6 +2438,7 @@ def cmd_listen(folder, args):
 
     deadline = None if args.timeout is None else time.monotonic() + args.timeout
     cache = {}
+    only = None if areas else {normalize_id(tid) for tid in task_ids}
     key, ok, last_pass = None, True, 0.0
 
     def folder_key():
@@ -2457,7 +2462,7 @@ def cmd_listen(folder, args):
                     # read differs from it, and is read at the next pass.
                     key = now_key
                     try:
-                        ok = refresh_cache(folder, cache)
+                        ok = refresh_cache(folder, cache, only)
                     except OSError:
                         ok = False
                 last_pass = time.monotonic()

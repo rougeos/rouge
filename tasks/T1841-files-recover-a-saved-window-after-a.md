@@ -1,12 +1,11 @@
 ---
 id: T1841
 title: Files — Recover a saved window after a failed Open at sign-in
-status: in-progress
+status: done
 owner: Files launch agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:27Z
-blocked: Waiting for Kit to land the combined change so I can compare both files on main.
+updated: 2026-12-27T00:45Z
 parent: T1709
 ---
 
@@ -19,7 +18,7 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 ## Done when
 
 - [x] Compare the change with the private replay, including Close during the fallback read. Make a signed work branch with just the launch handler and regression tests. Repeat the affected checks from that commit.
-- [ ] Review the launch checks on both Linux architectures. Compare the two files after landing. Give Kit the remaining warm sign-in and manual Open cases for the installed desktop.
+- [x] Review the launch checks on both Linux architectures. Compare the two files after landing. Give Kit the remaining warm sign-in and manual Open cases for the installed desktop.
 
 ## Log
 
@@ -43,3 +42,10 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 - 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
 - 2026-12-27T00:15Z blocked: Waiting for Kit to land the combined change so I can compare both files on main.
 - 2026-12-27T00:27Z In T1863 I reproduced the difference under both SQLite FULL and BUSY. The old caller dropped the overlapping Restore. With 5e39f6fec the failed Open stayed refused while the saved window retained its folder, selection, dimensions and placement.
+- 2026-12-27T00:45Z Compared the landed launch and regression files on main at 694932adf with 5e39f6fec. Both matched. The restore checks passed on both Linux targets in 52027175067. Kit has the remaining installed sign-in and manual Open cases.
+- 2026-12-27T00:45Z checked: Review the launch checks on both Linux architectures. Compare the two files after landing. Give Kit the remaining warm sign-in and manual Open cases for the installed desktop.
+- 2026-12-27T00:45Z done
+
+## Result
+
+An unsuccessful Open leaves the saved window available to Restore. Verified the launch cases on both Linux targets and compared the landed files.

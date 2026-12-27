@@ -1,12 +1,11 @@
 ---
 id: T1822
 title: Settings — Distinguish an incomplete Large Files list from an empty one
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:15Z
-blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
+updated: 2026-12-27T00:45Z
 parent: T802
 ---
 
@@ -20,7 +19,7 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 
 - [x] Distinguish a known empty list from partial and unavailable readings. Withhold ambiguous rows and invalid sizes without discarding unrelated valid entries or claiming full coverage. Keep exact row references for Show in Files, repeated names and the allocated size order.
 - [x] Prove the distinction on earlier behavior and with focused tests. Check that neither the other figures nor the inputs change. Report the clean Settings checks, the signed local change and limits.
-- [ ] Read the Settings results on both Linux targets and compare the landed files with the change under review.
+- [x] Read the Settings results on both Linux targets and compare the landed files with the change under review.
 
 ## Log
 
@@ -45,3 +44,10 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 - 2026-12-27T00:07Z Read the arm64 unit log for 52027175067 at feeeddc2d. Both file coverage cases passed, including repeated identifiers. All 62 Settings tests ran and passed. The x86_64 job was still running.
 - 2026-12-27T00:09Z Read x86_64 job 160866944064 on feeeddc2d. Both coverage checks passed and all 62 Settings tests ran and passed, matching arm64. Kit’s combined run and the comparison on main remain.
 - 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
+- 2026-12-27T00:45Z Compared the two landed files on main at 694932adf with 10fc45b07. Both matched. All 62 Settings tests passed on each Linux target in 52027175067.
+- 2026-12-27T00:45Z checked: Read the Settings results on both Linux targets and compare the landed files with the change under review.
+- 2026-12-27T00:45Z done
+
+## Result
+
+Settings keeps unambiguous large files visible when a reading is incomplete. Empty, unavailable and partial readings stay distinct. The installed visit remains with T802.

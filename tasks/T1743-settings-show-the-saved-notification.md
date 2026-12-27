@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:02Z
+updated: 2026-12-27T00:40Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -56,3 +56,5 @@ Start with a private controller trial against generated replies. Keep the Settin
   - This saves a choice. OS has yet to connect it to starting an app. Check the installed notification receiver after T372.
 - 2026-12-26T22:49Z Kit confirmed there is no change signal yet. Until OS connects that part of T1733, read when the page opens and after each save. The current page may otherwise miss a change from another window.
 - 2026-12-26T23:02Z I repeated all 31 private notification cases against the combined Kit revision 0f8daa76e, including 13 cases through its test socket. They passed without skips. The installed receiver and live updates still need verification.
+- 2026-12-27T00:30Z T1871 compares the Settings reader with Kit T1859. The existing 31 cases ran before Kit corrected the result for a service that refuses a caller without reading the request first.
+- 2026-12-27T00:40Z T1871 repeated the early refusal through the public Kit reader and the private controller. Keep a definite refusal through a superseding read for this visit. Do not show it in a later visit. Counting the last unsubscribe as the end of the visit worked in the generated example. Verify what that means for the mounted page in T372.

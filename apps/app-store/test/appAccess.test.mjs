@@ -310,7 +310,7 @@ test("a service error or interrupted read is distinct from no requests", async t
 });
 
 const source = { name: "store", title: "Store", ours: true, state: "on", branch: "stable",
-  catalogue: { path: "/generated/apps", asked: 50 } };
+  mark: "source", catalogue: { path: "/generated/apps", asked: 50, mark: "edition", source_mark: "source" } };
 const active = { id, source: "previous", commit: "old", place: "account", disk: 425,
   in_image: true, running: true, update_missing: "unknown-source" };
 const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured", open_mark: "one" };
@@ -2818,7 +2818,7 @@ function catalogSession(t) {
     return promise.finally(() => { active--; });
   }
   function Probe({ store, architecture, reader, locale, query }) {
-    views.push(useStoreCatalogs(store, architecture, reader, locale, query));
+    views.push(useStoreCatalogs(store, { isStale: false, isCurrent: () => true }, architecture, reader, locale, query));
     return null;
   }
   let root;
@@ -2864,6 +2864,25 @@ test("complete sources appear as they finish in List order, including empty, mis
   assert.equal(rows[1], second);
   assert.equal(c.calls.length, 5);
   assert.ok(c.calls.every((call, i) => call.origin === store.inventory.sources[i] && call.locale === "fr"));
+});
+
+test("wait for a catalog from this source before reading its folder", async t => {
+  const c = catalogSession(t);
+  const old = { ...source, mark: "changed" };
+  const unknown = { ...source, name: "unknown", catalogue: { ...source.catalogue, source_mark: undefined } };
+  const good = { ...source, name: "good" };
+  const read = first => ({ inventory: appsService.list.read({ apps: [], sources: [first, unknown, good] }),
+    isStale: false, isCurrent: () => true });
+  await c.show(read(old));
+  assert.deepEqual(c.calls.map(call => call.origin.name), ["good"]);
+  await c.calls[0].answer([entry("stable", "independent")]);
+  const before = c.current;
+  assert.deepEqual(before.matches.map(row => row.source), ["good"]);
+  await c.show(read({ ...old, catalogue: { ...old.catalogue, source_mark: "changed" } }));
+  assert.equal(before.selectionFor(before.matches[0]), undefined);
+  await c.calls[1].answer([entry("stable", "fresh")]);
+  await c.calls[2].answer([entry("stable", "independent")]);
+  assert.deepEqual(c.current.matches.map(row => row.source), ["store", "good"]);
 });
 
 test("late catalogs match a full sort and preserve every earlier result", async t => {
@@ -2935,7 +2954,7 @@ test("a held search result follows the exact listing across a same-ID reorder an
   assert.deepEqual(matches, [row]);
   assert.equal(c.current.matches[1], row);
   const selected = selectionFor(row);
-  assert.deepEqual(selected, { id, offer: { source: "second" } });
+  assert.deepEqual(selected, { id, sourceMark: "source", offer: { source: "second" } });
   const published = c.current.matches;
   await s.select(selected);
   assert.deepEqual(s.calls[1].parameters, { id, source: "second" });
@@ -2955,7 +2974,7 @@ test("a search action expires across query, language and reader changes, and on 
   await show("paint");
   await c.calls[0].answer(entries);
   const { matches: [row], selectionFor } = c.current;
-  const choice = { id, offer: { source: "store" } };
+  const choice = { id, sourceMark: "source", offer: { source: "store" } };
   assert.deepEqual(selectionFor(row), choice);
   await show("audio");
   assert.deepEqual(c.current.matches, []);
@@ -2993,7 +3012,7 @@ for (const action of ["reload", "refresh"]) {
     await c.show(s.current);
     await c.calls[0].answer([entry("stable", "paint")]);
     const { matches: [row], selectionFor } = c.current;
-    assert.deepEqual(selectionFor(row), { id, offer: { source: "store" } });
+    assert.deepEqual(selectionFor(row), { id, sourceMark: "source", offer: { source: "store" } });
     await act(() => {
       if (action === "refresh") s.current.refresh("store");
       else s.current.reload();
@@ -3781,4 +3800,42 @@ test("a missing sources mark during the first List needs one local check alongsi
   assert.equal(s.current.store.page.isLookDeferred, true);
   await watch.progress({ ...missing, open_mark: "next", updates: "off" });
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "Access"]);
+});
+
+test("a catalog choice cannot follow a new address even for the same offer and commit", async t => {
+  const s = await session(t, useStoreActions);
+  const selected = { ...page, sourceMark: source.mark };
+  await s.select(selected);
+  await s.calls[0].answer(available);
+  await s.calls[1].progress(snapshot());
+  await s.calls[2].answer(offered);
+  const before = s.current.install;
+  assert.ok(before);
+  const replacement = { ...source, mark: "replacement", catalogue: { ...source.catalogue, source_mark: "replacement" } };
+  await act(() => s.current.store.reload());
+  await s.calls[3].answer({ ...available, sources: [replacement] });
+  await act(() => before());
+  assert.equal(s.current.install, undefined);
+  assert.deepEqual(s.calls.map(call => call.method), ["List", "Watch", "Look", "List"]);
+  await s.select({ ...selected, sourceMark: replacement.mark });
+  assert.equal(s.calls[4].method, "Look");
+  await s.calls[4].answer(offered);
+  const current = s.current.install;
+  assert.ok(current);
+  await act(() => { before(); current(); current(); });
+  assert.deepEqual(s.calls.filter(call => call.method === "Install").map(call => call.parameters), [{ id, ...offer }]);
+});
+
+test("an older Look can offer the build without proving the name, developer or version", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.select(page);
+  const legacy = { ...source, catalogue: { ...source.catalogue, source_mark: undefined } };
+  await s.calls[0].answer({ ...available, sources: [legacy] });
+  await s.calls[1].answer({ ...offered, developer: "Developer" });
+  const reply = s.current.page.offered.value;
+  assert.equal(reply.commit, offer.commit);
+  assert.equal(reply.can, "yes");
+  for (const label of [reply.name, reply.developer, reply.version]) {
+    assert.deepEqual(label, { kind: "missing", reason: "not-known" });
+  }
 });

@@ -1524,7 +1524,10 @@ def main():
     front_end = None if options.no_front_end else next((path for path in FRONT_ENDS if os.access(path, os.X_OK)), None)
     if not front_end and not options.no_front_end:
         sys.exit("no xdg-desktop-portal here (--no-front-end if that is known)")
-    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through) and (options.files or step not in (framework, framework_before))]
+    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through)]
+    # The two that need the framework's half are said to be left out, never passed over in silence.
+    unjudged = [step for step in steps if step in (framework, framework_before) and not options.files]
+    steps = [step for step in steps if step not in unjudged]
     if options.here:
         run(steps[0], options.program.resolve(), front_end, options.files)
         sys.exit(bool(failures))
@@ -1536,7 +1539,9 @@ def main():
         output, _ = process.communicate()
         failed += process.returncode != 0
         print(f"\n{step.__name__}\n{output}      {time.monotonic() - start:.1f} s at most", flush=True)
-    print(f"\n{failed} steps failed" if failed else "\nall passed", flush=True)
+    for step in unjudged:
+        print(f"\nUNJUDGED dialogs.{step.__name__}: not run: no program for the framework's half (--files); the kit workflow's part portal-dialogs has one")
+    print(f"\n{failed} steps failed" if failed else "\nall that ran passed" if unjudged else "\nall passed", flush=True)
     sys.exit(bool(failed))
 
 

@@ -1,6 +1,6 @@
 # 38. How agents use apps
 
-**Status: a proposal (task T1613), 2026-12-26. Decided: that there is one system interface for it, and that an app of ours declares what it can do in one standard way (the owner's words below). The rest is not decided, and nothing is built apart from a small trial.** The rules of permission are the owner's (part e). What was tried, read and assumed is at the end; the evidence is in [experiments/agents-use-apps.md](experiments/agents-use-apps.md). It replaces points 4, 6 and 8 of section 4.2 of [02](02-desktop-environment.md) once it is decided.
+**Status: decided in its rules, 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md), task T1613): one system interface, one standard way for an app of ours to say what it can do, and the rules of permission (part e). How it is made is a proposal, and nothing is built apart from a small trial.** What was tried, read and assumed is at the end; the evidence is in [experiments/agents-use-apps.md](experiments/agents-use-apps.md). It replaces points 4, 6 and 8 of section 4.2 of [02](02-desktop-environment.md) as it is built.
 
 The owner, 2026-12-26: "let's start now about generic ways that we'll let agents pilot other apps, so that it's baked in from the start. This way each app doesn't need to build a full MCP. For our apps, like [the reference app], they could declare a standard interface, in the same way that we do for menus, just for agents that get exposed through the OS MCP that we'll give them. That + some ways to have access to accessibility tree, click on things, take screenshots, and so on."
 
@@ -125,9 +125,9 @@ This change touches every handler that reads the selection.
 Apps read one command each in Files, Preview and Notes against this proposal. Naming the items is not enough for any of them. What the declaration has to add:
 
 - **An action that must move the selection is not offered as it is.** Files' Open goes into the folder and clears the selection and the search; a new note becomes the selected one. The app offers a reading (what is in this folder) or an action that only makes the note, or it writes `"none"`.
-- **A call is tied once to one window and to exact items, and ends if they go.** A window's place can be taken by another window, and a document can be replaced while its page loads. So the call carries which one it meant, and is refused if that one is gone, never applied to the next. An item's id says what it belongs to: two libraries of notes may hold the same id.
+- **A call is tied once to one window and to exact items, and ends if they go.** A window's place can be taken by another window, and a document can be replaced while its page loads. So the call carries which one it meant, and is refused if that one is gone, never applied to the next. An item's id says what it belongs to: two libraries of notes may hold the same id. The command ties them at the call, typed, so the handler gets the items and never looks them up again (Kit, T1952).
 - **An answer says what is done:** a change is saved, something is read, or a picture is on the screen. That a handler ran says none of these, and that is all the commands package reports today.
-- **"Not known" is an answer of its own,** beside done and failed. After a failure that changed nothing, an agent may try again. After "not known" it has to read first. Stopping an action does not promise that it is undone.
+- **"Not known" is an answer of its own,** beside done and failed. After a failure that changed nothing, an agent may try again. After "not known" it has to read first. Stopping an action does not promise that it is undone. A handler that has not said "saved" by its end is told as "not known", never as done.
 
 ### Windows, an app that is not running, versions
 
@@ -174,7 +174,7 @@ What follows from it:
 
 - **An app cannot pilot another app.** On its line it can only answer. In the trial an app sent a call of its own, and the service dropped it.
 - **An app cannot pretend to be another.** It never says its own name. A program with no sandbox gets no line, because we cannot know which it is (D183); a development build is the exception.
-- **An agent's own desktop runs inside its environment.** Everything that comes from there, its compositor included, is input from the agent. It is trusted for nothing beyond that environment.
+- **The screen for empty copies runs inside the agent's environment.** Everything that comes from there, its compositor included, is input from the agent. It is trusted for nothing beyond that environment. The hidden desktop with the person's own apps is another thing, and is the person's compositor's (part e).
 
 **The compositor starts the service,** as a piece from `shell.d`, as it starts `rouge-power`. Then the line between the two is inherited, and no other program can claim to be the service. That means:
 
@@ -213,7 +213,7 @@ Not taken:
 
 **How a click reaches a named control.** In this order: its own action; setting its text; focus and keys; and last a real press at the control's place in its window. In GTK 4 that place was right. In Chromium it was 16 and 10 points off, so the compositor has to correct for the window's edge.
 
-**Bare coordinates** work only on the agent's own desktop. On the person's desktop an agent uses only controls that it can name.
+**Bare coordinates** work only on an empty copy's own screen. In the person's own apps an agent uses only controls that it can name, on the hidden desktop too.
 
 **Not known:** menus, scrolling, very long lists, apps under Xwayland, and what the tree costs an app while it is on. Pictures and waiting for words were designed and not tried.
 
@@ -246,43 +246,60 @@ Not taken:
 - **Old and new MCP.** The [version of July 2026](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) has no opening handshake. Claude Code's page says that it speaks it; the protocol's own client library still starts with the older kind unless told otherwise. The trial served both.
 - **Not used:** the protocol's way to ask the person through the agent program (elicitation). A client need not support it, and the question would be drawn by the program we are asking about.
 
-## e. Permission and safety: questions for the owner
+## e. Permission and safety: the owner's rules
 
-**1. Whose app does the agent use: the person's own, with their data, or a copy of its own?**
+Decided on 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md), with the owner's words). What is marked *proposal* was in this page before and is not in the owner's answer.
 
-| | Good for |
-| --- | --- |
-| The person's own app | "Add these three things to my list." "Find the plumber's invoice in my mail and put it in Documents." |
-| The agent's own copy, with no data | "Check that the settings page of the app you are building works." "Try this letter in five layouts, without touching mine." |
+**1. An agent belongs to one signed-in person.** It works in their session and ends when they sign out. A locked screen changes nothing: it goes on, in windows too. It has no part in the lock screen, and a question for the person waits until they are back.
 
-*I recommend both, with a clear line.* The person's own app through what it declares, once the person allowed that app. The agent's own copy, on its own invisible desktop, for free clicking and trying out. The files of the app stay closed to the environment (D23): the app answers for its data.
+**2. Three places to work, one interface for all.**
 
-**2. What is asked, and how often?** *I recommend:*
+| | Whose app and data | When |
+| --- | --- | --- |
+| No window | the person's own app, through what it declares | whenever the app offers it: the first choice |
+| The agent's own hidden desktop | the person's own app, signed in, in a window of its own | work that needs a window and not the person's; the agent decides |
+| The person's open windows | the person's own app | the person asks for it, or the agent mode is on (D89) |
 
-- Once for each app and environment: "May this agent use Notes? It can read everything in it and change it." Reading is part of it, because reading is not harmless.
-- Each time for `cannotUndo` and `reachesOthers`, showing what would be sent and to whom. The person can allow it for the rest of one task.
+An empty copy, for testing an app or trying things out, stays in the agent's environment with a screen of its own.
+
+**3. It never disturbs.** The agent's input has no pointer on the person's screen, does not move theirs, and does not take the place of their keyboard. A window it opens never comes to the front and never takes the keyboard. In the person's own windows it stops while the person types there.
+
+**4. What is asked, and how often.**
+
+- Once for each app: "May this agent use Notes? It can read everything in it and change it." Reading is part of it. This holds on the hidden desktop too, where the agent is signed in as the person.
+- Each time for `cannotUndo` and `reachesOthers`, showing what would be sent and to whom. *Proposal:* the person can allow it for the rest of one task.
 - Nothing for each single change. People stop reading questions that come all the time.
+- The question offers to cut the agent's network: "Notes, and no network but its own AI provider". The provider still receives everything the agent reads, and the question should say so. How a network is cut depends on Q21.
 
-**3. Which apps can an agent never have?** *I recommend:*
+**5. What an agent never gets.**
 
-- The lock screen, sign-in, and every question that the system itself asks.
+- Every question that the system itself asks, sign-in and the lock screen.
 - Settings, wherever a change would widen the agent's rights.
 - Passwords, and any password field: its text is never given and never filled in.
 - Terminals, because a terminal on the person's desktop is a way out of the environment. [ChatGPT's computer use](https://learn.chatgpt.com/docs/computer-use) refuses them for a like reason.
 - Windows that are hidden from captures, and private browser windows.
 
-**4. May it use the windows of apps that declare nothing, on the person's desktop?** *I recommend yes, for allowed apps:* by named control only, never while the person is typing in that window, and with the mark of question 5. A press on a named button has no known effect, so the first use of such an app says that the system cannot tell what a button does.
+**6. Apps that declare nothing** may be used once they are allowed, by named control only. A press on a named button has no known effect, so the first question about such an app says that the system cannot tell what a button does, and cannot ask before it sends.
 
-**5. What does the person see, and how do they stop it?** *I recommend:*
+**7. What the person sees, and how they stop it.**
 
 - A mark on the window and one in the menu bar, with the agent's name, while it is being used.
 - One item there, and one key, that stop everything at once. The service closes that environment's socket and cancels what is under way.
 - A list of what was done, in words from the titles, kept for some days.
-- While the screen is locked, declared actions go on. Windows and questions wait.
+- The hidden desktop itself, only when they open it from the agent's app.
 
-**6. May an agent that is itself an app (a chat app from Flathub) use other apps?** *I recommend not at first.* The tools are for environments. Later it could ask the same question 1 for itself.
+**8. An agent that is itself an app** (a chat app from Flathub). *Proposal: not at first.* The tools are for environments. Later it could ask question 4 for itself.
 
-**7. Should an agent with a private app keep its network?** *I recommend asking it in the same question:* "Notes, and no network but its own AI provider". This depends on Q21. The provider still receives everything that the agent reads, and the question should say so.
+### What the hidden desktop needs
+
+The desktop's part is T1927. What is known now, by reading and not tried:
+
+- **It is part of the person's session.** A second window of a running browser comes from the same running program, which speaks to one compositor. So these windows are the person's compositor's, on a desktop that is never shown. One compositor for each agent ([02](02-desktop-environment.md), section 5) holds for the empty copies only.
+- **The agent gets no connection to that compositor.** It asks the service, and the service asks the compositor. The reason for keeping agents out of it ([05](05-agent-runtime.md), section 2) stays met.
+- **Whose window is it?** A window belongs on the agent's desktop when the start that made it was the agent's. The desktop knows that by the start's token, as it knows today whether a window may come to the front. A window that comes without one goes to the person, so an app that ignores tokens opens it in front of them. How often that happens has to be tried.
+- **Apps that run once with one window** cannot be opened a second time. Proposal: the agent then has only what the app declares, or asks the person for their window.
+- **What is shared is shared.** The second window writes to the same history, the same open account and the same settings. An app that opens its last windows again may open the agent's too.
+- **When another person is in front** (several people signed in at once, T1939), what an agent does goes on behind, with that session's smaller share of the computer.
 
 ### Text that is written to trick an agent
 
@@ -320,13 +337,16 @@ Two lessons. Windows and Android, the two closest to this, are both still in a p
 | 2 | Handlers for the whole app, with no window | kit | 1 | Tasks takes a new task with its window closed |
 | 3 | Files and Tasks declare theirs | apps, kit | 1, 2 | The first two real tables, to copy from |
 | 4 | The service, the bridge and the line from the compositor; permission from a file, in test builds only | os, kit | 1 | An agent adds a task and reads the board |
-| 5 | The question, the mark, the stop, the log | kit, os | 4, answers to 1, 2, 3 and 5 | The whole of it, on the person's own apps |
+| 5 | The question, the mark, the stop, the log | kit, os | 4 | The whole of it, on the person's own apps |
 | 6 | Finding and starting an app that is not running | os | 2, 4 | "Add this to my list" with the app closed |
-| 7 | `look` and `act` by named control; the one question on the bus opened for sandboxed apps | os | 5, answer to 4 | An agent fills in a form in Firefox |
+| 7 | `look` and `act` by named control, with an input of the agent's own; the one question on the bus opened for sandboxed apps | os, kit | 5 | An agent fills in a form in Firefox while the person writes elsewhere |
 | 8 | MCP servers that other makers' apps bring | os | 5 | Such an app shows up like ours |
-| 9 | Pictures and free clicking on the agent's own desktop | os | the agent's own desktop | An agent tests the app that it is building |
+| 9 | The hidden desktop, with the person's own apps signed in; opened from the agent's app (T1927) | kit, os | 5, 7, the virtual desktops (T629) | An agent looks something up in the person's browser, and nothing moves on their screen |
+| 10 | Pictures and free clicking on an empty copy's screen | os | that screen in the environment | An agent tests the app that it is building |
 
 **The first piece is useful alone.** The command line shows an author what an agent would read, before any system part exists. Nothing before piece 5 goes to people: until then there is no question and no stop.
+
+**The compositor's line to an app is new, and every client can reach it.** So it gets a page of its own, read by both outside readers, before piece 4 is built (Kit, 2026-12-27).
 
 ## What was tried, read and assumed
 
@@ -347,3 +367,4 @@ Two lessons. Windows and Android, the two closest to this, are both still in a p
 - That Claude Code and Codex use the seven tools well. No real agent was run, only the protocol's own clients.
 - That opening one question on the bus is enough for Firefox, Chromium and Electron.
 - That one line for each command is little enough that authors will write it.
+- That most apps with several windows pass on the token of the start that opened a window.

@@ -142,6 +142,7 @@ pub struct KindsAnswer {
 pub struct KindAnswer {
     pub group: String,
     pub name: Option<String>,
+    pub name_language: Option<String>,
     pub extensions: Vec<String>,
     pub found: AppsAnswer,
 }
@@ -153,7 +154,8 @@ impl From<KindApps> for KindAnswer {
             Group::Mail => "mail",
             Group::File => "file",
         };
-        KindAnswer { group: group.into(), name, extensions, found: Ok(found).into() }
+        let (name, name_language) = name.map_or((None, None), |name| (Some(name.text), name.language));
+        KindAnswer { group: group.into(), name, name_language, extensions, found: Ok(found).into() }
     }
 }
 
@@ -176,6 +178,19 @@ impl OpenRequest {
     pub fn press(&self, press: &TakenPress) {
         let taken = press.0.lock().unwrap_or_else(PoisonError::into_inner).take();
         self.0.for_press(taken.unwrap_or_else(|| Box::new(|_| std::sync::mpsc::channel().1)));
+    }
+
+    /// No press goes with it, not even the one the app answers now: what opens comes up behind.
+    #[napi]
+    pub fn without_press(&self) {
+        // (A token that never comes.)
+        self.0.without_press();
+    }
+
+    /// Of a start: the app runs already (`kit_core::apps::Request::runs_already`).
+    #[napi]
+    pub fn runs_already(&self) {
+        self.0.runs_already();
     }
 
     /// Gives the request up: what became of each file, in their order.

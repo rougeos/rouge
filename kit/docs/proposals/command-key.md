@@ -67,8 +67,8 @@ What takes the word today, and what has to change:
 **The patch to the renderer** (at our pin, `ed9fbb936`): one switch for the whole program, "Command
 is the logo key", that four places consult: `mods_from_keys` (which makes `cmd`), `held` (which folds
 it for chords), `Shortcut::from_physical_key`, and `KeyPlatform::current`. All key paths of a Linux
-window (ordinary, popup, layer surface) go through the first. I estimate some 40 lines in three or
-four files; it is not written or compiled. It goes on [the list of our patches](../../patches/rune/README.md)
+window (ordinary, popup, layer surface) go through the first. Built since, for our own apps: it became
+two patches, in the pin from 2026-12-26 and on [the list of our patches](../../patches/rune/README.md)
 like the others.
 
 **Which apps are ours** has to be known to the compositor too, once it translates for the others

@@ -5,8 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T11:17Z
-blocked: Waits for the owner's answer in T629: the lift's numbers come from it. The shape is agreed.
+updated: 2026-12-27T02:13Z
+blocked: Waits for the renderer's move in January (T385).
 parent: T629
 ---
 
@@ -39,3 +39,9 @@ It is not offered today. The controls inventory lists it as missing. The rendere
   - Next: the owner's answer on T629. After it, the shape of the renderer's patch goes to the coordinator before it is written.
 - 2026-12-26T11:17Z checked: The property's shape is agreed with the coordinator before it is built: pages, points of its own, across and down
 - 2026-12-26T11:17Z blocked: Waits for the owner's answer in T629: the lift's numbers come from it. The shape is agreed.
+- 2026-12-27T02:00Z started: The owner's answer in T629 is there: the swipe feels much better, so its numbers stay. Next is the shape and the size of the change on our renderer fork, for the coordinator, before any code.
+- 2026-12-27T02:10Z The change our renderer needs is described, part by part (kit/docs/proposals/paged-scrolling.md, section 7, 253a6208c on kit/t1605-paged-scroll): about 400 lines, off unless an area asks for it.
+  - It can wait for the renderer's move in January (T385): the several desktops do not need it, and upstream has reworked its scrolling since our pin.
+  - Nothing is written in the renderer. When it is built is the coordinator's decision.
+- 2026-12-27T02:13Z The coordinator agreed: the change in the renderer is made after January's move (T385). Nothing in the renderer before its word.
+- 2026-12-27T02:13Z blocked: Waits for the renderer's move in January (T385).

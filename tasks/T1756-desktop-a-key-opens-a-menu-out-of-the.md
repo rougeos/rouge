@@ -1,12 +1,11 @@
 ---
 id: T1756
 title: Desktop: a menu opened by a key has its first item chosen
-status: in-progress
+status: done
 owner: t1756-key-menus
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:05Z
-blocked: Its last item waits until the menu bar can be reached from the keyboard at all.
+updated: 2026-12-27T01:22Z
 parent: T1599
 ---
 
@@ -62,3 +61,9 @@ It matters for whoever uses the keyboard alone, or a screen reader. In the Contr
 - 2026-12-26T21:05Z checked: An app cannot take the keyboard this way without a key that the person pressed in it; seen red once
 - 2026-12-26T21:05Z On main (29a9b5617). A menu opened by Space has its first item chosen, in the Control Center and in every window; read in the whole runs on both processor types. That an app cannot take the keyboard without a key pressed in it is held by the compositor's own checks (popup_grabs, key_release).
 - 2026-12-26T21:05Z blocked: Its last item waits until the menu bar can be reached from the keyboard at all.
+- 2026-12-27T01:22Z done
+
+## Result
+
+On main (99f243b46, the thirty-second build): Space on a menu's button opens the menu with its first item chosen, and no app can take the keyboard without a key pressed in it.
+The menu bar's own menus are the one item left. The bar cannot be reached from the keyboard yet, so that item is part of T1790, which has it in its list.

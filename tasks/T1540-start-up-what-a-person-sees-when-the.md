@@ -5,8 +5,8 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T00:13Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T05:17Z
+blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 waiting: the owner
 parent: T054
 ---
@@ -121,3 +121,13 @@ Lean: 1
   - The order of the loader's list, the names of the entries and the programs' share of it hold.
   - The list is with the author; no push before the joint branch before it is on main.
 - 2026-12-27T00:13Z review points repaired, committed, not pushed; setup-starts' new head merged in. Local checks pass; the image build and the VM tests have not run.
+- 2026-12-27T00:27Z main merged in and pushed (7a0f73045), with images, integrity and updates tests; waiting for the run.
+- 2026-12-27T02:42Z Run 52031430395: images built; C1 to C7 and G1 to G7 and the installer's screen checks pass. Two reds, neither from this work: G3 is the sound priority fault already tracked (T1810, its repair goes in with another branch); G26 is the setup's own test, repaired on its branch after the merged point.
+  - Part G took 28 minutes, so G4 to G7 are now a part of their own (920a18be0); running just G and GF against that run's images (52045987581).
+- 2026-12-27T03:04Z Run 52045987581: G (15 min) and GF (20 min) pass with G4 to G7 in their own part. The built initramfs holds systemctl, with poweroff linked to it, and the failed-start hook.
+- 2026-12-27T03:06Z The work is finished and read; it lands with the ninth joint branch, after the setup's.
+  - The full run's two red tests are not its own: one is the sound threads' priority (T1810, repaired in the eighth joint branch), one the setup's own test as it was then (repaired there since).
+  - The updates part G was 28 minutes long and is two parts now: 15 and 20 minutes, both green.
+  - Left as it is: the login service writes several times that the screen's file is not a system image. The screen is listed and starts all the same.
+- 2026-12-27T03:06Z blocked: the eighth joint branch on main, then it lands with the ninth
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.

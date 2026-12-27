@@ -1,11 +1,13 @@
 ---
 id: T898
 title: rouge-network: anyone signed in saves and forgets networks, and nobody reads a password
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:46Z
+updated: 2026-12-27T05:20Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T197
 ---
 
@@ -16,6 +18,25 @@ A small system service through which any signed-in person saves, changes and for
 NetworkManager has one right for adding a shared network and for reading its password, so no account may hold that right.
 
 The setup user of a new computer uses the same service (T863).
+
+## Choice
+
+Wi-Fi: four small rules. Shall we take all four as recommended?
+
+They are about saved networks and the Wi-Fi switch, which belong to the whole computer and not to one account. The Wi-Fi menu is being built now and none of these holds it up.
+
+a) Who may forget a saved network? It is then gone for everybody. Recommended: anyone who uses the computer, since anyone may also add one. The other way is administrators only: then a child cannot throw out the home network, but nobody else can tidy up.
+
+b) If somebody turns Wi-Fi off, is it still off after a restart? Recommended: yes, also for the next person who signs in. The other way is that each start turns it on again.
+
+c) Does each network see a different address of this computer? Every network card has a fixed number, by which shops and airports can recognize a computer from place to place. Recommended: yes, a made-up number for each network, as phones do. A router that only lets listed devices in then needs the new number once.
+
+d) Who may change networks at all? You said earlier that any signed-in user joins networks. Recommended: a little narrower, only the person whose session is on the screen, administrator or not. Somebody signed in in the background, or connected from another computer, cannot switch the network under the person who sits there.
+
+1. All four as recommended (Recommended)
+2. I answer point by point
+
+Lean: 1
 
 ## Done when
 
@@ -28,3 +49,66 @@ The setup user of a new computer uses the same service (T863).
 
 - 2026-12-23T15:46Z A correction by the coordinator: D411 in the goal is not a decision yet. The number is kept for the owner's answer to T197.
   - This service is needed only if NetworkManager is the answer.
+- 2026-12-27T01:47Z started
+- 2026-12-27T01:52Z Read: the decisions, spec 04, the service guide, two services as models, the accounts interface, and what the desktop and the apps ask for. The design comes first; nothing is built.
+  - Worktree on base/network-service, from base/joint-8, not pushed.
+- 2026-12-27T01:57Z Tried in a container with Fedora's NetworkManager 1.56.1, no radio (two minutes, no virtual machine):
+  - As shipped, an ordinary account reads its state and hears its messages. A bus rule of ours stops both, and the permission service still works.
+  - Our service's own account can save a network, change it and forget it without ever being able to ask for its password: the bus refuses that one call to it as well, and a change keeps the password.
+  - A network can be tried in memory and saved to the disk afterwards, without sending the password a second time.
+  - Not tried: anything with a radio. How a wrong password shows (WPA2, WPA3) is the first test of the first stage.
+- 2026-12-27T02:03Z The design and the interface are written and wait for the coordinator, then for the desktop and the apps. Nothing is built, committed or pushed.
+  - A file says how things are; nine calls do the rest; a network is saved once it has been joined.
+  - Who may: the person at the screen and the setup, outside a sandbox. Nothing asks for an administrator.
+  - NetworkManager is reached by our service alone. The update service, which asks it whether data is counted, has to read our file instead.
+  - Four stages, tests NW4 to NW15. The first stage makes the menu work: the state, the list, joining, leaving, on and off.
+  - Three questions for the owner, each with a recommendation; none holds up the first stage.
+- 2026-12-27T02:03Z Tried again with four of NetworkManager's 17 rights only: saving, changing and forgetting work, and the password stays closed to our own service.
+  - Not known until there is a radio: how a wrong password shows, with WPA3 above all; whether leaving a network keeps the computer off it; how fast the old network is back after a failed join.
+- 2026-12-27T02:08Z The design and the interface are read and accepted by the coordinator, and are with Kit and Apps.
+  - The rules that close NetworkManager to every account land with T897 already, not with stage 1.
+  - To hold for good: a password that is kept is used only for the name and the kind of security it was typed for. Another name or kind is a new network, with the password typed again.
+  - That only the person at the screen may change networks is narrower than D112. It goes to the owner with the three questions.
+- 2026-12-27T02:11Z Apps: the first stage fits. Three requests, all taken: a revision never repeats within one start of the computer; joining a saved network with a new password says when that password could not be kept; the file never runs behind an answer already given.
+  - The build of stage 1 starts with the tests on virtual radios: how a wrong password shows comes first.
+- 2026-12-27T02:11Z The design is accepted by the coordinator and stage 1 is to be built. First a test bed with virtual radios, which has to answer three questions before the rest is written: how a wrong password shows, what leaving a network does, how fast the old network is back.
+  - The rules that close NetworkManager land with T897.
+- 2026-12-27T02:18Z Kit has read the design as well: stage 1 is a yes from both teams. Six changes to the interface, taken now, with the examples as a file, before the rest.
+  - The test bed and the questions to it are written; the parts that need no radio are being tried in a container.
+- 2026-12-27T02:23Z The interface file and the examples are ready to land by themselves: d350d74f6 on base/network-service, not pushed. 68 lines: each call, each end, each kind of state; checked against the interface both ways.
+  - Kit's six points and the four from before are in it. One is written wider than agreed: after Leave the file may name another known network that the computer went to by itself.
+  - The first piece, the test bed, is committed too and waits to be read. It asks how a wrong password shows (WPA2, WPA3, both, and a saved one that changed), what leaving does, and how fast the old network is back.
+  - Tried without a radio: the base stations' settings, the addresses and the reading of messages. With a radio: nothing yet, and it needs T897 in the image.
+  - Found: every image of ours carries the virtual radio module, the product's too by the kernel's settings. How it is left out is put to the coordinator.
+- 2026-12-27T02:29Z The interface and an example of every line go on main ahead of the service, so that the Wi-Fi menu (T1897) can start.
+  - The test bed is read: one virtual radio for the computer, base stations of the test's own.
+  - Its first run, NW0, answers what a wrong password, a refused join and leaving look like. The service's reasons are written from it.
+- 2026-12-27T02:30Z Merged T897's 27f3bb40d and pushed once, for NW0 alone (b2a00d09f): how a wrong password shows, what leaving does, how fast the old network is back.
+  - Meanwhile, without waiting for it: the service's part that no answer changes, in local commits.
+- 2026-12-27T02:30Z T897's finished rules (57c71a34c) came a minute after the push, so they are merged on top and pushed at once: the run of b2a00d09f is replaced in its first minutes, and the one that counts has both.
+- 2026-12-27T02:34Z The interface, one gap closed after a reading by Apps: Join says `password_saved` too.
+  - It matters when the network was saved already, by somebody else a moment before or under a hidden name typed again, and the new password could not be kept.
+  - Two examples more (70 in all), and the file passes systemd's own reader now.
+- 2026-12-27T02:39Z The interface as it is on main now (75b62577b: Join says whether the new password was kept) is taken over. systemd's own reader accepts the file; a test on the image will run that.
+  - The service is written without the part that joins networks: the socket, who may call, the calls and their ends, the open list, the file and its count, the unit with its locks, user 857.
+  - 15 tests pass, one of them over all 70 lines of the examples. Not pushed; the radio run is still going.
+- 2026-12-27T02:39Z The interface says that the file's folder is there from the computer's start and stays while the service is away, as promised to Kit (T1897). NW8 will check it: the service killed with ABRT, the folder keeps its owner and mode, the file is gone until the service is back.
+- 2026-12-27T02:43Z rouge-apps reads from our file whether data costs, and its errand to NetworkManager is gone. Since T897's rules that errand gets no answer, so updates would come over a phone's connection: the two have to land together, or this first.
+  - 117 of its tests pass on the build machine, one of them new. Not pushed.
+- 2026-12-27T02:58Z The service's skeleton is read and accepted: the socket and who may call, the messages, the file, the locked unit. It waits in the branch for the part that joins networks, which comes after the trial with virtual radios.
+- 2026-12-27T03:06Z asked: Wi-Fi: four small rules. Shall we take all four as recommended? They are about saved networks and the Wi-Fi switch, which belong to the whole computer and not to one account. The Wi-Fi menu is being built now and none of these holds it up. a) Who may forget a saved network? It is then gone for everybody. Recommended: anyone who uses the computer, since anyone may also add one. The other way is administrators only: then a child cannot throw out the home network, but nobody else can tidy up. b) If somebody turns Wi-Fi off, is it still off after a restart? Recommended: yes, also for the next person who signs in. The other way is that each start turns it on again. c) Does each network see a different address of this computer? Every network card has a fixed number, by which shops and airports can recognize a computer from place to place. Recommended: yes, a made-up number for each network, as phones do. A router that only lets listed devices in then needs the new number once. d) Who may change networks at all? You said earlier that any signed-in user joins networks. Recommended: a little narrower, only the person whose session is on the screen, administrator or not. Somebody signed in in the background, or connected from another computer, cannot switch the network under the person who sits there. (1: All four as recommended (Recommended); 2: I answer point by point)
+- 2026-12-27T04:29Z The first radio run has ended (52044692863). A wrong password is told with certainty, with WPA2, WPA3 and both: the Wi-Fi program has a message of its own for it.
+  - Leave holds with the network in range and when its base station goes and comes back. A password that was changed at the router is noticed after 22 to 25 seconds.
+  - Three cases broke off by faults of the test, the way back to the old network among them. They are repaired, and only the radio test runs again on the same image (52056953676), with a base station that lets nobody in beside it.
+  - The part that joins networks is begun; the skeleton is accepted and pushed.
+- 2026-12-27T05:07Z The second radio run (52056953676) has answered what was open.
+  - Leave holds against everything tried: the network in range, its base station back again, Wi-Fi off and on, another saved network near by.
+  - After a failed join the computer is back on its old network about 4 seconds later.
+  - A network that turns the computer away whatever the password ends as one that is not there; the service tells the two apart by its own list.
+  - The service now joins, leaves, looks around and says how things are: 30 tests of its own, and a trial against the real NetworkManager with our bus and polkit rules. Pushed for its tests on the image: NW4 to NW10, NW13, NW14, and one that the apps' service reads the file.
+- 2026-12-27T05:18Z The image run 52060717996 is being built. Its check of the sources has failed already: the service was not on the list of licence notices. That is mended here and goes with the next push.
+  - Found meanwhile and mended, also for the next push:
+  - After Leave, the computer stayed off that network even once Wi-Fi was turned off and on, against what the interface says. The service now goes back to it itself.
+  - A network that has gone out of range was at risk of being called one that refuses.
+  - Main is merged; the 30 tests pass on the merged tree.
+- 2026-12-27T05:20Z The first image run (52060717996) built no image: my element for the service's folder and start needed the whole of NetworkManager to build, for two files. Mended, and pushed once with everything collected since (52061939078): the image, then NW4 to NW10, NW13, NW14 and NW16.

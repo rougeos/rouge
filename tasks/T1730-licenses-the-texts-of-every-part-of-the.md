@@ -1,11 +1,11 @@
 ---
 id: T1730
 title: Licenses: the texts of every part of the base are in the image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:15Z
+updated: 2026-12-27T03:55Z
 parent: T1595
 ---
 
@@ -19,7 +19,7 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 
 ## Done when
 
-- [ ] Each element of ours that installs something has its texts under /usr/share/licenses, or a word on why it needs none
+- [x] Each element of ours that installs something has its texts under /usr/share/licenses, or a word on why it needs none
 - [x] A check of the build fails when a new element brings none
 - [x] The lines of the base are in the list of T1595
 
@@ -41,3 +41,11 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 - 2026-12-26T22:29Z On main: every element that installs something brings its license texts or says why it needs none, and a check fails a new one that does neither. Left: the crates that bring no text themselves, on a branch of its own.
 - 2026-12-27T00:09Z base/license-texts at 840f93854: hosted run 52017808448 is green (both x86_64 image jobs), all ten collect steps ran in the sandbox, and the TEST image holds 42 standard texts (15 bootc, 11 test anvil, 10 compositor, 5 node host, 1 Xwayland). No lint or boot test ran; the last run before a merge is still a full one.
 - 2026-12-27T00:15Z Pushed base/license-texts: each element reads its own file of license lines (files/license-texts/index.d). A line added to Kit's index changes none of the ten keys; one added to bootc's file changes bootc alone. Waiting for the hosted run.
+- 2026-12-27T01:19Z base/license-texts at b730f7e69: hosted run 52030143552 is green; the eight elements that read their own lines built with the same counts as before. No lint or boot test ran.
+- 2026-12-27T01:20Z The hosted image run is green (52030143552), read. In the eighth joint branch, whose full run (52037241345) has started.
+- 2026-12-27T03:55Z checked: Each element of ours that installs something has its texts under /usr/share/licenses, or a word on why it needs none
+- 2026-12-27T03:55Z done
+
+## Result
+
+On main with the eighth joint branch, after its full run. Every element of ours brings its license texts or says why it needs none, and a check stops one that does neither.

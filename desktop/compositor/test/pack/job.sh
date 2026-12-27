@@ -38,6 +38,15 @@ echo "newest C library asked for: $(objdump -T "$S/compositor/target/rouge-compo
 echo "== the pack tried here, away from the checkout"
 rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/$name" -C /var/tmp/try
 (unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --windows shm --seconds 3) 2>&1 | cut -c1-220 || bad=1
+echo "== the sharing's turns: the switch is seen to switch"
+# A runner cannot draw eight blurs at 5K often enough to be measured: asked here are that the
+# switch switches, that the smallest scene is measured, and that a scene with too few passes says so.
+(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --sharing --windows shm --seconds 2) >"$W/sharing.log" 2>&1 || true
+grep -E '^== |blurs in shared steps|NOT AS MEANT|NOT MEASURED|^THE END' "$W/sharing.log" | cut -c1-200
+grep -q '^THE END' "$W/sharing.log" && ! grep -qE 'NOT AS MEANT|sharing-1blur-2560: NOT MEASURED' "$W/sharing.log" &&
+  ! grep 'NOT MEASURED' "$W/sharing.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
+  grep -q 'steps shared .*(blurs in shared steps: 3)' "$W/sharing.log" &&
+  grep -q 'each on its own (blurs in shared steps: 0)' "$W/sharing.log" || { tail -30 "$W/sharing.log"; bad=1; }
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }

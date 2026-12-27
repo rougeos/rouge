@@ -5,7 +5,7 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:45Z
+updated: 2026-12-27T02:24Z
 parent: T1599
 ---
 
@@ -21,7 +21,7 @@ An app sends nothing before the person has said yes. The base keeps that answer 
 
 ## Done when
 
-- [ ] A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
+- [x] A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
 - [ ] It shows nothing of an app whose notifications the person has not allowed, and nothing when it cannot be told
 - [ ] The notices stand in the same column and banners as the desktop's own, under the installed app's name and icon, and a press opens the app
 - [ ] A flood, a receiver that ends, a desktop that ends and a full disk each cost no more than the page says
@@ -53,3 +53,35 @@ An app sends nothing before the person has said yes. The base keeps that answer 
   - Checked in the hosted job gh-52025035057: check.py 93 of 93 with the real front end. dialogs.py passed 271 and awake.py 86, each with one step that did not run through in the container (no FUSE there, and it seems no sandbox).
   - By the person's own service manager (test/unit.py): 9 of 9. A program that stands still is ended after the allowed time and started again. Without the watchdog, and without its sign of life, the checks fail.
   - Step 2, the program itself, compiles; its unit tests and clippy pass. Its behavior checks are running.
+- 2026-12-27T00:11Z Step 2 is done on the branch and waits for the coordinator's reading: rouge-portal-notices, the program that takes the notifications of apps (desktop/portal/src/bin/rouge-portal-notices). Nothing installs or starts it.
+  - Checked in the hosted job gh-52028791429 (arm64): 107 unit tests, clippy, test/notices.py 83 of 83 with the real front end 1.22.2, check.py 93 of 93, awake.py 84 of 84 without its sandbox step.
+  - By the person's own service manager (test/unit.py): 27 of 27. The bus and the socket each start it, a program of the person's is let in, one in the scope of a sandboxed app is refused.
+  - A program that dies at every start with a call waiting: the call is closed after 0.4 to 0.7 s, by systemd's own limit on starts. The next call is refused at once, and the next notice brings both back.
+  - 39 faults put in one at a time, each seen red (gh-52027696808 and gh-52029142581), and two more with the service manager. Two were not seen at first: one line guarded against nothing and is gone, one check was too weak and is repaired.
+  - A flood of 5,300 notices of one app: 6 MB at most, another app's notice still shown, the newest at the minute's end.
+  - Not run: the new step in the workflow, with its older front end; x86_64; the image, with the real rouge-answers.
+- 2026-12-27T00:27Z Step 2, the coordinator's point after reading it whole: past 60 a minute, a notice that still waited here was shown although its app had taken it back. Repaired (ea0a734f0).
+  - What is held goes first, always; the count limits only the word to the desktop.
+  - Hosted run gh-52030851168: 33 unit tests, clippy, notices.py without the front end; the old order put back is seen red.
+  - Step 3, the desktop's side, is begun. Found on the way: the first list of apps the helper gives has the image's own alone, and does not say so. Taken as whole, it would delete every Flatpak app's notices at each start. So the list gets a word that says when it is whole.
+- 2026-12-27T00:35Z The first outside reader has read the receiver. It declined the security part, so that rests on the second reader. Its points: one is the prompt's own fault; that a notice can be given twice after the desktop ends in the middle (the desktop's side has to know the last one it stored); that ten minutes can become eleven for one that waited out its minute; and two sentences of the page that say more than the code does. They go to the agent together with the second reader's.
+- 2026-12-27T01:07Z The receiver's second round is in (5ba8ad207), and main is merged into the branch (f8cc2e3e0).
+  - What it holds is counted in two halves, and the app that has the most gives way. The page has the numbers.
+  - gh-52034040266, green: 114 unit tests, clippy, 83 checks with the portal's real front end, and 23 of 23 faults seen. The file dialogs' own check: 255 passed (gh-52035148637); its step `disk` cannot run on a hosted machine.
+  - The desktop's side now stores how far it has taken the notices, in one write with them. Its check runs as gh-52035830210.
+- 2026-12-27T01:50Z Step 3, the desktop's side, is written and pushed: 2923194ca, and main merged in: 78927577b.
+  - The desktop's check is green on both types (gh-52038006892 arm64, gh-52039023373 x86_64): 44 of 44 checks of the notices under our compositor, and two faults put in at once turn exactly their two checks red. The receiver's check is green on x86_64 too (gh-52039050059): 23 of 23 faults seen.
+  - These runs were before the merge. The merged head is being checked now, with the native module built from it (gh-52040363351).
+  - Next: the coordinator reads step 3, then both outside readers.
+- 2026-12-27T01:50Z checked: A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
+- 2026-12-27T02:01Z The coordinator has read step 3; both outside readers have it at 78927577b. The coordinator's own five points are in: 33b834b89.
+  - What a call changes in the notices is one write and one telling of the screen, also when 500 are seen or cleared at once.
+  - A notice that cannot be stored no longer ends the fetching. It comes again, and after two failures it is left out by itself.
+  - After half a minute without a whole list of apps the log says why no notice comes. The page has the two limits the coordinator agreed to.
+  - Checked by unit tests: 50 of 50, and 63 faults put in one at a time, all seen. Not run on Linux yet: the next whole run waits for the readers' points.
+- 2026-12-27T02:02Z The check of the merged head (gh-52040363351, arm64, 78927577b) ended red. All of the notices is green in it, 44 of 44.
+  - Red are two scenarios of T1806's check, which I had added to the job. They need a test app that my script did not build; the script is corrected.
+  - That is read and not yet shown by a run: the next whole run, after the readers' points, shows it.
+- 2026-12-27T02:24Z Both outside readers have read step 3, and what the coordinator took from it is in: e232c9137, with main merged in.
+  - On Linux it is green (gh-52042445778, arm64): 44 of 44 checks of the notices. T1806's check is whole there, 13 of 13, so the red of before was the test app that my job had not built.
+  - The whole runs of kit and of the desktop's workflow, x86_64 included, are under way on kit/t1832-app-notices-whole (the same tree).

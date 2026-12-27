@@ -102,6 +102,36 @@ class FolderDetails {
   }
 }
 
+interface PendingRead {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  thumbnails?: Set<() => void>;
+}
+
+// Share one callback on the refresh. A scroll can retire many rows before
+// it finishes, and a callback attached to a promise cannot be removed.
+function thumbnailWaiters(pending: PendingRead) {
+  if (!pending.thumbnails) {
+    const waiters = new Set<() => void>();
+    pending.thumbnails = waiters;
+    void pending.promise.then(() => waiters.forEach(finish => finish()));
+  }
+  return pending.thumbnails;
+}
+
+function sameAfterRefresh(pending: PendingRead, signal: AbortSignal, isCurrent: () => boolean) {
+  const waiters = thumbnailWaiters(pending);
+  return new Promise<boolean>(resolve => {
+    const finish = () => {
+      waiters.delete(finish);
+      signal.removeEventListener("abort", finish);
+      resolve(!signal.aborted && isCurrent());
+    };
+    waiters.add(finish);
+    signal.addEventListener("abort", finish);
+  });
+}
+
 class Folder {
   readonly listeners = new Set<() => void>();
   snapshot?: FolderSnapshot;
@@ -110,7 +140,7 @@ class Folder {
   retry?: NodeJS.Timeout;
   identity?: string;
   stamp?: string;
-  pending?: { promise: Promise<void>; resolve: () => void };
+  pending?: PendingRead;
   reading = false;
   dirty = false;
   isStale = false;
@@ -184,6 +214,28 @@ export class FolderCache {
       folder.listeners.delete(notify);
       this.trim();
     };
+  }
+
+  // The browser already holds this folder open. Listen to its existing
+  // retries without starting a read or waiting for one during launch.
+  deferUntilReadable(path: string, signal: AbortSignal, resume: () => void): boolean {
+    const folder = this.folders.get(path);
+    if (!folder?.snapshot?.error || signal.aborted) {
+      return false;
+    }
+    const stop = () => { folder.listeners.delete(notify); };
+    const notify = () => {
+      const listing = this.get(path);
+      if (!listing || listing.error) {
+        return;
+      }
+      stop();
+      signal.removeEventListener("abort", stop);
+      resume();
+    };
+    folder.listeners.add(notify);
+    signal.addEventListener("abort", stop, { once: true });
+    return true;
   }
 
   // Subscribe for the lifetime of a displayed entry and its listing. A new
@@ -351,12 +403,10 @@ export class FolderCache {
     const stamp = folder?.stamp;
     if (!folder || !stamp || !keys.length || keys.length > 256
       || keys.some(key => folderIndex(snapshot).get(key)?.kind !== "symlink")) return;
-    // An overlapping watch can return the same listing. Neither the
-    // request nor Table will ask again in that case. Wait at most once.
-    let waited = false;
+    // A refresh can overlap each end of the lookup. Wait once at each
+    // check because an unchanged listing gets no new visible range report.
     const current = async () => {
-      if (!waited && !signal.aborted && folder.isStale && folder.pending) {
-        waited = true;
+      if (!signal.aborted && folder.isStale && folder.pending) {
         await folder.pending.promise;
       }
       return !signal.aborted && this.folders.get(path) === folder
@@ -1011,7 +1061,7 @@ export class FolderCache {
       // A thumbnail can yield its slot. A refresh already in flight may
       // keep the same snapshot and therefore send no notification.
       const sameListing = folder.isStale
-        ? folder.pending?.promise.then(() => !signal.aborted && this.folders.get(path) === folder
+        ? folder.pending && sameAfterRefresh(folder.pending, signal, () => this.folders.get(path) === folder
           && !folder.isStale && folder.snapshot === listing)
         : folder.snapshot === listing && folder.stamp !== stamp ? Promise.resolve(true) : undefined;
       return { kind: "staleListing", sameListing };

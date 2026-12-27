@@ -122,6 +122,9 @@ with the same fields.
   - One update that changes two surfaces may reach the screen a frame apart. Two things that must
     move together belong in one surface.
   - They are all drawn on one thread: one that takes long to draw holds up the others.
+- **The desktop's banners** are a surface of their own (`banners`, `apps/shell-notices`, T1781): `aboveAll`,
+  so above a full-screen window, never the keyboard, `pointer="regions"`, and there is none while there is no
+  banner.
 - **The desktop's parts share one program** (D236, T809;
   [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that
@@ -475,6 +478,9 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`locksScreen`**: with `readsShellFeed`, `true` for the one piece whose menu locks the screen (the
   menu bar; above). `kit-react shell-piece` writes `may_lock = yes`. The first piece in start order
   that asks has it. The default is `false`.
+- **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
+  last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
+  writes `restores = yes`. The default is `false`.
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.

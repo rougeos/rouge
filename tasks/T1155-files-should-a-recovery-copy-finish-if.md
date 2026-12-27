@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T00:29Z
-blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
+updated: 2026-12-27T04:27Z
+blocked: Waiting for OS T770 and Kit T1331 before checking a removal and reinstall with an authorized recovery copy.
 parent: T771
 ---
 
@@ -54,3 +54,11 @@ Lean: 1
   - Kit T1865 covers the original open file. T770 and T1331 cover changes of installation, which may leave file and folder identities intact.
 - 2026-12-27T00:21Z blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
 - 2026-12-27T00:29Z T1867 showed where the queue can still stop a recovery attempt. Check the confirmation before Retry or Keep Both replaces the prior result, then again after claim notifications and before dispatch. A delayed Stop based on a waiting row can catch a live copy. The recording trial cannot establish when the native source opens.
+- 2026-12-27T00:34Z Kit T1865 proposes opening the original, asking the service for a fresh reading after the open, then passing that same file to the copy. OS confirmed the required ordering for installation identifiers. A response from an earlier read cannot authorize a new request.
+  - A removed app can keep the same identifier, so compare the status as well. Check a built-in app against the current data folder after a reset. Once verified, removal leaves that copy running. The person can still press Stop.
+- 2026-12-27T00:36Z T1872 covers the new distinction between an installed app and kept data with the same identifier. It also checks what a reset means for a built-in app before the checked file goes to the copy.
+- 2026-12-27T00:42Z I repeated T1872. The producer must compare the current status as well as the installation identifier. For built-in apps, compare the current named data root with the one held for the visit. The trial kept the original open through removal. Its service answers and the worker’s duplicate were generated.
+- 2026-12-27T02:41Z Kit included T1865 in the next combined run. I checked the new call in ceb98d1c3. For a recovery copy, open the source once, read the current app and data-root state again, compare it and pass the open file to copyWithoutReplacing. The usual copy can still take a directory entry.
+- 2026-12-27T04:24Z Kit T1865 landed in ac14b9de7. T1948 now compares the simulated handoff with the open file API using generated files. Real removal still depends on OS T770 and Kit T1331.
+- 2026-12-27T04:24Z blocked: Waiting for OS T770 and Kit T1331 before checking a removal and reinstall with an authorized recovery copy.
+- 2026-12-27T04:27Z T1948 reproduced the original file result with the actual Kit reader and a temporary change at the Files copy call. Only the app’s state was simulated. A name lookup after replacement correctly refused to copy the other file.
