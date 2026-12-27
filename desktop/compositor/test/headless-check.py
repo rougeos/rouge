@@ -33592,8 +33592,7 @@ def desktops_long(renderer, target, work):
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
-    with the least time so far; the parts are then numbered from the shortest
-    (the workflow's first job also runs the unit tests and clippy). A part
+    with the least time so far; the parts are then numbered from the shortest. A part
     runs its pairs in the usual order."""
     k, n = (int(v) for v in spec.split("/"))
     assert 1 <= k <= n, f"--shard {spec}: K from 1 to N"
