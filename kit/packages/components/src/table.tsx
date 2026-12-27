@@ -103,6 +103,12 @@
 // parent. Keys as a Mac's outline: the arrow toward the end opens, toward the start closes, or
 // goes to the parent. The indent and the chevron are in the first column only; while no row can
 // open, neither takes any room.
+//
+// Groups (T1960; owner, 2026-12-27, on Files: "group by" like finder): a table given `group` draws a
+// heading over each run of rows with the same group key. The rows come in group order, so the order
+// of the groups is the app's and no sort inside them moves it. A heading is a line of the list, a
+// row's height, and no row: the selection, the keys and type-select pass it, a press on it does
+// nothing, and it scrolls with its rows.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronLeft, chevronRight, chevronUp } from "@rouge-kit/icons";
 import {
@@ -122,7 +128,7 @@ import type { SelectionMode } from "./selection.ts";
 import { useControlled } from "./useControlled.ts";
 import { FocusReturnContext } from "./usePressable.ts";
 import { useInWindowCard } from "./window-context.ts";
-import { t, useLocale, type Text } from "@rouge-kit/intl";
+import { plural, t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -220,6 +226,27 @@ type Sel = (typeof SELS)[number];
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 type Depth = (typeof DEPTHS)[number];
 
+/** The group a row is in. */
+export interface TableGroup {
+  /** What tells the groups apart, the same in every language. */
+  readonly key: string;
+  /** What the heading says. */
+  readonly title: Text;
+}
+
+// A heading among the rows.
+interface Heading {
+  readonly key: string;
+  readonly title: string;
+  /** The group's key, for the heading's `testID`. */
+  readonly group: string;
+  /** How many rows are in the group, without those under them. */
+  count: number;
+}
+
+// A heading's record key: no row's key holds this character.
+const HEADING = "\u001f";
+
 // The rows shown, in order: the app's, each open one followed by the rows it holds.
 interface Tree<T> {
   readonly rows: readonly T[];
@@ -256,6 +283,14 @@ interface Rec {
   dg?: IconData;
   disclose?: string;
   di?: GlyphInk;
+  // The next are only in the records of a table that was given `group`.
+  /** A row, not a heading: what a screen reader counts. */
+  isRow?: boolean;
+  isHeading?: boolean;
+  groupKey?: string;
+  /** A heading's text, and its name with the count. */
+  heading?: string;
+  headingName?: string;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -290,6 +325,8 @@ const ROW_INSET = 8;
 // with none, the press that ends the edit would leave nothing focused for a frame, and the selection
 // gray in it.
 const EDITING_KEYS = ["Escape"];
+// A secondary press that opens nothing, and that nothing around it hears.
+const noMenu = () => {};
 // The table's keys while a row can open.
 const TREE_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
 
@@ -321,6 +358,10 @@ export interface TableProps<T> {
    *  never. A disabled row's chevron is disabled with it: the row stays open or shut as the app
    *  has it. */
   readonly childRows?: (row: T) => readonly T[] | undefined;
+  /** The group each row is in, asked of the rows in `rows` and not of those under them, which stay
+   *  with their parent. `rows` come in group order: a heading goes where the key changes. Without
+   *  it the table is one list, and an app may give it and take it away (a Group By choice). */
+  readonly group?: (row: T) => TableGroup;
   /** The keys of the open rows (controlled). */
   readonly expanded?: readonly string[];
   readonly defaultExpanded?: readonly string[];
@@ -640,6 +681,27 @@ const RowFrame = tiwi.view`
   w-full
 `;
 
+// A group's heading: the sidebar's, across the columns, its text low in a row's height and in line
+// with the cells' text (the rows' 10 pt inset and the cell's 8).
+const GroupHeading = tiwi.view`
+  flex
+  flex-row
+  items-end
+  w-full
+  h-full
+  px-[18px]
+  pb-1
+`;
+
+const GroupTitle = tiwi.text`
+  grow
+  min-w-0
+  truncate
+  text-xs
+  font-semibold
+  text-secondary
+`;
+
 // The selection is inset 10 pt from each edge (measured).
 const Outer = tiwi.view`
   flex
@@ -880,7 +942,7 @@ const CellNumber = tiwi.text`
 
 export function Table<T>(props: TableProps<T>) {
   const {
-    label, rows: topRows, rowKey, columns, childRows, expanded, defaultExpanded, onExpandedChange, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
+    label, rows: topRows, rowKey, columns, childRows, group, expanded, defaultExpanded, onExpandedChange, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
@@ -928,18 +990,54 @@ export function Table<T>(props: TableProps<T>) {
   const { direction } = useLocale();
   const chevronShut = direction === "rtl" ? chevronLeft : chevronRight;
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
+  // The list's lines when the rows are grouped: a row's index, or the heading that stands there.
+  const grouping = useMemo(() => {
+    if (!group) {
+      return undefined;
+    }
+    const lines: (number | Heading)[] = [], apart = new Set<number>();
+    const seen = new Map<string, number>();
+    let heading: Heading | undefined, last: string | undefined;
+    rows.forEach((row, i) => {
+      if (!tree?.depths[i]) {
+        const { key, title } = group(row);
+        if (key !== last) {
+          const times = seen.get(key) ?? 0;
+          seen.set(key, times + 1);
+          heading = { key: `${HEADING}${key}${HEADING}${times}`, title: String(title), group: key, count: 0 };
+          lines.push(heading);
+          apart.add(i);
+          last = key;
+        }
+        heading!.count++;
+      }
+      lines.push(i);
+    });
+    const twice = [...seen].find(([, times]) => times > 1)?.[0];
+    return { lines, apart, twice };
+  }, [rows, tree, group]);
+  const saidTwice = useRef(false);
+  useLayoutEffect(() => {
+    if (process.env.NODE_ENV !== "production" && grouping?.twice !== undefined && !saidTwice.current) {
+      saidTwice.current = true;
+      console.warn(`Table: the rows of group "${grouping.twice}" are not together, so it has more than one heading. Give \`rows\` in group order.`);
+    }
+  }, [grouping?.twice]);
+  // Each line's row key, `undefined` for a heading: what the list's indexes count.
+  const lineKeys = useMemo(() => (grouping ? grouping.lines.map((l) => (typeof l === "number" ? order[l] : undefined)) : order), [grouping, order]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
   const shut = useMemo(() => new Set(isOpenable ? rows.filter((r) => !isOpenable(r)).map(rowKey) : []), [rows, rowKey, isOpenable]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
-    order, disabled, rowHeight, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, lines: lineKeys.length, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
   // An edit of a row and a column that are here. The table looks as focused from the frame that opens
   // it, before the field has the focus.
   const editIndex = useMemo(() => (edit ? order.indexOf(edit.row) : -1), [order, edit?.row]);
+  const editLine = editIndex >= 0 ? lineKeys.indexOf(edit!.row) : -1;
   const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
   const isEditing = useRef(false);
   isEditing.current = !!editing;
@@ -1045,16 +1143,16 @@ export function Table<T>(props: TableProps<T>) {
   inView.current = onRowsInView;
   const range = useRef<readonly [number, number] | undefined>(undefined);
   const reported = useRef<readonly string[] | undefined>(undefined);
-  const orderNow = useRef(order);
-  orderNow.current = order;
+  const linesNow = useRef(lineKeys);
+  linesNow.current = lineKeys;
   const reportInView = useCallback(() => {
-    const o = orderNow.current, r = range.current;
+    const o = linesNow.current, r = range.current;
     // Rows whose range the list has not given yet are reported when it does.
     if (!inView.current || (o.length > 0 && !r)) {
       return;
     }
     // One row earlier than the range, which leaves out the inset above the rows.
-    const keys = r ? o.slice(Math.max(0, r[0] - 1), r[1]) : [];
+    const keys = r ? o.slice(Math.max(0, r[0] - 1), r[1]).filter((k) => k !== undefined) : [];
     const was = reported.current;
     if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) {
       return;
@@ -1064,8 +1162,8 @@ export function Table<T>(props: TableProps<T>) {
   }, []);
   // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
   const [isEditAway, setEditAway] = useState(false);
-  const editAt = useRef(editIndex);
-  editAt.current = editIndex;
+  const editAt = useRef(editLine);
+  editAt.current = editLine;
   const lookForEdit = useCallback(() => {
     const at = editAt.current, r = range.current;
     setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
@@ -1075,7 +1173,7 @@ export function Table<T>(props: TableProps<T>) {
     reportInView();
     lookForEdit();
   }, [reportInView]);
-  useLayoutEffect(lookForEdit, [editIndex]);
+  useLayoutEffect(lookForEdit, [editLine]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1091,7 +1189,7 @@ export function Table<T>(props: TableProps<T>) {
       const r = range.current;
       if (r) {
         const n = r[1] - r[0];
-        const at = shown !== undefined ? Math.max(0, order.indexOf(shown) - Math.floor(n / 2)) : 0;
+        const at = shown !== undefined ? Math.max(0, lineKeys.indexOf(shown) - Math.floor(n / 2)) : 0;
         range.current = [at, at + n];
       }
     } else if (shown !== undefined && shown !== was.row) {
@@ -1110,24 +1208,25 @@ export function Table<T>(props: TableProps<T>) {
       range.current = undefined;
     }
     reportInView();
-  }, [order, reportInView, !onRowsInView]);
+  }, [lineKeys, reportInView, !onRowsInView]);
 
   // A record keeps its identity while what it holds is unchanged, so a change of selection, a picture
   // that arrives, or rows made anew by the app at each render send only the records that changed. It
   // is not even made again while its row, its picture and its selection are the same.
   const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
+  const headings = useRef(new Map<string, { sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
     const out = rows.map((row, i) => {
       const key = order[i]!;
       const isOn = s.state.selected.has(key);
-      const sel: Sel = disabled.has(key) ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = disabled.has(key) ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i, grouping?.apart)]}` as Sel);
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
       const cannotOpen = shut.has(key) || undefined;
       const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
+      const sig = `${grouping ? "g" : ""}${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
       const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
@@ -1140,6 +1239,7 @@ export function Table<T>(props: TableProps<T>) {
       const made: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
         p0: picture, cannotOpen,
+        ...(grouping && { isRow: true }),
         ...(tree && {
           hasSlot: canAnyOpen, isParent, isExpanded, depth: DEPTHS[Math.min(depth, DEPTHS.length - 1)]!,
           dg: isExpanded ? chevronDown : chevronShut, di: sel === "off" ? "row" : glyphInk("secondary", ink),
@@ -1152,8 +1252,31 @@ export function Table<T>(props: TableProps<T>) {
       return rec;
     });
     cache.current = next;
-    return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, shut, family, look, isAlternating, cols, pictures, tree, open, chevronShut]);
+    if (!grouping) {
+      return out;
+    }
+    return grouping.lines.map((line) => {
+      if (typeof line === "number") {
+        return out[line]!;
+      }
+      const { key, title, count, group: groupKey } = line;
+      const sig = `${title}${HEADING}${count}${canAnyOpen}`;
+      const old = headings.current.get(key);
+      if (old?.sig === sig) {
+        return old.rec;
+      }
+      // Every field a row's parts read has a value, though a heading draws none of them.
+      const rec: Rec = {
+        key, isSelected: false, sel: "rest", isCursor: false, band: "even", g0: null, gi: "row", p0: null, cannotOpen: undefined,
+        ...(tree && { hasSlot: false, isParent: false, isExpanded: null, depth: "d0" as const, dg: chevronShut, di: "row" as const, disclose: "" }),
+        isRow: false, isHeading: true, groupKey, heading: title,
+        headingName: t.string`${title}, ${plural(count, { one: "# item", other: "# items" })}`,
+        c0: "", c1: "", c2: "", c3: "", c4: "", c5: "", c6: "", c7: "",
+      };
+      headings.current.set(key, { sig, rec });
+      return rec;
+    });
+  }, [rows, order, grouping, s.state.selected, s.state.cursor, disabled, shut, family, look, isAlternating, cols, pictures, tree, open, chevronShut]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1318,7 +1441,7 @@ export function Table<T>(props: TableProps<T>) {
       </RowFrame>
     );
   };
-  const edited = editing ? records[editIndex] : undefined;
+  const edited = editing ? records[editLine] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
     content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDisabled: edited.sel === "off", depth: edited.depth, di: edited.di }, {
@@ -1453,6 +1576,8 @@ export function Table<T>(props: TableProps<T>) {
         ) : (
           <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
             <Scroller
+              // The row is written into the list once: another list where it gains or loses a part.
+              key={`${!!childRows}${!!group}`}
               items={records}
               keyField="key"
               rowHeight={rowHeight}
@@ -1463,9 +1588,26 @@ export function Table<T>(props: TableProps<T>) {
               $bounce={shouldBounce}
               testID={`${testID}-list`}
               reactRow={editedRow}
-              row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
-              })}
+              countedField={group ? "isRow" : undefined}
+              row={(r) => {
+                const drawn = drawRow({
+                  record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
+                });
+                if (!group) {
+                  return drawn;
+                }
+                return (
+                  <RowFrame role="none" style={{ h: rowHeight }}>
+                    {when(r.isRow, drawn)}
+                    {when(r.isHeading, (
+                      // The secondary press stops here: a menu around the table is about rows.
+                      <GroupHeading role="heading" aria-label={r.headingName} testID={`${testID}-group-${r.groupKey}`} onContextMenu={noMenu}>
+                        <GroupTitle role="none">{r.heading}</GroupTitle>
+                      </GroupHeading>
+                    ))}
+                  </RowFrame>
+                );
+              }}
             />
           </CutNames>
         )}
