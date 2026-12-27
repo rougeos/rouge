@@ -295,11 +295,14 @@ def changes(a):
     time.sleep(SOON_S)
     did = choose(a)
     check("row-menu.reversed.the-same-rows", first == "r3+r4" and did == "act:r3+r4" and bool(find(a.tree(), "t-r59")), {"first": first, "done": did})
-    # Asked again, the same selection comes in the order shown now.
+    # Asked again, either way, the same selection comes in the order shown now.
     key("shift+F10")
-    seen = opened(a)
+    by_key = opened(a)
     dismiss(a)
-    check("row-menu.reversed.the-order-shown", seen == "r4+r3", seen)
+    secondary_on(a, "t-r4")
+    by_press = opened(a)
+    dismiss(a)
+    check("row-menu.reversed.the-order-shown", by_key == by_press == "r4+r3", {"by the key": by_key, "by a press": by_press})
     a.inspect.act("do-all")
     a.inspect.call("scroll", id="t-list", y=0)
     wait_for(lambda: find(a.tree(), "t-r5"))
