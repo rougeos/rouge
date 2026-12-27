@@ -43,6 +43,17 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   `folderUnavailable`. Both are optional, and without them every answer is what it was
   ([README](../packages/apps/README.md), "Dialogs for other apps").
 
+- **New: the person's choice whether the desktop looks for sign-in pages** (`networkSettings`,
+  `@rouge-kit/system`, T2160; [README](../packages/system/README.md#networksettings)). `unknown` means
+  not known, never on; with no choice made the value is on.
+
+  ```ts
+  const check = useSystemValue(networkSettings);
+  const { set, refusal, isPending } = useSystemWrite(networkSettings);
+  const isOn = check.kind === "value" ? check.value.isSignInCheckOn : undefined; // undefined: not known
+  const onChange = (isSignInCheckOn: boolean) => set({ isSignInCheckOn });
+  // `refusal` says why the last change did not happen; `isOn` stays what the disk has.
+  ```
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes
