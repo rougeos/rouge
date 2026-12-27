@@ -2397,7 +2397,7 @@ STOP_PY = """import importlib.machinery, importlib.util, os, sys, threading, tim
 loader = importlib.machinery.SourceFileLoader("ri", "/usr/bin/rouge-install")
 ri = importlib.util.module_from_spec(importlib.util.spec_from_loader("ri", loader))
 loader.exec_module(ri)
-stops, real, renamed = sys.argv[1].split(","), ri.sh, []
+stops, real, renamed, synced = sys.argv[1].split(","), ri.sh, [], []
 def held():
     # What is held in memory, in MiB: all memory-backed file systems and
     # shared memory, and process 1's /var/tmp, where bootc would take it from.
@@ -2414,6 +2414,11 @@ def place(name, a, k):
     if name == "sfdisk" and "--wipe" in a and not last: return "table"
     if name == "mkfs.vfat": return "marked"
     if name == "unshare" and "install" in a: return "install"
+    if name == "sync" and a[0] == "--file-system":
+        # The first of our places is off the disk, the second is not yet.
+        synced.append(1)
+        return "clearing" if len(synced) == 2 else None
+    if name in ("blkdiscard", "mkfs.btrfs"): return "wiped"
     if name == "rouge-metadata-room": return "checked"
     if last:
         renamed.append(1)
@@ -2849,14 +2854,16 @@ def t_install_cut():
 
 def t_install_beside():
     """I15 (task T1876): rouge-install into given partitions of an NVMe disk
-    with 4096-byte sectors that holds another system, cut once on the way;
-    what is there besides never changes, through the installed system's start,
-    an update and a going back too. And a whole disk with such sectors."""
+    with 4096-byte sectors that holds another system, cut in three places on
+    the way; what is there besides never changes, through the installed
+    system's start, an update and a going back too. And a whole disk with such
+    sectors."""
     from integrity import Verdicts
     MIB = 1 << 20
     follow = f"{REGISTRY}/rouge-test:follow"
-    V = Verdicts({"I15": ["set up", "the question", "cut while installing", "installs after the cut",
-                          "between the two last writes", "starts", "update", "back", "the rest as it was", "a whole disk"]})
+    V = Verdicts({"I15": ["set up", "the question", "cut while installing", "cut after the wipe", "installs after the cuts",
+                          "cut while clearing", "installs again", "an installed system", "starts", "update", "back",
+                          "the rest as it was", "a whole disk"]})
     note = lambda key, good, line: V.note("I15", key, good, line)  # noqa: E731
     # The partitions, in MiB: another system's around the two given (1 and 5)
     # and the one kept for swap (6). The root is the smallest that is taken.
@@ -2927,38 +2934,72 @@ def t_install_beside():
              and f"/dev/{root}, 23.0 GiB" in out and same,
              f"answered with the disk's name, not the partition's: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-2200:]}")
 
-        mark = v.mark()
-        v.send(f"python3 /run/stop.py install {INTO} /dev/{b}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
-        # An end before its place is told at once, never waited out.
-        for place, answer, limit in ((r"Type the root partition's name", root, 300), (r"STOPPED-AT INSTALL", "", 1800)):
-            if v.wait([place, r"ENDED \d+"], limit, since=mark)[0] != place:
-                raise RuntimeError(f"did not get to '{place}': {v.text()[-1500:]}")
-            v.send(answer + "\n")
-        time.sleep(8)
-        v.power_cut()
-        time.sleep(3)
-        same = rest() == before
-        note("cut while installing", same, "cut 8 s into `bootc install`: every byte outside the two given partitions as "
-             f"before: {same}")
+        def cut(v, place, after=None):
+            """The installation run up to PLACE (STOP_PY), let go on for AFTER
+            seconds if given, and the power cut -> (the machine started again,
+            what the command printed)."""
+            mark = v.mark()
+            v.send(f"python3 /run/stop.py {place} {INTO} /dev/{b}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
+            # An end before its place is told at once, never waited out.
+            for want, answer, limit in ((r"Type the root partition's name", root + "\n", 300),
+                                        (f"STOPPED-AT {place.upper()}", "\n" if after else "", 1800)):
+                if v.wait([want, r"ENDED \d+"], limit, since=mark)[0] != want:
+                    raise RuntimeError(f"did not get to '{want}': {v.text()[-1500:]}")
+                v.send(answer)
+            time.sleep(after or 0)
+            text = v.buf[mark:].decode("utf-8", "replace").replace("\r", "")
+            v.power_cut()
+            time.sleep(3)
+            return up(), text
 
-        v = up()
-        rc, out = typed(v, f"rouge-install {INTO} /dev/{b}", root)
-        tops = look(v, 5, "ls; btrfs filesystem label .").split()
-        now, same = look(v, 1, f"sha256sum {THEIRS}"), rest() == before
-        note("installs after the cut", rc == 0 and "in these partitions did not finish" in out and f"Installed on /dev/{root}" in out
-             and "@os" in tops and "@os-unfinished" not in tops and tops[-1:] == ["root"] and now == files and same,
-             f"status {rc}; on the root: {tops}; the start-up partition's other files as before: {now == files}; every "
-             f"byte outside the two as before: {same}\n{out.strip()[-2500:]}")
+        def left(v):
+            """Whether the cut changed nothing that is not given, nor a file
+            that stays on the start-up partition."""
+            now, same = look(v, 1, f"sha256sum {THEIRS}"), rest() == before
+            return now == files and same, (f"every byte outside the two given partitions as before: {same}; the start-up "
+                                           f"partition's other files too: {now == files}")
+
+        def installs(v, key, *words):
+            rc, out = typed(v, f"rouge-install {INTO} /dev/{b}", root)
+            tops = look(v, 5, "ls -A; btrfs filesystem label .").split()
+            good, told = left(v)
+            note(key, rc == 0 and all(w in out for w in words) and f"Installed on /dev/{root}" in out and good
+                 and {"@homes", "@machine", "@os"} <= set(tops) and not {"@os-unfinished", ".start-up-partition"} & set(tops)
+                 and tops[-1] == "root",
+                 f"status {rc}; on the root: {tops}; {told}\n{out.strip()[-2500:]}")
+
+        v, _ = cut(v, "install", 8)
+        good, told = left(v)
+        note("cut while installing", good, f"cut 8 s into `bootc install`: {told}")
+        v, out = cut(v, "wiped")
+        good, told = left(v)
+        note("cut after the wipe", good and "in these partitions did not finish" in out,
+             f"the next run cut between the wipe of the root's mark and its new file system: {told}\n{out.strip()[-1500:]}")
+        installs(v, "installs after the cuts", "nothing was recognised in it")
+
+        # The root made anew by hand. What is ours on the start-up partition is
+        # then known by its boot image, also when the rest is half gone.
+        v.run(f"wipefs --all --quiet /dev/{root} && sync")
+        v, out = cut(v, "clearing")
+        good, told = left(v)
+        half = look(v, 1, "ls -d loader EFI/Linux/bootc/*.efi 2>&1")
+        note("cut while clearing", good and "a system that starts from loader" in out and "stop here" in out
+             and "bootc_composefs" in half and "cannot access" in half,
+             f"cut while an earlier system's files are cleared from the start-up partition: {told}\n{half}\n{out.strip()[-1500:]}")
+        installs(v, "installs again", "a system that starts from EFI/")
 
         # The state between the two last writes, made by hand: the system has
-        # its name and the label is still the old one. It is whole.
-        look(v, 5, "btrfs filesystem label . rouge-incomplete", "rw")
+        # its name and the label is still the old one. It is whole, whichever
+        # subvolume the file system mounts by itself.
+        look(v, 5, "btrfs filesystem label . rouge-incomplete && btrfs subvolume set-default @homes", "rw,subvolid=5")
         v.run("sync")
         h = content_hash(beside)
-        _, out = v.run(f"blkid -p -o value -s LABEL /dev/{root}; rouge-install {INTO} /dev/{b} </dev/null 2>&1; echo RC=$?", timeout=300)
+        _, out = v.run(f"blkid -p -o value -s LABEL /dev/{root}; mount -o ro /dev/{root} /run/look && ls -d /run/look/@os; umount /run/look; "
+                       f"rouge-install {INTO} /dev/{b} </dev/null 2>&1; echo RC=$?", timeout=300)
         same = content_hash(beside) == h
-        note("between the two last writes", "rouge-incomplete" in out and "holds an installed system" in out and "RC=1" in out
-             and same, f"the old label beside an @os: refused, the disk's hash unchanged: {same}\n{out.strip()[-600:]}")
+        note("an installed system", "rouge-incomplete" in out and "cannot access" in out and "holds an installed system" in out
+             and "RC=1" in out and same, "the old label beside an @os, and another subvolume mounted by itself: refused, the "
+             f"disk's hash unchanged: {same}\n{out.strip()[-800:]}")
 
         rc, out = typed(v, f"rouge-install {F} /dev/{n}", n)
         _, t = v.run(f"sfdisk --json /dev/{n}")
@@ -3014,10 +3055,12 @@ def t_install_beside():
     record("I15", "Into given partitions of a disk with 4096-byte sectors, beside another system",
            "An NVMe disk with 4096-byte sectors holds another system's partitions (random bytes, a file system of the type "
            "of /home) around a start-up partition with files, an empty root of 23 GiB and one for swap. The disk's name "
-           "typed instead of the partition's changes nothing. Cut 8 s into `bootc install`, and installed by the next run, "
-           "every byte outside the two given partitions is as before, and so are the files on the start-up one. With the "
-           "old label beside the system's final name (the state between the two last writes, made by hand) it is refused "
-           "as an installed system, and starts, Secure Boot on; no other partition is mounted or swapped to; it updates "
+           "typed instead of the partition's changes nothing. Cut 8 s into `bootc install`, cut again right after the "
+           "root's mark is wiped, and installed by the next run; then, with the root made anew by hand, cut while the first "
+           "system's files are cleared from the start-up partition, and installed again: every time every byte outside the two given partitions is as before, and so are the files on the "
+           "start-up one. With the old label beside the system's final name (the state between the two last writes, made "
+           "by hand) and another default subvolume it is refused as an installed system, and starts, Secure Boot on; no "
+           "other partition is mounted or swapped to; it updates "
            "and goes back, and the rest of the disk is still as before. A whole blank disk with such sectors gets its "
            "table and both file systems",
            "pass" if V.passed("I15") else "fail", "\n".join(V.ev["I15"]))
