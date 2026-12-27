@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-documents
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:31Z
-blocked: OS offered the next test PC session after a new image is published. Inspect and reopen the three saved copies, then record what survived the edit.
+updated: 2026-12-27T15:30Z
+blocked: OS published 90c7e62ba and scheduled the three edits on the test PC after network checks. All original checksums match. Waiting for the saved copies and observations after reopening.
 parent: T1636
 ---
 
@@ -43,3 +43,4 @@ Use the existing offline office suite from T1138 with copies of the three genera
 - 2026-12-27T14:30Z blocked: OS offered the next test PC session after a new image is published. Inspect and reopen the three saved copies, then record what survived the edit.
 - 2026-12-27T14:31Z All 18 generated cases behaved as expected. The reporting command accepted three edited copies in isolated scratch and flagged the three deliberate losses separately. An empty return folder reports all three as unavailable.
   - Replay and instructions are in build/t2013-compare. The remaining evidence is an editor save, close and reopen for each format using the generated handoff. Q536 stays open.
+- 2026-12-27T15:30Z blocked: OS published 90c7e62ba and scheduled the three edits on the test PC after network checks. All original checksums match. Waiting for the saved copies and observations after reopening.

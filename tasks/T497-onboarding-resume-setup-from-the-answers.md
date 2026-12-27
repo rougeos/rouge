@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T09:15Z
+updated: 2026-12-27T15:30Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -235,3 +235,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The OS measured about 20 seconds before a join by name reached the next step while already connected. Keep looking until a reply. Joining and saving a network can have different outcomes. The preview still uses samples.
 - 2026-12-27T09:15Z Kit T1817 on the combined branch keeps an empty key-shown file in the setup progress folder. When clearing saved answers, remove only the program’s own record. Leave the marker for the system. It holds no recovery key.
   - After a restart the first ready state can already report an undone attempt. The T1850 trial reads the preceding outcome on every ready state. Kit’s example uses fakeFirstAccount({ isKeyShownBefore: true }). Check this restart and the system cleanup on the image with T1757. The current design preview uses sample data.
+- 2026-12-27T15:30Z The published image 90c7e62ba includes the network service for signed-in users (OS T898). Check access from personal setup on that image. A missing reading still needs a later observation. The preview continues to use samples.
