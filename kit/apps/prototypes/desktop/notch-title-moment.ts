@@ -41,8 +41,10 @@ const PACES: Record<NotchTitlePace, number> = { quick: 0.15, standard: 0.3, slow
 /** The title's fade (`duration-200` beside `enter-fade`), and the bar's (nowPlayingFade.tsx). */
 const CONTENT = 0.2;
 const AWAY = 0.1;
-/** The move down in the bar: the notch's grow, a timed curve (nowPlayingMover.tsx, `strong`). */
-const DROP = 0.3;
+/** The move down in the bar: the notch's grow, a timed curve (nowPlayingMover.tsx, `strong`). It
+ *  is written to take 0.3 s and plays in 0.15 s: that style's curve and its time are two variants,
+ *  and the curve's brings `transition`'s own time with it. Here it is as it plays. */
+const DROP = 0.15;
 const DROP_CURVE: [number, number, number, number] = [0.8, -0.001, 0.2, 1];
 /** Each half of the artwork's flip: when it starts and its spring (nowPlayingArtwork.tsx). */
 const HALF = 0.16;
