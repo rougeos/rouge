@@ -35,9 +35,9 @@ Windows encrypts its drives by itself on many new PCs, often without a word. It 
 Do this in Windows, before you change anything in the firmware. Our stick starts only after that change, so it can warn you, but no longer prevent it.
 
 1. **Look what is encrypted.** Open a terminal as administrator (right click on the Start button) and type `manage-bde -status`. "Fully Decrypted" on every drive: nothing to do, go on with section 4.
-2. **Have the recovery key of each encrypted drive,** on paper or on another device: [account.microsoft.com/devices/recoverykey](https://account.microsoft.com/devices/recoverykey), or `manage-bde -protectors -get C:`. The key of a school's or a company's computer is with them, not on that page: ask them. Do not go on without it.
+2. **Have the recovery key of each encrypted drive,** on paper or on another device: [account.microsoft.com/devices/recoverykey](https://account.microsoft.com/devices/recoverykey), or `manage-bde -protectors -get C:`. The key of a school's or a company's computer is with them, not on that page: ask them. A drive that has none gets one with `manage-bde -protectors -add -recoverypassword C:`. Do not go on without it.
 3. **Pause the protection** of each one: `manage-bde -protectors -disable C:` (then the same with `D:` and so on).
-4. **Restart into the firmware, not into Windows:** `shutdown /r /fw /t 0`. The pause of the Windows drive ends the next time that Windows starts.
+4. **Restart into the firmware, not into Windows:** `shutdown /r /fw /t 0`. The pause of the Windows drive ends the next time that Windows starts. Do not use "Shut down" for this: it may only hibernate Windows.
 5. **When all is done, start Windows once,** also if you gave up on the way. Our system starts by itself now, and its start menu does not list Windows on another disk. So choose Windows in the computer's own start menu: a key right after switching on, often F12, F11, F9 or Esc. Until then the drive's key lies open on it, and anyone who has the computer can read it. `manage-bde -status` should then say "Protection On" for every drive; `manage-bde -protectors -enable D:` switches it on where it does not.
 
 The security chip: never clear it while you still need a drive that Windows encrypted.
@@ -121,17 +121,22 @@ The command and the installer's service look for drives that Windows encrypted (
 | The drive | What happens |
 | --- | --- |
 | its protection is on | stops, and says what to do in Windows first (section 3) |
-| on, and it has no recovery key | the same, and that nobody could open the drive |
+| on, and it has no recovery key | the same, that nobody could open the drive, and how to make a key first |
 | its header is damaged, or the disk cannot be read | the same: it cannot tell |
 | its protection is paused, or was never switched on | goes on; the last line of every ending is to start Windows once, when nothing was installed too |
-| opened by a password that a person types | goes on: our change does not touch that |
+| opened by a password that a person types | goes on: our change does not touch that. It stops where a way to open the drive that we do not know is listed beside the password |
 
 - **A drive that belongs to another computer,** in a USB case say, stops it too: unplug it and begin again. For this computer's own Windows that is no way out. It meets the changed settings when its disk is back.
 - **Every drive counts.** With C: paused and D: beside it still on, the installation stops for D:, and the last line still says to start Windows once, for C:.
 - **A person can go on all the same,** with the recovery key at hand or when nothing on that drive is needed. The command asks for a `yes` for each disk, by its name.
+- **The disks are looked at again right before the first write.** If one came since the question, or changed, so that there would be more to ask, the installation stops with nothing written: begin again. A disk that was taken away stops nothing.
 - **On the disk that is erased** a Windows drive stops nothing: the question about that disk says what is on it.
 - **The start-up keys are not changed by the installer.** The person changes them in the firmware before the stick starts, so for that drive the stick's word comes late. Section 3 is the real protection.
-- **Not found:** a drive whose very first sector is gone, and disks that the firmware hides from us (Intel's RAID mode). The header is read as Windows 7 and later write it; older ones count as "cannot tell".
+- **Not found,** so have the recovery keys at hand whatever the installer says:
+  - a drive whose header is gone: its very first sector, or the table that says where it begins
+  - drives inside a RAID or a storage pool of Windows', and disks that the firmware hides from us (Intel's RAID mode)
+  - drives that encrypt themselves, with Windows holding the key: they look like ordinary ones
+- The header is read as Windows 7 and later write it; older ones count as "cannot tell".
 
 ### Into partitions made for it (task T1876)
 
@@ -261,16 +266,17 @@ What the image's generators make on a stick (they run at the same time as ours, 
 
 - `Plan` names in `windows` each disk that stays and holds a drive with its protection on, with one of the codes `windows_active`, `windows_no_key` and `windows_unknown`. The screens stop there and say what to do in Windows first.
 - `Start` of such a plan is `WindowsNotConfirmed` and touches nothing, unless it carries `windows_confirmed: true`: the person's word, given once, on a screen that names the disk. The plan stays good.
-- `start_windows` stands in the answers of `Probe`, `Plan` and `Watch`. When it is true, the last words of the ending are "start Windows once", whether the system was installed, the installation failed, the computer was refused or the person turned back. It is false once the only paused drive was erased.
+- `Start` looks at every disk again, and so does the run, right before its first write. When there would be more to ask by then, `Start` is `DiskChanged`, and the run fails with the same code, `disk_changed`, and `disk_untouched: true`. The person chooses again.
+- `start_windows` stands in the answers of `Probe`, `Plan` and `Watch`. When it is true, the last words of the ending are "start Windows once, and look that the protection is on for every drive", whether the system was installed, the installation failed, the computer was refused or the person turned back. It is false once the only paused drive was erased.
 - A chip that does not work is `chip_of_windows` instead of `chip_unusable` when a drive that Windows encrypted is in the computer. The screens never say then that the chip can be cleared.
 
 The words we propose for the confirmation: "I have the recovery key for the Windows drive on *disk*, or I no longer need what is on it." Without a recovery key: "I no longer need what is on *disk*."
 
 **The smallest disk** the screens ask for is in `/usr/lib/rouge/installer/smallest-disk`, in bytes, as such a disk is sold. One up to 5 % smaller is taken, since built-in flash is often a little smaller than its name. The engine's own 24 GiB hold whatever the file says, and without the file no disk is offered. The TEST image's file says 24 GiB; the product's will say 64 GB.
 
-**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. With `--windows STATE` one of the disks holds a drive that Windows encrypted (`active`, `no_key`, `unknown` or `paused`). `--help` says more. A run takes 20 s (`--seconds`).
+**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `disk_came`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. With `--windows STATE` one of the disks holds a drive that Windows encrypted (`active`, `no_key`, `unknown` or `paused`). `--help` says more. A run takes 20 s (`--seconds`).
 
-Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a made-up Windows drive with its protection on, on another disk, stops the service and the command with the target unchanged, and that a paused one is told to the end; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
+Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a made-up Windows drive with its protection on, on another disk, stops the service and the command with the target unchanged, the service too when that disk came after the plan, and that a paused one is told to the end; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
 
 ## 7. Update
 

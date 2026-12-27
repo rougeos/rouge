@@ -7,7 +7,8 @@ made-up disks, touches none, and needs no rights, on Linux and macOS.
 
 ENDING says how the next installations go (installed when none is given):
 installed, failed_early (before anything was written), failed_late (after),
-room_short, discard_stuck, disk_changed (Start is refused) or stopped. A whole
+room_short, discard_stuck, disk_changed (Start is refused), disk_came (another
+disk came after Start, before anything was written) or stopped. A whole
 run takes about 20 seconds, or N. Anyone who can reach the socket is answered;
 the real service answers the screens' user alone.
 
@@ -36,14 +37,14 @@ import sys
 import threading
 import time
 
-ENDINGS = ("installed", "failed_early", "failed_late", "room_short", "discard_stuck", "disk_changed", "stopped",
+ENDINGS = ("installed", "failed_early", "failed_late", "room_short", "discard_stuck", "disk_changed", "disk_came", "stopped",
            "stick_early", "stick_waiting", "stick_late")
 # (step, its share of the run)
 STEPS = (("erasing", 2), ("formatting", 3), ("copying", 9), ("installing", 3), ("verifying", 1), ("finishing", 1))
 # Where each failure happens: the last step said before it.
-FAILS_IN = {"failed_early": None, "failed_late": "copying", "room_short": "verifying", "discard_stuck": "erasing",
+FAILS_IN = {"failed_early": None, "disk_came": None, "failed_late": "copying", "room_short": "verifying", "discard_stuck": "erasing",
             "stopped": "copying", "stick_late": "copying"}
-CODES = {"room_short": "room_short", "discard_stuck": "discard_stuck", "stick_late": "source"}
+CODES = {"disk_came": "disk_changed", "room_short": "room_short", "discard_stuck": "discard_stuck", "stick_late": "source"}
 
 here = os.path.dirname(os.path.abspath(__file__))
 files = os.path.join(here, "..", "files", "test-install")
@@ -87,6 +88,9 @@ class Screens(s.Server):
 
 class StandIn(s.Service):
     def Start(self, plan, answers=None, windows_confirmed=False):
+        if self.child[3] == "disk_changed":
+            for d in DISKS.values():
+                d["serial"] += "X"
         answer = super().Start(plan, answers, windows_confirmed)
         open(started(self.child[2]), "w").close()
         return answer
@@ -122,25 +126,20 @@ def pretend(ending, seconds):
     """The run, as the real child tells it: steps, then one result."""
     json.load(sys.stdin)
     events = s.Events(sys.stdout)
-    if ending == "failed_early":
+    early = FAILS_IN.get(ending, "") is None
+    if early:
         time.sleep(seconds / 20)
-    for step, share in STEPS if ending != "failed_early" else ():
+    for step, share in STEPS if not early else ():
         events.step(step)
         time.sleep(seconds * share / sum(n for _, n in STEPS))
         if FAILS_IN.get(ending) == step:
             break
-    events.send(result={"failed": ending != "installed", "nothing_written": ending == "failed_early",
+    events.send(result={"failed": ending != "installed", "nothing_written": early,
                         "stopped": ending == "stopped", "code": CODES.get(ending)})
 
 
 def serve(path, ending, seconds, slow):
-    def describe(at):
-        by_number = "by-diskseq" in at
-        t = next(d for d in DISKS.values() if at.rsplit("/", 1)[1] == str(d["diskseq"] if by_number else d["name"]))
-        # Start looks again, by number.
-        return dict(t, serial="ANOTHER") if by_number and ending == "disk_changed" else dict(t)
-
-    ri.describe, ri.verdict, ri.running_disks = describe, verdict, lambda: {"sda"}
+    ri.describe, ri.verdict, ri.running_disks = lambda at: dict(DISKS[at.rsplit("/", 1)[1]]), verdict, lambda: {"sda"}
     ri.check_image = lambda o, arch: {"self": True, "verity": "0" * 64, "digest": None, "shown": "stand-in"}
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
     s.smallest_disk = lambda: 64 * 10 ** 9

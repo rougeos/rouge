@@ -736,11 +736,14 @@ OWN = {"stored": f"localhost/bootc-sha256:{'a' * 64}", "called": "this system's 
        "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
 
 
-def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None):
+def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None,
+          windows=None, asked=()):
     """execute() over the real Install: the tools and the disk are stand-ins.
     tool(name, args) may raise for a call; flush(named) for a flush, named
     saying whether the last write has been tried. given: the partitions given,
     and esp: a folder that stands for what is on the start-up partition.
+    windows: the states of the Windows drives there are by then, by their
+    disks' numbers, and asked: what was confirmed of them.
     -> (result or the exception that came out, what happened)."""
     box = tempfile.mkdtemp(prefix="ri-run-")
     seen, named = [], [False]
@@ -796,12 +799,13 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
     os.makedirs = lambda p, *a, **kw: None if p == "/var/lib/containers/storage" else real["makedirs"](p, *a, **kw)
     kept = {n: getattr(ri, n) for n in ("sh", "describe", "same_description", "take_lock", "finished_script",
                                         "table_script", "check_image_info", "REPORT", "journal", "TOOL",
-                                        "take_given", "mounted_at", "only_one", "can_start", "stored_layer")}
+                                        "take_given", "mounted_at", "only_one", "can_start", "stored_layer", "windows_here")}
     patched = {n: getattr(ri.Install, n) for n, _ in patches}
     methods = {n: getattr(ri.Install, n, None) for n in ("same", "table", "part", "discard", "wipe_signatures",
                                                           "written_back", "kernel_reads", "node")}
     ri.sh, ri.describe, ri.REPORT, ri.journal = sh, described, Heard(), lambda msg: None
     ri.stored_layer = layer
+    ri.windows_here = lambda: seen.append(("windows", ())) or {n: (f"sd{n}", states.split()) for n, states in (windows or {}).items()}
     ri.TOOL = {n: n for n in ri.TOOLS}
     ri.same_description = lambda a, b: (True, None)
     ri.take_lock = lambda fd, what: seen.append(("lock", ()))
@@ -821,7 +825,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         setattr(ri.Install, n, f)
     try:
         t = {"name": "sdb", "diskseq": 7, "size": 64 << 30, "sector": 512}
-        o = {"swap": 0, "self": True, "follow": "x", "proxy": None}
+        o = {"swap": 0, "self": True, "follow": "x", "proxy": None, "windows": asked}
         if given:
             t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
             o["into"] = {role: p["id"] for role, p in given.items()}
@@ -862,6 +866,25 @@ check("the run with stand-ins ends well", told(r, failed=False), r)
 at = [n for n, _ in seen]
 check("no other installation runs beside it", at[0] == "alone", at[:5])
 check("the lock is taken before the disk is described", "lock" in at and at.index("lock") < at.index("describe"), at[:5])
+
+# What Windows encrypted on the disks that stay is looked at once more (task
+# T2185): 7 is the disk to erase.
+check("the other disks are looked at under the lock, before the first write", "windows" in at
+      and at.index("lock") < at.index("windows") < at.index("describe"), at[:6])
+for what, there, asked in (("a disk with one came since the question", {8: "active"}, []),
+                           ("another than the one confirmed", {9: "active"}, [[8, "windows_active"]]),
+                           ("a paused one is on again", {8: "active paused"}, []),
+                           ("one that has lost its recovery key", {8: "no_key"}, [[8, "windows_active"]]),
+                           ("a disk that does not answer any more", {8: "unknown"}, [])):
+    r, seen = drive(windows=there, asked=asked)
+    check(f"Windows, {what}: nothing is written", told(r, failed=True, nothing_written=True, code="disk_changed")
+          and "begin again" in r["why"] and not any(n in ("sfdisk", "wipefs", "mkfs.btrfs") for n, _ in seen), r)
+for what, there, asked in (("what was confirmed", {8: "active"}, [[8, "windows_active"]]),
+                           ("the confirmed disk was taken away", {}, [[8, "windows_active"]]),
+                           ("a new disk without one, and one that is paused", {8: "", 9: "paused"}, []),
+                           ("one on the disk to erase", {7: "active"}, [])):
+    r, _ = drive(windows=there, asked=asked)
+    check(f"Windows, {what}: it goes on", told(r, failed=False), r)
 
 mkfs = (lambda n, a: n == "mkfs.btrfs", ri.ToolFailed("mkfs.btrfs failed"))
 r, seen = drive(failing(mkfs))
@@ -1885,6 +1908,9 @@ with tempfile.TemporaryDirectory() as d:
             ("on, without a recovery key", (CHIP,), "no_key"),
             ("paused", (CHIP, RECOVERY, CLEAR), "paused"), ("encrypted and never armed", (CLEAR,), "paused"),
             ("opened by a password", (PASSWORD, RECOVERY), None),
+            ("opened by a password or a file on a stick", (PASSWORD, STARTUP), None),
+            ("a password beside a way that is not known", (PASSWORD, RECOVERY, 0x4000), "active"),
+            ("the same, without a recovery key", (PASSWORD, 0x600), "no_key"),
             ("opened by nothing", (), "unknown")):
         got = state_of(windows_drive(*ways))
         check(f"a Windows drive: {what}", got == want, got)
@@ -1934,23 +1960,57 @@ with tempfile.TemporaryDirectory() as d:
     os.path.exists = lambda p: p.endswith(("sdb1/partition", "sdb2/partition"))
 
     def drive_state(node):
+        asked.append(node)
         found = states.get(node.removeprefix("/dev/disk/by-diskseq/5"))
         if isinstance(found, OSError):
             raise found
+        if found == "hangs":
+            clock.sleep(1)
         return found
 
-    ri.windows_state = drive_state
+    ri.windows_state, asked, kept_seconds = drive_state, [], ri.READ_SECONDS
     try:
-        got = []
+        got, one_unread = [], []
         for states in ({}, {"-part1": "paused"}, {"-part1": "paused", "-part2": "active"}, {"": "unknown", "-part2": "paused"},
                        {"-part1": "active", "-part2": "no_key"}, {"-part2": OSError(5, "a read error")}):
             got.append(ri.windows_on("sdb"))
+        for states in ({"": "paused", "-part1": OSError(5, "a read error"), "-part2": "no_key"},
+                       {"": OSError(2, "no such link"), "-part2": "paused"}):
+            one_unread.append(ri.windows_on("sdb"))
+        ri.READ_SECONDS = 0.2
+        asked.clear()
+        states = {"": "paused", "-part1": "hangs", "-part2": "active"}
+        hanging = ri.windows_on("sdb"), list(asked)
         sizes["size"] = "0"
         got.append(ri.windows_on("sdb"))
     finally:
         ri.read, ri.windows_state, os.listdir, os.path.exists, ri.journal = kept
+        ri.READ_SECONDS = kept_seconds
+    check("one partition that cannot be read takes nothing from what the others said",
+          one_unread == [["no_key", "unknown", "paused"], ["unknown", "paused"]], one_unread)
+    check("a disk that does not answer: what was found before is kept, and nothing more is asked of it",
+          hanging[0] == ["unknown", "paused"] and hanging[1][-1].endswith("-part1"), hanging)
     check("a disk's states: of all its drives, the most pressing first, and one that cannot be read is not passed over",
           got == [[], ["paused"], ["active", "paused"], ["unknown", "paused"], ["no_key", "active"], ["unknown"], []], got)
+
+# Every disk by its sequence number; one that goes away meanwhile is none.
+kept = os.listdir, ri.windows_on, ri.read, ri.journal
+os.listdir, ri.journal = lambda p: ["loop0", "sda", "sdb", "sdc"], lambda msg: None
+ri.windows_on = lambda n: {"sda": [], "sdb": ["unknown"], "sdc": ["active"]}[n]
+
+
+def disk_numbers(p):
+    if "/sdb/" in p:
+        raise FileNotFoundError(2, "gone", p)
+    return {"sda": "4", "sdc": "6"}[p.split("/")[4]]
+
+
+ri.read = disk_numbers
+try:
+    got = ri.windows_here()
+finally:
+    os.listdir, ri.windows_on, ri.read, ri.journal = kept
+check("the disks there are, by their numbers", got == {4: ("sda", []), 6: ("sdc", ["active"])}, got)
 
 # The superblock of a btrfs, read from its own fields: the label, which whoever
 # made the disk chose, says nothing.
@@ -2088,6 +2148,11 @@ with tempfile.TemporaryDirectory() as d:
         f.seek(0)
         check("and written where it is asked for", got == len(big) and f.read() == big, got)
     ri.STICK_SECONDS = ri.READ_SECONDS = 1
+    TALK = "i=0; while [ $i -lt 4000 ]; do echo 'a warning that goes on for a while' >&2; i=$((i + 1)); done; "
+    got = layer(TALK + "cat layer")
+    check("a bootc that says a great deal is not stopped by it", got == len(big), got)
+    got = layer(TALK + "echo EIO >&2; exit 1")
+    check("and its last words are kept", isinstance(got, ri.StickDamaged) and got.detail.endswith("EIO") and len(got.detail) < 700, got)
     for what, script, name in (("that comes back changed", "cat layer", "sha256:" + "0" * 64),
                                ("that ends early", "head -c 1000 layer; echo EIO >&2; exit 1", BIG),
                                ("whose reading fails at its end", "cat layer; exit 1", BIG),
@@ -2097,6 +2162,19 @@ with tempfile.TemporaryDirectory() as d:
         check(f"a layer {what} is the stick's fault", isinstance(got, ri.StickDamaged) and "not found" not in got.detail, got)
     got = layer("cat layer; kill -9 $$")
     check("a tool that was killed is not", isinstance(got, ri.ToolFailed) and not isinstance(got, ri.Told), got)
+    kept_popen = subprocess.Popen
+    for what, number, want in (("the stick does not give", errno.EIO, ri.StickDamaged), ("is gone", errno.ENOENT, ri.StickDamaged),
+                               ("finds no memory", errno.ENOMEM, ri.ToolFailed)):
+        subprocess.Popen = lambda *a, **kw: (_ for _ in ()).throw(OSError(number, os.strerror(number)))
+        got = []
+        for ask in (lambda: layer("cat layer"), lambda: ri.stored_data("config", "x", "0")[0]):
+            try:
+                got.append(ask())
+            except (ri.Refuse, OSError) as e:
+                got.append(e)
+        subprocess.Popen = kept_popen
+        check(f"a bootc that {what}: {want.__name__}", type(got[0]) is want
+              and (type(got[1]) is want if want is ri.ToolFailed else got[1] is None), got)
     if os.path.exists("/dev/full"):
         with open("/dev/full", "wb", buffering=0) as f:
             got = layer("cat layer", out=f)
@@ -2121,7 +2199,7 @@ def read_stored(sizes=ri.Ran(0, '{"size": 7, "verity": "x"}', ""), damaged=None)
     ri.stored_layer = layer
     try:
         got = ri.read_stored([(n, "v", hashlib.sha256(c).hexdigest(), n) for n, c in configs.items()], lambda *a: told.append(a))
-    except ri.StickDamaged as e:
+    except ri.Refuse as e:
         got = e
     finally:
         ri.sh, ri.stored_layer = kept
@@ -2135,6 +2213,8 @@ got, read, _ = read_stored(damaged="both")
 check("one damaged layer is enough", isinstance(got, ri.StickDamaged) and read == ["a", "both"], (got, read))
 got, read, _ = read_stored(sizes=ri.Ran(1, "", "no such layer"))
 check("so is one whose size cannot be told", isinstance(got, ri.StickDamaged) and "no such layer" in got.detail and not read, got)
+got, read, _ = read_stored(sizes=ri.Ran(-9, "", ""))
+check("but not where the kernel ended bootc", type(got) is ri.ToolFailed and not read, got)
 
 with tempfile.TemporaryDirectory() as d:
     kept = ri.CMDLINE, ri.sh, ri.PCI, ri.journal
@@ -2273,10 +2353,10 @@ names = ("sh", "describe", "running_disks", "check_computer", "policy_refusal", 
 kept = {n: getattr(ri, n) for n in names}
 kept_os = os.geteuid, os.uname, {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
 ri.sh, ri.REPORT, ri.journal = reading, said, lambda msg: None
-ri.describe, ri.running_disks = lambda path: {"name": "sdb", "size": 64 << 30}, lambda: {"sda"}
+ri.describe, ri.running_disks = lambda path: {"name": "sdb", "diskseq": 2, "size": 64 << 30}, lambda: {"sda"}
 ri.check_target, ri.TOOL = lambda *a: (True, ""), {"skopeo": "skopeo"}
 ri.check_computer, ri.memory_bytes = lambda o, windows: [], lambda: 16 << 30
-ri.windows_here = lambda: {"sda": [], "sdb": []}
+ri.windows_here = lambda: {1: ("sda", []), 2: ("sdb", [])}
 ri.confirm = ri.execute = lambda *a: executed.append(a)
 ri.policy_refusal = lambda ref, proxy=None: "A signature was required, but no signature exists"
 os.geteuid, os.uname = lambda: 0, lambda: types.SimpleNamespace(machine="x86_64")
@@ -2291,7 +2371,7 @@ try:
         line it said, whether it came to the question about the disk, and to
         the installation)."""
         said.lines.clear(), executed.clear(), asked.clear()
-        ri.windows_here = lambda: {"sda": [], "sdb": [], **{n: states.split() for n, states in windows.items()}}
+        ri.windows_here = lambda: {n: (name, windows.get(name, "").split()) for n, name in enumerate(("sda", "sdb", "sdc", "sdd"), 1)}
         ri.policy_refusal = lambda ref, proxy=None: None
         ri.check_computer = lambda o, w: [] if chip else (_ for _ in ()).throw(ri.Refuse(ri.CHIP_OF_WINDOWS if w else ri.BAD_CHIP))
         ri.on_terminal, ri.show = lambda: None, lambda *a: None
@@ -2303,9 +2383,10 @@ try:
         code = ri.main(["--follow", GOOD, "/dev/sdb"])
         return code, said.lines[-1], "the disk" in asked, bool(executed)
 
-    kept_describe, ri.describe = ri.describe, lambda path: {"name": "sdb", "size": 64 << 30, "serial": "S"}
+    kept_describe, ri.describe = ri.describe, lambda path: {"name": "sdb", "diskseq": 2, "size": 64 << 30, "serial": "S"}
     for state in ("active", "no_key", "unknown"):
         ends[state] = whole({"sdc": state}, "no"), list(asked), list(said.lines), whole({"sdc": state}), list(asked)
+    ends["confirmed"] = [whole({"sdc": "active", "sdd": state}) and executed[0][1].get("windows") for state in ("no_key", "paused", "")]
     ends["erased"] = whole({"sdb": "active"}), list(asked)
     ends["two"] = whole({"sdc": "active", "sdd": "unknown"}), list(asked)
     ends["paused elsewhere"] = [whole({"sdc": "paused"}, **more)[:2] for more in (
@@ -2334,6 +2415,12 @@ for state, ((code, last, disk_asked, installed), questions, lines, (_, _, _, wen
           and "sdc" in questions[0] and "unplug it" in "".join(lines) and "manage-bde -protectors -disable" in "".join(lines), (code, last, questions))
     check(f"and yes goes on, {state}", went_on and again[-1] == "the disk"
           and ("recovery key" in again[0]) == (state != "no_key"), again)
+    words = "".join(lines)
+    check(f"it speaks of every drive, and of a restart, {state}", "manage-bde -status" in words and "the same with D:" in words
+          and "Restart" in words and ("-add -recoverypassword" in words) == (state == "no_key")
+          and ("account.microsoft.com" in words) == (state != "no_key"), words)
+check("the installation gets what was confirmed", ends["confirmed"] == [
+    [[3, "windows_active"], [4, "windows_no_key"]], [[3, "windows_active"]], [[3, "windows_active"]]], ends["confirmed"])
 check("a Windows drive on the disk to erase: no further question", ends["erased"][0][3] and ends["erased"][1] == ["the disk"], ends["erased"])
 check("two such disks: a question for each", [q[-20:] for q in ends["two"][1]] == [q[-20:] for q in ends["two"][1][:2]] + ["the disk"]
       and "sdc" in ends["two"][1][0] and "sdd" in ends["two"][1][1], ends["two"])
@@ -2347,7 +2434,7 @@ check("a paused one on the disk to erase: only where nothing was written",
 ri.input, asked_ = lambda q: asked_.append(q) or "", []
 kept_report, ri.REPORT = ri.REPORT, Heard()
 try:
-    ri.confirm_windows({"sdb": ["active"]}, {"name": "sdb", "given": {"root": {}}})
+    ri.confirm_windows({2: ("sdb", ["active"])}, {"name": "sdb", "diskseq": 2, "given": {"root": {}}})
     got = None
 except ri.Refuse as e:
     got = str(e)

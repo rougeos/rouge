@@ -46,7 +46,9 @@ type Note (code: string, names: [string]string, sentence: string)
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
 #     disk_untouched says whether that showed before the disk was erased).
-#   disk_changed (): the disk is not as it was when chosen (Start).
+#   disk_changed (): the disk is not as it was when chosen, or another came, or
+#     changed, for which InstallPlan.windows would say more now: choose again
+#     (Start; and Watch, state failed, with nothing written).
 #   restart (): the computer could not be restarted (Restart).
 # Why an installation ended (Watch, state failed):
 #   start (): it could not be started; nothing was written.
@@ -69,9 +71,11 @@ type Computer (
   # Why nothing can be installed here at all; null when something can.
   refusal: ?Note,
   # A drive that Windows encrypted is here and its protection is paused: its
-  # key lies open on it until Windows has started once. So the last words of
-  # every ending are "start Windows once", when the person is refused, turns
-  # back or switches off too. After a Start, Watch's start_windows counts.
+  # key lies open on it until the protection is on again, as a rule when Windows
+  # starts. So the last words of every ending are "start Windows once, and look
+  # that the protection is on for every drive (manage-bde -status)", when the
+  # person is refused, turns back or switches off too. After a Start, Watch's
+  # start_windows counts.
   # Say how: our system starts by itself, and our start menu does not list
   # Windows on another disk. It is chosen in the computer's own start menu
   # (often F12, F11, F9 or Esc, right after switching on).
@@ -106,8 +110,9 @@ type InstallPlan (
   note: ?Note,
   # The disks that stay and hold a drive which Windows may open only with its
   # recovery key (48 digits) afterwards. Not empty: the screens stop here and
-  # say what to do in Windows first (os/docs/install.md, section 3), or to
-  # unplug a drive that belongs to another computer, and Plan again. A person
+  # say what to do in Windows first (os/docs/install.md, section 3; for
+  # windows_no_key a recovery key is made there first), or to unplug a drive
+  # that belongs to another computer, and Plan again. A person
   # who has the key, or gave the drive up, says so in one confirmation that
   # names the disk; without it Start is refused.
   windows: []Note,
@@ -145,6 +150,9 @@ method Plan(disk: int) -> (plan: InstallPlan)
 # A Start that comes before the end of that waits for it, in the step checking.
 # windows_confirmed: what the person confirmed of InstallPlan.windows. Without
 # it a plan that has any is refused (WindowsNotConfirmed) and stays good.
+# Every disk is looked at again, here and once more before the first write:
+# one that came since, or changed, and would add to InstallPlan.windows is
+# disk_changed. One that was taken away stops nothing.
 method Start(plan: string, answers: ?Answers, windows_confirmed: ?bool) -> ()
 
 # With "more": one reply at once with the state as it is, then another whenever

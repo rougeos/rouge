@@ -100,6 +100,10 @@ def note(code, sentence, **names):
             "sentence": cut(sentence, SENTENCE_MAX)}
 
 
+def as_sentence(text):
+    return text[0].upper() + text[1:] + "."
+
+
 def cut(text, most=TEXT_MAX):
     """Text from a disk: printable only, and short."""
     return ri.printable(text)[:most] if text else None
@@ -214,17 +218,6 @@ def together(seconds, jobs):
     return [b[0] if b else None for b in boxes]
 
 
-def within(seconds, function, *args):
-    """function's result, or TimeoutError."""
-    got = together(seconds, [lambda: function(*args)])[0]
-    if got is None:
-        raise TimeoutError
-    ok, value = got
-    if not ok:
-        raise value
-    return value
-
-
 def sequence(name):
     """The disk's kernel sequence number, or None."""
     try:
@@ -282,7 +275,9 @@ def looked(names):
     running = ri.running_disks()
     seqs = {n: sequence(n) for n in names}
     free = [n for n in names if not busy(seqs[n])]
-    del ri.LEFT[:]
+    # A look of an earlier call may go on: what it left behind stays listed.
+    for x in [x for x in ri.LEFT if not x[1]()]:
+        ri.LEFT.remove(x)
 
     def job(name):
         mine = threading.current_thread()
@@ -290,7 +285,7 @@ def looked(names):
         try:
             return look(f"/dev/{name}", running)
         finally:
-            BUSY[seqs[name]] = [alive for who, alive in ri.LEFT if who == mine.ident]
+            BUSY[seqs[name]] = [alive for who, alive in ri.LEFT if who is mine]
 
     got = dict(zip(free, together(DISK_SECONDS, [lambda n=n: job(n) for n in free])))
     found = []
@@ -311,6 +306,11 @@ def windows_states(found):
     """{disk: the states of the drives that Windows encrypted} of what looked
     gave. On a disk that could not be read one may be."""
     return {d["id"]: t["windows"] if t else ["unknown"] for t, d in found}
+
+
+def paused(windows, erased=None):
+    """Whether one of them is paused, but on the disk that is erased."""
+    return any("paused" in states for disk, states in windows.items() if disk != erased)
 
 
 def windows_locks(found, states, disk):
@@ -350,9 +350,14 @@ class Service:
         self.child = child or [sys.executable, "-I", os.path.abspath(__file__)]
         self.changed = threading.Condition()
         self.state, self.version = dict(IDLE), 0
-        self.plan = None            # (the plan as sent, the description, the image)
+        # (the plan as sent, the description, the image, whether a paused
+        # Windows drive is in the computer, what is asked of the other disks)
+        self.plan = None
         # The runs, numbered: a watcher of one is told its end, not the next's.
         self.runs, self.ends = 0, {}
+        # Whether the child that installs was begun: kept with the state, for
+        # the service after one that died, and not sent.
+        self.began = False
         self.installing, self.following, self.stopping = None, None, False
         # What is known of the stick: None, "reading", "whole" or "damaged".
         self.stick, self.reader, self.percent = None, None, None
@@ -369,14 +374,13 @@ class Service:
                 was = json.load(f)
         except (OSError, ValueError):
             return
+        began = was.pop("began", True)
         if was.get("state") == "running":
             # The last write may have been made before anyone could say so.
             if was.get("step") == "finishing" and whole((was.get("plan") or {}).get("disk", {}).get("id")):
                 was.update(state="installed", step=None, note=None, disk_untouched=False)
             else:
-                # With a percentage, the run had not begun.
-                was.update(state="failed", step=None, note=note("stopped", STOPPED),
-                           disk_untouched=was.get("percent") is not None, percent=None)
+                was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=not began, percent=None)
         self.start_windows = was.get("start_windows", False)
         self.state = self.last_words(was)
 
@@ -387,7 +391,8 @@ class Service:
                 else (state.get("plan") or {}).get("start_windows", False)}
 
     def set(self, **changes):
-        """A percentage lasts until the next change."""
+        """A percentage lasts until the next change. -> whether the state is
+        kept for a service after this one."""
         with self.changed:
             self.state = self.last_words({**self.state, "percent": None, **changes})
             self.version += 1
@@ -396,13 +401,15 @@ class Service:
                 self.ends[self.runs] = self.state
                 for old in [n for n in self.ends if n <= self.runs - KEPT_ENDS]:
                     del self.ends[old]
+            self.changed.notify_all()
             try:
                 with open(self.state_file + ".new", "w") as f:
-                    json.dump(self.state, f)
+                    json.dump({**self.state, "began": self.began}, f)
                 os.replace(self.state_file + ".new", self.state_file)
+                return True
             except OSError as e:
                 ri.journal(f"the state cannot be kept: {e}")
-            self.changed.notify_all()
+                return False
 
     def running(self):
         return self.state["state"] == "running"
@@ -417,8 +424,8 @@ class Service:
         """Has the stick read, unless that goes on or has said how it is."""
         with self.changed:
             if self.stick is None and not self.stopping:
-                self.stick = "reading"
                 threading.Thread(target=self.read_stick, daemon=True).start()
+                self.stick = "reading"
 
     def read_stick(self):
         """The reading child's events. One that ends without a word (it was
@@ -476,14 +483,16 @@ class Service:
             try:
                 stored, follows = system_for_here()
                 image = ri.check_image(options(disk, follows, stored=stored), os.uname().machine)
-            except (OSError, ValueError, KeyError, ri.Refuse) as e:
+            except (OSError, ValueError, KeyError, TypeError, ri.Refuse) as e:
+                if type(e) is ri.ToolFailed:
+                    raise  # short of memory: that says nothing of the stick
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
                 raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
-                    "start_windows": any("paused" in states for seq, states in windows.items() if seq != disk)}
-            self.plan = (sent, t, image, machine["start_windows"])
+                    "start_windows": paused(windows, disk)}
+            self.plan = (sent, t, image, machine["start_windows"], ri.windows_asked(windows, disk))
             return {"plan": sent}
 
     def Start(self, plan, answers=None, windows_confirmed=False):
@@ -491,32 +500,36 @@ class Service:
             self.idle_only()
             if not self.plan or not secrets.compare_digest(self.plan[0]["plan"].encode(), plan.encode()):
                 raise Error("UnknownPlan")
-            sent, t, image, start_windows = self.plan
+            sent, t, image, start_windows, asked = self.plan
             if sent["windows"] and not windows_confirmed:
                 raise Error("WindowsNotConfirmed")
             self.plan = None
-            try:
-                now = within(DISK_SECONDS, ri.describe, f"/dev/disk/by-diskseq/{t['diskseq']}")
-                same, why = ri.same_description(t, now)
-            except (OSError, ValueError, KeyError, TimeoutError, ri.Refuse) as e:
-                same, why = False, f"{e!r}"
-            if not same:
-                ri.journal(why)
-                raise Error("DiskChanged", note=note("disk_changed",
-                                                     "The disk changed after you chose it; choose it again."))
-            job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"],
-                   "swap": sent["swap_bytes"]}
+            # Every disk again: this one must be as it was, and of the others
+            # nothing may be asked now that was not confirmed.
+            disk, everything = t["diskseq"], looked(disk_names())
+            windows = windows_states(everything)
+            same, why = ri.same_description(t, next((now for now, d in everything if d["id"] == disk), None))
+            new = [x for x in ri.windows_asked(windows, disk) if x not in asked]
+            if not same or new:
+                ri.journal(f"not asked about: {new}" if same else why)
+                raise Error("DiskChanged", note=note("disk_changed", as_sentence(ri.DisksChanged.sentence) if same
+                                                     else "The disk changed after you chose it; choose it again."))
+            start_windows = start_windows or paused(windows)
+            sent["start_windows"] = sent["start_windows"] or paused(windows, disk)
+            job = {"facts": facts(t), "diskseq": disk, "image": image, "follows": sent["follows"],
+                   "swap": sent["swap_bytes"], "windows": asked}
             if answers:
                 job["answers"] = answers
             # Kept before the run starts: there is no moment at which a run
             # goes on and the state does not say so.
             self.check_stick()
             with self.changed:
+                # It waits for this lock. One that cannot start leaves no run.
+                following = threading.Thread(target=self.follow, args=(job,), daemon=True)
+                following.start()
+                self.following, self.began, self.start_windows = following, False, start_windows
                 self.runs += 1
-                self.start_windows = start_windows
                 self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True)
-            self.following = threading.Thread(target=self.follow, args=(job,), daemon=True)
-            self.following.start()
         return {}
 
     def stop(self):
@@ -546,7 +559,12 @@ class Service:
             elif self.stick is None:
                 why = note("not_started", NOT_STARTED)
             else:
-                self.set()
+                # From here on it may write: a service that could not say so
+                # after a death does not begin it.
+                self.began = True
+                if not self.set():
+                    why = note("start", NOT_STARTED)
+            if not why:
                 try:
                     child = subprocess.Popen([*self.child, "--run"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                     child.stdin.write(json.dumps(job).encode())
@@ -558,6 +576,7 @@ class Service:
                         child.wait()
                     why = note("start", NOT_STARTED)
             if why:
+                self.began = False
                 self.set(state="failed", step=None, note=why)
                 return None
             self.installing = child
@@ -594,9 +613,8 @@ class Service:
             if result["code"] == "source":
                 # No other disk is erased for it.
                 self.stick = "damaged"
-            sentence = ri.TOLD[result["code"]]
-            self.set(state="failed", step=None, disk_untouched=False,
-                     note=note(result["code"], sentence[0].upper() + sentence[1:] + "."))
+            self.set(state="failed", step=None, disk_untouched=result["nothing_written"],
+                     note=note(result["code"], as_sentence(ri.TOLD[result["code"]])))
         elif result["nothing_written"]:
             self.set(state="failed", step=None, note=note("not_started", NOT_STARTED), disk_untouched=True)
         else:
@@ -874,7 +892,7 @@ def run(job):
         signal.signal(s, stop_run)
     try:
         o = options(job["diskseq"], job["follows"], job["swap"])
-        o["answers"] = job.get("answers")
+        o["answers"], o["windows"] = job.get("answers"), job["windows"]
         arch = os.uname().machine
         ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
         ri.TOOL["keeper"] = ri.KEEPER
@@ -905,7 +923,7 @@ def check(events):
 
     def tell(done, total):
         nonlocal told
-        percent = done * 100 // max(total, 1)
+        percent = min(done * 100 // max(total, 1), 100)
         if percent != told:
             told = percent
             events.send(percent=percent)
@@ -915,7 +933,7 @@ def check(events):
         other = system_for_here()[0]
         systems = [ri.own_system(), *([ri.other_system(other)] if other else [])]
         size = ri.read_stored(systems, tell)
-    except (ri.Refuse, OSError, ValueError, KeyError) as e:
+    except (ri.Refuse, OSError, ValueError, KeyError, TypeError) as e:
         ri.journal(f"the check of the stick, after {time.monotonic() - began:.0f} s: {getattr(e, 'detail', None) or repr(e)}")
         # Short of memory, the kernel ends a tool or starts none: that says
         # nothing of the stick.

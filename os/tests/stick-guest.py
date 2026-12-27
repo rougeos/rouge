@@ -181,6 +181,30 @@ def put_windows(name, *ways):
     return r.returncode == 0
 
 
+def taken_out(serial):
+    """An NVMe disk taken out of the computer: whether it is gone."""
+    for n in os.listdir("/sys/class/nvme"):
+        with open(f"/sys/class/nvme/{n}/serial") as f:
+            if f.read().strip() != serial:
+                continue
+        with open(f"/sys/class/nvme/{n}/device/remove", "w") as f:
+            f.write("1")
+    sh("udevadm", "settle")
+    return serial not in by_serial()
+
+
+def put_back(serial):
+    """And put in again: its name, or None."""
+    with open("/sys/bus/pci/rescan", "w") as f:
+        f.write("1")
+    for _ in range(100):
+        sh("udevadm", "settle")
+        if serial in by_serial():
+            return by_serial()[serial]
+        time.sleep(0.2)
+    return None
+
+
 def command(name, follow, windows="no"):
     """rouge-install at a terminal: the disk's name typed at its question, and
     windows at the one about a drive that Windows encrypted."""
@@ -272,6 +296,16 @@ def main():
         and "WindowsNotConfirmed" in str(refused) and rc == 1 and "nothing written" in text
         and "manage-bde -protectors -disable" in text and ends(f"/dev/{target}") == before and state()["state"] == "idle",
         f"{why or ''} {p.get('windows')}; Start: {refused}; the command: {rc} {text[-300:]!r}")
+    # The same disk is out of the computer when the plan is made, and comes
+    # back before Start.
+    gone = taken_out("i9-c")
+    got, why = call("Plan", disk=disk)
+    p = (got or {}).get("plan", {})
+    back = names["i9-c"] = put_back("i9-c")
+    _, refused = call("Start", plan=p.get("plan", ""))
+    say("a windows disk that comes after the plan: nothing starts", gone and p.get("windows") == [] and back
+        and "DiskChanged" in str(refused) and "not asked about" in journal() and ends(f"/dev/{target}") == before
+        and state()["state"] == "idle", f"{why or ''} out: {gone}; {p.get('windows')}; back as {back}; Start: {refused}")
     made = put_windows(names["i9-c"], 0, 0x100, 0x800)
     got, why = call("Probe")
     say("windows' protection is paused: it is said", made and (got or {}).get("computer", {}).get("start_windows") is True,

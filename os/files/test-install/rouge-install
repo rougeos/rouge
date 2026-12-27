@@ -846,12 +846,13 @@ def sample_zeros(path, size, ends):
 
 
 # What a reading left behind that could not be ended (a tool or a thread stuck
-# in the kernel on a dying disk): (who read, whether it is still there).
+# in the kernel on a dying disk): (the thread that read, not its number, which
+# the next one may get; whether it is still there).
 LEFT = []
 
 
 def left_behind(alive):
-    LEFT.append((threading.get_ident(), alive))
+    LEFT.append((threading.current_thread(), alive))
 
 
 def limited(path, function):
@@ -1439,20 +1440,25 @@ def btrfs_devices(node):
 #   no_key: its protection is on, and it has no recovery key
 #   active: its protection is on
 #   unknown: it cannot be read whether it is on
-#   paused: its key lies open on it until Windows has started once
+#   paused: its key lies open on it until Windows switches its protection on
+#     again, as a rule when it starts
 WINDOWS_STATES = ("no_key", "active", "unknown", "paused")
 FVE = b"-FVE-FS-"
 # Windows writes either id (the second for its "encrypt on write"), with the same
 # table behind it. A wrong table would hold no whole copy, and say "unknown".
 FVE_IDS = {uuid.UUID(x).bytes_le for x in ("4967d63b-2e29-4ad8-8399-f6a339e3d001", "92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8")}
 FVE_MAX = 64 << 10
+# The ways to open a drive that are known not to hang on the chip: a key in a
+# file, a recovery key, a password.
+WITHOUT_CHIP = {0x0200, 0x0800, 0x2000}
 
 
 def windows_state(node):
     """The state of the drive in node; None where Windows did not encrypt it,
-    or where a password that the person types opens it. blkid is not asked: it
-    passes over a drive whose header is damaged. Anyone may have written what
-    is read here: three copies of 64 KiB at most, and each must say the same."""
+    or where a password that the person types opens it and nothing listed
+    beside it can hang on the chip. blkid is not asked: it passes over a drive
+    whose header is damaged. Anyone may have written what is read here: three
+    copies of 64 KiB at most, and each must say the same."""
     def number(b, at, size=2):
         return int.from_bytes(b[at:at + size], "little")
 
@@ -1493,7 +1499,7 @@ def windows_state(node):
         return "unknown"
     if 0x0000 in found:
         return "paused"
-    if 0x2000 in found and not any(way & 0x0100 for way in found):
+    if 0x2000 in found and found <= WITHOUT_CHIP:
         return None
     return "active" if 0x0800 in found else "no_key"
 
@@ -1501,23 +1507,42 @@ def windows_state(node):
 def windows_on(name):
     """The states of the drives that Windows encrypted on the disk of that
     name, the most pressing first, each once. All of them count: who paused C:
-    may have forgotten D: beside it."""
-    s = f"/sys/class/block/{name}"
+    may have forgotten D: beside it. One that cannot be read is "unknown" and
+    takes nothing from the others; a disk that does not answer is not asked
+    again."""
+    s, found = f"/sys/class/block/{name}", set()
+
+    def unread(what, e):
+        journal(f"{what}: not known whether Windows encrypted it: {getattr(e, 'detail', None) or e!r}")
+        found.add("unknown")
+
     try:
         if read(f"{s}/size") == "0":
             return []
         seq = f"/dev/disk/by-diskseq/{read(f'{s}/diskseq')}"
         numbers = [read(f"{s}/{e}/partition") for e in sorted(os.listdir(s)) if os.path.exists(f"{s}/{e}/partition")]
-        found = {limited(n, lambda n=n: windows_state(n)) for n in [seq] + [f"{seq}-part{i}" for i in numbers]}
+        for node in [seq] + [f"{seq}-part{i}" for i in numbers]:
+            try:
+                found.add(limited(node, lambda node=node: windows_state(node)))
+            except OSError as e:
+                unread(node, e)
     except (OSError, ToolHung) as e:
-        journal(f"/dev/{name}: not known whether Windows encrypted it: {getattr(e, 'detail', None) or e!r}")
-        return ["unknown"]
+        unread(f"/dev/{name}", e)
     return [x for x in WINDOWS_STATES if x in found]
 
 
 def windows_here():
-    """{disk's name: the states of its drives} for every disk there is."""
-    return {n: windows_on(n) for n in sorted(os.listdir("/sys/block")) if DISK_NAME.fullmatch(n)}
+    """{disk's sequence number: (its name, the states of its drives)} for every
+    disk there is. One that was taken away meanwhile is none."""
+    here = {}
+    for n in sorted(os.listdir("/sys/block")):
+        if DISK_NAME.fullmatch(n):
+            states = windows_on(n)
+            try:
+                here[int(read(f"/sys/class/block/{n}/diskseq"))] = n, states
+            except (OSError, ValueError) as e:
+                journal(f"/dev/{n} is gone: {e}")
+    return here
 
 
 def windows_lock(states, disk, model="", serial="", size_bytes=""):
@@ -1541,6 +1566,14 @@ def windows_lock(states, disk, model="", serial="", size_bytes=""):
                                       f"does, Windows may ask for its recovery key after this installation. {unplug}",
                    model=model, serial=serial, size_bytes=size_bytes)
     return None
+
+
+def windows_asked(states, erased=None):
+    """[[disk, code]]: what the person is asked before an installation, of
+    {disk's sequence number: the states of its drives}, but of the disk that is
+    erased. Lists, as they come back from the service's child."""
+    asked = {seq: windows_lock(found, "") for seq, found in states.items() if seq != erased}
+    return [[seq, why.code] for seq, why in asked.items() if why]
 
 
 def partition_name(sysdir):
@@ -1977,11 +2010,31 @@ def signed_words(word):
     return [w.removeprefix(f"{word}=") for w in read(CMDLINE).split() if w.startswith(f"{word}=")]
 
 
+def for_memory(args):
+    """The kernel ended bootc or did not start it, for want of memory: that says
+    nothing of the stick."""
+    return ToolFailed("bootc was killed", detail=f"bootc was killed, or there was no memory for it: {' '.join(args)}")
+
+
+def stick_bootc(*args, binary=False, limit=PROXY_SECONDS):
+    """What this stick's bootc said. One that the stick does not even give is
+    like one that fails: the caller says what that means."""
+    try:
+        r = sh("bootc", *args, check=False, binary=binary, limit=limit)
+    except OSError as e:
+        if e.errno == errno.ENOMEM:
+            raise for_memory(args)
+        return Ran(127, b"" if binary else "", str(e).encode() if binary else str(e))
+    if r.returncode == -signal.SIGKILL:
+        raise for_memory(args)
+    return r
+
+
 def stored_data(what, name, digest):
     """(the config or the manifest of the image NAME of this stick's store,
     None), or (None, why not) where it is not the one with that sha256. A
     manifest names its config by its sha256, and a config every layer."""
-    r = sh("bootc", *STORE, "inspect", f"--{what}", name, check=False, binary=True, limit=PROXY_SECONDS)
+    r = stick_bootc(*STORE, "inspect", f"--{what}", name, binary=True)
     # The command prints a newline after the data that is not the data's.
     data = r.stdout.removesuffix(b"\n")
     got = hashlib.sha256(data).hexdigest()
@@ -1995,7 +2048,7 @@ def own_system():
     """The system that runs, as this stick's store has it: (its name there, the
     composefs digest on the signed command line, its config's sha256, what it
     is called). bootc knows its manifest, and names it by that in the store."""
-    r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
+    r = stick_bootc("status", "--json", limit=2 * READ_SECONDS)
     try:
         image = json.loads(r.stdout)["status"]["booted"]["image"]
         called, manifest = image["image"]["image"], image["imageDigest"]
@@ -2036,7 +2089,7 @@ def check_stored(name, verity, digest, called, arch):
     if not ok:
         raise Refuse(STICK_DAMAGED, detail=f"{called}: {why}")
     # By its name: given the config's digest, this would read every layer whole.
-    r = sh("bootc", *STORE, "compute-id", "--bootable", name, check=False, limit=PROXY_SECONDS)
+    r = stick_bootc(*STORE, "compute-id", "--bootable", name)
     if r.returncode or r.stdout.strip() != verity:
         raise Refuse(STICK_DAMAGED, detail=f"{called}, in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
                                            f"the command line's digest: {verity}")
@@ -2048,10 +2101,20 @@ def stored_layer(d, out=None, tell=lambda size: None):
     """The layer D (its sha256) of this stick's store, read whole: the tar that
     it was, to an open file if one is given. The kernel compares every block it
     reads there with the file's fs-verity digest, the store that digest with the
-    file's name, and this the tar with D. What the stick does not give back is
-    StickDamaged; a write that fails is an OSError."""
-    p = subprocess.Popen([TOOL["bootc"], *STORE, "layer", d], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, env=child_env(), start_new_session=True, cwd="/")
+    file's name, and this the tar with D. What the stick does not give back,
+    bootc itself too, is StickDamaged; a write that fails is an OSError."""
+    args = (*STORE, "layer", d)
+    try:
+        # What it says goes to a file: a pipe that nobody reads meanwhile would
+        # stop it once it is full.
+        words = tempfile.TemporaryFile()
+        p = subprocess.Popen([TOOL["bootc"], *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=words,
+                             env=child_env(), start_new_session=True, cwd="/")
+    except OSError as e:
+        # The folder of such files is in memory too.
+        if e.errno in (errno.ENOMEM, errno.ENOSPC):
+            raise for_memory(args)
+        raise StickDamaged(f"the layer {d}: bootc cannot be started: {e}")
     got = hashlib.sha256()
     try:
         while True:
@@ -2065,17 +2128,21 @@ def stored_layer(d, out=None, tell=lambda size: None):
             got.update(piece)
             tell(len(piece))
         try:
-            said = p.communicate(timeout=READ_SECONDS)[1].decode("utf-8", "replace").strip()[-400:]
+            p.wait(timeout=READ_SECONDS)
         except subprocess.TimeoutExpired:
             raise StickDamaged(f"the layer {d}: bootc did not end")
+        words.seek(max(words.seek(0, os.SEEK_END) - 400, 0))
+        said = words.read().decode("utf-8", "replace").strip()
     except BaseException:
         kill_group(p)
         if p.poll() is None:
             left_behind(lambda: p.poll() is None)
         raise
+    finally:
+        p.stdout.close()
+        words.close()
     if p.returncode == -signal.SIGKILL:
-        # Short of memory, the kernel ends it: not the stick's fault.
-        raise ToolFailed("bootc was killed", detail=f"bootc was killed, reading the layer {d}")
+        raise for_memory(args)
     if p.returncode or d != f"sha256:{got.hexdigest()}":
         raise StickDamaged(f"the layer {d}: status {p.returncode}, sha256 {got.hexdigest()}; {said}")
 
@@ -2091,7 +2158,7 @@ def read_stored(systems, tell):
             raise StickDamaged(why)
         for d in json.loads(config)["rootfs"]["diff_ids"]:
             if d not in sizes:
-                r = sh("bootc", *STORE, "layer", "--json", d, check=False, limit=PROXY_SECONDS)
+                r = stick_bootc(*STORE, "layer", "--json", d)
                 if r.returncode:
                     raise StickDamaged(f"the layer {d}: status {r.returncode}; {r.stderr.strip()[-400:]}")
                 sizes[d] = json.loads(r.stdout)["size"]
@@ -2191,17 +2258,23 @@ BAD_KEEPER = ("the part of this computer that keeps its secrets does not work fo
 
 # Never "clear it" while a drive that Windows encrypted is in the computer.
 CHIP_OF_WINDOWS = ("the security chip does not work for this system, perhaps because Windows set it up. Do not clear it "
-                   "while the drives that Windows encrypted here are still needed: they could then be opened with their "
-                   "recovery keys alone")
+                   "while the drives that Windows encrypted here are still needed: one could then be opened with its "
+                   "recovery key alone, or by nobody if it has none")
+# {key}: one of the two under it.
 WINDOWS_FIRST = """To keep it open, before anything is installed:
-  1. Set the firmware's settings back as they were, and start Windows. If it asks for the recovery key now, type it in.
-  2. Have the recovery key of every encrypted drive at hand (account.microsoft.com/devices/recoverykey; for a computer of
-     a school or a company, they have it).
-  3. Pause the protection, in a terminal run as administrator: manage-bde -protectors -disable C:
-  4. Without starting Windows again, change the firmware's settings and start from this stick."""
-START_WINDOWS = ("last of all, start Windows once: its protection is paused, and until then anyone who has this "
+  1. Set the firmware's settings back as they were, and start Windows. If it asks for a recovery key now, type it in.
+  2. See which drives are encrypted, in a terminal run as administrator: manage-bde -status
+  3. {key}
+  4. Pause the protection of each of them: manage-bde -protectors -disable C: (then the same with D: and so on).
+  5. Restart into the firmware's settings: shutdown /r /fw /t 0 (or choose Restart there, not Shut down, which may only
+     hibernate Windows). Change them, and start from this stick before Windows starts again."""
+HAVE_KEY = """Have the recovery key of each of them at hand (account.microsoft.com/devices/recoverykey; for a computer of
+     a school or a company, they have it)."""
+MAKE_KEY = """Make a recovery key for each that has none, and keep it outside this computer:
+     manage-bde -protectors -add -recoverypassword C: (then the same with D: and so on)."""
+START_WINDOWS = ("last of all, start Windows once: its protection is paused, and until it is on again anyone who has this "
                  "computer can read the drive. Choose Windows in the computer's own start menu (often F12, F11, F9 or Esc, "
-                 "right after switching on)")
+                 "right after switching on). Then look that the protection is on for every drive: manage-bde -status")
 
 
 # Beside another system, whose files may hang on the same chip.
@@ -2390,6 +2463,14 @@ class StickDamaged(Told):
     sentence = f"{STICK_DAMAGED}. The disk is empty now"
 
 
+class DisksChanged(Told):
+    """What the person would be asked of the disks that stay is not what they
+    were asked. Before the first write, always."""
+    code = "disk_changed"
+    sentence = ("another disk came into this computer, or one changed, and Windows may have encrypted a drive on it: "
+                "begin again")
+
+
 class NotKnown(Told):
     """Whether the last write into given partitions is on the disk cannot be
     read back."""
@@ -2398,7 +2479,7 @@ class NotKnown(Told):
 
 
 # The screens' words; NotKnown is this command's alone, as given partitions are.
-TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort, StickDamaged)}
+TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort, StickDamaged, DisksChanged)}
 
 
 class Install:
@@ -2514,6 +2595,13 @@ class Install:
         except OSError as e:
             raise Refuse("the disk could not be checked again", detail=f"{e}")
         take_lock(self.lock, "the disk's lock")
+        # The other disks before this one: one that does not answer takes its
+        # time, and nothing may come between this one's look and the write.
+        now = windows_asked({seq: states for seq, (_, states) in windows_here().items()},
+                            None if self.given else self.t["diskseq"])
+        new = [x for x in now if x not in self.o.get("windows", [])]
+        if new:
+            raise DisksChanged(f"not asked about: {new}")
         try:
             again = describe(self.seq)
             if self.given:
@@ -3160,20 +3248,21 @@ def execute(t, o, keys, arch, image):
 
 def confirm_windows(windows, t):
     """The person says of each disk that stays, by its name, that its Windows
-    drive may ask for its recovery key; anything else stops."""
-    for name, states in sorted(windows.items()):
-        why = windows_lock(states, f"/dev/{name}") if name != t["name"] or t.get("given") else None
-        if not why:
-            continue
-        out(f"\n{why}\n{WINDOWS_FIRST}")
+    drive may ask for its recovery key; anything else stops. -> what was asked."""
+    asked = windows_asked({seq: states for seq, (_, states) in windows.items()}, None if t.get("given") else t["diskseq"])
+    for seq, code in asked:
+        name, states = windows[seq]
+        none = code == "windows_no_key"
+        out(f"\n{windows_lock(states, f'/dev/{name}')}\n{WINDOWS_FIRST.format(key=MAKE_KEY if none else HAVE_KEY)}")
         sys.stdout.flush()
-        key = "" if states[0] == "no_key" else f"have the recovery key of the Windows drive on {name}, or "
+        key = "" if none else f"have the recovery key of the Windows drive on {name}, or "
         try:
             answer = input(f"Type yes only if you {key}no longer need what is on {name}; anything else stops: ")
         except EOFError:
             answer = ""
         if answer.strip() != "yes":
             raise Refuse(f"stopped for the Windows drive on /dev/{name}")
+    return asked
 
 
 def main(argv):
@@ -3182,13 +3271,13 @@ def main(argv):
         return by_hand(argv, windows)
     finally:
         # The last word of every ending, once a drive was found paused.
-        if any("paused" in states for states in windows.values()):
+        if any("paused" in states for _, states in windows.values()):
             say(START_WINDOWS)
 
 
 def by_hand(argv, windows):
-    """The command. windows: filled with the states of the drives that Windows
-    encrypted, by the name of their disk, without a disk that was erased."""
+    """The command. windows: filled with what windows_here says, without a disk
+    that was erased."""
     try:
         o = parse_args(argv)
     except Refuse as e:
@@ -3208,10 +3297,10 @@ def by_hand(argv, windows):
         signal.signal(s, on_signal)
     try:
         windows.update(windows_here())
-        keys = check_computer(o, any(windows.values()))
+        keys = check_computer(o, any(states for _, states in windows.values()))
         t, image = plan_for(o, arch)
         on_terminal()
-        confirm_windows(windows, t)
+        o["windows"] = confirm_windows(windows, t)
         show(t, image, o["follow"], keys, o["swap"])
         confirm(t)
     except Exception as e:  # noqa: BLE001 (every refusal is one sentence)
@@ -3222,7 +3311,7 @@ def by_hand(argv, windows):
         return 1
     r = execute(t, o, keys, arch, image)
     if not r["nothing_written"] and not t.get("given"):
-        windows.pop(t["name"], None)
+        windows.pop(t["diskseq"], None)
     if r["failed"]:
         where = f"/dev/{target_name(t)} (serial {t['serial'] or 'none'})"
         if r["nothing_written"]:

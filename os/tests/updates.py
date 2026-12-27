@@ -4146,6 +4146,7 @@ def t_stick():
                          "first run", "joins again", "one at a time", "reached the copy", "killed: failed",
                          "killed: nothing left", "killed: unfinished disk", "a new plan is taken", "installed",
                          "windows' protection is on: nothing starts", "windows' protection is paused: it is said",
+                         "a windows disk that comes after the plan: nothing starts",
                          "no word of windows once its disk was erased",
                          "the plan says the swap", "the installed disk starts", "swap made, empty and off",
                          "switched off", "closed: a mount fails",
@@ -4255,8 +4256,8 @@ def t_stick():
            "The TEST image's disk with the stick's boot image, under Secure Boot, with no network: only what may run is "
            "active and listens; an md set stays unassembled and the stick is not offered; callers other than the screens' "
            "user are refused; a changed disk is not installed; a made-up drive that Windows encrypted, on another disk "
-           "with its protection on, stops the service and the command with the target unchanged, and a paused one is told "
-           "to the end; a watcher joins again, a second start is Busy, a killed "
+           "with its protection on, stops the service and the command with the target unchanged, the service too when that "
+           "disk came after the plan, and a paused one is told to the end; a watcher joins again, a second start is Busy, a killed "
            "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
            "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
            "start and switches off",
