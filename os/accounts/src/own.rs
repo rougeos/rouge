@@ -295,10 +295,6 @@ fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res
     r
 }
 
-fn admins() -> Result<Vec<String>, String> {
-    Ok(svc().area.records()?.into_iter().filter(|r| r.admin).map(|r| r.user_name).collect())
-}
-
 fn parse_size(t: &str) -> Result<u64, String> {
     let t = t.trim();
     let (num, mul) = match t.chars().last() {
@@ -395,7 +391,7 @@ fn check_password(name: &str, caller: &UnixStream, secret: &[u8], end: Instant, 
     if let Err(e) = &r {
         log["error"] = json!(e);
         // A wrong password is an answer, not a fault, and so is `look`'s.
-        if !matches!(answer, Answer::Wrong(_) | Answer::Unavailable("changed")) {
+        if !matches!(answer, Answer::Wrong(_) | Answer::Unavailable("changed" | "not_allowed")) {
             eprintln!("\"check\" {name:?}: {e}");
         }
     }
@@ -434,6 +430,8 @@ fn answer_of(r: &Res<()>) -> Answer {
         Answer::Unavailable("repair")
     } else if e == ask::CHANGED {
         Answer::Unavailable("changed")
+    } else if e == ask::NOT_ALLOWED {
+        Answer::Unavailable("not_allowed")
     } else if e.ends_with(steps::NO_ACCOUNT) {
         Answer::Unavailable("account")
     } else {
@@ -748,12 +746,13 @@ pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
     ask::is_administrator(&svc().area, uid, name)
 }
 
-/// A change that a person makes of their own account `name`, by `make` under the
-/// account's lock, which calls what it is given before it first writes anything.
+/// A change that a person's program asks for, of the account `name`: their own, or
+/// another that an administrator asks about. By `make` under the account's lock,
+/// which calls what it is given before it first writes anything.
 /// Every reader's file is new before this returns, whatever it returns. A call
 /// that touches no record is not in ops.log, and nothing is written for it. The
 /// account's lock is waited for until `end`.
-fn own_change(op: &str, caller: &UnixStream, end: Instant, name: &str, make: impl FnOnce(&mut dyn FnMut()) -> ask::Said) -> ask::Said {
+fn asked_change(op: &str, caller: &UnixStream, end: Instant, name: &str, make: impl FnOnce(&mut dyn FnMut()) -> ask::Said) -> ask::Said {
     let (t0, started, mut begun) = (Instant::now(), util::now_ns(), false);
     let ul = user_lock(name);
     let said = lock_behind(&ul, name, Some((caller, end))).map(|_u| {
@@ -780,7 +779,7 @@ fn own_change(op: &str, caller: &UnixStream, end: Instant, name: &str, make: imp
 }
 
 pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Change) -> ask::Said {
-    own_change("change", caller, Instant::now() + CHECK_WAIT, name, |begin| ask::change(&ctx(), uid, name, want, begin))
+    asked_change("change", caller, Instant::now() + CHECK_WAIT, name, |begin| ask::change(&ctx(), uid, name, want, begin))
 }
 
 /// `look` without a lock, so that an old press costs no try. What it refuses is
@@ -812,7 +811,7 @@ pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, mut want: 
     }
     turns::checking(end);
     let mut ticket = Some(ticket);
-    let said = own_change(op, caller, end, name, |begin| {
+    let said = asked_change(op, caller, end, name, |begin| {
         ask::set_password(&ctx(), uid, name, &mut want, || {
             ticket.take().map(|t| t.finish(tries::Said::Right));
             begin();
@@ -828,7 +827,7 @@ pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, mut want: 
 /// session ends with this, is told as it begins, once all is looked at and with
 /// the locks held; where they cannot be told, nothing is removed. None from then
 /// on: only the logs say how it ended.
-pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, revision: u64, mut password: signin::Password) -> Option<ask::Said> {
+pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, revision: u64, password: signin::Password) -> Option<ask::Said> {
     use ask::Said;
     let op = "remove-own";
     // Of all its waits together.
@@ -837,20 +836,12 @@ pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, revision
     if let Err(e) = first_look(caller, end, name, look) {
         return Some(ask::not_begun(op, name, &e));
     }
-    let check = |name: &str, caller: &UnixStream, secret: &[u8]| {
-        check_password(name, caller, secret, end, || ask::as_seen(&svc().area, uid, name, revision).map(drop))
-    };
-    match check::counted(tries::asked(), name, caller, password.bytes(), end, check) {
-        Answer::Right => drop(password),
-        Answer::Wrong(seconds) => return Some(Said::Wrong(seconds)),
-        Answer::Early(seconds) => return Some(Said::Early(seconds)),
-        Answer::Busy => return Some(Said::Refused("busy")),
-        Answer::Unavailable(why @ ("memory" | "repair" | "changed")) => return Some(Said::Refused(why)),
-        Answer::Unavailable(_) => return Some(Said::Refused("failed")),
+    if let Err(said) = proven(caller, end, name, password, || ask::as_seen(&svc().area, uid, name, revision).map(drop)) {
+        return Some(said);
     }
     // The locks of `op_wipe`, in its order.
     let ul = user_lock(name);
-    let Some(admins) = slow::timed(ADMINS_LOCK, || lock_by(admin_lock(), end, Some(caller))) else { return Some(Said::Refused("busy")) };
+    let Some(admins) = admins_by(caller, end) else { return Some(Said::Refused("busy")) };
     let hurry = turns::hurry(name);
     let Some(own) = slow::timed(USERS_LOCK, || lock_by(&ul, end, Some(caller))) else { return Some(Said::Refused("busy")) };
     // Also whether the wipe would refuse, which it could say to nobody later.
@@ -865,6 +856,122 @@ pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, revision
         with_user_locked(name, true, || wipe_locked(name, true))
     });
     None
+}
+
+/// The administrators' lock, waited for until `end`, and not once the caller has
+/// gone.
+fn admins_by(caller: &UnixStream, end: Instant) -> Option<std::sync::MutexGuard<'static, ()>> {
+    slow::timed(ADMINS_LOCK, || lock_by(admin_lock(), end, Some(caller)))
+}
+
+/// The password of the account `name`, whose program calls, checked and counted,
+/// or how the call ends. `look` is made under the account's lock.
+fn proven(caller: &UnixStream, end: Instant, name: &str, mut password: signin::Password, look: impl Fn() -> Res<()>) -> Result<(), ask::Said> {
+    use ask::Said;
+    let check = |name: &str, caller: &UnixStream, secret: &[u8]| check_password(name, caller, secret, end, &look);
+    Err(match check::counted(tries::asked(), name, caller, password.bytes(), end, check) {
+        Answer::Right => return Ok(()),
+        Answer::Wrong(seconds) => Said::Wrong(seconds),
+        Answer::Early(seconds) => Said::Early(seconds),
+        Answer::Busy => Said::Refused("busy"),
+        Answer::Unavailable(why @ ("memory" | "repair" | "changed" | "not_allowed")) => Said::Refused(why),
+        Answer::Unavailable(_) => Said::Refused("failed"),
+    })
+}
+
+/// `look` made again, as `first_look` does, with both locks held: whoever took the
+/// caller's right, or removed the account, holds the administrators' until every
+/// file is written, and whoever changed the account holds the account's. `name`:
+/// what the account is called, once nobody can remove it.
+fn second_look(caller: &UnixStream, end: Instant, name: impl FnOnce() -> Res<Option<String>>, look: impl FnOnce() -> Res<Record>) -> Res<Record> {
+    let _admins = admins_by(caller, end).ok_or(turns::BUSY)?;
+    let name = name()?;
+    let ul = name.as_deref().map(user_lock);
+    let _own = match (&ul, &name) {
+        (Some(ul), Some(name)) => Some(lock_behind(ul, name, Some((caller, end)))?),
+        _ => None,
+    };
+    look()
+}
+
+/// The first half of a call of the administrator `by` about another account:
+/// `look` says which one it is and that it may be, then `by`'s password is
+/// checked. No lock is held after it, so `look` is to be made again with both.
+/// The account's name, or how the call ends.
+fn asked_of(op: &str, caller: &UnixStream, end: Instant, by: (u32, &str), password: signin::Password, target: &ask::Target,
+            look: impl Fn() -> Res<Record>) -> Result<String, ask::Said> {
+    let found = look().or_else(|e| match e.as_str() {
+        // No lock makes another answer of it.
+        ask::ITSELF => Err(e),
+        _ => second_look(caller, end, || ask::name_of(&svc().area, target), &look),
+    });
+    let name = found.map_err(|e| ask::not_begun(op, by.1, &e))?.user_name;
+    proven(caller, end, by.1, password, || match is_administrator(by.0, by.1)? {
+        true => Ok(()),
+        false => Err(ask::NOT_ALLOWED.into()),
+    })?;
+    Ok(name)
+}
+
+/// Another person's account removed by the administrator `by`. Once the locks are
+/// held it is done whole, also where nobody is there any more to be told.
+pub(crate) fn remove(caller: &UnixStream, by: (u32, &str), password: signin::Password, target: &ask::Target, signed_in: bool) -> ask::Said {
+    use ask::Said;
+    let op = "remove";
+    // Of all its waits together.
+    let end = Instant::now() + CHECK_WAIT;
+    let look = || ask::may_be_removed_by(&svc().area, by, target, signed_in, state);
+    let name = match asked_of(op, caller, end, by, password, target, look) {
+        Ok(name) => name,
+        Err(said) => return said,
+    };
+    // The locks of `op_wipe`, in its order.
+    let ul = user_lock(&name);
+    let Some(admins) = admins_by(caller, end) else { return Said::Refused("busy") };
+    let hurry = turns::hurry(&name);
+    let Some(own) = slow::timed(USERS_LOCK, || lock_by(&ul, end, Some(caller))) else { return Said::Refused("busy") };
+    let looked = with_user_locked(&name, true, || {
+        let r = look()?;
+        if r.user_name != name {
+            return Err(ask::CHANGED.into());
+        }
+        steps::to_wipe(&ctx(), &name).map(|_| r)
+    });
+    let before = match looked {
+        Ok(r) => r,
+        Err(e) => return ask::not_begun(op, &name, &e),
+    };
+    // Under the account's lock, so nobody signs in to it from here on.
+    let was_closed = matches!(folder::is_open(&name), Ok(false));
+    let mut said = Said::Removed;
+    let _ = logged(op, &name, || {
+        let _held = (own, hurry, admins);
+        let r = with_user_locked(&name, true, || wipe_locked(&name, true));
+        if let Err(e) = &r {
+            said = ask::removal_cut(&svc().area, &before, was_closed, &left_of(&name), e);
+        }
+        r
+    });
+    said
+}
+
+/// The right of an account given or taken by the administrator `by`, their own too.
+pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: signin::Password, target: &ask::Target, administrator: bool) -> ask::Said {
+    let op = "set-administrator";
+    // Of all its waits together.
+    let end = Instant::now() + CHECK_WAIT;
+    let look = || ask::may_be_set_by(&svc().area, by, target, administrator);
+    let name = match asked_of(op, caller, end, by, password, target, look) {
+        Ok(name) => name,
+        Err(said) => return said,
+    };
+    // The locks of `op_admin`, in its order.
+    let Some(admins) = admins_by(caller, end) else { return ask::Said::Refused("busy") };
+    let said = asked_change(op, caller, end, &name, |begin| ask::set_administrator(&ctx(), by, &name, target, administrator, begin));
+    drop(admins);
+    // What an administrator is told of the disk's space is another file's.
+    publish();
+    said
 }
 
 // --- what the sign-in screen's requests (greet.rs) ask of the service -------
@@ -1163,8 +1270,10 @@ fn show_screen(name: &str) {
 }
 
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
-/// `asked`: somebody asked for this sign-out and will look at the screen (not
-/// every account at once, and not on the way to an administrator's wipe).
+/// `asked`: a person asked for it, of their own account or, for a removal, of
+/// another's: the sign-in screen is asked to come. It does only where this
+/// session is the one in front (rouge-screen). Not for every account at once, nor
+/// for root's wipe.
 fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
@@ -1453,7 +1562,7 @@ fn op_admin(req: &Value) -> R {
         if rec.admin == on {
             return Ok(json!({"changed": false, "admin": on}));
         }
-        if !on && admins()?.len() <= 1 {
+        if !on && !ask::has_another_administrator(&svc().area, name)? {
             return Err(format!("{name} is the last administrator; make another account an administrator first (D131)"));
         }
         let t0 = Instant::now();
@@ -1471,7 +1580,7 @@ fn op_wipe(req: &Value) -> R {
         // it): it is wiped as it is.
         match svc().area.read_record(name) {
             Ok(Some(rec)) => {
-                if rec.admin && admins()?.len() <= 1 {
+                if rec.admin && !ask::has_another_administrator(&svc().area, name)? {
                     return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
                 }
             }
@@ -1484,7 +1593,7 @@ fn op_wipe(req: &Value) -> R {
             // refuses the wipe, to be retried (final review, L1).
             Err(e) => {
                 eprintln!("{name:?}: wiping a record that cannot be read: {e}");
-                if steps::unreadable_is_admin(&ctx(), name)? && admins()?.is_empty() {
+                if steps::unreadable_is_admin(&ctx(), name)? && !ask::has_another_administrator(&svc().area, name)? {
                     return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
                 }
             }
@@ -1493,8 +1602,14 @@ fn op_wipe(req: &Value) -> R {
     })
 }
 
-/// The wipe itself, under the administrators' lock and the account's. `asked`:
-/// its person asked for it and looks at the screen, as in `signout_locked`.
+/// What is left of the account `name` after its wipe. The mapping is asked of the
+/// kernel, not of /dev/mapper (udev's links can lag a retired mapping's rename).
+fn left_of(name: &str) -> Vec<String> {
+    steps::left(&svc().area, name, folder::live_mapping(name), svc().disk.exists(name))
+}
+
+/// The wipe itself, under the administrators' lock and the account's. `asked`: as
+/// in `signout_locked`.
 fn wipe_locked(name: &str, asked: bool) -> R {
     let t0 = Instant::now();
     let mut shrink = Value::Null;
@@ -1505,16 +1620,10 @@ fn wipe_locked(name: &str, asked: bool) -> R {
         // No time to give anything back: the image goes next.
         shrink = signout_locked(name, std::time::Duration::ZERO, asked)?["shrink"].take();
     }
+    // Signed out, and nothing written down of the removal.
+    HOOK.at("wipe", name, 0)?;
     let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
-    let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
-    // Asked of the kernel, not of /dev/mapper (udev's links can lag a
-    // retired mapping's rename).
-    if let Some(m) = folder::live_mapping(name)? {
-        left.push(format!("mapping {m}"));
-    }
-    if !matches!(svc().disk.exists(name), Ok(false)) {
-        left.push(format!("{}/{name}.home", folder::IMAGES));
-    }
+    let left = left_of(name);
     if !left.is_empty() {
         return Err(format!("{name}: still present after removal: {left:?}"));
     }
@@ -1688,7 +1797,7 @@ fn folder_now(name: &str, until: Instant) -> answer::Now {
 /// failed has changed nothing; a sign-out or a wipe that failed may have, and
 /// so may a change of role, which the next look at the account finishes.
 fn changes_answers(op: &str, ok: bool) -> bool {
-    matches!(op, "signout" | "signout-all" | "wipe" | "remove-own" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create" | "confirm"))
+    matches!(op, "signout" | "signout-all" | "wipe" | "remove-own" | "remove" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create" | "confirm"))
 }
 
 /// Spec 26 section 6.7: bring the machine to a known state.
@@ -2222,7 +2331,7 @@ mod tests {
         for op in ["signin", "create"] {
             assert!(changes_answers(op, true) && !changes_answers(op, false), "{op}");
         }
-        for op in ["signout", "signout-all", "wipe", "admin", "reconcile"] {
+        for op in ["remove", "signout", "signout-all", "wipe", "admin", "reconcile"] {
             assert!(changes_answers(op, true) && changes_answers(op, false), "{op}");
         }
         assert!(!changes_answers("status", true) && !changes_answers("passwd", true));
@@ -2256,6 +2365,33 @@ mod tests {
         assert_eq!(look(Instant::now() + short, 2), (Ok(()), 2));
     }
 
+    /// Between the two locks nobody can make the account another one: both are
+    /// held while it is looked at, and neither after it.
+    #[test]
+    fn a_second_look_is_one_with_both_locks() {
+        let (caller, _program) = UnixStream::pair().unwrap();
+        let ul = user_lock("second-look");
+        let soon = || Instant::now() + std::time::Duration::from_secs(5);
+        let held = |lock: &Mutex<()>| matches!(lock.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        for name in [Some("second-look".to_string()), None] {
+            let known = name.is_some();
+            let r = second_look(&caller, soon(), || {
+                assert!(held(admin_lock()), "the name is looked up where nobody can remove the account");
+                Ok(name)
+            }, || {
+                assert_eq!((held(admin_lock()), held(&ul)), (true, known));
+                Err(ask::CHANGED.to_string())
+            });
+            assert_eq!(r.map(|r| r.user_name), Err(ask::CHANGED.to_string()));
+            assert!(!held(&ul));
+            assert!(lock_by(admin_lock(), soon(), None).is_some());
+        }
+        let _account = ul.lock().unwrap();
+        let t = Instant::now();
+        let busy = second_look(&caller, t + std::time::Duration::from_millis(100), || Ok(Some("second-look".into())), || panic!("looked without the lock"));
+        assert_eq!(busy.map(|r| r.user_name), Err(turns::BUSY.to_string()));
+    }
+
     #[test]
     fn a_call_starts_with_nothing_of_the_one_before_on_its_thread() {
         let (caller, _program) = UnixStream::pair().unwrap();
@@ -2267,6 +2403,7 @@ mod tests {
     #[test]
     fn an_account_that_changed_meanwhile_is_no_wrong_password() {
         assert_eq!(answer_of(&Err(ask::CHANGED.into())), Answer::Unavailable("changed"));
+        assert_eq!(answer_of(&Err(ask::NOT_ALLOWED.into())), Answer::Unavailable("not_allowed"));
         for e in [ask::CHANGED.to_string(), format!("ann{}", steps::NO_ACCOUNT)] {
             assert_eq!(ask::not_begun("test", "ann", &e), ask::Said::Refused("changed"));
         }

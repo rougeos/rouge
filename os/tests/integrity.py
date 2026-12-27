@@ -3462,7 +3462,8 @@ def t_idle_sleep():
               "why_idle", "nobody_sleeps_again", "why_nobody", "hand_sleeps", "hand_has_no_why", "inhibitor_holds",
               "inhibitor_gone_waits", "brief_inhibitor_starts_again", "console_hint_true", "console_stays",
               "console_gone_waits", "killed_stays", "killed_no_file", "restarted_waits", "person_reads",
-              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_says_a_time", "never_stays",
+              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "right_taken_in_its_session",
+              "right_taken_watcher_told", "right_taken_may_not_set", "never_says_a_time", "never_stays",
               "never_hint_true", "never_wake_sleeps", "never_wake_why", "failed_sleep_is_no_wake", "never_after_a_console",
               "one_time_is_set", "the_other_stays", "watcher_is_told", "infinity_says_a_time", "infinity_stays",
               "finished"]
@@ -3474,7 +3475,8 @@ def t_idle_sleep():
             "minutes pass before a sleep, also after an inhibitor held for under a second; never, chosen with the hint "
             "true, orders nothing but after a wake that nobody follows: not after a sleep that failed, and not once "
             "somebody has been at a console; with a wait of infinity nothing sleeps; the file is a number also then and with never; a person "
-            "reads the times and may not set them, nor may an administrator in a sandbox; an administrator sets one "
+            "reads the times and may not set them, nor may an administrator in a sandbox; the right taken in a running session: a "
+            "watcher's next message says no, and a change is refused; an administrator sets one "
             "time, the other stays, and the file and a watcher follow")
     d = overlay("G23")
     v = vm(d, "G23")

@@ -2222,11 +2222,20 @@ AC = {
             "that is being set: changed, once it is, and no try; the service killed before the removal is written down: the account is whole, and "
             "after: the next service removes it, its counts and its note; from start to end, one of two administrators: nothing of it left, nobody else "
             "signed out, and the one who stays may not be removed"),
+    "AC9": ("An administrator removes another person's account", "refused with no try: their own, an old press, somebody signed in whom the "
+            "page has as signed out, and anybody who is no administrator; somebody who signed in while the password was checked is not removed, nor "
+            "a name that was made again; the service killed after the sign-out: the account is whole, and once it is written down: the next service "
+            "removes it; somebody who is signed out; their programs are told of the end first; the program that asked gone after it had begun: done whole; "
+            "from start to end: the file says so at the reply, nothing of the account left and nobody else signed out"),
+    "AC10": ("An administrator gives and takes the right", "the last one keeps it; given: both files say so at the reply, and what is so already "
+             "changes nothing; one of two takes their own; the service killed while it is given: the next one gives it; two administrators at each other: one is done, the other is refused as none; one removed while they take the "
+             "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before, "
+             "and tells a program that watches all along"),
 }
 
 
 def part_ac():
-    """AC1 to AC8 (task T1813): what a person's own programs read and ask of the
+    """AC1 to AC10 (task T1813): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -3549,7 +3558,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 6)),
+    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 10)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
