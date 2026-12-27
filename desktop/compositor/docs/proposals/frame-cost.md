@@ -346,6 +346,11 @@ picture and in the blur's, where the window says that it is opaque. Our framewor
 trial's do not. No reading of our own windows has been taken at this size, so what the desktop
 really costs there is not known.
 
+**Where it stands.** The everyday scene meets the target in the middle on both machines; the
+slowest one in a hundred does not yet, and that is looked at first. Cut 1 waits for it. It is still
+the first cut for the scenes in which everything moves, and a check of pictures in movement is a
+condition of it: they have been compared only still.
+
 **What to do, in the order of what it is likely to save.** Every saving but the first's direction is
 a guess until the reading below.
 
@@ -403,7 +408,7 @@ picture made within an element's draw; the corner and material programs read the
 `to_px`, and follow it by themselves; and the damage tracker stays, the first element drawn setting
 the viewport and clearing, since the tracker's clear is made at full size. Still pictures of one
 scene at scales 1 and 2, both ways, differ by 4 of 255 at most, in about 3% of their values.
-Movement is not looked at yet.
+Movement is not looked at, and the cut does not land before it is.
 
 The other way, wrapping each element to halve its geometry, is not proposed: it rounds each piece by
 itself, so that pieces which meet can open a seam, and the corner cut works from whole pixels.
