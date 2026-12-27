@@ -95,8 +95,6 @@ interface Rec {
   hasCount: boolean;
   /** A badge in words: it gives way to the name. */
   hasWord: boolean;
-  /** The badge, for a screen reader: the same whatever of it is drawn. */
-  description: string | null;
   nameFit: NameFit;
   depth: Depth;
   isExpandable: boolean;
@@ -520,7 +518,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     const hasWord = badge !== "" && !isCount;
     return {
       key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
-      badge, hasCount: badge !== "" && isCount, hasWord, description: badge || null,
+      badge, hasCount: badge !== "" && isCount, hasWord,
       // The chevron after the name takes room that the floor does not allow for.
       nameFit: badgeForm === "a" && hasWord && !it?.children?.length ? "floor" : "plain",
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
@@ -659,7 +657,6 @@ export const Sidebar: FC<SidebarProps> = props => {
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
                   aria-label={r.label}
-                  aria-description={r.description}
                   aria-selected={r.isSelected}
                   aria-expanded={r.isExpanded}
                   focusable={false}
@@ -682,9 +679,9 @@ export const Sidebar: FC<SidebarProps> = props => {
                     {/* After the label, before the count and the actions, so their columns line up
                         on every row; at the row's end when it has neither. */}
                     {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                    {when(r.hasWord, <Badge role="none" $give={badgeForm === "b" ? "never" : "shrinks"} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                    {when(r.hasWord, <Badge $give={badgeForm === "b" ? "never" : "shrinks"} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   </Middle>
-                  {when(r.hasCount, <Badge role="none" $give="never" $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  {when(r.hasCount, <Badge $give="never" $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
