@@ -20,16 +20,18 @@
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "linux")]
+pub mod program;
 mod pump;
 mod view;
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use cef::*;
-use kit_core::surface::SurfaceHost;
+use kit_core::surface::{SurfaceClient, SurfaceHost};
 use kit_web::{EngineConfig, Events, ViewOptions, WebEngine, WebView};
 
 pub use view::CefView;
@@ -42,6 +44,10 @@ pub struct CefEngine {
 }
 
 static ENGINE: OnceLock<Arc<CefEngine>> = OnceLock::new();
+
+/// Whether the framework can be called at all. On macOS its library is loaded by the start, and until
+/// then every one of its functions is a null pointer.
+pub(crate) static IS_LOADED: AtomicBool = AtomicBool::new(cfg!(not(target_os = "macos")));
 
 /// Start-up marks, for measurements: when the engine was asked to start, when Chromium's
 /// context was ready.
@@ -146,6 +152,7 @@ fn start(config: &EngineConfig) -> Result<(), String> {
         if unsafe { load_library(Some(&*c.as_ptr().cast())) } != 1 {
             return Err(format!("cannot load the Embedded Framework at {lib}"));
         }
+        IS_LOADED.store(true, Ordering::Release);
         mac::install_app_protocol();
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
@@ -181,9 +188,12 @@ impl WebEngine for CefEngine {
     fn create(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, events: Events) -> Result<Arc<dyn WebView>, String> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let me = ENGINE.get().cloned().ok_or("no engine")?;
-        let view = Arc::new(CefView::new(id, me.clone(), host.clone(), events));
+        let view = Arc::new(CefView::new(id, me.clone(), host.size(), events));
         view::VIEWS.add(&view);
-        host.attach(Some(view.clone()));
+        view.draws_on(host.clone().attach(view.clone()));
+        if let Some(size) = host.size() {
+            view.resized(size);
+        }
         let v = view.clone();
         self.post(move || {
             if let Err(e) = me.start() {
