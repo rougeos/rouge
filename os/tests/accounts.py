@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F25, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F26, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
@@ -2932,6 +2932,22 @@ def part_fp():
            "patch 0011; without it the second ends with \"Directory not empty\")",
            aside_ok, json.dumps(rounds, indent=1)[:4000])
 
+    # F26: the standard folders told to an app (patch 0012, T1958).
+    di = r.get("dirs", {})
+    given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
+    said = lambda d, k: d.get(k, [""])[0]
+    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/user/Downloads")
+               and said(given, "save") == "yes" and said(given, "wrote") == "no"
+               and "saved" in di.get("file", "").splitlines()
+               and di.get("before") and di.get("before") == di.get("after")
+               and said(not_given, "told") == "no")
+    record("F26", "An app that is given the person's folder is told where Downloads is, and what it saves there is kept",
+           "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
+           "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
+           "person's own user-dirs.dirs is unchanged; an app started without ~/user is told nothing (our Flatpak's "
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           bool(dirs_ok), json.dumps(di, indent=1)[:4000])
+
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
     f19 = judge_styles(st)
@@ -3359,7 +3375,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).

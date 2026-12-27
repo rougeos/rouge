@@ -287,6 +287,13 @@ socket is never given.
   `XDG_CONFIG_HOME`, which the session gives to every process of the
   person's service manager (`50-rouge-session`); started without it, an app
   gets neither.
+- **The standard folders** (D407, patch `0012`): an app that is given
+  `~/user`, after the overrides and the ceiling, is also given the
+  person's `user-dirs.dirs`, read only, at its own `XDG_CONFIG_HOME`, so
+  that its Downloads, Documents and the others are the person's. Flatpak
+  does this for apps with the whole home only. An app without `~/user`,
+  or with only a folder below it, is told nothing, and what it saves to
+  its own idea of Downloads is lost when it ends. F26.
 - **Product image**: no ceiling file, so no app is granted anything,
   and every start prints the "Nothing is granted" line. This changes
   when D184's rulings give a product list.

@@ -621,6 +621,42 @@ def aside(user):
     return res
 
 
+# --- F26: the standard folders, told to an app (patch 0012; T1958) ------------
+
+# Inside the app: what it is told, a file saved where it takes Downloads to
+# be, and an attempt to write what it was told.
+DIRS_PROBE = r'''f=$XDG_CONFIG_HOME/user-dirs.dirs
+[ -s "$f" ] && echo told=yes || echo told=no
+XDG_DOWNLOAD_DIR=$HOME
+[ -s "$f" ] && . "$f"
+echo "download=$XDG_DOWNLOAD_DIR"
+echo saved > "$XDG_DOWNLOAD_DIR/fg-downloaded" && echo save=yes || echo save=no
+if { echo 'XDG_DOWNLOAD_DIR="$HOME/fg"' >> "$f"; } 2>/dev/null; then echo wrote=yes; else echo wrote=no; fi'''
+
+
+def dirs(user):
+    """An app that is given ~/user reads where Downloads is and saves there;
+    one that is not given it is told nothing."""
+    home = f"/home/{user}"
+    given, not_given = "org.rouge.Test.Ceil.Dirs", "org.rouge.Test.Ceil.NoDirs"
+    theirs = f"{home}/config/xdg/config/user-dirs.dirs"
+    with open(f"{WORK}/dirs.sh", "w") as f:
+        f.write(DIRS_PROBE)
+    os.chmod(f"{WORK}/dirs.sh", 0o644)
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {given} {not_given}", timeout=600),
+           "theirs": sh(f"cat {theirs}")[1], "before": sh(f"sha256sum {theirs}")[1]}
+    sh(f"rm -f {home}/user/Downloads/fg-downloaded")
+    for key, app, args in (("given", given, ""), ("not_given", not_given, "--nofilesystem=~/user")):
+        res[key] = as_user(user, f"flatpak run {args} --command=bash {app} -c \"$(cat {WORK}/dirs.sh)\" dirs 2>&1",
+                           timeout=180)[1]
+    res["file"] = sh(f"stat -c '%U %s' {home}/user/Downloads/fg-downloaded; cat {home}/user/Downloads/fg-downloaded")[1]
+    res["after"] = sh(f"sha256sum {theirs}")[1]
+    sh(f"rm -f {home}/user/Downloads/fg-downloaded")
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {given} {not_given}",
+                               timeout=600)
+    return res
+
+
 # --- F9: the permission ceiling (os/docs/flatpak-ceiling.md; T277) -----------
 #
 # Our Flatpak's patch 0003 caps every app's permissions to a list in the
@@ -2460,6 +2496,7 @@ def main():
     step("portal", lambda: portal(user))
     step("message_size", lambda: message_size(user))
     step("aside", lambda: aside(user))
+    step("dirs", lambda: dirs(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))

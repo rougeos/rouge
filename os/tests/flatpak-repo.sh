@@ -174,6 +174,9 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
+# F26: an app for the standard folders, and one that is not given ~/user.
+ceil Dirs ''
+ceil NoDirs ''
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
