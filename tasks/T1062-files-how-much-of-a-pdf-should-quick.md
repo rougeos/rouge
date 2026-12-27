@@ -1,11 +1,11 @@
 ---
 id: T1062
 title: Files — How much of a PDF should Quick Look show?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T02:59Z
+updated: 2026-12-27T03:00Z
 parent: T650
 ---
 
@@ -36,7 +36,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the scope in the Files specification and coordinate the corresponding panel work with Kit T102. Keep the motion review separate.
+- [x] Record the scope in the Files specification and coordinate the corresponding panel work with Kit T102. Keep the motion review separate.
 
 ## Log
 
@@ -48,3 +48,9 @@ Lean: 1
 - 2026-12-27T02:56Z started: Recording the owner’s choice of every page. I sent the scope to Kit T102 and kept the image motion review with T650.
 - 2026-12-27T02:59Z D547 includes every PDF page. Kit T102 agreed to plan paging separately from T650. The panel can use the existing open file and ask for each page as needed. Close and file changes must retire old reads and release the handle.
   - T1930 covers late replies and supplies sample pages for Kit. The design comparison will include a thumbnail strip.
+- 2026-12-27T03:00Z checked: Record the scope in the Files specification and coordinate the corresponding panel work with Kit T102. Keep the motion review separate.
+- 2026-12-27T03:00Z done
+
+## Result
+
+D547 in 688064ef2 includes every PDF page. Kit T102 has the plan and the checked sample reader. T1930 covers late replies. The panel still needs design and implementation.

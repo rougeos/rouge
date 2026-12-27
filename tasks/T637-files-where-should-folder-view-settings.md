@@ -1,11 +1,11 @@
 ---
 id: T637
 title: Files — Where should folder view settings live?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T02:59Z
+updated: 2026-12-27T03:00Z
 parent: T117
 ---
 
@@ -34,7 +34,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the owner’s preference for folder views and keep it distinct from restoring a window.
+- [x] Record the owner’s preference for folder views and keep it distinct from restoring a window.
 - [x] Identify the behavior to verify on reopening and renaming a folder.
 
 ## Log
@@ -61,3 +61,9 @@ Lean: 1
 - 2026-12-27T02:56Z The owner chose the visible Downloads preset and suggested reading the saved order when opening a folder. I will check that other open windows keep their existing order while new visits see the saved choice.
 - 2026-12-27T02:59Z D546 records a fixed Name A–Z default and a visible Downloads override that can be changed or reset. Sorting changes the current window and future opens. A second window already there keeps its order. D530 still keeps the view with the window.
   - T1929 checks the read on entry, history, restart, rename and reuse of a folder name.
+- 2026-12-27T03:00Z checked: Record the owner’s preference for folder views and keep it distinct from restoring a window.
+- 2026-12-27T03:00Z done
+
+## Result
+
+D546 and the Files specification landed in 688064ef2. The saved folder order applies to future opens. Other open windows keep their current order. The implementation trial continues in T1929.

@@ -1,11 +1,11 @@
 ---
 id: T1297
 title: Files — What should happen to the original after a move to another disk?
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T02:59Z
+updated: 2026-12-27T03:00Z
 parent: T797
 ---
 
@@ -41,7 +41,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the choice and its limits in the Files spec. Keep the existing refusal until the full operation can meet those limits.
+- [x] Record the choice and its limits in the Files spec. Keep the existing refusal until the full operation can meet those limits.
 
 ## Log
 
@@ -54,3 +54,9 @@ Lean: 1
 - 2026-12-27T02:55Z answered: option 1 (Remove the original to free the space.); What does macOS do? I guess the other option is to only propose copy on drag and drop to external media so make it a 2 step operation to move.
 - 2026-12-27T02:59Z D548 records removal only after verification of the copy at the requested name and confirmation that the same unchanged original can be removed. Kept the existing refusal for moves between volumes.
   - I answered the Finder question in the thread. T1931 asks about a drop gesture separately from the result of a verified move.
+- 2026-12-27T03:00Z checked: Record the choice and its limits in the Files spec. Keep the existing refusal until the full operation can meet those limits.
+- 2026-12-27T03:00Z done
+
+## Result
+
+D548 in 688064ef2 requires the verified copy and unchanged source before removal. Files still refuses moves between disks. T1931 covers how a drop requests a transfer.
