@@ -4,8 +4,8 @@ A part of the desktop's one program (T430; `kit/apps/shell`, T809): the black ba
 the screen. The compositor starts that program from its piece file (`kit/docs/shell-surfaces.md`),
 and `src/menuBar.tsx` is what it mounts. What the bar shows is in
 `src/topBar.tsx`; the middle of the bar, the overlay of a system change, in `src/barCenter.tsx`
-(T555, the design settled in T194), with its rules in `src/useBarCenter.ts`. Its checks are
-`test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
+(T555, the design settled in T194), with its rules in `src/useCenterRules.ts` and what tells them
+of changes in `src/useBarCenter.ts`. Its checks are `test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
 
 The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
 mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. It also
@@ -19,6 +19,21 @@ workflow the build job builds it and hands it to the checks beside the native mo
 the checks' part builds it where cargo is (`kit/docs/ci.md`). Without it the volume stays unknown
 and the keys do nothing.
 
+What plays is in the middle too (step 3): the player the system shows (`player.current`; one
+player, no chooser), as an item in the bar that grows into its panel under the pointer, with
+previous, play or pause and next; the media keys press the same player. A press or a drag on the
+panel's line goes to that place in the track, where the player can. The item stays while the
+pill shows; the panel and the pill are never out together: a change while the panel is out takes
+its place, in the same shape, and the panel comes back after it if the pointer has stayed
+(`src/useCenterRules.ts`). The design is the prototype's (T313, T194) with the owner's changes
+since; where the real data differs (no picture from the player yet, no live level until the spectrum, a stream's
+unknown length, no artist, a button the player cannot use) the canvas entry "Menu bar: now
+playing, real data" puts the two side by side.
+
+What the bar never shows: a write that waits (the volume, a press on the player), one refused,
+one unavailable (a tool or a player that does not answer within the helper's bound, 2 s), one
+superseded, and nothing of a refusal's words. The pill and the panel show only what is read back.
+
 ## Known limits
 
 - Reduced motion: the bar cannot read the setting yet (the system's values, T556, have no source
@@ -26,8 +41,15 @@ and the keys do nothing.
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
-  visible: the prototype has no form for it. A write that is refused shows nothing either (the
-  pill shows only what is read back), and nothing of a refusal's words is shown.
+  visible: the prototype has no form for it. With no player shown, the media keys do nothing.
+- No picture from the player yet (T555): the bar makes no network request and decodes no file a
+  player names, so every song has a gradient, picked by a hash of its title and artist, which
+  stays the artwork of a song with no picture. The tiny live level beside the title comes with the
+  spectrum (step 4). Where the system knows no length or no position (T610: a stream, a
+  player that does not say), the panel's lower row says the player's name.
+- The panel's line takes no press in the running bar yet (T555): the system's player has no way to
+  ask for a place in the track, so `canSeek` is false there and the line only shows where the track
+  is. The canvas has it.
 - A held volume key at the real tool's speed is not yet seen on real hardware. The checks hold one
   with the stand-in tool (30 to 60 ms a write, about a key's repeat: every step written and shown
   in order) and with half-second writes (the waiting steps replaced by the last, the words never
