@@ -1,6 +1,6 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 4 are
+Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 5 are
 done.
 The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
 gestures."
@@ -66,12 +66,20 @@ written so that neither can happen here.
 3. the one in sight on the screen that T985's rules pick.
 
 If that desktop is not in sight, the window opens there, takes nothing and asks for attention, as a
-window opened unasked does today.
+window opened unasked does today. "Where the person pressed" is known for a token's press, for a press in
+the app itself, and for the first window of a program that was started for a press.
 
 **Going to a window elsewhere.** When the person picks an app in the dock or the launcher, or
 follows a link into one, a window on the desktop in sight comes first. If there is none, the row
 moves to the app's last used window. macOS does the second by default and has a setting (D, [1]).
 An app that asks by itself only gets the mark (R: the rule of T511).
+
+Which window it is, the app says, as it uses the token. Only when the token came from the shell and named
+an app does one of that app's windows in sight come in its place: the person went to the app then, and not
+to a document.
+
+**They have gone on since.** If the window's desktop was in sight as the person pressed, and they have
+gone to another, that is their later wish. The window is marked, and the row does not move back.
 
 **Closing the last window** leaves the person on that desktop. The keyboard never goes to a window
 that is out of sight.
@@ -290,7 +298,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 4 are built and change nothing that can be
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 5 are built and change nothing that can be
 seen. Nobody can reach a second desktop before piece 6.
 The lines are estimates, without the checks.
 
