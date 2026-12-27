@@ -11,12 +11,14 @@ the Secure Boot build (needs SMM) and a variable store with our test keys
 enrolled are used.
 """
 import glob
+import json
 import os
 import re
 import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -61,7 +63,8 @@ class Facts(dict):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None):
+                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None,
+                 usb=False):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -80,6 +83,9 @@ class VM:
         # More QEMU arguments, appended last: for example a display device
         # and a QMP socket for screenshots (integrity test G1).
         self.extra_args = list(extra_args)
+        # A USB controller and the machine's monitor (QMP), for disks that are
+        # plugged in and pulled out while it runs: plug() and unplug().
+        self.usb, self.monitor_path = usb, None
         # The CPU model; by default the host's, or QEMU's "max" when emulated.
         self.cpu = cpu
         self.buf = b""
@@ -140,6 +146,10 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
+        if self.usb:
+            # A folder of its own: a socket's path has a length limit.
+            self.monitor_path = os.path.join(tempfile.mkdtemp(prefix="qmp-"), "s")
+            args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8", "-qmp", f"unix:{self.monitor_path},server=on,wait=off"]
         args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
@@ -190,6 +200,8 @@ class VM:
             self.sock.close()
         if hasattr(self, "logf"):
             self.logf.close()
+        if self.monitor_path:
+            shutil.rmtree(os.path.dirname(self.monitor_path), ignore_errors=True)
 
     def power_cut(self):
         """Kill QEMU at once, as pulling the power would, and the software TPM
@@ -210,6 +222,54 @@ class VM:
 
     def __exit__(self, *exc):
         self.stop()
+
+    # -- disks that come and go --------------------------------------------
+    def qmp(self, command, **arguments):
+        """One command of the machine's monitor (QMP); what it returned. An
+        error of QEMU's is a RuntimeError with its text."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(30)
+            s.connect(self.monitor_path)
+            with s.makefile("rw") as f:
+                f.readline()  # the greeting
+                for name, args in (("qmp_capabilities", {}), (command, arguments)):
+                    f.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+                    f.flush()
+                    while True:  # events come in between
+                        r = json.loads(f.readline())
+                        if "return" in r or "error" in r:
+                            break
+        if "error" in r:
+            raise RuntimeError(f"{command}: {r['error'].get('desc')}")
+        return r["return"]
+
+    def plug(self, name, image, *, serial, read_only=False, write_rate=None):
+        """Plug a USB stick in: IMAGE (raw) with that serial number. With
+        WRITE_RATE it takes no more than so many bytes a second. Needs usb=True."""
+        disk = {"driver": "raw", "read-only": read_only,
+                "file": {"driver": "file", "filename": image, "read-only": read_only}}
+        if write_rate:
+            self.qmp("object-add", **{"qom-type": "throttle-group", "id": f"{name}-rate",
+                                      "limits": {"bps-write": write_rate}})
+            disk = {"driver": "throttle", "throttle-group": f"{name}-rate", "read-only": read_only, "file": disk}
+        self.qmp("blockdev-add", **{"node-name": name, **disk})
+        self.qmp("device_add", driver="usb-storage", id=f"{name}-usb", bus="plug.0", drive=name,
+                 serial=serial, removable=True)
+
+    def unplug(self, name, *, write_rate=None):
+        """Pull it out, without a word to the system in the machine."""
+        self.qmp("device_del", id=f"{name}-usb")
+        for _ in range(100):  # the drive is let go a moment after the device
+            try:
+                self.qmp("blockdev-del", **{"node-name": name})
+                break
+            except RuntimeError as e:
+                last = e
+                time.sleep(0.1)
+        else:
+            raise last
+        if write_rate:
+            self.qmp("object-del", id=f"{name}-rate")
 
     # -- console ----------------------------------------------------------
     def text(self):

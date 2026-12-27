@@ -8572,6 +8572,165 @@ def press_key(qsock, qcode):
             time.sleep(0.1)
 
 
+def t_external_disks():
+    """G29 (task T2034): a trial of external disks through the image's own disk
+    service, for the design of a service of ours in front of it. USB disks are
+    plugged in and pulled out while the machine runs; the guest's half is
+    os/tests/external-disks-guest.py. What the design rests on is checked, and
+    every answer is recorded."""
+    title = "External disks: opened by the person at the screen alone, and never called ejected while something is open"
+    crit = ("A person behind opens, closes, ejects and formats nothing, and cannot enter the other's volume. With one volume "
+            "of two held, its close and the eject are refused as busy and it stays readable. A program that lets go within the "
+            "second is waited for, and that second does not end a real write-out: 60 MB on a disk of 10 MB/s are whole after the "
+            "eject, with the disk pulled out at once. What a program had been told is written is whole after a disk is pulled "
+            "out during a write, and its folders are cleaned away. A disk put back has a new number. While the old disk's device "
+            "is held open the next disk does not get its name. A read-only disk opens read-only")
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
+    slow = 10_000_000
+    img = {}
+    data = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"  # what other systems give a data partition
+    for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
+                        "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
+                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n"}.items():
+        img[name] = os.path.join(A.work, f"g29-{name}.img")
+        with open(img[name], "wb") as f:
+            f.truncate((3 << 30) if name == "two" else (128 << 20))
+        sh("sfdisk", "-q", img[name], input=table, text=True)
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01"}
+    said, order, t0 = {}, [], time.time()
+    v = vm(overlay("G29"), "G29", usb=True)
+
+    def g(cmd, timeout=300):
+        _, out = v.run(f"python3 -I /run/g29/external-disks-guest.py {cmd} 2>&1", timeout=timeout)
+        order.append(f"=== {cmd}  [{time.time() - t0:.0f} s]\n{out}")
+        print(order[-1], flush=True)
+        for line in out.splitlines():
+            f = line.split(" | ", 2)
+            if len(f) == 3:
+                said[f[0]] = f[2]
+        if "Traceback (most recent call last)" in out or "no disk " in out:
+            said[f"broken {cmd}"] = out[-300:]
+
+    def plug(name, **kw):
+        v.plug(name, img[name], serial=kw.pop("serial", serial[name]), **kw)
+
+    ended = ""
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g29 && chmod 755 /run/g29", check=True)
+        push_file(v, guest, "/run/g29/external-disks-guest.py")
+        g("setup", timeout=600)
+        for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET")):
+            plug(name)
+            g(f"make {serial[name]} {volumes}")
+            v.unplug(name)
+        g("users-of-udisks")
+        g("early")
+        # Two volumes on one disk.
+        plug("two")
+        for case in ("open-two", "view", "busy", "let-go", "forced"):
+            g(case)
+        v.unplug("two")
+        # Pulled out during a write, and put back.
+        plug("two")
+        g("writing")
+        v.unplug("two")
+        g("pulled")
+        plug("two")
+        g("back")
+        g("close-all back TWO01 2")
+        v.unplug("two")
+        # The same label twice; a request that comes late.
+        plug("a")
+        plug("b")
+        g("same-label")
+        g("close-all same-a AAA01")
+        g("close-all same-b BBB01")
+        v.unplug("a")
+        v.unplug("b")
+        plug("a")
+        g("note-a")
+        v.unplug("a")
+        g("settled")
+        plug("b")
+        g("stale")
+        v.unplug("b")
+        plug("a")
+        g("pin")
+        v.unplug("a")
+        plug("b")
+        g("pinned")
+        v.unplug("b")
+        plug("a", serial="ROA01", read_only=True)
+        g("read-only")
+        v.unplug("a")
+        plug("odd")
+        g("odd")
+        v.unplug("odd")
+        # A slow disk: closed in time, and pulled out while it is being closed.
+        plug("two", write_rate=slow)
+        g("slow")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole")
+        g("portal")
+        g("behind")
+        v.unplug("two")
+        plug("two", write_rate=slow)
+        g("cut")
+        v.unplug("two", write_rate=slow)
+        g("cut-after")
+        plug("two", write_rate=slow)
+        g("cut-back")
+        g("close-all cut TWO01 2")
+        v.unplug("two", write_rate=slow)
+        plug("two", write_rate=slow)
+        g("signout")
+        v.unplug("two", write_rate=slow)
+        # The text files of the design, laid over this start.
+        g("setup-again")
+        g("files")
+        plug("a")
+        g("form")
+        v.unplug("a")
+        plug("b")
+        g("form-next")
+        v.unplug("b")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ended = f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}"
+    finally:
+        v.stop()
+    refused = r"NotAuthorized(CanObtain)?: .*"
+    want = {
+        "behind-open": refused, "behind-eject": refused, "behind-format": refused, "behind-close": refused,
+        "behind-reads": r"[12]: .*Permission denied.*", "system-disk-open": refused,
+        "open-1": r"ok: /run/media/ann/DATA .*", "open-2": r"ok: /run/media/ann/MORE .*",
+        "seen-by-running": r"sees /run/media/ann/.*TWO01-.*",
+        "busy-close-1": r"ok: .*", "busy-close-2": r"DeviceBusy: .*", "busy-eject": r"DeviceBusy: .*",
+        "busy-left": r"1 not mounted; 2 /run/media/ann/MORE, reads TWO01-2",
+        "closing-lets-go": r"ok: .*", "closing-stays": r"DeviceBusy: .*", "closing-stays-left": r"/run/media/ann/DATA",
+        "forced-eject": r"(?!ok).*", "forced-eject-after": r"ok: .*",
+        "pull-mounts": r"unmounted by the disk service; left behind: \[\]", "pull-writer": r"stopped at (write|writing out): .*",
+        "back-data": r"(\d+) of \1 MB whole.*", "back-held-folder": r"who.txt from the held folder: (?!TWO01).*",
+        "stale-open": r"ok: .*", "bound-refused": r".*: gone",
+        "pin-stale-open": r"(?!ok).*", "readonly-write": r"1: .*Read-only file system",
+        "slow-close": r"ok: .*", "whole": r"60 of 60 MB whole.*", "slow-eject": r"ok: .*",
+        "form-person-open": r"(?!ok).*", "form-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1 .*", "form-format": refused,
+        "form-internal": refused, "form-raw-read": r"512", "form-raw-write": r".*Permission denied.*",
+        "form-raw-internal": r"(?!512).*Permission denied.*", "form-next-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1 .*",
+    }
+    wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
+    was, now = (re.search(p, said.get("back-number", "")) for p in (r"number (\d+), is", r"is \w+ number (\d+)"))
+    if not (was and now and int(now[1]) > int(was[1])):
+        wrong.append(f"the disk put back has no higher number: {said.get('back-number')}")
+    wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
+    record("G29", title, crit, not wrong and not ended,
+           "\n".join(["not as wanted: " + w for w in wrong] or ["every answer as wanted"])
+           + f"\n--- G29 took {time.time() - t0:.0f} s\n{ended}\n" + "\n".join(order))
+
+
 def t_delivery():
     """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
@@ -9362,6 +9521,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
+TESTS["G29"] = t_external_disks  # external disks through the image's own disk service: a trial (task T2034)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

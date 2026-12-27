@@ -179,6 +179,10 @@ GROUPS = {
     "setup": [
         "G26",
     ],
+    # External disks, plugged in and pulled out (T2034): a trial, one boot.
+    "disks": [
+        "G29",
+    ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
