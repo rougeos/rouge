@@ -29,6 +29,8 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. Fix: a system service that refuses a caller before reading its call is now heard** (T1859): the
+  result is its error (`NotAllowed`), not `unknown`; one that closes so and says nothing is `notSent`.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
