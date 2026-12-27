@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { getDb, useLiveQuery, type LiveDb } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
 import type { AppSource } from "@rouge-kit/system";
-import { listedOffer, searchTerms, type Listing } from "./listings.ts";
+import { catalogMarks, catalogSelection, listedOffer, searchTerms, type Listing } from "./listings.ts";
 import type { StoreActionsController } from "./useStoreActions.ts";
 import type { StoreCatalogsController } from "./useStoreCatalogs.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
@@ -21,9 +21,9 @@ export function createStoreIndex(db: LiveDb) {
 }
 
 export function catalogKey(source: AppSource, architecture: string, locale: string) {
-  if (!source.isOn || source.mark.kind !== "value" || source.catalogue.kind !== "value" ||
-      source.catalogue.value.mark.kind !== "value") return undefined;
-  return JSON.stringify([source.name, source.mark.value, source.catalogue.value.mark.value,
+  const marks = catalogMarks(source);
+  if (!marks) return undefined;
+  return JSON.stringify([source.name, marks.source, marks.catalog,
     source.branch.kind === "value" ? source.branch.value : "", architecture, locale]);
 }
 
@@ -85,7 +85,7 @@ export const useStoreIndex = controller(function useStoreIndex(
   const selectionFor = useCallback((row: Listing) => {
     if (shown.current !== matches || !isCurrent() || !observation.isCurrent() ||
         !matches.includes(row) || db.current(entry) !== rows) return undefined;
-    return { id: row.id, offer: { source: row.source } };
+    return catalogSelection(row);
   }, [matches, isCurrent, observation, db, entry, rows]);
 
   const selected = catalogs.find(item => item.source === store.page?.source);

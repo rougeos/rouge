@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T02:11Z
 parent: T1642
 ---
 
@@ -35,3 +35,5 @@ To find out first: how long real updates take, and what a sleep in the middle do
 - 2026-12-26T21:21Z Pushed 4f4347874 to base/apps-origin; image and accounts run under way.
 - 2026-12-26T22:02Z Run of 4f4347874: F14 passed with the new hold check; the only failure is SV11 (known). Not tried: a real sleep, a real charger or battery, and how often an update finishes before sleep on a real computer.
 - 2026-12-27T00:21Z On `main` with the seventh joint branch, its full run green (52017867956). Left are the three measurements, on a computer that really sleeps.
+- 2026-12-27T02:11Z First trial on the test PC, on the ordinary line: three open apps in an older build (2, 65 and 133 MB), nobody at the computer. All three were updated before the computer went to sleep, and it slept as it should.
+  - A second trial runs on a line slowed to 4 Mbit/s.

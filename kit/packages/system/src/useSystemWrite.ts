@@ -7,8 +7,9 @@ import { watch, write, type WriteResult } from "./family.ts";
 import type { WritableSource } from "./sources.ts";
 
 /** Why the last write did not happen: the service said no (in its own words), there was nothing
- *  to write to (no service, no output, no tool), or the value was not one the source takes. Of what the
- *  computer remembers, also: it was not kept, or nobody can say whether it was (T1780). */
+ *  to write to (no service, no output, no tool: nothing was sent), the value was not one the source
+ *  takes, or nobody can say whether it happened. Of what the computer remembers, also: it was not
+ *  kept (T1780). */
 export type SystemRefusal = Extract<WriteResult, { kind: "refused" | "unavailable" | "invalid" | "notKept" | "unknown" }>;
 
 export interface SystemWrite<W> {

@@ -5,16 +5,18 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:02Z
+updated: 2026-12-27T02:49Z
 waiting: the owner
-preview: canvas kit/t951-empty-state: Empty state: in Files (compare); Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
+preview: canvas kit/t951-empty-state: Empty state: the icon (compare); Empty state; Empty state: narrow, long words; Empty state: while loading
 ---
 
 ## Goal
 
-A pane with nothing in it says so in one standard way: a title, one sentence, an optional icon and at most one action.
+A pane with nothing in it says so in one standard way: a title, an optional icon, an optional sentence, and at most two buttons side by side.
 
 The owner said yes to such a control (D201); T282 lists it among the missing controls. Notes, Files and Messages each need it, and none should draw its own.
+
+One quiet style serves every app, Files included, also where something failed (the owner, 2026-12-27, in the thread).
 
 A design round comes first.
 
@@ -40,6 +42,15 @@ A design round comes first.
   - Files also needs two things the first cases did not: a title without a sentence, and two buttons side by side
   - the entry is "Empty state: in Files (compare)"; the entries of iteration 2 are as they were, and its two questions still stand: the spacing, and what a pane shows while it loads
   - your turn: does Quiet work for the empty folder and the search, and which look for the folder that failed? Titles are written both ways here, "No Notes Yet" and "This folder is empty": which one for all apps?
+- 2026-12-27T02:16Z owner: - The spacing tweaks are good.
+  - Let's maybe make the icon just a little bit brighter, so that we can also use this same quiet style for the files app states.
+- 2026-12-27T02:16Z agent, state: seen
+- 2026-12-27T02:16Z agent, state: Making the icon a little stronger, and Quiet the one style for Files too.
+- 2026-12-27T02:32Z agent, iteration 4: the icon is a little stronger, and one quiet style now serves every app, Files included
+  - the icon goes from 30% to 42%, in light and in dark. The entry "Empty state: the icon (compare)" shows it between the old one and a stronger one at 50%. My pick is 42%: it is easy to see now, and the title still comes first
+  - "Empty state" shows the one style in Notes, Messages and the three cases of Files. The darker look for a failed folder is gone
+  - titles are now all written as macOS writes them, "This Folder Is Empty". You had not said, so this is my proposal
+  - your turn: is 42% right, are the titles right, and is the loading rule right (nothing for 0.3 s, then a small busy sign)? If all three are, the design is done and I build it into the library
 
 ## Done when
 
@@ -91,3 +102,21 @@ A design round comes first.
   - Waiting for the owner's answer in the thread.
 - 2026-12-26T12:02Z The owner on 26 December in T866, “the "quiet" look that I liked for the others, might not work as well here”.
   - Include the approved Files empty folder and failed folder with Retry from T866. The same control should handle a friendly absence and an error with a way forward.
+- 2026-12-27T02:16Z The owner answered iterations 2 and 3, in the thread, on 2026-12-27 at 02:16Z:
+  - "- The spacing tweaks are good.
+  - Let's maybe make the icon just a little bit brighter, so that we can also use this same quiet style for the files app states."
+  - Settled: the spacing; one quiet style for every app, Files included, so the third look (a darker title for a failure) goes.
+  - Next: the icon a step stronger, in light and dark.
+  - Not answered yet: the loading rule, and which way titles are written.
+- 2026-12-27T02:20Z preview: canvas kit/t951-empty-state: Empty state: the icon (compare); Empty state; Empty state: narrow, long words; Empty state: while loading
+- 2026-12-27T02:20Z Iteration 4 is ready and not posted yet: da7665c72 on kit/t951-empty-state, drawn and looked at in light and dark (hosted gh-52043333952), types checked.
+  - The icon goes from 30% to 42% (about 3:1 on the light pane, by calculation, where it was 2.1:1). One style for every app; the darker look for a failure is gone. Titles are in title case, as a proposal.
+  - The task tool held the post: the branch lacked a repair of the canvas (3e1d44944, T1616). It is taken as a patch in 321d351d6, and the types and the canvas-focus check run on it now (hosted gh-52043624806).
+- 2026-12-27T02:32Z Iteration 4 is posted, from 321d351d6 on kit/t951-empty-state.
+  - The canvas's repair from main (T1616) works on this branch: its check passes, six of six, on the side branch kit/t951-files-cases (hosted gh-52044369955). One page in that check was exchanged for one that this branch has.
+  - Not opened on a Mac: the pictures were drawn on Linux.
+  - Waiting for the owner's answer in the thread: the icon at 42%, how titles are written, the loading rule.
+- 2026-12-27T02:49Z reworded the goal; it was:
+  - A pane with nothing in it says so in one standard way: a title, one sentence, an optional icon and at most one action.
+  - The owner said yes to such a control (D201); T282 lists it among the missing controls. Notes, Files and Messages each need it, and none should draw its own.
+  - A design round comes first.

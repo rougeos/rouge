@@ -5,7 +5,8 @@
 //
 // Each launch is written to RESTORE_OUT, a JSON line each, with the time it came. RESTORE_ANSWER: what
 // the handler of `restore` answers with, a promise that resolves after that many milliseconds, or
-// `never`. RESTORE_ASKS: the `id`s that it asks about as it starts, whether the desktop has forgotten
+// `never`. With RESTORE_ANOTHER, an `activate` to an app with windows opens one more, as an editor does.
+// RESTORE_ASKS: the `id`s that it asks about as it starts, whether the desktop has forgotten
 // them; what it is told is written beside RESTORE_OUT.
 import { appendFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
@@ -21,6 +22,7 @@ const OUT = process.env.RESTORE_OUT ?? "";
 const ROWS: readonly string[] = JSON.parse(process.env.RESTORE_ROWS ?? "[]");
 const OPEN: readonly string[] = JSON.parse(process.env.RESTORE_OPEN ?? "[]");
 const IS_ONE = process.env.RESTORE_ONE === "1";
+const IS_ANOTHER = process.env.RESTORE_ANOTHER === "1";
 const ANSWER = process.env.RESTORE_ANSWER;
 const ASKS = process.env.RESTORE_ASKS;
 const SIZE = { width: 320, height: 220 };
@@ -65,7 +67,7 @@ const App: FC = () => {
         });
       }
     } else if (launch.kind === "activate") {
-      setOpen(now => (now.length ? now : OPEN));
+      setOpen(now => (!now.length ? OPEN : IS_ANOTHER ? [...now, `more${now.length}`] : now));
     }
   }), []);
 
