@@ -11,7 +11,8 @@
 // One line a case, "PASS name: seen" or "FAIL name: seen", and last "full-volume: n failed".
 // KIT_STATE_FAULT puts one of the rules' faults back, to see it caught: no-keep (the log is not
 // kept), no-room (none is set aside), no-cap (the database may grow past its file), shared-index (the
-// ordinary way of opening), cow (the folder is copied on write).
+// ordinary way of opening), cow (the folder is copied on write), no-restart (a write begins without a
+// look at how long the log is).
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -112,6 +113,30 @@ async function openApp(bundle) {
       return { pages: db.get("PRAGMA page_count").page_count, free: db.get("PRAGMA freelist_count").freelist_count, checkpoint };
     },
     check: () => ({ integrity: db.get("PRAGMA integrity_check").integrity_check, rows: db.get("SELECT count(*) AS n FROM win").n, last: db.get("SELECT max(n) AS n FROM win").n }),
+    /** Writes while another connection, on a thread of its own, keeps reading, and holds each reading
+     *  a moment, as a long query does: the log cannot be started over under it. */
+    async beside({ count }) {
+      const stop = new Int32Array(new SharedArrayBuffer(4));
+      const thread = new Worker(new URL(import.meta.url), { workerData: { bundle, stop }, env: process.env });
+      const ended = new Promise((resolve, reject) => thread.once("exit", resolve).once("error", reject));
+      await new Promise((resolve) => thread.once("message", resolve));
+      const said = write(count);
+      Atomics.store(stop, 0, 1);
+      Atomics.notify(stop, 0);
+      await ended;
+      return said;
+    },
+    readUntil(stop) {
+      const pause = (ms) => Atomics.wait(stop, 0, 0, ms);
+      while (!Atomics.load(stop, 0)) {
+        db.raw.exec("BEGIN");
+        db.raw.get("SELECT count(*) FROM win");
+        pause(20);
+        db.raw.exec("COMMIT");
+        pause(2);
+      }
+      db.raw.close();
+    },
     /** More connections, each on a thread of its own, all writing as this one does. */
     async together({ count, writers }) {
       const threads = Array.from({ length: writers - 1 }, () => new Worker(new URL(import.meta.url), { workerData: { bundle, count }, env: process.env }));
@@ -143,6 +168,7 @@ async function secondThread() {
   const does = await openApp(workerData.bundle);
   await does.open();
   parentPort.postMessage("ready");
+  if (workerData.stop) return does.readUntil(workerData.stop);
   await new Promise((resolve) => parentPort.once("message", resolve));
   parentPort.postMessage(does.write({ count: workerData.count }));
 }
@@ -383,6 +409,18 @@ async function others(work, bundle) {
       volume.drop();
     }
   }
+  {
+    const { volume, running } = await begun(work, bundle);
+    try {
+      fill(volume);
+      const said = await running.ask("beside", { count: WRITES });
+      const check = await running.ask("check");
+      say("read-alongside", all(said, WRITES) && check.integrity === "ok", { said, check });
+    } finally {
+      await running.finish("SIGKILL");
+      volume.drop();
+    }
+  }
   for (const [what, damage] of [
     ["no-database", (path) => writeFileSync(path, "x".repeat(8192), { flag: "r+" })],
     ["broken-pages", (path) => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(readFileSync(path).length - 4096, 0x5a)]), { flag: "r+" })],
@@ -511,6 +549,7 @@ const FAULTS = {
   "no-cap": ["index.ts", "        keepWithin(raw, path);\n", ""],
   "shared-index": ["platform.ts", "isFile && !options?.isShared ? forOneProcess(path) : path", "path"],
   cow: undefined,
+  "no-restart": ["index.ts", "db.beginWithinRoom = beginWithinRoom(raw, asker);", ""],
 };
 
 async function build(outfile) {
