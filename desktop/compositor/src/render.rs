@@ -1952,7 +1952,7 @@ where
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
         );
-        tag(s, &out, "drag picture");
+        tag(s, out, "drag picture");
     }
     let before = out.len();
     for (buf, (pw, ph), at) in s.pieces {
