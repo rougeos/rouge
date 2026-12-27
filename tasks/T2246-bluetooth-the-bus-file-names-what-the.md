@@ -1,11 +1,11 @@
 ---
 id: T2246
 title: Bluetooth: the bus file names what the sound server needs
-status: queued
+status: in-progress
 owner: t2246-bt-rights
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:43Z
+updated: 2026-12-27T23:51Z
 parent: T193
 ---
 
@@ -25,3 +25,6 @@ This is the first half of what Kit's Bluetooth menu needs (T2224), and it stands
 ## Log
 
 - 2026-12-27T23:43Z assigned: t2246-bt-rights
+- 2026-12-27T23:47Z started
+- 2026-12-27T23:47Z Branch base/bt-rights from base/joint-15. Read the sources the image has: BlueZ 5.88, PipeWire 1.6.11, WirePlumber 0.5.19, D-Bus 1.16.4. The image enables mpris-proxy at every sign-in, so its calls count too; obexd is started by nothing.
+- 2026-12-27T23:51Z Pushed the test alone (BT4, image and that test): the run on BlueZ's own bus file, expected red, also lists what the sound server asks.
