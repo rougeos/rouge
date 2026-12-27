@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Which native module for macOS a worktree takes without compiling it (T673): the stamp and the
-name of its inputs (apps/canvas/dev/addon-inputs), the module main's workflow keeps
-(dev/addon-prebuilt), and the workflow's own limits. A small git repository stands in for ours, and
+"""Which native module for macOS a worktree takes without compiling it (T673, T2087): the stamp and
+the name of its inputs (apps/canvas/dev/addon-inputs), the modules our workflow keeps for main and
+for a branch (dev/addon-prebuilt), the command that has a branch's made (tests/tools/ci), and the
+workflow's own limits. A small git repository stands in for ours, and
 `gh` for GitHub: it gives answers written in the form the API gave on 2026-12-23. Nothing is asked
 of GitHub and nothing is compiled.
 
@@ -16,6 +17,8 @@ HERE, ELSEWHERE = 1491958792, 1500000001
 NODE = "kit_node_host.node"
 GH = """#!/usr/bin/env bash
 # gh api repos/rougeos/rouge/PATH [...]: the file of that name in $ANSWERS, noted in $ANSWERS/asked
+# gh workflow run ...: noted in $ANSWERS/started; prints a run's address, as gh does
+if [ "$1" = workflow ]; then echo "$*" >> "$ANSWERS/started"; echo https://github.com/rougeos/rouge/actions/runs/9; exit; fi
 p=${2#repos/rougeos/rouge/}; p=${p%%\\?*}; echo "$p" >> "$ANSWERS/asked"
 echo "$HOME" >> "$ANSWERS/homes"
 f=$ANSWERS/$(tr / _ <<<"$p"); [ -f "$f" ] || { echo "HTTP 404: $2" >&2; exit 1; }
@@ -427,6 +430,200 @@ class Fetch(Case):
         self.assertEqual(ask(), 1)
 
 
+class Branch(Case):
+    """A branch's module, made by a run by hand (T2087). self.top is a worktree on kit/x, whose Rust
+    is not main's; self.main is the main checkout."""
+    def setUp(self):
+        super().setUp()
+        self.main, self.top = self.top, os.path.join(self.dir, "wt")
+        subprocess.run(["git", "-C", self.main, "worktree", "add", "-q", "-b", "kit/x", self.top], check=True, env=self.env)
+        self.write("kit/crates/core/src/lib.rs", "fn mine() {}\n")
+        self.head = self.commit("its Rust")
+        self.push()
+
+    def push(self, branch="kit/x"):
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+
+    def documents(self, message="words"):
+        """A commit that changes nothing the module is made of."""
+        self.write("note.md", message + "\n")
+        return self.commit(message)
+
+    def made(self, commit=None, branch="kit/x", by=None, run=None):
+        self.kept(commit=commit, by={"head_branch": branch, **(by or {})},
+                  run={"head_branch": branch, "event": "workflow_dispatch", **(run or {})})
+
+    def takes(self):
+        p = self.fetch()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout.strip(), p.stderr
+
+    def test_branch_takes_its_own_and_says_so(self):
+        self.made()
+        module, said = self.takes()
+        self.assertIn(f"the branch's, kit/x, commit {self.head[:9]}, run 5", said)
+        self.assertTrue(self.matches(module))
+        again, said = self.takes()
+        self.assertEqual(again, module)
+        self.assertIn("the branch's, kit/x, run 5, kept here", said)
+
+    def test_branch_takes_mains_first(self):
+        self.git("reset", "-q", "--hard", "origin/main")
+        self.kept()
+        self.assertIn("main's own", self.takes()[1])
+
+    def test_branch_takes_its_older_commit_of_the_same_inputs(self):
+        self.documents()
+        self.push()
+        self.documents("not pushed")
+        self.made(commit=self.head)
+        self.assertIn(self.head[:9], self.takes()[1])
+
+    def test_branch_refuses_its_older_commit_of_other_inputs(self):
+        self.write("kit/crates/core/src/lib.rs", "fn later() {}\n")
+        self.commit("later Rust")
+        self.push()
+        self.made(commit=self.head)
+        self.refused("has other inputs")
+
+    def test_branch_refuses_a_commit_origin_has_not_on_it(self):
+        self.made(commit=self.documents("not pushed"))
+        self.refused("is not on the branch as origin has it")
+
+    def test_branch_refuses_a_commit_the_checkout_has_not(self):
+        newer = self.documents()
+        self.push()
+        self.git("reset", "-q", "--hard", self.head)
+        self.made(commit=newer)
+        self.refused("is not in this checkout's history")
+
+    def test_branch_refuses_a_commit_of_another_branch_with_the_same_inputs(self):
+        self.git("checkout", "-q", "-b", "kit/y")
+        other = self.documents("another branch's")
+        self.push("kit/y")
+        self.git("checkout", "-q", "kit/x")
+        self.made(commit=other)
+        self.refused("is not on the branch as origin has it")
+
+    def test_branch_refuses_another_branchs_artifact(self):
+        self.made(by={"head_branch": "kit/y"})
+        self.refused("none is kept of a run by hand")
+
+    def test_branch_refuses_a_run_that_says_another_branch(self):
+        self.made(run={"head_branch": "kit/y"})
+        self.refused("none is kept of a run by hand")
+
+    def test_branch_refuses_a_run_that_a_push_started(self):
+        self.made(run={"event": "push"})
+        self.refused("none is kept of a run by hand")
+
+    def test_branch_refuses_another_repository(self):
+        self.made(by={"head_repository_id": ELSEWHERE})
+        self.refused("none is kept of a run by hand")
+
+    def test_branch_refuses_what_origin_no_longer_has(self):
+        self.made()
+        # Gone there; this machine's view of it stays.
+        self.git("--git-dir", os.path.join(self.dir, "origin.git"), "update-ref", "-d", "refs/heads/kit/x")
+        self.refused("could not be fetched")
+
+    def test_branch_module_is_for_that_branch_alone(self):
+        self.made()
+        module, _ = self.takes()
+        self.git("checkout", "-q", "-b", "kit/y")
+        self.push("kit/y")
+        # The same inputs: nothing but the branch keeps it from being taken.
+        self.assertFalse(self.matches(module))
+        self.assertIn("the branch it is for (kit/x)", self.run_("addon-inputs", "why", self.top, module).stdout)
+        self.assertEqual(self.run_("addon-inputs", "first", self.top, module).returncode, 1)
+        self.refused_branch("none is kept of a run by hand")
+        self.git("checkout", "-q", "--detach")
+        self.assertFalse(self.matches(module))
+
+    def refused_branch(self, why):
+        p = self.fetch()
+        self.assertEqual((p.returncode, p.stdout), (1, ""), p.stderr)
+        self.assertIn(why, p.stderr)
+
+    def test_branch_none_for_the_main_checkout(self):
+        self.made()
+        module, _ = self.takes()
+        # The main checkout on the very branch: neither the one kept here nor one fetched.
+        subprocess.run(["git", "-C", self.main, "worktree", "remove", "--force", self.top], check=True, env=self.env)
+        self.top = self.main
+        self.git("checkout", "-q", "kit/x")
+        self.assertFalse(self.matches(module))
+        self.refused_branch("kept none")
+        shutil.rmtree(os.path.join(self.build, "prebuilt"))
+        self.refused("kept none")
+
+    def test_branch_none_is_its_own(self):
+        self.made(branch="kit/y")
+        self.refused("none is kept of a run by hand")
+        asked = len(self.asked())
+        self.refused("less than two minutes ago")
+        self.assertEqual(len(self.asked()), asked)
+        self.git("checkout", "-q", "-b", "kit/y")
+        self.push("kit/y")
+        self.takes()
+
+    def test_branch_exists(self):
+        ask = lambda *a: self.run_("addon-prebuilt", "exists", self.top, *a).returncode
+        self.made()
+        self.assertEqual(ask("--branch", "kit/x"), 0)
+        self.assertEqual(ask("--commit", "HEAD", "--branch", "kit/x"), 0)
+        self.assertEqual(ask(), 1)
+        self.made(commit=self.documents("not pushed"))
+        self.assertEqual(ask("--branch", "kit/x"), 1)
+
+    def ci(self, *args):
+        for rel in ("apps/canvas/dev/addon-inputs", "apps/canvas/dev/addon-prebuilt", "tests/tools/ci", "tests/tools/github_runs.py"):
+            to = os.path.join(self.top, "kit", rel)
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copy(os.path.join(KIT, rel), to)
+        return subprocess.run([os.path.join(self.top, "kit/tests/tools/ci"), *args], capture_output=True, text=True, cwd=self.top, env=self.env)
+
+    def workflow(self, text):
+        self.write(".github/workflows/kit-mac-module.yml", text)
+        self.git("add", ".github")
+        self.git("commit", "-q", "-m", "the workflow")
+        self.push()
+
+    def started(self):
+        path = os.path.join(self.answers, "started")
+        return open(path).read().splitlines() if os.path.exists(path) else []
+
+    def test_ci_has_a_branchs_module_made(self):
+        self.workflow(open(WORKFLOW).read())
+        self.write(".gitignore", "/build/\n")
+        json.dump({"total_count": 0, "artifacts": []}, open(os.path.join(self.answers, "actions_artifacts"), "w"))
+        p = self.ci("module", "--branch", "kit/x")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.started(), ["workflow run kit-mac-module.yml --ref kit/x"])
+        self.assertIn("actions/runs/9", p.stdout)
+
+    def test_ci_starts_none_for_a_module_kept_already(self):
+        self.workflow(open(WORKFLOW).read())
+        self.made(commit=self.git("rev-parse", "HEAD"))
+        p = self.ci("module", "--branch", "kit/x")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("kept already: run 5", p.stdout)
+        self.assertEqual(self.started(), [])
+
+    def test_ci_refuses_a_branch_whose_workflow_would_skip_it(self):
+        self.workflow("if: github.ref == 'refs/heads/main'\n")
+        p = self.ci("module", "--branch", "kit/x")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("merge main into it", p.stderr)
+        self.assertEqual(self.started(), [])
+
+    def test_ci_takes_kit_branches_only(self):
+        p = self.ci("module", "--branch", "main")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("for kit/ branches", p.stderr)
+        self.assertEqual(self.started(), [])
+
+
 STUBS = {
     "uname": "echo Darwin",
     # lockf -k FILE COMMAND...
@@ -528,6 +725,23 @@ class BuildMac(Case):
         self.assertIn("native module from addon-other", self.build_mac())
         self.assertEqual(self.ran(), ["npm"])
 
+    def test_build_takes_its_branchs_without_a_compile(self):
+        with open(os.path.join(self.wt, "kit/crates/core/src/lib.rs"), "w") as f:
+            f.write("fn mine() {}\n")
+        self.top = self.wt
+        head = self.commit("its Rust")
+        self.git("push", "-q", "origin", "mine")
+        self.kept(by={"head_branch": "mine"}, run={"head_branch": "mine", "event": "workflow_dispatch"})
+        said = self.build_mac()
+        self.assertIn(f"the branch's, mine, commit {head[:9]}", said)
+        self.assertEqual(self.ran(), ["npm"])
+        self.assertIn("native module current", self.build_mac())
+        # Another worktree with the same Rust does not take it from this one.
+        other = os.path.join(self.dir, "other")
+        self.git("worktree", "add", "-q", "-b", "other", other, "mine")
+        self.build_mac(other)
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+
     def test_build_main_checkout_takes_none_the_workflow_made(self):
         self.kept()
         self.build_mac()
@@ -589,11 +803,26 @@ class BothSystems(unittest.TestCase):
 class Workflow(unittest.TestCase):
     text = open(WORKFLOW).read()
 
-    def test_workflow_runs_on_main_only(self):
+    def test_workflow_starts_on_a_branch_by_hand_only(self):
         on = self.text[self.text.index("\non:"):self.text.index("\npermissions:")]
         self.assertEqual(re.findall(r"^  (\w+):", on, re.M), ["push", "workflow_dispatch"])
         self.assertIn("branches: [main]", on)
-        self.assertIn("github.ref == 'refs/heads/main'", self.text)
+        self.assertEqual(" ".join(re.search(r"^    if: >-\n((?:      .*\n)+)", self.text, re.M).group(1).split()),
+                         "${{ github.repository == 'rougeos/rouge' && (github.ref == 'refs/heads/main' || "
+                         "(github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/kit/'))) }}")
+
+    def test_workflow_branch_never_holds_up_main(self):
+        self.assertIn("  group: kit-mac-module-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
+
+    def test_workflow_keeps_a_renderer_for_main_only(self):
+        for step in ("Pack the renderer build for later runs", "Keep that too"):
+            after = self.text[self.text.index(f"- name: {step}\n"):].split("\n")[1]
+            self.assertIn("if: github.ref == 'refs/heads/main' && ", after)
+
+    def test_workflow_asks_for_a_branchs_own_module(self):
+        self.assertIn("BRANCH: ${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}", self.text)
+        self.assertIn('exists "$GITHUB_WORKSPACE" ${BRANCH:+--branch "$BRANCH"}', self.text)
+        self.assertIn("fetch-depth: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}", self.text)
 
     def test_workflow_only_reads(self):
         rights = re.findall(r"^ +([\w-]+): (read|write|none)$", self.text, re.M)

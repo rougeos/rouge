@@ -104,7 +104,9 @@ neither: there, `touch kit/apps/canvas/src/focusCanvas.tsx` brings a blank page 
 **Where a branch's build goes.** A worktree's native module is reused without a build when its
 Rust inputs are those of a module already built (`dev/addon-inputs` stamps each module with the
 files Cargo read for it, its features and its settings), on this machine or by main's own workflow
-(`dev/addon-prebuilt`; [ci.md](ci.md#the-module-main-keeps)). When it has to build, `build-mac` says
+(`dev/addon-prebuilt`; [ci.md](ci.md#the-module-main-keeps)). A branch that changes Rust has its
+module built on a hosted Mac instead: after the push, `kit/tests/tools/ci module --branch kit/NAME`
+(MEASURED), then Open Preview fetches it. When it has to build, `build-mac` says
 how long the last builds of the kind took and which worktrees it waits for (`dev/addon-queue`), and the worktree gets a target folder of its own,
 `build/kit-mac/target-<worktree>`, cloned from the main checkout's `target-main` on its first build
 (an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
@@ -154,7 +156,8 @@ public: nothing private goes in the thread, from either side.
 A scene drawn in Rust (the lock screen's gold, the liquid pill) does not reload: a change to its
 code is a native build of the branch, one to several minutes. Until live values exist
 ([proposals/live-scene-values.md](proposals/live-scene-values.md)), the agent posts the state "needs
-a rebuild, about N minutes", builds (`kit/apps/canvas/dev/build-mac` in its worktree), and posts the
+a rebuild, about N minutes", pushes and runs `kit/tests/tools/ci module --branch kit/NAME` (then
+`kit/apps/canvas/dev/build-mac` in its worktree takes the module; without the run it compiles here), and posts the
 iteration saying "close the preview and open it again": a window that is open keeps the module it
 started with. The agent does not close or open the window itself.
 

@@ -1016,7 +1016,7 @@ A worktree whose Rust is main's does not compile the native module for macOS on 
 Mac: it takes the one the workflow `kit-mac-module` made (T673). On the evening of 2026-12-22 eight
 builds stood in line on that Mac, and the previews of the design rounds waited behind them.
 
-- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` only, builds the module as the
+- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` (and by hand on a branch, below), builds the module as the
   macOS job above does, stamps it (`apps/canvas/dev/addon-inputs`), loads it once in Node and keeps
   it as the artifact `kit-mac-module-<key>` for 3 days (about 16 MB). The key is a hash of the
   module's inputs, so a state that has its module already ends in seconds.
@@ -1034,6 +1034,25 @@ builds stood in line on that Mac, and the previews of the design rounds waited b
   pinned; it has no `pull_request` trigger and must not get one, since what it makes runs on a
   person's own machine. The unit job checks these (`tests/ci/mac_module_test.py`).
 - **Who uses it.** The previews and the pictures of a worktree. The main checkout compiles its own.
+
+**A branch's module** (T2087). A branch that changes Rust has its own built the same way, after the
+push:
+
+```sh
+kit/tests/tools/ci module --branch kit/NAME   # says the run; MEASURED
+```
+
+- The workflow runs on a `kit/` branch only when started by hand. A branch has a line of its own, so
+  it never holds up main's; a second start cancels the first. It keeps no renderer build.
+- A worktree takes main's module first. Only when there is none does it take the branch's: a run by
+  hand on the branch it has checked out, whose commit is on that branch as `origin` has it and in the
+  worktree's own history, with the same inputs. A later push that changes nothing the module is made
+  of needs no new run. Digest, facts and stamp are checked as for main's.
+- **Trust.** A module runs on the owner's Mac with their rights. A branch's code is compiled and run
+  there already, by an agent's hand, for its preview; our workflow building the same pushed code adds
+  no new source of code. The worktree that fetches it writes the branch into the stamp, so no other
+  branch's checkout takes it, and never the main checkout.
+- The branch needs this workflow in its own copy: merge `main` first.
 
 ## The renderer's compile on a 16 GB runner
 
