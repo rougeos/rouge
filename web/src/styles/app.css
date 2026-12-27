@@ -38,11 +38,10 @@
   /* ------------------------------------------------------------------ text */
   --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
   --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
-  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.3));
+  --text-color-secondary-material: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.68));
+  --text-color-disabled: light-dark(rgb(0 0 0 / 0.36), rgb(255 255 255 / 0.36));
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
-  --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
-  --text-color-placeholder: light-dark(#767676, #8c8c8c);
 
   /* ------------------------------------------------------------------ accent */
   --color-accent: light-dark(#f0b100, #d08700);
@@ -177,18 +176,10 @@
 
   :root[data-appearance="light"] {
     color-scheme: light;
-    --opacity-disabled: 40%;
   }
 
   :root[data-appearance="dark"] {
     color-scheme: dark;
-    --opacity-disabled: 65%;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-appearance="light"]) {
-      --opacity-disabled: 65%;
-    }
   }
 
   html,

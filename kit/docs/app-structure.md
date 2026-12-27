@@ -144,7 +144,7 @@ const Title = tiwi.text`
 
 const Empty = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 //

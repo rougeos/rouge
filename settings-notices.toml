@@ -93,7 +93,6 @@ used = "colors and sizes, in the native module and in app bundles"
 keeper = "kit"
 text = ["kit/crates/style-resolve/assets/LICENSE-tailwindcss"]
 files = ["kit/crates/style-resolve/assets/tailwind-theme.css"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "Tiwi (vendored, with a patch)"
@@ -109,7 +108,6 @@ used = "inside the native module"
 keeper = "kit"
 text = ["kit/patches/rune/NOTICE"]
 elsewhere = "our fork rougeos/rune, the file LICENSE at its root; kit/patches/rune/NOTICE names it"
-image = "not yet: T1738"
 
 [[notice]]
 name = "winit, as patched in the renderer"
@@ -125,7 +123,6 @@ license = "BSD-3-Clause"
 used = "inside the native module (the pointers of middle-click scrolling)"
 keeper = "kit"
 elsewhere = "our fork rougeos/rune, the file THIRD_PARTY_NOTICES.md at its root"
-image = "not yet: T1738"
 
 [[notice]]
 name = "Unicode character data, as tables in the renderer"
@@ -134,7 +131,6 @@ license = "Unicode-3.0"
 used = "inside the native module"
 keeper = "kit"
 elsewhere = "the heads of the renderer's table files"
-image = "not yet: T1738"
 
 [[notice]]
 name = "Unicode character data in the crate regex-syntax"
@@ -142,7 +138,6 @@ license = "Unicode-3.0"
 used = "inside programs that use it"
 keeper = "kit"
 elsewhere = "the crate's src/unicode_tables/LICENSE-UNICODE"
-image = "not yet: T1738"
 
 [[notice]]
 name = "The spin lock inside the crate tracing-core"
@@ -150,7 +145,6 @@ license = "MIT"
 used = "inside programs that use it"
 keeper = "kit"
 elsewhere = "the crate's src/spin/LICENSE"
-image = "not yet: T1738"
 
 [[notice]]
 name = "Wayland protocol descriptions in the crate wayland-protocols"
@@ -158,7 +152,6 @@ license = "MIT"
 used = "inside the native module and the compositor"
 keeper = "kit"
 elsewhere = "the crate's protocols/COPYING and the head of each protocol"
-image = "not yet: T1738"
 
 [[notice]]
 name = "The session management protocol"
@@ -166,7 +159,6 @@ license = "MIT"
 used = "inside the compositor and the native module"
 keeper = "kit"
 text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "Code taken from Smithay's examples"
@@ -187,7 +179,6 @@ used = "inside the native module"
 keeper = "kit"
 elsewhere = "the crate rune-a11y's THIRD_PARTY_NOTICES.md"
 crates = ["rune-a11y"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "Chromium's accessibility roles, by way of AccessKit"
@@ -196,7 +187,6 @@ used = "inside the native module"
 keeper = "kit"
 elsewhere = "the crate rune-a11y's THIRD_PARTY_NOTICES.md"
 crates = ["rune-a11y"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "kurbo's geometry, in the renderer's accessibility"
@@ -205,7 +195,6 @@ used = "inside the native module"
 keeper = "kit"
 elsewhere = "the crate rune-a11y's THIRD_PARTY_NOTICES.md"
 crates = ["rune-a11y"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "Skia and tiny-skia-path, the path strokes of the renderer"
@@ -222,7 +211,6 @@ used = "inside the native module"
 keeper = "kit"
 elsewhere = "the heads of rune-xkb's keysyms.rs and keysym_utf.rs"
 crates = ["rune-xkb"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "xkeysym's names and helpers, in the renderer's keysyms"
@@ -231,7 +219,6 @@ used = "inside the native module"
 keeper = "kit"
 elsewhere = "the head of rune-xkb's keysyms.rs"
 crates = ["rune-xkb"]
-image = "not yet: T1738"
 
 [[notice]]
 name = "Google Books Ngram word frequencies (English, German)"

@@ -1,12 +1,11 @@
 ---
 id: T1835
 title: Portal: the front end at its newest release, before the base brings it
-status: in-progress
+status: done
 owner: t1701-portal
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:20Z
-blocked: Reported to the OS coordinator: the branch goes into joint-8; the image checks are complete with that run.
+updated: 2026-12-27T03:55Z
 parent: T1693
 ---
 
@@ -19,7 +18,7 @@ The base takes it over with its next release, which has no date (T1693). We buil
 ## Done when
 
 - [x] The front end in the image is 1.22.2, built from its pinned source with the base's options, and nothing else of the image changes
-- [ ] The portal's checks and the sound's are green on the image
+- [x] The portal's checks and the sound's are green on the image
 - [x] T1693 says when this element may go again
 
 ## Log
@@ -37,3 +36,10 @@ The base takes it over with its next release, which has no date (T1693). We buil
 - 2026-12-27T00:14Z checked: T1693 says when this element may go again
 - 2026-12-27T00:26Z In the eighth joint branch (local). Run 52022921358 is green but for LV1, which was the test's own fault: it noted a time with a second program that the same order could end. Repaired in the joint branch.
 - 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
+- 2026-12-27T03:55Z unblocked
+- 2026-12-27T03:55Z checked: The portal's checks and the sound's are green on the image
+- 2026-12-27T03:55Z done
+
+## Result
+
+On main with the eighth joint branch. The portal's and the sound's checks are green on the image, in one full run.

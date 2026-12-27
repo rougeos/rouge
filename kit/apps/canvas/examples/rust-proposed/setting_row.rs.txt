@@ -33,7 +33,7 @@ tiwi! {
         text-xs
         text-primary
     " {
-        disabled: "text-tertiary",
+        disabled: "text-disabled",
     }
 
     Detail = text "

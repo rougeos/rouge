@@ -5,8 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:10Z
-waiting: the owner
+updated: 2026-12-27T02:53Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -39,6 +38,11 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - New Note is an icon and the save warning is gone. The search field only shows where it will be: searching is the app's part. The look of the sidebar's rows is worked on in its own task, T1593.
   - Tested on Linux with a real keyboard and pointer: lists, tasks, undo, cut, copy and paste. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
   - your turn: do the lists feel right? Is a round bullet right for a dash? And is the caret alone enough to show that you are in the note? I recommend yes for both: a bullet is what other notes apps draw, and a page has no edge to put a ring around.
+- 2026-12-27T02:07Z owner: Yeah that's much better. For numbered lists: allow them to start at other numbers than 1.
+- 2026-12-27T02:07Z agent, state: seen
+- 2026-12-27T02:08Z agent, state: Read. A numbered list will start at any number you type: working on it
+- 2026-12-27T02:18Z agent, state: needs a rebuild: numbered lists that start at any number are written and being tested. Open Preview will not start until iteration 3 is posted; a preview that is already open keeps working
+- 2026-12-27T02:53Z agent, state: rebuilding now, about 7 minutes: iteration 3 follows when it is there
 
 ## Done when
 
@@ -234,3 +238,17 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-26T12:10Z readDocument is checked: the core and the TypeScript side read all the shared cases alike (hosted job gh-51945546565, 13 core tests, 2 of the function's, lints clean).
   - Branch head `d8a2607a8`. Apps and the kit coordinator are told how to use it.
   - Still waiting for the owner's answer to iteration 2.
+- 2026-12-27T02:08Z Owner, in the thread (2026-12-27T02:07Z), on iteration 2: "Yeah that's much better. For numbered lists: allow them to start at other numbers than 1."
+  - Next: iteration 3, where the number typed is the number the list starts at. It needs a change in the renderer's editor, which counts every list from 1 today.
+- 2026-12-27T02:18Z A numbered list starts at the number typed (`13e45ce1a`), with one more patch for the renderer, `list-numbers.patch`, under `proposed/`.
+  - Up to 999: a line that opens with a year stays text. One undo gives the typed characters back, as for every list.
+  - The next item takes the number when the first one is deleted. Two lists that meet go on from the upper one (the coordinator's pick).
+  - A pasted list keeps its numbers, and `readDocument` gives each item's number.
+  - A trial with the patch runs on a hosted job: gh-52043362416. Until the patch is pinned the branch does not compile without it, and Open Preview does not start; the thread says so.
+- 2026-12-27T02:30Z The trial with the patch passes on Linux (hosted job gh-52043592015): the core's tests and 116 checks with real keys, the new number cases among them. Pictures looked at, up to 999.
+  - Not checked yet: the lints with the patch.
+  - The patch is with the coordinator, for the renderer's fork. Then: the pin, main merged in, one compile on the Mac, and iteration 3.
+- 2026-12-27T02:41Z The renderer's fork has the four commits on main's next pin, and the branch pins them (`74800a0f`) with main merged in: `f98021ff1`.
+  - The full hosted check of the merged branch runs: gh-52045783097 (core, module, lists, pictures, lints).
+  - The compile on the Mac waits for two things: that check, and memory. The Mac's memory pressure is at level 2, and the coordinator's condition is 1. The build tool expects about 7 minutes.
+  - For the landing: the license index under `os/` names the renderer's commit, so it moves with main's pin.

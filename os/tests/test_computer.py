@@ -110,6 +110,7 @@ class Computer(unittest.TestCase):
             f.write("rouge\n")
         m = self.m
         m.FOLDER, m.ANSWERED, m.STARTED = self.folder, f"{r}/run/answered.json", f"{r}/run/started"
+        m.LANGUAGE = f"{r}/run/language.env"
         m.LOCALTIME, m.HOSTNAME = f"{r}/etc/localtime", f"{r}/hostname"
         m.SYMBOLS = f"{r}/symbols"
         # The machine that runs this test has languages of its own.
@@ -120,7 +121,7 @@ class Computer(unittest.TestCase):
 
     def restart(self):
         """The computer starts again: /run is new."""
-        for path in (self.m.STARTED, self.m.ANSWERED):
+        for path in (self.m.STARTED, self.m.ANSWERED, self.m.LANGUAGE):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(path)
 
@@ -191,6 +192,26 @@ class Computer(unittest.TestCase):
         self.put("locale.conf", "LANG=fr_FR.UTF-8\nLC_TIME=hi_IN.UTF-8\n")
         self.run_it()
         self.assertEqual(self.kept, self.ALL_KEPT)
+
+    def test_the_sign_in_screen_is_given_the_language_and_nothing_else(self):
+        def given():
+            self.run_it()
+            try:
+                with open(self.m.LANGUAGE) as f:
+                    return f.read()
+            except FileNotFoundError:
+                return None
+        self.assertIsNone(given())
+        self.put("locale.conf", "LANG=fr_FR.UTF-8\nLC_TIME=hi_IN.UTF-8\nLANGUAGE=hi\nNOTE=x\n")
+        self.assertEqual(given(), "LANG=fr_FR.UTF-8\n")
+        self.assertEqual(stat.S_IMODE(os.stat(self.m.LANGUAGE).st_mode), 0o644)
+        # One that is refused, and then a good one.
+        self.arrives("locale.conf", "LANG=xx_XX.UTF-8\n")()
+        self.assertEqual(given(), "LANG=fr_FR.UTF-8\n")
+        self.arrives("locale.conf", "LANG=hi_IN.UTF-8\n")()
+        self.assertEqual(given(), "LANG=hi_IN.UTF-8\n")
+        os.unlink(f"{self.folder}/locale.conf")
+        self.assertIsNone(given())
 
     def test_a_second_answer_to_each_question_is_in_the_list(self):
         self.put_all()
@@ -387,13 +408,14 @@ class Computer(unittest.TestCase):
         with open(f"{elsewhere}/hostname", "w") as f:
             f.write("planted\n")
         os.symlink(elsewhere, self.folder)
-        with open(self.m.ANSWERED, "w") as f:
-            f.write("{}")
+        for path in (self.m.ANSWERED, self.m.LANGUAGE):
+            with open(path, "w") as f:
+                f.write("{}")
         with self.assertRaises(OSError):
             self.run_it()
         self.assertEqual(self.name(), "rouge")
         # Not known, and not "nothing answered".
-        self.assertFalse(os.path.exists(self.m.ANSWERED))
+        self.assertFalse(os.path.exists(self.m.ANSWERED) or os.path.exists(self.m.LANGUAGE))
 
     def test_a_second_bad_file_takes_the_place_of_the_first(self):
         self.put_all()
@@ -620,7 +642,7 @@ class Computer(unittest.TestCase):
             with open(os.path.join(os.path.dirname(SCRIPT), "rouge-computer.path"), encoding="utf-8") as f:
                 watched = [l.split("=", 1)[1].strip() for l in f if l.startswith("Path")]
             self.assertEqual(watched, [m.FOLDER])
-            for path in (m.ANSWERED, m.STARTED):
+            for path in (m.ANSWERED, m.LANGUAGE, m.STARTED):
                 self.assertFalse(path.startswith(m.FOLDER + "/"))
         for name, call, when in (("hostname", "write", lambda fd, data: data == b"marie-laptop\n"),
                                  ("localtime", "symlink", lambda a, b, **kw: b == ".new-localtime")):
@@ -752,7 +774,7 @@ class Computer(unittest.TestCase):
         self.failing("rename", errno.ENOSPC, lambda a, b, **kw: b == self.m.ANSWERED)
         with self.assertRaises(OSError):
             self.run_it()
-        self.assertFalse(os.path.exists(self.m.ANSWERED))
+        self.assertFalse(os.path.exists(self.m.ANSWERED) or os.path.exists(self.m.LANGUAGE))
 
     def test_a_change_during_the_look_is_seen(self):
         self.put("locale.conf", GOOD["locale.conf"])
@@ -782,7 +804,7 @@ class Computer(unittest.TestCase):
         with self.assertRaises(self.m.Changing):
             self.run_it()
         self.assertEqual(n[0], self.m.MAX_LOOKS)
-        self.assertFalse(os.path.exists(self.m.ANSWERED))
+        self.assertFalse(os.path.exists(self.m.ANSWERED) or os.path.exists(self.m.LANGUAGE))
         # And by the clock, on a slow machine.
         n[0], self.m.MAX_SECONDS = 0, -1
         with self.assertRaises(self.m.Changing):

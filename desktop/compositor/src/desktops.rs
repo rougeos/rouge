@@ -332,6 +332,7 @@ impl Comp {
             return self.stack(w);
         };
         let had = its.iter().any(|o| self.keyboard_on(o));
+        let was_active = its.iter().filter_map(|o| o.toplevel()).any(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)));
         for o in &its {
             self.end_move_resize(o);
         }
@@ -340,6 +341,10 @@ impl Comp {
         }
         self.hide(&its, desktop);
         self.stack(w);
+        // (Not left to the next one that has the keyboard: there may be none.)
+        if was_active {
+            self.none_active();
+        }
         if had {
             self.keyboard_to_top();
         }

@@ -1431,9 +1431,11 @@ impl Disk {
     }
 }
 
-/// The file system a new folder starts with, for an image of `size` bytes.
+/// The file system a new folder starts with, for an image of `size` bytes:
+/// the smallest, so that an account nobody has signed in to holds no more. It
+/// is given its share at its sign-ins.
 fn initial_fs(size: u64) -> u64 {
-    crate::space::INITIAL_FS.min(size.saturating_sub(HEADER_BYTES as u64) & !(crate::space::PIECE - 1))
+    crate::space::MIN_FS.min(size.saturating_sub(HEADER_BYTES as u64) & !(crate::space::PIECE - 1))
 }
 
 /// The file system `begin` set aside: the allocated run of the image from
@@ -1450,7 +1452,7 @@ fn made_fs(f: &std::fs::File) -> Res<u64> {
     };
     let end = holes.first().map(|h| h.0).unwrap_or(len);
     let fs = end.saturating_sub(start) & !(crate::space::PIECE - 1);
-    if fs < crate::space::MIN_FS.min(initial_fs(len)) {
+    if fs < initial_fs(len) {
         return Err(format!("only {} MiB of the new image is set aside", fs >> 20));
     }
     Ok(fs.min(initial_fs(len)))
@@ -1533,24 +1535,24 @@ impl Images for Disk {
         // The header region and the first file system, allocated in pieces
         // (D155, `space::STEP`): the file system is made at that size, so every
         // block it can use is set aside.
-        let mut fs = initial_fs(size);
+        let fs = initial_fs(size);
         // One hold of the space lock across the room made, the measure and
         // the allocation, so the space manager cannot hand the same free
         // space to an open folder in between (review 2, finding 5).
         // Bounded (review 5, F9): the administrators' lock is held.
         let _space = crate::space::lock_within(crate::space::FOLDER_WAIT).ok_or("Busy: the space of the partition is being rearranged; try again")?;
-        let given = crate::space::make_room_locked(HEADER_BYTES as u64 + fs);
+        let least = HEADER_BYTES as u64 + fs;
+        let given = crate::space::make_room_locked(least);
         if !given.is_empty() {
             eprintln!("{user}: room made for a new folder: {given:?}");
         }
-        // No more than the free space above the reserve, nor less than the
-        // smallest folder (that much may come out of the reserve, as for a
-        // sign-in; the folder grows at its first sign-in when there is room).
-        if let Ok((psize, pfree)) = crate::space::partition() {
-            let above = pfree.saturating_sub(crate::space::kept(psize) + HEADER_BYTES as u64);
-            fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
+        // It may come out of half the reserve, never out of a floor held for
+        // an update.
+        let (psize, pfree) = crate::space::partition()?;
+        if pfree.saturating_sub(crate::space::creation_floor(psize)) < least {
+            return Err(format!("NoDiskSpace: no room for a new folder (the partition has {} MiB free)", pfree >> 20));
         }
-        crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;
+        crate::space::allocate(&f, 0, least).map_err(|e| format!("{n}: {e}"))?;
         d.sync_all().map_err(|e| format!("fsync {}: {e}", self.home.display()))
     }
 

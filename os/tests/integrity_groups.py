@@ -146,6 +146,10 @@ GROUPS = {
         # starts and three cuts, 67 s in run 51780172959. Here and not in
         # machine, which took 16.2 minutes with it.
         "TT1",
+        # A person's own language and keyboard in their session (T1776): one
+        # start. Here and not in graphics, which took 15.0 minutes against
+        # this group's 12.2 in run 52011029286.
+        "G25",
     ],
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.

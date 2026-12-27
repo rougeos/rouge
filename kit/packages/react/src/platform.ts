@@ -51,6 +51,8 @@ export interface KindsAnswer {
 export interface KindAnswer {
   readonly group: "file" | "web" | "mail";
   readonly name?: string;
+  /** Absent from older modules. */
+  readonly nameLanguage?: string;
   readonly extensions: readonly string[];
   /** As for a file of the kind. */
   readonly found: AppsAnswer;
@@ -282,6 +284,17 @@ export interface NativeHost {
    *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
   copyWithoutReplacing?(
     fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+  ): Promise<
+    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "exists"; incoming?: number; existing?: number }
+    | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; side: "from" | "to"; errno: number }
+  >;
+  /** As `copyWithoutReplacing`, of the regular file open as the descriptor `file`
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  copyOpenFileWithoutReplacing?(
+    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }

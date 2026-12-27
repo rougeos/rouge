@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:09Z
+updated: 2026-12-27T03:19Z
 parent: T1071
 ---
 
@@ -39,3 +39,20 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - Refusing: a save that fails must leave the work open, so that another folder can be chosen. Files never hears of it and cannot help.
   - A Home of its own: a folder apart in the app's storage. It stays when only the app is removed, and Files can show it. Removing the app with its data warns that documents may go too. Settings counts it once, as app data.
   - Its cost: large downloads and leftovers stay, and settings cannot be told from documents for certain.
+- 2026-12-27T02:13Z How it is measured. The sample: the 150 most used apps that are free software and built for x86_64, which are among the 175 most used of all. One is left out because it fetches a program that is not free by itself.
+  - Each app starts twice with each of three Homes: in memory as today, refusing to be written, and a folder of the app's own. The data stays between the two starts.
+  - A window counts, looked at after 40 s. Then its windows are asked to close, and the app is ended if it stays.
+  - A second sample stands apart: 15 apps of the 82 that Apps listed, those that ask to write in a hidden folder of the Home and declare nothing as their own (T1909). Its numbers are not mixed with the first.
+  - The pilot of ten apps runs on a hosted machine: gh-52042868668.
+- 2026-12-27T02:35Z The pilot of ten apps works (gh-52043210809, 15 minutes). GIMP does what it did on our image: with a Home that refuses it says "User installation failed!", with a folder of its own it keeps its settings, and today it loses them.
+  - Two faults of the trial itself, found by reading it whole and repaired: an app whose starter hands over and ends was taken for ended (VSCodium), and the look into today's Home read the wrong folder. The pilot's ten are run again with the others.
+  - A limit to say with the numbers: nothing is pressed in an app, so one that stops at a first question is measured only up to there (Signal).
+  - The first six groups run now, on six hosted machines. The organization has 60 at once, so the 17 groups go in three waves.
+- 2026-12-27T03:01Z First 60 of the 150 apps tried. Their numbers are not kept, because the trial itself was at fault for some of them.
+  - Six apps found no display in any of the three Homes: the trial did not say that the session is a Wayland one. One more wanted sound and one the system bus.
+  - Repaired. The 60 are run again with the rest, so that all numbers come from one method.
+  - Clear so far: with a Home that refuses, GIMP and Thunderbird ESR show only an error and Logseq shows no window. All three work today and with a Home of their own.
+- 2026-12-27T03:19Z The repaired trial works (gh-52047829442): eight of the ten apps tried again now open a window, among them all that had found no display.
+  - Two stay out as not measurable: Zed ends by itself, and Hidamari wants the system's login service, which a hosted machine does not have.
+  - Thunderbird ESR shows "Profile Missing" a second time with a Home that refuses, so it counts.
+  - All 17 groups run now, six at a time.
