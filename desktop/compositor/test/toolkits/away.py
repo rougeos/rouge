@@ -41,7 +41,9 @@ ATTACH = re.compile(r"wl_surface[#@]\d+\.attach\(wl_buffer")
 WORDS = {"popups": "get_popup(", "grabs": re.compile(r"xdg_popup[#@]\d+\.grab\("), "dismissed": re.compile(r"xdg_popup[#@]\d+\.popup_done\("),
          "tokens": "get_activation_token(", "activates": re.compile(r"xdg_activation_v1[#@]\d+\.activate\(")}
 A = "org.a11y.atspi."
-WATCHED = 3.0
+WATCHED = 2.5
+SECOND = b'''<!DOCTYPE html><title>away-second</title><input id="f" aria-label="Second field" autofocus>
+<script>f.oninput = () => fetch("/did", { method: "POST", body: "did second " + f.value }); f.focus();</script>'''
 
 
 # The accessibility tree, over the bus itself: nothing kept between two questions.
@@ -86,10 +88,27 @@ class Tree:
         return got[0] if got else []
 
     def find(self, name, interface=None):
+        """The object of that name; with `Action`, one that has an action, if any does."""
+        first = None
         for at, n in self.walk():
             if n == name and (interface is None or A + interface in self.interfaces(at)):
-                return at
-        return None
+                if interface != "Action" or self.get(at, A + "Action", "NActions"):
+                    return at
+                first = first or at
+        return first
+
+    def about(self, name):
+        """What is under the objects of that name, for reading."""
+        out = []
+        for at, n in list(self.walk()):
+            if n == name:
+                todo = [(at, 0)]
+                while todo and len(out) < 24:
+                    o, deep = todo.pop()
+                    role = self.ask(o, A + "Accessible", "GetRoleName")
+                    out.append([deep, role[0] if role else None, self.get(o, A + "Accessible", "Name"), self.get(o, A + "Action", "NActions")])
+                    todo += [(tuple(c), deep + 1) for c in reversed(self.children(o))]
+        return out
 
     def text(self, at):
         got = self.ask(at, A + "Text", "GetText", GLib.Variant("(ii)", (0, -1)))
@@ -170,7 +189,7 @@ class App:
                 self.wfile.write(body)
 
             def do_GET(self):
-                self.answer(open(os.path.join(HERE, "away.html"), "rb").read() if self.path == "/" else b"<title>away-second</title>second")
+                self.answer(open(os.path.join(HERE, "away.html"), "rb").read() if self.path == "/" else SECOND)
 
             def do_POST(self):
                 app.heard(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
@@ -184,6 +203,10 @@ class App:
         with self.lock:
             return next(((round((t - t0) * 1000), line) for t, line in self.did if t >= t0 and line.startswith(word)), (None, None))
 
+    def last(self, word):
+        with self.lock:
+            return next((line[len(word) + 1:] for _, line in reversed(self.did) if line.startswith(word)), None)
+
     def size(self):
         return os.path.getsize(self.log_path)
 
@@ -192,6 +215,17 @@ class App:
             f.seek(start)
             lines = f.read().splitlines()
         return {k: sum(1 for x in lines if (w in x if isinstance(w, str) else w.search(x))) for k, w in WORDS.items()}
+
+    def watch(self, start, t0, long):
+        """ms from t0 to each new buffer in the log after `start`, for the whole time."""
+        out = []
+        with open(self.log_path, errors="replace") as f:
+            f.seek(start)
+            while time.monotonic() - t0 < long:
+                n = sum(1 for x in f.read().splitlines() if ATTACH.search(x))
+                out += [round((time.monotonic() - t0) * 1000)] * n
+                time.sleep(0.004)
+        return out
 
     def drew(self, start, t0, long):
         """ms from t0 to the first new buffer in the log after `start`."""
@@ -248,6 +282,7 @@ def main():
             while not (button := tree.find("Count", "Action")) and time.monotonic() < end:
                 time.sleep(0.5)
             print(json.dumps({"toolkit": name, "version": app.version, "tree": sum(1 for _ in tree.walk()), "has_button": bool(button)}), flush=True)
+            print(json.dumps({"toolkit": name, "options": tree.about("Options")}), flush=True)
             if not button:
                 raise RuntimeError("its tree has no such button")
 
@@ -274,7 +309,11 @@ def main():
                     lift(True)
                     start, t0 = app.size(), time.monotonic()
                     names, taken = tree.act(at, wanted) if at else (None, None)
-                    return start, t0, names, taken, app.drew(start, t0, WATCHED)
+                    return start, t0, names, taken, app.watch(start, t0, WATCHED)
+
+                def after(drew, did):
+                    """The first new buffer, how many, and the first since the app's code ran."""
+                    return {"drew": drew[0] if drew else None, "buffers": len(drew), "drew_after": next((t for t in drew if did is not None and t >= did), None)}
 
                 def tell(case, **what):
                     nonlocal rows
@@ -285,14 +324,23 @@ def main():
                 n += 1
                 start, t0, names, taken, drew = act(tree.find("Count", "Action"))
                 did = app.since(t0, "count")
-                tell("count", actions=names, taken=taken, did=did[0], tree=tree.says(f"Count is {n}"), drew=drew)
+                tell("count", actions=names, taken=taken, did=did[0], tree=tree.says(f"Count is {n}"), **after(drew, did[0]))
                 if way == "sight" and did[0] is None:
                     bad.append(f"{name}: the button did nothing in sight, so nothing is said of the other ways")
                 lift(False)
-                if way == "told":
+                # Three presses in a row: is the last one drawn?
+                button = tree.find("Count", "Action")
+                lift(True)
+                start, t0 = app.size(), time.monotonic()
+                for _ in range(3):
                     n += 1
-                    tree.act(tree.find("Count", "Action"))
-                    time.sleep(1.5)
+                    tree.act(button)
+                    time.sleep(0.05)
+                drew = app.watch(start, t0, WATCHED)
+                did = app.since(t0, f"count {n}")
+                tell("count-3", did=did[0], tree=tree.says(f"Count is {n}"), **after(drew, did[0]))
+                lift(False)
+                if way == "told":
                     start, t0 = app.size(), time.monotonic()
                     ask({"cmd": "trial_lift", "id": wid, "on": True})
                     drew = app.drew(start, t0, WATCHED)
@@ -306,9 +354,10 @@ def main():
                 start, t0 = app.size(), time.monotonic()
                 kinds = [i.removeprefix(A) for i in tree.interfaces(field)] if field else []
                 got = tree.ask(field, A + "EditableText", "SetTextContents", GLib.Variant("(s)", (words,))) if "EditableText" in kinds else None
-                drew = app.drew(start, t0, WATCHED)
-                tell("text", found=bool(field), can_set="EditableText" in kinds, taken=bool(got and got[0]), did=app.since(t0, f"text {words}")[0],
-                     tree=field is not None and tree.text(field) == words, drew=drew)
+                drew = app.watch(start, t0, WATCHED)
+                did = app.since(t0, f"text {words}")[0]
+                tell("text", found=bool(field), can_set="EditableText" in kinds, taken=bool(got and got[0]), did=did,
+                     tree=field is not None and tree.text(field) == words, **after(drew, did))
                 lift(False)
 
                 # A menu.
@@ -323,7 +372,7 @@ def main():
                     time.sleep(1)
                     did = app.since(t1, "menu")
                     after = app.logged(start)
-                    tell(case, actions=names, taken=taken, drew=drew, **{k: of_menu[k] for k in ("popups", "grabs", "dismissed")},
+                    tell(case, actions=names, taken=taken, drew=drew[0] if drew else None, buffers=len(drew), **{k: of_menu[k] for k in ("popups", "grabs", "dismissed")},
                          row=bool(row), row_actions=chosen, chose=chose, did=did[0], chosen=did[1], dismissed_after=after["dismissed"])
                     # Closed again, if it is still open.
                     if after["popups"] > after["dismissed"] and did[0] is None and options:
@@ -335,12 +384,49 @@ def main():
                 # Another window.
                 before = {w["id"] for w in windows()}
                 start, t0, names, taken, drew = act(tree.find("Open another", "Action"))
+                time.sleep(1.5)
                 new = next((w for w in windows() if w["id"] not in before), None)
                 logged = app.logged(start)
                 tell("another", taken=taken, did=app.since(t0, "another"), window=bool(new), tokens=logged["tokens"], activates=logged["activates"],
                      where=new and {"desktop": "first" if new["desktop"] == first else "other", "in_sight": new["in_sight"], "keyboard": new["focused"]})
                 lift(False)
+
+                # Keys to the window's client alone: the person is in another app, then in the same one.
+                def typed(case, codes, words):
+                    at = tree.find("Name field")
+                    lift(True)
+                    start, t0 = app.size(), time.monotonic()
+                    focus = tree.ask(at, A + "Component", "GrabFocus") if at else None
+                    time.sleep(0.3)
+                    sent = ask({"cmd": "trial_type", "id": wid, "codes": codes})
+                    drew = app.drew(start, t0, 1.5)
+                    did = app.since(t0, "text")
+                    logged = app.logged(start)
+                    tell(case, focus=bool(focus and focus[0]), same=sent["same"], keyboards=sent["keyboards"], did=did[0], has=words in (app.last("text") or ""),
+                         drew=drew, activates=logged["activates"], keyboard=next((w["id"] == wid for w in windows() if w["focused"]), None), **(extra() if case == "typed-same" else {}))
+                    lift(False)
+
+                def extra():
+                    ask({"cmd": "test_key", "code": 32})
+                    time.sleep(0.5)
+                    return {"person_before": before_text, "person_after": app.last("second")}
+
+                ask({"cmd": "test_focus", "id": person})
+                typed("typed", [48, 46], "bc")
                 if new:
+                    ask({"cmd": "test_focus", "id": new["id"]})
+                    time.sleep(0.5)
+                    if at := tree.find("Second field"):
+                        tree.ask(at, A + "Component", "GrabFocus")
+                    time.sleep(0.3)
+                    ask({"cmd": "test_key", "code": 30})
+                    time.sleep(0.5)
+                    before_text = app.last("second")
+                    typed("typed-same", [18, 33], "ef")
+                    # Which of the app's windows is which, by the size its tree says.
+                    frames = [(n, tree.ask(at, A + "Component", "GetExtents", GLib.Variant("(u)", (1,)))) for at, n in tree.walk() if n.startswith("away-")]
+                    tell("sizes", tree=[(n, e[0][2:] if e else None) for n, e in frames],
+                         windows=[(w["title"], w["width"], w["height"]) for w in windows() if (w["title"] or "").startswith("away-")])
                     ask({"cmd": "close", "id": new["id"]})
                     time.sleep(1)
             print(json.dumps({"toolkit": name, "alive": app.p.poll() is None}), flush=True)

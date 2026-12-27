@@ -396,6 +396,8 @@ enum Request {
     TestFocus { id: u64 },
     TrialSet { untold: bool, menus: bool },
     TrialLift { id: u64, on: bool },
+    /// Keys to one window's client as if that window had the keyboard; then to who had it, as before.
+    TrialType { id: u64, codes: Vec<u32> },
     /// The client of a window, mapped or not, asked whether it answers (`ping_window`): an app that is
     /// still opening has nothing to act on.
     TestPing { id: u64 },
@@ -1593,6 +1595,38 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 None => json!({"ok": false, "error": "no such window"}),
             }
+        }
+        Request::TrialType { id, codes } => {
+            use smithay::reexports::wayland_server::protocol::wl_keyboard::KeyState;
+            let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
+            let Some(surface) = w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) else {
+                return (json!({"ok": false, "error": "no such window"}), None);
+            };
+            let Some(client) = smithay::reexports::wayland_server::Resource::client(&surface) else {
+                return (json!({"ok": false, "error": "no client"}), None);
+            };
+            let keyboard = state.seat.get_keyboard().unwrap();
+            let had = keyboard.current_focus().filter(|f| smithay::reexports::wayland_server::Resource::client(f).is_some_and(|c| c.id() == client.id()));
+            let serial = || u32::from(smithay::utils::SERIAL_COUNTER.next_serial());
+            let time = state.start.elapsed().as_millis() as u32;
+            let boards: Vec<_> = keyboard.client_keyboards(&client).collect();
+            for k in &boards {
+                if let Some(f) = &had {
+                    k.leave(serial(), f);
+                }
+                k.enter(serial(), &surface, Vec::new());
+                k.modifiers(serial(), 0, 0, 0, 0);
+                for (i, code) in codes.iter().enumerate() {
+                    k.key(serial(), time + 2 * i as u32, *code, KeyState::Pressed);
+                    k.key(serial(), time + 2 * i as u32 + 1, *code, KeyState::Released);
+                }
+                k.leave(serial(), &surface);
+                if let Some(f) = &had {
+                    k.enter(serial(), f, Vec::new());
+                    k.modifiers(serial(), 0, 0, 0, 0);
+                }
+            }
+            json!({"ok": true, "keyboards": boards.len(), "same": had.is_some()})
         }
         Request::TestFocus { id } => {
             let w = state.windows().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();

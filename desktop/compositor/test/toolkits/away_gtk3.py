@@ -40,6 +40,10 @@ def activate(app):
     def opened(_):
         w = Gtk.ApplicationWindow(application=app, title="away-second")
         w.set_default_size(300, 200)
+        second = Gtk.Entry()
+        second.get_accessible().set_name("Second field")
+        second.connect("changed", lambda e: say("second", e.get_text()))
+        w.add(second)
         w.show_all()
         w.present()
         say("another")
