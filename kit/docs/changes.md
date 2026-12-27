@@ -27,6 +27,18 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27
+
+- **Note. The material is a little grayer and more solid, and a window's own shadow no longer shows through
+  it** (T1604, T490). `bg-material` is `#f2f2f2` at 84% in light and `#1b1b1b` at 85% in dark; it was white at 80%
+  and `#1e1e1e` at 76%. The blur, its saturation and the wallpaper's tint are the same.
+  - An app that uses `bg-material` with `backdrop-material`, `WindowFrame` or a menu gets it with nothing to change.
+    One that wrote the old numbers itself should use the token.
+  - The canvas painted a drawn window's shadow under its material, a gray veil that the desktop never had. It is
+    gone, so the canvas shows what the desktop shows.
+  - Where nothing can be blurred behind a menu, its light form is `#f4f4f4`, which was white. The dark one and
+    `chrome` are the same as before.
+
 ## 2026-12-26
 
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the

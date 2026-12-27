@@ -25,7 +25,7 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
 | `chrome` | `#e5e5e5` | `#181818` | The unified window's toolbar and sidebar, round its content card (window-content): the material made opaque over the content's colour in dark, a gray in light so that the white buttons on it stand out (T185), until the compositor can blur behind a window (T530; T061) |
 | `window-content` | `#ffffff` | `#040404` | A window's content card (`WindowContent`, unified layout) only; its 80% form is a bar over that content (Messages' header) |
-| `material` | white at 80% | `#1e1e1e` at 76% | The material, always with `backdrop-material` (below): menus and popups, the shell's menu bar and dock, panels and plates of the shell, bars and sidebars with something of their own behind them |
+| `material` | `#f2f2f2` at 84% | `#1b1b1b` at 85% | The material, always with `backdrop-material` (below): menus and popups, the shell's menu bar and dock, panels and plates of the shell, bars and sidebars with something of their own behind them |
 
 ### Fills (translucent; interaction ladder)
 
@@ -346,7 +346,7 @@ Elevation is carried by three things together: the hairline, the shadow, and (fo
 
 ## Blur and materials
 
-- **The material** (T061, the owner's choice on 2026-12-22, candidate G with its dark tone at `#1e1e1e`): `bg-material` (white at 80%, `#1e1e1e` at 76%) over `backdrop-material`, a 30 pt blur of what is behind with its saturation raised 2.4 times, so that a busy backdrop shows through as colour and not as gray. One token and one utility for every surface that uses it; the blur and the saturation are never set apart. It replaces `frosted-1` and `frosted-2` (and `blur-popup`).
+- **The material** (the owner's choice: the look in T061, 2026-12-22; its color and opacity in T1604, 2026-12-27): `bg-material` (`#f2f2f2` at 84%, `#1b1b1b` at 85%) over `backdrop-material`, a 30 pt blur of what is behind with its saturation raised 2.4 times, so that a busy backdrop shows through as colour and not as gray. One token and one utility for every surface that uses it; the blur and the saturation are never set apart. It replaces `frosted-1` and `frosted-2` (and `blur-popup`).
 - **Bars over a window's content** (Messages' header): the content's own colour at 80%, `bg-window-content/80`, over a 12 px blur, so that at rest the bar is the content.
 - **What a material needs behind it:** the blur is of the window's own drawing. Menus, popups, a bar over scrolling content and the shell's menu bar and dock have something of their own behind them. A window's chrome does not: until the compositor can blur behind a window (T530), a real window's chrome is opaque (`chrome`), and only the canvas's desktop example, which draws its wallpaper itself, shows windows on the material.
 - **Cost:** on the CPU painter a window whose chrome is the material draws in about 20 to 24 ms a frame against 10 to 12 opaque (1200 by 760, scale 1, `tests/bench/window_drag.py --chrome`).
