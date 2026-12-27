@@ -512,6 +512,8 @@ sent) keeps it, so that what the person still types goes nowhere else:
 
 - every key ends there, unheard: letters, Space, Return (the window's default action included),
   Backspace, Delete, the arrows. No `keys` of a node around it and no `key` event hears them;
+- a field's text stays as it is: no paste, cut or undo by their keys, nothing from an input method,
+  and no `ed` op, one sent in the batch that switches it off included;
 - Escape, Tab, Shift+Tab and keys with Command or Control work as if the window had the keyboard, so
   a dialog can be cancelled while something is sent, and Tab goes on from the node's place;
 - it looks and is told as disabled: no focus ring, caret, hover or press look; a press, the
