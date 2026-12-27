@@ -8,7 +8,8 @@
 //! whoever moves, sizes or stacks a window need not know which it is.
 //!
 //! **What holds at every moment:**
-//! 1. A window is on one desktop, and its dialogs are on the same.
+//! 1. A window is on one desktop, and its dialogs are on the same. One that lies mostly on a screen
+//!    that came while it was out of sight belongs to the desktop it is seen on first: that screen's.
 //! 2. None that is out of sight has the keyboard, the pointer or a menu. One that would come forward
 //!    asks for attention where it is.
 //! 3. A desktop's number is never used again. Its position in the row may change.
