@@ -209,6 +209,9 @@ const List = tiwi.view`
 
   ${{
     quiet: "outline-none",
+    // The pane's divider has the last 10 pt: what takes the focus takes the presses over all of
+    // its box, so the box ends before them.
+    marginFree: "me-2.5",
   }}
 `;
 
@@ -223,8 +226,12 @@ const Rows = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
-    // The last 10 pt are the pane's divider's: the rows end before them.
-    marginFree: "pe-2.5",
+    // The rows end with the box; the list goes on to the pane's end, where its scroll bar is.
+    marginFree: `
+      pe-2.5
+      -me-2.5
+      w-auto
+    `,
   }}
 `;
 
@@ -532,6 +539,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     <List
       ref={wrapRef}
       $quiet={selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel)}
+      $marginFree={isMarginFree}
       measure
       className={className}
       role="tree"
