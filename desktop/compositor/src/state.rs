@@ -318,6 +318,10 @@ pub struct Comp {
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
     pub grab_window: Option<Window>,
+    /// It is held at a side of the screen (carried.rs).
+    pub dwell: Option<crate::carried::Dwell>,
+    /// A row moved under a drag.
+    pub drag_passed: bool,
     /// The last grab a client was given (a popup grab, a move or resize
     /// it asked for, a drag and drop it started): whose, and the serial it
     /// was installed with. Ended at the moment its client is marked not
@@ -397,6 +401,8 @@ pub struct Comp {
     /// `set_grips` `"show"`); the tints are each screen's (screens.rs).
     pub grips_show: bool,
     pub scroll_speed: crate::scroll::Speed,
+    /// The fingers on a row of desktops.
+    pub swipe: Option<crate::swipe::Swipe>,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
     /// The glide after a flick for apps of other toolkits, and whose it is
@@ -619,6 +625,8 @@ impl Comp {
             behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
+            dwell: None,
+            drag_passed: false,
             client_grab: None,
             held_press: None,
             kept_presses: Vec::new(),
@@ -647,6 +655,7 @@ impl Comp {
             align: crate::align::Align::DEFAULT,
             grips_show: false,
             scroll_speed: Default::default(),
+            swipe: None,
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),

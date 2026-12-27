@@ -2928,7 +2928,8 @@ from there. A full-screen window comes at once, and so do two of six that open t
 And the two with a screen's desktops that move (`row_windows`; T629). The same is done with and without
 the animation, and once the row moves the pictures are the same, within 2, half way and at rest again: a
 window opened and one closed, then the row, by the check's order and by the key; and the row, then a
-window opened and one closed, on both desktops. Each comes or goes at once and says why. So does one
+window opened and one closed, on both desktops and under the fingers, whose swipe is then cancelled; and a
+window grabbed on its way in that the row takes along. Each comes or goes at once and says why. So does one
 closed before a frame has the row at rest. The windows of a screen beside enter and leave meanwhile, and
 one of them that reaches over is seen there as at rest.
 

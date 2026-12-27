@@ -29572,7 +29572,8 @@ def row_windows(renderer, target, work):
     what opens is held on its way in and what closes at its start out; in the other neither is seen.
     Once the row moves the two show the same, within 2, on the way and at rest again. In both orders:
     a window opened and one closed, then the desktop changed at once; and the desktop changed, then a
-    window opened and one closed on the way. Then a window closed before a frame has the row at rest,
+    window opened and one closed on the way, by the check's order and under the fingers, whose swipe is
+    then cancelled. One grabbed on its way in and taken along. A window closed before a frame has the row at rest,
     and the screen beside, whose windows enter and leave meanwhile, one of them reaching over."""
     run_at, _, apart = exit_rig(renderer, target, work, "row-windows")
     W, H = SIZE
@@ -29656,6 +29657,43 @@ def row_windows(renderer, target, work):
         look("then that one at rest")
         key(LEFT)
 
+        # The fingers. (Those that only rest on the touchpad move nothing, and end nothing.)
+        def swipe(phase, **words):
+            do("test_swipe", phase=phase, **words)
+            told.setdefault("swipe", []).append(on_way())
+        s = opened()
+        n("close")
+        assert wait_for(lambda: not is_seen or on_way() == (1, 1), 1), on_way()
+        swipe("begin", fingers=3)
+        swipe("change", dx=-2, dy=0, time_us=8000)
+        swipe("change", dx=-15, dy=0, time_us=16000)
+        opened()
+        s("close")
+        told["whys"].append(whys())
+        look("a window opened and one closed with the row under the fingers")
+        swipe("end", cancelled=True)
+        assert wait_for(lambda: not do("desktops")["moving"], 3), "a row still moves"
+        look("then the swipe cancelled")
+
+        # One grabbed on its way in, and taken along.
+        opened()
+        at = max(on.windows(), key=lambda v: v["id"])
+        x0, y0 = at["x"] + 150, at["y"] + 100
+        for k in (29, 125):
+            do("test_key", code=k, state="press")
+        do("test_button", x=x0, y=y0, state="press")
+        for k in (125, 29):
+            do("test_key", code=k, state="release")
+        do("test_motion", x=x0 + 30, y=y0 + 20)
+        told["carried"] = [on_way()]
+        do("test_row", at=0.5)
+        told["carried"].append(on_way())
+        look("a window taken along that was grabbed on its way in")
+        do("test_row", at=None)
+        do("test_button", x=x0 + 30, y=y0 + 20, state="release")
+        do("test_motion", x=1, y=1)
+        look("then let go")
+
         # Closed at rest, but the last frame had the row on its way.
         do("test_screen_set", output="HEADLESS-1", refresh=10)
         for _ in range(10):
@@ -29681,7 +29719,7 @@ def row_windows(renderer, target, work):
         b = opened()
         on.settled()
         do("test_row", output="HEADLESS-1", at=0.5)
-        r = opened()
+        opened()
         b("close")
         told["beside"] = on_way()
         do("test_row", output="HEADLESS-1", at=None)
@@ -29705,7 +29743,6 @@ def row_windows(renderer, target, work):
         look("with a window of the screen beside that reaches over", last[0])
         do("hold_entering", ms=None)
         on.hold(None)
-        del n, r
         runs[is_seen] = pictures, was_on_way, told
 
     def seen(on):
@@ -29727,6 +29764,8 @@ def row_windows(renderer, target, work):
         far = apart(a, b)
         say((beside or on_way == (0, 0)) and far[0] <= 2, f"{name}: {on_way} on their way, and the screen is as without the animation: {far} (as without)")
     say(all("desktops move" in why for both in told["whys"] for why in both), f"on the way they come and go at once, and it says why: {told['whys']} (why)")
+    say(told["swipe"] == [(1, 1), (0, 0), (0, 0), (0, 0)], f"fingers that rest end nothing, and as they take the row all are at their end: {told['swipe']} (fingers)")
+    say(told["carried"] == [(1, 0), (0, 0)], f"one grabbed goes on on its way in, until the row takes it along: {told['carried']} (carried)")
     way, why, n = told["late"]
     say(n == 0 and way == (0, 0) and "did not show it" in why, f"closed before a frame has the row at rest, it goes at once: {way}, {why}, {n} frames (late)")
     say(told["beside"] == (1, 1), f"the windows of the screen beside enter and leave: {told['beside']} (beside)")
@@ -30569,7 +30608,7 @@ STEP_SECONDS = {
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
     # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
-    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5), "row_pictures": (20, 24), "row_moves": (14, 16),
+    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5), "row_pictures": (20, 24), "row_moves": (16, 18), "row_swipes": (24, 28), "row_carries": (12, 13),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
@@ -31900,6 +31939,7 @@ def screens_pace(renderer, target, work):
 class Desktops:
     """A compositor whose screens show one desktop of several, and what a check does on it (T629)."""
     CTRL, LOGO, LEFT, RIGHT = 29, 125, 105, 106
+    at_us = 1_000_000  # the touchpad's clock
 
     def __init__(self, renderer, target, rt, name, args=(), **env):
         self.target = target
@@ -31956,6 +31996,19 @@ class Desktops:
 
     def add(self, **words):
         return self.do("test_desktop_add", **words)["desktop"]
+
+    def swipe(self, *ways, fingers=3, every=8, lift=8, begins=True):
+        """Fingers on the touchpad that go so many millimeters, to the right and down, a report each `every`
+        ms, and lift that much after the last; `lift` None: they stay."""
+        if begins:
+            self.do("test_swipe", phase="begin", fingers=fingers)
+        for way in ways:
+            dx, dy = way if isinstance(way, tuple) else (way, 0)
+            self.at_us += every * 1000
+            self.do("test_swipe", phase="change", dx=dx, dy=dy, time_us=self.at_us)
+        if lift is not None:
+            self.at_us += lift * 1000
+            self.do("test_swipe", phase="end", time_us=self.at_us)
 
     def go(self, desktop):
         return ask(self.ctl, {"cmd": "test_desktop_go", "desktop": desktop})
@@ -32645,6 +32698,274 @@ def row_moves(renderer, target, work):
             say(sight() == one and k.shown() == [] and k.keyboard() is None, f"windows that close as the row moves: {k.shown()}, {k.keyboard()}")
 
 
+def row_swipes(renderer, target, work):
+    """T629: three or four fingers on the row (swipe.rs): it is where they have it, to the pixel; where it
+    goes as they lift, by the way and by the speed, one desktop at most; a swipe that catches it; its ends,
+    and the empty desktop past the last one; what is no swipe; and what takes the row from the fingers."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T629)")
+    W, H = SIZE
+    FIRST, WHOLE = 2, 60  # the first way, which says where it goes, and a desktop
+    for reduced in (False, True):
+        rt = os.path.join(work, f"{renderer}-row-swipes-{'reduced' if reduced else 'seen'}")
+        os.mkdir(rt, 0o700)
+        with Desktops(renderer, target, rt, "wayland-row-swipes", **({"ROUGE_REDUCED_MOTION": "1"} if reduced else {})) as k:
+            k.motion(W - 1, H - 1)
+            row = lambda: k.rows()[0]["desktops"]
+            sight = lambda: k.rows()[0]["in_sight"]
+            ps, new = {}, []
+            for name, rgb in (("a", "3355aa"), ("b", "aa3355"), ("c", "33aa55")):
+                if ps:
+                    k.swipe(-FIRST, *[-3] * 5)
+                    new.append((k.rests(), len(row()), row()[-1] == sight(), k.keyboard(), k.shown()))
+                ps[name] = k.app(name, "300 200", rgb)
+            one, two, three = row()
+            say([n[1:] for n in new] == [(2, True, None, []), (3, True, None, [])], f"past the last desktop there is an empty one, for a swipe too: {new}")
+            rest = {}
+            for d in (one, two, three):
+                k.go(d)
+                rest[d] = k.picture()
+            k.go(two)
+
+            def stood(at):
+                """The picture with the row put there."""
+                k.do("test_row", at=at)
+                p = k.picture()
+                k.do("test_row", at=None)
+                return p
+
+            # Under the fingers.
+            quarter, back = stood(1.25), stood(0.75)
+            k.swipe(-FIRST, *[-1.5] * 10, lift=None)
+            on = k.picture(), sight(), k.keyboard(), k.do("desktops")["moving"]
+            k.swipe(*[3] * 10, lift=None, begins=False)
+            turned = k.picture()
+            say(on[0] == quarter and turned == back, "the row is where the fingers have it, to the pixel, and turns round with them")
+            say(on[1:] == (two, "b", []), f"nothing is chosen while they are down: {on[1:]}")
+            k.swipe(-15, lift=300, begins=False)
+            k.rests()
+            say(sight() == two and k.picture() == rest[two], "and lifted where they began, nothing has changed")
+
+            # Where it goes. (A slow one rests before the lift, so that only its way counts.)
+            got = {}
+            for name, ways, lift in (("slow, 28 mm", [-1] * 28, 200), ("slow, 32 mm", [-1] * 32, 200), ("slow, 32 mm back", [1] * 32, 200),
+                                     ("quick, 15 mm", [-3] * 5, 8), ("less quick, 5 mm", [-0.5] * 10, 8), ("quick, 300 mm back", [20] * 15, 8)):
+                k.go(two)
+                k.swipe(-FIRST if ways[0] < 0 else FIRST, *ways, lift=lift)
+                got[name] = sight()
+                moving = k.do("desktops")["moving"]
+                if reduced and moving:
+                    got[name] = f"{moving} moves"
+                k.rests()
+            say(list(got.values()) == [two, three, one, three, two, one], f"half a desktop, or the speed for it, goes to the next one, and never further: {got}")
+            say(k.keyboard() == "a" and k.picture() == rest[one], "and it is there as at rest, with the keyboard" + (", at once with reduced motion" if reduced else ""))
+
+            # Two after each other: the second catches the row on its way, where it is.
+            k.swipe(-FIRST, *[-3] * 5)
+            k.swipe(-FIRST, *[-3] * 5, fingers=4)
+            say(sight() == three, f"two quick swipes go two desktops along: {sight()}")
+            k.rests()
+            k.go(one)
+            k.swipe(-FIRST, *[-3] * 5)
+            k.do("test_hold", phase="begin", fingers=3)
+            held = [k.do("desktops")["moving"], k.picture()]
+            time.sleep(0.3)
+            held.append(k.picture())
+            k.do("test_hold", phase="end", cancelled=True)
+            k.rests()
+            say(held[0] == [] and held[1] == held[2] and (reduced or held[1] not in (rest[one], rest[two])) and sight() == two, f"fingers that rest on it hold it where it is, and then it goes on: {held[0]}, {sight()}")
+
+            # The ends. (The fingers have gone 1.5 desktops past.)
+            k.go(one)
+            gives = stood(-0.1 * 1.5 / 2)
+            k.swipe(FIRST, *[10] * 9, lift=None)
+            far = k.picture()
+            k.swipe(lift=8, begins=False)
+            k.rests()
+            say(far == gives and sight() == one, "past the first desktop the row resists, and comes back")
+            k.go(three)
+            k.swipe(-FIRST, *[-1] * 10, lift=None)
+            during = len(row())
+            k.swipe(lift=200, begins=False)
+            k.rests()
+            after = len(row())
+            k.swipe(-FIRST, *[-3] * 5)
+            k.rests()
+            k.swipe(-FIRST, *[-3] * 5)
+            k.rests()
+            say((during, after, len(row()), sight() == row()[-1]) == (4, 3, 4, True), f"past the last one there is an empty one, which goes again if it is not gone to, and none past that: {during}, {after}, {row()}")
+
+            # No swipe of the row's.
+            k.go(two)
+            heard = {n: (p("pointer"), p("held"), p("pinched"), p("scrolled")) for n, p in ps.items()}
+            for ways, fingers in (((*[(0, 3)] * 20,), 3), (((-2, -2), *[(-6, 0)] * 10), 3), ((*[-6] * 10,), 5)):
+                k.swipe(*ways, fingers=fingers)
+                say(k.do("desktops")["moving"] == [] and sight() == two and k.picture() == rest[two], f"{fingers} fingers that begin {ways[0]} mm do not move the row")
+            k.swipe(-FIRST, *[-6] * 9, lift=None)
+            k.do("test_swipe", phase="end", cancelled=True)
+            k.rests()
+            say(sight() == two and k.picture() == rest[two], "nor does a swipe that the library cancels")
+            say({n: (p("pointer"), p("held"), p("pinched"), p("scrolled")) for n, p in ps.items()} == heard, "no app hears of any of them")
+
+            # What takes the row from the fingers, and what does not.
+            k.swipe(-FIRST, *[-3] * 4, lift=None)
+            k.key(k.LEFT)
+            still = sight(), k.picture() != rest[two]
+            k.click(5, H - 5)
+            k.motion(W - 1, H - 1)
+            pressed = sight(), k.picture() == rest[two]
+            k.swipe(*[-6] * 9, begins=False)
+            say(still == (two, True) and pressed == (two, True) and sight() == two and k.do("desktops")["moving"] == [], f"a key leaves the row under the fingers, and a press puts it at rest, whatever they do then: {still}, {pressed}, {sight()}")
+            k.do("test_button", x=W - 1, y=H - 1, state="press")
+            k.swipe(-FIRST, *[-6] * 9)
+            k.do("test_button", x=W - 1, y=H - 1, state="release")
+            say(sight() == two, "while a button is held there is no swipe")
+            k.swipe(-FIRST, *[-3] * 4, lift=None)
+            k.do("lock")
+            stage_is(k.ctl, "locked", 5)
+            k.swipe(*[-6] * 9, begins=False)
+            k.swipe(-FIRST, *[-6] * 9)
+            k.do("unlock")
+            stage_is(k.ctl, "open")
+            say(sight() == two and wait_for(lambda: k.picture() == rest[two], 4), "nor behind the lock, which takes the row too")
+
+
+def row_carries(renderer, target, work):
+    """T629: what the pointer holds as the row moves (carried.rs). A window that is moved goes along, by the
+    key, the swipe and the side of the screen, with its dialogs, under the pointer and over the row, to the
+    pixel; something dragged out of an app goes along to what is under it there; any other press holds the
+    row."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T629)")
+    W, H = SIZE
+    rt = os.path.join(work, renderer + "-row-carries")
+    os.mkdir(rt, 0o700)
+    with Desktops(renderer, target, rt, "wayland-row-carries") as k:
+        k.motion(W - 1, H - 1)
+        ps = {"a": k.app("a", "300 200", "3355aa"), "moved": k.app("moved", "200 140", "aaaa33")}
+        k.swipe(-2, *[-3] * 5)
+        k.rests()
+        ps["b"] = k.app("b", "300 200", "aa3355")
+        one, two = k.rows()[0]["desktops"]
+        sight = lambda: k.rows()[0]["in_sight"]
+        row = lambda: k.rows()[0]["desktops"]
+        k.go(one)
+
+        def hold(title, at=(20, 20)):
+            """Pressed with the modifiers, and moved a little: the pointer's place in it stays."""
+            w = k.win(title)
+            for code in (k.CTRL, k.LOGO):
+                k.do("test_key", code=code, state="press")
+            k.button(w["x"] + at[0], w["y"] + at[1], "press")
+            for code in (k.LOGO, k.CTRL):
+                k.do("test_key", code=code, state="release")
+            return w
+
+        def to(x, y):
+            k.motion(x, y)
+            time.sleep(0.05)
+
+        # Held over a row that stands between two, to the pixel.
+        hold("moved")
+        to(420, 320)
+        place = lambda: (lambda w: (w["x"], w["y"]))(k.win("moved"))
+        held_at = place()
+        k.do("test_row", at=0.5)
+        time.sleep(0.2)
+        shown = png_rgba(k.do("picture")["png"])[2]
+        w, h = 200, 140
+        part = {bytes(shown[y][4 * (held_at[0] + 60):4 * (held_at[0] + w - 1)]) for y in range(held_at[1] + 60, held_at[1] + h - 1)}  # (not under the arrow)
+        say(part == {bytes((0xaa, 0xaa, 0x33, 255)) * (w - 61)} and place() == held_at, f"a window that is moved is over a row that stands between two, where it was: {len(part)} rows differ, {held_at}, {place()}")
+        k.do("test_row", at=None)
+
+        # The key, and on.
+        k.key(k.RIGHT)
+        on = place(), sight(), k.keyboard()
+        to(440, 330)
+        moving = place()
+        k.rests()
+        k.button(440, 330, "release")
+        say(on == (held_at, two, "moved") and moving == (held_at[0] + 20, held_at[1] + 10) == place(), f"it goes along with the key, under the pointer all the way, and has the keyboard: {on}, {moving}, {place()}")
+        say((k.shown(one), k.shown(two)) == (["a"], ["b", "moved"]), f"let go, it is on the desktop in sight: {k.shown(one)}, {k.shown(two)}")
+
+        # The swipe, back, with a dialog.
+        ps["moved"]("d open its 100 60 33aaaa over=main")
+        wins = lambda: sorted((w["title"], w["desktop"]) for w in k.windows())
+        hold("moved", (60, 60))
+        to(430, 320)
+        k.swipe(2, *[3] * 5)
+        k.rests()
+        k.button(430, 320, "release")
+        say(sight() == one and {t: d for t, d in wins()} == {"a": one, "its": one, "moved": one, "b": two}, f"with a swipe too, and its dialog comes along: {wins()}")
+
+        # The side of the screen.
+        hold("moved", (60, 60))
+        to(W - 1, 300)
+        time.sleep(0.25)
+        early = sight()
+        wait_for(lambda: sight() == two, 1)
+        k.rests()
+        there = sight(), k.win("moved")["desktop"]
+        time.sleep(1.2)
+        k.rests()
+        third = sight(), len(row())
+        time.sleep(1.2)
+        last = sight(), len(row())
+        to(500, 300)
+        k.button(500, 300, "release")
+        say((early, there) == (one, (two, two)), f"held at the side of the screen for half a second it goes to the next desktop: {early}, {there}")
+        say(third == (row()[-1], 3) and last == third, f"and on to an empty one while it stays there, and no further than that: {third}, {last}")
+        k.do("test_screen_add", width=W, height=H)
+        hold("moved", (60, 60))
+        to(W - 1, 300)
+        time.sleep(0.8)
+        beside = sight()
+        to(0, 300)
+        time.sleep(0.2)
+        to(300, 300)
+        time.sleep(0.6)
+        after = sight()
+        k.button(300, 300, "release")
+        say(beside == after == third[0], f"not where another screen lies beside, nor once it has left the side: {beside}, {after}")
+        k.do("test_screen_remove", output="HEADLESS-2")
+
+        # Something dragged, and a press that is neither.
+        k.go(one)
+        for n in "ab":
+            ps[n]("clipboard")
+            ps[n]("accept")
+        a, b = k.win("a"), k.win("b")
+        on_a, on_b = ((w["x"] + 150, w["y"] + 100) for w in (a, b))
+        k.motion(*on_a)
+        k.button(*on_a, "press")
+        time.sleep(0.1)
+        k.key(k.RIGHT)
+        plain = sight()
+        k.button(*on_a, "release")
+        k.button(*on_a, "press")
+        time.sleep(0.1)
+        ps["a"]("drag copy")
+        k.motion(*on_b)
+        k.key(k.RIGHT)
+        k.rests()
+        time.sleep(0.1)
+        over = ps["b"]("dragged")
+        k.button(*on_b, "release")
+        time.sleep(0.1)
+        dropped = ps["b"]("dragged")
+        say(plain == one, "an app's own press holds the row")
+        say(sight() == two and over == "over 1 dropped 0" and dropped == "over 1 dropped 1", f"what is dragged out of an app goes along, to the window under it there: {sight()}, {over}, {dropped}")
+        k.button(*on_b, "press")
+        time.sleep(0.1)
+        ps["b"]("drag copy")
+        k.motion(on_a[0] + 5, on_a[1])
+        n = ps["a"]("dragged"), int(ps["b"]("drag-cancelled").split()[1])
+        k.key(k.LEFT)
+        k.button(on_a[0] + 5, on_a[1], "release")
+        moving = k.do("desktops")["moving"]
+        k.rests()
+        got = ps["a"]("dragged"), int(ps["b"]("drag-cancelled").split()[1])
+        say(sight() == one and moving and got == (n[0], n[1] + 1), f"let go on the way it lands nowhere, and its app is told: {moving}, {n}, {got}")
+
+
 # What `desktops_long` does: the seed of its choices, and how many. Another run is another seed.
 DESKTOPS_LONG = [(629, 90)]
 
@@ -32785,6 +33106,37 @@ def desktops_long(renderer, target, work):
                 k.key(way := pick.choice([k.LEFT, k.RIGHT]))
                 return way
 
+            def swipe():
+                """Fingers on the row, that lift, go on to another gesture, or stay for the steps after this."""
+                k.motion(*point())
+                way = pick.choice([-1, 1])
+                how = pick.choice([None, 8, 200])
+                k.swipe(2 * way, *[3 * way] * pick.randrange(1, 14), lift=how)
+                if how is None and pick.random() < 0.5:
+                    k.do("test_swipe", phase="end", cancelled=True)
+                return way, how
+
+            def carry():
+                """A window goes along with the pointer, by a key or a swipe."""
+                ws = [w for w in k.windows() if w["in_sight"] and w["mode"] == "normal"]
+                if ws:
+                    w, way = pick.choice(ws), pick.choice([-1, 1])
+                    x, y = w["x"] + w["width"] // 2, w["y"] + w["height"] // 2
+                    for code in (k.CTRL, k.LOGO):
+                        k.do("test_key", code=code, state="press")
+                    k.button(x, y, "press")
+                    for code in (k.LOGO, k.CTRL):
+                        k.do("test_key", code=code, state="release")
+                    k.motion(x + pick.randrange(-60, 60), y + pick.randrange(-60, 60))
+                    if pick.random() < 0.5:
+                        k.key(k.LEFT if way < 0 else k.RIGHT)
+                    else:
+                        k.swipe(-2 * way, *[-3 * way] * pick.randrange(3, 12))
+                    if pick.random() < 0.5:
+                        k.rests()
+                    k.button(x, y, "release")
+                    return w["title"], way
+
             def screen():
                 rows = k.rows()
                 if len(rows) == 1:
@@ -32874,7 +33226,7 @@ def desktops_long(renderer, target, work):
                 for t in hidden - set(quiet):
                     quiet[t] = heard(apps[t]["p"])
 
-            some = [(open_, 5), (dialog, 5), (over, 4), (close_, 3), (hide, 2), (mode, 2), (press, 4), (move, 4), (menu, 3), (menu_gone, 1), (follow, 4), (arrow, 6), (add, 2), (screen, 2), (lock, 1), (go, 12)]
+            some = [(open_, 5), (dialog, 5), (over, 4), (close_, 3), (hide, 2), (mode, 2), (press, 4), (move, 4), (menu, 3), (menu_gone, 1), (follow, 4), (arrow, 6), (swipe, 5), (carry, 5), (add, 2), (screen, 2), (lock, 1), (go, 12)]
             wrong = []
             for i in range(steps):
                 f = pick.choices([f for f, _ in some], [n for _, n in some])[0]
@@ -32931,7 +33283,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_windows, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

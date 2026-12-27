@@ -10,6 +10,7 @@
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",
     "./platform": "./src/platform.ts",
+    "./password-call": "./src/passwordCall.ts",
     "./addon": "./node/addon.mjs"
   },
   "scripts": {

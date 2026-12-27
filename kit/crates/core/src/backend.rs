@@ -442,6 +442,13 @@ pub trait Backend: Sync {
         done(Err(crate::picture::Failure::new(crate::picture::FailKind::Failed, "this backend cannot render pictures")))
     }
 
+    /// Any thread: sends a call that takes passwords ([`crate::password_calls`]), each the text that its
+    /// field holds then. `done` is told once, whatever becomes of the fields: with no such field, that
+    /// there is no password. A key that waits for the app's answer waits for this too.
+    fn call_with_passwords(&self, _call: crate::password_calls::PasswordCall, done: crate::password_calls::Done) {
+        done(Err(crate::password_calls::Unsent::NoPassword));
+    }
+
     /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
     /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
     /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if

@@ -87,7 +87,7 @@ open for the compositor, so its animation would play unseen.
 | The launcher is up | The window enters under it. The launcher itself has no animation (`kit/design/launcher.md`) |
 | The lock screen is up | At once, and no last picture is made. Pictures still leaving are dropped as it locks |
 | Its screen's desktops move (T629) | At once. What is on its way as they begin is at its end: a desktop moves as one picture |
-| The person drags or resizes it as it enters | It follows the hand, and the rest of the entrance goes on over that |
+| The person drags or resizes it as it enters | It follows the hand, and the rest of the entrance goes on over that. Taken along to another desktop, it is at its end |
 
 The lock screen is not in the compositor yet. The rule is here so that it is not forgotten: a last picture
 is the content of a window, and must never be over a locked screen.

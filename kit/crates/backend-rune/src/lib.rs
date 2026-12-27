@@ -633,6 +633,10 @@ impl Backend for RuneBackend {
         picture::render(spec, batch, done)
     }
 
+    fn call_with_passwords(&self, call: kit_core::password_calls::PasswordCall, done: kit_core::password_calls::Done) {
+        password::call(call, done);
+    }
+
     #[cfg(target_os = "linux")]
     fn painter_serve(&self, set: &str, display: Option<i32>, sink: kit_core::painter::Sink) -> Result<(), String> {
         painter::serve(set, display, sink)
