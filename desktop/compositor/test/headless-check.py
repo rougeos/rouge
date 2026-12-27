@@ -21020,6 +21020,8 @@ def dialogs(renderer, target, work):
             a("frame 500")
             before = pixel(k.picture(), int(wide * scale) // 2, 6)
             w, d = opened()
+            # (Its first frame waits for the next refresh while a window before it is still leaving.)
+            wait_for(lambda: close(pixel(k.picture(), int((d["x"] + 8) * scale), int((d["y"] + 8) * scale)), (0xaa, 0x55, 0x33)), 3)
             rows = k.picture()
             during = pixel(rows, int(wide * scale) // 2, 6)
             shown = pixel(rows, int((d["x"] + 8) * scale), int((d["y"] + 8) * scale))
