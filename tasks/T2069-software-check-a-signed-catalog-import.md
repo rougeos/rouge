@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:53Z
+updated: 2026-12-27T19:03Z
 blocked: The helper worked in an OS test app. Waiting for Software’s signed package with T516 stage C access to catalog data on both Linux architectures.
 parent: T1003
 ---
@@ -46,3 +46,5 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-27T18:53Z OS T2068 passed the installed test app on ea1fbd859 in 52150532855. The packaged helper returned two records and exited with status 1 on truncated input. Never publish the rows before a successful exit.
   - Kit c8de522f3 or later supplies appHelper. The test app does not provide Software its access to real catalog data. T516 stage C and installation on both architectures remain open.
 - 2026-12-27T18:53Z blocked: The helper worked in an OS test app. Waiting for Software’s signed package with T516 stage C access to catalog data on both Linux architectures.
+- 2026-12-27T19:03Z T2167 reopened complete catalogs without launching a reader, even when the catalog contained no listings. Commit the completion record and the listings together.
+  - Five failed attempts each retried once on restart. Readers and counts came from a private trial with generated catalogs. The storage choice and installed checks remain open.

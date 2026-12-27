@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:54Z
+updated: 2026-12-27T18:59Z
 blocked: Waiting for Kit to run a38a36781 on both Linux targets. Verify the page logic on main after landing.
 parent: T851
 ---
@@ -39,3 +39,4 @@ Use the existing local inventory reader after a newly completed group. Keep fres
   - The five regressions failed on the previous code. Scoped controller types and all 188 tests passed on 993d12960 and again with the T2156 reader. Signed a38a36781 is on kit/t2166-software-refresh for Kit review.
 - 2026-12-27T18:54Z blocked: Waiting for Kit to run a38a36781 on both Linux targets. Verify the page logic on main after landing.
 - 2026-12-27T18:54Z The controller and five regression cases are ready for review. Only generated local replies were used. No installed or visual check.
+- 2026-12-27T18:59Z Read and joined to the framework's forty-fourth version.
