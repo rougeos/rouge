@@ -16,7 +16,8 @@
 //! the row where the first one left it.) Whatever else moves the row or puts it at rest takes it from the
 //! fingers. Fingers that rest on a row on its way hold it.
 //!
-//! **Not yet:** while a button is held there is none, and up and down do nothing.
+//! While a button is held there is none, unless what it holds comes along (carried.rs). Up and down do
+//! nothing yet.
 
 use smithay::backend::input::InputTime;
 
@@ -147,7 +148,7 @@ impl Comp {
     /// Fingers came down on a touchpad, to swipe or to rest. A row on its way stays where it is, under them.
     pub fn swipe_begins(&mut self, device: &str, fingers: u32) {
         self.swipe_ends();
-        if !(3..=4).contains(&fingers) || self.lock.is_shut() || !self.buttons_down.is_empty() {
+        if !(3..=4).contains(&fingers) || self.lock.is_shut() || !self.row_is_free() {
             return;
         }
         let screen = self.pointer_screen();

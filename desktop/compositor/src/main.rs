@@ -68,6 +68,7 @@ mod session;
 mod sessions;
 mod blur;
 mod card_times;
+mod carried;
 mod fill;
 mod leaving;
 mod lock;
@@ -676,6 +677,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             .run(None, &mut state, |state| {
                 state.activation_follow();
                 state.drag_follow();
+                state.drag_recheck();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();
