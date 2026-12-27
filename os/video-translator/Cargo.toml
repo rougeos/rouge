@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 # For tests/virtual-decoder: slices go one by one wherever the decoder takes them so. Its trace shows
 # the first slice of a request only.
 by-slice = []
+# For tests/virtual-decoder: the first film's decoder stops answering, and its closing never ends.
+silent = []
 
 [dependencies]
 libc = "0.2"

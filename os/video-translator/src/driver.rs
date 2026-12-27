@@ -351,11 +351,10 @@ impl Driver {
     }
 
     pub fn destroy_context(&self, context: u32) -> Answer<()> {
-        hold(&self.things)
-            .films
-            .remove(&context)
-            .map(|_| ())
-            .ok_or(Status::InvalidContext)
+        // It ends after this line, with the common lists free: closing a decoder may take a while,
+        // and other films must not wait for it.
+        let run = hold(&self.things).films.remove(&context);
+        run.map(drop).ok_or(Status::InvalidContext)
     }
 
     /// `count` structures of `size` bytes; the caller fills them.

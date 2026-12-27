@@ -2,7 +2,7 @@
 # Plays generated films through the translator and the kernel's virtual decoder (visl), which
 # decodes nothing but traces every control it gets. Each film must play whole and without an
 # error, and the controls must mean what GStreamer's own elements for stateless decoders send for
-# the same film (tests/compare-traces). Then mpv and VLC play one.
+# the same film (tests/compare-traces). Then mpv plays one.
 #
 # It shows the way through and the parameters. Whether a picture is right, only a decoder can show.
 #
@@ -27,18 +27,18 @@ mkdir -p "$drivers"
 cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
 export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=all
 tests/needs "$drivers/translator_drv_video.so" 2.34
-# The same, but for handing over slices one by one.
-mkdir -p "$drivers/by-slice"
-cargo build --release --locked --features by-slice
-cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/by-slice/translator_drv_video.so"
+# The same, but for handing over slices one by one; and with a decoder that stops answering.
+for feature in by-slice silent; do
+    mkdir -p "$drivers/$feature"
+    cargo build --release --locked --features $feature
+    cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/$feature/translator_drv_video.so"
+done
 
 echo "== machine"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    gstreamer1.0-plugins-bad mpv xvfb \
-    libva-dev >"$out/apt.log" 2>&1
-cc -shared -fPIC -Wall -o "$out/display.so" tests/display.c -lva-drm
+    gstreamer1.0-plugins-bad mpv >"$out/apt.log" 2>&1
 sudo modprobe visl
 # libva wants a graphics card's file to open; it is asked for nothing.
 sudo modprobe vgem || sudo modprobe vkms
@@ -155,42 +155,30 @@ if [ -n "$beyond" ]; then
     judge "nothing by the decoder" test "$(given "$beyond")" = 0
 fi
 
-echo "== players"
+echo "== a decoder that stops answering, and whose closing never ends"
+# Two films in one player. The first one's decoder is silent from its tenth picture on.
+SECONDS=0
+played silent env LIBVA_DRIVERS_PATH="$drivers/silent" ffmpeg -v verbose \
+    "${hardware[@]}" "${kept[@]}" -i "$out/plain.$suffix" "${hardware[@]}" "${kept[@]}" -i "$out/simple.$suffix" \
+    -map 0 -f null - -map 1 -f null - || true
+took=$SECONDS
+said silent 'frames decoded\|video-translator: [^rp]'
+judge "it is noticed" grep -q 'left to itself' "$out/silent.log"
+judge "the player ends by itself, after $took seconds" test $took -lt 20
+judge "the other film is whole" grep -q "$pictures frames decoded; 0 decode errors" "$out/silent.log"
+
+echo "== mpv"
 judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-device="$card" --vo=null --ao=null \
     --untimed "$out/plain.$suffix"
 said mpv 'hardware\|error\|fail\|video-translator: [^rp]'
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
-(Xvfb :7 -ac -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
-sleep 1
-# Debian's VLC: Ubuntu 24.04 builds its own without the VA-API decoder. It does not start as root.
-docker build -q -t vlc - >/dev/null <<'END'
-FROM debian:trixie
-RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    vlc-bin vlc-plugin-base vlc-plugin-video-output libegl-mesa0 libgl1-mesa-dri libva-drm2 >/dev/null
-RUN useradd -m player
-USER player
-END
-# The last one is for the software that draws: without it, it takes no shared pictures.
-devices=()
-sudo modprobe udmabuf 2>/dev/null || true
-[ ! -c /dev/udmabuf ] || sudo chmod a+rw /dev/udmabuf
-for path in /dev/video* /dev/media* /dev/dri/* /dev/udmabuf; do
-    [ ! -c "$path" ] || devices+=(--device "$path")
-done
-judge "VLC plays it" played vlc docker run --rm --ipc host "${devices[@]}" -v "$out:$out:ro" -v /tmp/.X11-unix:/tmp/.X11-unix \
-    -e DISPLAY=:7 -e LIBVA_DRIVERS_PATH -e LIBVA_DRIVER_NAME -e VIDEO_TRANSLATOR_LOG \
-    -e TEST_CARD="$card" -e LD_PRELOAD="$out/display.so" \
-    vlc cvlc -vv --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
-echo "   devices: ${devices[*]}"
-grep -a -o -m1 'EGL_EXT_image_dma_buf_import ' "$out/vlc.log" || echo "   the software that draws takes no shared pictures"
-said vlc 'hardware decoding\|hw decoder\|glconv\|libva\|video-translator: [^rp]' 40
-judge "all of it by the decoder" test "$(given vlc)" = $pictures
-
 echo "== the folder for a real decoder"
 # The virtual one draws a pattern of its own, so the folder's script must find every picture wrong.
 tests/pack "$drivers/translator_drv_video.so" "$out/pack" >/dev/null
 "$out/pack/run" >"$out/pack.log" 2>&1 || true
 grep '^==\|PASSED\|FAILED\|VERDICT' "$out/pack.log"
+judge "the decoder is described" grep -q 'visl' "$out/pack.log"
+judge "it names no computer and no path" eval '! grep -rqF -e "$(uname -n)" -e "$out" "$out"/pack/results/*.log "$out/pack/results/results.txt"'
 judge "wrong pictures are found" grep -q 'FAILED: 50 of 50 pictures differ, the first is number 0' "$out/pack.log"
 judge "a film that is not taken is no picture" grep -q 'FAILED: no picture from the decoder' "$out/pack.log"
 judge "nothing passed" eval '! grep -q PASSED "$out/pack.log"'

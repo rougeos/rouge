@@ -105,11 +105,15 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 
 - `tests/virtual-decoder FORMAT FOLDER`: generated films through this library and through
   GStreamer, into the kernel's virtual decoder (`visl`), which traces each control that it gets.
-  Both programs must have meant the same (`tests/compare-traces`). Then mpv and VLC play a film. It
-  installs packages and loads kernel modules: only for a machine that is thrown away. The workflow
+  Both programs must have meant the same (`tests/compare-traces`). Then mpv plays a film, and a
+  decoder that stops answering must not hold up the player or a second film. It installs packages and loads kernel modules: only for a machine that is thrown away. The workflow
   `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
+- `tests/pack LIBRARY FOLDER` makes a folder for a computer with a real decoder, and
+  `tests/real-decoder` is the script in it (`run`): each film is decoded by the processor and by the
+  decoder, and every picture must have the same checksum. Nothing is installed there. The plainest
+  film goes first, and a fault of the kernel or a decoder that does not answer ends the try.
 
 Still to come: **recordings.** A recorder writes down what a player sends, in the form of
 `src/recording.rs`, and `Recording::play` hands it to a format. A recording holds pieces of its
@@ -140,6 +144,10 @@ with the reason written beside it. None fails.
   and, from 2.24 on, for H.264 (High 4:2:2). It is a later step for both formats, after the
   ordinary profiles have played on a real decoder. The kind of colour then goes beside `depth` in
   `Film` and in `Picture`, and the choice of layout into `open` in `src/decoder.rs`.
+- **VLC with a real picture on a screen.** VLC takes this driver only if it can also show the
+  decoder's pictures without a copy. For that it needs a display whose graphics take shared pictures
+  (`EGL_EXT_image_dma_buf_import`), and the test machines have none. mpv is tested with pictures
+  copied to the processor.
 - **Interlaced H.264**, as said above.
 - **VP9 and AV1.**
 

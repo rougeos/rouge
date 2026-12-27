@@ -21,7 +21,7 @@ refused=VAProfileHEVCMain10
 beyond=deep
 
 x265() { # NAME SIZE PIXELS PARAMETERS
-    film "$1" "$2" libx265 -pix_fmt "$3" -preset fast -x265-params "log-level=error:$4"
+    film "$1" "$2" libx265 -pix_fmt "$3" -preset fast -x265-params "log-level=none:pools=4:$4"
 }
 lopsided() { # The encoder's file of lists: each has its name, then its rows.
     # Nor are two lists alike: the encoder points from one to the other then, and gets it wrong.
