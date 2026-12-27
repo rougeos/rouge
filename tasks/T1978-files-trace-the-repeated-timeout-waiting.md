@@ -5,7 +5,7 @@ status: in-progress
 owner: Files cache reviewer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:33Z
+updated: 2026-12-27T06:58Z
 blocked: Waiting for the combined checks in 52069364401 and the matching test on main.
 parent: T1648
 ---
@@ -40,3 +40,4 @@ Trace whether the edit was observed, the callback was delivered and the listing 
 - 2026-12-27T06:33Z I verified the signature of 32fe69a57 in 55c3119db and matched the test file and cache against the reviewed copy. The original Mac failure did not record the last failed poll. The new diagnostic preserves it if that failure recurs.
 - 2026-12-27T06:33Z checked: Review the trace with Kit. Identify any justified repair, or record the missing evidence if the cause remains uncertain.
 - 2026-12-27T06:33Z blocked: Waiting for the combined checks in 52069364401 and the matching test on main.
+- 2026-12-27T06:58Z The macOS arm64 job passed in 22 minutes 31 seconds at 55c3119db. This run did not reproduce a failing poll. The original cause remains unknown. The combined run is still active.
