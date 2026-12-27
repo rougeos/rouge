@@ -300,7 +300,7 @@ used = "emoji, in every program"
 keeper = "os"
 text = ["os/files/emoji-font/NOTICE.txt"]
 elsewhere = "/usr/share/licenses/rouge-emoji-font on the image"
-undecided = true
+decision = "D253"
 
 [[notice]]
 name = "Node.js"
