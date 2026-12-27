@@ -458,6 +458,34 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 - With `in_image: true` the system's copy is back. It uses the same folders and permissions: those stay with it.
 - A runtime that the person installed by its name in a terminal stays.
 
+## Video decoding in the store's apps
+
+The settings that a first install writes (D446) are about video. The list is [`os/files/flatpak/settings`](../files/flatpak/settings).
+
+**What a person sees**
+
+- mpv decodes on the graphics card where it knows that to be safe (`hwdec=auto-safe`), on every computer.
+- On an Nvidia card, Chromium, Chrome and Brave decode H.264, VP9 and HEVC films on the card. AV1 films are decoded by the processor.
+- AV1 is left to the processor because an AV1 film beside one of another format can end the browser's graphics process on these cards. With AV1 left to the processor it did not happen in any try.
+- Tried on an Nvidia card with Chromium only. Chrome and Brave were not played: only Chromium's source was read.
+
+**How their own line wins**
+
+- The file is written only where there is none, and never again while it is there: an edit stays, through updates and through a removal and a new install.
+- mpv: a later line in `mpv.conf` wins over an earlier one, and the command line wins over the file.
+- The browsers: removing a line takes back what it did. `features-=VaapiOnNvidiaGPUs`, or "Hardware video decode: disabled" in `chrome://flags`, puts all video on the processor.
+- A person who deletes the whole file gets it again only by removing the app and installing it anew.
+
+**When a browser's version moves**
+
+A newer browser can drop either line without a word. Nothing in the build sees it: the image has no browser and the test machines have no Nvidia card. So it is looked at by hand, once a week with the weekly review, on a computer with an Nvidia card, in each of the three browsers installed from the store:
+
+1. `chrome://gpu`, "Driver Bug Workarounds": `disable_accelerated_av1_decode` is listed.
+2. `chrome://gpu`, "Video Acceleration Information": H.264, VP9 and HEVC are among the decode profiles, and no AV1 is.
+3. Play an AV1 film and an H.264 film, and look in `chrome://media-internals`: the AV1 film's decoder is `Dav1dVideoDecoder`, the other's is `VaapiVideoDecoder`.
+
+These three were read in Chromium's source; the trial itself asked the browser which decoder it used, and did not open these pages.
+
 ## Updates by themselves
 
 They are on unless the person turns them off. The service asks the sources once a day and updates what has something to fetch, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.

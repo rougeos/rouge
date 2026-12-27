@@ -6,3 +6,24 @@
 
 # Video is decoded on the graphics card where that is safe.
 io.mpv.Mpv any mpv/mpv.conf - hwdec=auto-safe
+
+# The store's browsers, on Nvidia cards: video on the card, AV1 left to the
+# processor. Lines that begin with # are written into the person's file too.
+org.chromium.Chromium nvidia chromium-flags.conf - features+=VaapiOnNvidiaGPUs
+org.chromium.Chromium nvidia chromium-flags.conf - # An AV1 film beside one of another format can end the browser's graphics
+org.chromium.Chromium nvidia chromium-flags.conf - # process on these cards; with AV1 left to the processor it did not happen
+org.chromium.Chromium nvidia chromium-flags.conf - # in any try. The next line can go once a newer browser and driver play them
+org.chromium.Chromium nvidia chromium-flags.conf - # together.
+org.chromium.Chromium nvidia chromium-flags.conf - --disable_accelerated_av1_decode
+com.google.Chrome nvidia chrome-flags.conf - features+=VaapiOnNvidiaGPUs
+com.google.Chrome nvidia chrome-flags.conf - # An AV1 film beside one of another format can end the browser's graphics
+com.google.Chrome nvidia chrome-flags.conf - # process on these cards; with AV1 left to the processor it did not happen
+com.google.Chrome nvidia chrome-flags.conf - # in any try. The next line can go once a newer browser and driver play them
+com.google.Chrome nvidia chrome-flags.conf - # together.
+com.google.Chrome nvidia chrome-flags.conf - --disable_accelerated_av1_decode
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf features+=VaapiOnNvidiaGPUs
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf # An AV1 film beside one of another format can end the browser's graphics
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf # process on these cards; with AV1 left to the processor it did not happen
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf # in any try. The next line can go once a newer browser and driver play them
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf # together.
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf --disable_accelerated_av1_decode
