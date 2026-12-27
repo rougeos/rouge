@@ -2224,11 +2224,13 @@ AC = {
             "signed out, and the one who stays may not be removed"),
     "AC9": ("An administrator removes another person's account", "refused with no try: their own, an old press, somebody signed in whom the "
             "page has as signed out, and anybody who is no administrator; somebody who signed in while the password was checked is not removed, nor "
-            "a name that was made again; their programs are told of the end first; the program that asked gone after it had begun: done whole; "
+            "a name that was made again; the service killed after the sign-out: the account is whole, and once it is written down: the next service "
+            "removes it; somebody who is signed out; their programs are told of the end first; the program that asked gone after it had begun: done whole; "
             "from start to end: the file says so at the reply, nothing of the account left and nobody else signed out"),
     "AC10": ("An administrator gives and takes the right", "the last one keeps it; given: both files say so at the reply, and what is so already "
-             "changes nothing; two administrators at each other: one is done, the other is refused as none; one removed while they take the "
-             "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before"),
+             "changes nothing; one of two takes their own; the service killed while it is given: the next one gives it; two administrators at each other: one is done, the other is refused as none; one removed while they take the "
+             "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before, "
+             "and tells a program that watches all along"),
 }
 
 

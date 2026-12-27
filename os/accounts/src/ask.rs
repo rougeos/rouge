@@ -346,7 +346,7 @@ pub fn account(known: &[Record], area: &Area, uid: u32) -> Option<String> {
 
 /// Whether `name`, still the account of the user `uid`, is an administrator's.
 pub fn is_administrator(area: &Area, uid: u32, name: &str) -> Res<bool> {
-    match area.read_record(name) {
+    match area.record_to_be(name) {
         Ok(r) => Ok(r.is_some_and(|r| r.uid == uid && r.admin)),
         Err(e) => {
             eprintln!("whether {name:?} is an administrator: {e}");
@@ -363,7 +363,7 @@ pub const CHANGED: &str = "Changed: the account is not as it was seen";
 const LAST: &str = "LastAdministrator: the computer needs one";
 /// Who asks for something about another account.
 pub const NOT_ALLOWED: &str = "NotAllowed: no administrator, or not any more";
-const ITSELF: &str = "Itself: the account is the caller's own";
+pub const ITSELF: &str = "Itself: the account is the caller's own";
 const SIGNED_IN: &str = "SignedIn: its person is signed in, and the call said they were not";
 
 /// The record of the account `name`, if it is still that of the user `uid` and
@@ -372,10 +372,23 @@ pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> 
     area.read_record(name)?.filter(|r| r.uid == uid && r.generation == revision).ok_or_else(|| CHANGED.into())
 }
 
-/// Whether `r` is the last administrator (D131). By the records: one who has not
-/// signed in since their record was taken back in counts too.
+/// Whether the computer has an administrator beside the account `name` (D131). By
+/// the records: one who has not signed in since theirs was taken back in counts
+/// too. One whose right or account a change that was cut takes away does not, nor
+/// one whose record cannot be read.
+pub fn has_another_administrator(area: &Area, name: &str) -> Res<bool> {
+    let is_one = |other: &String| match area.record_to_be(other) {
+        Ok(r) => r.is_some_and(|r| r.admin),
+        Err(e) => {
+            eprintln!("whether {other:?} is an administrator: {e}");
+            false
+        }
+    };
+    Ok(area.record_names()?.iter().filter(|other| *other != name).any(is_one))
+}
+
 fn is_last(area: &Area, r: &Record) -> Res<bool> {
-    Ok(r.admin && !area.records()?.iter().any(|o| o.admin && o.user_name != r.user_name))
+    Ok(r.admin && !has_another_administrator(area, &r.user_name)?)
 }
 
 /// Whether the account may be removed by its person: as they saw it, and not the
@@ -405,10 +418,12 @@ fn seen_by(area: &Area, by: (u32, &str), target: &Target) -> Res<Record> {
 /// know that its person's session ends with it; `state` is `own::state`. It is
 /// never the last administrator's, since `by` is one too.
 pub fn may_be_removed_by(area: &Area, by: (u32, &str), target: &Target, signed_in: bool, state: impl Fn(&str) -> &'static str) -> Res<Record> {
-    let r = seen_by(area, by, target)?;
-    if r.uid == by.0 {
+    // Whatever they saw of it: that never becomes another answer.
+    let is_own = area.read_record(by.1)?.is_some_and(|own| own.uid == by.0 && own.luks_uuid == target.account);
+    if is_own && is_administrator(area, by.0, by.1)? {
         return Err(ITSELF.into());
     }
+    let r = seen_by(area, by, target)?;
     match state(&r.user_name) {
         "unknown" => Err("whether its person is signed in cannot be read".into()),
         "inactive" => Ok(r),
@@ -468,13 +483,16 @@ fn put(op: &str, ctx: &Ctx, before: &Record, put: impl Fn(&mut Record), begin: i
 
 /// How the removal of the account `before`, by an administrator, ended with the
 /// error `e`. It is finished now where it was written down, as after every
-/// request that fails, and the account's lock is still held.
-pub fn removal_cut(area: &Area, before: &Record, e: &str) -> Said {
+/// request that fails, and the account's lock is still held. `was_closed`: nobody
+/// was signed in to it, so no sign-out had begun; `left`: what is left of it now
+/// (`steps::left`).
+pub fn removal_cut(area: &Area, before: &Record, was_closed: bool, left: &[String], e: &str) -> Said {
     let name = &before.user_name;
-    eprintln!("remove {name:?}: {e}");
+    eprintln!("remove {name:?}: {e}; left now: {left:?}");
     match (area.read_intent(name), area.read_record(name)) {
-        (Ok(None), Ok(None)) => Said::Removed,
-        (Ok(None), Ok(Some(r))) if r == *before => Said::Refused("failed"),
+        (Ok(None), Ok(None)) if left.is_empty() => Said::Removed,
+        // Nothing was touched.
+        (Ok(None), Ok(Some(r))) if was_closed && r == *before => Said::Refused("failed"),
         _ => Said::NotKnown,
     }
 }
@@ -629,7 +647,7 @@ mod tests {
     use super::*;
     use crate::steps::tests::{At, Bed, Imgs};
     use crate::steps::NoHook;
-    use crate::store::crash;
+    use crate::store::{crash, Intent};
     use std::io::{Read, Write};
     use std::time::Instant;
 
@@ -870,14 +888,22 @@ mod tests {
         use std::os::unix::fs::FileExt;
         let mem = std::fs::File::open("/proc/self/mem").unwrap();
         // Which leaves nothing of what it finds.
-        let mut some = rouge_peer::SecretMemory::new(1 << 20).unwrap();
+        let mut some = rouge_peer::SecretMemory::new(1 << 16).unwrap();
         for line in std::fs::read_to_string("/proc/self/maps").unwrap().lines().filter(|l| l.contains(" rw")) {
             let (from, to) = line.split(' ').next().unwrap().split_once('-').unwrap();
             let (from, to) = (u64::from_str_radix(from, 16).unwrap(), u64::from_str_radix(to, 16).unwrap());
             for at in (from..to).step_by(some.len()) {
                 let size = some.len().min((to - at) as usize);
-                // Another test's memory may be gone by now.
+                // A part of it may be gone by now, another test's: what is there still
+                // is looked at.
                 if mem.read_exact_at(&mut some[..size], at).is_err() {
+                    some.wipe();
+                    for (page, at) in some[..size].chunks_mut(4096).zip((at..).step_by(4096)) {
+                        let _ = mem.read_exact_at(page, at);
+                    }
+                }
+                // Nothing but one byte, as in a stack that was never used.
+                if some[1..size] == some[..size - 1] {
                     continue;
                 }
                 let starts = some[..size].iter().enumerate().filter(|(_, b)| **b == !unit[0]).map(|(i, _)| i);
@@ -918,7 +944,8 @@ mod tests {
             serve_one(&mut near, Some("ann"), |_| Ok(true), |_, _, asked| {
                 made = true;
                 // Of the message nothing is left already.
-                assert!(is_in_memory(&turned[0]) && !turned64.iter().any(|u| is_in_memory(u)), "{method}");
+                assert!(is_in_memory(&turned[0]), "{method}: the password was not found while it is held");
+                assert!(!turned64.iter().any(|u| is_in_memory(u)), "{method}: its base64 is there");
                 drop(asked);
                 Some(Said::Done(8))
             });
@@ -1194,8 +1221,11 @@ mod tests {
                                       ("closing", &refused("signed_in"), &done), ("unknown", &refused("failed"), &refused("failed"))] {
             assert_eq!((&may(&ann, &target(&ben), false, state), &may(&ann, &target(&ben), true, state)), (unsaid, said), "{state}");
         }
-        // Their own; not as it was seen; the name made again, at the same revision.
-        assert_eq!(may(&ann, &target(&ann), true, "active"), Err(Said::Value("account")));
+        // Their own, whatever they saw of it; not as it was seen; the name made
+        // again, at the same revision.
+        for revision in [1, 9] {
+            assert_eq!(may(&ann, &Target { revision, ..target(&ann) }, true, "active"), Err(Said::Value("account")));
+        }
         let old = Target { account: "0".repeat(36), revision: 1 };
         for t in [Target { revision: 2, ..target(&ben) }, old, Target { account: String::new(), revision: 1 }] {
             assert_eq!(may(&ann, &t, true, "active"), refused("changed"));
@@ -1280,10 +1310,12 @@ mod tests {
         let b = Bed::new("ask-remove-cut");
         let [_, ben, _] = three(&b, false);
         let images = Imgs(b.disk.clone());
-        // Not begun: its sign-out failed.
-        assert_eq!(removal_cut(&b.area, &ben, "still in use"), Said::Refused("failed"));
+        let left = |mapping, image| steps::left(&b.area, "ben", mapping, image);
+        // Nothing was touched, or their sign-out had begun, whether it ended or not.
+        assert_eq!(removal_cut(&b.area, &ben, true, &left(Ok(None), Ok(true)), "x"), Said::Refused("failed"));
+        assert_eq!(removal_cut(&b.area, &ben, false, &left(Ok(None), Ok(true)), "still in use"), Said::NotKnown);
         // Another account by now, or nobody can tell.
-        assert_eq!(removal_cut(&b.area, &Record { generation: 9, ..ben.clone() }, "x"), Said::NotKnown);
+        assert_eq!(removal_cut(&b.area, &Record { generation: 9, ..ben.clone() }, true, &[], "x"), Said::NotKnown);
         for step in 1..=4 {
             if step > 1 {
                 b.account("ben", "pw");
@@ -1291,9 +1323,46 @@ mod tests {
             let before = b.area.read_record("ben").unwrap().unwrap();
             let hook = At { op: "wipe", step, check: None };
             let e = steps::wipe(&b.ctx(&images, &hook), "ben").unwrap_err();
-            assert_eq!(removal_cut(&b.area, &before, &e), Said::NotKnown, "{step}");
+            assert_eq!(removal_cut(&b.area, &before, true, &[], &e), Said::NotKnown, "{step}");
             steps::recover(&b.ctx(&images, &NoHook), "ben").unwrap();
-            assert_eq!((removal_cut(&b.area, &before, &e), b.area.read_record("ben")), (Said::Removed, Ok(None)), "{step}");
+            // Removed is said only where the kernel and the disk say so too.
+            let no = || Err("no answer".to_string());
+            for (mapping, image, want) in [(Ok(None), Ok(false), Said::Removed), (Ok(None), Ok(true), Said::NotKnown), (Ok(None), no().map(|()| false), Said::NotKnown),
+                                           (Ok(Some("home-ben".into())), Ok(false), Said::NotKnown), (no().map(|()| None), Ok(false), Said::NotKnown)] {
+                let left = left(mapping, image);
+                assert_eq!(removal_cut(&b.area, &before, false, &left, &e), want, "{step} {left:?}");
+            }
+            assert_eq!(b.area.read_record("ben"), Ok(None), "{step}");
+        }
+        assert_eq!(left(Ok(None), Ok(false)), Vec::<String>::new());
+        std::fs::write(b.dir.join("accounts/users/ben.json"), "{").unwrap();
+        assert_eq!(left(Ok(None), Ok(false)).len(), 1, "a record that cannot be read is there");
+    }
+
+    /// An administrator whose right or account a change that was cut takes away is
+    /// none for what is asked meanwhile, and one who is being given it is one.
+    #[test]
+    fn a_change_that_was_cut_counts_as_finished_for_who_is_an_administrator() {
+        for (cut, was, is) in [("wipe", true, false), ("create", true, true), ("update", true, false), ("update", false, true)] {
+            let b = Bed::new("ask-cut-right");
+            let [ann, ben, _] = three(&b, was);
+            let intent = match cut {
+                "wipe" => Intent::Wipe { uuid: ben.luks_uuid.clone(), vk_check: ben.vk_check.clone() },
+                "create" => Intent::Create { uid: ben.uid, published: true },
+                _ => Intent::Update { record: Record { admin: is, generation: 2, ..ben.clone() } },
+            };
+            b.area.write_intent("ben", &intent).unwrap();
+            assert_eq!(is_administrator(&b.area, ben.uid, "ben"), Ok(is), "{intent:?}");
+            assert_eq!(has_another_administrator(&b.area, "ann"), Ok(is), "{intent:?}");
+            let last = if is { Ok(()) } else { Err(LAST.to_string()) };
+            assert_eq!(may_be_removed(&b.area, ann.uid, "ann", 1), last, "{intent:?}");
+            assert_eq!(may_be_set_by(&b.area, by(&ann), &target(&ann), false).map(drop), last, "{intent:?}");
+            // The one who is judged is counted by no other name.
+            assert_eq!(has_another_administrator(&b.area, "ben"), Ok(true));
+            // What cannot be read counts for nobody, and is no answer about its own.
+            std::fs::write(b.dir.join("accounts/intents/ben.json"), "{").unwrap();
+            assert!(is_administrator(&b.area, ben.uid, "ben").is_err());
+            assert_eq!(has_another_administrator(&b.area, "ann"), Ok(false));
         }
     }
 

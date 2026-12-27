@@ -6109,24 +6109,50 @@ def ac9(say):
     note(t0, op="check", user=ACA, what="held by the test")
     say("somebody who signed in since is not removed", [ok, reply, got["reply"]], ok and got["reply"] == refusal("signed_in") and is_open(ACC))
 
-    # The name made again: what the page has is another account.
-    old = of_row("Remove", ACA, ACC, signed_in=True)
-    ok = fe("wipe", ACC)[0]
+    def one_left():
+        return list_until(ACA, lambda r: ACA in r["rows"] and ACC not in r["rows"])["rows"]
+
+    # Killed once they are signed out, with nothing written down of the removal.
+    t0, old = time.time_ns(), of_row("Remove", ACA, ACC, signed_in=True)
+    finish = held_call(say, ACC, "wipe", 0, old, by=ACA)
+    service_killed()
+    got = finish()
+    note(t0, op="remove", user=ACC, what="held after the sign-out, then killed")
+    row = list_until(ACA, lambda r: ACC in r["rows"])["rows"].get(ACC, {})
+    say("killed after the sign-out: no reply, and the account is whole and signed out", [got.get("reply"), row], got.get("reply") == {"closed": ""}
+        and row.get("signed_in") is False and row.get("revision") == json.loads(old)["parameters"]["revision"] and not is_open(ACC))
+
+    # Signed out, as the page says; and the name made again: what the page had
+    # is another account.
+    got = asks(ACA, of_row("Remove", ACA, ACC, signed_in=False))
+    say("somebody who is signed out is removed", [got["reply"], left_of(ACC, uid)], got["reply"] == done and left_of(ACC, uid) == [])
     S["users"].pop(ACC)
     uid = third_person()
     got = asks(ACA, old)
-    say("a name that was made again is another account", [ok, got["reply"], tries_asked(ACA)], ok and got["reply"] == refusal("changed") and is_open(ACC))
+    say("a name that was made again is another account", [got["reply"], tries_asked(ACA)], got["reply"] == refusal("changed") and is_open(ACC))
+
+    # Killed with the removal written down.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "wipe", 1, of_row("Remove", ACA, ACC, signed_in=True), by=ACA)
+    service_killed()
+    got, rest = finish(), one_left()
+    note(t0, op="remove", user=ACC, what="held at step 1 of the wipe, then killed")
+    say("killed once it is written down: no reply, and the next service has removed it", [got.get("reply"), left_of(ACC, uid), list(rest)],
+        got.get("reply") == {"closed": ""} and left_of(ACC, uid) == [] and list(rest) == [ACA, ACB])
+    S["users"].pop(ACC)
+    uid = third_person()
 
     # Begun, and then the program that asked is gone.
-    account_in(ACC)
     told, t0, log = ending_told(uid), time.time_ns(), len(ops_log())
     finish = held_call(say, ACC, "signout-space", 1, of_row("Remove", ACA, ACC, signed_in=True), by=ACA)
     held = [os.path.exists(f"/run/rouge-session/{ACC}.leaving"), ending_told(uid) - told, list_read(ACA)["rows"][ACC]["signed_in"]]
+    own = asks(ACA, of_row("Remove", ACA, ACA, "not it", signed_in=True))
+    say("their own account is refused without waiting for the removal", own, own["reply"] == refusal("value", field="account") and own["seconds"] < 2)
     pids = [int(p) for p in sh(["pgrep", "-u", str(S["users"][ACA]["uid"]), "-f", "account-caller.py"])[1].split()]
     for pid in pids:
         os.kill(pid, signal.SIGKILL)
     finish()
-    rest = list_until(ACA, lambda r: ACC not in r["rows"])["rows"]
+    rest = one_left()
     end = time.time() + 30
     while not changes_logged(log, "remove")[1] and time.time() < end:
         time.sleep(0.2)
@@ -6159,10 +6185,36 @@ def sleep_times(user):
         return [rc, out[-400:]]
 
 
+def sleep_watch(user):
+    """A program of `user` that watches the computer's sleep times. Returns what
+    changes the time on battery, as root, and gives the message that the program
+    then has: the time, and whether they may set it."""
+    out = f"{AG}/account-sleep-watch"
+    with open(out, "w") as f:
+        subprocess.Popen(["systemd-run", "-M", f"{user}@", "--user", "--wait", "-q", "-P", "/usr/bin/varlinkctl", "call", "--more", "--timeout=infinity",
+                          "--json=short", "/run/rouge-idle-guard/socket", "com.rougeos.Sleep.Watch", "{}"], stdin=subprocess.DEVNULL, stdout=f, stderr=f)
+
+    def said():
+        with open(out) as f:
+            of = [json.loads(l) for l in f.read().splitlines() if l.startswith("{") and l.endswith("}")]
+        return [[m.get("battery"), m.get("may_set")] for m in of]
+
+    def told(battery=None):
+        if battery is not None:
+            sh(["varlinkctl", "call", "--json=short", "/run/rouge-idle-guard/socket", "com.rougeos.Sleep.SetTimes", json.dumps({"battery": battery})])
+        end = time.time() + 15
+        while time.time() < end and not (said() and battery in (None, said()[-1][0])):
+            time.sleep(0.1)
+        return (said() or [None])[-1]
+    return told
+
+
 def sleep_times_unanswered():
     """What the idle guard tells a program of ACA, an administrator, while the
     account service answers nobody, and root meanwhile: whether they may set its
-    times, and the seconds each waited."""
+    times, and the seconds each waited. It does not show that another person is
+    answered meanwhile: every person's question needs the service that is stopped.
+    That one question holds up nobody else's is a unit test of rouge-peer."""
     go = f"{AG}/account-go-times"
     call = "varlinkctl call --json=short /run/rouge-idle-guard/socket com.rougeos.Sleep.GetTimes '{}'"
     # Running already: nothing new starts for a person whom nobody knows.
@@ -6199,7 +6251,9 @@ def ac10(say):
     last = asks(ACA, right(ACA, ACA, False, "not it"))
     say("the last administrator keeps it, and it is no try", [last["reply"], tries_asked(ACA)], last["reply"] == refusal("last_administrator")
         and tries_asked(ACA) == [0, 0])
-    before, log, times = lists(), len(ops_log()), [sleep_times(ACC)]
+    before, log, times, watch = lists(), len(ops_log()), [sleep_times(ACC)], sleep_watch(ACC)
+    told = [watch()]
+    battery = (told[0] or [600])[0]
     given = asks(ACA, right(ACA, ACC, True))
     now = lists()
     times.append(sleep_times(ACC))
@@ -6210,6 +6264,36 @@ def ac10(say):
     again = asks(ACA, right(ACA, ACC, True))
     say("so already: nothing is changed", [again["reply"], changes_logged(log, "set-administrator")], again["reply"] == given["reply"]
         and changes_logged(log, "set-administrator") == (1, [(ACC, True, None)]))
+
+    told.append(watch(battery + 1))
+
+    # One of two takes their own.
+    own = asks(ACC, right(ACC, ACC, False))
+    told.append(watch(battery + 2))
+    now = lists()
+    times.append(sleep_times(ACC))
+    say("one of two takes their own: the reply has the revision, and both files say so by then", [own, now[ACA]["all"]],
+        own["reply"] == {"parameters": {"revision": revision + 1}} and [(r["name"], r["administrator"], r["may"]) for r in own["file"]["accounts"]]
+        == [(ACC, False, ["change", "password", "remove"])] and now[ACA]["rows"][ACA]["may"] == ["change", "password"]
+        and now[ACA]["rows"][ACC]["administrator"] is False and administrators() == [ACA])
+    say("a program that watches the sleep times all along hears of both, each at its next message", told, [t and t[1] for t in told] == [False, True, False]
+        and [t and t[0] for t in told] == [battery, battery + 1, battery + 2])
+    watch(battery)
+
+    # Given again, and the service killed with that written down and not done.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "update", 1, right(ACA, ACC, True), by=ACA)
+    still = administrators()
+    service_killed()
+    got = finish()
+    note(t0, op="set-administrator", user=ACC, what="held at step 1 of the update, then killed")
+    row = list_until(ACA, lambda r: r["rows"].get(ACC, {}).get("administrator"))["rows"].get(ACC, {})
+    theirs = list_until(ACC, lambda r: ACA in r["rows"])["rows"]
+    times.append(sleep_times(ACC))
+    say("killed as it is written down: no reply, and the next service has given it", [still, got.get("reply"), row, list(theirs), administrators()],
+        still == [ACA] and got.get("reply") == {"closed": ""} and row.get("administrator") is True and row.get("revision") == revision + 2
+        and list(theirs) == [ACA, ACB, ACC] and administrators() == [ACA, ACC])
+    revision += 2
 
     # Both at each other, at once: the first one is held while it is made.
     theirs, t0 = right(ACC, ACA, False), time.time_ns()
@@ -6223,7 +6307,7 @@ def ac10(say):
         and first["reply"] == {"parameters": {"revision": revision + 1}} and second["reply"] == refusal("not_allowed") and administrators() == [ACA]
         and [r["name"] for r in second["file"]["accounts"]] == [ACC])
     times.append(sleep_times(ACC))
-    say("another service goes by the right of the moment, in one session", times, times == [[False, False], [False, True], [False, False]])
+    say("another service goes by the right of the moment, in one session", times, times == [[False, False], [False, True], [False, False], [False, True], [False, False]])
     unanswered, after = sleep_times_unanswered(), sleep_times(ACA)
     say("and where the account service does not answer it is no, after 2 s, and nobody else waits", [unanswered, after], unanswered["may"] is False
         and 1.9 <= unanswered["seconds"] < 4 and unanswered["root"] is True and unanswered["root's seconds"] < 1 and after[1] is True)

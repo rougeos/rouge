@@ -295,10 +295,6 @@ fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res
     r
 }
 
-fn admins() -> Result<Vec<String>, String> {
-    Ok(svc().area.records()?.into_iter().filter(|r| r.admin).map(|r| r.user_name).collect())
-}
-
 fn parse_size(t: &str) -> Result<u64, String> {
     let t = t.trim();
     let (num, mul) = match t.chars().last() {
@@ -883,21 +879,31 @@ fn proven(caller: &UnixStream, end: Instant, name: &str, mut password: signin::P
     })
 }
 
+/// `look` made again, as `first_look` does, with both locks held: whoever took the
+/// caller's right, or removed the account, holds the administrators' until every
+/// file is written, and whoever changed the account holds the account's. `name`:
+/// what the account is called, once nobody can remove it.
+fn second_look(caller: &UnixStream, end: Instant, name: impl FnOnce() -> Res<Option<String>>, look: impl FnOnce() -> Res<Record>) -> Res<Record> {
+    let _admins = admins_by(caller, end).ok_or(turns::BUSY)?;
+    let name = name()?;
+    let ul = name.as_deref().map(user_lock);
+    let _own = match (&ul, &name) {
+        (Some(ul), Some(name)) => Some(lock_behind(ul, name, Some((caller, end)))?),
+        _ => None,
+    };
+    look()
+}
+
 /// The first half of a call of the administrator `by` about another account:
 /// `look` says which one it is and that it may be, then `by`'s password is
 /// checked. No lock is held after it, so `look` is to be made again with both.
 /// The account's name, or how the call ends.
 fn asked_of(op: &str, caller: &UnixStream, end: Instant, by: (u32, &str), password: signin::Password, target: &ask::Target,
             look: impl Fn() -> Res<Record>) -> Result<String, ask::Said> {
-    let found = look().or_else(|_| {
-        // As `first_look`. Whoever took the caller's right, or removed the
-        // account, holds the administrators' lock until every file is written,
-        // and whoever changed the account holds the account's.
-        drop(admins_by(caller, end).ok_or(turns::BUSY)?);
-        if let Some(name) = ask::name_of(&svc().area, target)? {
-            drop(lock_behind(&user_lock(&name), &name, Some((caller, end)))?);
-        }
-        look()
+    let found = look().or_else(|e| match e.as_str() {
+        // No lock makes another answer of it.
+        ask::ITSELF => Err(e),
+        _ => second_look(caller, end, || ask::name_of(&svc().area, target), &look),
     });
     let name = found.map_err(|e| ask::not_begun(op, by.1, &e))?.user_name;
     proven(caller, end, by.1, password, || match is_administrator(by.0, by.1)? {
@@ -935,12 +941,14 @@ pub(crate) fn remove(caller: &UnixStream, by: (u32, &str), password: signin::Pas
         Ok(r) => r,
         Err(e) => return ask::not_begun(op, &name, &e),
     };
+    // Under the account's lock, so nobody signs in to it from here on.
+    let was_closed = matches!(folder::is_open(&name), Ok(false));
     let mut said = Said::Removed;
     let _ = logged(op, &name, || {
         let _held = (own, hurry, admins);
         let r = with_user_locked(&name, true, || wipe_locked(&name, true));
         if let Err(e) = &r {
-            said = ask::removal_cut(&svc().area, &before, e);
+            said = ask::removal_cut(&svc().area, &before, was_closed, &left_of(&name), e);
         }
         r
     });
@@ -1262,8 +1270,10 @@ fn show_screen(name: &str) {
 }
 
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
-/// `asked`: somebody asked for this sign-out and will look at the screen (not
-/// every account at once, and not on the way to an administrator's wipe).
+/// `asked`: a person asked for it, of their own account or, for a removal, of
+/// another's: the sign-in screen is asked to come. It does only where this
+/// session is the one in front (rouge-screen). Not for every account at once, nor
+/// for root's wipe.
 fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
@@ -1552,7 +1562,7 @@ fn op_admin(req: &Value) -> R {
         if rec.admin == on {
             return Ok(json!({"changed": false, "admin": on}));
         }
-        if !on && admins()?.len() <= 1 {
+        if !on && !ask::has_another_administrator(&svc().area, name)? {
             return Err(format!("{name} is the last administrator; make another account an administrator first (D131)"));
         }
         let t0 = Instant::now();
@@ -1570,7 +1580,7 @@ fn op_wipe(req: &Value) -> R {
         // it): it is wiped as it is.
         match svc().area.read_record(name) {
             Ok(Some(rec)) => {
-                if rec.admin && admins()?.len() <= 1 {
+                if rec.admin && !ask::has_another_administrator(&svc().area, name)? {
                     return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
                 }
             }
@@ -1583,7 +1593,7 @@ fn op_wipe(req: &Value) -> R {
             // refuses the wipe, to be retried (final review, L1).
             Err(e) => {
                 eprintln!("{name:?}: wiping a record that cannot be read: {e}");
-                if steps::unreadable_is_admin(&ctx(), name)? && admins()?.is_empty() {
+                if steps::unreadable_is_admin(&ctx(), name)? && !ask::has_another_administrator(&svc().area, name)? {
                     return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
                 }
             }
@@ -1592,8 +1602,14 @@ fn op_wipe(req: &Value) -> R {
     })
 }
 
-/// The wipe itself, under the administrators' lock and the account's. `asked`:
-/// its person asked for it and looks at the screen, as in `signout_locked`.
+/// What is left of the account `name` after its wipe. The mapping is asked of the
+/// kernel, not of /dev/mapper (udev's links can lag a retired mapping's rename).
+fn left_of(name: &str) -> Vec<String> {
+    steps::left(&svc().area, name, folder::live_mapping(name), svc().disk.exists(name))
+}
+
+/// The wipe itself, under the administrators' lock and the account's. `asked`: as
+/// in `signout_locked`.
 fn wipe_locked(name: &str, asked: bool) -> R {
     let t0 = Instant::now();
     let mut shrink = Value::Null;
@@ -1604,16 +1620,10 @@ fn wipe_locked(name: &str, asked: bool) -> R {
         // No time to give anything back: the image goes next.
         shrink = signout_locked(name, std::time::Duration::ZERO, asked)?["shrink"].take();
     }
+    // Signed out, and nothing written down of the removal.
+    HOOK.at("wipe", name, 0)?;
     let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
-    let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
-    // Asked of the kernel, not of /dev/mapper (udev's links can lag a
-    // retired mapping's rename).
-    if let Some(m) = folder::live_mapping(name)? {
-        left.push(format!("mapping {m}"));
-    }
-    if !matches!(svc().disk.exists(name), Ok(false)) {
-        left.push(format!("{}/{name}.home", folder::IMAGES));
-    }
+    let left = left_of(name);
     if !left.is_empty() {
         return Err(format!("{name}: still present after removal: {left:?}"));
     }
@@ -2353,6 +2363,33 @@ mod tests {
         assert_eq!(look(Instant::now() + short, 9), (Err(ask::CHANGED.to_string()), 2));
         // The change that was under way was undone: it goes on.
         assert_eq!(look(Instant::now() + short, 2), (Ok(()), 2));
+    }
+
+    /// Between the two locks nobody can make the account another one: both are
+    /// held while it is looked at, and neither after it.
+    #[test]
+    fn a_second_look_is_one_with_both_locks() {
+        let (caller, _program) = UnixStream::pair().unwrap();
+        let ul = user_lock("second-look");
+        let soon = || Instant::now() + std::time::Duration::from_secs(5);
+        let held = |lock: &Mutex<()>| matches!(lock.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        for name in [Some("second-look".to_string()), None] {
+            let known = name.is_some();
+            let r = second_look(&caller, soon(), || {
+                assert!(held(admin_lock()), "the name is looked up where nobody can remove the account");
+                Ok(name)
+            }, || {
+                assert_eq!((held(admin_lock()), held(&ul)), (true, known));
+                Err(ask::CHANGED.to_string())
+            });
+            assert_eq!(r.map(|r| r.user_name), Err(ask::CHANGED.to_string()));
+            assert!(!held(&ul));
+            assert!(lock_by(admin_lock(), soon(), None).is_some());
+        }
+        let _account = ul.lock().unwrap();
+        let t = Instant::now();
+        let busy = second_look(&caller, t + std::time::Duration::from_millis(100), || Ok(Some("second-look".into())), || panic!("looked without the lock"));
+        assert_eq!(busy.map(|r| r.user_name), Err(turns::BUSY.to_string()));
     }
 
     #[test]
