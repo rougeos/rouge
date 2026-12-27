@@ -27,6 +27,13 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: a dialog with one button, and a menu that a key opens (T2200)
+
+- **New:** a `Dialog` without `onCancel` has its confirm button alone, which Return and Escape both
+  press: for what can only be told.
+- **New:** `Menu` takes `openRequest`: each new number above 0 opens it with its first item
+  highlighted, or closes it when it is open, for a key that leads to it.
+
 ## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
 
 **Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
