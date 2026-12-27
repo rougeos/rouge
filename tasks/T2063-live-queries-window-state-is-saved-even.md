@@ -5,7 +5,7 @@ status: in-progress
 owner: t2063-state-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:48Z
+updated: 2026-12-27T21:21Z
 ---
 
 ## Goal
@@ -96,3 +96,5 @@ Nothing special is built for backups.
 - 2026-12-27T20:48Z ea30eaedd: a write is made where asking how long the log is, or starting it over, throws, and the wait for others is put back.
   - Live-query 102 of 102 and typecheck on both processor types; each new check seen red with its fault.
 - 2026-12-27T20:48Z ea30eaedd read and joined to the forty-fifth's tree. On both types: 102 live-query tests, the two- and three-writer cases and the reading beside them on a really full volume, each new check red with its fault. What is left is the same trial on our own kernel, in the base's image.
+- 2026-12-27T21:21Z The repair for two connections is on main with 95865a3af. The whole run 52170767696 was read job by job on both processor types and macOS.
+  - Open, item 1: the same trial on our own kernel, in the base's image. Not run: macOS, Bun.

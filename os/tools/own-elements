@@ -272,6 +272,8 @@ cache_elements() {
   # The computer's networks (task T898), with what the base gives the service:
   # TEST/dev image only for now; a small Rust build.
   printf '%s\n' services/network/network.bst rouge/network-rights.bst
+  # Whether a network wants a sign-in page (task T751), with that service.
+  echo services/online/online.bst
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst

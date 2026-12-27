@@ -1,12 +1,11 @@
 ---
 id: T2191
 title: Files — Recover a name conflict after a temporary lock without repeating a transfer
-status: in-progress
+status: done
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:01Z
-blocked: Waiting for Kit to run both Linux unit jobs and land the reviewed change in the joint group.
+updated: 2026-12-27T21:23Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Advance the saved state only after a matching write. Give the original live job 
 
 - [x] Reproduce the invisible choice with the old queue. Once the lock clears, both readers can resolve the same conflict. Only an explicit Keep Both can start a fresh attempt.
 - [x] Check Stop, close, failed writes, unrelated activity, stale attempts and a lock that stays busy. Bound the number of writes and leave no scheduled retry after the owner ends. Verify saved results on reopen.
-- [ ] Review the focused changes with Apps. Confirm both Linux architectures and the landed source with Kit.
+- [x] Review the focused changes with Apps. Confirm both Linux architectures and the landed source with Kit.
 
 ## Log
 
@@ -45,3 +44,14 @@ Advance the saved state only after a matching write. Give the original live job 
 - 2026-12-27T20:48Z Kit confirmed 0624e12c1 is in the tree for group 45. The completed run 52166184257 covers group 44 only.
 - 2026-12-27T21:01Z Kit put the change into joint 45, run 52170767696. The two Linux unit jobs are part of that run. Results and landing are still pending.
 - 2026-12-27T21:01Z Confirmed that the entire apps/files tree in 18110657f matches 0624e12c1. This includes the conflict retry and its regression check.
+- 2026-12-27T21:21Z On main with 95865a3af (the framework's forty-fifth version). Both Linux unit jobs are in run 52170767696. Apps' coordinator verifies and closes.
+- 2026-12-27T21:22Z unblocked
+- 2026-12-27T21:22Z I read run 52170767696 at 18110657f. The Linux unit jobs passed in 5m25s on arm64 and 5m47s on x86_64. The macOS job passed too.
+  - The Files tree is identical at the reviewed 0624e12c1, the tested head and 95865a3af on main. The change landed as 609d4ebb6.
+- 2026-12-27T21:23Z checked: Review the focused changes with Apps. Confirm both Linux architectures and the landed source with Kit.
+- 2026-12-27T21:23Z done
+
+## Result
+
+Landed in 609d4ebb6. Both Linux unit suites passed on the same Files sources. After a brief lock, the queue retries the conflict write once and both readers can offer the choice. It never repeats the transfer.
+A second refusal can still leave Finish waiting. The running transfer window and shutdown checks remain in T856.

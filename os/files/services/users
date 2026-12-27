@@ -32,6 +32,7 @@ rouge-leave              854     services/leave/leave.bst
 rouge-setup              855     services/setup/setup.bst
 rouge-answers            856     services/answers/answers.bst
 rouge-network            857     services/network/network.bst
+rouge-online             859     services/online/online.bst
 rouge-apps               person   services/apps/apps.bst
 rouge-permissions        person   services/permissions/permissions.bst
 rouge-portal             person   services/portal/portal.bst

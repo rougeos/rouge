@@ -68,6 +68,8 @@ depends:
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
 - services/network/network.bst
+# Whether a network wants a sign-in page, for that service (task T751).
+- services/online/online.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

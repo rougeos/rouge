@@ -21,6 +21,7 @@ services/answers/answers.bst  # what an app may do, each person's answers (T1733
 rouge/answers-rights.bst  # what the base gives rouge-answers (T1733): only with the service
 services/permissions/permissions.bst  # the questions about what an app may do (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
+services/online/online.bst  # asks a network whether it wants a sign-in page (T751): only with that service, and both outside readings of its own
 rouge/network-rights.bst  # what the base gives rouge-network (T898): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now

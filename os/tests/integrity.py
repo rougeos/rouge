@@ -1548,21 +1548,22 @@ def t_network_answers():
            "there, leaving, and the way back; every case comes to its end", "recorded" if not any(rcs) else False, "\n".join(out))
 
 
-def network_parts(v, *parts):
-    """Runs parts of network-service-guest.py in the machine: what each found,
-    by its name, and everything they said."""
+def network_parts(v, *parts, guest="network-service-guest.py", more=()):
+    """Runs parts of network-service-guest.py, or of another GUEST built on it
+    that needs MORE files, in the machine: what each found, by its name, and
+    everything they said."""
     here = os.path.dirname(os.path.abspath(__file__))
-    for f in ("network-radios.py", "network-service-guest.py"):
+    for f in dict.fromkeys(("network-radios.py", "network-service-guest.py", guest, *more)):
         push_file(v, os.path.join(here, f), f"/run/{f}")
     checks, said = {}, []
     for part in parts:
-        _, out = v.run(f"python3 -I /run/network-service-guest.py {part} 2>&1", timeout=1200)
+        _, out = v.run(f"python3 -I /run/{guest} {part} 2>&1", timeout=1200)
         said.append(out)
         try:
             checks.update(json.loads(out.strip().splitlines()[-1])["checks"])
         except (ValueError, IndexError, KeyError, TypeError):
             checks[part] = {"an answer from the guest": False}
-    _, log = v.run("journalctl -b -u rouge-network -o short-monotonic --no-pager | cut -c1-200 | tail -60")
+    _, log = v.run("journalctl -b -u rouge-network -u 'rouge-online*' -o short-monotonic --no-pager | cut -c1-200 | tail -60")
     return checks, "\n".join(said) + f"\n[the service's log]\n{log}"
 
 
@@ -1626,6 +1627,41 @@ def network_link(qsock, up):
                 pass
             if "error" in answer:
                 raise RuntimeError(f"{execute}: {answer['error']}")
+
+
+def t_network_online():
+    """NW19 to NW23: whether a network wants a sign-in page (T751): the word,
+    when it is asked, hostile replies, and the walls around the one that asks
+    (os/tests/network-online-guest.py)."""
+    qsock = os.path.join(tempfile.mkdtemp(prefix="nw19-"), "qmp.sock")
+    with vm(overlay("NW19"), "NW19", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
+        v.login(300)
+        # The question goes out by the network that the computer uses: with a
+        # cable that is the cable, and no test asks anybody but its own.
+        network_link(qsock, False)
+        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
+                                     more=("unit-locks-guest.py",))
+        v.poweroff()
+    network_record("NW19", "A network that wants a sign-in page is noticed",
+                   "On a network of the test's that catches every web request and sends it to its own page, CheckInternet replies `sign_in`, and "
+                   "the file says so with the time. The network is asked for one page, at an address that is nobody's, by a request that says "
+                   "nothing of this computer, and nobody goes where the reply sends. After the sign-in the file says `unknown`. Two calls within three "
+                   "seconds are one question. With another join the answer is forgotten, and at a sleep too (a stand-in for the sleep itself), also "
+                   "where the network stays", checks, said, "page", "sleeps")
+    network_record("NW20", "Each kind of reply gives its word, in time",
+                   "302, 200, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
+                   "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")
+    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen or the setup",
+                   "For 20 s after a join, with nobody signed in, no program of the computer asks the network for a page. With the sign-in screen's "
+                   "user at the screen, and with the setup's, CheckInternet is refused and nothing is asked, while the setup's other "
+                   "calls are taken; it is also refused to another service's user", checks, said, "unasked")
+    network_record("NW22", "A hostile reply is given up in time",
+                   "A line without an end, a byte at a time, half a line, a status that is no number, another protocol, and bytes that are no "
+                   "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")
+    network_record("NW23", "The one that asks can reach one address and nothing else, and rouge-network has no network",
+                   "While a check waits, G22's comparison finds the locks of its unit on it. A program in its place, under the same unit, reaches "
+                   "192.0.2.1 and not the network around it, this computer, the bus or a second process, and writes nowhere. Only rouge-network may "
+                   "ask it. rouge-network has the loopback alone", checks, said, "walls")
 
 
 def t_network_life():
@@ -10222,6 +10258,7 @@ TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it di
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined (task T898)
 TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
+TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
