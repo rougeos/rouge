@@ -58,6 +58,7 @@ FOURTH = [
     (("every-6w-2560", 1, 5, 1, SMALL), [(2.5, True, False)]),
     (("every-6w-5120", 1, 5, 1, LARGE), [(2, False, False), (2.5, True, False), (2.5, True, True), (2, False, False)]),
     (("cut-3w-5120", 3, 0, 1, LARGE), [(2.5, True, False)]),
+    (("cut-6w-5120", 6, 0, 1, LARGE), [(2.5, True, False)]),
     (("none-1w-5120", 1, 0, 0, LARGE), [(5, True, False)]),
 ]
 TICKS = os.sysconf("SC_CLK_TCK")
@@ -640,6 +641,7 @@ def reading(rows, run, clocks):
     per = {"render passes": ("passes", "between_passes"), "flushes": ("flush_n", "between_flush_n"),
            "finishes": ("finish_n", "between_finish_n"), "syncs made": ("sync_make_n", "between_sync_make_n")}
     total = {k: mean([r[a] + r[b] for r in rows]) for k, (a, b) in per.items()}
+    total["blurs"] = mean([r["blurs"] for r in rows])
     say("    a pass with what came before it: " + ", ".join(f"{k} {v:.2f}" for k, v in total.items()))
     if gaps:
         say("    in the middle gap: " + ", ".join(f"{k} {v * middle(gaps):.0f}" for k, v in total.items()))

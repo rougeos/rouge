@@ -59,7 +59,7 @@ call to the card with its time, inside the pass and between passes, counted by a
 made for this build alone (test/stamps); render passes as those calls show them (a driver may join
 or split them otherwise). The long passes (over 1.2 ms past the middle one) are set against the
 others, with how far apart they are (`fourth.txt`; each pass in `fourth.json`). The everyday scene
-at both screen sizes, three windows all drawing, one window with no blur, and the everyday one
+at both screen sizes, three and six windows all drawing, one window with no blur, and the everyday one
 once more with a second compositor drawing on the card beside it. One run with the stamps off is
 in it: the counting calls are in the build all the same.
 
