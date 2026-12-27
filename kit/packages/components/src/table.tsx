@@ -316,6 +316,9 @@ const TITLE_CHROME = { text: 32, numeric: 36 } as const;
 // The rows' inset above the first and below the last, in points: the Scroller's `py-2`, which
 // must say the same.
 const ROW_INSET = 8;
+// The room above a group's heading beyond a row's height, so that it belongs to the rows under it.
+// The first heading has the rows' inset above it, and none of this.
+const HEADING_ROOM = 8;
 // The table's key while a cell is edited, one its field takes first. A press focuses what takes keys:
 // with none, the press that ends the edit would leave nothing focused for a frame, and the selection
 // gray in it.
@@ -372,6 +375,8 @@ export interface TableProps<T> {
   readonly size?: ControlSize;
   /** Overrides the size's row height (the canvas's comparison). */
   readonly rowHeight?: number;
+  /** Overrides a heading's height, the first one's excepted (the canvas's comparison). */
+  readonly headingHeight?: number;
   /** A faint band on every other row. */
   readonly isAlternating?: boolean;
   /** `accent` (default, every list's): the accent while the table has the focus, as macOS draws it,
@@ -938,7 +943,7 @@ const CellNumber = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows: topRows, rowKey, columns, childRows, group, expanded, defaultExpanded, onExpandedChange, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, headingHeight: headingHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
@@ -985,6 +990,7 @@ export function Table<T>(props: TableProps<T>) {
   const { direction } = useLocale();
   const chevronShut = direction === "rtl" ? chevronLeft : chevronRight;
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
+  const headingHeight = headingHeightGiven ?? rowHeight + HEADING_ROOM;
   // The list's lines when the rows are grouped: a row's index, or the heading that stands there.
   const grouping = useMemo(() => {
     if (!group) {
@@ -1025,7 +1031,7 @@ export function Table<T>(props: TableProps<T>) {
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
-    order, disabled, rowHeight, lines: lineKeys.length, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, height: lineKeys.length * rowHeight + Math.max(0, lineKeys.length - order.length - 1) * (headingHeight - rowHeight), inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
@@ -1121,7 +1127,7 @@ export function Table<T>(props: TableProps<T>) {
     }
   };
   const hasEmptyContent = rows.length === 0 && emptyContent != null && emptyContent !== false;
-  const takeFocus = useCallback(() => {
+  const focusOnTable = useCallback(() => {
     if (s.wrapRef.current) {
       native.focus(s.wrapRef.current);
     }
@@ -1453,12 +1459,13 @@ export function Table<T>(props: TableProps<T>) {
     }),
   } : undefined;
 
-  const headingRows = grouping?.lines.filter((line) => typeof line !== "number").map(({ key, title, count, group: id }) => ({
+  const headingRows = grouping?.lines.filter((line) => typeof line !== "number").map(({ key, title, count, group: id }, i) => ({
     key,
+    height: i === 0 ? rowHeight : headingHeight,
     content: (
       // The secondary press stops here: a menu around the table is about rows.
       <GroupHeading role="heading" aria-label={t`${title}, ${plural(count, { one: "# item", other: "# items" })}`}
-        testID={`${testID}-group-${id}`} onContextMenu={noMenu}>
+        testID={`${testID}-group-${id}`} onContextMenu={noMenu} onPress={focusOnTable} focusable={false}>
         <GroupTitle role="none">{title}</GroupTitle>
       </GroupHeading>
     ),
@@ -1561,7 +1568,7 @@ export function Table<T>(props: TableProps<T>) {
       </Header>
       <Body ref={s.bodyRef} measure role="none">
         {hasEmptyContent ? (
-          <FocusReturnContext.Provider value={takeFocus}>
+          <FocusReturnContext.Provider value={focusOnTable}>
             <EmptyLayout role="none">{emptyContent}</EmptyLayout>
           </FocusReturnContext.Provider>
         ) : rows.length === 0 ? (

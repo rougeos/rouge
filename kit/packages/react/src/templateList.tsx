@@ -58,7 +58,7 @@ export interface TemplateListProps<T extends object> {
    *  key; its row moves with it when the items are sorted, keeps its state, and is not drawn while no
    *  item has the key. Every other row stays the template's. For a few rows: each is mounted whether
    *  it is in view or not. */
-  readonly reactRows?: readonly { readonly key: string; readonly content: ReactNode }[];
+  readonly reactRows?: readonly { readonly key: string; readonly content: ReactNode; readonly height?: number }[];
 }
 
 //
@@ -99,9 +99,9 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight}
       onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
-      {reactRows?.map(({ key, content }) => {
+      {reactRows?.map(({ key, content, height }) => {
         const index = reactIndexes.get(key);
-        return index === undefined ? undefined : <view key={key} index={index} style={{ h: rowHeight, w: "full" }}>{content}</view>;
+        return index === undefined ? undefined : <view key={key} index={index} style={{ h: height ?? rowHeight, w: "full" }}>{content}</view>;
       })}
     </tlist>
   );

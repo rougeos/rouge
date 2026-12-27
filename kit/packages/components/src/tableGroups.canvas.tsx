@@ -33,6 +33,9 @@ const APPS: readonly App[] = [
   { id: "sketch", name: "Sketchbook", size: "83 MB", isInstalled: false },
 ];
 
+// Some of them, for the stills that compare the headings.
+const FEW = APPS.filter(app => ["mail", "notes", "settings", "music", "sketch"].includes(app.id));
+
 const rowKey = (app: App) => app.id;
 const statusGroup = (app: App): TableGroup =>
   app.isInstalled ? { key: "installed", title: "Installed" } : { key: "uninstalled", title: "Uninstalled" };
@@ -42,7 +45,7 @@ const COLUMNS: readonly TableColumn<App>[] = [
     id: "name", title: "Name", value: app => app.name, icon: () => appWindow, isSortable: true,
     iconTone: app => (app.isInstalled ? "accent" : "secondary"),
   },
-  { id: "status", title: "Status", value: app => (app.isInstalled ? "Installed" : "Uninstalled · Data kept"), width: 170 },
+  { id: "status", title: "Status", value: app => (app.isInstalled ? "Installed" : "Uninstalled · Data kept"), width: 160 },
   { id: "size", title: "App Data", value: app => app.size, width: 106, isNumeric: true },
 ];
 
@@ -60,6 +63,9 @@ interface StillProps {
   readonly caption: string;
   readonly rows: readonly App[];
   readonly selected: readonly string[];
+  /** The rows' height in points, so that the box holds them and no more. */
+  readonly height: number;
+  readonly headingHeight?: number;
   readonly testID: string;
 }
 
@@ -72,8 +78,8 @@ const Sides = tiwi(Row)`
   gap-6
 `;
 
-const Stills = tiwi(Column)`
-  gap-4
+const Entry = tiwi(Column)`
+  gap-6
 `;
 
 const Controls = tiwi(Row)`
@@ -88,13 +94,12 @@ const Caption = tiwi.text`
 `;
 
 const Box = tiwi.view`
-  w-[560px]
-  h-[320px]
+  w-[440px]
+  h-[296px]
 `;
 
 const StillBox = tiwi.view`
-  w-[560px]
-  h-[276px]
+  w-[440px]
 `;
 
 //
@@ -124,13 +129,14 @@ const Live: FC = () => {
 };
 
 const Still: FC<StillProps> = props => {
-  const { caption, rows, selected, testID } = props;
+  const { caption, rows, selected, height, headingHeight, testID } = props;
 
   return (
     <Column>
       <Caption>{caption}</Caption>
-      <StillBox>
-        <Table label="Apps" rows={rows} rowKey={rowKey} columns={COLUMNS} group={statusGroup} selected={selected}
+      {/* The header's 28 pt, the 8 pt above and below the rows, and the frame's hairlines. */}
+      <StillBox style={{ h: height + 45 }}>
+        <Table label="Apps" rows={rows} rowKey={rowKey} columns={COLUMNS} group={statusGroup} selected={selected} headingHeight={headingHeight}
           forceState={["focus"]} isFramed testID={testID} />
       </StillBox>
     </Column>
@@ -142,14 +148,21 @@ const Still: FC<StillProps> = props => {
 //
 
 export const TableGroups = entry("Table: groups", () => (
-  <Sides>
-    <Live />
+  <Entry>
+    <Sides>
+      <Live />
+      <Preview>
+        <Sides>
+          <Still caption="32 pt Headings (the Pick)" rows={FEW} selected={["settings", "music"]} height={176} testID="tgr-32" />
+          <Still caption="24 pt Headings" rows={FEW} selected={["settings", "music"]} height={168} headingHeight={24} testID="tgr-24" />
+        </Sides>
+      </Preview>
+    </Sides>
     <Preview>
-      <Stills>
-        <Still caption="A Selection on Both Sides of a Heading" rows={APPS} selected={["settings", "music"]} testID="tgr-both" />
-        <Still caption="Search Leaves One Group" rows={APPS.filter(app => app.name.startsWith("S"))} selected={[]} testID="tgr-found" />
-        <Still caption="Search Hides a Group" rows={APPS.filter(app => app.name.startsWith("M") && app.isInstalled)} selected={[]} testID="tgr-one" />
-      </Stills>
+      <Sides>
+        <Still caption="Search Leaves One Row in Each" rows={APPS.filter(app => app.name.startsWith("S"))} selected={[]} height={104} testID="tgr-found" />
+        <Still caption="Search Hides a Group" rows={APPS.filter(app => app.name === "Mail")} selected={[]} height={48} testID="tgr-one" />
+      </Sides>
     </Preview>
-  </Sides>
+  </Entry>
 ), { group: "Components/List and Table", size: "content", padding: 24 });

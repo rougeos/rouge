@@ -18,9 +18,9 @@ export interface SelectableOptions {
   /** A row's text for type-select. */
   text: (key: string) => string;
   rowHeight: number;
-  /** How many rows the list draws, when it draws more than `order` holds (a table's headings): the
-   *  scroll keys go by it. */
-  lines?: number;
+  /** The height of everything the list draws, when that is more than `order`'s rows (a table's
+   *  headings): the scroll keys go by it. */
+  height?: number;
   /** The rows' inset above the first and below the last (a content inset), in points: the
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
@@ -109,7 +109,7 @@ export function useSelectable(o: SelectableOptions) {
   const scroll = async (to: "top" | "end" | "up" | "down") => {
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, (o.lines ?? o.order.length) * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
+    const max = Math.max(0, (o.height ?? o.order.length * o.rowHeight) + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };
