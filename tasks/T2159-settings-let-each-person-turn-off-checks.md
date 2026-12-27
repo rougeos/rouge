@@ -2,10 +2,11 @@
 id: T2159
 title: Settings — Let each person turn off checks for network sign-in pages
 status: in-progress
-owner: apps-disk-queue
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:30Z
+updated: 2026-12-27T18:34Z
+blocked: Waiting for Kit’s shared preference in T2160 and the Settings design review in T372.
 parent: T498
 ---
 
@@ -33,3 +34,13 @@ Start with checks on for a person who has never chosen. When checks are off, kee
 - 2026-12-27T18:30Z unblocked: Kit confirmed the source will follow its settings helper. Try the Settings controller with generated replies while the shared implementation is being built.
 - 2026-12-27T18:30Z assigned: apps-disk-queue
 - 2026-12-27T18:30Z started
+- 2026-12-27T18:31Z Kit’s shared reader already accepts an explicit unknown after a known value. A missing line instead leaves the old answer in place.
+  - The keyboard helper drops an invalid choice. I will compare that case with an explicit unknown and check which old actions can still send a write.
+- 2026-12-27T18:33Z Two Settings readers shared one generated helper. Both showed unknown on a failed read after on, including when a save succeeded before the next reading. A second simulated person stayed off, then changed independently.
+  - A refused save left the value alone. A lost reply cleared it until a fresh read and stayed unconfirmed. Neither retried. An old action could still send through the bare setter after reopening, while the Settings guard rejected it.
+- 2026-12-27T18:34Z I replayed the generated keyboard protocol at 7a5766830. The two runs agreed exactly. An old unguarded action sent one write after reopening. Checking the current reading and retiring the old action stopped it. An explicit unknown cleared both earlier readings even across a successful save.
+  - Sent the example to Kit. These are separate test helpers. The real preference, account separation on disk, menu and installed Settings remain to be checked.
+- 2026-12-27T18:34Z Repeated the trial on Kit 7a5766830 with the existing shortcut setting standing in for the choice. Both runs agreed. The first unreadable answer stayed unknown. A known absence alone used the on default.
+  - The helper needs to distinguish malformed and unreadable choices from absence. The shared reader already handles an explicit unknown. The real preference, account isolation, desktop checks and installed behavior still need verification.
+- 2026-12-27T18:34Z blocked: Waiting for Kit’s shared preference in T2160 and the Settings design review in T372.
+- 2026-12-27T18:34Z assigned: apps-coordinator
