@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:07Z
+updated: 2026-12-27T03:13Z
 blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.
 waiting: the owner
 preview: canvas kit/t771-menu: Apps/Files/Apps
@@ -51,6 +51,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-26T13:47Z agent, iteration 6: The bottom bar is gone. Select Notes, open the toolbar’s ••• menu and choose Move to Trash. Compare “Keep data and settings” with “Keep nothing”. Try Files or Settings to see the disabled action, and Music to see what remains after removal.
   - All actions use sample data. The menu names the selected app. Right-click on a row is still being worked on in T1670. T1612 has the dialog spacing comparisons.
   - Would you keep the toolbar menu alongside the row menu?
+- 2026-12-27T03:13Z agent: I checked your T772 idea. An installing app can stay selectable with Open unavailable. Move to Trash can cancel that installation while it’s queued, preparing or downloading.
+  - Once the system starts applying it, cancellation is too late. I’d leave the row selected and disable Trash for that step. If the install finishes while a menu is open, that earlier press must never uninstall the new app or touch its data.
+  - The current preview still shows the earlier menu.
 
 ## Done when
 

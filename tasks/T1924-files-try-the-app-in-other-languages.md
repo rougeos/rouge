@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:05Z
+updated: 2026-12-27T03:10Z
 blocked: Waiting for T1921 on main to gather the Files messages, fill both draft catalogs and exercise German and Korean. The current browser has no displayed sizes to check.
 ---
 
@@ -47,3 +47,5 @@ Names of files, folders and kinds are not the app's own text and stay as they ar
 - 2026-12-27T03:05Z Before the main check, I ran the candidate at aedd1397e offscreen. Each catalog had 23 drafts, with no missing, broken or stale messages. The follow-up 2268102ed only changes the declaration tool.
   - I compared 12 Files cases per language against English, including Browse Home, a failed folder, counts and search. The 209 data fields in each language stayed unchanged. At 680 by 360 the largest selection left 273 points before Search in German and 315 in Korean. No clipping found.
   - Kit has the results. Pictures and trees are in build/t1924/draft-de and draft-ko. This leaves the check on main and the Linux app launch open.
+- 2026-12-27T03:10Z On a second clean Files export I followed the developer guide to add both languages, list the untranslated entries, fill the translations by matching message ID, source and location, and extract and check again. Both files matched the candidate byte for byte.
+  - Once the catalog tool lands, separate the File menu from the File kind for translators. Check session language selection and installing dist/app.locales alongside the bundle in the offline recipe.

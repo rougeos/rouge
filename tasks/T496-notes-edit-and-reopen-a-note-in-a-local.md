@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T03:05Z
+updated: 2026-12-27T03:13Z
 blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
 parent: T118
 preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
@@ -97,3 +97,4 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-26T14:19Z blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
 - 2026-12-27T03:05Z T791 now offers readDocument on the editor branch, including the actual number typed for a list. I asked for a conversion from plain title and body that preserves literal text, including list markers and blank lines.
   - The editor preview and our current two-string storage are unchanged.
+- 2026-12-27T03:13Z T791 has plainDocument on its branch at 98d674a59. Use it once for legacy plain text and keep subsequent editor values as written. A newline inside a title would become a space. The prototype uses a single-line field, but check legacy values before converting them.

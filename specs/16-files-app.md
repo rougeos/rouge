@@ -186,7 +186,9 @@ T1175 simulated folder creation. T1182 repeated the walk on Btrfs and ext4 with 
 
 **Decided in [D536](../decisions/D536-folder-copy-name.md) (T1163).** Use the requested folder name from the start. T1160 found that the folder needs its own progress across files, including empty folders and files that can share storage without writing all their bytes. Try a slightly dimmed folder with an explicit incomplete status in the design round. The current queue accepts regular files for copying.
 
-**Open in Q533 (T1170).** If a person presses Stop, some files may already have arrived. Another app may have added files to the same folder. Moving the whole folder to Trash would include those additions. Should Files leave the folder in place, offer a separate action to move it to Trash, or ask each time? Recovery after a crash is a separate question in T881.
+**Decided in [D549](../decisions/D549-files-stopped-folder.md) (T1170).** Stopping a folder copy leaves the originals and completed copies in place, along with anything another app has added. The same transfer shows Stopping until copying has stopped, then shows the final count, for example “Stopped · 80 of 100 copied”. Count completed files even if one finished while the stop was pending. Omit an unknown total. Other transfers keep running.
+
+Offer Show in Files in that transfer. Check that the destination is still the folder this transfer created before revealing it. If it was replaced or cannot be identified, explain that the folder could not be located. Do not open a replacement, show another dialog or offer to move the folder to Trash. Recovery after a crash is separate (T881).
 
 ## Restoring a selection
 

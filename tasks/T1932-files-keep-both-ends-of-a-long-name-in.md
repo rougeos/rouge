@@ -1,11 +1,12 @@
 ---
 id: T1932
 title: Files — Keep both ends of a long name in the Name column
-status: queued
+status: in-progress
 owner: Files table agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:06Z
+updated: 2026-12-27T03:10Z
+blocked: Waiting for Kit to check 669e9a6a1 in the next combined build on both Linux targets and land the change.
 parent: T866
 ---
 
@@ -19,5 +20,19 @@ The owner in T1626, 27 December 2026
 
 ## Done when
 
-- [ ] Check three names with a common start in the minimum window. Each revision and extension can be seen. Selection, the full accessible label and the original file identity remain intact.
+- [x] Check three names with a common start in the minimum window. Each revision and extension can be seen. Selection, the full accessible label and the original file identity remain intact.
 - [ ] Review both appearances and the checks on both Linux targets, then land the Name column change on main.
+
+## Log
+
+- 2026-12-27T03:07Z started: Checking the approved T866 examples against the current FilesTable and Kit’s existing middle cut. Only the browser Name column is in scope.
+- 2026-12-27T03:08Z The approved 455423e99 example uses TableColumn.cut on Name. Current FilesTable still passes a complete label and uses the original name as its key. Existing browser checks omit the cut setting.
+  - Working from 531f71aca in kit/t1932-files-names, separately from the preview. Adding a check for the option, the complete text sent to Kit and exact selection keys.
+- 2026-12-27T03:09Z The focused regression failed before the change. No column requested a middle cut. With the option on Name alone all eight Files table checks passed under the Apps lock.
+  - Kit received the full labels for the three approved survey names and an escaped byte name. The selected row kept its complete key and Arrow Down reached the byte key. The rendered 680 × 360 view, native accessibility and Linux runs still need review.
+- 2026-12-27T03:10Z Signed 669e9a6a1 on kit/t1932-files-names and handed it to the Apps coordinator for review. Only FilesTable and its existing test file changed. The worktree is clean.
+  - The approved sample selects rev 02.pdf between rev 01.pdf and rev 02.docx. The original preview, sidebar, dialogs and empty states are unchanged. No push.
+- 2026-12-27T03:10Z I verified the signature and repeated the eight table checks. Five views rendered before and after the change, in both appearances. The three names showed identical beginnings before. At 680 by 360 the new rows end in 01.pdf, 02.docx and 02.pdf, with the third selected.
+  - The five accessibility trees matched apart from generated identifiers. Every name stayed complete. Both pictures of Browse Home, the wide listing and the short names were byte-identical to the originals. Kit has the commit for Linux checks.
+- 2026-12-27T03:10Z checked: Check three names with a common start in the minimum window. Each revision and extension can be seen. Selection, the full accessible label and the original file identity remain intact.
+- 2026-12-27T03:10Z blocked: Waiting for Kit to check 669e9a6a1 in the next combined build on both Linux targets and land the change.
