@@ -200,7 +200,7 @@ impl Program {
     }
 
     /// Applies a batch's operations to the tree, once, whichever roots they touch.
-    fn apply(&self, ops: Vec<Op>) {
+    pub(crate) fn apply(&self, ops: Vec<Op>) {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();

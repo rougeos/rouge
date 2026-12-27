@@ -98,7 +98,11 @@ pub(crate) fn touch(h: &Host, id: NodeId) {
 }
 
 fn untouch(id: NodeId) {
-    TOUCHED.with_borrow_mut(|t| t.entry(id).and_modify(|at| *at = None));
+    TOUCHED.with_borrow_mut(|t| {
+        if let Some(at) = t.get_mut(&id) {
+            *at = None;
+        }
+    });
 }
 
 /// Looks at a field again once `left` has passed.

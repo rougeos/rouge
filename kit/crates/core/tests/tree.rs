@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kit_core::props::Spelling;
 use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
-use kit_core::tree::{Effect, Place, Tree};
+use kit_core::tree::{Effect, PasswordTold, Place, Tree};
 use serde_json::{Map, Value, json};
 
 fn props(v: Value) -> Map<String, Value> {
