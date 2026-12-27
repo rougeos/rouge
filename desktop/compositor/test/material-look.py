@@ -55,7 +55,7 @@ _spec.loader.exec_module(hc)
 
 SIZE = (1280, 800)
 # The design (D226): the tint over the blur; the window radius (window-context.ts).
-LIGHT, DARK = "ccffffff", "c21e1e1e"
+LIGHT, DARK = "d6f2f2f2", "d91b1b1b"
 RADIUS = 18
 OTHER = (80, 140, 520, 360)
 MAT = (380, 240, 560, 380)
