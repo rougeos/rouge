@@ -216,6 +216,9 @@ export interface BaseProps {
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** The element takes room only while the window has controls of its own over its content: for
+   *  what balances them, such as the room that keeps a title centered. */
+  needsWindowControls?: boolean;
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;

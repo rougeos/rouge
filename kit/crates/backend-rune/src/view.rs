@@ -411,6 +411,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, h.slot, id, c.start)
     }
+    if p.needs_window_controls {
+        e = crate::window::with_controls(e, h.slot)
+    }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);

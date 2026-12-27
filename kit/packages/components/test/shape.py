@@ -403,6 +403,37 @@ def run(scale, work):
         stop(comp, log, log_path, f"compositor-{scale}.log")
 
 
+def run_titled(work):
+    """A window with its title in the bar and no toolbar (T2047): the compositor's controls are
+    over it, so the frame keeps their balance and the title is centered in the window."""
+    name = "kit-shape-titled"
+    comp, log, log_path, rt, ctl = start(1, work, name)
+    a = None
+    try:
+        a = open_app(30, rt, name, {"APP_WINDOW_LAYOUT": "titled"}, size="400x200")
+
+        def title():
+            a.inspect.idle(3)
+
+            def walk(n):
+                if n.get("role") == "text" and n.get("label") == "Window":
+                    return n
+                return next((r for r in map(walk, n.get("children", [])) if r), None)
+            window = find(a.tree(), "win")
+            text = window and walk(window)
+            return text and (text["bounds"][0], text["bounds"][2], window["bounds"][2])
+        got = wait_for(lambda: (lambda g: g if g and abs(g[0] - (g[2] - g[1] + 1) / 2) <= 1 else None)(title()), 5) or title()
+        shape = (the_window(ctl) or {}).get("shape") or {}
+        check("shape.titled.centered-with-controls", bool(got) and got[2] == 400 and abs(got[0] - (400 - got[1] + 1) / 2) <= 1
+              and len(shape.get("controls") or []) == 2, {"title begins, wide, window": got, "controls": shape.get("controls")})
+    except Exception as e:  # noqa: BLE001
+        check("shape.titled.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, "compositor-titled.log")
+
+
 class Proxy:
     """A socket in front of the compositor's: with `hold_first`, the first connection is accepted
     and never answered; every other is forwarded both ways, file descriptors included. Notes when
@@ -626,6 +657,7 @@ def main():
     try:
         for scale in (1, 2):
             run(scale, work)
+        run_titled(work)
         run_probe(work)
         run_order(work)
         run_elsewhere()

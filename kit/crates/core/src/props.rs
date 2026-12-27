@@ -652,6 +652,9 @@ pub struct Rare {
     pub range: Option<RangeValue>,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
+    /// This element takes room only while the window has controls of its own over its content:
+    /// room kept to balance them.
+    pub needs_window_controls: bool,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,

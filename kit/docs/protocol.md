@@ -307,6 +307,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `floating_panel` | A panel beside the work: a press on the node does not reach what is under it, and leaves the keyboard focus where it is, also a press on a control in it that takes no focus (`focusable: false`). A field in it still takes the focus. It does not place the node, draw it above others, handle Escape or close it, and it is not modal. |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
+| `needs_window_controls` | The node takes room only while the window has controls of its own over its content, and is out of the layout otherwise: for what balances them (the room that keeps a title centered beside them). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
 | `is_window_material` | This element's background is the material of its window or shell surface: where the platform blurs what is behind it (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
 | `is_window_content` | This element is the window's content, inside its bar and insets: what a batch's `content_size` is the size of. The backend measures what the window draws around it. Of one inside another, the inner counts; with none, the content is the whole window. |
@@ -393,7 +394,8 @@ window's own controls go (`window_controls`), and says how round the window's co
   whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
   is taken as one without it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
-  nothing moves it from the content, and the `window_controls` node takes no room.
+  nothing moves it from the content, and the `window_controls` node takes no room. A node with
+  `needs_window_controls` takes room exactly while the controls do, on every platform.
 
 #### The window's material
 
