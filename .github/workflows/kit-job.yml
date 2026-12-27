@@ -207,8 +207,9 @@ jobs:
     # compiles the renderer's main crate again. KIT_JOB_FILES is the folder whose files come back.
     # The runner reads no workflow command (`::name::`) in the output.
     # On a Mac there is no container: the command runs as the runner's own user, and gets none of the
-    # runner's variables, so that nothing it writes reaches a later step by them. The step's limit
-    # ends it there.
+    # runner's variables, so that nothing it writes reaches a later step by them. It could still change
+    # what the later steps run, so NO STEP AFTER THIS ONE MAY EVER GET A SECRET OR MORE RIGHTS than reading.
+    # A Mac has no `timeout`; the step's own limit is for a command that outlives it.
     - name: Run the command
       id: run
       timeout-minutes: 46
@@ -221,7 +222,12 @@ jobs:
         quiet=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$quiet"
         if [ "$RUNNER_OS" = macOS ]; then
           cores=$(sysctl -n hw.ncpu); dir=$PWD/kit
-          in=(env -i HOME="$HOME" USER="$USER" TMPDIR="$TMPDIR" PATH="$PATH" LANG=en_US.UTF-8 CARGO_HOME="$CARGO_HOME_HOST"
+          limit='import os, signal, subprocess, sys
+        p = subprocess.Popen(sys.argv[1:], start_new_session=True)
+        try: code = p.wait(45 * 60)
+        except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL); code = 124
+        sys.exit(code if code >= 0 else 128 - code)'
+          in=(python3 -I -c "$limit" env -i HOME="$HOME" USER="$USER" TMPDIR="$TMPDIR" PATH="$PATH" LANG=en_US.UTF-8 CARGO_HOME="$CARGO_HOME_HOST"
             CI=true KIT_JOB_FILES="$PWD/build/job-files" CARGO_BUILD_JOBS="$cores" bash -c)
         else
           cores=$(nproc); dir=$BOX_DIR
@@ -232,7 +238,7 @@ jobs:
         fi
         "${in[@]}" "set -o pipefail; cd $dir; $COMMAND" </dev/null 2>&1 | tee "$out/output.log" || code=$?
         echo "::$quiet::"
-        if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "kit-job: exit $code: the command was stopped (at its limit of 45 minutes, or for memory)" | tee -a "$out/output.log"; fi
+        if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "kit-job: exit $code: the command was stopped (at its limit of 45 minutes, or for memory)" | tee -a "$out/output.log" "$GITHUB_STEP_SUMMARY"; fi
         {
           echo "exit=$code"
           echo "branch=$GITHUB_REF_NAME"
@@ -251,8 +257,15 @@ jobs:
     # in which a link stays a link and is not followed.
     - name: Pack the files it wrote
       if: always()
+      env:
+        OUTCOME: ${{ steps.run.outcome }}
       run: |
         out=$RUNNER_TEMP/kit-job
+        # The step before was ended by its own limit, before it could say so.
+        if [ "$OUTCOME" = failure ] && [ ! -f "$out/about" ]; then
+          echo "kit-job: the command was stopped at its limit" | tee -a "$out/output.log" "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' exit=124 "branch=$GITHUB_REF_NAME" "commit=$GITHUB_SHA" "arch=$RUNNER_ARCH" > "$out/about"
+        fi
         docker rm -f "${BOX:-kit-box}" >/dev/null 2>&1 || true
         rm -rf .git
         if [ -z "$(ls -A build/job-files 2>/dev/null)" ]; then echo "files=none" >> "$out/about"; exit 0; fi
