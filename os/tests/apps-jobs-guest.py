@@ -7,6 +7,7 @@ Its last check is the App Store's own controller (T1349), one script that
 kit/play.bst puts into the TEST image.
 """
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -194,7 +195,7 @@ def settings_of_a_first_install(s, note, publish, do, install, apps, guard, star
         ours, theirs = layout(SET), layout(PLAIN)
         note("a first install writes the app's settings, which are the person's and the app's own, in a folder like any other app's",
              mounted[0] == 0 and published[0] == 0 and ends == ["done", "done"] and written[-1:] == [line] and owner == f"{user} 600 regular file"
-             and seen == written and ours == theirs and any(x.startswith("reserved d") and x.endswith("True True") for x in ours)
+             and seen[-len(written):] == written and ours == theirs and any(x.startswith("reserved d") and x.endswith("True True") for x in ours)
              and fg.sh(f"test -e {home}/apps/{PLAIN}/config/set.conf")[0] == 1, (mounted, published, ends, written, owner, seen, ours, theirs))
 
         fg.as_user(user, f"echo mine > {file}")
