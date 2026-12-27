@@ -57,6 +57,21 @@ test("several changes together are written once and told once, also with others 
   assert.deepEqual([inFile(at), counts], [["b", "c"], { written: 2, told: 2 }], "and a change alone is written by itself again");
 });
 
+test("a change that is undone is not written later, and what waited before it still is", async () => {
+  const at = path();
+  const { store: told, file } = await store(at);
+  told.putInMemory("told", row("passes"));
+  file.exec("PRAGMA query_only = 1");
+  told.put("told", row("a"));
+  assert.throws(() => told.together(() => {
+    told.put("told", { id: "passes", value: "is kept" });
+    throw new Error("x");
+  }), /x/);
+  file.exec("PRAGMA query_only = 0");
+  told.save();
+  assert.deepEqual(inFile(at), ["a"]);
+});
+
 test("where one of several changes together throws, none is left", async () => {
   const at = path();
   const { store: told } = await store(at);
@@ -81,7 +96,7 @@ test("a full disk: nothing ends, the rows stay, and are written with the next ch
   assert.equal(made.store.get("told", "b").value, big, "shown all the same");
   made.store.put("told", row("c"));
   made.store.put("told", { id: "d", value: big });
-  assert.equal(made.logged.length, 1, "said once");
+  assert.deepEqual(made.logged, ["[notices] the file could not be written: Error 13"], "said once, with nothing of what it was to write");
   assert.deepEqual(made.waits.map(w => [w.ms, w.isOff]), [[RETRY_MS, false]], "one wait, not one a failure");
   made.file.exec("PRAGMA max_page_count = 100000");
   made.store.put("told", row("e"));
@@ -123,6 +138,7 @@ test("a broken file is put aside, never deleted, and a new one made", async () =
   const made = await store(at);
   assert.equal(readFileSync(`${at}.broken-1`, "utf8"), "from before");
   assert.match(readFileSync(`${at}.broken-2`, "utf8"), /^this is no database/);
+  assert.deepEqual(made.logged, ["[notices] the file is broken, or of another version, and is put aside: Error 26"]);
   made.store.put("told", row("a"));
   assert.deepEqual(inFile(at), ["a"]);
 });
@@ -147,7 +163,7 @@ test("a file that cannot be opened for another reason is left, and the notices a
   made.store.put("told", row("a"));
   assert.equal(made.store.get("told", "a").value, "va");
   assert.ok(existsSync(at) && !existsSync(`${at}.broken-1`));
-  assert.match(made.logged[0], /in memory only/);
+  assert.deepEqual(made.logged, ["[notices] the file cannot be used, so the notices are in memory only: Error 13"]);
 });
 
 test("nothing temporary goes to the disk", async () => {

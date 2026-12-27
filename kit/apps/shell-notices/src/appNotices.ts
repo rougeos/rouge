@@ -11,6 +11,7 @@
 // cannot be is left out: it would hold up all that come after it.
 import type { AppNoticeEntry, AppNoticesTaken, StoredNotices } from "@rouge-kit/system";
 import type { Notices } from "./rules.ts";
+import { faultOf } from "./store.ts";
 
 //
 // Types.
@@ -90,9 +91,7 @@ export async function followAppNotices(options: AppNoticesOptions): Promise<neve
         reason = "the installed apps are not known";
       } catch (error) {
         failures += 1;
-        // Its name and SQLite's number alone: what an error says may hold a notice's words.
-        const { name = "unknown", errcode = "" } = Object(error) as { name?: string; errcode?: number };
-        reason = `they could not be stored: ${name} ${errcode}`.trimEnd();
+        reason = `they could not be stored: ${faultOf(error)}`;
       }
     } else {
       reason = answer.reason;

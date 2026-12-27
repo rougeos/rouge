@@ -229,6 +229,27 @@ test("locked: no banner while it is, and nothing is seen; the critical ones come
   assert.equal(rows().length, 2);
 });
 
+test("a critical one that comes behind the lock waits for its end, also with the column open; none covers an open column", async () => {
+  const { notices, banners, rows } = await make();
+  notices.setColumnOpen(true);
+  notices.setLocked(true);
+  notices.battery(battery());
+  assert.deepEqual(banners(), []);
+  notices.setColumnOpen(false);
+  assert.equal(rows()[0].isSeen, 0);
+  notices.setLocked(false);
+  assert.deepEqual(banners(), ["battery"]);
+
+  const open = await make();
+  open.notices.setLocked(true);
+  open.notices.battery(battery());
+  open.notices.setColumnOpen(true);
+  open.notices.setLocked(false);
+  assert.deepEqual([open.banners(), open.rows().length], [[], 1], "it is in the column, which is open");
+  open.notices.setColumnOpen(false);
+  assert.deepEqual([open.banners(), open.rows()[0].isSeen], [[], 1]);
+});
+
 test("a critical banner that the lock took comes back, one that was closed does not", async () => {
   const { notices, banners } = await make();
   notices.battery(battery());
@@ -306,6 +327,40 @@ test("a notice goes with age and past the limits, the oldest first", async () =>
   assert.equal((await make(at, first.clock)).rows().length, KEPT_IN_ALL + 1);
 });
 
+test("an app that is at its own limit takes no other app's place", async () => {
+  const { notices, rows, clock } = await make();
+  const send = (count, name, app) => notices.fromApps([...Array(count).keys()].map(i => said(`${name}${i}`, { app: app(i), posted: clock.now })), LAST, anyApp);
+  send(KEPT_IN_ALL - KEPT_AN_APP, "old", i => `app${i}`);
+  clock.now += 1;
+  send(KEPT_AN_APP, "first", () => "many");
+  clock.now += 1;
+  send(20, "then", () => "many");
+  const [many, others] = [rows().filter(row => row.app === "many"), rows().filter(row => row.app !== "many")];
+  assert.deepEqual([many.length, others.length], [KEPT_AN_APP, KEPT_IN_ALL - KEPT_AN_APP]);
+  assert.equal(many.filter(row => row.appKey.startsWith("then")).length, 20);
+});
+
+test("after a clock was set back, what comes now is still newer than what is there", async () => {
+  const { notices, rows, clock } = await make();
+  notices.fromApps([...Array(KEPT_AN_APP).keys()].map(i => said(`old${i}`, { posted: clock.now + i - KEPT_AN_APP })), LAST, anyApp);
+  clock.now -= 3_600_000;
+  notices.fromApps([said("new", { posted: clock.now })], LAST, anyApp);
+  assert.deepEqual([rows().length, rows().some(row => row.appKey === "new"), rows().some(row => row.appKey === "old0")], [KEPT_AN_APP, true, false]);
+  assert.equal(rows().find(row => row.id === notices.banners()[0]).appKey, "new");
+});
+
+test("a batch does not read the whole table to give out its ids", async () => {
+  const { notices, shown } = await make();
+  let readings = 0;
+  const { all } = shown;
+  shown.all = (sql, params) => {
+    readings += sql === "SELECT * FROM notices" ? 1 : 0;
+    return all(sql, params);
+  };
+  notices.fromApps([...Array(20).keys()].map(i => said(`${i}`)), LAST, anyApp);
+  assert.ok(readings <= 41, `${readings} readings: one that looks for each, one for each banner, one for the limits`);
+});
+
 test("an app's notice: its words in a row with no kind, a banner, and one not installed is not shown", async () => {
   const { notices, rows, clock } = await make();
   notices.fromApps([said("a", { body: "body", posted: 5 }), said("b", { app: "org.example.Gone" })], LAST, id => id === "org.example.Chat");
@@ -342,8 +397,8 @@ test("many rows that change at once are written once, and told once", async () =
 });
 
 test("where one of the apps' notices cannot be stored, none that came with it is, nor its banner", async () => {
-  const { notices, rows, shown } = await make();
-  notices.fromApps([said("passes", { isTransient: true })], LAST, anyApp);
+  const { notices, rows, shown, at } = await make();
+  notices.fromApps([said("passes", { title: "SECRET", isTransient: true })], LAST, anyApp);
   const before = [rows(), notices.banners(), notices.storedOfApps()];
   let told = 0;
   notices.subscribe(() => {
@@ -359,9 +414,15 @@ test("where one of the apps' notices cannot be stored, none that came with it is
   const batch = [said("a", { app: "org.example.Mail" }), said("passes", { title: "kept now" }), said("b", { title: "BAD" })];
   assert.throws(() => notices.fromApps(batch, { run: "1-2", stored: 4 }, anyApp), /no/);
   assert.deepEqual([rows(), notices.banners(), notices.storedOfApps(), told], [...before, 0]);
+  notices.battery(battery());
+  const file = sqlite(at);
+  assert.deepEqual(file.all("SELECT kind, title FROM notices").map(row => ({ ...row })), [{ kind: "battery", title: null }], "nor is one written that is in memory alone again");
+  file.close();
+  notices.battery(battery({ state: "charging" }));
   notices.expire(notices.banners()[0]);
   assert.deepEqual(rows(), [], "one that was to be kept nowhere still goes with its banner");
   notices.fromApps(batch.slice(0, 2), undefined, anyApp);
+  assert.ok(!rows().some(row => row.data !== "{}"), "and what is kept now passes no more");
   assert.deepEqual([rows().length, notices.storedOfApps()], [2, LAST], "without a number, what is stored is not said");
 });
 
@@ -500,4 +561,5 @@ test("the column's groups: by the app, else each kind, the newest first", () => 
   const row = (id, app, kind, posted) => ({ id, app, kind, posted });
   const groups = groupsOf([row(1, "", "battery", 1), row(2, "x", null, 2), row(3, "", "spaceOut", 3), row(4, "x", null, 4)]);
   assert.deepEqual(groups.map(group => group.map(r => r.id)), [[4, 2], [3], [1]]);
+  assert.equal(groupsOf([row(1, "", "battery", 1), row(2, "battery", null, 2)]).length, 2, "an app may have the name of a kind as its id");
 });

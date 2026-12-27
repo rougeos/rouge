@@ -84,7 +84,16 @@ export const RETRY_MS = 5 * 60_000;
 // The file.
 //
 
-class Broken extends Error {}
+class Broken extends Error {
+  override readonly name = "Broken";
+}
+
+/** What went wrong, for a log line: the error's name and SQLite's number. What an error says may hold a
+ *  notice's words. */
+export function faultOf(error: unknown): string {
+  const { name = "unknown", errcode = "" } = Object(error) as { name?: string; errcode?: number };
+  return `${name} ${errcode}`.trimEnd();
+}
 
 /** Whether what was thrown says that the file itself is not a sound database. */
 function isBroken(error: unknown): boolean {
@@ -130,12 +139,12 @@ async function openFile({ path, open, log }: StoreOptions) {
       if (!isBroken(error)) {
         throw error;
       }
-      log(`[notices] the file is broken and is put aside: ${(error as Error).message}`);
+      log(`[notices] the file is broken, or of another version, and is put aside: ${faultOf(error)}`);
       putAside(path);
       return await openSound(path, open);
     }
   } catch (error) {
-    log(`[notices] the file cannot be used, so the notices are in memory only: ${(error as Error).message}`);
+    log(`[notices] the file cannot be used, so the notices are in memory only: ${faultOf(error)}`);
     return undefined;
   }
 }
@@ -159,8 +168,8 @@ export async function openStore(options: StoreOptions): Promise<Store> {
   }
   const get = <R extends Row>(table: Table, id: number | string) => shown.all(`SELECT * FROM ${table} WHERE id = ?`, [id])[0] as R | undefined;
 
-  // The rows that the file does not have as they are now.
-  const waiting = new Map<string, readonly [Table, number | string]>();
+  // The rows that the file does not have as they are now. Without a file, none is noted.
+  let waiting = new Map<string, readonly [Table, number | string]>();
   let callOff: (() => void) | undefined;
   let hasSaid = false;
   let isTogether = false;
@@ -192,7 +201,7 @@ export async function openStore(options: StoreOptions): Promise<Store> {
       }
       if (!hasSaid) {
         hasSaid = true;
-        log(`[notices] the file could not be written: ${(error as Error).message}`);
+        log(`[notices] the file could not be written: ${faultOf(error)}`);
       }
       callOff ??= later(() => {
         callOff = undefined;
@@ -201,6 +210,9 @@ export async function openStore(options: StoreOptions): Promise<Store> {
     }
   };
   const changed = (table: Table, id: number | string) => {
+    if (!opened) {
+      return;
+    }
     waiting.set(`${table} ${id}`, [table, id]);
     if (!isTogether) {
       save();
@@ -225,9 +237,14 @@ export async function openStore(options: StoreOptions): Promise<Store> {
         change();
         return;
       }
+      const before = new Map(waiting);
       isTogether = true;
       try {
         shown.together(change);
+      } catch (error) {
+        // A row that is in memory alone again must not be written after all.
+        waiting = before;
+        throw error;
       } finally {
         isTogether = false;
       }
