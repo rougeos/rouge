@@ -1,11 +1,11 @@
 ---
 id: T2232
 title: Software — Keep a returning catalog when an old removal finishes late
-status: in-progress
+status: done
 owner: apps-catalog-retire
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:36Z
+updated: 2026-12-27T22:37Z
 parent: T508
 ---
 
@@ -35,3 +35,8 @@ Try the same source address and a changed address under the same name. Use gener
 - 2026-12-27T22:35Z checked: Reproduce any loss and compare the smallest guard in the private importer. Show which ordering is possible in the current code. Supply a repeatable case and its limits.
 - 2026-12-27T22:36Z I replayed the focused type check and 24 processes and matched the trace byte for byte. When the two original inventories disagreed, both searches hid the disputed source. Checking those searches allowed immediate deletion. Checking the original inventories preserved all 26 rows and the completion record.
   - The example uses two active readers. Recheck the set of readers too if the product allows another window to join before writing.
+- 2026-12-27T22:37Z done
+
+## Result
+
+Two searches could hide a catalog still present in one inventory. In the private trial, checking both full current inventories and catalog observations at queue time and write time protected all 26 rows and the completion record. The replay matched across 24 processes. Installed access remains open.

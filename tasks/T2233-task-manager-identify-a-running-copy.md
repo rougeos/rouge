@@ -1,11 +1,11 @@
 ---
 id: T2233
 title: Task Manager — Identify a running copy when the app is installed again under another name
-status: in-progress
+status: done
 owner: apps-running-label
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:36Z
+updated: 2026-12-27T22:37Z
 parent: T506
 ---
 
@@ -32,3 +32,8 @@ Use generated observations and the current reader. Keep the existing selection a
   - Replay with python3 -I -B -S build/t2233/run.py. The private notes include the minimal case. Generated data only. No installed helper, window, live app or action was tested.
 - 2026-12-27T22:34Z checked: Separate what the app can determine today from what needs the desktop launch interface. Compare with an ordinary translation change. Leave a reproducible case and a concise example for the shared interface if needed.
 - 2026-12-27T22:36Z I ran the generated trial again. Its output matched both earlier runs, including the late label and the empty result after exit. Sent the two launches and the translation case to Kit for T1151.
+- 2026-12-27T22:37Z done
+
+## Result
+
+The generated readings kept the right combined memory. A later name could relabel a different running copy. Kit has the two-launch example for T1151. Installed behavior remains open.
