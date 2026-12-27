@@ -526,7 +526,9 @@ shares no build with the renderer.
     - An order to lock and a sleep end it. One that is more than 60 s ahead, or is neither, is left aside with a
       line in the log.
     - What the compositor starts does not get the variable.
-  - **A person locks it** with Control-Command-Q (Ctrl+Super+Q; `is_key` in `src/lock.rs`), or from the menu of
+  - **A person locks it** with Control-Command-Q (Ctrl+Super+Q; `is_key` in `src/lock.rs`, with any keyboard
+    layout: where no key types q without a modifier, it is the key where the American layout has it,
+    `latin_letter` in `src/layout.rs`), or from the menu of
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
     be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
     nothing: it ends no check. A sleep and another session in front ask nobody.

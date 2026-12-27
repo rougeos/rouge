@@ -5385,6 +5385,40 @@ def keyboard_layout(renderer, target, work):
             stop(comp, log_file)
 
 
+def keyboard_lock_key(renderer, target, work):
+    """T1967: Control-Command-Q locks with every keyboard layout: the key that
+    types q, and where none does the one in the American layout's place of it. It
+    draws nothing of its own, so with gles it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-key")
+    os.mkdir(rt, 0o700)
+    A, S, Q = (KEYS[c] for c in "asq")
+    # (In French the key at the American A types q, and the one at its Q types a.)
+    for layout, key, others in (("ru", Q, (A,)), ("gr", Q, (A,)), ("fr", A, (Q, S))):
+        with lock_with(renderer, target, rt, "wayland-lock-key-" + layout, "right", {"XKB_DEFAULT_LAYOUT": layout}) as c:
+
+            def chord(code):
+                """Control-Command held, `code` pressed and let go: what the
+                window was sent of it, and the screen's stage."""
+                for held in (CONTROL, SUPER):
+                    told_to(c.ctl, {"cmd": "test_key", "code": held, "state": "press"})
+                n = c.keys()
+                press(c.ctl, code)
+                got = c.keys() - n, c.stage()
+                for held in (CONTROL, SUPER):
+                    told_to(c.ctl, {"cmd": "test_key", "code": held, "state": "release"})
+                return got
+
+            for other in others:
+                got = chord(other)
+                check(got[0] > 0 and got[1] == "open", f"{renderer}: {layout}: the key {other} goes to the window and locks nothing: {got} (T1967)")
+            released = lambda: int(c.win("keys").split()[5])
+            n = released()
+            got = chord(key)[0], stage_is(c.ctl, "locked"), released() - n
+            check(got == (0, True, 0), f"{renderer}: {layout}: the key {key} locks, and no press or release of it reaches the window: {got} (T1967)")
+
+
 def windows_come_back(renderer, target, work):
     """T426: the windows of the last session come back (restore.rs, entries.rs):
     in which order the desktop's program is to start their apps, where each window
@@ -29867,6 +29901,8 @@ STEP_SECONDS = {
     "windows_come_back": (53, 0),
     "machine_sleeps": (16, 0),
     "keyboard_layout": (33, 0),
+    # T1967: 5.9 s on hosted runners (gh-52080245019, gh-52080250810); nothing with gles.
+    "keyboard_lock_key": (6, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
@@ -32523,7 +32559,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
