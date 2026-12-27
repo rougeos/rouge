@@ -9258,6 +9258,9 @@ def t_fonts():
             "valid), and the image has caches under one version's name only (T1169); with an "
             "old cache, made under an older image with other fonts, a person's fontconfig and a "
             "sandboxed app's give every font of this image and none that is gone; "
+            "one font has every character of a text in each language of the first release (D262), Traditional Chinese "
+            "and Japanese, for sans-serif, serif and monospace, with the language's own Han shapes, and the C library "
+            "has each language's regions (T172); "
             "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
@@ -9266,6 +9269,7 @@ def t_fonts():
         here = os.path.dirname(os.path.abspath(__file__))
         push_file(v, os.path.join(here, "fonts-guest.sh"), "/run/f1.sh")
         push_file(v, os.path.join(here, "fonts-old-cache.sh"), "/run/f1-old.sh")
+        push_file(v, os.path.join(here, "languages-guest.sh"), "/run/f1-languages.sh")
         push_file(v, os.path.join(here, "..", "files", "oci", "content-dates.py"), "/run/content-dates.py")
         # The families first, for system-ui's case; the queries then go in
         # a file (one line each, through the console).
@@ -9279,8 +9283,11 @@ def t_fonts():
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
         _, old = v.run("bash /run/f1-old.sh /run/content-dates.py 2>&1", timeout=300)
+        rc, languages = v.run("bash /run/f1-languages.sh 2>&1", timeout=300)
         v.poweroff()
     ok, ev = f1_verdict(out + "\n" + old, cases, families)
+    good, said = f1_languages(rc, languages)
+    ok, ev = ok and good, ev + "\n" + said
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
            "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
 
@@ -9296,6 +9303,24 @@ def emoji_sum():
     element = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "elements", "rouge", "emoji-font.bst")
     with open(element) as f:
         return re.search(r"echo '([0-9a-f]{64})  made[.]ttf'", f.read()).group(1)
+
+
+# The languages of the first release (D262), and two whose Han shapes the
+# image has beside them.
+F1_LANGUAGES = ("en", "de", "fr", "es", "pt-br", "it", "zh-cn", "ko", "zh-tw", "ja")
+F1_REGIONS = ("en", "de", "fr", "es", "pt", "it", "zh", "ko")
+
+
+def f1_languages(rc, out):
+    """languages-guest.sh's lines (T172): (passed, evidence). Every language
+    must have been asked, three generic families each, and its regions."""
+    rows = [l.split("\t") for l in out.replace("\r", "").splitlines() if l.startswith(("ok\t", "BAD\t"))]
+    asked = [(r[1], r[2]) for r in rows if len(r) == 4]
+    want = [("font", l) for l in F1_LANGUAGES for _ in range(3)] + [("locale", l) for l in F1_REGIONS]
+    ok = rc == 0 and asked == want and all(r[0] == "ok" for r in rows)
+    return ok, "\n".join([f"{'ok ' if ok else 'BAD'} a text of each language is drawn by one font, in its own shapes, "
+                          f"and its regions are there ({len(asked)} of {len(want)} asked, exit {rc})"]
+                         + [f"{r[0]:<3} " + " ".join(r[1:]) for r in rows])
 
 
 def f1_verdict(out, cases, families):

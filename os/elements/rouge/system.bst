@@ -122,6 +122,15 @@ depends:
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).
 - rouge/fonts.bst
+# The fonts they name, freedesktop-sdk's as they come (T172, D262): Noto CJK
+# for Chinese and Korean, with the Japanese and the Traditional shapes in the
+# same files, and Noto for the rest. Noto CJK alone would draw English,
+# French, Spanish, Portuguese and Italian too, for it has Latin letters. The
+# weights are in os/docs/fonts.md.
+- freedesktop-sdk.bst:components/noto-cjk.bst
+- freedesktop-sdk.bst:components/noto-fonts.bst
+# Two regions that freedesktop-sdk's locales lack (T172).
+- rouge/locales-left-out.bst
 # The kinds of file that no app opens by a click: the refusing entry, its
 # program, and the image's list of defaults, derived from the MIME database
 # when the image is composed (T576, os/docs/desktop-entries.md).
