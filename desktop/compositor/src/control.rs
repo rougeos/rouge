@@ -394,6 +394,8 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    TrialSet { untold: bool, menus: bool },
+    TrialLift { id: u64, on: bool },
     /// The client of a window, mapped or not, asked whether it answers (`ping_window`): an app that is
     /// still opening has nothing to act on.
     TestPing { id: u64 },
@@ -1573,6 +1575,24 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestLaunchedHold { hold } => {
             crate::launched::HOLD.store(hold, Ordering::Relaxed);
             json!({"ok": true})
+        }
+        Request::TrialSet { untold, menus } => {
+            crate::desktops::TRIAL_UNTOLD.store(untold, Ordering::Relaxed);
+            crate::desktops::TRIAL_MENUS.store(menus, Ordering::Relaxed);
+            json!({"ok": true})
+        }
+        Request::TrialLift { id, on } => {
+            let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
+            match w {
+                Some(w) => {
+                    crate::desktops::TRIAL_LIFTED.store(if on { id } else { 0 }, Ordering::Relaxed);
+                    crate::desktops::tell(&w, on);
+                    crate::mode::configure(w.toplevel().unwrap(), true);
+                    state.answer_away(None);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
         }
         Request::TestFocus { id } => {
             let w = state.windows().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();

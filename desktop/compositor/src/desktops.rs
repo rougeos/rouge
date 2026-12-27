@@ -418,9 +418,18 @@ impl Comp {
     }
 }
 
+/// The trial's switches (T1927; never on main): windows out of sight are not told so; the window that
+/// is told it is in sight and gets its callbacks at once though it is not; menus whose grab is refused stay.
+pub static TRIAL_UNTOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static TRIAL_LIFTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static TRIAL_MENUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Whether a window is in sight, for its app's next configure.
 pub fn tell(w: &Window, is_in_sight: bool) {
     let Some(tl) = w.toplevel() else { return };
+    if !is_in_sight && TRIAL_UNTOLD.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     tl.with_pending_state(|s| if is_in_sight { s.states.unset(xdg_toplevel::State::Suspended) } else { s.states.set(xdg_toplevel::State::Suspended) });
 }
 

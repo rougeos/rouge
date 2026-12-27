@@ -3697,6 +3697,9 @@ impl XdgShellHandler for Comp {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
             tracing::debug!(target: "rouge_compositor::popup_grab", "popup grab {verdict}: {}", self.popup_grab_report(&surface, serial));
         }
+        if allowed.is_err() && crate::desktops::TRIAL_MENUS.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         if let Err(why) = allowed {
             tracing::info!("popup grab refused: {why}");
             surface.send_popup_done();

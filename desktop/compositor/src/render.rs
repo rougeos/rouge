@@ -77,13 +77,17 @@ fn last_frame(states: &SurfaceData) -> &Cell<Option<LastFrame>> {
 /// A surface that no screen shows: the callbacks it waits for go out, unless its last ones did less
 /// than `FRAME_THROTTLE` ago. Then, when they do.
 fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
+    answer_unseen_each(states, time, FRAME_THROTTLE)
+}
+
+fn answer_unseen_each(states: &SurfaceData, time: Duration, throttle: Duration) -> Option<Duration> {
     let mut attrs = states.cached_state.get::<SurfaceAttributes>();
     let pending = &mut attrs.current().frame_callbacks;
     if pending.is_empty() {
         return None;
     }
     let last = last_frame(states);
-    let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+    let due = last.get().map_or(Duration::ZERO, |l| l.0 + throttle);
     if time < due {
         return Some(due);
     }
@@ -3380,7 +3384,9 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {
-            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            let lifted = crate::state::win_id(w) == crate::desktops::TRIAL_LIFTED.load(std::sync::atomic::Ordering::Relaxed);
+            let throttle = if lifted { Duration::from_millis(16) } else { FRAME_THROTTLE };
+            w.with_surfaces(|_, states| next = earlier(next, answer_unseen_each(states, time, throttle)));
         }
         let _ = self.dh.flush_clients();
         let Some(at) = next else { return };

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>away-app</title></head><body>
+<p id="label">Count is 0</p>
+<p><button id="count">Count</button></p>
+<p><input id="field" aria-label="Name field"></p>
+<p><select id="options" aria-label="Options"><option>Choose none</option><option>Choose first</option><option>Choose second</option></select></p>
+<p><button id="another">Open another</button></p>
+<script>
+// T1927's trial (never on main): what the page did goes to the check's listener.
+const say = text => fetch("/did", { method: "POST", body: text }).catch(() => {});
+const at = id => document.getElementById(id);
+let n = 0;
+at("count").onclick = () => { n += 1; at("label").textContent = `Count is ${n}`; say(`did count ${n}`); };
+at("field").oninput = e => say(`did text ${e.target.value}`);
+at("options").onchange = e => say(`did menu ${e.target.value.replace("Choose ", "")}`);
+at("another").onclick = () => { const w = window.open("/second", "_blank", "popup,width=300,height=200"); say(`did another ${w ? "opened" : "blocked"}`); };
+say("ready " + navigator.userAgent);
+</script>
+</body></html>
