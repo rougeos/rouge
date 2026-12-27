@@ -114,6 +114,8 @@ depends:
 - rouge/hardening.bst
 # The sound server's settings of ours (T1740).
 - rouge/sound.bst
+# What is done while a game is in front (T1955).
+- rouge/game-mode.bst
 # The graphics card for a container that asks (spec 37, T1562).
 - rouge/gpu-cdi.bst
 # The screen of a computer that cannot start (T1540).

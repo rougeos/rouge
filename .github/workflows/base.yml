@@ -314,6 +314,10 @@ jobs:
     - &src-rouge-update
       name: Self-test of rouge-update
       run: python3 -I os/files/update/rouge-update self-test
+    # Game mode: what it refuses, sets and gives back (task T1955).
+    - &src-rouge-game
+      name: Self-test of rouge-game
+      run: python3 -I os/files/game-mode/rouge-game self-test
     # The initramfs guard's verdict on a made-up initramfs (task T358).
     - &src-initramfs-check
       name: Self-test of os/tools/initramfs-check
@@ -1715,6 +1719,7 @@ jobs:
     - *src-mac-firmware-check
     - *src-dev-start-py
     - *src-rouge-update
+    - *src-rouge-game
     - *src-initramfs-check
     - *src-seal-image
     - *src-unit-locks

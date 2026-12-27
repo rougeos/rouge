@@ -1,0 +1,11 @@
+# What rouge-game@.service could not give back itself (task T1955).
+[Unit]
+Description=Give back what game mode for %I set
+StartLimitIntervalSec=0
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+Slice=session.slice
+ExecStart=/usr/libexec/rouge-game reset rouge-game@%i.service %I
+TimeoutStartSec=60

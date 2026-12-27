@@ -160,7 +160,7 @@ GROUPS = {
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.
         "G1",
-        # A signed-in user's session with ours (spec 34); records G3, G4, G5 and G24.
+        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G28.
         "G3",
         # Anvil in a user's session, by option.
         "G6",

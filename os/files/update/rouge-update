@@ -201,8 +201,10 @@ timer makes as usual). Must run as root. One at a time
 status reads and does nothing else: it takes no lock (it only looks whether
 another run holds it), writes nothing, and says no line of notice().
 """
+import calendar
 import contextlib
 import fcntl
+import glob
 import hashlib
 import io
 import json
@@ -261,6 +263,14 @@ BOOTCTL_LIMIT = 60
 ENTRY = re.compile(r"([A-Za-z0-9_.-]+?)(?:\+(\d+)(?:-\d+)?)?\.conf", re.ASCII)
 ACCOUNTS = "/usr/bin/rouge-accounts"
 DISPLAYS_NAME = "displays.json"
+# A game in front (task T1955): the control group of a game mode unit
+# (files/game-mode), which is there exactly while the unit runs. Root reads
+# nothing a person's program wrote.
+GAME_UNITS = "/sys/fs/cgroup/user.slice/user-*.slice/user@*.service/session.slice/rouge-game@*.service"
+# Since when the preparing of an update has been put off for a game, and how
+# long it is at most.
+GAME_NAME = "game.json"
+GAME_LIMIT = 24 * 3600
 PCI = "/sys/bus/pci/devices"
 # How long what must hold has to keep holding before a start is good.
 SETTLE = 10
@@ -630,10 +640,41 @@ class Records:
             return {}
 
     def write_displays(self, found):
-        """Write the note whole, as the record is written."""
-        data = (json.dumps(found, separators=(",", ":"), sort_keys=True) + "\n").encode()[:RECORD_MAX]
+        self.write_note(DISPLAYS_NAME, found)
+
+    def read_put_off(self):
+        """When the preparing was first put off for a game (seconds), or
+        None: never, or the note cannot be read."""
+        try:
+            dfd = self._folder_fd(create=False)
+            try:
+                fd = os.open(GAME_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, dir_fd=dfd)
+                try:
+                    since = json_object(os.read(fd, RECORD_MAX), "the note of a game").get("since")
+                finally:
+                    os.close(fd)
+            finally:
+                os.close(dfd)
+            return calendar.timegm(time.strptime(since, "%Y-%m-%dT%H:%M:%SZ"))
+        except (OSError, *SHAPE_ERRORS):
+            return None
+
+    def forget_put_off(self):
+        try:
+            dfd = self._folder_fd(create=False)
+            try:
+                os.unlink(GAME_NAME, dir_fd=dfd)
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+        except FileNotFoundError:
+            pass
+
+    def write_note(self, name, value):
+        """Write a note whole, as the record is written."""
+        data = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()[:RECORD_MAX]
         dfd = self._folder_fd(create=True)
-        tmp = DISPLAYS_NAME + ".new"
+        tmp = name + ".new"
         try:
             try:
                 os.unlink(tmp, dir_fd=dfd)
@@ -645,7 +686,7 @@ class Records:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-            os.rename(tmp, DISPLAYS_NAME, src_dir_fd=dfd, dst_dir_fd=dfd)
+            os.rename(tmp, name, src_dir_fd=dfd, dst_dir_fd=dfd)
             os.fsync(dfd)
         finally:
             os.close(dfd)
@@ -2596,10 +2637,30 @@ def state(records, form):
     return status, dep, queued, rec
 
 
+def game_in_front(pattern=GAME_UNITS):
+    return bool(glob.glob(pattern))
+
+
+def put_off_for_game(records, playing=game_in_front, now=time.time):
+    """Whether --auto waits because a game is in front. Counted from the first
+    time it was put off, not from when the game began: a game every evening
+    cannot hold an update back for more than GAME_LIMIT."""
+    if not playing():
+        return False
+    t, since = now(), records.read_put_off()
+    # A note from the future is a clock that was set back: counted anew.
+    if since is None or since > t:
+        records.write_note(GAME_NAME, {"since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))})
+        return True
+    return t - since < GAME_LIMIT
+
+
 def run(form, to=None, records=None):
     """An update (form "hand" or "auto"): STEPS."""
     records = records or Records()
     status, dep, queued, rec = state(records, form)
+    if form == "auto" and put_off_for_game(records):
+        raise Stop(0, "rouge-update: a game is in front; the update is prepared later")
     c = {"form": form, "room": None, "arch": ARCH.get(platform.machine(), platform.machine()), "dep": dep,
          "queued": queued, "record": rec, "records": records}
     if to is None:
@@ -2620,9 +2681,14 @@ def run(form, to=None, records=None):
     try:
         for step in STEPS:
             step(c)
+    except Stop as e:
+        if not e.code:  # nothing to prepare
+            records.forget_put_off()
+        raise
     finally:
         if c["room"] is not None:
             c["room"].close()
+    records.forget_put_off()
     # The version set aside, if any, stays so until the later one runs (notice).
     print(f"Staged {label(c.get('new'), c['digest'])}; it runs after the next restart.", flush=True)
     if c.get("then"):
@@ -3739,6 +3805,7 @@ def self_test_failed(check):
     self_test_failed_script(check)
     self_test_failed_counter(check)
     self_test_keep_screen(check)
+    self_test_game(check)
 
 
 def self_test_failed_script(check):
@@ -3862,6 +3929,32 @@ def self_test_failed_counter(check):
         os.mkdir(os.path.join(d, "ro", f"{RETRIES}-{ROUGE_GUID}"))
         run(efivars=os.path.join(d, "ro"))
         check("initrd: with no variable to count in either, off", lambda: os.path.exists(off))
+
+
+def self_test_game(check):
+    """An update put off for a game (task T1955)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+        day = 1_800_000_000
+        game = lambda t: put_off_for_game(r, playing=lambda: True, now=lambda: t)  # noqa: E731
+        check("no game: nothing waits", lambda: put_off_for_game(r, playing=lambda: False) is False
+              and r.read_put_off() is None)
+        check("a game: put off, and since when is written", lambda: game(day) and r.read_put_off() == day)
+        check("still put off a second before 24 hours, counted from the first time",
+              lambda: game(day + GAME_LIMIT - 1) and r.read_put_off() == day)
+        check("after 24 hours it prepares beside a game", lambda: game(day + GAME_LIMIT) is False)
+        check("a clock set back counts anew", lambda: game(day - 100) and r.read_put_off() == day - 100)
+        check("a note that cannot be read counts anew",
+              lambda: r.write_note(GAME_NAME, {"since": 5}) is None and game(day) and r.read_put_off() == day)
+        check("forgotten once it has prepared", lambda: r.forget_put_off() is None and r.read_put_off() is None
+              and r.forget_put_off() is None)
+        unit = os.path.join(d, "user-1.slice", "user@1.service", "session.slice")
+        os.makedirs(os.path.join(unit, "rouge-game-reset@a.service"))
+        pattern = os.path.join(d, "user-*.slice", "user@*.service", "session.slice", "rouge-game@*.service")
+        check("no game mode unit: no game", lambda: not game_in_front(pattern))
+        check("a game mode unit: a game", lambda: os.mkdir(os.path.join(unit, "rouge-game@a\\x2db.service")) is None
+              and game_in_front(pattern))
 
 
 def self_test_keep_screen(check):

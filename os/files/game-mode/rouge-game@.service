@@ -1,0 +1,22 @@
+# Game mode (task T1955): the desktop starts rouge-game@UNIT.service while the
+# game of the app unit UNIT (escaped) is in front, and stops it afterwards.
+# The updater reads from this unit's control group that a game is in front.
+[Unit]
+Description=Game mode for %I
+# Gone with the desktop.
+PartOf=graphical-session.target
+After=graphical-session.target
+# A kill of the whole unit kills ExecStopPost= too.
+OnFailure=rouge-game-reset@%i.service
+# It is started and stopped as often as a person changes windows.
+StartLimitIntervalSec=0
+CollectMode=inactive-or-failed
+
+[Service]
+Type=notify
+# Never what memory pressure ends first.
+Slice=session.slice
+ExecStart=/usr/libexec/rouge-game run %n %I
+ExecStopPost=/usr/libexec/rouge-game reset %n %I
+TimeoutStartSec=60
+TimeoutStopSec=30
