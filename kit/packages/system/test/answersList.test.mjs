@@ -109,8 +109,10 @@ test("a file that is still not there after a reading says nothing", async (t) =>
 });
 
 test("a file that cannot be read means a reading, at each thing it says", async (t) => {
-  const { told, reads, write, settled } = await watched(t);
+  const { told, reads, state, write, settled } = await watched(t);
   await settled();
+  // A service that leaves the file as it is: the real one would write it anew at the next reading.
+  state.end = (call) => call.answer({ apps: [], revision: 41 });
   write("not the file\n");
   await until(() => reads() === 2, "a reading");
   await pause(QUIET_MS);
