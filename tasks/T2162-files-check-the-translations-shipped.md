@@ -5,7 +5,7 @@ status: done
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:49Z
+updated: 2026-12-27T20:33Z
 parent: T1924
 ---
 
@@ -38,6 +38,8 @@ Keep unreviewed translations out of the declared release list. Use existing buil
 - 2026-12-27T18:49Z Repeated all 28 cases against the pinned readers. The 24 Files messages in each staged catalog matched. An ordinary German or Korean session still shows English because these are drafts.
   - Asked OS for the two files on the thirteenth image. T1924 keeps the installed check and the translation release decision.
 - 2026-12-27T18:49Z done
+- 2026-12-27T20:33Z OS confirmed the installed catalogs on image 1.20261227.7006. Files has de.json (2,703 bytes) and ko.json (2,475 bytes) beside the app.
+  - This answers the packaging question in the result. T1924 records the distinction from ordinary language selection.
 
 ## Result
 

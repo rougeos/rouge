@@ -5,7 +5,7 @@ status: in-progress
 owner: t2160-sign-in-choice
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:06Z
+updated: 2026-12-27T20:22Z
 parent: T751
 ---
 
@@ -43,3 +43,4 @@ It is built after the version that brings T1796's first steps is on main.
   - gh-52156285214 (arm64) and gh-52156299037 (x86_64): appearance.py 72, storage.py 43, computer.py 29 PASS, 0 FAIL; clippy ok; 2 faults each red.
   - A name going in a watched parent, other than the awaited one, has nothing read again.
   - Item 2 stays open: the place that asks a network is not built (T751).
+- 2026-12-27T20:22Z On main with 263f8fea7: the person's choice is kept, followed and changed. Item 2 waits for the window of a network's sign-in page (T2161), the one place that asks.

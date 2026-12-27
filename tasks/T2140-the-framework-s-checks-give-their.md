@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:00Z
+updated: 2026-12-27T20:22Z
 parent: T1394
 ---
 
@@ -73,3 +73,4 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
 - 2026-12-27T19:00Z The cold case, for the performance review (not worked on). A new renderer pin has no carried build, so the first run builds it from nothing in three places before anything else:
   - build (arm64) 401 to 608 s (warm about 290 s before commit 1), build (x86_64) 616 to 840 s (warm about 290 s), the macOS module 308 to 550 s (warm about 190 s). Runs 52152576878, 52149312574 and the table's cold runs.
   - A run finds a carried build of main or of its own branch only, so a pin moved on a branch is built cold there and may be built cold again on main.
+- 2026-12-27T20:22Z On main with 263f8fea7. Main's first run with it is 52166184257 (both processor types, macOS). Its time and two more are read for item 3.
