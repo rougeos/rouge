@@ -63,7 +63,8 @@ export interface SidebarItem {
   /** A disabled row: dimmed, never selected, no menu, and the keyboard passes it over. */
   readonly isDisabled?: boolean;
   /** `false` for a row that opens nothing for now (a disk that is away): dimmed and never selected,
-   *  but it has its menu and its actions, and the keyboard stops on it. */
+   *  but it has its menu and its actions, and the keyboard stops on it. A screen reader is not
+   *  told that it opens nothing: `badgeLabel` is what says why, and without one nothing does. */
   readonly isOpenable?: boolean;
   /** Which of the sidebar's `actions` this row offers (all of them when not given). */
   readonly actions?: string[];
@@ -88,10 +89,10 @@ export interface SidebarAction {
 export type SidebarRowHeight = 24 | 28 | 32;
 
 type Depth = (typeof DEPTHS)[number];
-type Tone = "rest" | "selected" | "focused" | "tint" | "disabled";
-/** The ring on a row: `keys` while the sidebar has the keyboard's focus, `menu` while a menu that
- *  is about the row is open, however it was asked for. */
-type Ring = "none" | "keys" | "menu";
+/** How a row is drawn: its fill and its ring, in one field, since a template lets one prop of a
+ *  component depend on the record. `Keys`: the ring while the sidebar has the keyboard's focus;
+ *  `Menu`: the ring while a menu about the row is open, however it was asked for. */
+type Tone = (typeof TONES)[number];
 
 /** A row's record, for the template list. An absent value is `null`, as a record carries it. */
 interface Rec {
@@ -115,8 +116,7 @@ interface Rec {
   disclose: string;
   isSelected: boolean;
   tone: Tone;
-  ring: Ring;
-  /** Opens nothing (`isOpenable: false`): its icon, label and count are dimmed. */
+  /** Opens nothing (`isOpenable: false`): its icon and label are dimmed. */
   isShut: boolean;
   /** The ink of the count and the actions on a selection drawn in the accent. */
   ink: RowInk;
@@ -143,8 +143,7 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
-const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
-const RINGS = ["none", "keys", "menu"] as const;
+const TONES = ["rest", "restKeys", "restMenu", "selected", "selectedKeys", "focused", "tint", "tintKeys", "disabled"] as const;
 // The room a menu about no row keeps from the list's start when the keyboard asks for it.
 const BLANK_INSET = 10;
 
@@ -297,10 +296,35 @@ const Pill = tiwi.view`
       // A resting row is the primary ink, as a selected one: the fill alone marks the selection
       // (owner, T285: fewer shades of gray in the sidebar).
       rest: "text-primary",
+      // A row that is not selected has a ring in two cases: it opens nothing and the keyboard
+      // stands on it, or an open menu is about it (focus.ts, ROW_MENU_RING).
+      restKeys: `
+        text-primary
+        group-focus-visible:ring-2
+        ring-focus-ring
+        ring-inset
+      `,
+      restMenu: `
+        text-primary
+        ring-2
+        ring-focus-ring
+        ring-inset
+      `,
       selected: `
         text-primary
         bg-fill-3
         inactive:bg-fill-2
+      `,
+      // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
+      // except in the accent, which shows the focus by itself (selection-look.ts,
+      // selectionShowsFocus).
+      selectedKeys: `
+        text-primary
+        bg-fill-3
+        inactive:bg-fill-2
+        group-focus-visible:ring-2
+        ring-focus-ring
+        ring-inset
       `,
       focused: `
         text-accent-ink
@@ -312,27 +336,18 @@ const Pill = tiwi.view`
         bg-accent-tint
         inactive:bg-fill-2
       `,
-      disabled: `
+      tintKeys: `
         text-primary
-        inactive:text-primary
-        opacity-disabled
-      `,
-    },
-    // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
-    // except in the accent, which shows the focus by itself (selection-look.ts,
-    // selectionShowsFocus). The keyboard's ring is on a row that opens nothing when it stands there,
-    // and a menu's is on the row it is about (ROW_MENU_RING).
-    ring: {
-      none: "",
-      keys: `
+        bg-accent-tint
+        inactive:bg-fill-2
         group-focus-visible:ring-2
         ring-focus-ring
         ring-inset
       `,
-      menu: `
-        ring-2
-        ring-focus-ring
-        ring-inset
+      disabled: `
+        text-primary
+        inactive:text-primary
+        opacity-disabled
       `,
     },
   }}
@@ -405,7 +420,6 @@ const Badge = tiwi.text`
       contrast: "text-accent-ink",
       primary: "text-primary",
     },
-    dim: "opacity-disabled",
   }}
 `;
 
@@ -523,6 +537,9 @@ export const Sidebar: FC<SidebarProps> = props => {
     }
   }, [away, ringRow, hasFocus]);
 
+  // The accent is the mark of the keyboard: while the ring stands on another row, the selected one
+  // is drawn as in a sidebar without the focus.
+  const hasAccent = look === "accent" && isFocused && ringRow === null;
   const cache = useRef(new Map<string, Rec>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, Rec>();
@@ -538,8 +555,15 @@ export const Sidebar: FC<SidebarProps> = props => {
         const { label: named } = actions[i]!;
         return String(typeof named === "function" ? named(it) : named);
       };
-      const tone: Tone = it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest";
-      const isRinged = !!it && it.id === cursor && tone !== "disabled" && tone !== "focused";
+      // The ring the row would have: the menu's on the row it is about, else the keyboard's on the
+      // row it stands on. While a menu is open there is no other.
+      const isMenuRow = f.key === outlined;
+      const isRinged = !menu?.isOpen && !!it && it.id === cursor;
+      const tone: Tone = it?.isDisabled ? "disabled"
+        : !isSel ? (isMenuRow ? "restMenu" : isRinged ? "restKeys" : "rest")
+        : hasAccent ? "focused"
+        : look === "tint" ? (isRinged ? "tintKeys" : "tint")
+        : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
         badge: it?.badge != null ? String(it.badge) : "", hasBadge,
@@ -547,9 +571,9 @@ export const Sidebar: FC<SidebarProps> = props => {
         isExpanded: it?.children?.length ? open.has(it.id) : null,
         chevron: it && open.has(it.id) ? chevronDown : chevronRight,
         disclose: it && open.has(it.id) ? t.string`Collapse ${name}` : t.string`Expand ${name}`, isSelected: isSel,
-        tone, ring: menu?.isOpen ? (f.key === outlined ? "menu" : "none") : isRinged ? "keys" : "none",
+        tone,
         isShut: it?.isOpenable === false && !it.isDisabled,
-        ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
+        ink: !it || !isSel ? "none" : look === "tint" ? "primary" : hasAccent ? "contrast" : "none",
         hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
         actionName0: actionName(0), actionName1: actionName(1), actionName2: actionName(2), actionName3: actionName(3),
       };
@@ -562,7 +586,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, cursor, open, actions, actionsShown, look, isFocused, menu?.isOpen, outlined]);
+  }, [flat, sel, cursor, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
@@ -707,7 +731,6 @@ export const Sidebar: FC<SidebarProps> = props => {
                 <Pill
                   $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}
-                  $ring={r.ring.is(...RINGS)}
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
                   aria-label={r.name}
@@ -730,7 +753,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   {/* After the label, before the count and the actions, so their columns line up on
                       every row; at the row's end when it has neither. */}
                   {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $material={isOnMaterial} $dim={r.isShut} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>

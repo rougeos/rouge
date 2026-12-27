@@ -133,7 +133,7 @@ const App: FC = () => {
       <Pane>
         <ContextMenu label="Favorite" entries={entriesFor} shouldFill testID="area" onAction={(value, keys) => setDone(`${value}:${keys.join("+")}`)}>
           <Sidebar key={isVariant ? "variant" : "plain"} testID="sb" label="Places" sections={sections} defaultExpanded={["docs"]}
-            chevron={isVariant ? "icon" : "end"} topInset={isVariant ? 24 : 0} actions={ACTIONS} actionsShown="always"
+            chevron={isVariant ? "icon" : "end"} look={isVariant ? "accent" : "fill"} topInset={isVariant ? 24 : 0} actions={ACTIONS} actionsShown="always"
             selected={selected} onSelect={id => { setSelected(id); setTold(was => `${was}${id},`); }}
             onAction={(row, action) => setDone(`${action}:${row}`)} />
         </ContextMenu>

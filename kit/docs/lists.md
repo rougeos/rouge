@@ -289,7 +289,7 @@ A `Sidebar` differs from a table in that selecting a row opens it:
 - The arrow keys, Home, End and typing stop on such a row: the focus ring goes there alone and the
   selection stays. The menu key and Shift F10 are then about that row. The ring is on the selected
   row again when the app selects another, when the sidebar loses the focus, and when the row opens
-  again or goes.
+  again or goes. Meanwhile, in the accent look, the selected row is drawn as without the focus.
 - The menu of any other row that is not selected is reached without a pointer by selecting the row
   first, which opens it, as on macOS.
 - No screen reader command opens the menu yet, here or in a table: the menu key or Shift F10 does.

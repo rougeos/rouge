@@ -31,7 +31,7 @@ from driving import click, key, wait_for  # noqa: E402
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from reading import bounds, focused, in_view, out  # noqa: E402
 from row_menu import (  # noqa: E402
-    MENU, about, choose, closed, dismiss, none_opens, opened, ringed, secondary, secondary_on,
+    MENU, about, apart, choose, closed, dismiss, ground, none_opens, opened, ringed, secondary, secondary_on,
 )
 
 BUNDLE = os.path.join(HERE, "app", "dist", "rowMenuSidebar.mjs")
@@ -283,6 +283,24 @@ def variant(a):
     rows = places(a)
     seen = [outline_of(a, row, rows) for row in ("docs", "b")]
     check("row-menu-sidebar.icon-chevron-and-top-inset.outlined", seen == [("docs", ["docs"]), ("b", ["b"])], seen)
+    accent(a)
+
+
+def accent(a):
+    """The accent look (`variant`): while the ring is on the away row, the selected row gives up the
+    accent, which would be a second mark of the keyboard."""
+    a.inspect.act("do-projects")
+    wait_for(lambda: out(a, "selected") == "projects")
+    click(a, "sb-projects")
+    rows = places(a)
+    held = ground(a, rows["projects"])
+    key("Down")
+    a.inspect.idle(5)
+    gray, rings = ground(a, rows["projects"]), ringed(a, rows)
+    key("Up")
+    a.inspect.idle(5)
+    back = ground(a, rows["projects"])
+    check("row-menu-sidebar.accent.one-mark-of-the-keyboard", apart(held, gray) > 40 and apart(held, back) <= 2 and rings == ["vault"], {"focused": held, "ring away": gray, "back": back, "rings": rings})
 
 
 def plain(a):
