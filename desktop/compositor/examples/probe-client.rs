@@ -1643,6 +1643,15 @@ fn main() {
                 cx.map(win.as_mut().unwrap(), false);
                 "ok".into()
             }
+            // Up to its first picture, which is then any command's that draws one.
+            ["remap", "bare"] => {
+                cx.state.configured = false;
+                win.as_ref().unwrap().surface.commit();
+                while !cx.state.configured {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                "ok".into()
+            }
             ["unmaximize"] => {
                 let before = cx.state.configures;
                 win.as_ref().unwrap().toplevel.unset_maximized();
