@@ -25,8 +25,22 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { openSqlite, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { openSqlite, readUserVersion, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
+
+/** The answer for a database whose `user_version` is above the newest the app knows: it was left as
+ *  it is. */
+export interface NewerDatabase {
+  readonly db?: undefined;
+  readonly reason: "newer";
+  readonly found: number;
+  readonly newest: number;
+}
+
+async function newerThan(path: string, newest: number, options?: OpenOptions): Promise<NewerDatabase | undefined> {
+  const found = await readUserVersion(path, options);
+  return found !== undefined && found > newest ? { reason: "newer", found, newest } : undefined;
+}
 
 /** What `openState` answers: the database, or why there is none. */
 export type StateDb =
@@ -128,9 +142,14 @@ export class LiveDb {
 
   /** Opens the database file `path` for this process alone, on any number of connections; with
    *  `isShared`, also for others. Nothing else in the process may open the file, not even to copy it:
-   *  as it closes it, the system takes the lock away that keeps other processes out. */
-  static async open(path: string, options?: OpenOptions) {
-    return new LiveDb(await openSqlite(path, options));
+   *  as it closes it, the system takes the lock away that keeps other processes out. With
+   *  `newestVersion`, the highest `user_version` the app knows, a newer database is answered with
+   *  `NewerDatabase` and not opened. */
+  static open(path: string, options: OpenOptions & { readonly newestVersion: number }): Promise<LiveDb | NewerDatabase>;
+  static open(path: string, options?: OpenOptions): Promise<LiveDb>;
+  static async open(path: string, options?: OpenOptions & { readonly newestVersion?: number }) {
+    const newer = options?.newestVersion === undefined ? undefined : await newerThan(path, options.newestVersion, options);
+    return newer ?? new LiveDb(await openSqlite(path, options));
   }
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
@@ -138,7 +157,9 @@ export class LiveDb {
    *  the machine goes there: it is in no history and no backup. It holds that room and no more: a write
    *  past it fails as on a full disk (`isDiskFull`), free disk or not. A damaged one is made anew.
    *  Rejects with any other fault. */
-  static async openState(name: string): Promise<StateDb> {
+  static openState(name: string, options: { readonly newestVersion: number }): Promise<StateDb | NewerDatabase>;
+  static openState(name: string): Promise<StateDb>;
+  static async openState(name: string, options?: { readonly newestVersion: number }): Promise<StateDb | NewerDatabase> {
     const folders = appFolders();
     // A Mac gives no app such a folder: its ordinary one, with no promise about room.
     const folder = folders.reserved ?? (process.platform === "darwin" ? folders.data : undefined);
@@ -151,6 +172,10 @@ export class LiveDb {
       let raw: SyncDb | undefined;
       let isNew = false;
       try {
+        const newer = options && (await newerThan(path, options.newestVersion, { openWaitMs: OPEN_WAIT_MS }));
+        if (newer) {
+          return newer;
+        }
         raw = await openSqlite(path, { keepsLog: true, openWaitMs: OPEN_WAIT_MS });
         raw.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
         const check = raw.get<{ quick_check: string }>("PRAGMA quick_check(1)");
