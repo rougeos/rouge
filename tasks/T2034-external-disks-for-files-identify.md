@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:23Z
+updated: 2026-12-27T21:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -212,3 +212,9 @@ Lean: 1
   - The service is ready for the two outside readers, and the coordinator has the list of known gaps. Its sources, rights files and doc are the same at the branch's head, 6e327373a.
   - Still to come: the run on the real pin, with the fifteenth joint branch.
 - 2026-12-27T20:23Z G29 is green on an image, all 159 rows, the announced sleep among them. Both outside readings of the service have begun.
+- 2026-12-27T21:02Z Both outside readings are judged: 23 points for the disks' service, in one list. Work on them has begun, on main with the fourteenth.
+  - First what `done` rests on, then what is said, then limits and which disks are listed.
+  - Two sleeps, cards in a built-in reader and the interface's small changes are part of it.
+- 2026-12-27T21:06Z Both outside readings are done and judged against the source. One list went to the author.
+  - Most of it is about when an eject may say `done`, and about saying "not known" where something could not be read.
+  - One gap was seen on the test PC: cards in a computer's own reader, whose driver comes later than the service. It gets a test of its own.

@@ -506,8 +506,14 @@ if (state.db !== undefined) createTables(state.db); // every table with CREATE T
   file `<name>.lock` beside it, made only then, holds them apart). While someone else has it open the
   answer is `inUse`. Where the disk is too full to empty it, `noRoom`. Under Bun a damaged one is not
   emptied: the call rejects.
-- **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
-  from starting over, and it then grows into the disk. Live queries read and let go.
+- **The log stays in its room however many of the app's connections write** (a second window, a
+  worker). Before a write, a log that is half used is started over, which takes a moment and no more
+  than 100 ms. So a write is not told "full" while there is room for it. To ask how long the log is,
+  `openState` holds a second connection: two more files open for each of your own.
+- **Keep each write small, and leave no statement or transaction open.** One transaction may change up
+  to 250 KB. An open read keeps the log from being started over: each write then stands for 100 ms and
+  is still made, until the room is used and writes fail as on a full disk. Live queries read and let go.
+  Write through `run` and `transaction`, not `raw`, which does none of this.
 - **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for
   the other's to end, one second at the most, where every other database says "locked" at once. What
   holds the lock is the other connection's write transaction, a few milliseconds as a rule. With two

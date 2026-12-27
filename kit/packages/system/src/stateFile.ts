@@ -25,10 +25,14 @@ export interface StateFile<T> {
 export type StateReading<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "unknown" };
 const UNKNOWN: StateReading<never> = { kind: "unknown" };
 
-export interface FollowedState<T = unknown> {
+/** What is read again at each change, whatever it is read from. */
+export interface Followed {
   readonly end: () => void;
   /** Resolves once a reading that began after this call has been told, or at the end. */
   readonly refresh: () => Promise<void>;
+}
+
+export interface FollowedState<T = unknown> extends Followed {
   /** Start another reading at once, even while the watch is reading. */
   readonly readNow: () => Promise<StateReading<T>>;
 }
@@ -231,13 +235,16 @@ export function followStateFile<T>(
  *  hang on one. */
 const REREAD_MS = 2000;
 
-/** Resolves once each of `followed` has told a reading that began after this call, or after two
- *  seconds: what is read later is told all the same. At once where nothing follows the file. */
-export async function reread(followed: Iterable<FollowedState>): Promise<void> {
+/** Resolves once each of `followed` has told a reading that began after this call (`true`), or after
+ *  two seconds (`false`): what is read later is told all the same. At once where nothing follows the
+ *  file. A watch that ends stops being waited for, and that is `true` too: a caller that must know
+ *  looks at whether the watch is still there. */
+export async function reread(followed: Iterable<Followed>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.all([...followed].map((one) => one.refresh())),
-    new Promise((resolve) => { timer = setTimeout(resolve, REREAD_MS); }),
+  const isRead = await Promise.race([
+    Promise.all([...followed].map((one) => one.refresh())).then(() => true),
+    new Promise<boolean>((resolve) => { timer = setTimeout(resolve, REREAD_MS, false); }),
   ]);
   clearTimeout(timer);
+  return isRead;
 }

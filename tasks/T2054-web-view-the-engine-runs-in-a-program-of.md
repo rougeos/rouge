@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:58Z
+updated: 2026-12-27T20:45Z
 ---
 
 ## Goal
@@ -117,3 +117,7 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - Likely cause: the window tells the page's size before the engine's library is loaded. A repair of a few lines is being tried on a Mac (gh-52163184927).
   - The macOS native module builds on the branch, and everything with the web view checks there.
 - 2026-12-27T19:58Z The framework side's 47 older faults are seen on arm64 too (gh-52159408675 and gh-52161212466). The first of the two jobs is marked failed: two faults in its older list no longer fitted the code, and were written anew for the second.
+- 2026-12-27T20:24Z On macOS a view that is laid out before the engine is loaded no longer ends the app: a commit of its own. On a hosted Mac the start ended by itself in 3 of 6 tries before it, and in none of 16 with it.
+- 2026-12-27T20:45Z What the second reading asked for is on the branch, in six commits up to ba3d583fa: the line, one rule for sizes, windows of a page, the engine's folder and the app's variables, a hold of its own for each page, and the page of the docs.
+  - Clean build on both types (gh-52167569215 x86_64 with clippy, gh-52167579592 arm64): 60 unit tests, three rounds, 17 with the stand-in, 14 of the surface's.
+  - Under way: each repair taken out again on both types, the parts surfaces and web-view, and the real engine.

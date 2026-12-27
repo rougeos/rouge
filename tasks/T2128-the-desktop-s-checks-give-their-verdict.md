@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:22Z
+updated: 2026-12-27T20:49Z
 parent: T1394
 ---
 
@@ -49,3 +49,5 @@ The way: the compositor is built once for a processor type and handed on, eight 
 - 2026-12-27T18:17Z The third commit (the two steps that wait for the clients' word) and the documents read and accepted for the forty-fourth version, at fa7a91ad5. The first two commits are in the forty-third.
 - 2026-12-27T18:41Z Commits 1 and 2 are on main with 993d12960 (build once, eight parts). Main's first run with them on both processor types is started; three runs are read for item 1. The third commit and the documents come with the forty-fourth.
 - 2026-12-27T20:22Z The third commit is on main with 263f8fea7; main's desktop run with it is 52166187560.
+- 2026-12-27T20:49Z Desktop runs on main with the change: 13:26 (the forty-third's, 52154117251, first attempt; one part was red and run again), 18:19 (52162052746, one part started about 5 min after the others, waiting for a runner), 12:35 (the forty-fourth's, 52166187560).
+  - Two of three are at 14 minutes or less.

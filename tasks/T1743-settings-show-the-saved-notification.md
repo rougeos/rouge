@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T20:01Z
+updated: 2026-12-27T21:23Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -77,3 +77,5 @@ Start with a private controller trial against generated replies. Keep the Settin
   - Check the caller against the final Kit branch before using it. The previous T2178 exercise predates this flag.
 - 2026-12-27T20:01Z T2181 confirmed that Try Again can distinguish an unchanged answer from a timeout. Require both a completed refresh and readable data. On expiry keep the switch inactive until a confirmed retry.
   - Two fresh reads can still precede a late commit. Keep checking the revision on every new press. The generated service refused a separate stale edit, and no press ran twice. Check service ordering once the installed pieces are available.
+- 2026-12-27T21:23Z Kit T1744 landed in 6c6e27247. Use answers.list and request answers.refresh() on activation or Try Again. Check both isCurrent and the reading.
+  - The Kit trial used a stand-in. The Settings design and the installed service with change notifications remain outstanding.

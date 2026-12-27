@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T20:50Z
+updated: 2026-12-27T21:02Z
 blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 ---
 
@@ -89,3 +89,4 @@ The OS owes:
 - 2026-12-27T18:41Z The fonts, the locale data and the services' part of the formats are on main (831c39738). The worktrees languages and languages-fetch are removed; languages-account stays until the fourteenth has landed.
 - 2026-12-27T20:21Z blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: an account's further languages and its formats. Next: apps from the store get the person's further languages too.
+- 2026-12-27T21:02Z The follow-up begins on base/languages-apps: an app that a person installs has their further languages and their formats' language too.

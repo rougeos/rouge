@@ -1,11 +1,11 @@
 ---
 id: T2144
 title: Accounts — Expose the app data switch to Settings and Files
-status: in-progress
+status: done
 owner: apps-store-writer
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:07Z
+updated: 2026-12-27T20:51Z
 parent: T1607
 ---
 
@@ -45,3 +45,9 @@ A person can have editing off with permission to enable it or on with permission
   - Check both against the final examples and interface at a124b262c and keep the exact field checks.
 - 2026-12-27T19:07Z Merged main 927774d97 and added T2170 in b4426fca6 for OS group 14. The account reader and Change now cover additional languages and regional formats directly.
   - The two Kit files that conflict with OS a124b262c match the service when taken from b4426fca6. The local merge passed the system type check and all 82 tests. Sent OS and Kit the signed head and resolution.
+- 2026-12-27T20:47Z The base's fourteenth build is green in all its jobs (base run 52159072118, framework run 52162628015). It lands next; then this is closed.
+- 2026-12-27T20:51Z done
+
+## Result
+
+On `main` with the base's fourteenth version (8cfe21dde). Settings and Files can read whether a person may change the data of apps, and Settings can set it. A person who is no administrator is refused until the question for an administrator's password is built (T878).

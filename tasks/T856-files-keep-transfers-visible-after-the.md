@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T20:35Z
+updated: 2026-12-27T21:23Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -126,3 +126,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-27T20:27Z T2191 covers the queue and saved state for this conflict. Review the actual controls after the window design is agreed.
 - 2026-12-27T20:35Z T2191 restored the name conflict in both readers when the lock cleared for the second save. The copy count stayed fixed until someone chose Keep Both.
   - A persistent lock can still leave Finish waiting. The local controller check did not exercise the running window or desktop shutdown.
+- 2026-12-27T21:23Z T2191 landed in 609d4ebb6. A single delayed write now recovers a conflict after brief contention. Both Linux unit jobs passed with the landed Files sources.
+  - If both writes fail, Finish can still wait on a choice neither reader sees. Keep this case in the transfer window review after T797.

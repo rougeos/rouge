@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-store-writer
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T20:55Z
+updated: 2026-12-27T21:03Z
 blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
 waiting: the owner
 parent: T658
@@ -83,3 +83,5 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T20:54Z preview: canvas kit/t1690-favorite-menus: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
 - 2026-12-27T20:54Z blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
 - 2026-12-27T20:55Z The menu example uses sample names on disk. T2194 will check the translated standard folders separately. Kit recorded the remaining screen reader command gap in T2060. The menu key and Shift F10 are the proposed keyboard path.
+- 2026-12-27T21:03Z Kit is tracking the screen reader menu command in T2195. The T1974 badge review now includes the case without a trailing button. The full German status still hides the name at 160 points.
+  - The T2194 translated comparison is separate. Both menu entries in iteration 2 remain unchanged.

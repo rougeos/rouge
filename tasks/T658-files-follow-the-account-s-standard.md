@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T20:55Z
+updated: 2026-12-27T21:03Z
 blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home
@@ -133,3 +133,5 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - The signed change is with Kit for both Linux targets.
 - 2026-12-27T06:08Z I reviewed the T1972 drawings. Home distinguishes Dokumente and 문서 from their matching standard roles with a Documents hint. In the narrow German sidebar the selected label loses the hint. Preserve the names on disk and check the result with T1690 before installation.
 - 2026-12-27T20:55Z The T1690 menu example uses ordinary folder names. T2194 will combine it with the translated standard folders in a private copy. The current review stays in place.
+- 2026-12-27T21:03Z In the T2194 private copy, the German standard folder reads Dokumente (Documents) beside a literal Dokumente in Home. Opening the ordinary folder shows Invoice.pdf. The account folder has a different title and contents. Korean likewise distinguishes 문서 (Documents) from 문서.
+  - Carry the displayed names through sorting and measured rows while keeping the original keys for actions. At 160 points the German sidebar truncates the hint.
