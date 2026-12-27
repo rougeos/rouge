@@ -397,10 +397,13 @@ saturation stay as they are.
 
 **How to draw it.** The region's full size for the drawing, on a half-size picture, with the
 viewport halved. Every element then keeps its own geometry, its damage and its rounding, and the
-card's sampling does the halving. To be settled first, by reading Smithay at our pin: whether a
-viewport set after its frame begins stays through the clear and through the small pictures drawn for
-rounded corners. The damage tracker opens its own frame, so this path may need its own loop from
-back to front, which must leave out what is covered as the tracker does.
+card's sampling does the halving. Read in Smithay at our pin and tried on a runner in the trial
+(not to land): a frame sets its viewport once, when it starts, so it is set again after each small
+picture made within an element's draw; the corner and material programs read the viewport for their
+`to_px`, and follow it by themselves; and the damage tracker stays, the first element drawn setting
+the viewport and clearing, since the tracker's clear is made at full size. Still pictures of one
+scene at scales 1 and 2, both ways, differ by 4 of 255 at most, in about 3% of their values.
+Movement is not looked at yet.
 
 The other way, wrapping each element to halve its geometry, is not proposed: it rounds each piece by
 itself, so that pieces which meet can open a seam, and the corner cut works from whole pixels.
@@ -412,7 +415,7 @@ itself, so that pieces which meet can open a seam, and the corner cut works from
 | `Surface`, `Crop`, `Beside`, `Leaving`, `Full` (the wallpaper and the whole-pass pictures) | sampled at half size: where the source is one pixel to a screen pixel, each new pixel is the average of four |
 | `Memory`, `Snapped` (cursor, painter, title bars, shadows) | the same; the shadows are soft already |
 | `Solid`, `SnappedSolid`, `Black` | nothing: flat color |
-| `Rounded`, `RoundedLayer` | the corner program finds its place from `gl_FragCoord`, which is now halved: its `to_px` must be told |
+| `Rounded`, `RoundedLayer` | the corner program finds its place from `gl_FragCoord`: its `to_px` is made from the viewport |
 | `Material` (a blurred window under another) | the same, in the material's program; its picture is sampled as before |
 | `Fill` | sampled; its program does not use `gl_FragCoord` |
 
