@@ -790,11 +790,6 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     eprintln!("kit: overlay-step id={id} opening ms={:.2} parent={parent:?} after-layout={opening_only}", t.elapsed().as_secs_f64() * 1e3);
                 }
                 let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room), parent);
-                for (node, popup, _) in s.finishing.drain(..) {
-                    crate::material::popup_gone(popups.at, node);
-                    host.dismiss(popup, PopupDismissReason::Programmatic);
-                    trace_finished(node, "finished");
-                }
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
                 if let PopupOutcome::Native(handle) = outcome {
                     if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
