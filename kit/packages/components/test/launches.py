@@ -3620,18 +3620,39 @@ def loading(work):
                 second.kill()
 
 
-# Run by `say_if_stuck`: after argv[1] seconds, on standard error, each pipe its parent holds with
-# every process that holds an end of it (pid:descriptor, r or w) and the processes it could not
-# look into. For a pipe the parent reads from, the pipe's own word on whether anyone can still
-# write to it: a second reader of its own reads end of file when nobody can, and "would block" when
-# somebody holds a writing end that the list does not show. Then the kernel, what each thread of the
-# parent waits for, the list of processes, and at the last a signal to the parent: a read that goes
-# on after it (the stacks are written again then) was asleep on a pipe that had already ended (T1633).
+# Run by `say_if_stuck`: after argv[1] seconds, on standard error, what each thread of the parent
+# waits for, the list of processes, each pipe the parent holds with every process that holds an end
+# of it (pid:descriptor, r or w), the processes it could not look into and the kernel. Then, for a
+# pipe the parent reads from, the pipe's own word on whether anyone can still write to it, asked of
+# a second reader: bytes that wait, or else end of file (nobody can) or "would block" (somebody
+# holds a writing end that the list does not show). At the last a signal to the parent. A read may
+# go on after one of these steps only because the step woke it (closing a second reader wakes the
+# readers of a pipe with no writer), so what the parent's main thread waits for is said after each
+# one; the stacks are written again at the signal (T1633).
 SAY_WHERE = """
 import fcntl, os, signal, struct, subprocess, sys, termios, time
 time.sleep(float(sys.argv[1]))
 os.dup2(2, 1)
 parent = os.getppid()
+
+def waits(after):
+    time.sleep(0.5)
+    try:
+        now = open(f"/proc/{parent}/wchan").read()
+    except OSError as e:
+        now = e.strerror
+    print(f"after {after}, the main thread waits in: {now}", flush=True)
+
+waits("nothing")
+for task in os.listdir(f"/proc/{parent}/task"):
+    seen = []
+    for what in ("wchan", "syscall"):
+        try:
+            seen.append(f"{what} {open(f'/proc/{parent}/task/{task}/{what}').read().strip()}")
+        except OSError as e:
+            seen.append(f"{what} {e.strerror}")
+    print(f"thread {task}:", ", ".join(seen), flush=True)
+subprocess.run(["ps", "-eo", "pid,ppid,stat,etimes,wchan:24,args"])
 ends, unread = {}, []
 for pid in filter(str.isdigit, os.listdir("/proc")):
     try:
@@ -3644,41 +3665,36 @@ for pid in filter(str.isdigit, os.listdir("/proc")):
         unread.append(pid)
     except OSError:  # it ended meanwhile
         pass
+mine = []
 for to, held in ends.items():
-    mine = [(fd, way) for pid, fd, way in held if pid == parent]
-    if not mine:
-        continue
-    print(to, *(f"{pid}:{fd}{way}" for pid, fd, way in held), flush=True)
-    for fd, way in mine:
-        if way == "r":
-            try:
-                second = os.open(f"/proc/{parent}/fd/{fd}", os.O_RDONLY | os.O_NONBLOCK)
-                waiting = struct.unpack("i", fcntl.ioctl(second, termios.FIONREAD, bytes(4)))[0]
-                if waiting:
-                    said = f"{waiting} bytes wait in it"
-                else:
-                    try:
-                        os.read(second, 1)
-                        said = "end of file: nobody can write to it any more"
-                    except BlockingIOError:
-                        said = "would block: somebody holds a writing end"
-                os.close(second)
-            except OSError as e:
-                said = repr(e)
-            print(f"{to} read by {parent}:{fd}: {said}", flush=True)
+    if any(pid == parent for pid, _, _ in held):
+        print(to, *(f"{pid}:{fd}{way}" for pid, fd, way in held), flush=True)
+        mine += [(to, fd) for pid, fd, way in held if pid == parent and way == "r"]
 print("not looked into:", " ".join(unread) or "none", flush=True)
 print("kernel:", os.uname().release, flush=True)
-for task in os.listdir(f"/proc/{parent}/task"):
-    seen = []
-    for what in ("wchan", "syscall"):
-        try:
-            seen.append(f"{what} {open(f'/proc/{parent}/task/{task}/{what}').read().strip()}")
-        except OSError as e:
-            seen.append(f"{what} {e.strerror}")
-    print(f"thread {task}:", ", ".join(seen), flush=True)
-subprocess.run(["ps", "-eo", "pid,ppid,stat,etimes,wchan:24,args"])
+waits("the lists")
+for to, fd in mine:
+    try:
+        second = os.open(f"/proc/{parent}/fd/{fd}", os.O_RDONLY | os.O_NONBLOCK)
+        waits(f"opening a second reader of {to} (descriptor {fd})")
+        count = struct.unpack("i", fcntl.ioctl(second, termios.FIONREAD, bytes(4)))[0]
+        if count:
+            said = f"{count} bytes wait in it"
+        else:
+            try:
+                os.read(second, 1)
+                said = "end of file: nobody can write to it any more"
+            except BlockingIOError:
+                said = "would block: somebody holds a writing end"
+        print(f"{to} read by {parent}:{fd}: {said}", flush=True)
+        waits(f"asking it")
+        os.close(second)
+        waits(f"closing it")
+    except OSError as e:
+        print(f"{to} read by {parent}:{fd}: {e!r}", flush=True)
 print("signal to the check", flush=True)
 os.kill(parent, signal.SIGUSR1)
+waits("the signal")
 """
 
 
