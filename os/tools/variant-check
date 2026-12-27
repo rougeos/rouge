@@ -18,8 +18,9 @@ The rules, path by path:
    the kernel can ask for; rouge/initramfs.bst writes under the kernel's
    release). Any other file missing is a change of the shared user space.
 2. A file in both with other content: allowed only for files generated
-   from the kernel, named in GENERATED below. A variant never replaces a
-   shared file.
+   from the kernel, named in GENERATED below, or built against its types
+   (TYPED: the same source, compiled with another kernel's; none of these
+   may be missing). A variant never replaces a shared file.
 3. A file only in the variant: allowed when its element is one of the
    variant's own (rouge:variants/NAME/...) and its path is in the bound
    below, which is ours (or, for a D-Bus or polkit file, EXACT below and
@@ -111,6 +112,17 @@ GENERATED = [
     "usr/share/rouge/firmware/report.txt",
     "usr/share/rouge/firmware/unfiltered.list",
 ]
+
+# Elements built against the types of the image's own kernel, and the files
+# whose content follows them: no kernel files, so rule 1 does not excuse one
+# that is missing.
+TYPED = {
+    "rouge:rouge/system-programs.bst": [
+        "usr/libexec/rouge-system-programs/rouge-system-programs",
+        "usr/lib/debug/usr/libexec/rouge-system-programs/rouge-system-programs.debug",
+        "usr/lib/debug/source/rouge/system-programs.bst/rule.skel.h",
+    ],
+}
 
 # Where a variant's own elements may install files: ours, the outer bound
 # (os/docs/hardware-variant.md, "What a variant may provide"). A variant's
@@ -231,6 +243,7 @@ def check(name, g, v, own):
     generated = matcher(GENERATED, name)
     derived = {e: matcher(ps, name) for e, ps in DERIVED.items()}
     listed = {e: matcher(ps, name) for e, ps in LISTED.items()}
+    typed = {e: matcher(ps, name) for e, ps in TYPED.items()}
     mine = f"rouge:variants/{name}/"
     bad = keeper_rule(name, g, v)
     counts = {"same": 0, "replaced": 0, "generated": 0, "derived": 0, "variant": 0}
@@ -247,7 +260,7 @@ def check(name, g, v, own):
         elif ge and ve:
             if ge in KERNELS and ve.startswith(mine) and in_bound(p) and in_own(p):
                 counts["replaced"] += 1
-            elif ve in DERIVED and generated(p):
+            elif ve in DERIVED and generated(p) or ge == ve and ve in typed and typed[ve](p):
                 counts["generated"] += 1
             else:
                 bad.append(f"changed   {p}  ({ge} in the generic image, {ve} in the variant)")
