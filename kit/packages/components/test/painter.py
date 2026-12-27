@@ -274,9 +274,9 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
             return room, ink()
 
         ask(ctl, {"cmd": "test_piece_clear"})
-        _, wide = inked_title(400, "Emoji", 240)
-        _, narrow = inked_title(160, "Emoji", 280)
-        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 320)
+        _, wide = inked_title(400, "Emoji", 20)
+        _, narrow = inked_title(160, "Emoji", 60)
+        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 100)
         # Centered in the window: 200 from its start, so 128 from the room's.
         check(f"{t}.title-wide-centered", bool(wide) and abs((wide[0] + wide[1]) / 2 - 128) <= 1.5, {"ink from, to": wide, "center": 128})
         # No room to be centered in a window 160 wide: whole (as wide as in the wide one), from

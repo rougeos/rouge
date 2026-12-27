@@ -9202,6 +9202,11 @@ def server_frames(renderer, target, work):
         # and inside it at 10; (6, 6) is inside both; on the top row, (12, 0)
         # is outside the curve's anti-aliased edge at 18 (the bar's start
         # and end pieces must be as wide as the corner), (13, 1) inside.
+        # (With no title: the test painter's title is solid, and its room
+        # reaches into the bar's end corner, T2024; the real one's is clear.)
+        p1("title")
+        wait_for(lambda: close(at(pic(ctl), scale, fx + fw - 14, fy + 14), ACTIVE), 3)
+        rows = pic(ctl)
         def corner(i, j, right, bottom):
             return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
         out_px, in_px = [(3, 3), (1, 8), (8, 1)], [(6, 6)]
@@ -9215,6 +9220,7 @@ def server_frames(renderer, target, work):
               and not any(close(c, ACTIVE) for c in edge) and all(close(c, ACTIVE) for c in edge_in),
               f"{name}: the frame's corners are the design's window radius, 18 points, top and bottom: outside {top} {bottom}, "
               f"inside {inside}, the top row's edge {edge} {edge_in} (corners, T450)")
+        p1("title probe")
 
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
