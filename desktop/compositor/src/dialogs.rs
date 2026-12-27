@@ -280,9 +280,10 @@ impl Comp {
         }
     }
 
-    /// The windows on the screen, bottom to top, and how they belong together.
-    fn order(&self) -> (Vec<Window>, Order) {
-        let windows: Vec<Window> = self.windows_in_sight().cloned().collect();
+    /// The windows on the desktop of this one, or in sight with it, bottom to top, and how they
+    /// belong together.
+    fn order(&self, with: &Window) -> (Vec<Window>, Order) {
+        let windows: Vec<Window> = self.space.of(self.space.away(with)).cloned().collect();
         let over: Vec<Option<(u64, bool)>> =
             windows.iter().map(|w| data(w)?.borrow().over.as_ref().map(|o| (win_id(&o.window), o.through.is_some()))).collect();
         let at: HashMap<u64, usize> =
@@ -294,7 +295,7 @@ impl Comp {
     /// A window comes to the front with its group, and it alone is the active
     /// one.
     pub fn raise_group(&mut self, window: &Window) {
-        let (windows, order) = self.order();
+        let (windows, order) = self.order(window);
         let Some(target) = windows.iter().rposition(|w| w == window) else { return };
         let group = order.group(target);
         // (Often they are as they should be already.)
@@ -311,7 +312,7 @@ impl Comp {
     /// A window that nobody asked forward, with its dialogs, goes where it covers
     /// nothing that it should not (`Order::slot`). Nothing else changes its order.
     pub fn stack(&mut self, window: &Window) {
-        let (windows, order) = self.order();
+        let (windows, order) = self.order(window);
         let at = |w: &Window| windows.iter().rposition(|o| o == w);
         let Some(i) = at(window) else { return };
         let slot = order.slot(i, self.keyboard_window().ok().flatten().as_ref().and_then(at));
@@ -333,7 +334,7 @@ impl Comp {
     /// it is above by its parents.
     pub fn stand_together(&self, w: &Window, under: &Window) -> bool {
         let root = root_of(under);
-        self.windows_in_sight().rev().skip_while(|o| *o != w).take_while(|o| *o != under).all(|o| root_of(o) == root)
+        self.space.of(self.space.away(w)).rev().skip_while(|o| *o != w).take_while(|o| *o != under).all(|o| root_of(o) == root)
     }
 
     /// **The one place where a window gets a parent, another or none** (rule 3).
@@ -379,8 +380,9 @@ impl Comp {
             is_short
         });
         self.set_over(w, over);
+        self.go_along(w);
         if let Some(parent) = parent_of(w) {
-            let at = |of: &Window| self.windows_in_sight().position(|o| o == of);
+            let at = |of: &Window| self.space.of(self.space.away(w)).position(|o| o == of);
             if at(w).is_some_and(|i| Some(i) < at(&parent)) {
                 self.stack(w);
             }
