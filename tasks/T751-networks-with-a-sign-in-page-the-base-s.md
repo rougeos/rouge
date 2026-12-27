@@ -1,11 +1,11 @@
 ---
 id: T751
 title: Networks with a sign-in page: the base's half, noticing one and saying so
-status: queued
-owner: coordinator
+status: in-progress
+owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:08Z
+updated: 2026-12-27T18:09Z
 ---
 
 ## Goal
@@ -24,3 +24,8 @@ Not in the critical path.
 
 - [ ] A short page: how the check works, whom it asks and what that server learns, how the desktop hears the state
 - [ ] On our image, a network that answers with a sign-in page is reported as such, and as online after the sign-in; seen in a test with a server of the test's own
+
+## Log
+
+- 2026-12-27T18:08Z started
+- 2026-12-27T18:09Z assigned: t-network-service

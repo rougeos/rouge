@@ -5,7 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:21Z
+updated: 2026-12-27T17:52Z
+blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 parent: T274
 ---
 
@@ -51,3 +52,4 @@ This task is the base's half: the game's share of the processor, the memory and 
   - The screen not dimming or locking in a pad-only game is the desktop's part; the page and spec 34 say so.
 - 2026-12-27T16:21Z Run 52132190224: the image check passed, all 13 of its checks (the weight set, the rest idle, no idle sleep, given back after a stop, a kill, the game's end and the desktop's death, an update put off and then run after 24 hours).
   - Its lint found the two units missing from the reserved list and not refusing one group of calls; fixed, and the check renamed G31. Pushed as 5b82f95dc, run 52136594610.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.

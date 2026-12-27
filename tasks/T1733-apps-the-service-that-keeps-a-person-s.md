@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T17:16Z
+updated: 2026-12-27T18:02Z
 parent: T277
 ---
 
@@ -222,3 +222,6 @@ Lean: 1
 - 2026-12-27T17:16Z Eight small review points repaired, each with a unit test that fails without its repair (rouge-permissions: 29 tests). Committed on the branch, not pushed: the full run 52140463555 still goes.
   - rouge-answers follows in a commit of its own: only what was said about an install counts for it. 26 tests.
   - The last push comes with main, once the thirteenth joint branch has landed.
+- 2026-12-27T18:02Z Full run 52140463555 of base/first-dialog (abbbbd989), read to its end: all green but G7 in integrity play, which is the crash of Tasks at its start (T1887) and not of this branch. All accounts groups are green, part RP on the image too.
+  - Since then on the branch, not pushed: eight review points, rouge-answers' rule for an answer that names no install, and Access.first_start in rouge-apps. In the local machine part RP holds 57 of 57 checks.
+  - Waiting for the thirteenth joint branch on main. Then the merge and the last push.

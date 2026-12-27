@@ -1,11 +1,11 @@
 ---
 id: T2143
 title: Apps: what an app with the network right reaches on this computer itself
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:10Z
+updated: 2026-12-27T17:54Z
 parent: T1940
 ---
 
@@ -22,3 +22,9 @@ First a page with a small trial: what each way costs in speed and memory, what s
 - [ ] A page with the ways, what each costs and what it breaks, and one recommendation, accepted by the coordinator
 - [ ] What the owner has to rule on is in the inbox
 - [ ] G28 judges an app with the network right like every other view, with nothing left to count
+
+## Log
+
+- 2026-12-27T17:54Z assigned: t1983-proc-list
+- 2026-12-27T17:54Z started
+- 2026-12-27T17:54Z The page is being written.

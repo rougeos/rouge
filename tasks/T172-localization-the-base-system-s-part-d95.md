@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T16:38Z
+updated: 2026-12-27T17:47Z
 ---
 
 ## Goal
@@ -74,3 +74,8 @@ The OS owes:
   - The refusal for languages without one's own stays in a person's own change; setting an administrator's right does not ask it.
   - Account tests: 315 ok, 79 left for GitHub. The list's tests: 13 of 13 on Linux. On the loaded Mac one of them waits over 5 s for a file notice, on main's copy too.
   - Neither of the thirteenth's two language branches is needed: main's image has every locale that the test uses.
+- 2026-12-27T17:47Z Both outside readings are judged; review points repaired in the worktree, each test seen red first.
+  - G25 was red in run 52138746755 by the test's own fault, twice:
+  - It asked for the change from the console's session, not from a program of the person's own session. The service refuses that, rightly, and did so before main was merged too. The test now asks from her session.
+  - The folder for a session's own bus services is made by the bus itself when it starts. The test takes it as it is.
+  - It also gives everything back at the end, and checks that nothing of it is left after the next sign-in. Next: G25 on a virtual machine with this run's image and the new service, before the push.
