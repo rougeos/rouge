@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T15:20Z
+updated: 2026-12-27T16:23Z
 blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
 parent: T1003
 ---
@@ -31,3 +31,6 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-27T14:47Z Kit confirmed that the reader source at 9bfb635d2 and the helper packaging work are both on the joint branch for 42. Wait for the verified release to try the signed installation.
 - 2026-12-27T15:20Z T2106 checked cancellation and replacement with the Mac reader on generated data. The helper exited, incomplete results stayed private and both readers saw one complete refresh.
   - Repeat on both signed Linux builds with a real catalog. Include worker exit, an interrupted stream and the case where the old catalog stays on disk but no longer matches the service.
+- 2026-12-27T15:39Z T2112 found that the index test fixture owns the current row writer. When connecting the importer, keep the schema, key and publication transaction together in Software. Run the test against that implementation. T2116 will compare updates with two readers.
+- 2026-12-27T16:23Z On the Mac in T2125 the helper exited when its parser worker stopped but stayed in the process table until the app exited. The app collected it promptly when it owned the handle.
+  - T2126 checks the nested worker case on Linux. On the installed app, distinguish helper exit from collection and check both the parser and app worker ending.

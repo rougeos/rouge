@@ -103,7 +103,7 @@ test("a list as an app gets it", () => {
   const { own, others, isComplete, canAdd } = readList(LISTS["list-administrator-stage-4"]);
   assert.deepEqual(own, {
     id: "4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1", revision: 7, signInName: "ann", displayName: "Ann", isAdministrator: true,
-    isSignedIn: true, may: ["change", "setPassword", "newRecoveryKey", "remove"], language: undefined, keyboard: undefined,
+    isSignedIn: true, may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator"], language: undefined, keyboard: undefined,
     isRecoveryKeySeen: true,
   });
   assert.deepEqual(others[0], {

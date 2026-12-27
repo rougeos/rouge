@@ -1,0 +1,42 @@
+---
+id: T2115
+title: Files — Keep document and archive icons when two filenames look alike
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T16:22Z
+blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
+parent: T2112
+---
+
+## Goal
+
+T2112 found that a disambiguated label can hide a file extension from the icon picker. A raw byte followed by .PDF and a literal escape spelling get different icons despite having the same kind.
+
+Use the stored name for classification in the landed List. Keep display labels, selection and thumbnail eligibility unchanged.
+
+## Done when
+
+- [x] Check pairs for PDF, TXT, md, ZIP, gz and tar alongside image, mixed case, unknown, folder and symbolic link controls.
+- [ ] Review the focused table and thumbnail checks and the normal combined runs. Check the result on main.
+
+## Log
+
+- 2026-12-27T15:39Z blocked: Waiting for the List and shared thumbnail cache in Kit build 42. Base the change on those files after landing.
+- 2026-12-27T15:47Z blocked: Waiting for the List after the first-frame correction. Keep the icon change separate from that repair.
+- 2026-12-27T16:17Z unblocked: Build 43 now has the full List patch. Prepare and test the icon correction on an isolated copy of that combination. Apply it to main only after those files land.
+- 2026-12-27T16:17Z assigned: apps-list-kind
+- 2026-12-27T16:18Z started: Checking the combined List and thumbnail cache against generated filenames with the same visible spelling.
+- 2026-12-27T16:19Z Verified the isolated inputs against the Files combination in 6ce9e344d. The Name column uses a display label to choose archive and document icons. A collision marker follows the extension there.
+  - The Kind column and thumbnail path already use the stored filename. I am checking the real Table records for both spellings before changing the picker.
+- 2026-12-27T16:19Z The new Table check failed on the original. All six raw document and archive suffixes and the two mixed-case versions showed generic file icons. Their literal partners kept the expected icons.
+  - The keys, disambiguated labels and selected raw row agreed before the change. Testing the same inputs with the stored suffix now.
+- 2026-12-27T16:21Z The corrected picker and mounted Table check passed for 15 pairs. Both names kept their own key and label, and only the chosen raw name was selected.
+  - All 50 focused checks passed on the combined sources, covering the table, first rows, visible pictures and thumbnail queue. A separate queue probe sent exactly the 10 supported image names to the decoder stub.
+  - The patch is ready for Apps review. The normal combined runs and the check on main remain open.
+- 2026-12-27T16:21Z checked: Check pairs for PDF, TXT, md, ZIP, gz and tar alongside image, mixed case, unknown, folder and symbolic link controls.
+- 2026-12-27T16:22Z assigned: apps-coordinator
+- 2026-12-27T16:22Z I applied the patch to a separate copy of the submitted List and cache. Both changed files matched the reviewed versions byte for byte.
+  - The original failed the new icon case. The corrected version passed 50 focused tests with no skips and the separate queue check. This was a headless run.
+- 2026-12-27T16:22Z blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.

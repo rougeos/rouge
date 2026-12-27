@@ -461,6 +461,16 @@ impl Area {
         write_atomic(&self.intent_path(name), &data, 0o600)
     }
 
+    /// The record of `name` as it will be once a change that was cut is finished
+    /// (`steps::recover`): None where the account is on its way out, or is none.
+    pub fn record_to_be(&self, name: &str) -> Res<Option<Record>> {
+        match self.read_intent(name)? {
+            Some(Intent::Wipe { .. }) => Ok(None),
+            Some(Intent::Update { record }) => Ok(Some(record)),
+            _ => self.read_record(name),
+        }
+    }
+
     /// The intent goes only once the records are durable: a record renamed
     /// into place by a service killed before its directory sync, and found
     /// already right by the recovery, is made durable here first.

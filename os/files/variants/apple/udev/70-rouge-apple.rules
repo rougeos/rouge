@@ -1,6 +1,7 @@
 # /usr/lib/udev/rules.d/70-rouge-apple.rules
 #
-# Apple Silicon PCIe runtime power management and root-only SEP device nodes.
+# Apple Silicon PCIe runtime power management, root-only SEP device nodes, and
+# what else this hardware needs marked.
 
 # 1. PCIe runtime PM on Apple Silicon root ports and onboard Broadcom Wi-Fi/BT
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x106b", TEST=="power/control", ATTR{power/control}="auto"
@@ -20,3 +21,10 @@ KERNEL=="sep-pnon",      SUBSYSTEM=="misc", OWNER:="root", GROUP:="root", MODE:=
 # Never grants access to whole disks, Linux/LUKS partitions, RecoveryOS, or external drives.
 ACTION=="add|change", SUBSYSTEM=="block", DRIVERS=="nvme-apple", ENV{DEVTYPE}=="partition", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="69646961-6700-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
 ACTION=="add|change", SUBSYSTEM=="block", DRIVERS=="nvme-apple", ENV{DEVTYPE}=="partition", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="7c3457ef-0000-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
+
+# 4. The video decoder's files, for apps that may use the graphics card
+# (decision D442). Matched by the driver its parent is bound to and by the
+# file's own name, so no other V4L2 or media device can match. Our Flatpak
+# gives an app what is linked here (patch 0013).
+SUBSYSTEM=="video4linux", ATTR{name}=="avd", SUBSYSTEMS=="platform", DRIVERS=="avd", SYMLINK+="rouge/video-decoder/%k"
+SUBSYSTEM=="media", ATTR{model}=="avd", SUBSYSTEMS=="platform", DRIVERS=="avd", SYMLINK+="rouge/video-decoder/%k"

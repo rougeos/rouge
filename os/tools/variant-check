@@ -145,6 +145,9 @@ BOUND = [
     # is registered in os/files/services/users, and `service-check users`
     # reads the variant's image as it reads every other.
     "usr/lib/sysusers.d/rouge-{name}-*.conf",
+    # The size limit of that service's own folder in the machine area
+    # (os/docs/service.md). What it says is read at the merge, as its unit is.
+    "usr/lib/rouge/area.d/rouge-{name}-*.conf",
     # Its own programs and data.
     "usr/libexec/rouge/variants/{name}/**",
     "usr/lib/rouge/variants/{name}/**",

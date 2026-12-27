@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T13:34Z
+updated: 2026-12-27T16:10Z
 blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
 ---
 
@@ -176,3 +176,8 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - It showed for the first time in run 52114071232: the first shrink had ended by itself, for want of room, before the service was ended.
   - Nothing was lost: the file was the test's own, and it had deleted it.
   - Now each try begins with an empty folder, and data that cannot be written is said plainly.
+- 2026-12-27T16:10Z S-C-died, red on run 52126695458 with nothing tried: in all five tries the shrink was refused for room before the kill came (the folder had not shrunk; on that machine it was small, so little was free below the data).
+  - Prepared on base/shrink-died, not pushed or run yet (after the twelfth is on main):
+  - the data is sized by the folder, so the file system does not refuse the shrink;
+  - the folder's reads are slowed until the service is ended, and it is ended when the resizer and the file system both say a shrink runs;
+  - a run in which no shrink was cancelled reports unjudged (not tried), neither pass nor fail.
