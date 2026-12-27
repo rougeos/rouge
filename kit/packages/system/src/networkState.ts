@@ -247,7 +247,11 @@ export function followNetworkState(
     const asked = waiting;
     waiting = [];
     const found = await look();
-    if (isOver) return;
+    // The end came during the reading: those who wait for this one are not on `waiting` any more.
+    if (isOver) {
+      for (const resolve of asked) resolve();
+      return;
+    }
     let value: NetworkState | undefined;
     if (typeof found === "object") {
       try {

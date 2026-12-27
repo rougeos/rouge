@@ -11,7 +11,7 @@ import * as React from "react";
 import { act, create as render } from "react-test-renderer";
 import { current, watch } from "../src/family.ts";
 import { networkAt } from "../src/network.ts";
-import { readNetworkState } from "../src/networkState.ts";
+import { followNetworkState, readNetworkState } from "../src/networkState.ts";
 import { startFakeNetwork } from "../src/testing.ts";
 import { useNearbyNetworks } from "../src/useNearbyNetworks.ts";
 
@@ -244,6 +244,36 @@ test("a reading that does not come holds a done call for two seconds, and no lon
   mock.timers.tick(1);
   await until(() => result !== undefined, "the end");
   assert.deepEqual(result, { kind: "done" });
+});
+
+test("an end during a reading ends the wait for it", async (t) => {
+  const fs = process.getBuiltinModule("node:fs/promises");
+  const { open } = fs;
+  let opened = 0;
+  /** Lets the held reading go on. */
+  let release;
+  let isHeld = false;
+  fs.open = async (...args) => {
+    opened++;
+    if (isHeld) await new Promise((resolve) => { release = resolve; });
+    return open(...args);
+  };
+  t.after(() => { fs.open = open; });
+  const fake = await start(t);
+  let told = 0;
+  const followed = followNetworkState(fake.file, () => told++, () => {}, () => {});
+  t.after(followed.end);
+  await until(() => told === 1, "the first reading");
+  // Watches made by the first reading may bring one more: held too, it would be the one in the way.
+  for (let n = 0; n < 50; n++) await new Promise(setImmediate);
+  isHeld = true;
+  const before = opened;
+  let isDone = false;
+  void followed.refresh().then(() => { isDone = true; });
+  await until(() => opened > before && release !== undefined, "the held reading");
+  followed.end();
+  release();
+  await until(() => isDone, "the wait to end");
 });
 
 test("each of the service's ends stays apart, with its reason", async (t) => {
