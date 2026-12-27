@@ -26332,8 +26332,10 @@ def screen_unused(renderer, target, work):
             bus.says_of_session("Lock", "/org/freedesktop/login1/session/_2")
             time.sleep(0.3)
             other = c.stage()
+            # Well before the person's time (3 s), which would lock it all the same.
+            t0 = touch()
             bus.says_of_session("Lock")
-            locked = stage_is(c.ctl, "locked")
+            locked = bool(wait_for(lambda: c.stage() == "locked", 2)) and time.monotonic() - t0 < 2.5
             bus.says_of_session("Unlock")
             time.sleep(0.5)
             say((other, locked, c.stage()) == ("open", True, "locked") and "ignored" in c.logged(),
@@ -26361,8 +26363,11 @@ def screen_unused(renderer, target, work):
                 f"at the person's time it is locked and dark at once: {took}, {st}")
             time.sleep(0.2)
             n = passes()
+            # A new window behind the lock, which lit screens would be drawn again for.
+            c.menu("remap")
             time.sleep(0.6)
-            say(passes() == n, f"dark, nothing is drawn: {passes() - n} passes")
+            say(passes() == n and screen()["is_off"], f"dark, nothing is drawn: {passes() - n} passes")
+            c.menu("unmap")
 
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
             t0 = time.monotonic()
