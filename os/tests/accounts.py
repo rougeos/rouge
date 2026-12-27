@@ -465,6 +465,53 @@ def standard_folders_ok(sf):
             and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
 
 
+def o36():
+    """T2027. The release of /boot when idle must not be answered in the middle
+    of a shut-down: the service manager answers it only once boot.mount has
+    stopped, which waits for services whose own stop walks over /boot. The
+    test asks for a release after 1 s idle by a drop-in of its own, named to
+    sort before ours, which turns it off again; and a unit of its own holds
+    boot.mount's stop for 5 s, then makes a private view of the file system,
+    as several services do at their stop. Without ours: 90 s for each."""
+    b = Box("O36")
+    b.boot()
+    b.run("mkdir -p /etc/systemd/system/boot.automount.d && "
+          "printf '[Automount]\\nTimeoutIdleSec=1\\n' > /etc/systemd/system/boot.automount.d/10-test.conf && "
+          "printf '[Unit]\\nAfter=boot.mount\\n[Service]\\nType=oneshot\\nRemainAfterExit=yes\\n"
+          "ProtectSystem=strict\\nTimeoutStopSec=60\\nExecStart=/usr/bin/true\\nExecStop=/usr/bin/sleep 5\\n"
+          "ExecStopPost=/usr/bin/true\\n' > /etc/systemd/system/o36-holds-boot.service && "
+          "systemctl stop boot.mount boot.automount && systemctl daemon-reload && "
+          "systemctl start boot.automount o36-holds-boot.service", check=True)
+    _, said = b.run("systemctl show boot.automount -p TimeoutIdleUSec -p DropInPaths")
+    b.read_times()
+    b.times.end()
+    b.v.send("\nls /boot > /dev/null\n")
+    t0 = time.monotonic()
+    b.v.send("\nsystemctl poweroff\n")
+    while b.v.alive() and time.monotonic() - t0 < 300:
+        time.sleep(0.5)
+    took = time.monotonic() - t0
+    b.v.stop()
+    b.v = None
+    # What it costs: the partition is in use whenever the power is lost, and is
+    # then checked at the next start.
+    b.boot()
+    b.run("ls /boot > /dev/null", check=True)
+    b.power_cut()
+    b.boot()
+    _, checked = b.run("ls /boot/EFI > /dev/null && echo usable; "
+                       "journalctl -b -o short-monotonic --no-pager -u 'systemd-fsck@*'; "
+                       "systemctl show -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic "
+                       "$(systemctl list-units --all --plain --no-legend 'systemd-fsck@*' | cut -d' ' -f1)")
+    b.poweroff()
+    record("O36", "A shut-down is not held by /boot's release when idle (T2027)",
+           "with a release asked for after 1 s idle by the test, ours keeps boot.automount's at never, and a shut-down "
+           "ordered just after /boot was used, with its unmount held for 5 s, ends within 30 s; after a power cut with "
+           "the partition mounted, it is usable at the next start (the check's lines are recorded)",
+           "TimeoutIdleUSec=infinity" in said and took < 30 and "usable" in checked,
+           f"took {took:.1f} s\n{said}\nafter the power cut:\n{checked}")
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -889,6 +936,7 @@ def part_o():
            "no crash or assertion lines; at every boot, systemd-homed, systemd-homework and homectl did not run "
            "and homed's userdb socket did not exist",
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
+    o36()
 
 
 def record_times(part, host=None, disk=None):
@@ -3573,7 +3621,7 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
