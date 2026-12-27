@@ -658,9 +658,10 @@ shares no build with the renderer.
       the system keys and of Caps Lock on its feed, and while it is declared those keys reach no
       client (below, "Security notes"). Only the menu bar asks (T555).
     - `awake` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece is told on its
-      feed which apps keep the screen on, and can stop one there (below, "Keeping the screen on").
-      One piece has it, the first that asks: the menu bar, once it shows it (T868). While none has
-      it, no app keeps the screen on.
+      feed which apps keep the screen on, can stop one there, and can hold the screen on for the
+      person for a while (below, "Keeping the screen on"). One piece has it, the first that asks:
+      the desktop's one program, for its Control Center (T868). While none has it, no app keeps the
+      screen on.
     - `apps` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece is told on its feed
       how each app is, and may have one asked whether it answers, or a program ended, there (below, "How
       each app is"). One piece has it, the first that asks: the desktop's one program (T662).
@@ -1422,6 +1423,13 @@ shares no build with the renderer.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is
     no answer but the next state line. A stop for an app that asks for nothing now, or has just gone, does
     nothing. An app that is stopped can be allowed at any time.
+  - **The person's own hour** (the Control Center's "For 1 hour"): the piece says
+    `{"awake":"hold","seconds":3600}`, and 0 to end it. An hour is the most that is taken. The compositor
+    keeps the end, on the clock that counts sleep, so that it comes though the piece has gone; the state
+    line says it while it runs, `"awakeUntil":1767040860000` (milliseconds since 1970). It names no app
+    and needs no piece that shows it. Behind the lock, and while the session does not have the screen, it
+    holds nothing, and afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
+    the session.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
@@ -1605,8 +1613,8 @@ What a client can and cannot do today:
     in a unit named after any app (D183), and is then shown, and stopped, as that one. It gains nothing
     but the wrong name: what it asked for is what any app may.
   - The piece with `awake = yes` is the only one that can write to the compositor on its feed. What is
-    read there can only take from an app what it asked for, or give that back: it cannot keep the
-    screen on, and no other request is known there. Anything else, or a line of more than 512 bytes,
+    read there can take from an app what it asked for, give that back, or hold the screen on for an
+    hour at most (again and again, as the person asks), and no other request is known there. Anything else, or a line of more than 512 bytes,
     ends the piece's side for writing in one line of the log, and nothing read together with it is done.
     No app keeps the screen on then until the piece starts again, as nobody could stop it. 4 KiB are read
     in one turn of the loop at most.
