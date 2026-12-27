@@ -256,7 +256,12 @@ def width_check():
             v = [n[id]["rect"][side] for n in drawn if (n.get(id) or {}).get("rect")]
             # The first song change in the record: from the first value to the one it comes to rest at.
             start = next((i for i, x in enumerate(v) if abs(x - v[0]) > 0.5), None)
-            run = [] if start is None else v[start - 1:start + 40]
+            run = [] if start is None else v[start - 1:start + 1]
+            # Only this change: up to where the value turns back for the next song.
+            for x in [] if start is None else v[start + 1:start + 40]:
+                if (x - run[-1]) * (run[1] - run[0]) < -0.5:
+                    break
+                run.append(x)
             way = run[-1] - run[0] if run else 0
             under = sum(0.05 < (x - run[0]) / way < 0.95 for x in run) if way else 0
             step = max((abs(q - p) for p, q in zip(run, run[1:])), default=0) / abs(way) if way else 1
