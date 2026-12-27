@@ -110,7 +110,9 @@ config:
   # Command-Space; without the line the key opens nothing), its `area = `
   # (T1731: the surface of the Control Center, without which the clock opens
   # nothing); `--reserves` its `reserves = yes`, the bar keeping its band from
-  # windows. The six lines are checked.
+  # windows; and `awake = yes` (T868: kit.showsAwakeApps, what keeps the
+  # screen on, for the Control Center; without it no app can). The lines are
+  # checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -122,7 +124,7 @@ config:
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "launcher = com.rougeos.Shell.launcher" \
-                "area = com.rougeos.Shell.column"; do
+                "area = com.rougeos.Shell.column" "awake = yes"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
