@@ -26509,9 +26509,8 @@ def materials(renderer, target, work):
             return ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
 
         def unlike(was, now):
-            """Where, by how much, and what was on its way: red once on x86_64 and in none of 562
-            repeats (T1116), so the next time is to say what it is."""
-            (w, _, a), (_, _, b) = png_rgba(was), png_rgba(now)
+            """Where, by how much, and what was on its way (T1116)."""
+            (w, _, a), (_, _, b) = [(w, h, b"".join(bytes(r) for r in rows)) for w, h, rows in (png_rgba(was), png_rgba(now))]
             at = [i for i in range(len(a)) if a[i] != b[i]]
             if not at:
                 return ": the same pixels, in other bytes"
