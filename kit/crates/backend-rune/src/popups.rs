@@ -890,6 +890,11 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
     if woken {
         popups.wake();
     }
+    // A wake alone runs the poll with the window's next frame: one that waits for the state to open
+    // is opened as soon as this view is done (T2217).
+    if s.is_waiting_for_state {
+        poll_soon(popups.at);
+    }
 }
 
 /// Where the overlays that stay in the window, though inside a popup's, are drawn: above what
