@@ -6,8 +6,8 @@ radios; run by integrity.py's NW19 (T751).
         As root, with the cable pulled, and network-radios.py,
         network-service-guest.py (whose helpers it uses) and
         unit-locks-guest.py beside this file. PART is one of unasked (first,
-        with nobody signed in), page (makes the person), words, hostile and
-        walls. The last line is JSON: {"checks": {part: {what: bool}}}.
+        with nobody signed in), page (makes the person), sleeps, words,
+        hostile and walls. The last line is JSON: {"checks": {part: {what: bool}}}.
     network-online-guest.py hotel CARD
         In the base stations' network: a web server that catches every address,
         and a name server, for whoever comes in by CARD. It behaves as the file
@@ -281,6 +281,35 @@ def page(check):
     check("nor on the first one, joined again", nw.end(back) == "done" and internet(back["file"]) == ("unknown", None, None), back)
 
 
+def sleeps(check):
+    """What was found is forgotten at a sleep because the login service says it,
+    also when the network stays: NetworkManager stands still here, so that it
+    can end nothing. The sleep itself is a stand-in."""
+    check("on the hotel's network, and it is known", word(checked()) == "sign_in" and internet()[1] == PAGE, internet())
+    drop = "/run/systemd/system/systemd-suspend.service.d"
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/99-nw19.conf", "w") as f:
+        f.write("[Service]\nExecStart=\nExecStart=/usr/bin/sleep 2\n")
+    nw.must("systemctl", "daemon-reload")
+    before = nw.state()
+    nw.must("systemctl", "kill", "--kill-whom=main", "--signal=STOP", "NetworkManager.service")
+    try:
+        nw.must("systemctl", "suspend")
+        nw.until(lambda: internet() != internet(before), 15)
+        now = nw.state()
+    finally:
+        nw.sh("systemctl", "kill", "--kill-whom=main", "--signal=CONT", "NetworkManager.service")
+        os.unlink(f"{drop}/99-nw19.conf")
+        nw.must("systemctl", "daemon-reload")
+    check("asleep: unknown, with no page and no time, on the same network", internet(now) == ("unknown", None, None) and nw.on(now) == HOTEL, now)
+    # Awake: NetworkManager hears of both now, leaves, and joins again by itself.
+    nw.until(lambda: nw.sh("systemctl", "is-active", "systemd-suspend.service")[1] != "activating", 40)
+    time.sleep(5)
+    nw.until(lambda: nw.on() == HOTEL, 40)
+    check("awake: still unknown until somebody asks", nw.on() == HOTEL and internet() == ("unknown", None, None), nw.state())
+    check("and then it is known again", word(checked()) == "sign_in" and internet()[1] == PAGE, internet())
+
+
 def words(check):
     def gives(what, wanted, page=None, least=0):
         got = checked()
@@ -438,5 +467,5 @@ if __name__ == "__main__":
         instead()
     else:
         nw = load("network-service-guest.py")
-        nw.PARTS = {"unasked": unasked, "page": page, "words": words, "hostile": hostile, "walls": walls}
+        nw.PARTS = {"unasked": unasked, "page": page, "sleeps": sleeps, "words": words, "hostile": hostile, "walls": walls}
         nw.main(sys.argv[1:])

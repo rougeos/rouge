@@ -25,6 +25,7 @@ const TOP: &str = "/org/freedesktop/NetworkManager";
 const RADIO: &str = "/org/freedesktop/NetworkManager/Devices/3";
 const CABLE: &str = "/org/freedesktop/NetworkManager/Devices/2";
 const OURS: &str = ":1.5";
+const LOGIN: &str = ":1.3";
 const RIGHT: &str = "correct horse";
 const PASSWORD: u32 = 0x100;
 const STRONG: u32 = 0x400;
@@ -283,7 +284,8 @@ impl World {
         }
         let ok = match &*method {
             "AddMatch" | "RemoveMatch" => bus.reply(&header, &()).await,
-            "GetNameOwner" => bus.reply(&header, &OURS).await,
+            "GetNameOwner" if body.deserialize::<String>().unwrap() == NM => bus.reply(&header, &OURS).await,
+            "GetNameOwner" => bus.reply(&header, &LOGIN).await,
             "GetManagedObjects" => {
                 let objects = self.objects();
                 if std::mem::take(&mut self.is_flooding) {
@@ -375,6 +377,11 @@ impl World {
             self.stop(true);
         }
         Some(())
+    }
+
+    /// Who says that the computer goes to sleep, or has woken.
+    fn sleeps(&mut self, sender: &str, is_going: bool) {
+        self.signal(sender, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep", &is_going);
     }
 
     fn stop(&mut self, is_stopped: bool) {
@@ -1635,6 +1642,49 @@ fn what_was_found_is_of_one_join() {
     bed.world(|w| w.stop(true));
     bed.until("not known", Json::is_null);
     assert_eq!(bed.ask(CHECK()), unavailable(Unavailable::NotRunning));
+}
+
+/// Also when the network is still there after it, as a cable's can be.
+#[test]
+fn a_sleep_ends_what_was_found() {
+    let bed = bed("check-sleep", at_home);
+    let online = Online::new(&bed);
+    bed.until_on("Home");
+    let sign_in = format!("sign_in {PAGE}\n");
+    for is_going in [true, false] {
+        assert_eq!(bed.check(&online, &sign_in), Reply::Internet(Internet::SignIn));
+        // Anybody can say it, and one is believed.
+        bed.world(move |w| w.sleeps(":1.66", is_going));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(internet(&bed.state()), (Some("sign_in"), Some(PAGE), true));
+        bed.world(move |w| w.sleeps(LOGIN, is_going));
+        bed.until("forgotten", |s| internet(s) == (Some("unknown"), None, false));
+    }
+    // One that was under way says nothing of the time after it.
+    std::thread::sleep(CHECK_AGAIN);
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(CHECK()));
+        let mut late = online.is_asked(Duration::from_secs(5)).expect("nobody asks");
+        bed.world(|w| w.sleeps(LOGIN, false));
+        assert_eq!(reply.join().unwrap(), Reply::Internet(Internet::Unknown));
+        let _ = late.write_all(sign_in.as_bytes());
+    });
+    assert_eq!(internet(&bed.state()), (Some("unknown"), None, false));
+    assert_eq!(bed.joined().as_deref(), Some("Home"));
+}
+
+/// The desktop asks every five seconds, and one that is early is not turned
+/// away.
+#[test]
+fn whoever_asks_often_hears_the_last_answer() {
+    let bed = bed("check-every", at_home);
+    let online = Online::new(&bed);
+    bed.until_on("Home");
+    assert_eq!(bed.check(&online, "sign_in\n"), Reply::Internet(Internet::SignIn));
+    let begun = Instant::now();
+    let replies: Vec<_> = (0..20).map(|_| bed.ask(CHECK())).collect();
+    assert!(replies.iter().all(|r| *r == Reply::Internet(Internet::SignIn)), "{replies:?}");
+    assert!(begun.elapsed() < CHECK_AGAIN && online.is_asked(Duration::ZERO).is_none());
 }
 
 #[test]

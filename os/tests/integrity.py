@@ -1639,14 +1639,15 @@ def t_network_online():
         # The question goes out by the network that the computer uses: with a
         # cable that is the cable, and no test asks anybody but its own.
         network_link(qsock, False)
-        checks, said = network_parts(v, "unasked", "page", "words", "hostile", "walls", guest="network-online-guest.py",
+        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
                                      more=("unit-locks-guest.py",))
         v.poweroff()
     network_record("NW19", "A network that wants a sign-in page is noticed, with the page",
                    "On a network of the test's that answers every web request with its own page, CheckInternet replies `sign_in`, and the file "
                    "says so with the page's address and the time. The network is asked for one page, at an address that is nobody's, by "
                    "a request that says nothing of this computer. After the sign-in the file says `unknown`, without a page. Two calls within three "
-                   "seconds are one question. With another join the answer is forgotten", checks, said, "page")
+                   "seconds are one question. With another join the answer is forgotten, and at a sleep too (a stand-in for the sleep itself), also "
+                   "where the network stays", checks, said, "page", "sleeps")
     network_record("NW20", "Each kind of reply gives its word, in time",
                    "Another address, a page, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
                    "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")

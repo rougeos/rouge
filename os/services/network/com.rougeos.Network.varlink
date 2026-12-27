@@ -79,8 +79,10 @@ type State (
   # Of the whole computer, by cable or Wi-Fi.
   internet: Internet,
 
-  # When that was last checked, in seconds since the computer's start
-  # (CLOCK_BOOTTIME). Absent: not since this join, so call CheckInternet once.
+  # When that was last checked: CLOCK_BOOTTIME in whole seconds, the time since
+  # the computer's start with its sleep. Absent: not since the last join, nor
+  # since the computer last woke. Both take away what was found before, so
+  # `internet` is unknown, without a page, until the first answer after them.
   internet_checked: ?int,
 
   # Only with internet sign_in: the page to open. It is a stranger's text: open
@@ -104,7 +106,7 @@ type State (
 
 #   offline: joined to nothing
 #   unknown: joined, and nobody has checked further, or the check has found
-#     nothing that says more
+#     nothing that says more. Not the same as online: do not call it that.
 #   sign_in: the network wants a sign-in page first
 #   no_internet: joined, and the internet does not answer (later, see below)
 #   online: the internet answers (later, see below)
@@ -267,17 +269,20 @@ method Forget(network: string, revision: int) -> ()
 # ---- The sign-in page ----
 
 # Asks the network now whether it wants a sign-in page, and says so in the file
-# as well. The service never asks by itself. So call it
-#   - once after each join: when the file has no `internet_checked`
+# as well. The service never asks by itself. So one place in the desktop calls it
+#   - once after each join and each wake: when the file has no
+#     `internet_checked`. While the screen is locked it waits for the unlock.
 #   - every 5 seconds while the sign-in window is open
 #   - when somebody opens the list of networks and the last check is over a
 #     minute old
 # and never by the clock otherwise.
 #
-# It is asked at most once in 3 seconds, whoever calls: sooner, the reply is
-# what is known already. Several calls at once are one check. On no network the
-# reply is offline, at once. After Unavailable `failed` the file still says what
-# was found before.
+# The network is asked at most once in 3 seconds, and nobody is turned away for
+# that: sooner, the reply is the last answer. Right after a join or a wake there
+# is none yet, and the reply comes when the 3 seconds are over and the network
+# has been asked. Several calls at once are one check. On no network the reply
+# is offline, at once. After Unavailable `failed` the file still says what was
+# found before.
 #
 # For now it says sign_in or unknown and never more: `online` and `no_internet`
 # take a server that we know. Nobody can call it at the sign-in screen, and the

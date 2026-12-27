@@ -104,7 +104,7 @@ enum What {
 /// CheckInternet, for all who ask while it is under way.
 struct Check {
     tells: Vec<SyncSender<Reply>>,
-    /// Of these joins, and of no others.
+    /// Of these joins, and of no others. None: it says nothing any more.
     joins: Vec<String>,
     /// None: it is too soon after the last one.
     asking: Option<JoinHandle<Option<Found>>>,
@@ -358,6 +358,8 @@ impl Network<'_> {
     fn hear(&mut self, what: Heard) {
         match what {
             Heard::Changed => self.must_read = true,
+            // Before the sleep and after it, also where a join lasts through it.
+            Heard::Slept => self.forget_check(),
             Heard::Near => self.must_read |= self.is_looking(),
             Heard::Strength { point, strength } => {
                 let points = self.now.iter_mut().flat_map(|n| &mut n.points);
@@ -429,8 +431,10 @@ impl Network<'_> {
                 self.must_read = true;
             }
             if self.manager.has_missed() {
-                // Whose reason this is cannot be told any more.
+                // Whose reason this is cannot be told any more, nor whether the
+                // computer has slept.
                 self.fault = None;
+                self.forget_check();
                 self.must_read = true;
             }
             if self.must_read {
@@ -462,7 +466,7 @@ impl Network<'_> {
             *reply = Reply::End(End::NotKnown);
         }
         // What it was on may have the same names again later.
-        self.checked = None;
+        self.forget_check();
         let of_check = self.check.take().map(|c| c.give_up()).unwrap_or_default();
         let waits = self.waits.drain(..).map(|w| w.tell).chain(of_check);
         let tells: Vec<_> = self.join.take().map(|j| j.tell).into_iter().chain(waits).collect();
@@ -728,6 +732,15 @@ impl Network<'_> {
         if self.joins().is_empty() { Internet::Offline } else { self.checked().map_or(Internet::Unknown, |c| c.found.internet()) }
     }
 
+    /// What was found is no longer said, nor what is being asked: the network
+    /// may have changed its mind meanwhile.
+    fn forget_check(&mut self) {
+        self.checked = None;
+        if let Some(check) = &mut self.check {
+            check.joins.clear();
+        }
+    }
+
     fn is_too_soon(&self) -> bool {
         self.check_began.is_some_and(|began| Instant::now() < began + CHECK_AGAIN)
     }
@@ -759,7 +772,7 @@ impl Network<'_> {
         let is_too_soon = self.is_too_soon();
         // Its end counts only with a look at how things are after it.
         let Some(check) = self.check.as_mut().filter(|_| self.now.is_some() && !self.must_read) else { return };
-        let reply = if check.joins != joins {
+        let reply = if check.joins.is_empty() || check.joins != joins {
             // It says nothing of these.
             None
         } else if let Some(end) = check.end.take() {
