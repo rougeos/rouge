@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:35Z
+updated: 2026-12-27T14:54Z
 parent: T1733
 ---
 
@@ -48,3 +48,7 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 - 2026-12-27T14:35Z Kit has agreed to the page and to who does what. Its six points are in the page:
   - the compositor makes the buffers; what is behind a see-through window is never in its picture; a whole screen is a copy of the finished frame where nothing is left out; a picture is begun only when it fits before the next pass; the question uses the mechanism of an app's first dialog (T1734); a minimized window goes on like a covered one.
   - Started: the base's half of the trial. A rule for the session manager and a browser in its sandbox, with a made-up source, for the camera's and the picture's connections.
+- 2026-12-27T14:54Z The base's half of the trial runs in the build machine, with a real Flatpak app and made-up sources.
+  - The rule for the session manager is written: a small settings piece and a script, for the camera's and the picture's connections.
+  - Each case was run without the rule first and came out red where it has to; with the rule all 21 hold: the app gets its picture or the camera, and sees and reads nothing else.
+  - Next: Firefox in its sandbox, then the same on the TEST image in a virtual machine. The build machine has PipeWire 1.6.12, the image 1.6.11.

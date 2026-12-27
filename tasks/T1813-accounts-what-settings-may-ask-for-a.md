@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:33Z
+updated: 2026-12-27T14:52Z
 parent: T863
 ---
 
@@ -204,3 +204,11 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T14:33Z The image run 52115351862 has ended: every job is green but short-5, whose two reds (S-C, AC10) are the tests' and are repaired.
   - Pushed: base/account-others at 15ad38bbf, tests and one sentence of spec 26, no code of the service.
   - Running: the group short-5 by hand on the same image, run 52123326774, about 20 minutes.
+- 2026-12-27T14:51Z The group short-5 on the same image is green (run 52123326774, 18.2 minutes): S-C, S-D, S-E and AC1 to AC10, with the times of both parts. With the other jobs of 52115351862, every part of the account tests, G20 and G23 has now passed on this image.
+  - Both orders of two administrators at each other were seen: one waits and is refused with its file already new; the other is refused in 0.001 s.
+  - Not shown on an image: the repaired filler. It had nothing above its level to take this time, as in most runs. It is shown by itself only, on a small file system.
+  - Stage 3 is whole from my side: base/account-others at 15ad38bbf.
+- 2026-12-27T14:52Z Stage 3 is green on a real image: every group of run 52115351862, and the group with the two corrected tests again on the same image (52123326774).
+  - Removing somebody took 0.3 s at most, giving or taking the right 0.08 s; the limit for both is 3 s.
+  - One repair was not needed in that run: the test's filler found nothing to fill. It is shown by itself only.
+  - It is in the twelfth joint branch.
