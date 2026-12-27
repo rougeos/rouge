@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use cef::*;
 use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceSize, UiTask};
 use kit_web::line::message::{Command as Do, Life, ToApp, ToEngine};
-use kit_web::line::{self, HANDLES, Pixels, Plane};
+use kit_web::line::{HANDLES, Pixels, Plane};
 use kit_web::serve::{Lender, Served, serve, shorten};
 use kit_web::{EngineConfig, Events, ViewOptions, WebEvent, WebView};
 
@@ -281,24 +281,27 @@ impl Sent {
 
 impl SurfaceHold for Sent {
     fn present(&self, layer: Layer, frame: Picture<'_>, _lent: Option<Lent>) {
-        let (Some(served), Some(picture)) = (SERVED.get(), self.lender.lock().unwrap().lend(layer, (frame.width, frame.height))) else { return };
-        let (pixels, files) = match frame.handle {
-            FrameHandle::Bgra { data, stride } => (Pixels::Memory { stride }, self.in_memory(data, picture).map(|f| vec![f])),
-            FrameHandle::Dmabuf { fourcc, modifier, planes } => {
-                let planes = &planes[..planes.len().min(HANDLES)];
-                // SAFETY: descriptors that Chromium lends for this call.
-                let copies = planes.iter().map(|p| unsafe { BorrowedFd::borrow_raw(p.fd) }.try_clone_to_owned());
-                let planes = planes.iter().map(|p| Plane { offset: p.offset, stride: p.stride }).collect();
-                (Pixels::Card { fourcc, modifier, planes }, copies.collect())
+        let Some(served) = SERVED.get() else { return };
+        let mut number = None;
+        let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, (frame.width, frame.height), |picture| {
+            number = Some(picture);
+            match frame.handle {
+                FrameHandle::Bgra { data, stride } => Some((Pixels::Memory { stride }, vec![self.in_memory(data, picture).ok()?])),
+                FrameHandle::Dmabuf { fourcc, modifier, planes } => {
+                    let planes = &planes[..planes.len().min(HANDLES)];
+                    // SAFETY: descriptors that Chromium lends for this call.
+                    let copies = planes.iter().map(|p| unsafe { BorrowedFd::borrow_raw(p.fd) }.try_clone_to_owned());
+                    let copies = copies.collect::<std::io::Result<_>>().ok()?;
+                    let planes = planes.iter().map(|p| Plane { offset: p.offset, stride: p.stride }).collect();
+                    Some((Pixels::Card { fourcc, modifier, planes }, copies))
+                }
+                FrameHandle::IoSurface(_) => None,
             }
-            FrameHandle::IoSurface(_) => return,
-        };
-        let message = ToApp::Picture(line::Picture { page: self.page, layer, picture, width: frame.width, height: frame.height, pixels });
-        if files.is_ok_and(|files| served.say(message, files)) {
-            return;
+        });
+        if let (false, Some(picture)) = (is_sent, number) {
+            // Its memory is free again, if it got any.
+            self.done(picture);
         }
-        // It is not on its way, so nobody will give it back.
-        self.done(picture);
     }
 
     fn popup(&self, place: Option<[f32; 4]>) {

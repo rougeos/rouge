@@ -31,7 +31,8 @@ fn why(answer: Result<Opened<'_>, End>) -> &'static str {
 #[test]
 fn memory_is_read_whole_or_not_at_all() {
     let rows: Vec<u8> = (0..32).collect();
-    let mut room = vec![9; 100];
+    let mut room = Room::default();
+    assert_eq!(why(plain(25, 1, 100).open(vec![memory(&[9; 100]).into()], &mut room)), "taken");
     let Ok(Opened::Memory(read)) = plain(4, 2, 16).open(vec![memory(&rows).into()], &mut room) else { panic!() };
     assert_eq!(read, rows, "and nothing of the picture before it");
     // Wherever the engine left the file's position.
@@ -47,31 +48,27 @@ fn memory_is_read_whole_or_not_at_all() {
 }
 
 #[test]
-fn only_the_right_kind_of_file_is_read() {
-    let mut room = Vec::new();
-    let other = |what: &str| -> OwnedFd {
-        match what {
-            "a file" => File::open("/proc/self/exe").unwrap().into(),
-            "a device without end" => File::open("/dev/zero").unwrap().into(),
-            _ => {
-                // The reading end of a pipe that nobody writes to: reading it would wait forever.
-                let mut ends = [0; 2];
-                // SAFETY: room for two descriptors, both taken over at once; the other one stays open.
-                unsafe {
-                    assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
-                    std::mem::forget(OwnedFd::from_raw_fd(ends[1]));
-                    OwnedFd::from_raw_fd(ends[0])
-                }
-            }
-        }
-    };
-    for what in ["a file", "a device without end", "a pipe"] {
-        assert_eq!(why(plain(4, 2, 16).open(vec![other(what)], &mut room)), "a picture that is not in memory", "{what}");
-        assert_eq!(why(card(0, 16, 2).open(vec![other(what)], &mut room)), "a picture that is no graphics card's", "{what}");
-    }
-    assert_eq!(why(card(0, 16, 2).open(vec![memory(&[0; 32]).into()], &mut room)), "a picture that is no graphics card's", "memory");
+fn a_picture_has_files_of_its_own_kind() {
+    let mut room = Room::default();
+    assert_eq!(why(card(0, 16, 2).open(vec![memory(&[0; 32]).into()], &mut room)), "a picture that is no graphics card's");
     assert_eq!(why(plain(4, 2, 16).open(vec![], &mut room)), "a picture without its files");
     assert_eq!(why(card(0, 16, 2).open(vec![memory(&[0; 32]).into(), memory(&[0; 32]).into()], &mut room)), "a picture without its files");
+}
+
+#[test]
+fn room_for_a_large_picture_is_given_back() {
+    let mut room = Room::default();
+    let mut show = |width: u32| {
+        assert_eq!(why(plain(width, 1, width * 4).open(vec![memory(&vec![7; width as usize * 4]).into()], &mut room)), "taken");
+        room.capacity()
+    };
+    let large = show(1000);
+    // A page and its list, in turns.
+    for _ in 0..SMALLER * 2 {
+        assert_eq!((show(10), show(1000)), (large, large));
+    }
+    let after: Vec<usize> = (0..SMALLER).map(|_| show(10)).collect();
+    assert!(after[SMALLER as usize - 2] == large && after[SMALLER as usize - 1] < large / 4, "{after:?}");
 }
 
 /// A real buffer of a graphics driver's: the kernel's virtual card, which `tests/ci/box.sh start --card`
@@ -97,7 +94,8 @@ fn a_card_picture_lies_in_its_file() {
     assert_eq!(unsafe { libc::ioctl(device.as_raw_fd(), 0xc00c_642d, hand.as_mut_ptr()) }, 0, "{}", std::io::Error::last_os_error());
     // SAFETY: just made.
     let buffer = unsafe { OwnedFd::from_raw_fd(hand[2] as i32) };
-    let mut room = Vec::new();
+    assert!(is_a_pictures(&buffer));
+    let mut room = Room::default();
     let mut open = |p: Picture| why(p.open(vec![buffer.try_clone().unwrap()], &mut room));
     let larger = "a picture larger than its file";
     assert_eq!(open(card(0, 1024, 64)), "taken", "all of it");
@@ -112,5 +110,6 @@ fn a_card_picture_lies_in_its_file() {
     let Pixels::Card { planes, .. } = &mut own.pixels else { unreachable!() };
     planes[0].offset = LENGTH;
     assert_eq!(open(own), larger);
-    assert!(room.is_empty(), "nothing of a card's picture is read");
+    assert_eq!(why(plain(256, 64, 1024).open(vec![buffer.try_clone().unwrap()], &mut room)), "a picture that is not in memory");
+    assert_eq!(room.capacity(), 0, "nothing of a card's picture is read");
 }

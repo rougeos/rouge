@@ -74,6 +74,40 @@ fn a_page_lends_no_more_than_is_taken() {
     assert_eq!((lender.done(2), lender.done(3)), (None, None));
 }
 
+/// An engine may draw on more than one thread, and the app takes pictures in the order of their numbers only.
+#[test]
+fn pictures_go_in_the_order_of_their_numbers() {
+    let (ours, theirs) = crate::line::pair().unwrap();
+    let app: Line<ToEngine, ToApp> = Line::new(ours).unwrap();
+    let served = Arc::new(Served::new(Line::new(theirs).unwrap()));
+    let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    assert!(served.keep(ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size }));
+    served.hear();
+    let small = || {
+        // SAFETY: a new block of memory, taken over at once.
+        let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"small".as_ptr(), libc::MFD_CLOEXEC)) };
+        (Pixels::Memory { stride: 4 }, vec![file])
+    };
+    let lender = Arc::new(Mutex::new(Lender::default()));
+    let draws = [Layer::Main, Layer::Popup].map(|layer| {
+        let (served, lender) = (served.clone(), lender.clone());
+        std::thread::spawn(move || {
+            for _ in 0..2000 {
+                while !lock(&lender).send(&served, 1, layer, (1, 1), |_| Some(small())) {
+                    std::thread::yield_now();
+                }
+            }
+        })
+    });
+    let mut buffer = Vec::new();
+    for number in 1..=4000 {
+        let Ok((ToApp::Picture(p), _)) = app.next(&mut buffer) else { panic!("the line ended") };
+        assert_eq!(p.picture, number);
+        lock(&lender).done(number);
+    }
+    draws.into_iter().for_each(|d| d.join().unwrap());
+}
+
 /// The long addresses of some pages keep those of another waiting. It has nothing on its way that the app
 /// could hear, so it gets its turn when one of the others was heard.
 #[test]

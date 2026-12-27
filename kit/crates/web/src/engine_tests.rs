@@ -80,7 +80,7 @@ impl Both {
     fn app_reads(&self) -> Result<(), End> {
         let Some((number, line)) = self.app.0.lock().run.as_ref().map(|r| (r.number, r.line.clone())) else { return Ok(()) };
         while let Some((message, files)) = line.try_next(&mut Vec::new())? {
-            self.app.0.take(number, message, files, &mut Vec::new())?;
+            self.app.0.take(number, message, files, &mut Room::default())?;
         }
         Ok(())
     }
@@ -273,7 +273,7 @@ fn a_question_unknown_here_is_counted_in_its_turn() {
     let view = both.open();
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
-    let takes = |message: ToApp| both.app.0.take(1, message, vec![], &mut Vec::new()).unwrap();
+    let takes = |message: ToApp| both.app.0.take(1, message, vec![], &mut Room::default()).unwrap();
     let heard = || {
         let mut counts: Vec<u32> = vec![];
         while let Some((message, _)) = both.engine.line.try_next(&mut Vec::new()).unwrap() {
@@ -317,7 +317,7 @@ fn an_address_never_outlives_its_page() {
     let page = page_of(&both, &view).unwrap();
     let says = |address: Option<&str>| {
         let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false };
-        both.app.0.take(1, state, vec![], &mut Vec::new())
+        both.app.0.take(1, state, vec![], &mut Room::default())
     };
     let shown = || view.state().unwrap().address;
     says(None).unwrap();
@@ -530,4 +530,23 @@ fn what_an_app_gave_along_goes_with_nothing_held() {
     let wake = Arc::new(move || _ = &goes);
     assert!(both.app.take(99, Arc::new(Nothing), wake).is_none());
     assert!(was_free.load(SeqCst));
+}
+
+#[test]
+fn a_size_is_one_that_a_picture_can_have() {
+    let size = |width: f32, height: f32, scale: f32| SurfaceSize { width, height, scale };
+    assert_eq!(within(size(640.0, 480.0, 2.0)), size(640.0, 480.0, 2.0), "as it is");
+    for unseen in [size(0.0, 480.0, 1.0), size(640.0, 0.0, 1.0), size(-1.0, 480.0, 1.0), size(f32::NAN, 480.0, 1.0)] {
+        assert_eq!(within(unseen), UNSEEN);
+    }
+    let mut chance = Chance(20);
+    let many = (0..10_000).map(|_| [32_768, 32_768, 170].map(|most| chance.below(most) as f32 + 0.5)).map(|[w, h, s]| size(w, h, s / 10.0));
+    for asked in [size(6000.0, 4500.0, 2.0), size(20_000.0, 10.0, 1.0), size(1e9, 1e9, 1e9)].into_iter().chain(many) {
+        let told = within(asked);
+        assert!(told.scale <= asked.scale.min(16.0) && told.scale >= 0.1, "{asked:?}: {told:?}");
+        // An engine that rounds up asks for this many.
+        let (width, height) = ((told.width * told.scale).ceil() as u32, (told.height * told.scale).ceil() as u32);
+        assert!(width.max(height) <= SIDE && width * height <= PIXELS, "{asked:?}: {width} x {height}");
+        assert!(asked.width > 32_768.0 || (told.width, told.height) == (asked.width, asked.height), "the view is where it was");
+    }
 }

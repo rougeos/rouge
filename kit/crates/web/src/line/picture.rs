@@ -13,10 +13,14 @@ use serde::{Deserialize, Serialize};
 
 use super::{End, HANDLES};
 
+/// How many pictures in a row need far less room before the rest of it is given back: a second of them, or
+/// more.
+#[cfg(target_os = "linux")]
+const SMALLER: u32 = 120;
 /// The longest side in pixels, and the most pixels: a screen of 7680x4320 and half as many again.
-const SIDE: u32 = 16_384;
-const PIXELS: u32 = 48 * 1024 * 1024;
-/// The longest row in bytes: a picture's own, and room for how a graphics card lines rows up.
+pub(crate) const SIDE: u32 = 16_384;
+pub(crate) const PIXELS: u32 = 48 * 1024 * 1024;
+/// The longest row of a graphics card's in bytes: a picture's own, and room for how it lines rows up.
 const STRIDE: u32 = SIDE * 4 * 2;
 /// `AR24` and `AB24`: four bytes a pixel, BGRA and RGBA in memory (DRM_FORMAT_ARGB8888, ABGR8888).
 const FORMATS: [u32; 2] = [0x3432_5241, 0x3432_4241];
@@ -41,7 +45,8 @@ pub struct Picture {
 #[cfg_attr(test, derive(Debug))]
 #[serde(tag = "in", rename_all = "kebab-case")]
 pub enum Pixels {
-    /// One block of memory, BGRA, `stride` bytes a row (no graphics card).
+    /// One block of memory, BGRA (no graphics card). Our own program writes it, one row after the other
+    /// without a gap, and `stride` says no more than that.
     Memory { stride: u32 },
     /// The graphics card's own, a file for each plane (a dmabuf).
     Card { fourcc: u32, modifier: u64, planes: Vec<Plane> },
@@ -69,11 +74,10 @@ impl Picture {
         if !side(self.width) || !side(self.height) || self.width * self.height > PIXELS {
             return Err(End::Broken("a picture's size out of range"));
         }
-        let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride) && stride.is_multiple_of(4);
         let good = match &self.pixels {
-            // The app makes room for all of its rows, so a thin picture in long rows is a large one.
-            Pixels::Memory { stride } => row(*stride) && stride / 4 * self.height <= PIXELS,
+            Pixels::Memory { stride } => *stride == self.width * 4,
             Pixels::Card { fourcc, modifier, planes } => {
+                let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride) && stride.is_multiple_of(4);
                 let shape = match *modifier {
                     PLAIN => planes.len() == 1 && row(planes[0].stride),
                     UNSAID => false,
@@ -95,18 +99,18 @@ impl Picture {
 }
 
 #[cfg(target_os = "linux")]
-pub use open::Opened;
+pub(super) use open::is_a_pictures;
+#[cfg(target_os = "linux")]
+pub use open::{Opened, Room};
 
 #[cfg(target_os = "linux")]
 mod open {
     use std::fs::File;
+    use std::io::Read;
     use std::os::fd::{AsRawFd, OwnedFd};
     use std::os::unix::fs::FileExt;
 
     use super::*;
-
-    /// DMA_BUF_MAGIC (linux/magic.h): the file system that only a graphics driver's buffers are on.
-    const DMABUF: u64 = 0x444d_4142;
 
     /// A picture whose files are what it said.
     pub enum Opened<'a> {
@@ -115,14 +119,40 @@ mod open {
         Card(Vec<OwnedFd>),
     }
 
+    /// The memory that pictures are read into, kept from one to the next.
+    #[derive(Default)]
+    pub struct Room {
+        bytes: Vec<u8>,
+        /// How many in a row needed less than a quarter of it.
+        smaller: u32,
+    }
+
+    impl Room {
+        /// It goes back to what is needed once that has been far less for a while: small pictures come between
+        /// large ones too, as a page's list does.
+        fn of(&mut self, length: usize) -> &mut [u8] {
+            self.smaller = if length < self.bytes.capacity() / 4 { self.smaller + 1 } else { 0 };
+            if self.smaller == SMALLER || length > self.bytes.capacity() {
+                self.bytes = vec![0; length];
+            }
+            self.bytes.resize(length, 0);
+            &mut self.bytes
+        }
+
+        #[cfg(test)]
+        pub(super) fn capacity(&self) -> usize {
+            self.bytes.capacity()
+        }
+    }
+
     impl Picture {
-        /// Holds the files against what the picture says, before one of them is read or imported.
-        /// `check` has passed, as for every message that was read. Memory is read into `room`,
-        /// which is kept from picture to picture.
+        /// Holds the files against what the picture says, before one of them is read or imported. The line
+        /// has let both pass: the numbers ([`Picture::check`]), and files that are memory or a graphics
+        /// card's ([`is_a_pictures`]). Memory is read into `room`.
         ///
         /// Read, and never mapped: a file that the engine cuts short then gives too few bytes, where a
         /// mapping would end the app with a signal.
-        pub fn open<'a>(&self, files: Vec<OwnedFd>, room: &'a mut Vec<u8>) -> Result<Opened<'a>, End> {
+        pub fn open<'a>(&self, files: Vec<OwnedFd>, room: &'a mut Room) -> Result<Opened<'a>, End> {
             if files.len() != self.handles() {
                 return Err(End::Broken("a picture without its files"));
             }
@@ -131,14 +161,14 @@ mod open {
                     if !files.iter().all(is_memory) {
                         return Err(End::Broken("a picture that is not in memory"));
                     }
-                    room.resize(self.bytes(0, *stride) as usize, 0);
+                    let room = room.of(self.bytes(0, *stride) as usize);
                     let read = files.into_iter().try_for_each(|f| File::from(f).read_exact_at(room, 0));
                     read.map_err(|_| End::Broken("a picture larger than its file"))?;
                     Ok(Opened::Memory(room))
                 }
                 Pixels::Card { modifier, planes, .. } => {
                     for (file, plane) in files.iter().zip(planes) {
-                        if !is_dmabuf(file) {
+                        if is_memory(file) {
                             return Err(End::Broken("a picture that is no graphics card's"));
                         }
                         let needs = if *modifier == PLAIN { self.bytes(plane.offset, plane.stride) } else { u64::from(plane.offset) + 1 };
@@ -159,12 +189,20 @@ mod open {
         unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) >= 0 }
     }
 
+    /// Whether it is a graphics driver's buffer. The kernel says so of the descriptor, in the one line that
+    /// only such a file has. A question to the file itself (its file system, its length) goes to whoever is
+    /// behind it.
     fn is_dmabuf(file: &OwnedFd) -> bool {
-        let mut about = std::mem::MaybeUninit::<libc::statfs>::zeroed();
-        // SAFETY: an open descriptor and room for the answer.
-        let known = unsafe { libc::fstatfs(file.as_raw_fd(), about.as_mut_ptr()) } == 0;
-        // SAFETY: all zeros is a value of this type, and the call filled it when it succeeded.
-        known && unsafe { about.assume_init() }.f_type as u64 == DMABUF
+        let mut about = [0; 1024];
+        let read = File::open(format!("/proc/self/fdinfo/{}", file.as_raw_fd())).and_then(|mut f| f.read(&mut about));
+        read.is_ok_and(|n| about[..n].split(|b| *b == b'\n').any(|line| line.starts_with(b"exp_name:")))
+    }
+
+    /// Whether a file may be a picture's at all. It is asked of each one that comes over the line, before
+    /// anything else is done with it, closing it included: a file system in a program of the engine's may
+    /// never answer.
+    pub(in crate::line) fn is_a_pictures(file: &OwnedFd) -> bool {
+        is_memory(file) || is_dmabuf(file)
     }
 
     /// The file's length, 0 when it has none.

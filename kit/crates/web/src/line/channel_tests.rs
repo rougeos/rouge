@@ -1,6 +1,5 @@
 use std::fs::File;
-use std::os::fd::IntoRawFd;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use super::super::message::tests::{Chance, alone};
@@ -31,19 +30,24 @@ fn picture(n: u64) -> ToApp {
     ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: n, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } })
 }
 
-fn file() -> OwnedFd {
-    File::open("/dev/null").unwrap().into()
+/// Memory, as a picture may be in. Tests run side by side, so each kind of it has its name.
+fn memory(name: &std::ffi::CStr) -> OwnedFd {
+    // SAFETY: a new block of memory, taken over at once.
+    unsafe { OwnedFd::from_raw_fd(check(libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC)).unwrap()) }
 }
 
-/// The descriptors that `raw` made and that are open still. Tests run side by side, so it counts one
-/// device that nothing else here opens.
-fn open_files() -> usize {
-    std::fs::read_dir("/proc/self/fd").unwrap().filter(|f| std::fs::read_link(f.as_ref().unwrap().path()).is_ok_and(|to| to.ends_with("full"))).count()
+fn file() -> OwnedFd {
+    memory(c"picture")
+}
+
+/// How many files whose name has this in it are open.
+fn open_files(name: &str) -> usize {
+    std::fs::read_dir("/proc/self/fd").unwrap().filter(|f| std::fs::read_link(f.as_ref().unwrap().path()).is_ok_and(|to| to.to_string_lossy().contains(name))).count()
 }
 
 /// Sends bytes and descriptors as they are, past everything that `Line` checks.
-fn raw(socket: &OwnedFd, bytes: &[u8], files: usize) {
-    let numbers: Vec<RawFd> = (0..files).map(|_| File::open("/dev/full").unwrap().into_raw_fd()).collect();
+fn raw(socket: &OwnedFd, bytes: &[u8], files: &[OwnedFd]) {
+    let numbers: Vec<RawFd> = files.iter().map(AsRawFd::as_raw_fd).collect();
     let mut part = libc::iovec { iov_base: bytes.as_ptr().cast_mut().cast(), iov_len: bytes.len() };
     let mut control = [0u64; 32];
     // SAFETY: as in `Line::put`; `control` holds 32 descriptors and their header.
@@ -51,7 +55,7 @@ fn raw(socket: &OwnedFd, bytes: &[u8], files: usize) {
         let mut head: libc::msghdr = std::mem::zeroed();
         head.msg_iov = &raw mut part;
         head.msg_iovlen = 1;
-        if files > 0 {
+        if !files.is_empty() {
             let size = size_of_val(&numbers[..]);
             head.msg_control = control.as_mut_ptr().cast();
             head.msg_controllen = libc::CMSG_SPACE(size as libc::c_uint) as _;
@@ -62,7 +66,6 @@ fn raw(socket: &OwnedFd, bytes: &[u8], files: usize) {
             std::ptr::copy_nonoverlapping(numbers.as_ptr().cast::<u8>(), libc::CMSG_DATA(first), size);
         }
         assert!(libc::sendmsg(socket.as_raw_fd(), &raw const head, 0) >= 0, "{}", io::Error::last_os_error());
-        numbers.iter().for_each(|n| drop(OwnedFd::from_raw_fd(*n)));
     }
 }
 
@@ -313,10 +316,10 @@ fn how_a_page_is_now_waits_once() {
 #[test]
 fn a_hostile_message_ends_the_line_and_leaves_nothing_open() {
     let good = message::write(&picture(1), 1).unwrap();
-    let before = open_files();
+    let kept = |count: usize| (0..count).map(|_| memory(c"hostile")).collect::<Vec<_>>();
     let say = |bytes: &[u8], files: usize| {
         let (app, engine) = hostile();
-        raw(&engine, bytes, files);
+        raw(&engine, bytes, &kept(files));
         next(&app).err()
     };
     assert_eq!(say(&good, 1), None, "the good one is taken");
@@ -330,8 +333,8 @@ fn a_hostile_message_ends_the_line_and_leaves_nothing_open() {
     assert_eq!(say(b"", 0), Some(End::Closed), "an empty one is the end");
     // One that this side does not know is passed over, and what came with it is closed.
     let (app, engine) = hostile();
-    raw(&engine, br#"{"is":"weather"}"#, 4);
-    raw(&engine, br#"{"is":"closed","page":1}"#, 0);
+    raw(&engine, br#"{"is":"weather"}"#, &kept(4));
+    raw(&engine, br#"{"is":"closed","page":1}"#, &[]);
     assert!(next(&app).is_ok_and(|(m, f)| m == ToApp::Closed { page: 1 } && f.is_empty()));
     drop((app, engine));
     let mut chance = Chance(0x2055);
@@ -341,5 +344,85 @@ fn a_hostile_message_ends_the_line_and_leaves_nothing_open() {
         bytes[at] = chance.next() as u8;
         say(&bytes[..chance.below(bytes.len()) + 1], chance.below(8));
     }
-    assert_eq!(open_files(), before, "a descriptor was left open");
+    assert_eq!(open_files("hostile"), 0, "a descriptor was left open");
+}
+
+/// A descriptor may be anything, and only a picture's gets in.
+#[test]
+fn a_file_that_is_no_pictures_ends_the_line() {
+    let good = message::write(&picture(1), 1).unwrap();
+    // The end of a pipe that nobody writes to: reading it would wait forever.
+    let mut ends = [0; 2];
+    // SAFETY: room for two descriptors, both taken over at once.
+    let [pipe, _other] = unsafe {
+        assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
+        ends.map(|n| OwnedFd::from_raw_fd(n))
+    };
+    for other in [File::open("/proc/self/exe").unwrap().into(), File::open("/dev/zero").unwrap().into(), pipe] {
+        for files in [vec![other.try_clone().unwrap()], vec![file(), other]] {
+            let (app, engine) = hostile();
+            raw(&engine, &good, &files);
+            assert_eq!(next(&app).err(), Some(End::Broken("a file that is no picture")));
+        }
+    }
+    // Closed on a thread that nobody waits for.
+    let (app, engine) = hostile();
+    raw(&engine, &good, &[File::open("/dev/full").unwrap().into()]);
+    assert!(next(&app).is_err());
+    let start = Instant::now();
+    while open_files("/dev/full") > 0 {
+        assert!(start.elapsed() < Duration::from_secs(10), "a descriptor was left open");
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn a_file_that_nobody_answers_for_holds_nobody_up() {
+    alone("line::channel::tests::an_engine_with_a_file_system");
+}
+
+/// From now on this thread, and those that it starts, wait without an end in each call about the file
+/// `number` that the kernel hands to its file system. So does one in a program (FUSE) that never answers; to
+/// have a real one takes rights that CI has not. It lasts until what this gives back is closed.
+fn unanswered(number: RawFd) -> OwnedFd {
+    let calls = [libc::SYS_fstat, libc::SYS_newfstatat, libc::SYS_statx, libc::SYS_fstatfs, libc::SYS_lseek, libc::SYS_read, libc::SYS_pread64, libc::SYS_close];
+    let line = |code: u16, k: u32, jt: usize, jf: u8| libc::sock_filter { code, jt: jt as u8, jf, k };
+    // Of linux/bpf_common.h and linux/seccomp.h: load a word, go on if it is the same, answer.
+    let (load, same, answer) = (|at: u32| line(0x20, at, 0, 0), |k: u32, jt: usize, jf: u8| line(0x15, k, jt, jf), |k: u32| line(0x06, k, 0, 0));
+    let (allowed, asked) = (answer(0x7fff_0000), answer(0x7fc0_0000));
+    // The call's number is at 0, and the half of its first argument that holds a descriptor at 16.
+    let mut filter = vec![load(0)];
+    filter.extend(calls.iter().enumerate().map(|(n, call)| same(*call as u32, calls.len() - n, 0)));
+    filter.extend([allowed, load(16), same(number as u32, 0, 1), asked, allowed]);
+    let program = libc::sock_fprog { len: filter.len() as u16, filter: filter.as_mut_ptr() };
+    // SAFETY: a rule for this thread, read out of `filter` within the call; the descriptor is new.
+    unsafe {
+        assert_eq!(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), 0);
+        let made = libc::syscall(libc::SYS_seccomp, 1, 8, &raw const program);
+        OwnedFd::from_raw_fd(check(made as libc::c_int).unwrap())
+    }
+}
+
+/// In a process of its own, where nothing else opens a file: so it is known which number one gets.
+#[test]
+#[ignore = "started by a_file_that_nobody_answers_for_holds_nobody_up"]
+fn an_engine_with_a_file_system() {
+    let (app, engine) = hostile();
+    raw(&engine, &message::write(&picture(1), 1).unwrap(), &[File::open("/dev/null").unwrap().into()]);
+    let place = File::open("/dev/zero").unwrap();
+    let number = place.as_raw_fd();
+    let ((tell, told), (go, goes)) = (mpsc::channel(), mpsc::channel::<()>());
+    std::thread::spawn(move || {
+        let _asked = unanswered(number);
+        tell.send(None).unwrap();
+        goes.recv().unwrap();
+        tell.send(next(&app).err()).unwrap();
+        goes.recv().ok();
+    });
+    assert_eq!(told.recv(), Ok(None));
+    drop(place);
+    go.send(()).unwrap();
+    assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(Some(End::Broken("a file that is no picture"))));
+    let is_there = std::fs::read_link(format!("/proc/self/fd/{number}")).is_ok_and(|to| to.ends_with("null"));
+    assert!(is_there, "another file than the one that this is about");
 }

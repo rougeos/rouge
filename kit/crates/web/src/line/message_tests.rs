@@ -165,7 +165,7 @@ fn every_limit_holds() {
         ("pixels", sized(16_384, 16_384, 65_536)),
         ("row shorter than the picture", sized(4, 2, 12)),
         ("a row that ends within a pixel", sized(4, 2, 18)),
-        ("a thin picture in rows of 128 KiB", sized(1, 16_384, 131_072)),
+        ("a gap after each row", sized(4, 2, 20)),
         ("a card's picture with too many pixels", {
             let pixels = Pixels::Card { fourcc: AR24, modifier: 0, planes: vec![Plane { offset: 0, stride: 65_536 }] };
             ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width: 16_384, height: 16_384, pixels })

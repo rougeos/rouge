@@ -223,19 +223,14 @@ mod linux {
 
         fn draw(&mut self, page: u32) {
             let Some(p) = self.pages.get_mut(&page) else { return };
-            let size = p.size.pixels();
-            if let Some(number) = p.lender.lend(Layer::Main, size) {
-                self.picture(page, number, size);
-            }
+            let (size, blue) = (p.size.pixels(), p.steps as u8);
+            p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
         }
 
+        /// One that the app did not give room for.
         fn picture(&self, page: u32, picture: u64, (width, height): (u32, u32)) {
-            let blue = self.pages.get(&page).map_or(0, |p| p.steps as u8);
-            // SAFETY: a new block of memory, taken over at once.
-            let mut file = unsafe { File::from_raw_fd(libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC)) };
-            file.write_all(&[blue, 0, 0, 255].repeat(width as usize * height as usize)).expect("memory");
-            let pixels = Pixels::Memory { stride: width * 4 };
-            self.served.line.send(ToApp::Picture(Picture { page, layer: Layer::Main, picture, width, height, pixels }), vec![OwnedFd::from(file)]).ok();
+            let (pixels, files) = plain((width, height), 0);
+            self.served.line.send(ToApp::Picture(Picture { page, layer: Layer::Main, picture, width, height, pixels }), files).ok();
         }
 
         fn input(&mut self, page: u32, input: &Input) {
@@ -356,6 +351,14 @@ mod linux {
         fn times(&self, word: &str) -> u32 {
             self.words.iter().find_map(|w| w.strip_prefix(word)).map_or(0, |n| n.strip_prefix('-').map_or(1, |n| n.parse().unwrap_or(0)))
         }
+    }
+
+    /// One color, in memory.
+    fn plain((width, height): (u32, u32), blue: u8) -> (Pixels, Vec<OwnedFd>) {
+        // SAFETY: a new block of memory, taken over at once.
+        let mut file = unsafe { File::from_raw_fd(libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC)) };
+        file.write_all(&[blue, 0, 0, 255].repeat(width as usize * height as usize)).expect("memory");
+        (Pixels::Memory { stride: width * 4 }, vec![file.into()])
     }
 
     /// The descriptors that this program has beside its own, its variables, and whether it leads its group.

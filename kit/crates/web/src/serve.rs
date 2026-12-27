@@ -19,7 +19,7 @@ use kit_core::surface::Layer;
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
 use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
-use crate::line::{End, LENT, Line, NUMBER, PAGES, WAITING, WAITING_BYTES};
+use crate::line::{End, LENT, Line, NUMBER, PAGES, Picture, Pixels, WAITING, WAITING_BYTES};
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
@@ -289,8 +289,8 @@ pub fn shorten(address: &mut String) {
     };
 }
 
-/// The pictures of one page that are the app's now. An engine asks before each picture, so it never
-/// lends more than the app takes.
+/// The pictures of one page that are the app's now. An engine sends each one through it, so it never lends
+/// more than the app takes.
 #[derive(Default)]
 pub struct Lender {
     lent: Vec<(Layer, u64)>,
@@ -300,10 +300,22 @@ pub struct Lender {
 }
 
 impl Lender {
+    /// Numbers a picture and sends it, `picture` giving what it is made of. In one go: the app takes them in
+    /// their order only, and an engine may draw on more than one thread. False when it is not sent.
+    pub fn send(&mut self, served: &Served, page: u32, layer: Layer, (width, height): (u32, u32), picture: impl FnOnce(u64) -> Option<(Pixels, Vec<OwnedFd>)>) -> bool {
+        let Some(number) = self.lend(layer, (width, height)) else { return false };
+        let is_said = picture(number).is_some_and(|(pixels, files)| served.say(ToApp::Picture(Picture { page, layer, picture: number, width, height, pixels }), files));
+        if !is_said {
+            // Not on its way, so nobody will give it back.
+            self.lent.retain(|(_, p)| *p != number);
+        }
+        is_said
+    }
+
     /// The number for a picture that is about to be sent. `None` while the app has as many of this
     /// layer as it takes: then [`Lender::done`] says when to draw again. `None` also for a list of the
     /// page's that is larger than the app takes, which is then not shown.
-    pub fn lend(&mut self, layer: Layer, (width, height): (u32, u32)) -> Option<u64> {
+    fn lend(&mut self, layer: Layer, (width, height): (u32, u32)) -> Option<u64> {
         if layer == Layer::Popup && width.max(height) > POPUP {
             return None;
         }

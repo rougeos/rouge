@@ -30,7 +30,7 @@ use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, Su
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
 use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
-use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, WAITING_BYTES, pair};
+use crate::line::{End, Ledger, Line, NUMBER, Opened, PIXELS, Picture, Pixels, Room, SIDE, Verdict, WAITING_BYTES, pair};
 
 /// How long the engine may take to answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -539,11 +539,18 @@ fn in_parts(input: Input, mut say: impl FnMut(Input)) {
     }
 }
 
-/// A size that the line takes, for whatever a layout gives.
+/// A size that the line takes, for whatever a layout gives. One without a side is as one that was never
+/// given. One with more pixels than a picture may have gets fewer to the point, as it would never be shown.
 fn within(size: SurfaceSize) -> SurfaceSize {
     let side = |v: f32| if v.is_finite() { v.clamp(0.0, 32_768.0) } else { 0.0 };
+    let (width, height) = (side(size.width), side(size.height));
+    if width == 0.0 || height == 0.0 {
+        return UNSEEN;
+    }
     let scale = if size.scale.is_finite() { size.scale.clamp(0.1, 16.0) } else { 1.0 };
-    SurfaceSize { width: side(size.width), height: side(size.height), scale }
+    let most = (SIDE as f32 / width.max(height)).min((PIXELS as f32 / (width * height)).sqrt());
+    // A little less than the most, as an engine rounds a side up.
+    SurfaceSize { width, height, scale: scale.min(most * 0.999) }
 }
 
 /// Goes with a picture; dropped, the picture is the engine's again.
@@ -857,7 +864,7 @@ impl Shared {
 
     /// The thread that reads.
     fn read(self: &Arc<Self>, number: u64, line: &Line<ToEngine, ToApp>) {
-        let (mut buffer, mut room) = (Vec::new(), Vec::new());
+        let (mut buffer, mut room) = (Vec::new(), Room::default());
         let why = loop {
             match line.next(&mut buffer) {
                 Err(why) => break why,
@@ -884,7 +891,7 @@ impl Shared {
     }
 
     /// Takes one message. An error ends the line.
-    fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
+    fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<OwnedFd>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
         let Some((surface, message)) = for_surface else { return Ok(()) };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
@@ -899,7 +906,7 @@ impl Shared {
         Ok(())
     }
 
-    fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<OwnedFd>, room: &mut Vec<u8>) -> Result<(), End> {
+    fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<OwnedFd>, room: &mut Room) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
         let planes: Vec<DmabufPlane>;

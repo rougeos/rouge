@@ -8,11 +8,13 @@
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind};
 use std::marker::PhantomData;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread::Builder;
 use std::time::{Duration, Instant};
 
 use super::message::{self, Message};
+use super::picture::is_a_pictures;
 use super::{End, HANDLES, MESSAGE_BYTES};
 use crate::engine::GRACE;
 
@@ -291,6 +293,10 @@ impl<Out: Message, In: Message> Line<Out, In> {
         }
         // Owned before anything is judged, so that every way out closes them.
         let files = files_of(&head);
+        if !files.iter().all(is_a_pictures) {
+            let_go(files);
+            return Err(End::Broken("a file that is no picture"));
+        }
         if head.msg_flags & libc::MSG_TRUNC != 0 {
             return Err(End::Broken("a message too long"));
         }
@@ -326,6 +332,16 @@ fn files_of(head: &libc::msghdr) -> Vec<OwnedFd> {
         }
     }
     files
+}
+
+/// Closes files that may be anything, on a thread that nobody waits for: closing one asks its file system too.
+/// They are one message's at most, as the line ends with it.
+fn let_go(files: Vec<OwnedFd>) {
+    // By their numbers: without a thread they stay open, and this one still does not wait.
+    let numbers: Vec<RawFd> = files.into_iter().map(IntoRawFd::into_raw_fd).collect();
+    // SAFETY: each was given up just above, and nothing else holds it.
+    let closes = move || numbers.into_iter().for_each(|n| drop(unsafe { OwnedFd::from_raw_fd(n) }));
+    Builder::new().name("kit-web-closes".into()).spawn(closes).ok();
 }
 
 fn check(answer: libc::c_int) -> io::Result<libc::c_int> {

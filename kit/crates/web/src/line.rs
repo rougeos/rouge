@@ -9,6 +9,8 @@
 //!
 //! - A message is at most [`MESSAGE_BYTES`] long and carries at most [`HANDLES`] descriptors, and
 //!   exactly as many as it says it does.
+//! - A descriptor is memory's or a graphics card's. Any other ends the line, and nothing here waits for the
+//!   file system behind it: that may be one of the engine's own, which never answers.
 //! - Every text, number and list in it has a limit, checked as it is read ([`message::read`]).
 //! - The app holds at most [`WAITING`] messages for an engine that does not read, of [`WAITING_BYTES`]
 //!   together, and the engine what its pages may have to say ([`Message::WAITING`](message::Message)).
@@ -31,8 +33,10 @@ mod picture;
 pub use channel::{Line, pair};
 pub use ledger::{LENT, Ledger, PAGES, Verdict};
 #[cfg(target_os = "linux")]
-pub use picture::Opened;
+pub use picture::{Opened, Room};
 pub use picture::{Picture, Pixels, Plane};
+#[cfg(target_os = "linux")]
+pub(crate) use picture::{PIXELS, SIDE};
 
 /// The interface's number. A new message or field is not a new number; taking one away or
 /// changing what it means is.
