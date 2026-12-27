@@ -961,6 +961,19 @@ def part_c_ended(cr):
             and p.get("kernel_log_read") is True)
 
 
+def died_ok(s):
+    """A shrink was cancelled by the end of the service, and no try left
+    anything worse."""
+    tries = s.get("tries") or []
+    return (s.get("cancelled_a_shrink") is True and s.get("signout") == "closed"
+            # The resizer ended by itself each time: cancelled (10), no room
+            # (11), not started (12) or done (0); and nothing else crashed.
+            and all(not t["running_at_kill"] or t["resizer_status"] in (0, 10, 11, 12) for t in tries)
+            and not any(t["other_crashes"] for t in tries)
+            and all(t["writable"] and t["whole"] and not t["read_only"] and not t["kernel"]
+                    and t["answers_s"] is not None and t["answers_s"] < 30 for t in tries))
+
+
 def part_cde():
     b = new_box("CDE")
     t0 = time.time()
@@ -1017,6 +1030,11 @@ def part_cde():
                         "running": "/".join(str(r["running_at_signout"][k]) for k in ("files", "sandbox", "container")),
                         "seconds": round(time.time() - t0)},
                ev_e, json.dumps(r, indent=1), extra_fail=r["ok"] != COUNTS["E"])
+    # Task T178. Last, after the parts' crash scans: the ABRT is its own.
+    s = b.ag("shrinkDied", timeout=3600)["result"]
+    record("S-C-died", "The account service ended during a shrink (T178)",
+           "it answers again within 30 s, the folder is writable, its files are whole",
+           died_ok(s), json.dumps(s, indent=1))
     b.poweroff()
 
 

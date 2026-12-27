@@ -1872,56 +1872,11 @@ fn serve_one(mut stream: UnixStream) {
     }
 }
 
-/// The descriptor `on_sigterm` writes to.
-static END: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
-
-extern "C" fn on_sigterm(_: libc::c_int) {
-    // SAFETY: write() may be called in a signal handler; errno is put back.
-    unsafe {
-        let e = *libc::__errno_location();
-        libc::write(END.load(std::sync::atomic::Ordering::SeqCst), b"x".as_ptr().cast(), 1);
-        *libc::__errno_location() = e;
-    }
-}
-
-/// SIGTERM ends the service as before, but not under a folder that is being
-/// resized: that is cancelled and waited for first (`space::end_resizes`). A
-/// handler and not a blocked signal, which every program the service starts
-/// would inherit. Without it (a thread or a pipe refused) the signal just
-/// ends the process.
-fn end_on_sigterm() {
-    let mut p = [-1; 2];
-    // SAFETY: pipe2 fills two descriptors, which this process keeps.
-    if unsafe { libc::pipe2(p.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
-        return;
-    }
-    END.store(p[1], std::sync::atomic::Ordering::SeqCst);
-    let end = move || {
-        let mut b = [0u8; 1];
-        // SAFETY: one byte into a buffer of one; the read end is this thread's.
-        while unsafe { libc::read(p[0], b.as_mut_ptr().cast(), 1) } != 1 {}
-        space::end_resizes();
-        // SAFETY: ends the process at once, as the signal would.
-        unsafe { libc::_exit(0) }
-    };
-    if std::thread::Builder::new().name("sigterm".into()).spawn(end).is_ok() {
-        let h: extern "C" fn(libc::c_int) = on_sigterm;
-        // SAFETY: a zeroed sigaction with a handler that only writes a byte.
-        unsafe {
-            let mut a: libc::sigaction = std::mem::zeroed();
-            a.sa_sigaction = h as libc::sighandler_t;
-            a.sa_flags = libc::SA_RESTART;
-            libc::sigaction(libc::SIGTERM, &a, std::ptr::null_mut());
-        }
-    }
-}
-
 pub fn run() {
     // No core dump and no ptrace by other users' processes: this process
     // holds passwords and volume keys (LimitCORE=0 in the unit too).
     // SAFETY: prctl with integer arguments.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
-    end_on_sigterm();
     std::fs::create_dir_all(RUN_DIR).expect("run directory");
     let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
