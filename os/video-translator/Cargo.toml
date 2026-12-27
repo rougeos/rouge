@@ -19,14 +19,12 @@ by-slice = []
 by-picture = []
 # As few places for pictures as can do.
 few-places = []
-# Also the profiles that are not used yet (NOT_USED in src/formats/mod.rs).
-all-profiles = []
 # The first film's decoder stops answering, and its closing never ends.
 silent = []
 # Writes down what the player sends, one file a film, in the folder VIDEO_TRANSLATOR_RECORD.
 record = []
-# The offset to a slice's data without the bytes added against start codes: the other reading of the
-# kernel's page (README.md, "What only a decoder can show").
+# The offset to a slice's data without the bytes added against start codes, as GStreamer has it: so the
+# test sees that nothing else differs (README.md, "Shown by a real decoder").
 offset-as-read = []
 
 [dependencies]

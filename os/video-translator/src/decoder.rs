@@ -4,7 +4,7 @@
 use crate::border::kernel::{sync, Layout, Mapped, Media, Memory, Side, Video};
 use crate::border::kernel_abi::{PIX_NV12, PIX_P010};
 use crate::border::plain::Shared;
-use crate::formats::{Abilities, Film, Format, Kind, Refusal, KINDS, NOT_USED};
+use crate::formats::{Abilities, Film, Format, Kind, Refusal, KINDS};
 use crate::say::say;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -132,20 +132,6 @@ fn whole(opened: impl Iterator<Item = (i32, u8)>) -> Vec<(i32, u8)> {
         .collect()
 }
 
-/// Leaves out what `NOT_USED` names.
-fn used(mut opened: Vec<(i32, u8)>) -> Vec<(i32, u8)> {
-    if cfg!(feature = "all-profiles") {
-        return opened;
-    }
-    for (profile, reason) in NOT_USED {
-        if opened.iter().any(|(it, _)| it == profile) {
-            say(format_args!("profile {profile} is not offered: {reason}"));
-            opened.retain(|(it, _)| it != profile);
-        }
-    }
-    opened
-}
-
 /// The kernel's files of one kind that are there.
 fn all(name: &str) -> Vec<PathBuf> {
     let files = (0..64).map(|at| PathBuf::from(format!("/dev/{name}{at}")));
@@ -203,7 +189,7 @@ impl Decoder {
             medias.iter().find_map(|path| {
                 let media = Media::open(path).ok()?;
                 let opens = |film: &&Film| open(&video, Some(&media), film).is_ok();
-                let profiles = used(whole(tried.iter().filter(opens).map(|it| (it.profile, it.depth))));
+                let profiles = whole(tried.iter().filter(opens).map(|it| (it.profile, it.depth)));
                 let found = || Decoder {
                     video: video.clone(),
                     media: path.clone(),
@@ -346,9 +332,7 @@ pub struct Part {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::border::va_abi::{
-        PROFILE_H264_HIGH, PROFILE_H264_HIGH10, PROFILE_HEVC_MAIN, PROFILE_HEVC_MAIN10,
-    };
+    use crate::border::va_abi::{PROFILE_HEVC_MAIN, PROFILE_HEVC_MAIN10};
 
     #[test]
     fn a_profile_is_offered_with_all_its_depths_or_not_at_all() {
@@ -360,17 +344,6 @@ mod tests {
         assert_eq!(whole(all.into_iter()), all);
         assert_eq!(whole(all[..2].iter().copied()), all[..1]);
         assert_eq!(whole(all[1..].iter().copied()), all[1..]);
-    }
-
-    #[test]
-    fn a_profile_that_is_not_used_is_left_out() {
-        let opened = vec![
-            (PROFILE_H264_HIGH, 8),
-            (PROFILE_H264_HIGH10, 8),
-            (PROFILE_H264_HIGH10, 10),
-        ];
-        let kept = if cfg!(feature = "all-profiles") { 3 } else { 1 };
-        assert_eq!(used(opened.clone()), opened[..kept]);
     }
 
     #[test]

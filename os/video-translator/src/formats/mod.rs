@@ -4,7 +4,6 @@
 #![forbid(unsafe_code)]
 
 use crate::border::kernel_abi::{H264_PROFILE, HEVC_PROFILE, PIX_H264_SLICE, PIX_HEVC_SLICE};
-use crate::border::va_abi::PROFILE_H264_HIGH10;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -39,13 +38,6 @@ pub static KINDS: &[Kind] = &[
         new: || Box::new(h264::H264::default()),
     },
 ];
-
-/// Profiles that a decoder may offer and we do not use, each with its reason. The feature
-/// `all-profiles` is for tests, and skips this list.
-pub const NOT_USED: &[(i32, &str)] = &[(
-    PROFILE_H264_HIGH10,
-    "10-bit H.264 has not been right on a real decoder yet",
-)];
 
 /// One film's translator for one format. It may remember what earlier pictures told it.
 pub trait Format: Send {

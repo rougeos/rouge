@@ -1,5 +1,5 @@
 # The public H.264 conformance films (ITU-T H.264.1; the ITU's JVT site, draft_conformance), for
-# tests/conformance/h264.sh. Profile, colour, size and scan are read from each film's parameter
+# tests/conformance/run. Profile, colour, size and scan are read from each film's parameter
 # sets. A result is one of passes, refused or untried, the last two with the reason:
 # tests/conformance/run says what each means.
 # "by hand" in the last column: only a run of the whole list plays the film (two of each reason for a
@@ -150,8 +150,8 @@ FRExt	brcm_freh5.zip	c80e426d0fc3bf7626acba0e04a3d8cea2f7af953f5c11ca8e8da254b25
 FRExt	brcm_freh6.zip	6760d4447bc1b004074f06ebc630d3dd58fbbe7dc3851c43c88b80bb4e8bc4a2	freh6.264	High	4:2:0 8 bit	352x288	interlaced	refused	interlaced: the decoder does not take it yet (seen at the first picture)	by hand
 FRExt	brcm_freh8.zip	00635d0975659751befcccee1f23baa3952639eeeebf5ba3521cba751502fc5b	freh8.264	High	4:2:0 8 bit	352x288	frames	passes		
 FRExt	brcm_freh9.zip	2a7d460a697accc862fd519ed375d1bede1cf74b521e18316313f1a417463d4a	freh9.264	High	4:2:0 8 bit	352x288	frames	passes		
-FRExt	FREH10-1.zip	c2f6747f507e08afda32b70f374dac2d0a8104ed38df9fad700b873cab11d946	WB_10bit_QP21_I-Only_1920x1088.264	High 10	4:2:0 10 bit	1920x1088	frames	refused	High 10 is not offered yet (NOT_USED in src/formats/mod.rs)	by hand
-FRExt	FREH10-2.zip	248d32b6c449ae652bf6556b1413d23151fe211115f9beb20507edf710b22473	WB_10bit_QP21_1920x1088.264	High 10	4:2:0 10 bit	1920x1088	frames	refused	High 10 is not offered yet (NOT_USED in src/formats/mod.rs)	by hand
+FRExt	FREH10-1.zip	c2f6747f507e08afda32b70f374dac2d0a8104ed38df9fad700b873cab11d946	WB_10bit_QP21_I-Only_1920x1088.264	High 10	4:2:0 10 bit	1920x1088	frames	untried	10 bits: the virtual decoder has no layout for it	by hand
+FRExt	FREH10-2.zip	248d32b6c449ae652bf6556b1413d23151fe211115f9beb20507edf710b22473	WB_10bit_QP21_1920x1088.264	High 10	4:2:0 10 bit	1920x1088	frames	untried	10 bits: the virtual decoder has no layout for it	by hand
 FRExt	freh12_b.zip	531557454ce0d13aaa94997121e64d60726eba144c7756d930be2c5df19ec104	Freh12_B.264	High	4:2:0 8 bit	352x288	frames	passes		
 FRExt	freh1_b.zip	858632242f0c6f4b134c6a907682427ae09ac552c9a8bcc2d164b03896043326	Freh1_B.264	High	4:2:0 8 bit	352x288	frames	passes		
 FRExt	freh2_b.zip	beaebac568a1dbefe0552d97e20773d29ce96a7eccd40f9d163f9b11a3eb012c	Freh2_B.264	High	4:2:0 8 bit	352x288	frames	passes		
@@ -217,9 +217,9 @@ Professional_profiles	PPCV444I4_Mitsubishi_A.zip	efb23464b231f0b875a9b04f06ac662
 Professional_profiles	PPCV444I5_Mitsubishi_A.zip	5c47f46f6d69c306a1a11909f10e4e9a4bf0398aee4bc217337196fb37e45e57	PPCV444I5_Mitsubishi_A.264	CAVLC 4:4:4	4:4:4 14 bit	1920x1088	frames	refused	4:4:4: VA-API has no such profile, and two of the six 8x8 matrices	by hand
 Professional_profiles	PPCV444I6_Mitsubishi_A.zip	891b5835a73c6f5befe4f7c2a78ee757658c478d39237cee0da65dace505409a	PPCV444I6_Mitsubishi_A.264	CAVLC 4:4:4	4:4:4 14 bit	1920x1088	frames	refused	4:4:4: VA-API has no such profile, and two of the six 8x8 matrices	by hand
 Professional_profiles	PPCV444I7_SejongUniv_A.zip	f80dfb9191f13c903d1b4b12d0ada1a3b0dd840d730bd7dfd8e9977446587586	PPCV444I-7.264	CAVLC 4:4:4	4:4:4 14 bit	176x144	frames	refused	4:4:4: VA-API has no such profile, and two of the six 8x8 matrices	
-Professional_profiles	PPH10I1_Panasonic_A.zip	5bc720fd8e152fa9c1e10645b3bfddb0e32c74dad68bb6145922353a60f1beb0	PPH10I1_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1280x720	frames	refused	High 10 is not offered yet (NOT_USED in src/formats/mod.rs)	by hand
-Professional_profiles	PPH10I2_Panasonic_A.zip	d1d18c66fdcadad1024abdaa8a5d3d64ab24b4208bb69d5abd7b990dfbf24281	PPH10I2_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1280x720	frames	refused	High 10 is not offered yet (NOT_USED in src/formats/mod.rs)	
-Professional_profiles	PPH10I3_Panasonic_A.zip	b36213833d6ac6d79490c5952c3e19af006e10ab34485819425997b75382dd06	PPH10I3_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1280x720	frames	refused	High 10 is not offered yet (NOT_USED in src/formats/mod.rs)	
+Professional_profiles	PPH10I1_Panasonic_A.zip	5bc720fd8e152fa9c1e10645b3bfddb0e32c74dad68bb6145922353a60f1beb0	PPH10I1_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1280x720	frames	untried	10 bits: the virtual decoder has no layout for it	by hand
+Professional_profiles	PPH10I2_Panasonic_A.zip	d1d18c66fdcadad1024abdaa8a5d3d64ab24b4208bb69d5abd7b990dfbf24281	PPH10I2_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1280x720	frames	untried	10 bits: the virtual decoder has no layout for it	
+Professional_profiles	PPH10I3_Panasonic_A.zip	b36213833d6ac6d79490c5952c3e19af006e10ab34485819425997b75382dd06	PPH10I3_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1280x720	frames	untried	10 bits: the virtual decoder has no layout for it	
 Professional_profiles	PPH10I4_Panasonic_A.zip	fd4dcdc6b61d5781c4271302c43976c81980a5311e10bd5e3344bcdc226717ee	PPH10I4_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1920x1088	interlaced	refused	interlaced: the decoder does not take it yet (seen at the first picture)	by hand
 Professional_profiles	PPH10I5_Panasonic_A.zip	4115e3c9838c02d71f5ad86bea7b55ef7b24dc615babbcc1e6652566364f566e	PPH10I5_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1920x1088	interlaced	refused	interlaced: the decoder does not take it yet (seen at the first picture)	by hand
 Professional_profiles	PPH10I6_Panasonic_A.zip	cfc57cfd5791fb122520bcb179a315c7a3b7e34f241bcb2f7d5cc9c5d83fe8a4	PPH10I6_Panasonic_A.264	High 10 Intra	4:2:0 10 bit	1920x1088	interlaced	refused	interlaced: the decoder does not take it yet (seen at the first picture)	by hand

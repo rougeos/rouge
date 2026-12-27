@@ -1,5 +1,5 @@
-//! H.264: Constrained Baseline, Main and High, and High 10 where the decoder lists it (it is not
-//! offered to players yet: `NOT_USED`). Section numbers are those of ITU-T H.264.
+//! H.264: Constrained Baseline, Main and High, and High 10 where the decoder lists it. Section
+//! numbers are those of ITU-T H.264.
 //!
 //! High 4:2:2 comes after the first try on a Mac: the pictures' memory is 4:2:0 so far.
 //!

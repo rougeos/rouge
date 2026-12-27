@@ -20,7 +20,7 @@ offered=VAProfileHEVCMain
 # The virtual decoder has no layout for 10 bits.
 refused=VAProfileHEVCMain10
 beyond=deep
-# Whether the bytes added against start codes count in it (README.md, "What only a decoder can show").
+# Whether the bytes added against start codes count in it (README.md, "Shown by a real decoder").
 open_added=data_byte_offset
 
 x265() { # NAME SIZE PIXELS PARAMETERS
