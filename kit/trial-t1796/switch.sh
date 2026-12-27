@@ -34,7 +34,7 @@ else
 fi
 ls -l "$KIT_COMPOSITOR" | wc -l
 build() { CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/switch.log 2>&1 || { grep -E "^error" -A 16 ../build/switch.log | head -80; exit 1; }; }
-trial() { (eval "$(tests/lib/session.sh start 1)" >/dev/null 2>&1; timeout 500 python3 trial-t1796/switch.py) 2>&1 | grep -E "PASS|FAIL|Traceback|Error|error|^ " | grep -v environ | head -100; }
+trial() { (eval "$(tests/lib/session.sh start 1)" >/dev/null 2>&1; timeout 500 python3 trial-t1796/switch.py) 2>&1 | grep -v environ | head -100; }
 section "build at the pin"
 grep -m1 -o 'rev = "[0-9a-f]*"' Cargo.toml
 build

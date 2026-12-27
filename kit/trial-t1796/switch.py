@@ -154,7 +154,8 @@ def main():
         key(X)
         check("switch.held.logo-across-to-control.control-is-command", value("w") == "x", value("w"))
     except Exception as error:
-        check(f"switch.ran-to-its-end ({type(error).__name__}: {error})", False)
+        check("switch.ran-to-its-end", False, f"{type(error).__name__}: {error}"[:600])
+        print("--- compositor.log\n" + open(log_path, errors="replace").read()[-2500:], flush=True)
         if window:
             print("--- the window's app said:\n" + "\n".join(l for l in open(window.err_path, errors="replace").read().splitlines() if l.strip())[-3000:], flush=True)
     finally:
