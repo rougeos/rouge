@@ -1152,3 +1152,93 @@ pub(crate) mod secret {
         assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 2, "{status:#x}");
     }
 }
+
+/// Who is an administrator is asked of the computer as it is, each time.
+mod administrators {
+    use super::*;
+    use crate::administrator::{is_member, Questions};
+    use std::collections::BTreeMap;
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn it_is_the_right_of_the_moment_and_no_wherever_it_is_not_known() {
+        static QUESTIONS: Questions = Questions::new();
+        let accounts = Arc::new(Mutex::new(BTreeMap::from([(0, true), (850, true), (1000, true), (1001, false), (1002, true)])));
+        let is = |c: &Caller| {
+            let accounts = accounts.clone();
+            c.is_administrator_by(&QUESTIONS, LONG, move |uid| accounts.lock().unwrap().get(&uid).copied().ok_or("no such account".into()))
+        };
+        let set = |uid, to: Option<bool>| match to {
+            Some(on) => accounts.lock().unwrap().insert(uid, on),
+            None => accounts.lock().unwrap().remove(&uid),
+        };
+        let [ann, ben, cat] = [1000, 1001, 1002].map(caller_of);
+        assert_eq!([is(&ann), is(&ben), is(&cat)], [true, false, true]);
+        // Given, taken and gone since they connected.
+        set(1001, Some(true));
+        set(1000, Some(false));
+        set(1002, None);
+        assert_eq!([is(&ann), is(&ben), is(&cat)], [false, true, false]);
+        assert!(!is(&caller_of(1003)), "never had an account");
+        // Not a person's program, or in a sandbox: whatever the accounts say.
+        set(1000, Some(true));
+        let sandboxed = Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } };
+        assert!(!is(&caller_of(0)) && !is(&Caller { uid: 850, kind: Kind::System { unit: "x.service".into() } }));
+        assert!(!is(&Caller { uid: 1000, kind: Kind::System { unit: "x.service".into() } }) && !is(&Caller { uid: 1000, kind: sandboxed }));
+    }
+
+    /// Nobody answers for one person: their questions are no after the time, and
+    /// everybody else's are answered meanwhile.
+    #[test]
+    fn a_question_that_nobody_answers_ends_and_holds_nobody_else() {
+        static QUESTIONS: Questions = Questions::new();
+        let short = Duration::from_millis(200);
+        let (go, wait) = mpsc::channel::<()>();
+        let t = Instant::now();
+        let first = caller_of(1000).is_administrator_by(&QUESTIONS, short, move |_| {
+            let _ = wait.recv();
+            Ok(true)
+        });
+        assert!(!first && t.elapsed() >= short);
+        // Not a second thread for the same person while the first one waits.
+        let t = Instant::now();
+        assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, short, |_| panic!("asked beside the first")));
+        assert!(t.elapsed() >= short);
+        assert!(caller_of(1001).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+        // It ends at last, and its late answer is nobody's.
+        go.send(()).unwrap();
+        assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(false)));
+        assert!(caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+    }
+
+    /// The C library's own answers, for each account that the computer's own files
+    /// have. The sandbox that an image is built in has no root in them.
+    #[test]
+    fn a_member_is_told_from_the_computers_accounts() {
+        let lines = |file| std::fs::read_to_string(file).unwrap_or_default().lines().map(|l| l.split(':').map(String::from).collect()).collect::<Vec<Vec<String>>>();
+        let (people, groups) = (lines("/etc/passwd"), lines("/etc/group"));
+        for p in people.iter().filter(|p| p.len() == 7) {
+            let uid = p[2].parse().unwrap();
+            // Two of one user ID: the first is the one that is found.
+            if people.iter().find(|o| o.get(2) == p.get(2)) != Some(p) {
+                continue;
+            }
+            assert!(is_member(uid, c"rouge-no-such-group").unwrap_err().contains("group"), "{p:?}");
+            if let Some(own) = groups.iter().find(|g| g.get(2) == p.get(3)) {
+                let own = std::ffi::CString::new(own[0].as_str()).unwrap();
+                assert_eq!(is_member(uid, &own), Ok(true), "{p:?} {own:?}");
+            }
+            // One that names it, and one that does not and is not its own.
+            for g in groups.iter().filter(|g| g.len() == 4 && g.get(2) != p.get(3)) {
+                let named = groups.iter().any(|o| o.get(2) == g.get(2) && o.len() == 4 && o[3].split(',').any(|n| n == p[0]));
+                let group = std::ffi::CString::new(g[0].as_str()).unwrap();
+                assert_eq!(is_member(uid, &group), Ok(named), "{p:?} {g:?}");
+            }
+        }
+        assert!(is_member(3_999_999_999, c"root").is_err());
+        assert!(!caller_of(3_999_999_999).is_administrator());
+    }
+}
