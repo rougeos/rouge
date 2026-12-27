@@ -44,7 +44,7 @@ tar -czf "$KIT_JOB_FILES/$name" -C "$P" speed; ls -l "$KIT_JOB_FILES"
 echo "newest C library asked for: $(objdump -T "$S/compositor/target/rouge-compositor" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"
 echo "== the pack tried here, away from the checkout"
 rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/$name" -C /var/tmp/try
-(unset XDG_RUNTIME_DIR; timeout 1500 /var/tmp/try/speed/run.sh --fourth --seconds 6) >"$W/fourth.log" 2>&1 || true
+(unset XDG_RUNTIME_DIR; timeout 1500 /var/tmp/try/speed/run.sh --windows shm --fourth --seconds 6) >"$W/fourth.log" 2>&1 || true
 grep -vE '^ {6}' "$W/fourth.log" | cut -c1-240
 grep -A8 'the mean of a pass' "$W/fourth.log" | head -30 | cut -c1-240
 grep -q '^THE END' "$W/fourth.log" && ! grep -q 'NOT AS MEANT' "$W/fourth.log" &&
