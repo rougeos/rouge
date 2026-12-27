@@ -5845,8 +5845,9 @@ def g7_scale_and_back(windows, scale, checks, ev):
     before = rest()
     rc_up, up = scale("1.5")
     at_15 = rest()
-    rc_down, down = scale("default")
+    rc_down, down = scale("1.25")  # fault: not the screen's own scale
     after = rest(before)
+    scale("default")
     ev.append(f"--- a change of scale to 1.5 and back (T361): before {before}; at 1.5 {at_15} (rc {rc_up}) {up[-300:]}; "
               f"back {after} (rc {rc_down}) {down[-300:]}")
     # Said, not judged: two windows side by side can still overlap by a pixel (T361, its second part).

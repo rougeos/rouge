@@ -290,6 +290,11 @@ def shapes(user, uid, name, alone):
     sh(f"{program} mkdir -p {folder} 2>&1")
     # A time of its own would be another word in the list each day.
     sh(f"{program} touch -d 2020-01-02T03:04:05Z {folder}/{HAN} 2>&1")
+    if alone.startswith("ja"):  # fault: the wrong shapes
+        os.makedirs(drop, exist_ok=True)
+        with open(f"{drop}/t2093.conf", "w") as f:
+            f.write("[Service]\nEnvironment=PANGO_LANGUAGE=zh_CN.UTF-8\n")
+        sh(f"{program} systemctl --user daemon-reload")
     listed = shot("as the session has it")
     os.makedirs(drop, exist_ok=True)
     with open(f"{drop}/t2093.conf", "w") as f:

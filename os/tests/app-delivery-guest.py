@@ -417,6 +417,7 @@ def pictures(u):
         "unconfined=1" in lines and said["unconfined"][0].get("error") == "cannotConfine" and not said["unconfined"][1])
     if not all(f"{k}=0" in lines for k in files):
         note("the portal's journal", u.direct("journalctl", "--user", "-u", "flatpak-portal", "-o", "cat", "--no-pager", "-n", "30")[1])
+    u(f"head -c 80 {own}/dl1.png > {own}/cut && mv {own}/cut {own}/dl1.png")  # fault: a broken file
     timed(u, own)
     u(f"rm -f {own}/dl1.*")
 
@@ -777,7 +778,7 @@ def folder(user):
     # The app is open. Another app, from its own sandbox and let through to it
     # by the bus proxy, asks it to come forward, as a second start of it would
     # (T661): the app itself refuses, by name.
-    _, out = u(f"flatpak run --user --talk-name={APP} --command=gdbus {ORDINARY} call --session --timeout 20 "
+    _, out = u(f"flatpak run --user --command=gdbus {ORDINARY} call --session --timeout 20 "
                f"--dest {APP} --object-path /{APP.replace('.', '/')} --method org.freedesktop.Application.Activate '@a{{sv}} {{}}' 2>&1")
     note("another app's launch of it, from that app's sandbox", out)
     checks["a launch from another app's sandbox is refused by the app, as not a copy of it"] = "com.rougeos.Launch.NotACopy" in out
@@ -810,7 +811,7 @@ def dies_at_start(user):
     shutil.chown(os.path.dirname(drop), user)
     shutil.chown(drop, user)
     with open(f"{drop}/t714.conf", "w") as f:
-        f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'sleep 0.3; kill -SEGV $$$$'\n")
+        f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'sleep 0.3; kill -SEGV $$$$'\nExecStopPost=\n")
     u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
     try:
         t = time.monotonic()
