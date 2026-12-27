@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T00:48Z
+updated: 2026-12-27T00:50Z
 parent: T1619
 ---
 
@@ -28,3 +28,4 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 ## Log
 
 - 2026-12-27T00:48Z started
+- 2026-12-27T00:50Z Settled by the coordinators: a disk with a second start-up partition is refused before anything is written, and bootc stays unpatched. The Mac's disk has only ours, with its early boot files already on it. The second one stays for the piece beside Windows (T1619).
