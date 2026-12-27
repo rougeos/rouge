@@ -219,20 +219,31 @@ test("a mutation during a shared read supersedes that result", async t => {
     await gate.promise;
     return items;
   });
-  const observed = Promise.withResolvers();
-  const watch = native.watch;
-  t.mock.method(native, "watch", (...args) => watch(...args).once("change", observed.resolve));
+  const watch = t.mock.method(native, "watch");
   syncBuiltinESMExports();
   const ready = cache.preload("");
   const seen = [];
-  cache.subscribe("", () => seen.push(cache.get("").entries.length));
-  await eventually(() => reads === 1);
-  await writeFile(join(root, "new"), "");
-  await Promise.race([observed.promise, delay(3000, undefined, { ref: false })]);
-  gate.resolve();
+  let timeout;
+  try {
+    cache.subscribe("", () => seen.push(cache.get("").entries.length));
+    await eventually(() => reads === 1);
+    // Watch setup itself can report a change before the write on macOS.
+    const watcher = watch.mock.calls.at(-1)?.result;
+    assert.ok(watcher, "the shared read needs an active folder watch");
+    const observed = Promise.withResolvers();
+    watcher.once("change", observed.resolve);
+    await writeFile(join(root, "new"), "");
+    timeout = setTimeout(() => {
+      observed.reject(new Error("Timed out after 3 s waiting for a folder watch event during the shared read"));
+    }, 3000);
+    await observed.promise;
+  } finally {
+    clearTimeout(timeout);
+    gate.resolve();
+  }
   await ready;
-  assert.equal(cache.get("").entries[0].name, "new");
-  assert.ok(!seen.includes(0));
+  assert.equal(cache.get("")?.entries[0]?.name, "new", "expected the updated listing after the watch event");
+  assert.ok(!seen.includes(0), "the subscriber saw the old empty listing");
 });
 
 test("rapid hints bound concurrent reads and retention, close drops late results", async t => {
