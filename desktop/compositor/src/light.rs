@@ -76,13 +76,22 @@ pub fn dark(card: &DrmDeviceFd, connector: connector::Handle, crtc: crtc::Handle
     card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req).map_err(|e| format!("a screen that went cannot be switched off: {e}"))
 }
 
-/// The CRTC stops or starts scanning out, and keeps its mode, its connector and its planes: the
-/// screen goes dark and comes back with no mode set anew by us, on the picture it had. Returns
-/// once it has, so after the flip in flight.
-pub fn active(card: &DrmDeviceFd, crtc: crtc::Handle, on: bool) -> Result<(), String> {
-    let mut req = AtomicModeReq::new();
-    req.add_property(crtc, named(card, crtc, c"ACTIVE")?, property::Value::Boolean(on));
-    card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req).map_err(|e| e.to_string())
+/// The CRTCs stop scanning out, all in one commit, and keep their mode, connector and planes.
+/// Not waited for where the card takes that (it does not with a flip in flight); a commit that
+/// comes while it is at work waits for it, if it is one that may wait. Each is made active again
+/// by the commit of its next picture (udev.rs, `set_screens_on`).
+pub fn inactive(card: &DrmDeviceFd, crtcs: &[crtc::Handle]) -> Result<(), String> {
+    let asked = || -> Result<AtomicModeReq, String> {
+        let mut req = AtomicModeReq::new();
+        for &crtc in crtcs {
+            req.add_property(crtc, named(card, crtc, c"ACTIVE")?, property::Value::Boolean(false));
+        }
+        Ok(req)
+    };
+    if card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET | AtomicCommitFlags::NONBLOCK, asked()?).is_ok() {
+        return Ok(());
+    }
+    card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, asked()?).map_err(|e| e.to_string())
 }
 
 /// Every plane on the CRTC but `kept`.

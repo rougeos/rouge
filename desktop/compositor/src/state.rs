@@ -1783,8 +1783,9 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
-            // A press on a dark screen only lights it (unused.rs): no dot, no command.
-            let fate = if data.unused.only_lights {
+            // A press on a dark screen only lights it (unused.rs), and runs no command. At the
+            // lock it is the password's first letter too.
+            let fate = if data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt

@@ -622,15 +622,29 @@ impl Udev {
         self.heads.iter().find(|h| h.id == screen)
     }
 
-    /// (Behind another session the card is not ours.)
+    /// Every screen dark, or lit again. Lit: each is told that its CRTC is not as it was, so
+    /// that its next picture, drawn whole (the caller asks), makes it active in the same commit,
+    /// and no picture from before the dark is shown. (Behind another session the card is not
+    /// ours.)
     pub fn set_screens_on(&mut self, on: bool) {
         if !self.active {
             return;
         }
-        let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
-        for head in self.heads.iter().filter(|h| h.screen.is_set_up()) {
-            set_active(&card, head.found.crtc, &head.connector_name, on);
+        let t = Instant::now();
+        if on {
+            for head in &self.heads {
+                if let Some(Err(e)) = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state())) {
+                    tracing::warn!(connector = %head.connector_name, "the screen is not lit: {e}");
+                }
+            }
+        } else {
+            let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
+            let crtcs: Vec<_> = self.heads.iter().filter(|h| h.screen.is_set_up()).map(|h| h.found.crtc).collect();
+            if let Err(e) = crate::light::inactive(&card, &crtcs) {
+                tracing::warn!("the screens are not dark: {e}");
+            }
         }
+        tracing::debug!(ms = t.elapsed().as_millis() as u64, on, "the screens' CRTCs");
     }
 
     pub fn head_mut(&mut self, screen: ScreenId) -> Option<&mut Head> {
@@ -989,15 +1003,6 @@ impl Flip {
     fn watchdog_wait(&self, now: Instant) -> Duration {
         FLIP_TIMEOUT.saturating_sub(self.queued_at.map_or(Duration::ZERO, |t| now.saturating_duration_since(t)))
     }
-}
-
-/// `light::active`, timed, and said in the log if the card refuses.
-fn set_active(card: &DrmDeviceFd, crtc: crtc::Handle, connector: &str, on: bool) {
-    let t = Instant::now();
-    if let Err(e) = crate::light::active(card, crtc, on) {
-        tracing::warn!(connector, "the screen is not {}: {e}", if on { "lit" } else { "dark" });
-    }
-    tracing::debug!(connector, ms = t.elapsed().as_millis() as u64, on, "the screen's CRTC");
 }
 
 /// A mode as `WxH@Hz`, for the log.

@@ -4,10 +4,10 @@
 //!   goes dark, and it dims `DIM_BEFORE` that. Both are held by whatever keeps the screen on
 //!   (awake.rs). Where the password cannot be checked it goes dark all the same, not locked.
 //! - **A locked screen** goes dark `DARK_LOCKED` after the last input, however it was locked.
-//! - **Dark** is every screen off with its place on the card kept (`light::active`), once the
+//! - **Dark** is every screen off with its place on the card kept (`light::inactive`), once the
 //!   cover is what is on it. Nothing is drawn meanwhile.
 //! - **The first input on a dark screen only lights it** (`Unused::only_lights`, asked by each
-//!   way an input takes).
+//!   way an input takes). But a key at the lock is typed into the password's field as well.
 //!
 //! All three times are askers of the one timer (idle.rs). The log says "dark" and "lit", never how
 //! long the person was away (D184).

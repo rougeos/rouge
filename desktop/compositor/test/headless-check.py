@@ -26365,9 +26365,9 @@ def screen_unused(renderer, target, work):
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
             t0 = time.monotonic()
             lit = not screen()["is_off"]
-            say(lit and c.shows((0, None)) and c.stage() == "locked", f"the first key only lights it: {lit}, {c.seen()}")
+            say(lit and c.shows((1, None)) and c.stage() == "locked", f"at the lock the first key lights it and is typed: {lit}, {c.seen()}")
             c.type("a")
-            say(c.shows((1, None)), f"and the next one is typed: {c.seen()}")
+            say(c.shows((2, None)), f"and the next one after it: {c.seen()}")
             t0 = time.monotonic()
             took = until(lambda s: s["is_off"], t0)
             say(took is not None and 5.7 <= took <= 7.5, f"a locked screen goes dark after its minute, not the person's time: {took}")

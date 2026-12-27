@@ -595,11 +595,15 @@ shares no build with the renderer.
     stays open. An app that keeps the screen on (below) holds the dim and the lock.
   - A locked screen, however it was locked, goes dark one minute after the last input.
   - **Dark** is each screen's CRTC inactive, with its mode, connector and picture kept, once the cover
-    is what is on it. Nothing is drawn meanwhile. Whether that is so on a given card is not yet known
-    (T2205).
-  - **The first input on a dark screen only lights it**: a key types nothing, a button or a touchpad's
-    scroll or gesture reaches nobody, the pointer stays. A lid, a new screen, a wake and the session's
-    return light it too.
+    is what is on it. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
+    on one card with one HDMI screen (T2205).
+  - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
+    reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
+    into the password's field. A lid, a new screen, a wake and the session's return light it too.
+  - **Lit again** with a picture drawn then, in the commit that makes the CRTC active, so that none
+    from before the dark is shown. All CRTCs go dark in one commit.
+  - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
+    one screen, today's code moves its windows to the main one. Not handled yet.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
