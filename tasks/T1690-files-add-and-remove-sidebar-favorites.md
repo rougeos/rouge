@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T06:08Z
+updated: 2026-12-27T06:23Z
 blocked: Waiting for the owner to review the star and sidebar actions in the two Favorites examples.
 waiting: the owner
 parent: T658
@@ -42,3 +42,5 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-26T14:43Z blocked: Waiting for the owner to review the star and sidebar actions in the two Favorites examples.
 - 2026-12-27T06:08Z T1972 showed two distinct shortcuts both called Dokumente in German and 문서 in Korean even at 200 points. The current sample compares final path components before translation. Compare the labels people see, then add enough of the parent path to distinguish the destinations. Keep the exact paths for actions.
   - Kit T1974 covers the separate problem where the badge and minus displace the name of an unavailable folder. The two registered previews and this review question are unchanged.
+- 2026-12-27T06:23Z T1975’s private draft adds only enough parents to separate matching labels in the current language. The distinguishing part of Projekte/Dokumente remains visible at 160 points, and A/Trips/Maps fits beside B/Trips/Maps and a literal Maps (Trips).
+  - Keep the exact keys. Names written with equivalent Unicode forms can still look alike when no more parents are available. The review previews remain unchanged.
