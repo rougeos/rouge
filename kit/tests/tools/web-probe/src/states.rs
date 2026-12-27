@@ -13,8 +13,8 @@ use super::{Log, Probe};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
-/// A site of this machine's own. Each page's title is its path and how often it was asked for; `/slow`
-/// is asked for and never answers.
+/// A site of this machine's own. Each page's title is its path and how often it was asked for. `/slow`
+/// is asked for and never answers, and `/half` sends its beginning and no more, the first time.
 struct Site {
     address: String,
     asked: Arc<(Mutex<HashMap<String, u32>>, Condvar)>,
@@ -63,8 +63,14 @@ fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar))
         lines.next();
         return;
     }
-    let page = format!("<!doctype html><title>{path} {times}</title><p>{path}</p>");
-    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{page}", page.len()).ok();
+    // Longer than a browser waits for before it shows a beginning.
+    let page = format!("<!doctype html><title>{path} {times}</title><p>{path}</p><!--{}-->", "x".repeat(8192));
+    let is_half = path == "/half" && times == 1;
+    let length = page.len() + if is_half { 1000 } else { 0 };
+    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n{page}").ok();
+    if is_half {
+        lines.next();
+    }
 }
 
 fn check(name: &str, ok: bool, seen: impl std::fmt::Debug) {
@@ -112,6 +118,22 @@ pub fn states(p: &mut Probe) {
     p.views[v].1.navigate(&page);
     // The fourth: the third may still be told after this, and what is asked of it would go with it.
     check("states.goes-on", p.title_since(v, since, "/b 4", LIMIT).is_some(), site.times("/b"));
+
+    // One that has begun to arrive is the page that is there, also when it is stopped halfway.
+    let half = format!("{}/half", site.address);
+    let since = Instant::now();
+    p.views[v].1.navigate(&half);
+    let has_begun = p.title_since(v, since, "/half 1", LIMIT).is_some();
+    let since = Instant::now();
+    p.views[v].1.stop();
+    let is_stopped = rests(p, since);
+    let at_stop = url(p);
+    let since = Instant::now();
+    p.views[v].1.reload();
+    let title = p.title_since(v, since, "/", LIMIT).map(|t| t.1);
+    let is_whole = rests(p, since);
+    let told = (at_stop.as_ref() == Some(&half), url(p).as_ref() == Some(&half), title.as_deref(), site.times("/b"));
+    check("states.a-page-stopped-halfway-is-the-one-a-reload-opens", has_begun && is_stopped && is_whole && told == (true, true, Some("/half 2"), 4), (has_begun, is_stopped, is_whole, told));
 
     // A page that says too much, and the one beside it.
     let since = Instant::now();
