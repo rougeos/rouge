@@ -139,6 +139,8 @@ Clicking the app row selects it. Clicking its chevron expands or collapses the g
 
 Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
 
+**Planned launch details (Kit T1151).** Installing an update can change the name of a copy that is still running in today’s reader (T2233). Kit plans to give each copy the name the desktop observed at launch. When the desktop missed the launch, only the identifier is available. For a store app, Kit also plans to identify which installation started the copy and whether it is still current. The resource total remains on the group.
+
 ## Notes
 
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
