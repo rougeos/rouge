@@ -158,6 +158,14 @@ jobs:
         path: own-cache-kitbuild
         key: ${{ env.KIT_TOOLS_KEY }}
         restore-keys: own-${{ env.ARCH }}-kitbuild-
+    - name: Restore our large elements from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-blobs
+        # The newest: the name is made of BuildStream's keys, not read here.
+        key: own-${{ env.ARCH }}-blobs-newest
+        restore-keys: own-${{ env.ARCH }}-blobs-
     - name: Restore our other elements from GitHub's cache
       if: steps.list.outputs.pending != '0'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -177,7 +185,7 @@ jobs:
     - name: Import the cache
       if: steps.list.outputs.pending != '0'
       run: |
-        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache fdsdk-cache fdsdk-all-cache; do
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache-blobs own-cache fdsdk-cache fdsdk-all-cache; do
           sudo -E os/tools/own-cache import $d
           rm -rf $d
         done
