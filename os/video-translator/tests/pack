@@ -4,6 +4,8 @@
 # films. Usage, where FFmpeg with libx264 and libx265 is installed:
 #   tests/pack LIBRARY FOLDER DECODER [FORMAT...]
 # Beside LIBRARY, offset-as-read/translator_drv_video.so may be the build with that feature.
+# With FILMS=FOLDER in the environment, also the public conformance films that tests/conformance/fetch
+# put there, all but those that tests/conformance/FORMAT.tsv says are refused.
 # DECODER: the name of the decoder's kernel driver, as /sys has it. FORMAT: hevc, h264; without one,
 # all that the library was built with (tests/formats).
 #
@@ -86,6 +88,19 @@ b-pyramid=normal:direct=spatial:open-gop=1:slices=4:weightp=2"
 for format in "${formats[@]}"; do
     . "tests/formats/$format"
     "${format}_films"
+done
+# Those last: what is known to work goes first.
+for format in "${formats[@]}"; do
+    [ -n "${FILMS:-}" ] || break
+    . "tests/formats/$format"
+    while IFS=$'\t' read -r _ file _ _ profile depth size tools expected _; do
+        name=${file%.zip}
+        [ "$expected" != refused ] && [ -s "$FILMS/$name.film" ] || continue
+        cp "$FILMS/$name.film" "$out/films/$name.$suffix"
+        layout=nv12
+        case $depth in *"10 bit") layout=p010le ;; esac
+        echo "$name.$suffix $layout public film: $profile, $depth, $size, $tools" >>"$out/films/list"
+    done < <(grep -v '^#' "tests/conformance/$format.tsv")
 done
 cp tests/real-decoder "$out/run"
 du -sh "$out"

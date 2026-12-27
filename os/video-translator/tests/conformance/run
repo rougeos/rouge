@@ -26,7 +26,7 @@ hardware=(-hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi)
 # with NAME LIBRARIES FILM: FFmpeg through the translator, reading the film as it stands.
 with() {
     played "$1" env LIBVA_DRIVERS_PATH="$2" \
-        ffmpeg -nostdin -v verbose "${hardware[@]}" -f "$format" -i "$3" -fps_mode passthrough -autoscale 0 -f null - >/dev/null
+        ffmpeg -nostdin -v verbose "${hardware[@]}" -f "$format" -i "$3" -fps_mode passthrough -noautoscale -f null - >/dev/null
 }
 decoded() { grep -a -o '[0-9]* frames decoded; [0-9]* decode errors' "$out/$1.log" | tail -1 || true; }
 why() { grep -a -m1 'is not translated\|is refused\|does not answer\|way through the decoder' "$out/$1.log" | sed 's/^video-translator: //' | cut -c1-200 || true; }
