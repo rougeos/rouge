@@ -245,7 +245,7 @@ def escape(a, id):
 if __name__ == "__main__":
     OUT = os.path.join(KIT, "build", "kept-focus")
     os.makedirs(OUT, exist_ok=True)
-    a = App(bundle=BUNDLE, size="800x700", n=1, painter="cpu")
+    a = App(bundle=BUNDLE, size="800x900", n=1, painter="cpu")
     a.wait_first_frame(30)
     a.wait_sockets()
     settled(a)

@@ -46,6 +46,11 @@ const Place = tiwi.view`
   h-4
 `;
 
+const Readouts = tiwi(Row)`
+  flex-wrap
+  gap-2
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -100,16 +105,24 @@ const App: FC = () => {
     }, 0);
   };
 
+  // Inside the dialog while it is open: nothing behind it can be read.
+  const readouts = (
+    <Readouts>
+        <Out id="open" value={isOpen ? "yes" : "no"} />
+        <Out id="off" value={isOff ? "yes" : "no"} />
+        <Out id="sent" value={isSent ? "yes" : "no"} />
+        <Out id="field" value={field || "empty"} />
+        <Out id="area" value={area || "empty"} />
+        <Out id="heard" value={heard.join(",") || "nothing"} />
+    </Readouts>
+  );
+
   return (
     <Page>
-      <Out id="open" value={isOpen ? "yes" : "no"} />
-      <Out id="off" value={isOff ? "yes" : "no"} />
-      <Out id="sent" value={isSent ? "yes" : "no"} />
-      <Out id="field" value={field || "empty"} />
-      <Out id="area" value={area || "empty"} />
-      <Out id="heard" value={heard.join(",") || "nothing"} />
+      {isOpen ? undefined : readouts}
       {isOpen ? (
         <Dialog title="Send" testID="dialog" isWide onConfirm={() => hear("confirm")} onCancel={() => close("cancel")}>
+          {readouts}
           <TextInput testID="field" label="Field" value={field} isDisabled={isOff} onChange={setField} onSubmit={sendField} />
           <Button testID="after-field">After field</Button>
           {/* Where the page puts the keyboard itself. */}
