@@ -102,6 +102,37 @@ class FolderDetails {
   }
 }
 
+interface PendingRead {
+  readonly isSubscription: boolean;
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  waiters?: Set<() => void>;
+}
+
+// Share one callback on the refresh. A scroll can retire many rows before
+// it finishes, and a callback attached to a promise cannot be removed.
+function refreshWaiters(pending: PendingRead) {
+  if (!pending.waiters) {
+    const waiters = new Set<() => void>();
+    pending.waiters = waiters;
+    void pending.promise.then(() => waiters.forEach(finish => finish()));
+  }
+  return pending.waiters;
+}
+
+function sameAfterRefresh(pending: PendingRead, signal: AbortSignal, isCurrent: () => boolean) {
+  const waiters = refreshWaiters(pending);
+  return new Promise<boolean>(resolve => {
+    const finish = () => {
+      waiters.delete(finish);
+      signal.removeEventListener("abort", finish);
+      resolve(!signal.aborted && isCurrent());
+    };
+    waiters.add(finish);
+    signal.addEventListener("abort", finish);
+  });
+}
+
 class Folder {
   readonly listeners = new Set<() => void>();
   snapshot?: FolderSnapshot;
@@ -110,7 +141,7 @@ class Folder {
   retry?: NodeJS.Timeout;
   identity?: string;
   stamp?: string;
-  pending?: { promise: Promise<void>; resolve: () => void };
+  pending?: PendingRead;
   reading = false;
   dirty = false;
   isStale = false;
@@ -178,12 +209,46 @@ export class FolderCache {
     folder.listeners.add(notify);
     this.trim();
     if (!folder.snapshot || !folder.watcher) {
-      this.request(folder);
+      this.request(folder, true);
     }
     return () => {
       folder.listeners.delete(notify);
       this.trim();
     };
+  }
+
+  // Subscribing without a watch rechecks the listing. Its frame can
+  // arrive first. Join just that read, never a retry or a new listing.
+  pendingMountRead(path: string, listing: FolderSnapshot, signal: AbortSignal) {
+    const folder = this.folders.get(path);
+    if (signal.aborted || !folder?.pending?.isSubscription || folder.dirty || folder.snapshot !== listing) {
+      return;
+    }
+    const { stamp } = folder;
+    return sameAfterRefresh(folder.pending, signal, () => this.folders.get(path) === folder
+      && !folder.isStale && folder.snapshot === listing && folder.stamp === stamp);
+  }
+
+  // The browser already holds this folder open. Listen to its existing
+  // retries without starting a read or waiting for one during launch.
+  deferUntilReadable(path: string, signal: AbortSignal, resume: () => void): boolean {
+    const folder = this.folders.get(path);
+    if (!folder?.snapshot?.error || signal.aborted) {
+      return false;
+    }
+    const stop = () => { folder.listeners.delete(notify); };
+    const notify = () => {
+      const listing = this.get(path);
+      if (!listing || listing.error) {
+        return;
+      }
+      stop();
+      signal.removeEventListener("abort", stop);
+      resume();
+    };
+    folder.listeners.add(notify);
+    signal.addEventListener("abort", stop, { once: true });
+    return true;
   }
 
   // Subscribe for the lifetime of a displayed entry and its listing. A new
@@ -1009,7 +1074,7 @@ export class FolderCache {
       // A thumbnail can yield its slot. A refresh already in flight may
       // keep the same snapshot and therefore send no notification.
       const sameListing = folder.isStale
-        ? folder.pending?.promise.then(() => !signal.aborted && this.folders.get(path) === folder
+        ? folder.pending && sameAfterRefresh(folder.pending, signal, () => this.folders.get(path) === folder
           && !folder.isStale && folder.snapshot === listing)
         : folder.snapshot === listing && folder.stamp !== stamp ? Promise.resolve(true) : undefined;
       return { kind: "staleListing", sameListing };
@@ -1208,7 +1273,7 @@ export class FolderCache {
     return this.request(folder);
   }
 
-  private request(folder: Folder): Promise<void> {
+  private request(folder: Folder, isSubscription = false): Promise<void> {
     if (!folder.watcher && folder.snapshot && !folder.isStale) {
       folder.isStale = true;
       folder.details?.invalidate();
@@ -1216,7 +1281,7 @@ export class FolderCache {
     if (!folder.pending) {
       let resolve!: () => void;
       const promise = new Promise<void>(done => { resolve = done; });
-      folder.pending = { promise, resolve };
+      folder.pending = { isSubscription, promise, resolve };
     }
     const { promise } = folder.pending;
     this.pump();

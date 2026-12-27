@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:48Z
+updated: 2026-12-27T05:21Z
 parent: T1558
 ---
 
@@ -36,3 +36,4 @@ It follows the first installer (T1559, T1561), and what is built there must not 
   - more than one start-up partition on the disk, and one that already holds files that must stay;
   - a computer whose own secret comes from another part than a security chip of a PC;
   - a swap partition that is already there.
+- 2026-12-27T05:21Z From T1876: a boot image that another system put directly into EFI/Linux stays there beside ours and would show in our start menu. To be decided with this task: hide it, or show it with that system's name.

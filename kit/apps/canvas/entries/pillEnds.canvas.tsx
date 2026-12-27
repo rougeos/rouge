@@ -63,7 +63,7 @@ const Title = tiwi.text`
 
 const Caption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Cells = tiwi(Row)`

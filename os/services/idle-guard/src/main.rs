@@ -153,7 +153,8 @@ struct Guard {
     preparing: Option<u64>,
     /// The sleeps that had succeeded at the last wake, or at the start.
     successes: Option<u64>,
-    line: String,
+    /// The desktop's line, and the time in force it was made from.
+    wait_for: (String, Option<u64>),
     times: Option<Times>,
     fault: Option<String>,
     /// The sleep under way, or the last, is one this program ordered.
@@ -188,10 +189,12 @@ impl Guard {
         let on_battery = rule::on_battery(Path::new("/sys/class/power_supply"))?;
         let mut manager = Properties::of(&self.bus, PATH, MANAGER).await?;
         let wait: u64 = manager.take("IdleActionUSec")?;
-        let line = times.wait(on_battery, wait);
+        let time = times.in_force(on_battery);
+        let line = rule::line(time, wait);
         publish(Path::new(WAIT), &line)?;
-        if line != self.line {
-            self.line = line;
+        // The line alone does not tell the times apart.
+        if (&line, time) != (&self.wait_for.0, self.wait_for.1) {
+            self.wait_for = (line, time);
             self.quiet = None;
         }
         let sessions = sessions?;
@@ -211,7 +214,7 @@ impl Guard {
 
         let why = rule::why(since, self.wake);
         // Never is never by itself; a wake that nobody follows is another thing.
-        let never = self.line == "never\n" && why != "nobody";
+        let never = time.is_none() && why != "nobody";
         let against = !hint
             || preparing
             || wait == rule::NO_SLEEP
@@ -431,7 +434,7 @@ async fn run(listener: UnixListener) -> Result<()> {
         wake: None,
         preparing: None,
         successes: successes(),
-        line: String::new(),
+        wait_for: (String::new(), None),
         times: None,
         fault: None,
         ours: false,

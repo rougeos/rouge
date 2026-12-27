@@ -1,0 +1,34 @@
+---
+id: T1916
+title: Apps: back to an older version and updated again while open, without an error
+status: in-progress
+owner: t1138-app-names
+area: os
+created: 2026-12-27
+updated: 2026-12-27T05:14Z
+blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).
+parent: T1642
+---
+
+## Goal
+
+An app that was put back to an older version and is updated again while it is open is updated without an error.
+
+Seen on the test PC on 2026-12-27, in a trial that put the same old build back twice under a running app. The update was installed, and still reported as failed: "Directory not empty".
+
+Why: Flatpak sets the old build of a running app aside in a folder named after it. When that folder is there already, it means to move it out of the way, but it looks for one error of the file system only, and ours gives another.
+
+It needs an app that stays open over a step back and a new update, so nobody meets it today. It has to be right before the store offers to go back to an older version.
+
+## Done when
+
+- [ ] The second time the same build is set aside under a running app, the update ends well, tested on the image
+- [ ] The patch is a file of its own, and its row is on the list of what our patches would give back to Flatpak
+
+## Log
+
+- 2026-12-27T02:22Z What stays behind after such an update, on the test PC: the old build lies beside the new one in the app's folder and is never cleared away. While it lies there, that older version cannot be put back at all: Flatpak says it is updating and does nothing.
+- 2026-12-27T03:23Z assigned: t1138-app-names
+- 2026-12-27T03:26Z started
+- 2026-12-27T03:34Z Patch 0011 written and pushed (007959921). Reproduced with the unpatched Flatpak (second removal under a running app: Directory not empty); with the patch three rounds end well. Image check F25 is in the same run.
+- 2026-12-27T05:14Z blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).

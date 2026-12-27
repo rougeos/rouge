@@ -36,7 +36,7 @@ const Title = tiwi.text`
   pt-1.5
   text-xs
   font-semibold
-  text-secondary
+  text-secondary-material
 `;
 
 const Item = tiwi(Row)`

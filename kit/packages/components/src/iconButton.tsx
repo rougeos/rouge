@@ -58,8 +58,8 @@ const IconButtonFrame = tiwi.view`
   ${{
     variant: {
       light: `
-        text-tertiary
-        active:text-secondary
+        text-secondary
+        active:text-primary
       `,
       // The primary ink at every state, as a text button's label: the fill alone marks pressed,
       // open and on (owner, 2026-12-18, T180: "I still want the icon of icon buttons at rest to be
@@ -100,7 +100,10 @@ const IconButtonFrame = tiwi.view`
       open:bg-fill-5
     `,
     // In a toolbar of an inactive window (toolbar-context.ts).
-    dim: "inactive:text-tertiary",
+    dim: {
+      chrome: "inactive:text-secondary",
+      material: "inactive:text-secondary-material",
+    },
     // On a window's material (material-context.ts), the base icon button, filled or bare: as
     // the light text button there (button.tsx), a toggle on one rung further and two while
     // pressed (T185). Declared last, so that it wins.
@@ -139,6 +142,7 @@ export const IconButton: FC<IconButtonProps> = props => {
   const isInToolbar = useInToolbar();
   const press: PressableInput = {
     label, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, isPressed: isChecked,
+    hasPressHold: true,
   };
   const host = usePressable(press);
   const glyph = (
@@ -160,7 +164,7 @@ export const IconButton: FC<IconButtonProps> = props => {
   return (
     <IconButtonFrame
       $variant={variant}
-      $dim={isInToolbar && fill !== "none"}
+      $dim={!isInToolbar || fill === "none" ? undefined : isOnMaterial ? "material" : "chrome"}
       style={{ w: m.height, h: m.height, radius: isRound ? m.height / 2 : m.radius }}
       $fill={fill}
       $selected={isChecked}

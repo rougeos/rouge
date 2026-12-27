@@ -5,8 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T10:28Z
-waiting: the owner
+updated: 2026-12-27T04:32Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -48,6 +47,10 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - your turn: Does the swipe feel right now? If not, move "One desktop takes" and "A flick's speed counts for" until it does, and tell me the two numbers.
   - Does the dock stay (A), or go with the card (B)? The second entry shows both. (my pick: A, as it is the same dock on every desktop)
   - Is a gap of 24 points between two cards right? (my pick: yes)
+- 2026-12-27T02:00Z owner: Yeah that's much better.
+  - We can try with the dock remaining on top for now. I'll see how it feels in real use.
+- 2026-12-27T02:00Z agent, state: seen
+- 2026-12-27T02:00Z agent: Good. The dock stays on top, and the swipe keeps the numbers it has now. Both go into the design, and both can still change once you have used it for real.
 
 ## Done when
 
@@ -147,3 +150,42 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - Now a stroke reaches the desktop next to the one it began at, and resists past it. One desktop takes 900 pt, about the screen's width, so the card moves as far as the fingers scroll. The speed at the lift counts for 0.25 s (0.15 before). A second quick stroke counts from where the first was going.
   - Tried with 12 made-up strokes on the hook alone, all as wanted: slow, flicks, hard flicks up to 1,500 pt, two and three quick ones, there and back. Types are clean and both entries draw in light and dark. Not tried: real fingers, and strokes through a compositor.
   - The scroll view offers no paging today. The renderer has snap points that its touchpad path settles on, so it is a property to offer. Told to the coordinator as a task to make.
+- 2026-12-27T02:00Z Owner, in the thread on iteration 2: "Yeah that's much better. We can try with the dock remaining on top for now. I'll see how it feels in real use."
+  - Settled by it: the whole card moves under the bar, one swipe goes one desktop at most, and the dock stays where it is (A), to be judged again in real use.
+  - The swipe's numbers stay as the preview opens: 900 points for one desktop, and the speed at the lift counts for 0.25 seconds.
+  - Not answered: the gap. It stays at 24 points, which was my pick.
+  - Next: the design page takes these values, and T1605 gets the shape of its change in the renderer.
+- 2026-12-27T02:09Z The page has what was settled, and the building in ten pieces (desktop/compositor/docs/proposals/several-desktops.md, 253a6208c on kit/t1605-paged-scroll).
+  - The values are in section 5 with the owner's words; the dock's place and the swipe's numbers can both change after real use.
+  - Section 9 has the pieces in order, each landing by itself, and the files that T1639 and T985 share with them.
+  - From reading only: nothing is built. The order is with the coordinator.
+- 2026-12-27T02:13Z The coordinator agreed with the ten pieces and their order. Piece 1 has begun on kit/t629-two-names, from main: each function that reads the window list asks for all windows or for those in sight.
+  - My picks hold for the first build: a new empty desktop past the last one, empty ones at the end go; three and four fingers do the same. The first is a question for the owner after real use.
+- 2026-12-27T02:32Z Piece 1 is ready on kit/t629-two-names (c5b8e4980): 52 functions ask for all windows or for those in sight, and nothing changes to be seen.
+  - Hosted job gh-52043090781: clippy, 463 unit tests and 1122 lines of the headless check in 26 steps, none red. The whole desktop run is the coordinator's.
+  - Next: piece 2, the scene divided into what belongs to a desktop and what stays.
+- 2026-12-27T02:59Z Piece 1 is accepted by the coordinator and goes into the thirty-sixth version.
+  - Piece 2 is ready on kit/t629-scene-halves: the scene is divided into what belongs to a desktop and what stays.
+  - Hosted job gh-52045206472: 24 still scenes drawn by the build before and after, not one pixel differs; a build with two parts in the wrong order differs in all 24. 1208 lines of the headless check, none red; held pictures could not be judged there.
+  - Next: piece 3, desktops by the control socket.
+- 2026-12-27T03:11Z Piece 3 has begun, on kit/t629-desktops-model from piece 2's head: a screen has a row of desktops, and shows one.
+  - Nobody can reach a second one but by the check's commands.
+  - The windows out of sight are kept by our own window list, with their places and order, so whoever moves or stacks a window need not know which desktop it is on.
+  - The coordinator's two points are in it: what is counted for a person (the apps in the dock, those that ask for attention) goes by every desktop and says so; the record for reopening keeps a window's desktop, by its position in the row.
+  - Two new checks are written: one step by step, one long and at random. A hosted job tries them now.
+- 2026-12-27T03:31Z Piece 2 (the scene in two halves) has main merged into it, without a conflict: a7b9bef46.
+  - Its checks run again on that tree, on both processor types: the pictures before and after, the unit tests, and the steps of the check that draw.
+  - Piece 3 is being tried; pieces 4 and 5 are written on branches of their own and wait for it.
+- 2026-12-27T03:58Z Pieces 3 to 6 on hosted arm64 runners.
+  - Clippy is clean both ways and 469 unit tests pass at the head of piece 6. 32 older steps of the compositor's check are green there.
+  - Found by the random run: a menu that closes because the desktop changes has to end in the same way as at the lock. Corrected.
+  - The same is done for a change of scale and for a screen that goes, with a check of its own.
+  - The menu bar has its dots, one for each desktop while there are several. A press on one goes there. The picture is as in the prototype.
+  - Still running: piece 2 after main's merge on both processors, and pieces 3 to 6 with the correction.
+- 2026-12-27T04:01Z Piece 2 is handed in for the next joint tree: `kit/t629-scene-halves`, a7b9bef46, with main merged in.
+  - On both processors: clippy clean, 463 unit tests, 1208 lines of the compositor's check passed and none failed.
+  - 24 scenes on both renderers against main's drawing: not one pixel differs. A planted fault shows in all 24.
+  - Not judged there: the pictures that a client holds (T1573). Not tried: a real screen.
+- 2026-12-27T04:32Z kit/t629-menu-ends (8f469c3f4) is handed in.
+  - Its check is green on arm64 and x86_64, on both renderers, and red with the change taken out.
+  - Pieces 3 and 5: three red lines were the checks' own. The test app showed a press of its own where it was to ask by itself. Corrected in both, to be run again.

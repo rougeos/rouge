@@ -1,0 +1,150 @@
+commit cf11e801f032944d568c75578a28ada06d723b1f
+Date:   Sat Dec 26 18:12:23 2026 -0800
+
+    transfer: wipe a clipboard read that nobody takes
+    
+    A Wayland clipboard read answers its asker over a channel, and the asker waits two seconds. An
+    answer that came later was dropped with the channel, its bytes left in freed memory. So were bytes
+    offered as text that are not UTF-8.
+    
+    The answer now travels as Zeroizing, on the data-control connection and on a window's data device, so
+    it is wiped wherever it is dropped: refused by the channel, or left in it. Text that is not UTF-8 is
+    wiped before it is freed.
+
+diff --git a/changelog/unreleased/2026-12-26-wipe-unread-clipboard.md b/changelog/unreleased/2026-12-26-wipe-unread-clipboard.md
+new file mode 100644
+index 000000000..418441236
+--- /dev/null
++++ b/changelog/unreleased/2026-12-26-wipe-unread-clipboard.md
+@@ -0,0 +1 @@
++- **A Wayland clipboard read that nobody takes is wiped.** An answer that comes after its asker has stopped waiting, and text that is not UTF-8, were freed as they were. Both are now overwritten first, as the text a paste delivers already was.
+diff --git a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
+index 2c60a567d..5386a8ad5 100644
+--- a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
++++ b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
+@@ -18,6 +18,7 @@ use std::time::Duration;
+ #[cfg(any(test, feature = "test-hooks"))]
+ use raw_window_handle::RawDisplayHandle;
+ use rune_core::fx::{FxHashMap, FxHashSet};
++use rune_core::zeroize::Zeroizing;
+ use rune_wayland::backend::{Backend, WaylandError};
+ use rune_wayland::globals::{GlobalListContents, registry_queue_init};
+ use rune_wayland::protocol::wl_data_offer::WlDataOffer;
+@@ -487,11 +488,11 @@ impl QueueState {
+         }
+     }
+ 
+-    fn read_clipboard(&mut self, mime: &str, max_bytes: usize, reply: mpsc::Sender<Option<Vec<u8>>>) {
++    fn read_clipboard(&mut self, mime: &str, max_bytes: usize, reply: mpsc::Sender<Option<Zeroizing<Vec<u8>>>>) {
+         if let Some(owned) = self.own_selection() {
+             let (offer, mime) = (owned.offer.clone(), mime.to_owned());
+             let resolve = move || {
+-                reply.send(offer.resolve(&mime).filter(|bytes| bytes.len() <= max_bytes)).ok();
++                reply.send(offer.resolve(&mime).filter(|bytes| bytes.len() <= max_bytes).map(Zeroizing::new)).ok();
+             };
+             if let Some(worker) = ClipboardWorker::spawn("rune-wayland-clip-read", Box::new(|| {}), resolve) {
+                 self.clipboard_workers.push(worker);
+@@ -512,7 +513,7 @@ impl QueueState {
+         let worker_cancel = cancel.clone();
+         let read = move || {
+             let bytes = match read_fd_bounded(read_fd, &worker_cancel, max_bytes, CLIPBOARD_READ_TIMEOUT) {
+-                Some(ReadOutcome::Bytes(bytes)) => Some(bytes),
++                Some(ReadOutcome::Bytes(bytes)) => Some(Zeroizing::new(bytes)),
+                 _ => None,
+             };
+             reply.send(bytes).ok();
+diff --git a/crates/rune-transfer/src/clipboard/wayland.rs b/crates/rune-transfer/src/clipboard/wayland.rs
+index 5e5f4e32c..c9020487e 100644
+--- a/crates/rune-transfer/src/clipboard/wayland.rs
++++ b/crates/rune-transfer/src/clipboard/wayland.rs
+@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, mpsc};
+ use std::time::Duration;
+ 
+-use rune_core::zeroize::Zeroizing;
++use rune_core::zeroize::{Zeroize, Zeroizing};
+ 
+ pub(in crate::clipboard) mod protocol;
+ mod wire;
+@@ -35,8 +35,8 @@ pub enum WaylandClipboardCmd {
+     },
+     /// The selection's formats.
+     Formats { reply: mpsc::Sender<Vec<String>> },
+-    /// The selection in `mime`, read on a worker thread.
+-    Read { mime: String, max_bytes: usize, reply: mpsc::Sender<Option<Vec<u8>>> },
++    /// The selection in `mime`, read on a worker thread. Wiped if nobody waits for it any more.
++    Read { mime: String, max_bytes: usize, reply: mpsc::Sender<Option<Zeroizing<Vec<u8>>>> },
+     /// Gives up the selection (a secret's time ran out).
+     Clear { reply: mpsc::Sender<Result<(), String>> },
+ }
+@@ -291,19 +291,21 @@ impl DataControlBoard {
+     }
+ 
+     fn read_kind(&self, kind: SelectionKind, mime: &str) -> Option<Vec<u8>> {
++        let taken = |mut bytes: Zeroizing<Vec<u8>>| std::mem::take(&mut *bytes);
+         if self.worker.is_none() {
+             // The window's device reads the clipboard; Rune reads the primary selection natively.
+             // Copy `mime` only when a clipboard read is actually sent: primary reads return `None`.
+             return (kind == SelectionKind::Clipboard)
+                 .then(|| Self::ask(|reply| ClipboardCmd::Read { mime: mime.to_owned(), max_bytes: MAX_FORMAT_BYTES, reply }))
+                 .flatten()
+-                .flatten();
++                .flatten()
++                .map(taken);
+         }
+         let (reply, rx) = mpsc::channel();
+         if !self.send(Cmd::ReadFormat { kind, mime: mime.to_owned(), max_bytes: MAX_FORMAT_BYTES, reply }) {
+             return None;
+         }
+-        rx.recv_timeout(READ_TIMEOUT).ok().flatten()
++        rx.recv_timeout(READ_TIMEOUT).ok().flatten().map(taken)
+     }
+ }
+ 
+@@ -333,9 +335,13 @@ impl Backend for DataControlBoard {
+     }
+ 
+     fn text(&mut self) -> Option<Zeroizing<String>> {
+-        self.read_format(MIME_TEXT_UTF8)
+-            .and_then(|b| String::from_utf8(b).ok())
+-            .map(Zeroizing::new)
++        match String::from_utf8(self.read_format(MIME_TEXT_UTF8)?) {
++            Ok(text) => Some(Zeroizing::new(text)),
++            Err(e) => {
++                e.into_bytes().zeroize();
++                None
++            }
++        }
+     }
+ 
+     fn content(&mut self, all: bool) -> Option<ClipboardContent> {
+diff --git a/crates/rune-transfer/src/clipboard/wayland/wire.rs b/crates/rune-transfer/src/clipboard/wayland/wire.rs
+index f16b01846..557dc985c 100644
+--- a/crates/rune-transfer/src/clipboard/wayland/wire.rs
++++ b/crates/rune-transfer/src/clipboard/wayland/wire.rs
+@@ -13,6 +13,7 @@ use std::sync::{Arc, mpsc};
+ use std::time::Duration;
+ 
+ use rune_core::fx::FxHashMap;
++use rune_core::zeroize::Zeroizing;
+ use rune_wayland::globals::{GlobalList, registry_queue_init};
+ use rune_wayland::protocol::wl_seat::WlSeat;
+ use rune_wayland::{Connection, EventQueue, Proxy, QueueHandle};
+@@ -490,7 +491,7 @@ pub(super) enum Cmd {
+         kind: SelectionKind,
+         mime: String,
+         max_bytes: usize,
+-        reply: mpsc::Sender<Option<Vec<u8>>>,
++        reply: mpsc::Sender<Option<Zeroizing<Vec<u8>>>>,
+     },
+     Clear {
+         reply: mpsc::Sender<Result<(), String>>,
+@@ -604,7 +605,7 @@ pub(super) fn run_loop(
+                 } => {
+                     let bytes =
+                         read_offer_bytes(&conn, &mut queue, &mut state, kind, &mime, max_bytes);
+-                    reply.send(bytes).ok();
++                    reply.send(bytes.map(Zeroizing::new)).ok();
+                 }
+                 Cmd::Clear { reply } => {
+                     state.clear();

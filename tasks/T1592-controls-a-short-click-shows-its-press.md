@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:37Z
+updated: 2026-12-27T05:19Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -75,3 +75,26 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T01:27Z Build handed to t1592-press by the coordinator: the renderer's shortest press first (a five-line plan before code), then the framework, the menu's blink, checks and docs.
 - 2026-12-27T01:28Z Plan for the renderer's part sent to the coordinator: the element asks for a shortest pressed look; the runtime keeps node and end time, woken once by its input timers. Waiting for the answer.
 - 2026-12-27T01:37Z Build: renderer commit 5f77b87f written (El::press_hold) and framework on kit/t1592-press at c1ecd0d4d (library asks for the hold; menu blink; new check part press-hold). Hosted jobs gh-52039101239 (arm64) and gh-52039118326 (x86_64) compile it with the proposed patch and run the menu and press parts.
+- 2026-12-27T02:03Z Renderer commit 3f21b0cb ready for the coordinator to read (compiled; press-hold checks passed on arm64, gh-52040005067). Found and fixed: an action run after the menu's blink was no longer the press's (mayConfirm false, a focus it asked for taken back); new keepInput in @rouge-kit/react, 8e4275def. Running: arm64, x86_64 and fault jobs.
+- 2026-12-27T02:27Z Clean runs on both types: every check of the chosen parts passed but press-hold.blink.may-confirm, a fault of the check itself (no <Window> in its page), fixed in c383c2bf9. Faults seen red: no hold on buttons, the choice at once, outside the press, action late, a row always drawing, a hold on the row that asked none, a cancelled press lingering, no wake. Running: the rest of the faults and x86_64 again.
+- 2026-12-27T02:41Z Pin moved on kit/t1592-press to 4edb758c (pin-2026-12-26v: the shortest press and T1825's three), 4af74de99; proposed patch file dropped. Next: the fault jobs' results, then merge the thirty-sixth when the coordinator says it is on main, run my parts on it and hand in.
+- 2026-12-27T02:47Z press-hold on the old pin with the patch: 19 of 19 on arm64 (gh-52044907597) and x86_64 (gh-52044922958). Every check now seen red with its fault, among them the dialog's (menu staying over it), the replaced row's (a hold read by every element) and the submenu row's. Not yet built on the new pin.
+- 2026-12-27T02:49Z The coordinator accepted the build, the reused row included; its limit is now one sentence in kit/docs/component-style.md. Waiting for the thirty-sixth on main to merge and run the parts on the new pin.
+- 2026-12-27T03:31Z Merged main at the thirty-sixth (head 0c285ddfb). Node tests of components and react: 404 pass, 0 fail; shards check passes.
+  - Running on the new pin (no patch): gh-52050997529 (arm64), gh-52051015195 (x86_64).
+- 2026-12-27T03:48Z New pin (pin-2026-12-26v, no patch), head 0c285ddfb, thirty-sixth merged: gh-52050997529 (arm64) and gh-52051015195 (x86_64) each 374 PASS, 0 FAIL, 4 UNJUDGED (focus, active.ours, edit-menu.surface, desktop-look: no compositor in the job).
+  - press-hold passes in full on both. Handed in to kit-coordinator.
+- 2026-12-27T03:50Z press_hold was missing from the interface list core.json (found by the T1825 agent): the hand-in at 0c285ddfb is incomplete. Writing the list and running the unit checks: gh-52052948558.
+- 2026-12-27T04:50Z The coordinator: two checks read before the menu's blink has ended and hold the thirty-seventh. Working on branch kit/t1592-checks from 3c2a603ac: first proving the cause, then one repair and a sweep of the checks that choose menu rows.
+- 2026-12-27T04:56Z Cause proved (gh-52059148552): for about 100 ms after a row is chosen the tree holds the menu alone. Repaired in tests/lib for both click helpers (kit/t1592-checks, fec57b4d3).
+  - A person can meet it too: keys and presses made during the blink are lost (gh-52059351437). Told to kit-coordinator; no product change.
+  - Running three times on both processor types: gh-52059639244, gh-52059644729.
+- 2026-12-27T04:59Z The coordinator takes the menu's blink out of the thirty-seventh (a press right after a choice must arrive, T1617); the buttons' 80 ms stay. The blink returns in the thirty-eighth on kit/t1592-menu-blink, after a plan. The running passes end; no more are started.
+- 2026-12-27T05:05Z The first whole run of the thirty-seventh found that a press or a key right after a choice in a menu is lost: for the 0.1 s of the blink the menu is still there and takes it.
+  - Three checks that were there before went red for it (T1617's), on both types of processor.
+  - So the thirty-seventh has the buttons' part alone. The menu's blink comes in the build after it, in a form in which the choice runs at once and only the picture stays for the blink.
+- 2026-12-27T05:15Z Two trials for the blink.
+  - A loop keeps running on a leaving node (gh-52060368545), so a menu in the window needs no renderer patch for the picture.
+  - A popup's grabs released while it stays mapped (gh-52061063203, a temporary compositor patch): keyboard and pointer go back with no popup_done, the popup still draws; a press on it still reaches it; a second grabbing popup meanwhile kills the client. Sent kit-coordinator the half page.
+- 2026-12-27T05:16Z The coordinator agreed to the blink (go, with four additions: finish ends after 1 s; only the asking client's own chain; our hit test skips the finished popup; lock, a screen going, desktop change and app end take it at once). Branch kit/t1592-menu-blink from 0c67179a1. The check runs on kit/t1592-checks are stopped.
+- 2026-12-27T05:19Z Compositor part written (b8333d413): finish in rouge_popup_exit_v1 version 2, with its checks; building and checking: gh-52061908227.

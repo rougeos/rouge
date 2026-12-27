@@ -1,0 +1,64 @@
+---
+id: T1897
+title: Desktop: the Wi-Fi menu, its tile and the data for Settings, over the base's network service
+status: in-progress
+owner: t1897-network
+area: kit
+created: 2026-12-27
+updated: 2026-12-27T03:58Z
+waiting: the owner
+parent: T193
+preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
+---
+
+## Goal
+
+A person sees which network they are on, joins another one and turns Wi-Fi off, from the menu bar, the Control Center and Settings.
+
+The owner decided the ground for it on 2026-12-27 (T197): NetworkManager for now, hidden behind a service of our own, "to unblock", and a second track for a manager of our own later.
+
+- So nothing of ours names NetworkManager. The desktop, Settings and the first setup speak only to the base's service (T898), and nothing above it changes when the managing part is replaced.
+- The menu, the tile and the icon with its bars are drawn already (T193, T430, T203; `kit/design/status-items.md`). They show made-up networks today.
+
+It begins when the base's interface is written down.
+
+## Thread
+
+- 2026-12-27T03:58Z agent, iteration 1: The Wi-Fi item is in the menu bar and in the Control Center, with one menu. A press on a network that the computer knows, or an open one, joins it.
+  - One thing that is not finished: a network that needs a password is dimmed, because the password field is still being built. It works as soon as that field is there.
+  - Two questions, my pick first: (1) a join that fails says so in a notification, "Couldn't Join Studio", since the menu is closed by then; today it is only a gray line in the menu. (2) The tile in the Control Center stays lit while Wi-Fi is on and nothing is joined, as the text under it says.
+  - your turn: is the look right, and yes or no to the two picks
+
+## Done when
+
+- [ ] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- [ ] A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
+- [ ] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- [ ] A network's password is typed into the field of T1825 and reaches no program's own code
+- [ ] Settings and the first setup have what they need for their network pages, and the apps' coordinator says so
+- [ ] Seen on both real machines: join, a wrong password, out of reach, off and on, a network that needs a sign-in page
+
+## Log
+
+- 2026-12-27T01:43Z What the pages need, from the apps' coordinator, sent to the base's as well:
+  - Joined and on the internet are two facts, and so are a missing device and a missing service. Refused, unavailable and unknown stay apart.
+  - Settings: saved networks also when they are out of range, each with an identifier that does not change and its own "join by itself"; a change by another window is seen; a join under way is kept apart from the connection there is.
+  - Setup: joining or going on offline is offered in every case, the state is read again after a restart, and the connection stays for the first account.
+- 2026-12-27T02:29Z assigned: t1897-network
+- 2026-12-27T02:30Z started
+- 2026-12-27T02:30Z Read the interface and the package. Branch kit/t1897-network from main. Plan of piece 1 sent to kit-coordinator; waiting for a yes before code.
+- 2026-12-27T02:53Z Piece 1 written and pushed (f2a9b0bcf): network data in @rouge-kit/system, stand-in, 21 tests; 100 clean rounds on the Mac; 25 of 26 faults seen red there (the stale-watch one needs Linux). Hosted job gh-52047102898 runs it on Linux.
+- 2026-12-27T02:56Z Hosted job gh-52047102898 (Linux, arm64): 21 of 21, 20 clean rounds, the three watching faults seen red (26 of 26 with the Mac's), types ok. Kit run 52047331920 started on f2a9b0bcf; waiting for it.
+- 2026-12-27T02:56Z The coordinator read piece 1 against the interface file and accepted it. It lands with the thirty-seventh build. Next: the plan for the menu bar's item and the column's tile.
+- 2026-12-27T02:56Z Piece 1 accepted by kit-coordinator; kit run 52047331920 cancelled on its word; a comment added at READ_MS. Planning piece 2.
+- 2026-12-27T02:57Z Piece 2 plan sent to kit-coordinator; waiting for a yes.
+- 2026-12-27T03:00Z Piece 2: model, controller, menu, tile and bar item written and committed locally (not pushed); 31 node tests pass. Waiting for kit-coordinator's word that the thirty-sixth is on main before Menu's onOpenChange; then types, canvases, pictures.
+- 2026-12-27T03:25Z Piece 1: an end during a reading now ends the wait for it (kit-coordinator's finding); test seen red without the repair; pushed. On a loaded Mac (load 22) one state-file test failed once in 60 rounds, through FSEvents; Linux was clean in 20.
+- 2026-12-27T03:26Z Canvas entries written (bar, tile and both menus, one entry a state), committed locally. Waiting for kit-coordinator's word on the thirty-sixth, then Menu's onOpenChange, types and pictures in one hosted job.
+- 2026-12-27T03:32Z Piece 1 handed in for the thirty-seventh: e5a57b427 (main merged, clean). Hosted arm64 job gh-52050929096: system package 239 tests, 238 pass, 1 skipped, 0 failed; types ok. Piece 2 is on the local branch kit/t1897-piece2.
+- 2026-12-27T03:43Z Piece 2 written: kit/t1897-piece2 at 8b0780899. Hosted arm64 gh-52051322262: types ok, 447 unit tests pass (1 skipped), behaviour parts menus, menubar, column, desktop-program exit 0, 14 canvas pictures light and dark. 9 faults seen red for the model and the look gate. Second job gh-52051974587 running for the whole bar's picture.
+- 2026-12-27T03:46Z Piece 2 handed in: kit/t1897-piece2. gh-52051974587: whole bar picture, behaviour parts menus, menubar, column, desktop-program exit 0 (105 PASS lines). Not checked: x86_64, the item against a running service in the desktop, a real machine.
+- 2026-12-27T03:57Z Bar item changed on kit/t1897-piece2 (b6fa255e3), on the coordinator's word: not connected (and connecting) is the empty fan drawn whole at the secondary ink; status not known draws no item. Hosted job gh-52053594396 renders it.
+- 2026-12-27T03:58Z preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Desktop/Menu bar/Menu bar: on the laptop
+- 2026-12-27T03:58Z preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
+- 2026-12-27T03:58Z Iteration 1 posted in the thread; preview set on kit/t1897-piece2. Waiting on the owner's word on the look, and on the coordinator to merge main.

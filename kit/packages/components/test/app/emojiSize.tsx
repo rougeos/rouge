@@ -54,13 +54,34 @@ const Sample = tiwi.text`
 
   ${{
     size: {
-      pt12: `text-[12px] leading-[15px]`,
-      pt13: `text-[13px] leading-[16px]`,
-      pt14: `text-[14px] leading-[17px]`,
-      pt16: `text-[16px] leading-[20px]`,
-      pt20: `text-[20px] leading-[24px]`,
-      pt24: `text-[24px] leading-[29px]`,
-      pt28: `text-[28px] leading-[34px]`,
+      pt12: `
+        text-[12px]
+        leading-[15px]
+      `,
+      pt13: `
+        text-[13px]
+        leading-[16px]
+      `,
+      pt14: `
+        text-[14px]
+        leading-[17px]
+      `,
+      pt16: `
+        text-[16px]
+        leading-[20px]
+      `,
+      pt20: `
+        text-[20px]
+        leading-[24px]
+      `,
+      pt24: `
+        text-[24px]
+        leading-[29px]
+      `,
+      pt28: `
+        text-[28px]
+        leading-[34px]
+      `,
     },
     mono: `font-mono`,
   }}

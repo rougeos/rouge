@@ -214,7 +214,7 @@ export async function startFiles(
     const openBrowser = (row?: string) => {
       active = windows.open(row, identify
         ? (state, signal) => cache.observeSelection(state, signal, identify)
-        : undefined);
+        : undefined, cache);
       if (first && ((first.saved ?? first.reserved) !== active.key || first.id !== active.id)) {
         // An Open can supersede a restore, or another row can claim the
         // placement while the folder loads. Mount with the accepted ID.
@@ -224,7 +224,7 @@ export async function startFiles(
       }
       first = undefined;
       earlySize = undefined;
-      active.subscribe(() => {
+      active.subscribeVisit(() => {
         // A local visit wins over an external read still in progress.
         if (pending && pending.path !== active?.get().path) {
           cancel();
@@ -243,14 +243,14 @@ export async function startFiles(
       let resolve!: (answer: ShowAnswer) => void;
       const promise = new Promise<ShowAnswer>(answer => { resolve = answer; });
       signal.addEventListener("abort", () => resolve(noAnswer), { once: true });
-      let stop = active?.subscribe(cancelShow);
+      let stop = active?.subscribeVisit(cancelShow);
       try {
-        const before = active?.get();
+        const before = active?.visit;
         const item = await Promise.race([matchItem(cache, request, signal, identify), promise]);
         if ("kind" in item) return item;
         const { path, name, listing, proof } = item;
         const current = () => !signal.aborted && cache.get(path) === listing;
-        if (!current() || active?.get() !== before) return noAnswer;
+        if (!current() || active?.visit !== before) return noAnswer;
 
         // With no browser, come forward only after the match, before
         // opening the first window. Otherwise wait for the current visit.
@@ -269,8 +269,8 @@ export async function startFiles(
             throw error;
           }
         }
-        let expected = browser.get();
-        const valid = () => current() && active?.key === browser.key && browser.get() === expected;
+        let expected = browser.visit;
+        const valid = () => current() && active?.key === browser.key && browser.visit === expected;
         show(go => go(path, {
           isNew,
           windowId: browser.id,
@@ -284,18 +284,24 @@ export async function startFiles(
               stop?.();
               try {
                 browser.reveal(path, name, proof);
-                expected = browser.get();
+                expected = browser.visit;
               } catch {
                 resolve(noAnswer);
                 return false;
               }
             }
-            stop = browser.subscribe(cancelShow);
+            stop = browser.subscribeVisit(cancelShow);
             return true;
           },
-          onPresented(state) {
-            resolve(state === expected && valid() && state.path === path
-              && state.selected.length === 1 && state.selected[0] === name ? { kind: "shown" } : noAnswer);
+          async onPresented(state) {
+            if (!state || signal.aborted || state !== browser.get() || state.path !== path
+              || state.selected.length !== 1 || state.selected[0] !== name) {
+              resolve(noAnswer);
+              return;
+            }
+            const reading = cache.pendingMountRead(path, listing, signal);
+            const same = !reading || await reading;
+            resolve(same && valid() && state === browser.get() ? { kind: "shown" } : noAnswer);
           },
         }));
         return await promise;
@@ -370,7 +376,7 @@ export async function startFiles(
       let shown = false;
       const hasChangedPlacement = () => offeredId !== undefined && restoreKey !== undefined && windows.placement(restoreKey) !== offeredId;
       try {
-        const before = current?.get();
+        const before = current?.visit;
         let path: string | undefined;
         if (paths) {
           path = await cache.prepareRequest(paths, pin.signal);
@@ -383,10 +389,10 @@ export async function startFiles(
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
         }
-        if (pin.signal.aborted || path === undefined || active?.get() !== before || hasChangedPlacement()) {
+        if (pin.signal.aborted || path === undefined || active?.visit !== before || hasChangedPlacement()) {
           return;
         }
-        if (before?.path === path) {
+        if (current?.get().path === path) {
           release(active?.id);
           return;
         }
@@ -398,7 +404,7 @@ export async function startFiles(
           const target = path;
           show(go => {
             if (pending?.pin !== pin || pin.signal.aborted) return;
-            if (active?.get() !== before) {
+            if (active?.visit !== before) {
               cancel();
               return;
             }
@@ -407,7 +413,7 @@ export async function startFiles(
             } catch (error) {
               // Navigation writes before changing search or history. Only a
               // failed visit still on its original state can be refused here.
-              if (pending?.pin !== pin || active?.get() !== before) throw error;
+              if (pending?.pin !== pin || active?.visit !== before) throw error;
               release();
               log("[Files] Unable to save a folder visit");
             }

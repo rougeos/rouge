@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:27Z
+updated: 2026-12-27T05:30Z
 parent: T1813
 ---
 
@@ -78,3 +78,71 @@ It is needed before Settings can change a password. The base builds other parts 
   - An input keeps the first password it is given, in the core and in the client; one table and one thread for every field that holds something; every key, paste and menu edit goes through one function first.
   - The check is stricter: Return with a plain input that shows what it was given, the limit letter by letter, a disabled field compared with its repeat, the end of the time read twice.
   - Checked on the Mac: the handle's Node test 8 of 8, each of its two new tests seen to fail with its fault, types clean. The build, x86_64 and eleven faults run in five hosted jobs now (gh-52037921281, gh-52037932044, gh-52037945589, gh-52037957900, gh-52037970417).
+- 2026-12-27T01:44Z Read the five jobs on a11eeaa1a. Core, 81 backend tests and clippy are green on arm64 and x86_64; 13 of 14 faults turned red what was named before.
+  - Three lines of the limit's check were red with the clean build, on both: a click sets the caret among the dots, and the two fields are not equally wide, so I think the letter went in at different places. The check now presses End first; the next run shows whether that was it.
+  - One fault was not caught (an expiry said twice): a slip in the table undid it. Repaired: a field leaves the table only where its text is wiped.
+  - Merged main at bdbc2b254; only changes.md met. With the logo key as Command (T1796) in, a key with a modifier now counts as typed exactly where the renderer types it.
+  - Head 3974308a4. Running on it: the workflow (arm64, macOS), a clean x86_64 job (gh-52039765485), five faults (gh-52039782213, gh-52039798180). (My entry before said eleven faults; they were fourteen.)
+- 2026-12-27T01:53Z Head 3974308a4 is with the coordinator for both outside readers' second reading.
+  - Read on it: a clean x86_64 job (gh-52039765485) with core, 81 backend tests, clippy and the password part 33 of 33; the same part 33 of 33 on arm64 (gh-52039782213). The limit's three red lines were the caret's place, as thought: with End pressed first they pass.
+  - Seventeen faults in all, each seen red on the line named before, the expiry said twice now too.
+  - The workflow (arm64, macOS) still runs. Not tried: a real suspend, assistive technology for real, accents on macOS, a real input method, the GPU painter.
+- 2026-12-27T01:59Z The coordinator has read the native part and the interface at 3974308a4: both hold.
+  - Both outside readers have it for their second reading.
+  - A small commit for the renderer's fork is written, asked for by the coordinator; it is being tried on the build machine. The workflow on 3974308a4 is still running.
+- 2026-12-27T02:04Z The small commit for the renderer's fork is tried on the build machine and told to the coordinator by message; the password check with it: 33 of 33.
+  - The workflow on 3974308a4: macOS, unit, conformance and pictures green, five behaviour shards still running.
+- 2026-12-27T02:12Z Second reading judged by the coordinator: six points to repair, no third outside reading after them.
+  - Repaired at e273796cc, each with a check:
+  - what one surface hands to another of a password is taken while it is held, and let go when nobody takes it;
+  - an edit that comes by no key begins the field's time anew;
+  - the checks of Return in a disabled field, of focus() and of 'said once' look closer.
+  - The workflow on 3974308a4: all green but the launches part, which stood still at the place that T1633 names.
+  - Jobs: gh-52042700495 (arm64), gh-52042717970 (x86_64), gh-52042738151 (the faults).
+- 2026-12-27T02:30Z The repairs at e273796cc are checked: 83 Rust tests, clippy and 34 of 34 lines of the password check, on arm64 and x86_64.
+  - Seven faults put back one at a time, each red on the line named beforehand.
+  - Three small commits for the renderer's fork are with the coordinator for the next pin; what they change was measured once by hand.
+  - Waiting for the coordinator's reading, then the whole runs.
+- 2026-12-27T02:40Z The coordinator has accepted e273796cc and the three commits for the renderer's fork; they are in its next version.
+  - The page now says that a paste was measured on Wayland, and not on X11 or macOS.
+  - Next: merge the commit of T1592 that moves the pin, then the thirty-sixth build once it is on main, and run this task's own parts on that.
+- 2026-12-27T02:42Z Merged the commit that moves the renderer to its next version, with this task's three commits in it (774ca2db8).
+  - Waiting for the thirty-sixth build on main; then this task's own parts run on that.
+- 2026-12-27T03:31Z Merged main with the thirty-sixth build in it (ba2ef4073); one line of the canvas entry takes the new name of its text color.
+  - Two hosted jobs run on it, arm64 and x86_64: types, the Node tests, the Rust tests, clippy, and nine behaviour parts that type, paste or hand a field over.
+- 2026-12-27T03:53Z Piece 1 is handed in for the thirty-seventh build: head 5760982a4, with main's thirty-sixth and the renderer's next version in it.
+  - On arm64 and x86_64: types, Node tests, Rust tests, clippy and nine behaviour parts green. The first two jobs (gh-52051046907, gh-52051065525) were red for one thing, the interface's list, which lacked the shortest press; written, and kit-core's tests are green with it (gh-52052885141, gh-52052899022).
+  - Not run here: the two checks that need our compositor, and macOS since 3974308a4. The coordinator's whole run has them.
+  - Next: one try of accents in the macOS machine, and piece 2, each on the coordinator's word.
+- 2026-12-27T03:57Z Piece 1 is taken for the thirty-seventh build. Piece 2, the list of calls and the sending, begins on kit/t1825-calls.
+  - Its plan is with the coordinator: one function on the interface thread connects, writes, sends and wipes; JavaScript gets the open connection and reads the answer.
+  - Until the answer only the Rust part is written.
+- 2026-12-27T04:25Z Piece 2: the two red lines of gh-52054793355 (and of gh-52054814223, x86_64) are read; the check was wrong, not the program.
+  - The app answers Return before a letter typed after it reaches the field: the framework keeps the order of keys and answers (docs/threads.md). So what went out was what the person had confirmed. The second line only counted that call.
+  - The check now says so in a line of its own, and a run with that order switched off shows whether this reading is right.
+  - Two passwords that are not the same are checked with a page that does not look, with no timing in it.
+  - The list of calls and the client are held to the account service own interface and examples, which are on main (7dd901c45).
+  - Jobs under way: gh-52056495636 (arm64), gh-52056508227 (x86_64).
+- 2026-12-27T04:38Z Piece 2: the reading of the two red lines is proven; one test of mine does not compile and is repaired.
+  - With the holding of keys switched off, only the line about a letter after Return is red: notSame, and nothing sent (gh-52056495636, arm64). With it on, both password parts are green, 58 lines, on arm64 and x86_64 (gh-52056508227).
+  - Types, addon, the Node tests and the 85 tests of the backend are green on both.
+  - The tests of the core and clippy did not run there: the new test of the examples called a function that our base64 setup leaves out. Repaired; the core, clippy and four faults run again.
+  - gh-52056837279 and gh-52056851437 will be red in the same two steps for the same reason.
+- 2026-12-27T04:48Z Piece 2: the pushed code is green; two checks of mine could not fail and are repaired.
+  - Green on arm64 and x86_64: both password parts (58 lines), Node tests (react 217, system 221, cli 91), backend 85, types, addon (gh-52056837279, gh-52056851437); core 427 unit tests and the rest, clippy (gh-52057846674, gh-52057861392).
+  - With the wiping of the message taken out, the search of the window memory stayed green (gh-52056866024). A test of the core now looks at the stack the call ran on.
+  - With a wrong address of the service in the list, the test stayed green, for one address is the start of the other. It is compared whole now.
+  - The other faults turned red what was named, and one line more that follows from the same fault.
+  - Under way at the new commit: core, clippy and the faults on both architectures.
+- 2026-12-27T05:04Z Beside piece 2, asked by the coordinator: the kit workflow plan step counts every path that starts it (kit/plan-step-paths at 55f79f424, from main).
+  - Four entries were missing: the services interfaces, the recorded answers, the element of the native module, the check of desktop entries.
+  - A new check of the unit job compares the two lists both ways, and what the step answers for a file of each entry (kit/tests/ci/plan_test.py). It is red on main as it was, and with an entry taken out of either list.
+  - The desktop workflow has the same kind of list, and nothing is missing there.
+  - A run on Linux is under way (gh-52060355737).
+- 2026-12-27T05:05Z The check of the two lists in the kit workflow is green on Linux, and red there with an entry taken out (gh-52060355737). Head 55f79f424 handed to the coordinator for the thirty-eighth.
+- 2026-12-27T05:13Z Piece 2 is settled and handed to the coordinator: kit/t1825-calls at a9e994396.
+  - Green on arm64 and x86_64: password parts, Node tests, backend, types and addon at fe1377483; core (428 unit tests) and clippy at 3ef718438. Since fe1377483 only tests of the core and the design page changed.
+  - Every fault turns its named lines red. The search of the window memory finds a message left on the heap (gh-52060037649); the wiping itself is judged by a new test of the core, on Linux.
+  - Not run: macOS, the interface-thread model, the real accounts service, the whole workflow.
+  - Next: both outside readers, started by the coordinator.
+- 2026-12-27T05:30Z Piece 2: both readings are in, with work. The points are with the coordinator by message; repairs begin with the core and react, each with its fault seen red.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T01:59Z
+updated: 2026-12-27T05:21Z
 parent: T197
 ---
 
@@ -88,3 +88,20 @@ The lab machine and every dev image are reached over the network, so a start wit
 - 2026-12-27T01:59Z Local checks pass: the elements' list and graph (no networkd element left), the units, the test groups, the installer's and the locks check's own tests, the harness, and the computer's answers on Linux.
   - G16 also asks wpa_supplicant as the person, and G22 compares the locks of both network services with their processes.
   - Not run on an image yet: the full run waits for the coordinator's word.
+- 2026-12-27T02:28Z Only the system changes the networks until the service is there: done on the branch, commit 57c71a34c, signed, not pushed.
+  - On the bus: one file of ours in the place of the two that came with NetworkManager and wpa_supplicant. Root alone calls them and hears them.
+  - In polkit: one rule that refuses each of NetworkManager's 17 rights to everyone, with no question. Root is not asked.
+  - Who used them as a person: only readers, the portal and the apps' service. Both go on as on today's image, and the apps' service is refused in 7 ms.
+  - Tried in containers with a real NetworkManager and polkit, and with our image's own polkit and portal; no virtual machine, no build.
+  - With our files the person and an administrator are refused at once; with the shipped files G16 fails, as it should.
+  - The portal says 'online' while there is a way out, with the bus closed.
+  - G16 is written anew for this, and asks the portal from a sandboxed app too. It has not run on an image yet: that comes with the full run.
+- 2026-12-27T02:29Z Read by the coordinator: only the system changes the networks until the service is there, by one rule and one bus file.
+  - Pushed for its full run when the eighth joint branch is on main and its images are stored.
+- 2026-12-27T02:44Z A question from the network service's work, settled: while only the system may ask about networks, the apps service does not hear that data costs money.
+  - That is as today: no image knows it now, and without the service nobody can join a Wi-Fi network or a phone's hotspot either.
+  - The service tells it in its file, and the apps service reads it there (T898). The service goes into the images for people before any Wi-Fi does.
+- 2026-12-27T05:21Z Pushed for the full run, commit dbb78e72d, with main merged in (the eighth joint branch is in it; the ninth is not).
+  - One comment corrected: only the system reads and changes the networks until the service is there.
+  - The first job's checks pass locally on the merged tree, and the build graph loads.
+  - Next: the run's own results of G16 and NW1 to NW3, and anything red.

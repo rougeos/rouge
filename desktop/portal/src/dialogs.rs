@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use rouge_portal::bus::{BUS, is_from_bus, send};
 use tokio::sync::mpsc;
 use zbus::message::{Builder, Flags, Type};
 use zbus::names::OwnedUniqueName;
@@ -23,7 +24,6 @@ use zbus::{Connection, Message};
 use self::entry::Entry;
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
-use crate::bus::{BUS, is_from_bus, send};
 use crate::{PATH, say};
 
 pub const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";

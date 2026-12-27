@@ -9,6 +9,7 @@
 // `snap-next`. On macOS the renderer's own offscreen host replaces sway (no window either).
 import { build } from "esbuild";
 import { interfaceLine } from "@rouge-kit/cli/interface-line";
+import { compileCatalogs, packagesOf, writeCatalogs } from "@rouge-kit/cli/catalogs";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -60,7 +61,11 @@ async function bundleCanvas(folders, outfile) {
       styleCompilerEsbuild({ css: join(APP, "src/app.css") }),
     ],
     logLevel: "error",
+    metafile: true,
   });
+  // The translations of the packages shown, as an app's build writes them (KIT_LANG picks one).
+  const inputs = Object.keys(r.metafile.inputs).filter((path) => !path.includes(":")).map((path) => resolve(path));
+  writeCatalogs(outfile, compileCatalogs({ app: APP, packages: packagesOf(inputs) }));
   return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length };
 }
 

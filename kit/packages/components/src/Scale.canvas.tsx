@@ -62,7 +62,7 @@ const SizeRow = tiwi(Row)`
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[900px]
 `;
@@ -88,7 +88,7 @@ const ScaleRows: FC = () => {
               <Name>
                 <Heading>
                   <Text $weight="medium">{size}</Text>
-                  <Text $tone="tertiary">{`${m.height} high, r ${m.radius}, ${m.text}/${m.line}, pad ${m.pad}, icon ${m.icon}, box ${m.box}`}</Text>
+                  <Text $tone="secondary">{`${m.height} high, r ${m.radius}, ${m.text}/${m.line}, pad ${m.pad}, icon ${m.icon}, box ${m.box}`}</Text>
                 </Heading>
               </Name>
               <Button size={size} testID={id("button")}>Button</Button>

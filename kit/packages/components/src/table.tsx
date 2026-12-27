@@ -11,7 +11,7 @@
 // window); no lines between rows; alternating rows off by default (a band of white 5% in dark,
 // black 3.5% in light when on). A click on a header sorts by it ascending, a second click
 // descending; the indicator is a chevron at the column's end, up for ascending.
-// Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 14 pt text (the control scale);
+// Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 13 pt text (the control scale);
 // cell text 8 pt inside the selection, as AppKit's; header titles 12 pt (the smallest of our
 // ladder); the selection's look `accent` by default, as macOS draws it (owner, 2026-12-23), where a
 // sidebar's is `fill`; alternating rows and the row height were put to the owner in compare entries.
@@ -179,8 +179,11 @@ export interface TableEdit {
   readonly text: string;
   /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
   readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** The draft cannot be used: the field's border says so. The words are the app's. */
-  readonly isInvalid?: boolean;
+  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
+   *  drawn under it, over the rows below, and said by assistive technology; nothing moves. It stays
+   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
+   *  can be used. */
+  readonly error?: Text;
   readonly onChange?: (text: string) => void;
   /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
    *  none; while it gives it, the field keeps its draft, its caret and the focus. */
@@ -425,7 +428,6 @@ const HeaderCell = tiwi.view`
   min-w-0
   text-secondary
   active:bg-fill-2
-  inactive:text-tertiary
 
   ${{
     start: {
@@ -552,7 +554,7 @@ const EmptyLayout = tiwi.view`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Around the rows, whose scroll view fills the room.
@@ -627,7 +629,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      off: "text-tertiary",
+      off: "opacity-disabled",
       f1: `
         rounded-md
         bg-fill-3
@@ -887,10 +889,20 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
+  // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
+  const [isEditAway, setEditAway] = useState(false);
+  const editAt = useRef(editIndex);
+  editAt.current = editIndex;
+  const lookForEdit = useCallback(() => {
+    const at = editAt.current, r = range.current;
+    setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
+  }, []);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
+    lookForEdit();
   }, [reportInView]);
+  useLayoutEffect(lookForEdit, [editIndex]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1123,7 +1135,8 @@ export function Table<T>(props: TableProps<T>) {
           label={editing.label}
           text={editing.text}
           initialSelection={editing.initialSelection}
-          isInvalid={editing.isInvalid}
+          error={editing.error}
+          isAway={isEditAway}
           isPreview={!!forced.forceState?.includes("focus")}
           metrics={m}
           height={rowHeight - 4}

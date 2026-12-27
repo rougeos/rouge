@@ -13,7 +13,7 @@
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
   --color-chrome: light-dark(#e5e5e5, #181818);
   --color-window-content: light-dark(#ffffff, #040404);
-  --color-material: light-dark(rgb(255 255 255 / 0.8), rgb(30 30 30 / 0.76));
+  --color-material: light-dark(rgb(242 242 242 / 0.84), rgb(27 27 27 / 0.85));
 
   /* ------------------------------------------------------------------ fills */
   --color-fill-1: light-dark(rgb(0 0 0 / 0.03), rgb(255 255 255 / 0.05));
@@ -38,11 +38,10 @@
   /* ------------------------------------------------------------------ text */
   --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
   --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
-  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.3));
+  --text-color-secondary-material: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.68));
+  --text-color-disabled: light-dark(rgb(0 0 0 / 0.36), rgb(255 255 255 / 0.36));
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
-  --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
-  --text-color-placeholder: light-dark(#767676, #8c8c8c);
 
   /* ------------------------------------------------------------------ accent */
   --color-accent: light-dark(#f0b100, #d08700);
@@ -177,18 +176,10 @@
 
   :root[data-appearance="light"] {
     color-scheme: light;
-    --opacity-disabled: 40%;
   }
 
   :root[data-appearance="dark"] {
     color-scheme: dark;
-    --opacity-disabled: 65%;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-appearance="light"]) {
-      --opacity-disabled: 65%;
-    }
   }
 
   html,

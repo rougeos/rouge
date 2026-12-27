@@ -1,6 +1,7 @@
-// The desktop's own notices on the canvas (T1781): the banners and the column's list as the desktop
-// draws them, over a fake of the list's controller. Each of the five the desktop says, and an app
-// that quit twice over, so that the button under its newest is there. Every value is made up.
+// The desktop's notices on the canvas: the banners and the column's list as the desktop draws them, over a
+// fake of the list's controller. Each of the five the desktop says by itself (T1781), an app that quit twice
+// over, so that the button under its newest is there, and two that an app sent (T1832), one of them with no
+// text under its title. Every value is made up.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Column, Row } from "@rouge-kit/components";
@@ -40,9 +41,14 @@ const BATTERY = notice(2, { kind: "battery", title: "Battery is low", body: "7% 
 const LOW = notice(3, { kind: "spaceLow", title: "Disk space is low", body: "4.2 GB is left. Delete files you no longer need.", isCritical: false });
 const OUT = notice(4, { kind: "spaceOut", title: "The disk is almost full", body: "310 MB is left. Apps may not be able to save your work." });
 const CUT = notice(5, { kind: "changesLost", title: "Recent changes may be missing", body: "The computer lost power before everything was saved. Check your latest work.", time: "Tue" });
+const MESSAGE = notice(7, {
+  kind: "app", app: "com.example.Chat", appName: "Chat", title: "Mia", body: "Lunch at noon? The place by the river has a table outside, and Ben would come too if we are done by two.",
+  isCritical: false, isUnread: true, isOpenable: true,
+});
+const CALL: NoticeView = { ...MESSAGE, id: 8, title: "Missed call from Ben", body: "", isUnread: false, time: "Mon" };
 
-const BANNERS: readonly NoticeView[] = [BATTERY, QUIT, CUT];
-const GROUPS: readonly (readonly NoticeView[])[] = [[BATTERY], [QUIT, { ...QUIT, id: 6, isUnread: false, time: "Mon" }], [LOW], [OUT], [CUT]];
+const BANNERS: readonly NoticeView[] = [BATTERY, MESSAGE, QUIT];
+const GROUPS: readonly (readonly NoticeView[])[] = [[BATTERY], [MESSAGE], [CALL], [QUIT, { ...QUIT, id: 6, isUnread: false, time: "Mon" }], [LOW], [OUT], [CUT]];
 
 //
 // Style.
