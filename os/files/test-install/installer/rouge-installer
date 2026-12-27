@@ -120,7 +120,7 @@ def system_for_here():
     with open(FOLLOW_FILE) as f:
         names = dict(line.split() for line in f)
     card = ri.nvidia_card()
-    stored = "nvidia" if card and ("nvidia" in names or ri.stored_words("nvidia")) else None
+    stored = "nvidia" if card and ("nvidia" in names or ri.signed_words("rouge.installer.nvidia")) else None
     ri.journal(f"a graphics card of Nvidia's driver: {card or 'none'}; the system to install: {stored or 'standard'}")
     if stored and stored not in names:
         raise ri.Refuse(ri.STICK_DAMAGED, detail=f"the command line gives a system {stored}, and {FOLLOW_FILE} no name for it")

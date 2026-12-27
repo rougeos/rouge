@@ -11,7 +11,6 @@ import hashlib
 import json
 import os
 import re
-import resource
 import shutil
 import signal
 import subprocess
@@ -731,6 +730,8 @@ import tempfile
 LAYER = "sha256:" + hashlib.sha256(b"a layer").hexdigest()
 CONFIG = json.dumps({"architecture": "amd64", "config": {"Labels": {"containers.bootc": "1"}},
                      "rootfs": {"diff_ids": [LAYER]}}).encode()
+OWN = {"stored": f"@sha256:{'a' * 64}", "called": "this system's own (x)", "verity": "v" * 64,
+       "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
 
 
 def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None):
@@ -742,7 +743,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
     box = tempfile.mkdtemp(prefix="ri-run-")
     seen, named = [], [False]
 
-    def sh(name, *args, inp=None, into=None, **kw):
+    def sh(name, *args, inp=None, **kw):
         seen.append((name, args))
         if name == "sfdisk" and inp is not None and "finished" in inp:
             named[0] = True
@@ -765,9 +766,12 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
             out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
         if name == "bootc" and "inspect" in args:
             out = CONFIG + b"\n"
-        if into:
-            into.write(b"a layer")
         return ri.Ran(0, tool(name, args) or out, b"" if kw.get("binary") else "")
+
+    def layer(d, out):
+        seen.append(("bootc", ("layer", d)))
+        tool("bootc", ("layer", d))
+        out.write(b"a layer")
 
     def described(path):
         seen.append(("describe", ()))
@@ -790,11 +794,12 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
     os.makedirs = lambda p, *a, **kw: None if p == "/var/lib/containers/storage" else real["makedirs"](p, *a, **kw)
     kept = {n: getattr(ri, n) for n in ("sh", "describe", "same_description", "take_lock", "finished_script",
                                         "table_script", "check_image_info", "REPORT", "journal", "TOOL",
-                                        "take_given", "mounted_at", "only_one", "can_start")}
+                                        "take_given", "mounted_at", "only_one", "can_start", "stored_layer")}
     patched = {n: getattr(ri.Install, n) for n, _ in patches}
     methods = {n: getattr(ri.Install, n, None) for n in ("same", "table", "part", "discard", "wipe_signatures",
                                                           "written_back", "kernel_reads", "node")}
     ri.sh, ri.describe, ri.REPORT, ri.journal = sh, described, Heard(), lambda msg: None
+    ri.stored_layer = layer
     ri.TOOL = {n: n for n in ri.TOOLS}
     ri.same_description = lambda a, b: (True, None)
     ri.take_lock = lambda fd, what: seen.append(("lock", ()))
@@ -819,7 +824,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
             t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
             o["into"] = {role: p["id"] for role, p in given.items()}
         try:
-            r = ri.execute(t, o, [], "x86_64", image or {"self": True, "verity": "v" * 64, "digest": None})
+            r = ri.execute(t, o, [], "x86_64", image or OWN)
         except BaseException as e:  # noqa: BLE001
             r = e
     finally:
@@ -1946,59 +1951,119 @@ r, seen = drive(patches=[("table", lambda self, *a: None)],
 check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
       and r["why"] == ri.RoomShort.sentence, r)
 
-# A stick's second system (task T1759): taken from the stick's store, by the
-# two digests on the signed command line, and by nothing else.
-SECOND = {"self": False, "stored": "nvidia", "verity": "v" * 64, "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
-r, seen = drive(image=SECOND)
-check("the second system is installed from the folder made of the store's layers", told(r, failed=False)
+# The systems of a stick (tasks T1759, T2016): taken from the stick's store, by
+# the digests that hang on the signed command line, and by nothing else.
+r, seen = drive()
+check("a stick's system is installed from the folder made of the store's layers", told(r, failed=False)
       and any(n == "unshare" and "--source-imgref=oci:/var/tmp/stored" in a for n, a in seen)
-      and not any(n == "bootc" and "copy-to-storage" in a for n, a in seen), r)
-r, _ = drive(image={**SECOND, "verity": "w" * 64})
+      and [a for n, a in seen if n == "bootc" and "layer" in a] == [("layer", LAYER)], r)
+r, _ = drive(image={**OWN, "verity": "w" * 64})
 check("an installed system with another digest is a failure", told(r, failed=True, nothing_written=False, code=None), r)
-UNREAD = failing((lambda n, a: "layer" in a, ri.ToolFailed("x", detail="EIO")))
 wrong = json.dumps({"rootfs": {"diff_ids": ["sha256:" + "0" * 64]}}).encode()
-for what, tool, image in (
-        ("a layer that cannot be read", UNREAD, SECOND),
-        ("a layer that comes back changed", lambda n, a: wrong if n == "bootc" and "inspect" in a else None,
-         {**SECOND, "config": hashlib.sha256(wrong).hexdigest()}),
-        ("another config than the one checked", lambda n, a: wrong if n == "bootc" and "inspect" in a else None, SECOND)):
-    r, seen = drive(tool=tool, image=image)
+for what, tool in (("a layer that is damaged", failing((lambda n, a: "layer" in a, ri.StickDamaged("EIO")))),
+                   ("another config than the one checked", lambda n, a: wrong if n == "bootc" and "inspect" in a else None)):
+    r, seen = drive(tool=tool)
     check(f"{what}: the stick is damaged, said as before the erase", told(r, failed=True, nothing_written=False, code="source")
           and r["why"].startswith(ri.STICK_DAMAGED) and not any(n == "unshare" for n, _ in seen), r)
-kept_refuses = ri.disk_refuses
 for what, number, code in (("a full disk", errno.ENOSPC, "room_short"), ("a disk that fails", errno.EIO, None)):
-    ri.disk_refuses = lambda fd, number=number: OSError(number, os.strerror(number))
-    r, _ = drive(tool=UNREAD, image=SECOND)
+    r, _ = drive(tool=failing((lambda n, a: "layer" in a, OSError(number, os.strerror(number)))))
     check(f"{what} is not told as a damaged stick", told(r, failed=True, nothing_written=False, code=code)
           and ri.STICK_DAMAGED not in r["why"], r)
-ri.disk_refuses = kept_refuses
-with tempfile.TemporaryFile() as f:
-    f.write(b"x")
-    f.flush()
-    check("a disk that takes more", ri.disk_refuses(f.fileno()) is None and os.path.getsize(f.fileno()) == (1 << 20) + 1)
-    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
-    for what, most in (("takes only a part", (1 << 20) + 5000), ("takes nothing", (1 << 20) + 1)):
-        # A file that may not grow past that stands for the end of the room.
-        resource.setrlimit(resource.RLIMIT_FSIZE, (most, limits[1]))
+
+with tempfile.TemporaryDirectory() as d:
+    kept = ri.TOOL, ri.STICK_SECONDS, ri.READ_SECONDS
+    big = bytes(range(256)) * (3 << 12)         # 3 MiB: more than one piece
+    BIG = "sha256:" + hashlib.sha256(big).hexdigest()
+    with open(os.path.join(d, "layer"), "wb") as f:
+        f.write(big)
+
+    def layer(script, name=BIG, out=None):
+        """What stored_layer makes of a bootc that is this script: (the bytes
+        told, or what it raised)."""
+        ri.TOOL = {"bootc": os.path.join(d, "bootc")}
+        with open(ri.TOOL["bootc"], "w") as f:
+            f.write(f"#!/bin/sh\nPATH=/usr/bin:/bin\ncd {d}\n{script}\n")
+        os.chmod(ri.TOOL["bootc"], 0o755)
+        told = []
         try:
-            os.ftruncate(f.fileno(), (1 << 20) + 1)
-            got = ri.disk_refuses(f.fileno())
-        finally:
-            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
-        check(f"a disk that {what} more", isinstance(got, OSError), got)
-if os.path.exists("/dev/full"):
-    with open("/dev/full", "wb", buffering=0) as f:
-        check("a full disk says so", ri.disk_refuses(f.fileno()).errno == errno.ENOSPC)
+            ri.stored_layer(name, out, told.append)
+        except Exception as e:  # noqa: BLE001
+            return e
+        return sum(told)
+
+    check("a layer is read whole and counted", layer("cat layer") == len(big), layer("cat layer"))
+    with open(os.path.join(d, "copy"), "w+b") as f:
+        got = layer("cat layer", out=f)
+        f.seek(0)
+        check("and written where it is asked for", got == len(big) and f.read() == big, got)
+    ri.STICK_SECONDS = ri.READ_SECONDS = 1
+    for what, script, name in (("that comes back changed", "cat layer", "sha256:" + "0" * 64),
+                               ("that ends early", "head -c 1000 layer; echo EIO >&2; exit 1", BIG),
+                               ("whose reading fails at its end", "cat layer; exit 1", BIG),
+                               ("that stops coming", "head -c 1000 layer; sleep 30", BIG),
+                               ("whose tool does not end", "cat layer; exec >&-; sleep 30", BIG)):
+        got = layer(script, name)
+        check(f"a layer {what} is the stick's fault", isinstance(got, ri.StickDamaged) and "not found" not in got.detail, got)
+    got = layer("cat layer; kill -9 $$")
+    check("a tool that was killed is not", isinstance(got, ri.ToolFailed) and not isinstance(got, ri.Told), got)
+    if os.path.exists("/dev/full"):
+        with open("/dev/full", "wb", buffering=0) as f:
+            got = layer("cat layer", out=f)
+            check("nor is a disk that is full", isinstance(got, OSError) and got.errno == errno.ENOSPC, got)
+    ri.TOOL, ri.STICK_SECONDS, ri.READ_SECONDS = kept
+
+
+def read_stored(sizes=ri.Ran(0, '{"size": 7, "verity": "x"}', ""), damaged=None):
+    """Two systems that share a layer, read: (what came out, the layers read,
+    what was told)."""
+    configs = {n: json.dumps({"rootfs": {"diff_ids": ds}}).encode() for n, ds in (("@own", ["a", "both"]), ("other", ["both", "b"]))}
+    kept, read, told = (ri.sh, ri.stored_layer), [], []
+
+    def layer(d, tell):
+        read.append(d)
+        if d == damaged:
+            raise ri.StickDamaged(d)
+        tell(3)
+        tell(4)
+
+    ri.sh = lambda *a, **kw: ri.Ran(0, configs[a[-1]] + b"\n", b"") if "inspect" in a else sizes
+    ri.stored_layer = layer
+    try:
+        got = ri.read_stored([(n, "v", hashlib.sha256(c).hexdigest(), n) for n, c in configs.items()], lambda *a: told.append(a))
+    except ri.StickDamaged as e:
+        got = e
+    finally:
+        ri.sh, ri.stored_layer = kept
+    return got, read, told
+
+
+got, read, told_ = read_stored()
+check("two systems are read whole, a layer that they share once", got == 21 and read == ["a", "both", "b"]
+      and told_ == [(n, 21) for n in (0, 3, 7, 10, 14, 17, 21)], (got, read, told_))
+got, read, _ = read_stored(damaged="both")
+check("one damaged layer is enough", isinstance(got, ri.StickDamaged) and read == ["a", "both"], (got, read))
+got, read, _ = read_stored(sizes=ri.Ran(1, "", "no such layer"))
+check("so is one whose size cannot be told", isinstance(got, ri.StickDamaged) and "no such layer" in got.detail and not read, got)
+
 with tempfile.TemporaryDirectory() as d:
     kept = ri.CMDLINE, ri.sh, ri.PCI, ri.journal
-    ri.CMDLINE, D1, D2 = os.path.join(d, "cmdline"), "1" * 128, "2" * 128
+    ri.CMDLINE, D1, D2, asked = os.path.join(d, "cmdline"), "1" * 128, "2" * 128, []
 
-    def second(line, verity=ri.Ran(0, "1" * 128 + "\n", ""), config=CONFIG, status=0):
+    def second(line, verity=ri.Ran(0, "1" * 128 + "\n", ""), config=CONFIG, status=0, other="nvidia", booted=None,
+               manifest=b""):
+        def sh(name, *a, **kw):
+            if a[0] == "status":
+                return booted
+            if "inspect" in a:
+                return ri.Ran(status, (manifest if "--manifest" in a else config) + b"\n", b"none")
+            asked.append(a[-1])
+            return verity
+
         with open(ri.CMDLINE, "w") as f:
             f.write(line + "\n")
-        ri.sh = lambda *a, **kw: ri.Ran(status, config + b"\n", b"none") if "inspect" in a else verity
+        ri.sh = sh
         try:
-            return ri.check_image({"stored": "nvidia", "self": False}, "x86_64")
+            return ri.check_image({"stored": other, "self": other is None}, "x86_64")
         except ri.Refuse as e:
             return str(e)
 
@@ -2006,11 +2071,11 @@ with tempfile.TemporaryDirectory() as d:
         data = json.dumps({**json.loads(CONFIG), **change}).encode()
         return {"line": f"rouge.installer.nvidia={D1}:{hashlib.sha256(data).hexdigest()}", "config": data}
 
-    WORD = f"rouge.installer.nvidia={D1}:{SECOND['config']}"
+    WORD = f"rouge.installer.nvidia={D1}:{OWN['config']}"
     LINE = f"composefs.digest=v1-sha512-12:{D2} rouge.installer=1 {WORD}"
     got = second(LINE)
     check("the second system is known by the command line's two digests", got["verity"] == D1 and got["stored"] == "nvidia"
-          and got["config"] == SECOND["config"], got)
+          and got["config"] == OWN["config"], got)
     for what, case in (("another system in the store", {"line": LINE, "verity": ri.Ran(0, D2 + "\n", "")}),
                        ("one that cannot be worked out", {"line": LINE, "verity": ri.Ran(1, "", "no such")}),
                        ("none in the store", {"line": LINE, "config": b"", "status": 1}),
@@ -2023,6 +2088,35 @@ with tempfile.TemporaryDirectory() as d:
                        ("no digest on the command line", {"line": "rouge.installer.nvidia=x"})):
         got = second(**case)
         check(f"refused: {what}", got == ri.STICK_DAMAGED, got)
+
+    # The system that runs: bootc names its manifest, which names the config,
+    # and the signed command line gives the composefs digest.
+    MANIFEST = json.dumps({"config": {"digest": f"sha256:{OWN['config']}"}}).encode()
+    AT = f"sha256:{hashlib.sha256(MANIFEST).hexdigest()}"
+
+    def status(image="ghcr.io/x/y:z", digest=AT, code=0):
+        return ri.Ran(code, json.dumps({"status": {"booted": {"image": {"image": {"image": image}, "imageDigest": digest}}}}), "")
+
+    own = {"line": f"composefs.digest=v1-sha512-12:{D1} rouge.installer=1", "other": None, "booted": status(), "manifest": MANIFEST}
+    asked.clear()
+    got = second(**own)
+    check("the system that runs is known by the command line's digest and its manifest's", got["verity"] == D1
+          and got["config"] == OWN["config"] and got["stored"] == f"@{AT}" and asked == [f"@sha256:{OWN['config']}"]
+          and "this system's own (ghcr.io/x/y:z)" in got["shown"], (got, asked))
+    CANNOT = "this system's own image cannot be read"
+    for what, change, want in (
+            ("another system in the store", {"verity": ri.Ran(0, D2 + "\n", "")}, ri.STICK_DAMAGED),
+            ("another manifest in the store", {"manifest": wrong}, ri.STICK_DAMAGED),
+            ("another config in the store", {"config": wrong}, ri.STICK_DAMAGED),
+            ("nothing in the store", {"status": 1}, ri.STICK_DAMAGED),
+            ("no digest on the command line", {"line": "rouge.installer=1"}, CANNOT),
+            ("two digests on the command line", {"line": f"{own['line']} composefs.digest=v1-sha512-12:{D2}"}, CANNOT),
+            ("a digest of another kind", {"line": f"composefs.digest={D1}"}, CANNOT),
+            ("a system without an image", {"booted": ri.Ran(0, '{"status": {"booted": null}}', "")}, CANNOT),
+            ("a name for a digest", {"booted": status(digest="latest")}, CANNOT),
+            ("bootc's failure", {"booted": status(code=1)}, CANNOT)):
+        got = second(**{**own, **change})
+        check(f"the system that runs, refused: {what}", str(got).startswith(want), got)
 
     said = []
     ri.PCI, ri.journal = os.path.join(d, "pci"), said.append

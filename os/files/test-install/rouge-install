@@ -92,6 +92,7 @@ import importlib.util
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import socket
@@ -203,6 +204,9 @@ LONG_SECONDS = 3600
 DISCARD_SECONDS = 600
 # What the policy's answer about a registry's image may take.
 PROXY_SECONDS = 300
+# The longest that a stick may give nothing at all while a layer is read. The
+# kernel itself tries a transfer again for some minutes.
+STICK_SECONDS = 300
 # Signatures of a member of a storage set: erasing one member damages the set
 # (any type ending in _member is one as well).
 MEMBER_TYPES = {"LVM2_member": "an LVM physical volume", "linux_raid_member": "a Linux RAID member",
@@ -1229,13 +1233,12 @@ def kill_group(p):
         pass
 
 
-def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None, into=None):
+def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None):
     """Run a program by its resolved path, in a session and process group of
     its own (a signal typed at the terminal does not reach it; the group is
-    killed when it fails or when this command is stopped). into: an open file
-    that takes what it prints, for what is too large for memory."""
+    killed when it fails or when this command is stopped)."""
     p = subprocess.Popen([TOOL[name], *args], stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
-                         stdout=into or subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
                          start_new_session=True, text=not binary, errors=None if binary else "replace", cwd="/")
     limit = limit or LONG_SECONDS
     try:
@@ -1856,74 +1859,147 @@ def nvidia_card():
     return card
 
 
-def stored_words(name):
-    """What the kernel's command line, signed with the stick's boot image, says
-    of the image NAME of the stick's store."""
-    word = f"rouge.installer.{name}="
-    return [w.removeprefix(word) for w in read(CMDLINE).split() if w.startswith(word)]
+def signed_words(word):
+    """The values that the kernel's command line, signed with the boot image,
+    gives for a word."""
+    return [w.removeprefix(f"{word}=") for w in read(CMDLINE).split() if w.startswith(f"{word}=")]
 
 
-def stored_config(name, digest):
-    """(the config of the image NAME of this stick's store, None), or (None,
-    why not) where it is not the one with that sha256. It names every layer by
-    its own sha256."""
-    r = sh("bootc", *STORE, "inspect", "--config", name, check=False, binary=True, limit=PROXY_SECONDS)
-    # The command prints a newline after the config that is not the config's.
-    config = r.stdout.removesuffix(b"\n")
-    got = hashlib.sha256(config).hexdigest()
+def stored_data(what, name, digest):
+    """(the config or the manifest of the image NAME of this stick's store,
+    None), or (None, why not) where it is not the one with that sha256. A
+    manifest names its config by its sha256, and a config every layer."""
+    r = sh("bootc", *STORE, "inspect", f"--{what}", name, check=False, binary=True, limit=PROXY_SECONDS)
+    # The command prints a newline after the data that is not the data's.
+    data = r.stdout.removesuffix(b"\n")
+    got = hashlib.sha256(data).hexdigest()
     if r.returncode or got != digest:
-        return None, (f"the config of the system {name} in the store: status {r.returncode}, sha256 {got}, not {digest}; "
+        return None, (f"the {what} of {name} in the store: status {r.returncode}, sha256 {got}, not {digest}; "
                       f"{r.stderr.decode('utf-8', 'replace').strip()[-400:]}")
-    return config, None
+    return data, None
 
 
-def check_stored(name, arch):
-    """The image NAME of this stick's store. The stick's signed command line
-    gives its composefs digest, as for this system's own, and its config's
-    sha256, for what the first says nothing of: the store must hold both now,
-    and the installed disk is compared in the end."""
-    said = stored_words(name)
+def own_system():
+    """The system that runs, as this stick's store has it: (its name there, the
+    composefs digest on the signed command line, its config's sha256, what it
+    is called). bootc knows its manifest."""
+    r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
+    try:
+        image = json.loads(r.stdout)["status"]["booted"]["image"]
+        called, manifest = image["image"]["image"], image["imageDigest"]
+        said = [re.fullmatch(r"v1-sha512-12:([0-9a-f]{128})", w) for w in signed_words("composefs.digest")]
+        if r.returncode or not re.fullmatch(r"sha256:[0-9a-f]{64}", manifest) or len(said) != 1 or not said[0]:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise Refuse("this system's own image cannot be read, so it cannot be installed without the network",
+                     detail=(r.stderr or r.stdout).strip()[-400:])
+    data, why = stored_data("manifest", f"@{manifest}", manifest.removeprefix("sha256:"))
+    if data is None:
+        raise Refuse(STICK_DAMAGED, detail=why)
+    return f"@{manifest}", said[0][1], json.loads(data)["config"]["digest"].removeprefix("sha256:"), \
+        f"this system's own ({printable(called)})"
+
+
+def other_system(name):
+    """The same of the other system that this stick holds, under that name: the
+    signed command line gives both digests."""
+    said = signed_words(f"rouge.installer.{name}")
     both = re.fullmatch(r"([0-9a-f]{128}):([0-9a-f]{64})", said[0]) if len(said) == 1 else None
     if not both:
         raise Refuse(STICK_DAMAGED, detail=f"the command line gives {len(said)} values for the system {name}, not one of "
                                            "a composefs digest and a config's sha256")
-    verity, digest = both.groups()
-    config, why = stored_config(name, digest)
+    return name, *both.groups(), f"the system {name} of this stick"
+
+
+def check_stored(name, verity, digest, called, arch):
+    """An image of this stick's store: the store must hold both digests now,
+    and the installed disk is compared with the first in the end. The config
+    says what the first says nothing of."""
+    config, why = stored_data("config", name, digest)
     if config is None:
         raise Refuse(STICK_DAMAGED, detail=why)
     c = json.loads(config)
     ok, why = check_image_info({"Architecture": c.get("architecture"), "Labels": c.get("config", {}).get("Labels")}, None, arch)
     if not ok:
-        raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {why}")
-    r = sh("bootc", *STORE, "compute-id", "--bootable", name, check=False, limit=PROXY_SECONDS)
+        raise Refuse(STICK_DAMAGED, detail=f"{called}: {why}")
+    # Here a digest means the config's, not the manifest's as above.
+    r = sh("bootc", *STORE, "compute-id", "--bootable", f"@sha256:{digest}", check=False, limit=PROXY_SECONDS)
     if r.returncode or r.stdout.strip() != verity:
-        raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
+        raise Refuse(STICK_DAMAGED, detail=f"{called}, in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
                                            f"the command line's digest: {verity}")
-    return {"self": False, "stored": name, "digest": None, "verity": verity, "config": digest,
-            "shown": f"the system {name} of this stick, copied without the network\n             composefs digest {verity}"}
+    return {"stored": name, "digest": None, "verity": verity, "config": digest, "called": called,
+            "shown": f"{called}, copied without the network\n             composefs digest {verity}"}
 
 
-def disk_refuses(fd):
-    """Why the disk under an open file takes no more, as an OSError, or None:
-    asked by writing a little more to the file and to the disk."""
-    more = bytes(1 << 20)
+def stored_layer(d, out=None, tell=lambda size: None):
+    """The layer D (its sha256) of this stick's store, read whole: the tar that
+    it was, to an open file if one is given. The kernel compares every block it
+    reads there with the file's fs-verity digest, the store that digest with the
+    file's name, and this the tar with D. What the stick does not give back is
+    StickDamaged; a write that fails is an OSError."""
+    p = subprocess.Popen([TOOL["bootc"], *STORE, "layer", d], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, env=child_env(), start_new_session=True, cwd="/")
+    got = hashlib.sha256()
     try:
-        os.lseek(fd, 0, os.SEEK_END)
-        if os.write(fd, more) < len(more):
-            return OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-        os.fsync(fd)
-    except OSError as e:
-        return e
-    return None
+        while True:
+            if not select.select([p.stdout], [], [], STICK_SECONDS)[0]:
+                raise StickDamaged(f"the layer {d}: nothing came for {STICK_SECONDS} s")
+            piece = os.read(p.stdout.fileno(), 1 << 20)
+            if not piece:
+                break
+            if out:
+                out.write(piece)
+            got.update(piece)
+            tell(len(piece))
+        try:
+            said = p.communicate(timeout=READ_SECONDS)[1].decode("utf-8", "replace").strip()[-400:]
+        except subprocess.TimeoutExpired:
+            raise StickDamaged(f"the layer {d}: bootc did not end")
+    except BaseException:
+        kill_group(p)
+        if p.poll() is None:
+            left_behind(lambda: p.poll() is None)
+        raise
+    if p.returncode == -signal.SIGKILL:
+        # Short of memory, the kernel ends it: not the stick's fault.
+        raise ToolFailed("bootc was killed", detail=f"bootc was killed, reading the layer {d}")
+    if p.returncode or d != f"sha256:{got.hexdigest()}":
+        raise StickDamaged(f"the layer {d}: status {p.returncode}, sha256 {got.hexdigest()}; {said}")
+
+
+def read_stored(systems, tell):
+    """These systems of this stick's store (own_system, other_system), read
+    whole, a layer that they share once: StickDamaged where one is damaged.
+    tell(bytes read, bytes in all) at each piece. -> bytes in all."""
+    sizes, done = {}, 0
+    for name, _, digest, _ in systems:
+        config, why = stored_data("config", name, digest)
+        if config is None:
+            raise StickDamaged(why)
+        for d in json.loads(config)["rootfs"]["diff_ids"]:
+            if d not in sizes:
+                r = sh("bootc", *STORE, "layer", "--json", d, check=False, limit=PROXY_SECONDS)
+                if r.returncode:
+                    raise StickDamaged(f"the layer {d}: status {r.returncode}; {r.stderr.strip()[-400:]}")
+                sizes[d] = json.loads(r.stdout)["size"]
+    total = sum(sizes.values())
+
+    def more(size):
+        nonlocal done
+        done += size
+        tell(done, total)
+
+    tell(0, total)
+    for d in sizes:
+        stored_layer(d, tell=more)
+    return total
 
 
 def unpack_stored(name, digest, to):
     """The image NAME of this stick's store, with that config, as an OCI
-    folder: each layer is the tar that it was, given back by the store. (bootc's
-    own export only knows images that are installed.) A layer is compared with
-    its digest here, because bootc takes a wrong one from a folder. What the
-    stick does not give back whole is said as the stick's fault, but not what
-    the new disk does not take."""
+    folder: each layer is the tar that it was. (bootc's own export knows only
+    the images that are installed, and makes each layer anew.) The layers are
+    compared here, because bootc takes a wrong one from a folder."""
     kind, blobs = "application/vnd.oci.image", f"{to}/blobs/sha256"
     os.makedirs(blobs)
 
@@ -1933,28 +2009,19 @@ def unpack_stored(name, digest, to):
             f.write(data)
         return {"mediaType": f"{kind}.{what}.v1+json", "digest": f"sha256:{digest}", "size": len(data)}
 
-    config, why = stored_config(name, digest)
+    config, why = stored_data("config", name, digest)
     if config is None:
         raise StickDamaged(why)
     layers = []
     for d in json.loads(config)["rootfs"]["diff_ids"]:
         path = f"{blobs}/{d.removeprefix('sha256:')}"
-        with open(path, "w+b") as f:
-            try:
-                sh("bootc", *STORE, "layer", d, into=f)
-            except ToolHung:
-                raise
-            except ToolFailed as e:
-                own = disk_refuses(f.fileno())
-                if own is None:
-                    raise StickDamaged(e.detail)
-                if own.errno == errno.ENOSPC:
-                    raise RoomShort(f"{own}; {e.detail}")
-                raise ToolFailed("the disk does not take the system", detail=f"{own}; {e.detail}")
-            f.seek(0)
-            got = hashlib.file_digest(f, "sha256").hexdigest()
-        if d != f"sha256:{got}":
-            raise StickDamaged(f"the layer {d} of the system {name} came back as sha256:{got}")
+        try:
+            with open(path, "wb") as f:
+                stored_layer(d, f)
+        except OSError as e:
+            if e.errno == errno.ENOSPC:
+                raise RoomShort(f"{e}, writing the layer {d}")
+            raise ToolFailed("the disk does not take the system", detail=f"{e}, writing the layer {d}")
         layers.append({"mediaType": f"{kind}.layer.v1.tar", "digest": d, "size": os.path.getsize(path)})
     manifest = blob("manifest", json.dumps({"schemaVersion": 2, "mediaType": f"{kind}.manifest.v1+json",
                                             "config": blob("config", config), "layers": layers}).encode())
@@ -1967,25 +2034,10 @@ def unpack_stored(name, digest, to):
 def check_image(o, arch):
     """The image, resolved once to what will be installed, before anything is
     written: for the registry, one digest (the manifest for this machine),
-    checked to be a bootc image for this architecture; for this system's own,
-    its composefs digest, which the installed disk must have."""
-    if o.get("stored"):
-        return check_stored(o["stored"], arch)
-    if o["self"]:
-        r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
-        if r.returncode:
-            raise Refuse("this system's own image cannot be read, so it cannot be installed without the network",
-                         detail=(r.stderr or r.stdout).strip()[-400:])
-        try:
-            b = json.loads(r.stdout)["status"]["booted"]
-            name, verity = b["image"]["image"]["image"], b["composefs"]["verity"]
-            if b["image"]["architecture"] != OCI_ARCH[arch] or not re.fullmatch(r"[0-9a-f]{64,128}", verity):
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            raise Refuse("this system's own image cannot be read, so it cannot be installed without the network")
-        return {"self": True, "verity": verity, "digest": None,
-                "shown": f"this system's own ({printable(name)}), copied without the network\n"
-                         f"             composefs digest {verity}"}
+    checked to be a bootc image for this architecture; for one of this stick's
+    store, its composefs digest, which the installed disk must have."""
+    if o["self"] or o.get("stored"):
+        return check_stored(*(other_system(o["stored"]) if o.get("stored") else own_system()), arch)
     ref = o["from"] or o["follow"]
     r = sh("skopeo", "inspect", "--raw", "--retry-times", "2", "--", f"docker://{ref}", check=False, binary=True,
            proxy=o["proxy"])
@@ -2011,7 +2063,7 @@ def check_image(o, arch):
         raise Refuse(f"the image {ref} is not accepted by this system's image policy (its signature), or could not "
                      "be checked against it", detail=why)
     checked = "signature checked" if signature_asked(pinned) else "not signature-checked"
-    return {"self": False, "pinned": pinned, "digest": digest, "verity": None,
+    return {"pinned": pinned, "digest": digest, "verity": None,
             "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 
 
@@ -2384,11 +2436,8 @@ class Install:
         t0 = time.time()
         # The copy needs the target's space, so it comes after the erase:
         # everything about the image that can be checked before was.
-        if self.image["self"]:
-            say("copying this system's own image")
-            sh("bootc", "image", "copy-to-storage", "--target", local, tmp=tmp)
-        elif self.image.get("stored"):
-            say(f"copying the system {self.image['stored']} of this stick")
+        if self.image.get("stored"):
+            say(f"copying {self.image['called']}")
             # Under /var/tmp, which is this folder too (above): a path with no
             # sign in it that means something in an image's name.
             unpack_stored(self.image["stored"], self.image["config"], f"{tmp}/stored")
@@ -2398,10 +2447,9 @@ class Install:
             sh("skopeo", "copy", "--quiet", "--retry-times", "3", "--", f"docker://{self.image['pinned']}",
                source, tmp=tmp, proxy=self.o["proxy"])
         # What is in the store is what was shown, for this machine, a bootc
-        # image, before bootc reads anything from it. (This system's own
-        # image is exported anew by bootc, and the stick's other system by
-        # this command, so their digests differ from the published ones; each
-        # is checked by its composefs digest after the install.)
+        # image, before bootc reads anything from it. (An image of this stick
+        # gets a new manifest here, so its digest differs from the published
+        # one; it is checked by its composefs digest after the install.)
         r = sh("skopeo", "inspect", "--", source, tmp=tmp)
         try:
             info = json.loads(r.stdout)
