@@ -1,7 +1,7 @@
 ---
 id: T2066
 title: Software — Compare updating changed listings with replacing a catalog
-status: in-progress
+status: done
 owner: apps-catalog-delta
 area: apps
 created: 2026-12-27
@@ -39,3 +39,9 @@ Measure local SQLite work separately from reading AppStream. Use a small reprodu
   - Replay locally with python3 -B build/t2066/replay and repeat with --reverse. The trial keeps incoming listings in memory, pages through old ones in batches of 128 and makes no change to the app.
 - 2026-12-27T13:20Z checked: Check insertion, editing, removal, a canceled update and separation of sources. Explain how to preserve the source and catalog marks on results.
 - 2026-12-27T13:21Z The coordinator replayed the reversed order. With 3,430 generated builds, the median small change took 2.61 ms and full replacement took 10.59 ms. Cancel, reopen, a second connection and 10,290 peer rows passed.
+- 2026-12-27T13:21Z done
+
+## Result
+
+In 60fa64fc3 the trial and coordinator replay showed that an unchanged revision needs no listing reads or writes. For three differences among 3,430 prepared listings, median journal writes fell from 2.25 MB to 49 KB. Shifting 3,000 positions raised them to 1.43 MB.
+These are warm generated SQLite results. The app still needs a bounded importer and installed checks.

@@ -1,7 +1,7 @@
 ---
 id: T1003
 title: Store — Where the catalog reader should run
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
@@ -132,3 +132,9 @@ Lean: 1
 - 2026-12-27T13:20Z checked: Record the packaging choice, including what should happen if the build cannot produce the chosen format.
 - 2026-12-27T13:21Z I replayed T2066. Reusing a matching revision scanned zero listings and wrote zero bytes. Comparing all 3,430 prepared builds and applying three changes took 2.61 ms and 49,472 journal bytes. Full replacement took 10.59 ms and 2,245,432 bytes.
   - If 3,000 positions shifted, the incremental trial took 8.89 ms and 1,425,552 bytes. These are warm SQLite timings with generated rows. They exclude reading the XML, which took hundreds of milliseconds in the earlier published catalog trial.
+- 2026-12-27T13:21Z done
+
+## Result
+
+D557 landed in 60fa64fc3. Flatpak fetches catalogs and Software maintains a streaming reader. Matching catalog and source marks let a complete index skip the XML. One changed source needs one local pass.
+Kit T2067 and OS T2068 cover the native package trial. T2069 checks both signed builds. Bring an unavailable packaging route back to the owner.
