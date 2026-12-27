@@ -12,6 +12,9 @@ path = "src/lib.rs"
 # The first is what players load; the second is for the tests and the fuzz targets.
 crate-type = ["cdylib", "rlib"]
 
+[dependencies]
+libc = "0.2"
+
 [profile.release]
 opt-level = "s"
 lto = true

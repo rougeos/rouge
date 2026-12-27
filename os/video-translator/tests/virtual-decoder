@@ -1,0 +1,67 @@
+#!/bin/bash
+# Plays a generated film through the translator and the kernel's virtual decoder (visl), which
+# decodes nothing but traces every control it gets. Then the same film through GStreamer's own
+# elements for stateless decoders, to compare the two traces.
+#
+# For a machine that is thrown away afterwards: it installs packages, loads kernel modules and
+# opens the device files to everyone. Usage: tests/virtual-decoder FOLDER_FOR_RESULTS
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$1
+mkdir -p "$out"
+tracing=/sys/kernel/tracing
+
+echo "== build"
+cargo build --release --locked
+drivers=$out/drivers
+mkdir -p "$drivers"
+cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
+export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator
+
+echo "== machine"
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-bad >"$out/apt.log" 2>&1
+sudo modprobe visl
+# libva wants a graphics card's file to open; it is asked for nothing.
+sudo modprobe vgem || sudo modprobe vkms
+sudo udevadm settle
+sudo chmod a+rw /dev/video* /dev/media* /dev/dri/*
+ls -l /dev/video* /dev/media* /dev/dri
+card=$(find /dev/dri -name 'renderD*' | head -1)
+card=${card:-$(find /dev/dri -name 'card*' | head -1)}
+
+echo "== film"
+ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=25:duration=2 -c:v libx265 -preset fast \
+    -x265-params log-level=error -pix_fmt yuv420p "$out/film.h265"
+
+# traced NAME COMMAND...: runs it, and keeps what the decoder was given.
+traced() {
+    local name=$1
+    shift
+    echo 0 | sudo tee $tracing/tracing_on >/dev/null
+    echo | sudo tee $tracing/trace >/dev/null
+    echo 20000 | sudo tee $tracing/buffer_size_kb >/dev/null
+    echo 1 | sudo tee $tracing/events/visl_hevc_controls/enable >/dev/null
+    echo 1 | sudo tee $tracing/tracing_on >/dev/null
+    local status=0
+    timeout 60 "$@" >"$out/$name.log" 2>&1 || status=$?
+    echo 0 | sudo tee $tracing/tracing_on >/dev/null
+    sudo cat $tracing/trace >"$out/$name.trace"
+    echo "$name: exit $status, $(grep -c v4l2_ctrl_hevc_decode_params "$out/$name.trace" || true) pictures traced"
+    tail -15 "$out/$name.log"
+}
+
+echo "== vainfo"
+vainfo --display drm --device "$card" 2>&1 | tail -15 || true
+echo "== the translator, with FFmpeg"
+traced translator ffmpeg -v verbose -hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi \
+    -i "$out/film.h265" -f null -
+echo "== the same, each picture copied to the processor"
+traced copied ffmpeg -v verbose -hwaccel vaapi -hwaccel_device "$card" -i "$out/film.h265" -f framemd5 -
+echo "== GStreamer"
+gst-inspect-1.0 v4l2codecs 2>&1 | tail -15 || true
+traced gstreamer gst-launch-1.0 -q filesrc location="$out/film.h265" ! h265parse ! v4l2slh265dec ! fakesink
+sudo chown -R "$(id -u)" "$out"
+sudo dmesg | tail -20
