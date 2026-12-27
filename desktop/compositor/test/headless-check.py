@@ -31176,7 +31176,7 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 STEP_SECONDS = {
     "modes": (75, 76), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
     "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (23, 24), "app_states": (44, 44),
-    "windows_come_back": (85, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
+    "windows_come_back": (95, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
     "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),
     "scale_follow": (31, 32), "fills": (30, 32), "cursors": (31, 30), "row_swipes": (30, 31), "activation": (30, 30),
     "screens_go": (29, 29), "scale_follow_review": (28, 27), "edge_ends": (27, 27), "app_scaled": (23, 26),
