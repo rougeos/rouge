@@ -3944,7 +3944,8 @@ def t_session():
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
-            "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
+            "`rouge-session stop` first has the apps end, one that runs as a service and one in a scope of its own, each by a stop "
+            "of its unit and without an error (T2231); it ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
             "folder, no menu bar process and nothing in any session's cgroup of the user; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
@@ -4636,8 +4637,26 @@ except (ValueError, KeyError, TypeError):
             and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
         ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
 
+        # T2231: an app that runs as a service, and one that moved to a scope
+        # of its own as Flatpak's do, are asked to end while they have a
+        # display. One that loses it instead ends with an error and without a
+        # stop of its unit.
+        client = (f"/usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
+                  f"--size {size[0]}x{size[1]} --seconds 600")
+        apps = ("app-org.example.Ends@1.service", "app-flatpak-org.example.Ends-2.scope")
+        v.run(f"{mgr} systemd-run --user --quiet --slice=app.slice --unit={apps[0]} {client}; "
+              f"{mgr} systemd-run --user --quiet --unit=ends-2.service /usr/bin/systemd-run --user --scope --quiet "
+              f"--slice=app.slice --unit={apps[1]} {client}; sleep 4")
+        _, up = v.run(f"{mgr} systemctl --user is-active {' '.join(apps)}")
+
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
+        _, ends = v.run("journalctl --sync; " + "; ".join(
+            f"echo {n}: $(journalctl -b USER_UNIT={n} -o cat --no-pager | grep -c '^Stopping ') "
+            f"$({mgr} systemctl --user is-failed {n})" for n in apps))
+        checks["apps are asked to end while the desktop is there (T2231)"] = (
+            up.split() == ["active", "active"] and [l.split()[1:] for l in ends.splitlines() if l.startswith("app-")] == [["1", "inactive"]] * 2)
+        ev.append(f"--- two apps at the session's end: before {up.split()}; stops of their units, and whether they failed:\n{ends}")
         rc2, out2, g = facts(
             f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && "
             f"[ $(cat /sys/class/tty/tty0/active) = tty1 ] && break; sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "

@@ -212,6 +212,7 @@ Element `rouge/memory.bst`, every number a named setting with its source in the 
 - `app.slice` (`app.slice.d/50-rouge.conf`): `CPUWeight=100`, `ManagedOOMSwap=kill`, `ManagedOOMMemoryPressure=kill` at 30% for 10 s (2.2.2), `TasksMax=25%` of the system's tasks, so the session keeps room under the user's 33%.
 - Each app's scope (`app-.scope.d/50-rouge.conf`, which applies to every `app-*.scope`): `TasksMax=4096` (chosen, not measured).
 - Each app that runs as a service (`app-.service.d/50-rouge.conf`, which applies to every `app-*.service`, instances and transient ones included): the same `TasksMax=4096`.
+- Both are part of the desktop's target (`PartOf=graphical-session.target`, T2231): when the desktop ends, every app is asked to end first, while it still has a display. Test G3.
 - `background.slice`: upstream as it is (`CPUWeight=30`); not watched by oomd.
 - Not built: `OOMScoreAdjust` per app (whether a scope takes it was not checked), the protection chain on `user.slice`, `user-UID.slice` and `user@.service`, environments' slices (envd, spec 05).
 
