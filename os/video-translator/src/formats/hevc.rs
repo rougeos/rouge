@@ -547,6 +547,10 @@ fn field(flags: u32) -> u8 {
     }
 }
 
+/// How libva marks a picture that this one refers to: an earlier, a later or a long-term one.
+const IN_USE: u32 =
+    PICTURE_HEVC_RPS_ST_CURR_BEFORE | PICTURE_HEVC_RPS_ST_CURR_AFTER | PICTURE_HEVC_RPS_LT_CURR;
+
 /// The pictures that this one, or a later one, refers to.
 struct Dpb {
     entries: Vec<HevcDpbEntry>,
@@ -568,14 +572,19 @@ impl Dpb {
             long_term: vec![],
             has_stand_in: false,
         };
-        let listed = || {
-            let all = picture.references.iter().enumerate();
-            all.filter(|(_, it)| it.surface != INVALID_SURFACE && it.flags & PICTURE_HEVC_INVALID == 0)
-        };
-        let decoded: Vec<(i32, u64)> = listed()
+        let mut listed: Vec<(usize, &PictureHevc)> = picture
+            .references
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| it.surface != INVALID_SURFACE && it.flags & PICTURE_HEVC_INVALID == 0)
+            .collect();
+        // Those that this picture uses first, then those kept for later ones.
+        listed.sort_by_key(|(_, it)| it.flags & IN_USE == 0);
+        let decoded: Vec<(i32, u64)> = listed
+            .iter()
             .filter_map(|(_, it)| Some((it.order_count, references.timestamp(it.surface)?)))
             .collect();
-        for (at, it) in listed() {
+        for (at, it) in listed {
             let sets = [
                 (PICTURE_HEVC_RPS_ST_CURR_BEFORE, &mut dpb.before),
                 (PICTURE_HEVC_RPS_ST_CURR_AFTER, &mut dpb.after),
@@ -1018,7 +1027,6 @@ impl Header {
             bits.skip(1)?;
         }
         // The slice's data is handed over with its added bytes, so they count in an offset into it.
-        // That is our reading of the kernel's page; the other one is a build for tests.
         let is_counted = !cfg!(feature = "offset-as-read");
         header.size = bits.position() / 8 + if is_counted { bits.removed() } else { 0 };
         Ok(header)
@@ -1854,5 +1862,62 @@ mod tests {
         let of_p = HEVC_SLICE_CABAC_INIT | HEVC_SLICE_COLLOCATED_FROM_L0;
         let of_b = HEVC_SLICE_MVD_L1_ZERO | HEVC_SLICE_CABAC_INIT;
         assert_eq!(flags, [HEVC_SLICE_COLLOCATED_FROM_L0, of_p, of_b]);
+    }
+
+    #[test]
+    fn pictures_in_use_come_first_and_the_lists_follow_them() {
+        let mut film = start::recording();
+        // It uses two: one from before it, and a long-term one. The player lists them between thirteen
+        // others, one of which is a long-term one too.
+        let (_, mut sent) = film.pictures.pop().unwrap();
+        let long = PICTURE_HEVC_LONG_TERM_REFERENCE;
+        let flags = |at| match at {
+            3 => long | PICTURE_HEVC_RPS_LT_CURR,
+            6 => long,
+            11 => PICTURE_HEVC_RPS_ST_CURR_BEFORE,
+            _ => 0,
+        };
+        let references = std::mem::offset_of!(PictureParametersHevc, references);
+        for at in 0..15u32 {
+            // Surface 20 has the order 40 and was decoded at 200, and so on.
+            let place = references + at as usize * std::mem::size_of::<PictureHevc>();
+            for (field, value) in [20 + at, 40 + at, flags(at)].into_iter().enumerate() {
+                sent.picture[place + field * 4..][..4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        let lists = std::mem::offset_of!(SliceParametersHevc, lists);
+        for (at, place) in [(0, 11), (1, 3), (15, 3), (16, 11)] {
+            sent.slices[0].parameters[lists + at] = place;
+        }
+        let known = References::new(std::array::from_fn::<_, 15, _>(|at| {
+            (20 + at as u32, 200 + at as u64)
+        }));
+        let mut format = Hevc::default();
+        let decoder = crate::recording::decoder(&ALL, 600);
+        format.start(&decoder, &film.film).unwrap();
+        let requests = format.picture(&sent, &known).unwrap();
+
+        let decode: HevcDecodeParams = given(&requests, HEVC_DECODE_PARAMS)[0];
+        let order = [3, 11, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14];
+        assert_eq!(decode.num_active_dpb_entries, 15);
+        for (it, from) in decode.dpb.iter().zip(order) {
+            let is_long_term = it.flags & HEVC_DPB_LONG_TERM_REFERENCE != 0;
+            assert_eq!(
+                (it.timestamp, it.pic_order_cnt_val),
+                (200 + from, 40 + from as i32)
+            );
+            assert_eq!(is_long_term, from == 3 || from == 6);
+        }
+        assert_eq!((decode.num_poc_lt_curr, decode.poc_lt_curr[0]), (1, 0));
+        assert_eq!(
+            (decode.num_poc_st_curr_before, decode.poc_st_curr_before[0]),
+            (1, 1)
+        );
+        assert_eq!(decode.num_poc_st_curr_after, 0);
+        let slice: HevcSliceParams = given(&requests, HEVC_SLICE_PARAMS)[0];
+        assert_eq!(
+            (slice.ref_idx_l0[..2].to_vec(), slice.ref_idx_l1[..2].to_vec()),
+            (vec![1, 0], vec![0, 1])
+        );
     }
 }
