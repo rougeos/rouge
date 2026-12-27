@@ -9,7 +9,9 @@ its own, drawing with this machine's card; no screen, session or setting is touc
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
 import argparse
+import bisect
 import contextlib
+import ctypes
 import glob
 import importlib.util
 import json
@@ -18,6 +20,7 @@ import platform
 import signal
 import socket
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -61,6 +64,11 @@ FOURTH = [
     (("cut-6w-5120", 6, 0, 1, LARGE), [(2.5, True, False)]),
     (("none-1w-5120", 1, 0, 0, LARGE), [(5, True, False)]),
 ]
+# `--cores`: the everyday scene and three windows all drawing, each pass with its core's clock.
+CORES = [(s, [(5, True, False)]) for s, _ in FOURTH[:3]]
+# `--spare-flush`: without, a flush after each pass, a fence and a flush, without.
+SPARE = [(s, [(2.5, True, False, how) for how in (None, "flush", "handover", None)])
+         for s in (FOURTH[1][0], FOURTH[3][0])]
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -88,6 +96,71 @@ def cpu_s(pid):
     return (int(fields[11]) + int(fields[12])) / TICKS
 
 
+def core_of(path):
+    return int(path.split("/cpu/cpu")[1].split("/")[0])
+
+
+def told(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def asked_speed(pid):
+    """The least speed asked for the thread, of 1024, as the kernel gives it back; None where it
+    cannot be read."""
+    nr = {"x86_64": 315, "aarch64": 275}.get(platform.machine())
+    buf = ctypes.create_string_buffer(56)
+    if nr is None or ctypes.CDLL(None).syscall(nr, pid, buf, 56, 0) != 0:
+        return None
+    return struct.unpack_from("I", buf, 48)[0]
+
+
+def speed_read_back(pid, samples):
+    """Whether the whole speed for the thread that draws (T1591) was had, from `samples` of what
+    was asked and from what the kernel says is in effect."""
+    asked_of = [s["asked"] for _, s in samples if s.get("asked") is not None]
+    whole = sum(v == 1024 for v in asked_of)
+    in_effect = None
+    for line in (told(f"/proc/{pid}/task/{pid}/sched") or "").splitlines():
+        if line.startswith("effective uclamp.min"):
+            in_effect = int(line.split(":")[1])
+    governors = sorted({told(p) or "?" for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor")})
+    group = (told(f"/proc/{pid}/cgroup") or "").split("::")[-1]
+    of_group = told(f"/sys/fs/cgroup{group}/cpu.uclamp.min") if group else None
+    if not asked_of:
+        word = "NOT TOLD"
+    elif not whole:
+        word = "NOT ASKED OR REFUSED"
+    elif in_effect is None:
+        word = "asked and taken; what is in effect is NOT TOLD"
+    else:
+        word = "granted" if in_effect >= 1024 else "NOT GRANTED"
+    return (f"THE WHOLE SPEED (T1591): {word}; 1024 asked in {whole} of {len(asked_of)} readings, in effect {in_effect}, "
+            f"the group's cpu.uclamp.min {of_group or 'not told'}, governor {', '.join(governors) or 'not told'}")
+
+
+def by_core(rows, clocks):
+    """Each pass's core: its own clock at the pass's start, and the time since the pass before."""
+    times = [t for t, _ in clocks.samples]
+    top = {core_of(p): int(told(p)) / 1000 for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq")}
+    for i, r in enumerate(rows):
+        k = bisect.bisect_right(times, r["start_ms"]) - 1
+        r["core_mhz"] = clocks.samples[k][1].get("cores", {}).get(int(r["core_begin"])) if k >= 0 else None
+        r["core_top_mhz"] = top.get(int(r["core_begin"]))
+        r["since_ms"] = r["start_ms"] - rows[i - 1]["start_ms"] if i else None
+    for word, got in (("long  ", [r for r in rows if r["long"]]), ("others", [r for r in rows if not r["long"]])):
+        kinds = {}
+        for r in got:
+            kinds.setdefault(r["core_top_mhz"], []).append(r)
+        say(f"    {word} by the core they began on (its fastest MHz: passes, its clock then, middle): "
+            + (", ".join(f"{k or 0:.0f}: {len(v)} at {middle([r['core_mhz'] for r in v if r['core_mhz']]):.0f}"
+                         for k, v in sorted(kinds.items(), key=lambda x: x[0] or 0)) or "none")
+            + f"; since the pass before, middle {middle([r['since_ms'] for r in got if r['since_ms'] is not None]):.1f} ms")
+
+
 class Clocks:
     """The card's and the processors' speeds, where they are read without root: a sample every
     10 ms, in MHz."""
@@ -101,6 +174,8 @@ class Clocks:
     def __init__(self):
         self.files = {what: [(p, k) for pattern, k in patterns for p in sorted(glob.glob(pattern))] for what, patterns in self.FILES.items()}
         self.samples, self.stop = [], threading.Event()
+        # The compositor whose thread's asked speed is read with each sample.
+        self.pid = None
         self.thread = threading.Thread(target=self.read, daemon=True)
 
     def read(self):
@@ -116,6 +191,17 @@ class Clocks:
                         pass
                 if values:
                     now[what] = max(values)
+            cores = {}
+            for path, k in self.files.get("cpu", []):
+                try:
+                    with open(path) as f:
+                        cores[core_of(path)] = float(f.read()) * k
+                except (OSError, ValueError):
+                    pass
+            now["cores"] = cores
+            pid = self.pid
+            if pid:
+                now["asked"] = asked_speed(pid)
             self.samples.append((time.monotonic() * 1000, now))
 
     def between(self, what, a, b):
@@ -133,7 +219,7 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True, glass=0, alpha=False, scale=2, colors=COLORS, stamps=False):
+    def __init__(self, scene, kind, fences=True, glass=0, alpha=False, scale=2, colors=COLORS, stamps=False, spare=None):
         _, self.drawing, still, blur, size = scene[:5]
         self.kind, self.scale = kind, scale
         self.window = (size[0] // 2 * 25 // 32, size[1] // 2 * 7 // 8)
@@ -152,6 +238,8 @@ class Desktop:
             env["ROUGE_COMPOSITOR_TEST_FENCES"] = "1"
         if stamps:
             env["ROUGE_STAMPS"] = "1"
+        if spare:
+            env["ROUGE_SPARE"] = spare
         self.apps, self.logs, self.told = [], [], ""
         self.comp, self.ctl, cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
                                                        ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe} --connect {path}"))
@@ -626,7 +714,8 @@ def reading(rows, run, clocks):
     say(f"    long passes {len(long)} of {len(rows)}; apart, passes: middle {middle(gaps):.1f}, "
         + (f"{min(gaps)}-{max(gaps)}" if gaps else "not told"))
     say("    the mean of a pass, long / others (what is nought in both is left out):")
-    skip = ("start_ms", "long", "core_begin", "core_end", "card_mhz", "cpu_mhz")
+    by_core(rows, clocks)
+    skip = ("start_ms", "long", "core_begin", "core_end", "card_mhz", "cpu_mhz", "core_mhz", "core_top_mhz", "since_ms")
     cells = []
     for name in (n for n in rows[0] if n not in skip):
         a, b = mean([r[name] for r in long]), mean([r[name] for r in others])
@@ -647,13 +736,16 @@ def reading(rows, run, clocks):
         say("    in the middle gap: " + ", ".join(f"{k} {v * middle(gaps):.0f}" for k, v in total.items()))
 
 
-def stamped(scene, seconds, kind, clocks, stamps, load=False):
+def stamped(scene, seconds, kind, clocks, stamps, load=False, spare=None):
     busy = Desktop(("load", 1, 0, 0, SMALL), kind) if load else None
     try:
-        d = Desktop(scene, kind, glass=SIDEBAR, alpha=True, stamps=stamps)
+        d = Desktop(scene, kind, glass=SIDEBAR, alpha=True, stamps=stamps, spare=spare)
         try:
             asked(d.ctl, cmd="stamps")
+            clocks.pid, since = d.comp.pid, len(clocks.samples)
             run = watch(d, seconds)
+            run["speed"] = speed_read_back(d.comp.pid, clocks.samples[since:])
+            clocks.pid = None
             got = asked(d.ctl, cmd="stamps")
             run["commits"] = d.commits(run["offset"])
             run["told"] = f"{d.told}; {d.layouts()}"
@@ -663,7 +755,9 @@ def stamped(scene, seconds, kind, clocks, stamps, load=False):
         if busy:
             busy.close()
     passes = run["passes"]
-    say(f"\n  stamps {'on' if stamps else 'off'}{', with a second compositor loading the card' if load else ''}: {len(passes)} passes")
+    say(f"\n  stamps {'on' if stamps else 'off'}{', with a second compositor loading the card' if load else ''}"
+        + (f", a spare {spare} after each pass" if spare else "") + f": {len(passes)} passes")
+    say(f"    {run['speed']}")
     if bool(got["rows"]) != stamps:
         say(f"  THE STAMPS ARE NOT AS MEANT in {scene[0]}: {len(got['rows'])} rows")
     if len(passes) < 20:
@@ -673,7 +767,12 @@ def stamped(scene, seconds, kind, clocks, stamps, load=False):
     rows = [dict(zip(got["names"], row)) for row in got["rows"]]
     if rows:
         reading(rows, run, clocks)
-    run.update(stamps=stamps, load=load, rows=rows)
+    if spare and rows:
+        took = [r["spare_us"] for r in rows]
+        say(f"    the spare call, us: {four(took)}; over 1 ms {sum(v > 1000 for v in took)} times")
+        if not any(took):
+            say(f"  THE SPARE CALL IS NOT AS MEANT in {scene[0]}: never made")
+    run.update(stamps=stamps, load=load, spare=spare, rows=rows)
     return run
 
 
@@ -682,7 +781,7 @@ def fourth(plan, kind, seconds, clocks):
     scene, turns = plan
     say(f"\n== {scene[0]}: {scene[1] + scene[2]} windows as ours and the dock{'' if scene[3] else ' with no blur'}, "
         f"{scene[1]} drawing; ms, the 50th, 95th, 99th of 100 and the longest")
-    runs = [stamped(scene, seconds * long, kind, clocks, stamps, load) for long, stamps, load in turns]
+    runs = [stamped(scene, seconds * turn[0], kind, clocks, *turn[1:]) for turn in turns]
     return {"scene": scene[0], "runs": runs}
 
 
@@ -732,6 +831,8 @@ def main():
     ap.add_argument("--ours", action="store_true", help="windows as our apps make them against plain ones")
     ap.add_argument("--third", action="store_true", help="the everyday scene, cut 1 by turns, and the timers")
     ap.add_argument("--fourth", action="store_true", help="each pass's stamps: processor time, calls, render passes")
+    ap.add_argument("--cores", action="store_true", help="each pass's core and its clock")
+    ap.add_argument("--spare-flush", action="store_true", help="a call to the card after each pass, by turns with none")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -755,12 +856,22 @@ def main():
     elif a.third:
         wanted = [(third, s) for s in THIRD] + [(one_timer, s) for s in SHARING if s[5] == 8]
         a.seconds = min(a.seconds, 6.0)
-    elif a.fourth:
+    elif a.fourth or a.cores or a.spare_flush:
         a.seconds = min(a.seconds, 6.0)
-        wanted = [(fourth, s) for s in FOURTH]
+        wanted = [(fourth, s) for s in (CORES if a.cores else SPARE if a.spare_flush else FOURTH)]
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
     wanted = [(f, s) for f, s in wanted if a.only in (s[0][0] if f is fourth else s[0] if f is not fences else "fences")]
+    if a.cores or a.spare_flush:
+        # First of all: a trial without the whole speed is seen at once.
+        d = Desktop(FOURTH[0][0], a.windows, glass=SIDEBAR, alpha=True)
+        try:
+            clocks.pid = d.comp.pid
+            time.sleep(1)
+            say(speed_read_back(d.comp.pid, clocks.samples[-50:]))
+            clocks.pid = None
+        finally:
+            d.close()
     everything, failed = [], 0
     for how, scene in wanted:
         try:
@@ -782,7 +893,7 @@ def main():
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "ours" if a.ours else "third" if a.third else "fourth" if a.fourth else "report"
+    name = "sharing" if a.sharing else "ours" if a.ours else "third" if a.third else "fourth" if a.fourth else "cores" if a.cores else "flush" if a.spare_flush else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
     with open(os.path.join(OUT, f"{'all' if name == 'report' else name}.json"), "w") as f:

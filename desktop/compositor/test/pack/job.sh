@@ -50,6 +50,15 @@ grep -A8 'the mean of a pass' "$W/fourth.log" | head -30 | cut -c1-240
 grep -q '^THE END' "$W/fourth.log" && ! grep -q 'NOT AS MEANT' "$W/fourth.log" &&
   ! grep 'NOT MEASURED' "$W/fourth.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
   grep -q 'long passes' "$W/fourth.log" && grep -q 'a pass with what came before it' "$W/fourth.log" || { tail -30 "$W/fourth.log"; bad=1; }
+echo "== the cores' and the spare call's turns"
+for word in cores spare-flush; do
+  (unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --$word --windows shm --seconds 6) >"$W/$word.log" 2>&1 || true
+  grep -E '^== |THE WHOLE SPEED|by the core|the spare call|long passes|stamps (on|off)|NOT|^THE END' "$W/$word.log" | cut -c1-230
+  grep -q '^THE END' "$W/$word.log" && ! grep -q 'NOT AS MEANT' "$W/$word.log" &&
+    ! grep 'NOT MEASURED' "$W/$word.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
+    head -30 "$W/$word.log" | grep -q '^THE WHOLE SPEED' && grep -q 'by the core they began on' "$W/$word.log" || { tail -30 "$W/$word.log"; bad=1; }
+done
+grep -q 'the spare call, us' "$W/spare-flush.log" || bad=1
 echo "== the counts, seen to count: one flush planted in every pass"
 one=(--fourth --windows shm --seconds 4 --only none-1w-5120)
 flushes() { grep -oE 'a pass with what came before it: render passes [0-9.]+, flushes [0-9.]+' "$1" | head -1 | grep -oE '[0-9.]+$'; }
