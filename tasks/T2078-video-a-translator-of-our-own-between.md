@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:01Z
+updated: 2026-12-27T14:27Z
 parent: T2071
 ---
 
@@ -40,3 +40,22 @@ Whoever writes it has not read the source of the existing one, and does not read
   - VLC never waits for a picture before it shows it, so our library has to wait.
   - Written in Rust it is 333 KB, exports one name, and needs nothing newer than glibc 2.33. The oldest runtime in use on Flathub is Freedesktop 21.08.
   - Next: field-coded and 10-bit films, then the design page.
+- 2026-12-27T14:11Z The design stands: build/t2078/design.md. HEVC first, H.264 beside it by a second agent, VP9 third.
+  - The border between the common part and the formats is one trait: bytes in, bytes out, no system calls. One file a format.
+  - Tried: after a failure in mid-film neither mpv nor VLC goes back to the processor. At the first picture mpv does, VLC does not. So a film is refused when the decoder is opened, or not at all.
+  - Tried: FFmpeg leaves two header fields empty, so we read the slice headers ourselves.
+  - Going on with stage 1: the common part and plain HEVC, on base/video-translator.
+- 2026-12-27T14:14Z The design is accepted by the coordinator; stage 1 begins (the common part and plain HEVC).
+  - Added by the coordinator: the parts that read film data forbid unsafe code, and a check holds that.
+  - Added: one fuzz target a format from the start; recorded calls of the public films stay out of the repository; a film of absurd size is refused before the kernel is asked.
+  - The second agent starts on H.264 when the border is pushed.
+- 2026-12-27T14:20Z Interlaced H.264: nothing a player says before the first picture tells it from a progressive film (tried with VLC 3.0.24 and mpv 0.40.0, on interlaced frames and on separate fields).
+  - When every picture is refused, mpv goes over to the processor after 3 or 4 errors.
+  - VLC does not go over: all pictures failed and none was taken for display.
+  - Still to try: failing at an earlier call of the picture.
+  - Stage 1: the border to the formats, the bit reader and the HEVC structures are written, not compiled yet.
+- 2026-12-27T14:27Z Stage 1, first part pushed to base/video-translator (f040d31cb): the border to the formats, the bit reader, and HEVC's translation (Main and Main 10).
+  - Passed: 9 tests, the linter, and one minute of the HEVC fuzz target (4.1 million inputs, no fault).
+  - A stray unsafe line outside the border folder stops the build; tried.
+  - Not tried yet: a real film, a player, or any decoder. The driver's own part comes next.
+  - The second agent can start on H.264; what it must know is in os/video-translator/README.md.

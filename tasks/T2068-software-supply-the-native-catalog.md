@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:07Z
+updated: 2026-12-27T14:14Z
 parent: T1003
 ---
 
@@ -39,3 +39,11 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
   - A check script refuses a helper the stock Platform could not start.
   - The reader is pinned apart from the other elements (9bfb635d2 is newer than their pin), so own-elements check gets a named exception.
   - The image job builds it by name: one word added to the build line of base.yml.
+- 2026-12-27T14:12Z Pushed 1dbadd407 on base/app-store-reader, run 52120798644 (image and aarch64).
+  - By hand on arm64 Fedora: 13 crates with their license texts, links libc and libgcc_s only, newest glibc symbol 2.34, 464,544 bytes.
+  - Made-up faults refused: a program linking libz; a glibc limit of 2.16.
+  - Neither image graph holds a delivery element.
+  - main has since moved its pins to ae8d13980, which holds neither the reader nor the packager.
+- 2026-12-27T14:14Z Pushed two more branches.
+  - base/app-store-reader-package, ef551d279: the TEST app carries the reader as its helper; waits for the pins to hold T2067.
+  - base/reader-trial, run 52120974109: installs it on the stock Platform in both image jobs and runs the reader inside.

@@ -5,8 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:21Z
-blocked: the eleventh joint branch's full run and landing
+updated: 2026-12-27T14:12Z
 parent: T1940
 ---
 
@@ -25,11 +24,11 @@ The trial with two people (T1940) says what is there today.
 
 ## Done when
 
-- [ ] Two people signed in on an image, each on a terminal of their own; the front one signs out and the sign-in screen comes
-- [ ] A change of session by any other program is refused
-- [ ] A session that ends for good behind changes nothing on the screen
+- [x] Two people signed in on an image, each on a terminal of their own; the front one signs out and the sign-in screen comes
+- [x] A change of session by any other program is refused
+- [x] A session that ends for good behind changes nothing on the screen
 - [ ] What one person's program can read of another's is listed and held by a test
-- [ ] Read by both outside readers, and a full run is green
+- [x] Read by both outside readers, and a full run is green
 
 ## Log
 
@@ -65,3 +64,9 @@ The trial with two people (T1940) says what is there today.
 - 2026-12-27T11:20Z The run of the pushed head (a6bab9291) is green: base 52095132043, G3, G20, G26 and G27 among its tests, and accounts-root 52095132039. Waiting for the coordinator.
 - 2026-12-27T11:21Z Run 52095132043 on a6bab9291 read to its end: 262 checks pass, G3, G20, G26 and G27 among them. Joined to base/joint-11.
 - 2026-12-27T11:21Z blocked: the eleventh joint branch's full run and landing
+- 2026-12-27T14:12Z checked: Two people signed in on an image, each on a terminal of their own; the front one signs out and the sign-in screen comes
+- 2026-12-27T14:12Z checked: A change of session by any other program is refused
+- 2026-12-27T14:12Z checked: A session that ends for good behind changes nothing on the screen
+- 2026-12-27T14:12Z checked: Read by both outside readers, and a full run is green
+- 2026-12-27T14:12Z unblocked
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). What one person's program can read of another's is T1983's: that item stays open here until its test is there. One race in this work's own test is being repaired (base/g20-wait).

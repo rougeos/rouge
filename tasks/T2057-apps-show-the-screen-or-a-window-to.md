@@ -1,11 +1,12 @@
 ---
 id: T2057
 title: Apps: show the screen or a window to others, picked by the person
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:51Z
+updated: 2026-12-27T14:25Z
+blocked: Kit's word on the page
 parent: T1733
 ---
 
@@ -23,3 +24,23 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 
 - [ ] A page agreed with Kit says who draws the choice, who gives the picture and how it reaches the app
 - [ ] A sandboxed app shows one window to another computer after the person picked it, and nothing without that
+
+## Log
+
+- 2026-12-27T14:13Z started
+- 2026-12-27T14:14Z The repository's own sources are read. Found: rouge-portal lives in desktop/portal (Kit's), not under os/services. What a hidden window looks like in a shared screen is already proposed (T1139). The agents' desktop already asks for a picture of one window alone, so one piece in the compositor can serve both. Next: how the portal's front end, the browsers and PipeWire do it, in their source.
+- 2026-12-27T14:21Z The outside sources are read: Chromium 159, Electron, Firefox 162, PipeWire 1.6.11, the portal's front end 1.22.1, niri and COSMIC.
+  - Browsers share one capturer: it asks for one source, wants the pointer apart from the picture, and Chromium and Electron ask twice for one choice, so a choice has to be handed on once.
+  - niri makes the picture's stream inside its compositor, COSMIC in its portal's process. The page proposes a small process of its own.
+  - Next: writing the page.
+- 2026-12-27T14:23Z The page is written: build/t2057/page.md (232 lines), for the two coordinators, with three questions for the owner at its end.
+  - In short: the compositor has the choice drawn and takes the answer itself; a small process of its own speaks PipeWire; the screen always goes first; the person picks each time; one window first, then the whole screen.
+  - Everything outside our repository is read, nothing is tried. Section 6 says what a machine has to answer first.
+- 2026-12-27T14:24Z The page stands (build/t2057/page.md) and is read by the coordinator; it is with the desktop's coordinator now. Three questions go to the owner once it is agreed.
+- 2026-12-27T14:24Z blocked: Kit's word on the page
+- 2026-12-27T14:25Z A correction to the page: main has the portal's front end at 1.22.2 since 2026-12-26 (T1835), not 1.22.1.
+  - The files that the page rests on were compared in both releases; no claim of the page changes.
+  - Waiting for Kit's answer. The files and versions for the trial are listed; nothing of it is started.
+- 2026-12-27T14:25Z The page's line on the portal's front end is corrected (1.22.2, both releases compared).
+  - The trial's frame is settled with the coordinator: the rule and its test cover the camera's connections and the picture's; first the TEST image in a virtual machine, then one script for the test PC.
+  - It starts when Kit has agreed to the page.
