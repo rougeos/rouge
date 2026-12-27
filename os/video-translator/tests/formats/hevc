@@ -23,6 +23,26 @@ beyond=deep
 x265() { # NAME SIZE PIXELS PARAMETERS
     film "$1" "$2" libx265 -pix_fmt "$3" -preset fast -x265-params "log-level=error:$4"
 }
+lopsided() { # The encoder's file of lists: each has its name, then its rows.
+    # Nor are two lists alike: the encoder points from one to the other then, and gets it wrong.
+    local size side kind part row column number=0
+    for size in 4 8 16 32; do
+        side=$((size > 8 ? 8 : size))
+        for kind in INTRA INTER; do
+            for part in LUMA CHROMAU CHROMAV; do
+                number=$((number + 1))
+                echo "${kind}${size}X${size}_$part ="
+                for ((row = 0; row < side; row++)); do
+                    for ((column = 0; column < side; column++)); do
+                        printf '%d,' $((16 + 5 * row + column + 2 * number))
+                    done
+                    echo
+                done
+                [ $size -lt 16 ] || printf '%s\n%d,\n' "${kind}${size}X${size}_${part}_DC =" $((17 + number))
+            done
+        done
+    done
+}
 films() {
     x265 plain 640x360 yuv420p keyint=30
     # What of the profile's tools the encoder has: slices, both kinds of weights, scaling lists,
@@ -33,5 +53,9 @@ tskip=1:cu-lossless=1:constrained-intra=1:cbqpoffs=2:crqpoffs=-3:deblock=2,-1:re
 strong-intra-smoothing=0:temporal-mvp=0"
     # Four rows of blocks in two slices: one entry point in each.
     x265 pairs 416x240 yuv420p slices=2
+    # Scaling lists of its own, no two rows or columns alike: the usual ones are symmetrical, and
+    # would hide rows given as columns.
+    lopsided >"$out/lists.txt"
+    x265 lists 640x360 yuv420p "scaling-list=$out/lists.txt"
     x265 deep 640x360 yuv420p10le keyint=30
 }

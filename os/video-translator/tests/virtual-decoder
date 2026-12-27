@@ -18,13 +18,14 @@ mkdir -p "$out"
 tracing=/sys/kernel/tracing
 pictures=50
 failed=0
+faults='BUG:\|Oops\|Unable to handle\|general protection\|refcount_t'
 
 echo "== build"
 cargo build --release --locked
 drivers=$out/drivers
 mkdir -p "$drivers"
 cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
-export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=1
+export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=all
 tests/needs "$drivers/translator_drv_video.so" 2.34
 # The same, but for handing over slices one by one.
 mkdir -p "$drivers/by-slice"
@@ -35,8 +36,8 @@ echo "== machine"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    gstreamer1.0-plugins-bad mpv vlc-bin vlc-plugin-base vlc-plugin-video-output xvfb \
-    libgl1-mesa-dri libegl-mesa0 libva-dev libva-drm2 >"$out/apt.log" 2>&1
+    gstreamer1.0-plugins-bad mpv xvfb \
+    libva-dev >"$out/apt.log" 2>&1
 cc -shared -fPIC -Wall -o "$out/display.so" tests/display.c -lva-drm
 sudo modprobe visl
 # libva wants a graphics card's file to open; it is asked for nothing.
@@ -60,6 +61,19 @@ judge() {
     fi
 }
 
+# stuck NAME PROCESS: a player that has not ended. What the kernel said and what each thread waits
+# for, before anything is stopped.
+stuck() {
+    sudo dmesg >"$out/$1.kernel"
+    local process task
+    for process in $(pgrep -g "$2"); do
+        for task in /proc/"$process"/task/*; do
+            echo "$(cat "$task/comm"), $(awk '/^State/ { print $2 }' "$task/status"), waits in $(cat "$task/wchan"), call $(sudo cat "$task/syscall" | cut -d' ' -f1-4)"
+            sudo cat "$task/stack" | sed 's/^/    /' | head -14
+        done
+    done >"$out/$1.stuck"
+}
+
 # played NAME COMMAND...: runs a player with a hard limit, keeping what it said and what the
 # decoder was given.
 played() {
@@ -74,7 +88,13 @@ played() {
         *) echo 1 | sudo tee "$tracing/events/$events/$event/enable" >/dev/null ;;
         esac
     done
-    timeout -k 5 40 "$@" >"$out/$name.log" 2>&1 || status=$?
+    timeout -k 5 40 "$@" >"$out/$name.log" 2>&1 &
+    local player=$!
+    (sleep 25; stuck "$name" $player) >/dev/null 2>&1 &
+    local watcher=$!
+    wait $player || status=$?
+    kill $watcher 2>/dev/null || true
+    [ ! -s "$out/$name.stuck" ] || { cat "$out/$name.stuck"; tail -5 "$out/$name.log"; tail -40 "$out/$name.kernel"; }
     sudo cat $tracing/trace | grep -v '^#' >"$out/$name.trace" || true
     echo "$name: exit $status, $(given "$name") requests to the decoder"
     return $status
@@ -94,7 +114,7 @@ films
 
 echo "== what the driver offers"
 timeout -k 5 20 vainfo --display drm --device "$card" >"$out/vainfo.log" 2>&1 || true
-grep 'version\|VAProfile\|video-translator: ' "$out/vainfo.log" || true
+grep 'version\|VAProfile\|video-translator: [^rp]' "$out/vainfo.log" || true
 judge "$offered is offered" grep -q "$offered .*VAEntrypointVLD" "$out/vainfo.log"
 [ -z "$refused" ] || judge "$refused is not" eval '! grep -q "$refused .*VAEntrypointVLD" "$out/vainfo.log"'
 
@@ -106,7 +126,7 @@ for path in "$out"/*."$suffix"; do
     echo "== $name"
     judge "FFmpeg plays it" played "$name-ours" \
         ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
-    said "$name-ours" 'frames decoded\|video-translator: '
+    said "$name-ours" 'frames decoded\|video-translator: [^rp]'
     judge "all of it, without an error" \
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-ours.log"
     judge "GStreamer plays it" played "$name-theirs" \
@@ -114,9 +134,12 @@ for path in "$out"/*."$suffix"; do
     said "$name-theirs" 'error'
     judge "the controls mean the same, for each picture's first slice" \
         tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first
-    judge "FFmpeg plays it slice by slice" played "$name-slices" \
-        env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
-        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    # Again and again: the film's end, with slices still on their way, once stopped the kernel.
+    for _ in 1 2 3 4; do
+        judge "FFmpeg plays it slice by slice" played "$name-slices" \
+            env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
+            ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    done
     judge "all of it, without an error" \
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-slices.log"
     judge "the controls mean the same, for all slices" \
@@ -126,7 +149,7 @@ if [ -n "$beyond" ]; then
     echo "== $beyond: refused at the opening, so the processor plays it"
     judge "FFmpeg plays it" played "$beyond" \
         ffmpeg -v verbose "${hardware[@]}" -i "$out/$beyond.$suffix" -f null -
-    said "$beyond" 'frames decoded\|hwaccel\|video-translator: '
+    said "$beyond" 'frames decoded\|hwaccel\|video-translator: [^rp]'
     judge "all of it, without an error" \
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$beyond.log"
     judge "nothing by the decoder" test "$(given "$beyond")" = 0
@@ -135,19 +158,40 @@ fi
 echo "== players"
 judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-device="$card" --vo=null --ao=null \
     --untimed "$out/plain.$suffix"
-said mpv 'hardware\|error\|fail\|video-translator: '
+said mpv 'hardware\|error\|fail\|video-translator: [^rp]'
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
-(Xvfb :7 -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
+(Xvfb :7 -ac -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
 sleep 1
-judge "VLC plays it" played vlc env DISPLAY=:7 TEST_CARD="$card" LD_PRELOAD="$out/display.so" cvlc -vv \
-    --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
-sed -n '/video-translator: /,$p' "$out/vlc.log" | cut -c1-220 | head -60
+# Debian's VLC: Ubuntu 24.04 builds its own without the VA-API decoder. It does not start as root.
+docker build -q -t vlc - >/dev/null <<'END'
+FROM debian:trixie
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    vlc-bin vlc-plugin-base vlc-plugin-video-output libegl-mesa0 libgl1-mesa-dri libva-drm2 >/dev/null
+RUN useradd -m player
+USER player
+END
+devices=()
+for path in /dev/video* /dev/media* /dev/dri/*; do
+    [ ! -c "$path" ] || devices+=(--device "$path")
+done
+judge "VLC plays it" played vlc docker run --rm "${devices[@]}" -v "$out:$out:ro" -v /tmp/.X11-unix:/tmp/.X11-unix \
+    -e DISPLAY=:7 -e LIBVA_DRIVERS_PATH -e LIBVA_DRIVER_NAME -e VIDEO_TRANSLATOR_LOG \
+    -e TEST_CARD="$card" -e LD_PRELOAD="$out/display.so" \
+    vlc cvlc -vv --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
+said vlc 'hardware decoding\|hw decoder\|glconv\|libva\|video-translator: [^rp]' 40
 judge "all of it by the decoder" test "$(given vlc)" = $pictures
 
-if sudo dmesg | grep -q 'BUG:\|Oops\|Unable to handle\|general protection'; then
-    judge "the kernel stood" false
-    sudo dmesg | grep -A25 -m1 'BUG:\|Oops\|Unable to handle\|general protection' | cut -c1-160
-fi
+echo "== the folder for a real decoder"
+# The virtual one draws a pattern of its own, so the folder's script must find every picture wrong.
+tests/pack "$drivers/translator_drv_video.so" "$out/pack" >/dev/null
+"$out/pack/run" >"$out/pack.log" 2>&1 || true
+grep '^==\|PASSED\|FAILED\|VERDICT' "$out/pack.log"
+judge "wrong pictures are found" grep -q 'FAILED: 50 of 50 pictures differ, the first is number 0' "$out/pack.log"
+judge "a film that is not taken is no picture" grep -q 'FAILED: no picture from the decoder' "$out/pack.log"
+judge "nothing passed" eval '! grep -q PASSED "$out/pack.log"'
+
+sudo dmesg >"$out/kernel.log"
+judge "the kernel says nothing of a fault" eval '! grep -A40 -m1 "$faults" "$out/kernel.log"'
 sudo chown -R "$(id -u)" "$out"
 echo "$failed failed"
 exit $((failed > 0))

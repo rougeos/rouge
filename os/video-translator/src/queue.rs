@@ -4,7 +4,7 @@
 use crate::border::kernel::{Done, Mapped, Media, Memory, Request, Side, Video};
 use crate::decoder::Picture;
 use crate::formats::{self, References};
-use crate::say::{is_on, say};
+use crate::say::{is_on, say, say_all};
 use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind, Result};
 use std::sync::Arc;
@@ -18,6 +18,8 @@ const SLOTS: u32 = 64;
 /// The longest that the decoder may take for a picture before we give it up. A guess: many times
 /// what the slowest picture should need, and still short for a person who waits.
 pub const PATIENCE: Duration = Duration::from_secs(2);
+/// The same for a decoder that has already failed.
+pub const GRACE: Duration = Duration::from_millis(200);
 
 struct Input {
     map: Mapped,
@@ -147,12 +149,14 @@ impl Queue {
     pub fn collect(&mut self) -> Result<()> {
         while let Some(Done { index, .. }) = self.video.take(Side::Film, Memory::Own)? {
             if let Some(input) = self.inputs.get_mut(index as usize) {
+                say_all(format_args!("request {index} is done"));
                 input.sent = None;
             }
         }
         while let Some(Done { index, is_broken, .. }) = self.video.take(Side::Pictures, Memory::Lent)? {
             if let Some(held) = self.slots.get_mut(index as usize).and_then(|it| it.held.as_mut()) {
                 held.state = if is_broken { State::Damaged } else { State::Decoded };
+                say_all(format_args!("picture {} is {:?}", held.time, held.state));
             }
         }
         Ok(())
@@ -223,10 +227,15 @@ impl Queue {
             let size = request.data.len() as u32;
             self.video
                 .queue_film(at as u32, size, time, request.is_continued, &input.request)?;
+            say_all(format_args!(
+                "request {at} goes out for picture {time}, {size} bytes, more to come: {}",
+                request.is_continued
+            ));
             input.request.queue()?;
             input.sent = Some(time);
         }
         // Last, so that a request that was refused leaves no picture waiting for nothing.
+        say_all(format_args!("picture {time} gets place {slot}"));
         self.video
             .queue_picture(slot as u32, picture.file(), picture.layout.size)?;
         self.slots[slot].held = Some(Held {
@@ -236,6 +245,23 @@ impl Queue {
             state: State::Decoding,
         });
         Ok(())
+    }
+
+    /// Gives the decoder back, once it is done with what it has. The kernel ends what is being
+    /// decoded when the file is closed, and may wait for that. So a decoder that does not answer
+    /// within `patience` is closed on a thread of its own: the player must not wait for ever.
+    pub fn close(mut self, patience: Duration) {
+        let until = Instant::now() + patience;
+        while let Some(at) = self.inputs.iter().position(|it| it.sent.is_some()) {
+            let request = self.inputs[at].request.clone();
+            if self.wait(&request, until).is_err() {
+                say(format_args!("the decoder does not answer and is left to itself"));
+                // The library stays loaded for it (build.rs). Without a thread, it ends here.
+                let left = std::thread::Builder::new().name("video-translator".into());
+                let _ = left.spawn(move || drop(self));
+                return;
+            }
+        }
     }
 
     fn free_input(&mut self, until: Instant) -> Result<usize> {

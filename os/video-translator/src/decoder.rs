@@ -60,13 +60,17 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         return Err(Refusal::Profile);
     }
 
+    let abilities = Abilities {
+        controls: video.abilities(kind.menus),
+    };
+    for menu in kind.menus.iter().filter(|_| media.is_some()) {
+        let choices = abilities.controls.get(menu).map(|it| &it.choices);
+        say(format_args!(
+            "the decoder's profiles, by the menu {menu:#x}: {choices:?}"
+        ));
+    }
     let mut format = (kind.new)();
-    let controls = format.start(
-        &Abilities {
-            controls: video.abilities(kind.menus),
-        },
-        film,
-    )?;
+    let controls = format.start(&abilities, film)?;
     video.set(&controls, None).map_err(failed)?;
     if let Some(media) = media {
         // A request of another device's media file is refused here ("Request API").

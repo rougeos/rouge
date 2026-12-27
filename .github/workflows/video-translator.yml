@@ -59,3 +59,13 @@ jobs:
           persist-credentials: false
       - name: Play films through the translator, and compare what the virtual decoder got
         run: os/video-translator/tests/virtual-decoder ${{ matrix.format }} "$RUNNER_TEMP/results"
+      - name: Keep what the players and the kernel said
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: virtual-decoder-${{ matrix.format }}-${{ matrix.machine }}
+          path: |
+            ${{ runner.temp }}/results/*.log
+            ${{ runner.temp }}/results/*.kernel
+            ${{ runner.temp }}/results/*.stuck
+          retention-days: 3

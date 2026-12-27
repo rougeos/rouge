@@ -26,6 +26,8 @@ for it in $links; do
 done
 [ "${offered%%@*}" = __vaDriverInit_1_0 ] || fault "names other functions than the one that libva calls:" $offered
 
+grep -q NODELETE <<<"$dynamic" || fault "may be unloaded, with a thread of its own at work"
+
 newest=$(grep -o 'GLIBC_[0-9.]*' <<<"$wanted" | sed 's/GLIBC_//' | sort -Vu | tail -1)
 if [ -z "$newest" ]; then
     fault "names no glibc version"
