@@ -27,6 +27,14 @@ test("neither case, accents nor the space around count, in any script", () => {
   assert.deepEqual(find("日本"), ["日本語入力"]);
 });
 
+test("an app's other words find it from their start, after every name", () => {
+  const apps = [{ id: "f", name: "Feedback", icon: undefined, keywords: ["report", "bug"] }, { id: "d", name: "Debugger", icon: undefined }];
+  const ids = text => rankApps(foldApps(apps), text).map(app => app.id);
+  assert.deepEqual(ids("rep"), ["f"]);
+  assert.deepEqual(ids("bug"), ["d", "f"]);
+  assert.deepEqual(ids("port"), []);
+});
+
 test("of those found the same way, the list's order; and no more than a choice", () => {
   const names = Array.from({ length: 20 }, (_, i) => `App ${20 - i}`);
   assert.deepEqual(find("app", names), names.slice(0, MOST_FOUND));

@@ -1,7 +1,7 @@
 // The apps that a typed text finds, the best first (T143, kit/design/launcher.md): the whole name,
 // then the start of the name, then the start of a word in it, then its words' first letters ("tm"
 // finds Task Manager), then the text anywhere in it. Of two found the same way, the one that comes
-// first in the list.
+// first in the list. An app's other words (`keywords`) find it from their start, after every name.
 //
 // Case and accents do not count, in any script. The names are made ready once for a list, so that a
 // letter typed costs a look at each and nothing more.
@@ -16,6 +16,7 @@ export interface FoldedApp {
   readonly name: string;
   readonly words: readonly string[];
   readonly initials: string;
+  readonly keywords: readonly string[];
 }
 
 //
@@ -36,7 +37,7 @@ export function foldApps(apps: readonly LauncherApp[]): readonly FoldedApp[] {
   return apps.map(app => {
     const name = fold(app.name);
     const words = name.split(/[^\p{L}\p{N}]+/u).filter(word => word !== "");
-    return { app, name, words, initials: words.map(word => [...word][0]).join("") };
+    return { app, name, words, initials: words.map(word => [...word][0]).join(""), keywords: (app.keywords ?? []).map(fold) };
   });
 }
 
@@ -50,6 +51,7 @@ function rank(app: FoldedApp, text: string): number | undefined {
     app.words.some(word => word.startsWith(text)),
     isLong && app.initials.startsWith(text),
     isLong && app.name.includes(text),
+    isLong && app.keywords.some(word => word.startsWith(text)),
   ];
   const way = ways.indexOf(true);
   return way < 0 ? undefined : way;

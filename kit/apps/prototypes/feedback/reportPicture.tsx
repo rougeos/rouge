@@ -1,6 +1,6 @@
 // The picture that goes with a report (T1902): the screen as it was before the report was opened.
 // A drag across it covers that part with a filled box (never a blur, which can be read back), with
-// no tool to choose first; a press on a box takes it away. Cut keeps the part dragged over next.
+// no tool to choose first; a press on a box takes it away. Crop keeps the part dragged over next.
 //
 // The picture is one the canvas drew of the desktop prototype beforehand (screen-*.png, from the
 // entry "Desktop: report feedback, the picture's source"), standing in for what the compositor
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { useState, type FC } from "react";
 import { Button, Column, IconButton, Row, SegmentedControl } from "@rouge-kit/components";
 import { crop, image as imageIcon, trash, undo } from "@rouge-kit/icons";
-import { Tr, plural, t } from "@rouge-kit/intl";
+import { plural, t } from "@rouge-kit/intl";
 import { Image, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NEW_PICTURE, type Area, type Picture } from "./useReport.ts";
@@ -74,7 +74,7 @@ const Layout = tiwi(Column)`
   items-center
 `;
 
-// The room for the picture, so that the report keeps its size whatever is cut.
+// The room for the picture, so that the report keeps its size whatever is cropped.
 const Room = tiwi(Column)`
   items-center
   justify-center
@@ -150,20 +150,9 @@ const Hint = tiwi.text`
   truncate
 `;
 
-const Absent = tiwi(Column)`
-  items-center
-  justify-center
-  gap-2
-  rounded-lg
-  corner-continuous
-  border
-  border-dashed
-  border-line-2
-`;
-
-const AbsentText = tiwi.text`
-  text-sm
-  text-tertiary
+// Without a picture, only the way back to one.
+const Absent = tiwi(Row)`
+  shrink-0
 `;
 
 //
@@ -172,23 +161,20 @@ const AbsentText = tiwi.text`
 
 export const ReportPicture: FC<ReportPictureProps> = props => {
   const { picture, width, height, testID, onChange } = props;
-  const [isCutting, setIsCutting] = useState(false);
+  const [isCropping, setIsCropping] = useState(false);
   const [drag, setDrag] = useState<Drag | undefined>(undefined);
-  const { isIncluded, scope, cut, covers } = picture;
+  const { isIncluded, scope, cropped, covers } = picture;
 
   if (!isIncluded) {
     return (
-      <Layout role="none">
-        <Absent role="none" style={{ w: width, h: height }}>
-          <AbsentText><Tr>No picture will be sent.</Tr></AbsentText>
-          <Button icon={imageIcon} testID={`${testID}-add`} onPress={() => onChange(NEW_PICTURE)}>{t`Add Picture`}</Button>
-        </Absent>
-      </Layout>
+      <Absent role="none">
+        <Button size="small" icon={imageIcon} testID={`${testID}-add`} onPress={() => onChange(NEW_PICTURE)}>{t`Add Picture`}</Button>
+      </Absent>
     );
   }
 
   // The part of the screen that is shown, and how many points a whole screen takes at that size.
-  const part = cut ?? (scope === "window" ? FRONT : FULL);
+  const part = cropped ?? (scope === "window" ? FRONT : FULL);
   const scale = Math.min(width / (part.w * SCREEN.w), height / (part.h * SCREEN.h));
   const whole = { w: SCREEN.w * scale, h: SCREEN.h * scale };
   const shown = { w: part.w * whole.w, h: part.h * whole.h };
@@ -216,12 +202,12 @@ export const ReportPicture: FC<ReportPictureProps> = props => {
     const area = areaOf({ from: drag.from, to: at });
     if (area.w * whole.w < SLOP && area.h * whole.h < SLOP) {
       const hit = covers.findLastIndex(c => at[0] >= c.x && at[0] <= c.x + c.w && at[1] >= c.y && at[1] <= c.y + c.h);
-      if (hit >= 0 && !isCutting) {
+      if (hit >= 0 && !isCropping) {
         onChange({ ...picture, covers: covers.filter((_, i) => i !== hit) });
       }
-    } else if (isCutting) {
-      setIsCutting(false);
-      onChange({ ...picture, cut: area });
+    } else if (isCropping) {
+      setIsCropping(false);
+      onChange({ ...picture, cropped: area });
     } else {
       onChange({ ...picture, covers: [...covers, area] });
     }
@@ -236,7 +222,7 @@ export const ReportPicture: FC<ReportPictureProps> = props => {
           <Light source={LIGHT} fit="fill" style={picturePlace} isDecorative />
           <Dark source={DARK} fit="fill" style={picturePlace} isDecorative />
           {covers.map((c, i) => <Cover key={i} role="none" style={place(c)} testID={`${testID}-cover-${i}`} />)}
-          {drag ? <Rubber role="none" style={place(areaOf(drag))} $covering={!isCutting} /> : null}
+          {drag ? <Rubber role="none" style={place(areaOf(drag))} $covering={!isCropping} /> : null}
           <Edge role="none" />
           <Catcher role="image" aria-label={t`Picture of your screen, ${plural(count, { one: "# part covered", other: "# parts covered" })}`} testID={`${testID}-catcher`} onTrack={onTrack} />
         </Frame>
@@ -248,16 +234,16 @@ export const ReportPicture: FC<ReportPictureProps> = props => {
           options={[{ value: "screen", label: t`Screen` }, { value: "window", label: t`Window` }]}
           value={scope}
           testID={`${testID}-scope`}
-          onChange={to => onChange({ ...picture, scope: to as Picture["scope"], cut: undefined })}
+          onChange={to => onChange({ ...picture, scope: to as Picture["scope"], cropped: undefined })}
         />
         <Grow role="none" />
-        {cut || count > 0 ? (
-          <IconButton size="small" icon={undo} label={t`Undo`} testID={`${testID}-undo`} onPress={() => onChange(cut ? { ...picture, cut: undefined } : { ...picture, covers: covers.slice(0, -1) })} />
+        {cropped || count > 0 ? (
+          <IconButton size="small" icon={undo} label={t`Undo`} testID={`${testID}-undo`} onPress={() => onChange(cropped ? { ...picture, cropped: undefined } : { ...picture, covers: covers.slice(0, -1) })} />
         ) : null}
-        <Button size="small" variant="light" icon={crop} isOpen={isCutting} testID={`${testID}-cut`} onPress={() => setIsCutting(!isCutting)}>{t`Cut`}</Button>
+        <Button size="small" variant="light" icon={crop} isOpen={isCropping} testID={`${testID}-crop`} onPress={() => setIsCropping(!isCropping)}>{t`Crop`}</Button>
         <IconButton size="small" icon={trash} label={t`Leave the Picture Out`} testID={`${testID}-remove`} onPress={() => onChange({ ...picture, isIncluded: false })} />
       </Tools>
-      <Hint>{isCutting ? t`Drag over the part to keep.` : t`Drag over anything private to cover it.`}</Hint>
+      <Hint>{isCropping ? t`Drag over the part to keep.` : t`Drag over anything private to cover it.`}</Hint>
     </Layout>
   );
 };

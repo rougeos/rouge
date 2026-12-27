@@ -38,7 +38,7 @@ const ReportFeedback = command("system.reportFeedback", { title: "Report Feedbac
 const KEYS = defineShortcuts([ReportFeedback], { "system.reportFeedback": "Ctrl+Mod+/" }, {});
 
 const app = (name: string): LauncherApp => ({ id: `org.example.${name.replace(/\W/g, "")}`, name, icon: undefined });
-const REPORT = app("Report Feedback");
+const REPORT: LauncherApp = { ...app("Feedback"), keywords: ["report", "bug", "problem"] };
 const APPS: readonly LauncherApp[] = [...["Files", "Messages", "Settings", "Task Manager", "Tasks", "Web", "Notes"].map(app), REPORT];
 
 const QUIT_APP = "Sketch";

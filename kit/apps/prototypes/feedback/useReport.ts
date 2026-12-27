@@ -19,9 +19,9 @@ export interface Picture {
   readonly isIncluded: boolean;
   /** The whole screen, or the window that was in front. */
   readonly scope: "screen" | "window";
-  /** What the person kept with Cut; without it, all of the scope. */
-  readonly cut: Area | undefined;
-  /** The covered parts, in shares of the screen: they stay on what they hide whatever is cut. */
+  /** What the person kept with Crop; without it, all of the scope. */
+  readonly cropped: Area | undefined;
+  /** The covered parts, in shares of the screen: they stay on what they hide whatever is cropped. */
   readonly covers: readonly Area[];
 }
 
@@ -57,7 +57,7 @@ export interface ReportController {
 // Constants.
 //
 
-export const NEW_PICTURE: Picture = { isIncluded: true, scope: "screen", cut: undefined, covers: [] };
+export const NEW_PICTURE: Picture = { isIncluded: true, scope: "screen", cropped: undefined, covers: [] };
 
 export const NEW_REPORT: Report = { text: "", kind: "problem", picture: NEW_PICTURE, leftOut: [], address: "", stage: "writing" };
 

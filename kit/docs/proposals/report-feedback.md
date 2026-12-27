@@ -10,7 +10,7 @@ It is something a person writes and sends. Reports that the computer makes by it
 
 ## In the preview
 
-- **Ways in:** Control-Command-/ (Control, the Windows key and / on a PC), "Report Feedback" in the launcher, a button
+- **Ways in:** Control-Command-/ (Control, the Windows key and / on a PC), "Feedback" in the launcher (found by "report", "bug" and "problem" too), a button
   in the notice of an app that quit, and the system menu at the top start. The menu is where one finds it without
   knowing it is there. Nothing is added that is always in sight.
 - **Two forms:** a panel over the desktop, and a dialog. **Proposed: the panel.** It leaves the windows usable, Escape
@@ -85,7 +85,7 @@ Both outside readers read the capture call and the sending before they merge.
    and the computer's kind; the app in front gives its name and version.
 2. **The capture call**, with its checks: refused under the lock, once a press, nothing of the panel in it. The apps'
    screenshot tool can start from here.
-3. **The picture in the panel:** shown, covered, cut, front window, left out. A covered part is painted into the file
+3. **The picture in the panel:** shown, covered, cropped, front window, left out. A covered part is painted into the file
    before it is kept, never stored beside it.
 4. **The button in the notice** of an app that quit.
 5. **The service:** the outbox, sending when the network is back, the address and answers.

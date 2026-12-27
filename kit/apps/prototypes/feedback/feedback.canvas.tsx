@@ -30,7 +30,7 @@ const COVERED: Report = {
   picture: { ...NEW_PICTURE, covers: [{ x: 0.72, y: 0.352, w: 0.23, h: 0.045 }, { x: 0.655, y: 0.43, w: 0.3, h: 0.09 }] },
 };
 const WINDOW_ONLY: Report = { ...TYPED, picture: { ...NEW_PICTURE, scope: "window" } };
-const CUT: Report = { ...TYPED, picture: { ...NEW_PICTURE, cut: { x: 0.03, y: 0.05, w: 0.55, h: 0.4 } } };
+const CROPPED: Report = { ...TYPED, picture: { ...NEW_PICTURE, cropped: { x: 0.03, y: 0.05, w: 0.55, h: 0.4 } } };
 const NO_PICTURE: Report = { ...TYPED, picture: { ...NEW_PICTURE, isIncluded: false } };
 const SENT: Report = { ...TYPED, stage: "sent" };
 const KEPT: Report = { ...TYPED, stage: "kept" };
@@ -202,7 +202,7 @@ export const ToTry = entry("Desktop: report feedback (to try)", () => {
           <SegmentedControl size="small" label="Notice" options={[{ value: "none", label: "No" }, { value: "quit", label: "Show its notice" }]} value={k.notice} testID="knob-notice" onChange={v => setKnobs({ notice: v })} />
         </Control>
       </Controls>
-      <Note>Four ways in: Control-Command-/ (press a window first, so that the screen has the keyboard); the asterisk menu at the top start; the launcher (the grid button in the dock, then type "rep"); and the notice of an app that quit. In the report: type, drag over the picture to cover, press a cover to remove it, Cut, Screen or Window, the bin to leave the picture out, the line under it to see what else goes. Command-Return sends. Nothing is really sent.</Note>
+      <Note>Four ways in: Control-Command-/ (press a window first, so that the screen has the keyboard); the asterisk menu at the top start; the launcher (the grid button in the dock, then type "report", "bug" or "problem"); and the notice of an app that quit. In the report: type, drag over the picture to cover, press a cover to remove it, Crop, Screen or Window, the bin to leave the picture out, the line under it to see what else goes. Command-Return sends. Nothing is really sent.</Note>
     </Page>
   );
 }, { ...OPTIONS, size: [1488, 1040] });
@@ -227,7 +227,7 @@ export const PictureStates = entry("Desktop: report feedback, the picture", () =
   <Stills>
     <PanelStill start={NEW_REPORT} caption="Just opened" />
     <PanelStill start={WINDOW_ONLY} caption="Only the window in front" />
-    <PanelStill start={CUT} caption="Cut to a part" />
+    <PanelStill start={CROPPED} caption="Cropped to a part" />
     <PanelStill start={NO_PICTURE} caption="Without a picture" />
   </Stills>
 ), STATES);

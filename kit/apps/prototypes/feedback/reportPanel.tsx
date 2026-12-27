@@ -63,14 +63,25 @@ const Title = tiwi.text`
   font-semibold
 `;
 
+// As tall with a picture as without, so that the panel does not move when it is left out.
 const Body = tiwi(Row)`
+  h-[302px]
   gap-4
-  items-stretch
+
+  ${{
+    bare: `
+      flex-col
+      gap-2
+    `,
+  }}
 `;
 
 const Words = tiwi(Column)`
   w-[288px]
-  gap-2
+
+  ${{
+    wide: "w-full",
+  }}
 `;
 
 const Foot = tiwi(Row)`
@@ -109,13 +120,13 @@ export const ReportPanel: FC<ReportPanelProps> = props => {
               <SegmentedControl size="small" label={t`Kind`} options={[{ value: "problem", label: t`Problem` }, { value: "idea", label: t`Idea` }]} value={report.kind} testID={`${testID}-kind`} onChange={to => setKind(to as "problem" | "idea")} />
             ) : null}
           </Head>
-          <Body role="none">
-            <Words ref={words} role="none">
+          <Body role="none" $bare={!report.picture.isIncluded}>
+            <Words ref={words} role="none" $wide={!report.picture.isIncluded}>
               <TextArea
                 label={t`What happened?`}
                 placeholder={hasKind && report.kind === "idea" ? t`What would be better?` : quitApp ? t`What were you doing when ${quitApp} quit?` : t`What happened?`}
-                minLines={17}
-                maxLines={17}
+                minLines={report.picture.isIncluded ? 17 : 16}
+                maxLines={report.picture.isIncluded ? 17 : 16}
                 value={report.text}
                 testID={`${testID}-text`}
                 onChange={write}

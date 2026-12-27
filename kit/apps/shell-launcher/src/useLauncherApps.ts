@@ -21,6 +21,8 @@ export interface LauncherApp {
   /** In the session's language, where the app has a name in it. */
   readonly name: string;
   readonly icon: AppIconFile | undefined;
+  /** Other words it is found by. None of the installed apps has any yet. */
+  readonly keywords?: readonly string[];
 }
 
 interface Failure {
