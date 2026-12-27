@@ -25,7 +25,7 @@ const ID = "com.example.StateTrial";
 const WRITES = 200;
 const MANY = 1000;
 /** A step of the app's that takes longer than this has hung. */
-const STEP_MS = 120_000;
+const STEP_MS = 60_000;
 const FAULT = process.env.KIT_STATE_FAULT ?? "";
 
 const state = (n) => JSON.stringify({ n, path: "x".repeat(60 + ((n * 37) % 300)), width: n % 900 });
