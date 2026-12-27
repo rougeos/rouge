@@ -1103,7 +1103,7 @@ impl Comp {
         }
     }
 
-    /// The apps whose windows ask for attention, as those say.
+    /// The apps whose windows ask for attention, on any desktop, as those say.
     fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
             .windows()

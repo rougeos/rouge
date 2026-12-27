@@ -18,6 +18,7 @@ mod cost;
 mod cursor;
 mod damage;
 mod decorations;
+mod desktops;
 mod devices;
 mod dialogs;
 mod disk;

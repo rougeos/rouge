@@ -1,6 +1,7 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. There is still one desktop: of the building (section 9), pieces 1 and 2 are done.
+Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 3 are
+done.
 The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
 gestures."
 
@@ -180,11 +181,18 @@ only what is in sight. T985 gave the two questions two names. But 52 functions i
 through the library's list directly (R, main of 2026-12-26), and each had to be read and given one of the
 two: that is piece 1 of section 9.
 
-The library's list, its `Space`, then holds only what is in sight. Each desktop out of sight has a
-`Space` of its own, which keeps its windows' places and their order. Our own wrapper around the list
-(`placed.rs`) holds them all, so that whoever moves a window need not know on which desktop it is. Taking
-a window out of the first one tells its app that it has left the screen (R), and a scene can be drawn
-from either.
+The library's list, its `Space`, holds only what is in sight. The windows of each desktop out of sight are
+in a list of its own, in their order, and each keeps its place. Our own wrapper around the library's list
+(`placed.rs`) holds them all, so that whoever moves or stacks a window need not know on which desktop it
+is. Taking a window out of the library's list tells its app that it has left the screen (R).
+
+A window in sight has no desktop written on it: it is on the one that its screen shows, wherever it is
+dragged. A dialog is on its window's desktop, also where it lies on another screen.
+
+What is counted or listed for a person goes by every desktop: the apps in the dock, those that ask for
+attention, what comes back at the next sign-in. The record for that keeps the position of a window's
+desktop in its row, though nothing reads it yet. It is left out for the first desktop, so that the file is
+as before for who has one, and an older version can still read it.
 
 The other way was to keep all of them in one list and leave the hidden ones out wherever it matters. The
 two fail differently: with ours, a forgotten place misses a change of scale; with the other, a window that
@@ -282,7 +290,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 and 2 are built and change nothing that can be
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 3 are built and change nothing that can be
 seen. Nobody can reach a second desktop before piece 6.
 The lines are estimates, without the checks.
 
@@ -290,7 +298,7 @@ The lines are estimates, without the checks.
 | --- | --- | --- | --- | --- |
 | 1 | **Two names.** Every function that reads the library's list asks for all windows or for those in sight. | 17 files, one line each time | 150 | all checks unchanged |
 | 2 | **The scene in two halves:** what belongs to a desktop (windows, wallpaper, round corners) and what stays (bar, dock, overlay). | `render.rs` | 150 | the same pixels |
-| 3 | **Desktops,** by the control socket alone: a number for each, going to one, the keyboard, new and closed windows, dialogs. | new `desktops.rs`; `state.rs`, `dialogs.rs`, `screens.rs`, `backend.rs`, `scale.rs`, `control.rs` | 500 | the long random run |
+| 3 | **Desktops,** by the control socket alone: a number for each, going to one, the keyboard, new and closed windows, dialogs, a screen that goes. | new `desktops.rs`; `placed.rs`, `state.rs`, `dialogs.rs`, `render.rs`, `control.rs`, and single lines in others | 450 | the long random run |
 | 4 | **What a hidden app hears:** it left the screen, `suspended`, one callback a second. | `desktops.rs`, `render.rs`, `state.rs` | 200 | an app that waits for a callback goes on; `awake` lets the screen sleep |
 | 5 | **A window elsewhere:** where a new one opens, and going to it from the dock, the launcher or a link. | `activation.rs`, `opening.rs`, `apps.rs`, `restore.rs` | 200 | the rules of section 3, one by one |
 | 6 | **Keys and dots.** The row's length (question 2's pick), the row on the feed, the bar's dots. | `state.rs`, `feed.rs`, `pieces.rs`; the bar in `kit/` | 300 | a key right after a key |
@@ -315,7 +323,8 @@ The lines are estimates, without the checks.
   two scales) will be in `scale.rs`, `app_scale.rs`, `render.rs` and `screens.rs`, where only piece 1's
   single lines meet it. Its step 5 (windows return with their screen) will be in `backend.rs` and
   `scale.rs`, and needs piece 3: "a window goes back to its desktop". Its page says that a window keeps its
-  desktop's number since its step 2. That is not in the code; piece 3 brings it.
+  desktop's number since its step 2. That is not in the code. Since piece 3 a window's desktop is known at
+  any time (`desktop_of`), so step 5 can keep it with the screen's name as the screen goes.
 
 Remembering desktops across a restart belongs to T423 and T426. Tiling belongs to T122.
 

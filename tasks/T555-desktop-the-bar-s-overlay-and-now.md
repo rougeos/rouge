@@ -5,7 +5,7 @@ status: in-progress
 owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T04:47Z
+updated: 2026-12-27T07:09Z
 preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
 
@@ -81,7 +81,7 @@ What is not known yet and comes first, as a short written design: where each val
 
 - [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
 - [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
-- [ ] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
+- [x] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
 
 ## Log
 
@@ -359,3 +359,7 @@ What is not known yet and comes first, as a short written design: where each val
   - Menu bar part green on arm64 and x86_64 (gh-52056212567, gh-52056247209); now playing check 18 of 18 at the head (gh-52058122672, gh-52058135665).
   - 13 faults, each seen to turn its line red (gh-52056192362, gh-52056231298, and the song-change one on the last two).
   - Not run: the whole workflow. Not done: the running bar taking the housing's height from the machine (T598).
+- 2026-12-27T07:09Z checked: Now playing shows a real player's title and artist; the visualizer follows when its feed exists
+- 2026-12-27T07:09Z What plays is on main as c4cf5b951, with the desktop's thirty-eighth build: the bar as tall as the camera housing, the level bars at rest, the panel.
+  - The whole run is green on both processor types, with the new part of the check (18 lines).
+  - The live level bars are T1614, which can start now.

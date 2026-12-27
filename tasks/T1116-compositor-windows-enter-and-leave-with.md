@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T05:10Z
+updated: 2026-12-27T07:05Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -157,3 +157,22 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T05:10Z Correction of the entry on the blur's red check: "none of 274" was wrong.
   - My repeats' own code crashed at a difference and did not count it. 14 comparisons of 288 are missing on this branch and none without it, which fits 7 runs of 144 with a difference.
   - So this branch most likely causes it, and does not land before that is understood. The repeats run again with code that says what differs.
+- 2026-12-27T05:34Z The blur's red check, repeated with code that counts every end: 0 differences in 264 comparisons on this branch, 0 in 288 without it (gh-52061001442, gh-52061007072).
+  - The 14 comparisons missing from the earlier job are not explained by that. Eight more jobs run on other runners, each saying its processor.
+  - The whole desktop workflow runs on 3cf90a173, which has main as of 7dd901c45.
+- 2026-12-27T05:58Z The blur's red check is explained: it was this branch, by the fade and not by a fault in what is drawn.
+  - A test window closes properly just before that check, and windows now fade for 0.2 s. On a fast runner the first picture still had the fade's last trace, one color step.
+  - The code without this branch: no difference in 816 comparisons on four more runners. With it: 1 of 184 and 30 of 216 on two runners, none on two others. The workflow on 3cf90a173 (52063522656) was red for the same reason, all its other jobs green.
+  - The check now waits for what is leaving (c066ab2f2). To find other checks that take a closed window for gone at once, the whole check runs once with a fade 2.5 times as long.
+  - Main is merged as of 0cb542095; render.rs had a conflict (T629), taken over by hand.
+- 2026-12-27T06:29Z Both checks that lost to the fade are repaired and shown to be: with a fade of 0.5 s the blur's check differs in 4 of 4 runs without its wait and in none of 4 with it (gh-52068032369).
+  - The whole check with that long fade found one more: the dialog over a full-screen window (T664) was looked at before its first frame. It is drawn one picture later in all of 16 cases, so nothing is lost on the screen; that check waits now.
+  - Running: the desktop's whole workflow on both processor types, and the pack for the two real machines, each on the branch's head.
+- 2026-12-27T06:45Z The coordinator has read the compositor's part whole: the design is right. Three points before it lands, all where it meets the virtual desktops (T629): a window that opens out of sight comes at once, the pictures of closed windows end when the desktop changes, and a check line for each.
+- 2026-12-27T06:52Z The desktop's whole workflow is green on both processor types: run 52069060209 on 4f665ef5f, all 12 jobs.
+  - After it, 47fdc3d0b, from the coordinator's reading (#13091): no window of a desktop out of sight enters, and the drawing of a coming window into its own picture is a step of the card's time (window).
+  - The motion trial also lost the card's time by turning the timer off before reading it; repaired. The packs of 4f665ef5f are not to be used. New ones are being built (gh-52071405009 x86_64, gh-52071410215 arm64), and the change is being checked (gh-52071398545).
+  - Still to do: the end of a leaving picture at a change of desktop, and check lines for it and for the windows out of sight, once T629's third piece is on main; the two real machines.
+- 2026-12-27T07:05Z Ready to be measured on the two real machines, not yet to land: 47fdc3d0b, the packs gh-52071405009 (x86_64) and gh-52071410215 (arm64), sent to the coordinator with the commands.
+  - On 47fdc3d0b: 472 unit tests, the lint and the steps it touches pass on arm64 (gh-52071398545). The whole workflow was green on the commit before it and has not run on this one.
+  - Waiting for: the two machines, through the coordinator, and T629's third piece on main.

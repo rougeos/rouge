@@ -16,6 +16,8 @@
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
 //!                       whether its client answers its pings (`answering`),
 //!                       is maximized, and has a frame drawn (`framed`)
+//!   {"cmd":"desktops"}  each screen's row of desktops (desktops.rs), by their
+//!                       numbers, left to right, and the one `in_sight`
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
@@ -120,7 +122,8 @@
 //! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_pinch` (fingers that spread, close or turn, the same way),
-//! `test_piece` (a painter's piece shown at a place), `test_radius` (a
+//! `test_desktop_add` (an empty desktop at the end of a screen's row),
+//! `test_desktop_go` (its screen shows it), `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
 //! client asked whether it answers, mapped or not), `test_keys_held`
@@ -165,7 +168,7 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::screens::ScreenId;
+use crate::screens::{ScreenId, ScreenState};
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -204,6 +207,8 @@ enum Request {
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
     Windows,
+    /// Each screen's desktops, and the one it shows (desktops.rs).
+    Desktops,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
     Picture { rect: Option<[i32; 4]>, output: Option<String> },
@@ -409,6 +414,10 @@ enum Request {
     TestScreenRemove { output: String },
     /// A headless screen's size in pixels and its rate, each as it was where not given.
     TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
+    /// An empty desktop more at the end of a screen's row (desktops.rs), and its number.
+    TestDesktopAdd { output: Option<String> },
+    /// The screen that has this desktop shows it.
+    TestDesktopGo { desktop: u32 },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -866,6 +875,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
+        Request::Desktops => {
+            let row = |s: ScreenId| {
+                let ScreenState { output, row, .. } = &state.screens[s];
+                json!({"output": output.name(), "in_sight": row.in_sight().number(), "desktops": row.desktops().iter().map(|d| d.number()).collect::<Vec<_>>()})
+            };
+            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>()})
+        }
         Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
             let mut v = state.backend.display_properties();
@@ -1184,6 +1200,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestScreenAdd { .. }
             | Request::TestScreenSet { .. }
             | Request::TestScreenRemove { .. }
+            | Request::TestDesktopAdd { .. }
+            | Request::TestDesktopGo { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1447,6 +1465,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(()) => json!({"ok": true}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestDesktopAdd { output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => json!({"ok": true, "desktop": state.screens[screen].row.add().number()}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestDesktopGo { desktop } => {
+            let found = state.screens.ids().find_map(|s| state.screens[s].row.desktops().iter().copied().find(|d| d.number() == desktop));
+            match found.ok_or("no such desktop").and_then(|to| state.go_to_desktop(to)) {
+                Ok(()) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::TestDrawTime { ms, once, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
             Ok(screen) => {
                 state.backend.set_draw_time(screen, ms.min(1000), once == Some(true));
@@ -1717,6 +1746,9 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
+                // Its number (desktops.rs); null: it is not shown on any.
+                "desktop": loc.map(|_| state.desktop_of(w).number()),
+                "in_sight": state.space.is_in_sight(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],

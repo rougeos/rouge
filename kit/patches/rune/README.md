@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-26v   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-27w   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -398,6 +398,11 @@ Patches added after this base, with the checks their authors named (not reverted
 | What a pipe read leaves behind is wiped (`wipe-pipe-reads.patch`, `533db788`, in the pin from `4edb758c`) | no check | T1825 |
 | A clipboard read that nobody takes is wiped (`wipe-unread-clipboard.patch`, `cf11e801`, in the pin from `4edb758c`) | no check | T1825 |
 | A secure field's paste reads the text alone (`secure-paste-text-alone.patch`, `4edb758c`, in the pin from `4edb758c`) | no check | T1825 |
+| A stroke splits its curves a bounded number of times (`svg-stroke-splits.patch`, `a2769a0f`, in the pin from `fe146d9d`) | unit test `renderer_limits::a_stroke_has_a_limit_on_its_pieces` | T1950 |
+| Limits on what one font may make a program hold (`font-limits.patch`, `f41c5a6b`, in the pin from `fe146d9d`) | unit tests `renderer_limits::*`, the other four | T1950 |
+| A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`, in the pin from `fe146d9d`) | unit tests `renderer_signals::*` and `bus::dialogs::sender_tests`, on a bus of their own | T1950 |
+| A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`, in the pin from `fe146d9d`) | by hand, `surface-late-frame.check.rs`: the fault is a race that no part reaches | T1950 |
+| A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`, in the pin from `fe146d9d`) | unit test `renderer_faults::a_new_face_asks_for_a_frame_once` | T1950 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -407,6 +412,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `f17fb003`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`, in the pin from `ebdc7cf0`, tag `pin-2026-12-23f`): no dark rim where a layer is partly see-through | behaviour `emoji-layers`, which fails without it | T945 |
+| Emoji are larger than small text, as the Mac draws them (`emoji-by-text-size.patch`, `35f3c26c`, in the pin from `fe146d9d`): `set_emoji_by_text_size` | behaviour `emoji-size`, which fails without it | T131 |
+| Emoji pictures are scaled down with a sharper filter (`emoji-sharper-downscale.patch`, `3c1284a5`, in the pin from `fe146d9d`) | none of kit's own: its tests are the renderer's, not run here | T131 |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`, in the pin from `ebdc7cf0`) | behaviour `shell-menus`: a menu's height after a change of scale | T879 |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`, in the pin from `ebdc7cf0`): `AppHandle::fit_held_present`, so that content made at the size it is shown can be in the first frame | behaviour `first-size` | T865 |
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
@@ -511,6 +518,11 @@ This is the renderer's part of the running list of patches that their own projec
 | What a pipe read leaves behind is wiped (`wipe-pipe-reads.patch`, `533db788`) | yes | a password pasted into a secure field could stay in freed memory |
 | A clipboard read that nobody takes is wiped (`wipe-unread-clipboard.patch`, `cf11e801`) | yes | the same, for an answer that came too late |
 | A secure field's paste reads the text alone (`secure-paste-text-alone.patch`, `4edb758c`) | yes | the other forms were read for nothing |
+| A stroke splits its curves a bounded number of times (`svg-stroke-splits.patch`, `a2769a0f`) | yes | nothing ordinary changes |
+| Limits on what one font may make a program hold (`font-limits.patch`, `f41c5a6b`) | yes | the numbers are ours; real fonts stay far below them |
+| A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`) | yes | what the rule says already |
+| A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | |
+| A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`) | reported there, with this repair | |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -521,6 +533,8 @@ This is the renderer's part of the running list of patches that their own projec
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`) | yes | a plain fault at 1.25, 1.5 and 1.75; nothing changes at whole scales |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`) | no | upstream will move its tables to 18.0 as a whole |
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`) | yes | a plain fault: the alpha is applied twice |
+| Emoji are larger than small text (`emoji-by-text-size.patch`, `35f3c26c`) | perhaps | opt-in; on macOS it is what every other app shows |
+| Emoji pictures are scaled down with a sharper filter (`emoji-sharper-downscale.patch`, `3c1284a5`) | yes | every bitmap emoji font gains by it at text sizes |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`) | yes, with the popups of an overlay | a plain fault, reached only through them |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`) | yes, with the hold it follows | opt-in |
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`) | yes | the state is read from the compositor and dropped today |
@@ -2159,7 +2173,7 @@ that fades or moves", below, is its successor, written anew (T1123).
   everywhere: within one line and over several, in fields and in selectable text. The radius was a
   constant; a process-wide setting is the framework's one look, not an element's choice, so it
   is not a prop and not a field of `CaretStyle` (which our backend sets only on fields).
-- **Used by**: `kit-backend-rune`, `paint::selection_look`, called where a window's `App` is made
+- **Used by**: `kit-backend-rune`, `paint::text_look`, called where a window's `App` is made
   (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the core's constant
   `theme::SELECTION_RADIUS` (0, square).
 - **Defaults**: `SelectionStyle::DEFAULT_CORNER_RADIUS`, 2 pt, the drawing before the patch: an
@@ -2170,7 +2184,7 @@ that fades or moves", below, is its successor, written anew (T1123).
   ends and its joins), and of each of two shapes that do not meet is over 90% the highlight's
   colour. At the pin before it (main's, de03c1af), all 16 cases failed at scale 1 and all 16
   at scale 2, each on its corners alone (remote run 20261222-091241-ab86).
-- **To drop it**: take `paint::selection_look` out of the backend; the renderer's default is the
+- **To drop it**: take `paint::text_look` out of the backend; the renderer's default is the
   earlier drawing.
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
 - **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
@@ -3240,3 +3254,80 @@ size.
   by hand. The password check pastes into the field and passes with and without them.
 - **In the pin** since 2026-12-26: `533db788`, `cf11e801` and `4edb758c` (tag `pin-2026-12-26v`), on
   `e3ccc6ce`.
+
+### Text: emoji larger than small text, as the Mac draws them (T131)
+
+- **What**: `emoji-by-text-size.patch`. `rune::text::set_emoji_by_text_size`, off by default, makes an emoji 1.25 em up to 16 pt, half a point larger for each point of text above
+  that, and one em again from 24 pt. The shaper scales the glyphs of an emoji's run and moves them down,
+  so that their middle stays 0.375 em above the baseline.
+- **Why**: the owner chose the Mac's size at every text size. A font alone matches it at one end only
+  (`docs/proposals/emoji-size.md`).
+- **Unchanged**: the line, the caret, selections, underlines and highlights. They read the run's own
+  measures, which stay the text's. Monospace text keeps one em.
+- **With the font**: the rule starts from our emoji font at 84%. One line turns it on
+  (`paint::text_look`, beside the selection's corners): an image has both or neither.
+- **Tests**: the size alone, in the renderer. Behaviour `emoji-size`, with a font made as it runs.
+- **Upstream**: perhaps, as it is opt-in.
+- **In the pin** since 2026-12-27: `35f3c26c` on `4edb758c` (tag `pin-2026-12-27w`, its head `fe146d9d`).
+
+### Text: emoji pictures are scaled down with a sharper filter (T131)
+
+- **What**: `emoji-sharper-downscale.patch`. A bitmap emoji drawn below its
+  picture's size is resampled with a three-lobe Lanczos filter in linear light, where it was averaged.
+- **Why**: averaging turned eyes and mouths gray at text sizes. Edges now keep 100% of the contrast
+  of a picture made at that size, where they kept 88 to 90%.
+- **Cost**: the first drawing of each emoji, about 170 us instead of 110. Later ones do not change.
+- **Tests**: the renderer's own (`raster/lanczos_tests.rs`), not run here.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-27: `3c1284a5` (tag `pin-2026-12-27w`).
+
+### Limits on what one file may make a program hold (T1950)
+
+- **What**: two patches. `svg-stroke-splits.patch`: a stroke splits its curves 4,096 times at most, and 64
+  more for each verb of its path; past that it is not drawn. `font-limits.patch`: a collection holds 1,024
+  faces at most, a font declares 64 variation axes at most, the kerning lookups its features name are
+  65,536 at most before they are made unique, and a color glyph holds 16 layers above its own at once and
+  asks for 256 in all, else it is not drawn.
+- **Unchanged**: ordinary strokes, which need a few splits a curve. Every real font we know of is far under
+  each limit; that is not measured over a large collection.
+- **Tests**: `crates/backend-rune/src/renderer_limits.rs`, five.
+- **Upstream**: candidates.
+- **In the pin** since 2026-12-27: `a2769a0f` and `f41c5a6b` (tag `pin-2026-12-27w`).
+
+### A rule that names its sender takes that sender's signals (T1950)
+
+- **What**: `signal-senders.patch`. On a bus, a subscription whose sender is a well-known name asks who owns
+  it, follows `NameOwnerChanged`, and passes that owner's signals. Before the answer, and while nobody owns
+  the name, it passes nothing. A rule that names the bus takes the bus's. The sender a rule names is checked
+  here too.
+- **Unchanged**: rules with a unique name or none, and connections without a bus.
+- **Cost**: a subscribe with a well-known name makes two more calls. A signal that arrives while the owner is
+  not known yet is dropped.
+- **Tests**: `crates/backend-rune/src/renderer_signals.rs`, three, and `sender_tests` in `bus/dialogs.rs`; each
+  starts a `dbus-daemon` of its own.
+- **In the pin** since 2026-12-27: `065b1f0b` (tag `pin-2026-12-27w`).
+
+### A frame pushed as a window finishes drawing is drawn (T1950)
+
+- **What**: `surface-late-frame.patch`. After a window records what it has shown, it looks once more whether a
+  native surface has a newer frame; if so the record is dropped. The repair proposed in upstream's report
+  #12056.
+- **Why**: a frame pushed between that look and the record was taken for shown, and stayed off the screen
+  until the next push. A video that pauses there shows the older picture.
+- **Tests**: `surface-late-frame.check.rs`, a program that pushes 3,000 pairs of frames and counts the second
+  ones never drawn. It runs by hand on a headless `sway`, not in the framework's suite: the fault is a race in
+  the window host, which no test of ours reaches. On a hosted arm64 runner (`gh-52059141691`), three runs
+  each: 30, 27 and 13 lost without the patch, none with it. macOS is not tried.
+- **Upstream**: reported there, with this repair.
+- **In the pin** since 2026-12-27: `1100cb8e` (tag `pin-2026-12-27w`).
+
+### A font that arrives asks for one frame (T1950)
+
+- **What**: `font-arrival-asks-once.patch`. A runtime whose text is behind asks for a frame once for each
+  change of the fonts, not at every turn of the loop. The repair proposed in upstream's report #12008.
+- **Why**: a covered window commits nothing, so it asked again at every turn: one processor at full load on
+  macOS until the window was uncovered.
+- **Tests**: `crates/backend-rune/src/renderer_faults.rs`, which fails without it. A covered window on macOS
+  itself is not tried; the test calls the runtime.
+- **Upstream**: reported there, with this repair.
+- **In the pin** since 2026-12-27: `fe146d9d` (tag `pin-2026-12-27w`).

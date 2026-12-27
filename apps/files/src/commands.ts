@@ -25,5 +25,8 @@ export const FILES_KEYMAP = defineShortcuts([Open, Back, Forward, EnclosingFolde
 });
 
 export const FILES_MENUS: readonly MenuBarMenu[] = [
-  { title: t`File`, items: [role("close")] },
+  {
+    title: t({ context: "menu title", note: "Title of the menu containing Close Window." })`File`,
+    items: [role("close")],
+  },
 ];

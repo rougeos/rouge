@@ -2428,7 +2428,8 @@ def judge_folders(fo, h):
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
         "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
         "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
-        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./.local/state/fg-state",
+        # config/user-dirs.dirs: where the person's own is shown to the app (T1958).
+        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./config/user-dirs.dirs", "./.local/state/fg-state",
                                                "cache 2", "tmp 2"},
         "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
                     and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,

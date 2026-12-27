@@ -90,6 +90,7 @@ if (process.argv[2] === "area") {
       // The same state again, for something else that changed: nothing became of the panel.
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 1 },
       { key: "play", repeat: false },
+      { key: "unheardOf", repeat: false },
       { key: "brightnessUp", repeat: false },
       { key: "brightnessDown", repeat: true },
       { key: "keyboardLightUp", repeat: false },
@@ -110,6 +111,7 @@ if (process.argv[2] === "area") {
       ["launcher", "wanted"],
       ["launcher", "opened"],
       ["capsLock", true],
+      ["key", "play", false],
       ["key", "brightnessUp", false],
       ["key", "brightnessDown", true],
       ["key", "keyboardLightUp", false],

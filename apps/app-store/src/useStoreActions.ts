@@ -15,6 +15,7 @@ interface Request {
   readonly completed?: {
     readonly job: AppJob;
     readonly order: number;
+    readonly hasLostCopy: boolean;
     readonly sourceMark?: string;
     readonly sourcesMark?: string;
     readonly installation?: string;
@@ -90,16 +91,19 @@ export function storeRequests() {
       put({ ...latest, ...change }, change.isPending === false ? request.build.id : undefined);
     },
     // Share the last post-install observation, ordered by read start across windows.
-    observe(request: Request, store: StoreInventoryController) {
+    observe(request: Request, store: StoreInventoryController, canConfirmAbsence: boolean) {
       const { completed, build } = request;
       const { inventory, listOrder } = store;
       if (!completed || listOrder <= completed.order || byId.get(build.id) !== request) return;
       const copy = inventory?.apps.find(app => app.id === build.id);
       const listedSource = inventory?.sources.find(item => item.name === build.source);
       const key = copy?.installation.kind === "value" ? copy.installation.value : undefined;
+      // A successful List always covers the account. Once its copy is gone,
+      // the same build can belong to a later install.
+      const hasLostCopy = completed.hasLostCopy || (canConfirmAbsence && copy?.place !== "account");
       const matches = !store.isStale && copy?.place === "account" && copy.source === build.source &&
-        (completed.installation ? key === completed.installation : copy.commit === build.commit);
-      put({ ...request, completed: { ...completed, order: listOrder,
+        (completed.installation ? key === completed.installation : !hasLostCopy && copy.commit === build.commit);
+      put({ ...request, completed: { ...completed, order: listOrder, hasLostCopy,
         sourceMark: matches && listedSource?.mark.kind === "value" ? listedSource.mark.value : undefined,
         sourcesMark: inventory?.sourcesMark.kind === "value" ? inventory.sourcesMark.value : undefined,
         installation: completed.installation ?? (matches ? key : undefined) } });
@@ -203,7 +207,7 @@ export const useStoreActions = controller(function useStoreActions(
     if (request?.kind === "install" && request.isPending && job?.step === "done" &&
         job.kind === "install" && job.appId.kind === "value" && job.appId.value === request.build.id &&
         job.source === request.build.source) {
-      requests.revise(request, { isPending: false, completed: { job, order: lastListStarted() } });
+      requests.revise(request, { isPending: false, completed: { job, order: lastListStarted(), hasLostCopy: false } });
       reconcile();
       return;
     }
@@ -274,8 +278,10 @@ export const useStoreActions = controller(function useStoreActions(
   useLayoutEffect(() => {
     // Remember even a List ahead of Watch. An older reply must not
     // restore confidence in a source that a newer reading replaced.
-    if (request?.completed && !isLoading) requests.observe(request, store);
-  }, [request, isLoading, requests, store]);
+    if (request?.completed && !isLoading) {
+      requests.observe(request, store, store.isCurrent() && catalogs.isCurrent());
+    }
+  }, [request, isLoading, requests, store, catalogs]);
 
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.

@@ -853,9 +853,9 @@ impl Comp {
     }
 
     /// The window that the keyboard is given back to: the one that had it, if it
-    /// is on the screen, else the next one. None if nobody had it.
+    /// is in sight, else the next one. None if nobody had it.
     pub fn window_back(&self, had: Option<&WlSurface>) -> Option<Window> {
-        self.window_for_surface(had?).filter(|w| self.space.element_location(w).is_some()).or_else(|| self.next_window())
+        self.window_for_surface(had?).filter(|w| self.space.is_in_sight(w)).or_else(|| self.next_window())
     }
 
     /// **The one way to give the keyboard back:** to the window that `had` it,
@@ -1030,6 +1030,10 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.activation.settled(window.toplevel().unwrap().wl_surface());
         let window = &self.front_of(window);
+        // One out of sight never has it: who gives it does not always know.
+        if self.space.away(window).is_some() {
+            return self.ask_attention(window, crate::activation::Refusal::OutOfSight);
+        }
         if comes_forward {
             self.raise_group(window);
         } else {
@@ -2231,6 +2235,11 @@ impl Comp {
     /// The keyboard to nobody, and every window shown inactive.
     pub fn windows_inactive(&mut self) {
         self.keyboard_to_nobody();
+        self.none_active();
+    }
+
+    /// Every window shown inactive, whoever has the keyboard.
+    pub fn none_active(&mut self) {
         let windows: Vec<Window> = self.windows().cloned().collect();
         for w in &windows {
             w.set_activated(false);
@@ -2631,6 +2640,19 @@ pub fn client_id(w: &Window) -> Option<ClientId> {
     w.toplevel()?.wl_surface().client().map(|c| c.id())
 }
 
+/// Of windows from back to front, the one that gets the keyboard next (`Comp::next_window`).
+pub fn next_of<'a>(windows: impl DoubleEndedIterator<Item = &'a Window>) -> Option<&'a Window> {
+    let is_asked = |w: &Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
+    let mut top = None;
+    for w in windows.rev() {
+        if is_asked(w) {
+            return Some(w);
+        }
+        top.get_or_insert(w);
+    }
+    top
+}
+
 pub fn win_id(w: &Window) -> u64 {
     w.user_data().get::<RefCell<WinData>>().map(|d| d.borrow().id).unwrap_or(0)
 }
@@ -2905,6 +2927,9 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
+        // A dialog of a window out of sight is with it, and takes nothing.
+        self.go_along(window);
+        let in_front = in_front.filter(|_| self.space.is_in_sight(window));
         let screen = self.window_screen(window);
         if self.screens[screen].frames.first_window_ms.is_none() {
             self.screens[screen].frames.first_window_ms = Some(self.ms_since_start());
@@ -3010,7 +3035,7 @@ impl Comp {
         {
             self.release_input(std::slice::from_ref(gone), Some(&c.id()));
         }
-        match self.belongs_to(gone).filter(|_| self.exclusive_layer().is_none()) {
+        match self.belongs_to(gone).filter(|w| self.exclusive_layer().is_none() && self.space.is_in_sight(w)) {
             Some(window) => self.focus_window(&window),
             None => self.keyboard_to_top(),
         }
@@ -3020,7 +3045,7 @@ impl Comp {
     /// or subsurface of it, or on a surface that is dead, if that is not
     /// another window's: a program that ends goes window by window, and the
     /// keyboard goes on from the one that had it.
-    fn keyboard_on(&self, gone: &Window) -> bool {
+    pub(crate) fn keyboard_on(&self, gone: &Window) -> bool {
         let Some(tl) = gone.toplevel() else { return false };
         let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else { return false };
         if !f.alive() {
@@ -3043,8 +3068,7 @@ impl Comp {
     /// other. Such a one may lie right under a dialog, and would take the
     /// keyboard from the app the person is in as the dialog closes.
     pub fn next_window(&self) -> Option<Window> {
-        let is_asked = |w: &&Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
-        self.windows_in_sight().rfind(is_asked).or_else(|| self.windows_in_sight().next_back()).cloned()
+        next_of(self.windows_in_sight()).cloned()
     }
 
     /// The keyboard to where it goes when what had it went: an exclusive

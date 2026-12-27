@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T05:30Z
+updated: 2026-12-27T07:09Z
 parent: T1813
 ---
 
@@ -26,7 +26,7 @@ It is needed before Settings can change a password. The base builds other parts 
 ## Done when
 
 - [x] A page, read by the base's side and the apps before any code: what an app writes, where the typed text is held and when it is wiped, how it reaches a service, and what the field cannot protect from
-- [ ] The field exists with a stand-in for tests; both outside readers have read it
+- [x] The field exists with a stand-in for tests; both outside readers have read it
 - [ ] Settings' password page uses it, and nothing of what was typed is found in the app's own code, its log or its saved state
 
 ## Log
@@ -146,3 +146,20 @@ It is needed before Settings can change a password. The base builds other parts 
   - Not run: macOS, the interface-thread model, the real accounts service, the whole workflow.
   - Next: both outside readers, started by the coordinator.
 - 2026-12-27T05:30Z Piece 2: both readings are in, with work. The points are with the coordinator by message; repairs begin with the core and react, each with its fault seen red.
+- 2026-12-27T05:44Z The changes after the two readings are written and committed on kit/t1825-calls: core, backend, the handle, the exchange, the window check and the pages.
+  - Next: main merged in (it has the first piece now), then the checks on both types.
+- 2026-12-27T05:50Z Main is merged into kit/t1825-calls (c2dc8f91e), with the first piece as it landed. Four hosted jobs run on it: the whole of core, backend, clippy, types, Node tests and both password parts on each type, and two jobs that take each repair out again to see its check fail.
+- 2026-12-27T06:07Z checked: The field exists with a stand-in for tests; both outside readers have read it
+- 2026-12-27T06:07Z Piece 1, the field with its stand-in, is on main (e8a55cc34). Both outside readers read it. Piece 2, the call that sends it to a service, goes to them a second time.
+- 2026-12-27T06:13Z Handed in again: kit/t1825-calls at c2dc8f91e, main merged in.
+  - Whole on arm64 (gh-52064967896) and x86_64 (gh-52064978680): core, backend, clippy, types, the Node tests of react, system and cli, and both password parts, 66 lines each.
+  - Every changed check was seen to fail with its change taken out (gh-52064991229, gh-52065003126, and Node's tests here).
+  - Not run for this piece: macOS, the model where the app's code runs on the thread that draws, the real accounts service, the whole workflow.
+- 2026-12-27T06:23Z Accents in the password field on macOS, tried once on the macOS virtual machine (macOS 27.0.1, U.S. layout, kit/t1825-calls at c2dc8f91e), with a stand-in service that shows the bytes.
+  - A key that gives the accented letter itself arrives exactly: Option+C is ç, Option+S is ß.
+  - A dead key does not: Option+E, then E gives ee, not é. The system's own password field does not join them either: it gives e. So ours has one letter too many, from the renderer's reading of the dead key.
+  - The call itself runs on macOS: 20 lines of its check pass there. Those of the order of keys do not, as the design page says of macOS.
+  - Removed from that machine: my folder and my session.
+- 2026-12-27T06:34Z Both outside readers have read the second piece again. Most of the repairs hold. Five small points are left, and a few lines of the checks; the agent has the list.
+- 2026-12-27T06:39Z The second reading of piece 2 is in, with a small round of work: repairs, checks that say more, two sentences for the page. Being built on kit/t1825-calls.
+- 2026-12-27T07:09Z Piece 2: the round after the second reading is built (6d86dcecf), green on both machine types (gh-52070711031, gh-52070723024). Main with the thirty-eighth version is merged, c54c2db93; the check on that head and the faults are running.

@@ -30,7 +30,7 @@ async function eventually(check, reason = "a folder change") {
     }
     await delay(25);
   }
-  assert.fail("Timed out waiting for " + reason);
+  assert.fail("Timed out waiting for " + (typeof reason === "function" ? reason() : reason));
 }
 
 test("Home and a likely child stay warm with no readers, including dot names", async t => {
@@ -620,8 +620,18 @@ test("entry details follow edits on the same listing and discard an earlier read
     // The watcher can already have invalidated the pending read before
     // started resolves. Keep that signal and require the edited value below.
     await writeFile(path, "edited");
-    await eventually(() => seen.length && !seen.at(-1) && cache.get("") === shown,
-      "detail invalidation on the same listing while the old read is pending");
+    let state = "no reader notification";
+    await eventually(() => {
+      if (!seen.length) return false;
+      if (seen.at(-1)) {
+        state = "value instead of invalidation";
+        return false;
+      }
+      const listing = cache.get("");
+      if (listing === shown) return true;
+      state = listing === undefined ? "listing unavailable after invalidation" : "listing replaced after invalidation";
+      return false;
+    }, () => "detail invalidation on the same listing while the old read is pending (" + state + ")");
   } finally {
     gate.resolve();
   }

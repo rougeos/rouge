@@ -2853,25 +2853,40 @@ impl Comp {
     /// say that it shows one no more, and a surface still counted as its would hear of the others'
     /// frames only at the slow pace.
     pub fn forget_shown(&mut self, screen: ScreenId) {
+        let forget = self.forgets(screen);
+        for w in self.windows().chain(self.unmapped.iter()) {
+            w.with_surfaces(&forget);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(&forget);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, &forget);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, &forget);
+        }
+    }
+
+    /// The same of a window that goes out of sight, for every screen (desktops.rs).
+    pub fn forget_window(&self, w: &Window) {
+        for screen in self.screens.ids() {
+            w.with_surfaces(self.forgets(screen));
+        }
+        if let Some(d) = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>() {
+            d.borrow_mut().passes = Default::default();
+        }
+    }
+
+    /// `screen` does not show a surface any more.
+    fn forgets(&self, screen: ScreenId) -> impl Fn(&WlSurface, &SurfaceData) + use<> {
         let output = self.screens[screen].output.clone();
         let none = RenderElementStates::default();
-        let forget = |surface: &WlSurface, states: &SurfaceData| {
+        move |surface, states| {
             if let Some(s) = states.data_map.get::<SeenThrough>() {
                 s.0.set(s.0.get() & !screen.bit());
             }
             update_surface_primary_scanout_output(surface, &output, states, None, &none, smithay::backend::renderer::element::default_primary_scanout_output_compare);
-        };
-        for w in self.windows().chain(self.unmapped.iter()) {
-            w.with_surfaces(forget);
-        }
-        for l in layer_map_for_output(&self.screens[screen].output).layers() {
-            l.with_surfaces(forget);
-        }
-        if let CursorImageStatus::Surface(s) = &self.cursor_status {
-            with_surfaces_surface_tree(s, forget);
-        }
-        if let Some(i) = self.drag_icon() {
-            with_surfaces_surface_tree(i, forget);
         }
     }
 

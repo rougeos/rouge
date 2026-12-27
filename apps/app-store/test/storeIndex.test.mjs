@@ -575,8 +575,12 @@ test("shared Store withdraws Install when an earlier read contradicts a later on
   assert.equal(s.all(appsService.install).length, 0);
 });
 
-test("shared Store keeps Done separate from a disputed source confirmation", async t => {
-  const s = await windows(t, "receipt.db");
+const account = { id, branch: "stable", commit: "v1", source: "main", place: "account",
+  disk: 100, in_image: false, running: false, update: false, others: [] };
+const unidentified = { ...account, installation_missing: "not-recorded" };
+
+async function completedInstall(t, name) {
+  const s = await windows(t, name);
   await s.show(0);
   await s.show(1);
   await act(() => s.live.forEach(w => w.actions.install()));
@@ -585,22 +589,96 @@ test("shared Store keeps Done separate from a disputed source confirmation", asy
   await s.answer(appsService.install, 0, { job: job.job });
   await s.watch([job]);
   await s.watch([{ ...job, step: "done", changed: true, restart: false }]);
-  const apps = [{ id, branch: "stable", commit: "v1", source: "main", place: "account", installation: "new",
-    disk: 100, in_image: false, running: false, update: false, others: [] }];
+  const done = s.live[0].actions.job;
+  assert.equal(done.step, "done");
+  t.after(() => {
+    assert.equal(s.all(appsService.install).length, 1);
+    assert.equal(s.all(appsService.look).length, 2);
+    for (const method of [appsService.cancel, appsService.remove, appsService.update]) {
+      assert.equal(s.all(method).length, 0);
+    }
+  });
+  return {
+    ...s,
+    async both(source, apps, mark) {
+      for (const win of [0, 1]) {
+        await s.list(win, source, apps, mark);
+      }
+    },
+    check(expected) {
+      for (const { actions } of s.live) {
+        assert.equal(actions.job, done);
+        assert.equal(actions.request.isPending, false);
+        assert.equal(actions.installSource, expected);
+      }
+    },
+  };
+}
+
+test("shared Store keeps Done separate from a disputed source confirmation", async t => {
+  const s = await completedInstall(t, "receipt.db");
+  const apps = [{ ...account, installation: "new" }];
   await s.list(1, main, apps);
   await s.list(0, moved, apps);
-  const results = s.live.map(w => w.actions.job);
-  for (const result of results) assert.equal(result.step, "done");
-  assert.deepEqual(s.live.map(w => w.actions.installSource), ["unknown", "unknown"]);
+  s.check("unknown");
   for (const [mark, source, expected] of [["next", fetched, "changed"], ["back", main, "verified"]]) {
     await s.watch([], mark);
-    for (const win of [0, 1]) await s.list(win, source, apps, mark);
-    for (const [win, { actions }] of s.live.entries()) {
-      assert.equal(actions.job, results[win]);
-      assert.equal(actions.request.isPending, false);
-      assert.equal(actions.installSource, expected);
-    }
+    await s.both(source, apps, mark);
+    s.check(expected);
   }
-  assert.equal(s.all(appsService.install).length, 1);
-  assert.equal(s.all(appsService.look).length, 2);
+});
+
+for (const first of ["absent", "unidentified"]) {
+  test(`shared Store never confirms a reinstall after a gap, first copy ${first}`, async t => {
+    const s = await completedInstall(t, first + ".db");
+    if (first === "unidentified") {
+      await s.both(main, [unidentified]);
+      s.check("verified");
+      await s.watch([], "gone");
+    }
+    await s.both(main, [], first === "absent" ? undefined : "gone");
+    s.check("unknown");
+
+    for (const source of [main, fetched]) {
+      await s.watch([], source.mark);
+      await s.both(source, [{ ...account, installation: "replacement" }], source.mark);
+      s.check("unknown");
+      assert.equal(s.live[0].actions.request.completed.installation, undefined);
+    }
+  });
+}
+
+test("shared Store rechecks an empty List superseded by Watch before giving up the build", async t => {
+  const s = await completedInstall(t, "superseded.db");
+  await s.watch([], "current");
+  await s.both(main, [], "older");
+  await s.both(main, [], "older");
+  s.check("unknown");
+  await act(() => s.live.forEach(w => w.store.rereadLocal()));
+  await s.both(main, [unidentified], "current");
+  s.check("verified");
+});
+
+test("shared Store ignores failed and older empty readings when matching an install", async t => {
+  const s = await completedInstall(t, "delayed.db");
+  for (const win of [0, 1]) {
+    await s.answer(appsService.list, win);
+  }
+  s.check("unknown");
+
+  await act(() => s.live.forEach(w => w.store.rereadLocal()));
+  const [older, newer] = s.all(appsService.list).slice(-2);
+  await s.list(newer.win, main, [unidentified]);
+  await s.list(older.win, main);
+  s.check("verified");
+
+  for (const [mark, source, installation, expected] of [
+    ["first", main, "original", "verified"],
+    ["moved", fetched, "original", "changed"],
+    ["again", main, "replacement", "unknown"],
+  ]) {
+    await s.watch([], mark);
+    await s.both(source, [{ ...account, installation }], mark);
+    s.check(expected);
+  }
 });

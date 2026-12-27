@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T04:46Z
+updated: 2026-12-27T06:09Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t1941-minimize: Dock: minimizing (try)
@@ -66,3 +66,4 @@ It has to hold 120 pictures a second on the desktop, so each idea says what it c
   - Filmed off screen for all four: there and back, called back on the way, light and dark, reduced motion. For Curved and Pulled In only: small and full windows, the film window, all three at once.
   - The coordinator's reading of the public records on Pulled In: nothing found still in force, one record not read, not a lawyer's word.
   - Not known: the frame time on a graphics card. Not seen by the agent: the page in a window at normal speed.
+- 2026-12-27T06:09Z The coordinator looked at the films of Curved and Pulled In, taken off screen: there and back, with the window's picture landing in its place in the dock. Both are as the round describes them. At normal speed and in a window: not seen.

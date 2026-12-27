@@ -109,7 +109,7 @@ An element of yours carries no integration command other than `depmod`: what int
 
 ## What a variant may not touch
 
-- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files and what is built from the kernel (the initramfs, the firmware list).
+- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files, what is built from the kernel (the initramfs, the firmware list) and the one program compiled against its types (`rouge-system-programs`), which must be there.
 - The disk formats of D176: 4 KiB blocks in btrfs, erofs and fs-verity, so that one disk serves 4 KiB and 16 KiB kernels.
 - The root's layout and its composefs setup (`/usr/lib/composefs/`, `/usr/lib/bootc/` other than your `kargs.d` file, our dracut modules).
 - The sealing chain: `os/tools/seal-image`, the sealing tools, systemd-boot, the UKI's sections.

@@ -15,6 +15,7 @@ import { t } from "@rouge-kit/intl";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
+import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
@@ -24,17 +25,17 @@ import { SystemMenu } from "./systemMenu.tsx";
 // Constants.
 //
 
-/** The bar's height in points: the prototype's, and the part of the surface's thickness it
- *  reserves at the top of the screen (main.tsx). It takes the pointer, the part of the surface
- *  under it does not (T555). The Band's `h-7` below is the same 28 pt,
- *  so that the canvas, which has no surface, draws the bar at its height. */
-export const BAR_HEIGHT = 28;
+/** The bar's height in points on a plain display: the prototype's, and the part of the surface's
+ *  thickness it reserves at the top of the screen (menuBar.tsx). It takes the pointer, the part of the
+ *  surface under it does not (T555). */
+export const BAR_HEIGHT = PLAIN_BAR.height;
 
 //
 // Props.
 //
 
 interface TopBarProps {
+  readonly shape: BarShape;
   /** The base system's status items, before the battery. None on the screen yet: the canvas puts
    *  a few of the icon set's there to judge the scale of the status icons. */
   readonly status?: ReactNode;
@@ -46,7 +47,6 @@ interface TopBarProps {
 
 const Band = tiwi(Row)`
   items-center
-  h-7
   px-2
   gap-0.5
   bg-black
@@ -77,13 +77,13 @@ const End = tiwi(Row)`
 //
 
 export const TopBar: FC<TopBarProps> = props => {
-  const { status } = props;
+  const { shape, status } = props;
   const { isAvailable, isWanted, toggle } = useDesktopEdge();
   const { isOn: isDoNotDisturb } = useDoNotDisturb();
   const hasNewNotices = useHasNewNotices();
 
   return (
-    <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer>
+    <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
       <Start role="none">
         <SystemMenu />
         <FocusedAppName />

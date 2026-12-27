@@ -747,6 +747,9 @@ impl Comp {
         if self.cost_screen == screen {
             (self.cost, self.cost_screen) = (None, to);
         }
+        // Its windows in sight are so still, on the main screen's desktop; its other desktops are
+        // that screen's, whole.
+        self.screens[to].row.join(gone.row);
         // The layer surfaces that named no output were on the main one: with it gone they are on
         // the next, and so is the room held for a shell process that is away. One that named this
         // output is closed.

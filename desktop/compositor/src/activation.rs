@@ -122,6 +122,8 @@ pub enum Refusal {
     Used,
     /// The press is older than `PRESS_LIFE`.
     Old,
+    /// The window is on a desktop out of sight (desktops.rs).
+    OutOfSight,
 }
 
 /// The last press: a key (not a modifier alone) or a button going down.

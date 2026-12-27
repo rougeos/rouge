@@ -5,7 +5,7 @@ status: in-progress
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T04:23Z
+updated: 2026-12-27T06:53Z
 blocked: The base system's test keeps a stack when one of our apps ends (T1888). The next crash then says where it was.
 parent: T426
 ---
@@ -54,3 +54,4 @@ The same test passed with the same desktop in the full run before it (5201786795
   - On the test PC, with the image's own Node and the same desktop: 256 starts of Tasks beside the demo, every one reached its window, none crashed.
   - So far only the image test's machine has it, 2 times in about 37 runs. The thirty-fifth desktop has had one run there, without a crash.
   - The next crash there leaves its stack and the kernel's line with the module and the place in it (T1888). The test is then repeated until one comes.
+- 2026-12-27T06:53Z Four more runs of the image's test keep a stack now (T1888): no crash of Tasks in any of them. What they caught was another program, the power service, with a cause of its own.

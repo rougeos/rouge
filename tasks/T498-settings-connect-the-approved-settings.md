@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T02:16Z
+updated: 2026-12-27T07:03Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -92,3 +92,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-27T00:00Z D248 and the agreed field interface landed in 3b29930af. The first design can use a stand-in for the handles. Kit T1825 still has to implement the field and delivery, with outside reviews for both. No account change has run in Settings.
 - 2026-12-27T00:09Z T1856 used only empty and matching flags. Changes of rights in another window could invalidate an action without changing the chosen row’s revision. Recheck current access at submission. Keep any answer tied to the original visit. The private trial also retired drafts on unrelated readings. Revisit that before adopting it.
 - 2026-12-27T02:16Z D436 calls for common controls to appear when a supported accessory connects. Leave room in the T372 layout. Device and feature selection await OS T1911. The current design round and first live setting stay unchanged.
+- 2026-12-27T07:03Z OS T1813 has the account list and ordinary changes on its tenth combined branch. Account removal and password changes remain in development. T1990 checks the Settings feedback with simulated answers.
+  - An early reply means the service did not check the input. The service supplies the wait in seconds, separate from lock and sign-in. A successful reply to removal of one’s own account says only that removal has begun. Kit owns the field and the wire format (D248).

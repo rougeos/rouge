@@ -1,3 +1,20 @@
+Subject: [PATCH] window: a surface's frame pushed as the window settles is drawn
+
+After a draw the host looks whether a native surface has a newer frame, and records what it has
+shown. A frame pushed between the two was taken for shown and stayed off the screen until the next
+push. The host now looks once more after the record, and drops the record if there is one.
+---
+ changelog/unreleased/2026-12-27-surface-late-frame.md | 1 +
+ crates/rune-host/src/window/host/draw/settle.rs       | 5 +++++
+ 2 files changed, 6 insertions(+)
+
+diff --git a/changelog/unreleased/2026-12-27-surface-late-frame.md b/changelog/unreleased/2026-12-27-surface-late-frame.md
+new file mode 100644
+index 000000000..9f9f21541
+--- /dev/null
++++ b/changelog/unreleased/2026-12-27-surface-late-frame.md
+@@ -0,0 +1 @@
++- **A native surface's frame that arrives as the window finishes drawing is drawn.** It was counted as shown, and stayed off the screen until the surface's next frame.
 diff --git a/crates/rune-host/src/window/host/draw/settle.rs b/crates/rune-host/src/window/host/draw/settle.rs
 index d45809e2e..63972955e 100644
 --- a/crates/rune-host/src/window/host/draw/settle.rs

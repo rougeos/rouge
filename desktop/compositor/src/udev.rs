@@ -2168,6 +2168,11 @@ impl Comp {
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
+                // (A menu ends as at the lock, and what is left of a grab after it.)
+                let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)));
+                if let Some((serial, menu)) = menu {
+                    self.end_menus(serial, menu);
+                }
                 kb.unset_grab(self);
                 self.opening_over("the session pauses");
                 let pointer = self.seat.get_pointer().unwrap();

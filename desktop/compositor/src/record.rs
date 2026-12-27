@@ -459,6 +459,7 @@ pub mod tests {
             app: "a".into(),
             name: Some(Name { session: "s".into(), name: (*name).into() }),
             place: place(),
+            desktop: 1,
             had_keyboard: true,
             aside: Some(DATE),
             is_taken: false,
@@ -501,6 +502,17 @@ pub mod tests {
         assert_eq!(dir.names(), ["guard.json", NAME]);
         assert_eq!(fs::metadata(dir.0.join(NAME)).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(starts(&dir).0.kept, Some(kept(&names)));
+    }
+
+    #[test]
+    fn a_desktop_is_written_only_where_it_is_not_the_first() {
+        let on = |desktop| {
+            let mut entry = kept(&["one"]).entries.remove(0);
+            entry.desktop = desktop;
+            serde_json::to_value(entry).unwrap()
+        };
+        assert_eq!((on(0).get("desktop"), on(2)["desktop"].as_u64()), (None, Some(2)));
+        assert_eq!(serde_json::from_value::<Entry>(on(0)).unwrap().desktop, 0);
     }
 
     #[test]

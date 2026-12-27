@@ -445,7 +445,7 @@ const HeaderCell = tiwi.view`
 const HeaderTitle = tiwi.text`
   shrink
   min-w-0
-  truncate
+  truncate-fade
   text-[12px]
   leading-[15px]
 `;
@@ -771,7 +771,7 @@ const CellIcon = tiwi.view`
 const CellText = tiwi.text`
   grow
   min-w-0
-  truncate
+  truncate-fade
 `;
 
 const CellTextWithEnds = tiwi(CellText)`

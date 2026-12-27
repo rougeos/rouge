@@ -1,11 +1,11 @@
 ---
 id: T1618
 title: Lock and login screen: larger displays, with the prompt centered or at the bottom
-status: in-progress
+status: done
 owner: t1618-login-large
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T03:35Z
+updated: 2026-12-27T05:42Z
 parent: T310
 preview: canvas kit/t1618-login-large: Login screen: larger displays (compare)
 ---
@@ -52,7 +52,7 @@ Lean: 1
 
 - [x] The owner can see the login screen at the sizes of a laptop, a 24 inch, a 27 inch, a 32 inch and an ultrawide display, in one preview, and type the password in it
 - [x] The prompt is shown centered as today and at the bottom, and the owner has said which one, and whether it holds on a laptop too
-- [ ] What the owner chose is in the prototype, in kit/design/lock-screen.md and in the page of the real lock screen
+- [x] What the owner chose is in the prototype, in kit/design/lock-screen.md and in the page of the real lock screen
 
 ## Log
 
@@ -76,3 +76,13 @@ Lean: 1
   - Hosted job gh-52048489605: 27 screen entries drawn, 0 failed, picture checks pass.
   - Both are trials, not the landing run.
 - 2026-12-27T03:35Z Merged main (the thirty-sixth) into the branch: head fbf72b81a, no conflict. Hosted job gh-52050937977 on it: type check ok, lock-screen part 43 PASS 0 FAIL, 27 screen entries 0 failed, picture checks pass. Handed in for the thirty-seventh.
+- 2026-12-27T05:42Z checked: What the owner chose is in the prototype, in kit/design/lock-screen.md and in the page of the real lock screen
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (baca367e1).
+
+The password stands at the bottom on every display, as the owner chose for now, in the prototype, in kit/design/lock-screen.md and in the page of the real lock screen.
+
+The real lock screen with this look is step 5 of that page and is not built yet.
