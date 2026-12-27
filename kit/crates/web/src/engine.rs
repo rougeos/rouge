@@ -1015,7 +1015,10 @@ impl State {
             }
             // Only a page that has the focus can give it up, and once: a person gives it again.
             ToApp::FocusLeaves { .. } => {
-                let had = slot.filter(|v| replace(&mut v.has_focus, false)).and_then(|v| v.hold.clone());
+                let had = slot.filter(|v| v.has_focus).and_then(|v| {
+                    v.has_focus = false;
+                    v.hold.clone()
+                });
                 return Ok(had.map(|surface| (surface, message)));
             }
             _ => return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| (surface, message))),

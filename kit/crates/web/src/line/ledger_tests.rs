@@ -84,12 +84,17 @@ fn an_offer_is_told_after_it_was_taken() {
     assert!(l.adopt(c), "its opener is gone, the offer stands");
     assert_eq!(l.take(&visit(c)), Ok(Take));
     // What an engine must not do with a page that nobody has taken.
-    for (what, m) in [("visit", visit(6)), ("download", download(6, 2)), ("offer", offer(6, 8)), ("picture", picture(6, Layer::Main, 1)), ("closed", ToApp::Closed { page: 6 }), ("question", question(6, 1))] {
+    for (what, m) in [("visit", visit(6)), ("download", download(6, 2)), ("offer", offer(6, 8)), ("picture", picture(6, Layer::Main, 1)), ("question", question(6, 1))] {
         let mut l = greeted();
         let a = l.open().unwrap();
         assert_eq!(l.take(&offer(a, 6)), Ok(Take));
         assert!(l.take(&m).is_err(), "{what}");
     }
+    let mut l2 = greeted();
+    let opener = l2.open().unwrap();
+    assert_eq!(l2.take(&offer(opener, 6)), Ok(Take));
+    assert_eq!(l2.take(&ToApp::Closed { page: 6 }), Ok(Take), "it may close before anybody took it");
+    assert!(!l2.adopt(6), "and is on offer no more");
     for (what, page) in [("one of ours", 7), ("used before", 4), ("lower", 2), ("none", 0)] {
         assert!(l.take(&offer(a, page)).is_err(), "{what}");
     }
