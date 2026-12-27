@@ -23,10 +23,14 @@ MIA, NOA = "mia", "noa"
 OWN, COMPUTERS, IMAGES = (("fr_CH.UTF-8", "French (Switzerland)"), ("de_DE.UTF-8", "German"),
                           ("en_US.UTF-8", "English (US)"))
 # What mia takes later (task T172), and what her sessions have of it: the words
-# end with English, and the language that the image lacks is nowhere.
-MORE = {"more_languages": ["en_US.UTF-8", "xx_XX.UTF-8", "ko_KR.UTF-8"], "formats": "de_CH.UTF-8"}
-OF_MORE = {"LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8", "PANGO_LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8:ko_KR.UTF-8",
+# end with English, and the language that the image lacks is nowhere. The folder
+# of hi_IN.UTF-8 is hi_IN.
+MORE = {"more_languages": ["en_US.UTF-8", "xx_XX.UTF-8", "ko_KR.UTF-8", "hi_IN.UTF-8"], "formats": "de_CH.UTF-8"}
+OF_MORE = {"LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8", "PANGO_LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8:ko_KR.UTF-8:hi_IN.UTF-8",
            **{f"LC_{x}": MORE["formats"] for x in ("NUMERIC", "TIME", "MONETARY", "MEASUREMENT", "PAPER", "ADDRESS", "TELEPHONE", "NAME")}}
+
+# None of it again.
+BACK = {"more_languages": [], "formats": ""}
 
 # The caller's own change of their account, and the answer.
 CHANGE = r'''
@@ -36,7 +40,13 @@ s = socket.socket(socket.AF_UNIX)
 s.settimeout(30)
 s.connect("/run/rouge/accounts-ask")
 s.sendall(json.dumps({"method": "com.rougeos.Accounts.Change", "parameters": {"revision": row["revision"], **json.loads(sys.argv[1])}}).encode() + b"\0")
-answer = json.loads(s.recv(65536).rstrip(b"\0"))
+answer = b""
+while not answer.endswith(b"\0"):
+    piece = s.recv(65536)
+    if not piece:
+        raise SystemExit(f"closed after {answer}")
+    answer += piece
+answer = json.loads(answer[:-1])
 row = next(r for r in json.load(open(f"/run/rouge/accounts-list/{os.getuid()}.json"))["accounts"] if r["own"])
 print(json.dumps({"answer": answer, "revision": row["revision"], "row": {k: row.get(k) for k in json.loads(sys.argv[1])}}))
 '''
@@ -127,7 +137,8 @@ def started_by_the_bus(uid):
     app that is asked for by its name. This one never takes the name."""
     run, name = f"/run/user/{uid}", "org.rouge.Test.Speaks"
     bus = f"{as_person(uid)} busctl --user call org.freedesktop.DBus / org.freedesktop.DBus"
-    os.makedirs(f"{run}/dbus-1/services")
+    # The bus makes this folder itself when it starts.
+    os.makedirs(f"{run}/dbus-1/services", exist_ok=True)
     with open(f"{run}/says", "w") as f:
         f.write(f"env > {run}/said.new; mv {run}/said.new {run}/said\n")
     with open(f"{run}/dbus-1/services/{name}.service", "w") as f:
@@ -141,10 +152,12 @@ def started_by_the_bus(uid):
         return str((e, said))
 
 
-def visit(name, user, uid, own, more=None):
+def visit(name, user, uid, own, more=None, change=None):
     """One sign-in of `user`, with a session, and the sign-out. In each way into
     the session, and in each process it has, the language is `own`'s, with
-    neither LANGUAGE nor an LC_ of any kind but `more`; and so is the keyboard."""
+    neither LANGUAGE nor an LC_ of any kind but `more`; and so is the keyboard.
+    `change`: what they ask of their account before they sign out, in a program
+    of the session: the service takes it from no other place."""
     lang, layout = own
     want = {"LANG": lang, **(more or {})}
     # Started by the person's service manager, as their programs are.
@@ -163,14 +176,24 @@ def visit(name, user, uid, own, more=None):
         has(stack, languages(out(f"systemd-run -q --pipe --wait -p User={user} -p PAMName={stack} env").splitlines()))
     if more:
         has("bus", started_by_the_bus(uid))
+    # The compositor gives the desktop's own pieces a fixed list of variables
+    # (desktop/compositor/src/shell.rs) that has no PANGO_LANGUAGE: they do not
+    # draw with Pango. They are the processes of the session itself; apps are the
+    # service manager's.
+    pieces = {k: v for k, v in want.items() if k != "PANGO_LANGUAGE"}
     seen = {}
     for pid in out(f"pgrep -u {uid}").split():
         got = of_process(pid)
+        if got == pieces and "/session-" in out(f"cat /proc/{pid}/cgroup"):
+            got = want
         if got is not None:
             seen.setdefault(json.dumps(got, sort_keys=True), []).append(out(f"cat /proc/{pid}/comm"))
     # One that was started with an environment of its own has none.
     as_wanted = json.dumps(want, sort_keys=True)
-    check(f"{name}_every_process", as_wanted in seen and set(seen) <= {as_wanted, "{}"}, seen)
+    # Said short: what is another than wanted, and in which programs.
+    others = {json.dumps({k: json.loads(e).get(k) for k in {**want, **json.loads(e)} if json.loads(e).get(k) != want.get(k)}): sorted(set(p))
+              for e, p in seen.items() if e not in (as_wanted, "{}")}
+    check(f"{name}_every_process", as_wanted in seen and not others, others or seen)
 
     # The computer's comes from a service that is asked once the desktop runs.
     given = []
@@ -182,6 +205,14 @@ def visit(name, user, uid, own, more=None):
     check(f"{name}_layout", wait(layout_given, 15), (f"after {len(given)}", given[0], given[-1]))
     has_system = languages(out("systemctl show-environment").splitlines())
     check(f"{name}_system_same", has_system == {"LANG": IMAGES[0]}, has_system)
+    if change:
+        rc, said = sh(f"{program} python3 -I -c \"$CHANGE\" '{json.dumps(change)}' 2>&1", env={"CHANGE": CHANGE})
+        try:
+            took = json.loads(said)
+            ok = took["answer"] == {"parameters": {"revision": took["revision"]}} and took["row"] == {k: v or None for k, v in change.items()}
+        except (ValueError, KeyError):
+            ok = False
+        check(f"{name}_changes", ok, (rc, said))
     rc, said = sh(f"rouge-accounts signout {user}")
     check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
 
@@ -231,21 +262,15 @@ def main():
     check("computer_chosen", wait(lambda: kept() == chosen, 20) and all(rc == 0 for rc, _ in said), (said, kept()))
     started_anew("screen_anew", "rouge-greeter", ("restart",))
     screen("screen_computer", COMPUTERS)
-    visit("mia_computer", MIA, mia, OWN)
+    visit("mia_computer", MIA, mia, OWN, change=MORE)
     screen("screen_after_mia", COMPUTERS)
     visit("noa_computer", NOA, noa, COMPUTERS)
 
-    # Other languages and formats, taken in a session, hold from the next one.
-    sh(f"rouge-accounts signin {MIA}", env={"PASSWORD": PASSWORD})
-    rc, said = sh(f"{as_person(mia)} python3 -I -c \"$CHANGE\" '{json.dumps(MORE)}' 2>&1", env={"CHANGE": CHANGE})
-    try:
-        took = json.loads(said)
-        ok = took["answer"] == {"parameters": {"revision": took["revision"]}} and took["row"] == MORE
-    except (ValueError, KeyError):
-        ok = False
-    check("mia_takes_more", ok, (rc, said))
-    sh(f"rouge-accounts signout {MIA}")
-    visit("mia_more", MIA, mia, OWN, OF_MORE)
+    # The other languages and the formats that she took in her last session hold
+    # from this one, and nothing of them is left in the one after she has given
+    # them back.
+    visit("mia_more", MIA, mia, OWN, OF_MORE, change=BACK)
+    visit("mia_back", MIA, mia, OWN)
 
     check("file_after_visits", files() == before, files())
     started_anew("service_anew", "rouge-accounts", ("stop", "start"))
