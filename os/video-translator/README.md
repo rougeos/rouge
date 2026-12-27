@@ -5,9 +5,10 @@ reached another way: through the kernel's stateless V4L2 interface, with one req
 This library stands between the two. It is a VA-API driver: a player loads it through libva, and
 it hands each picture to the kernel's decoder.
 
-**State:** in work. 8-bit HEVC (Main) goes through the driver into the kernel's virtual decoder,
-which checks the way through and the parameters but decodes nothing. Main 10 is written and has not
-played anywhere yet: the virtual decoder has no 10-bit layout. No real decoder has been tried.
+**State:** in work. 8-bit HEVC (Main) and H.264 (Constrained Baseline, Main, High) go through the
+driver into the kernel's virtual decoder, which checks the way through and the parameters but decodes
+nothing. HEVC's Main 10 and H.264's High 10 are written and have not played anywhere yet: the virtual
+decoder has no 10-bit layout. No real decoder has been tried.
 
 ## Rules
 
