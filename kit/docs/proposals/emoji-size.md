@@ -29,8 +29,11 @@ so it would grow with the emoji, and an underline would step down under each.
 - **Monospace text:** an emoji stays one em there, since a terminal's cells are fixed.
 - **Its room:** 1.25 em in small text, where the Mac leaves about 1.31: whole points there, ours not
   rounded.
-- **Web views, and other toolkits' apps:** they read the same font and have no such rule that I know
-  of, so their emoji in small text would be about 78% of ours. Not tried.
+- **Web views, and other toolkits' apps:** they read the same font and have no such rule. GTK 4, Qt 6
+  and Chromium draw an emoji at the text's size (M), so in small text theirs are 78% of ours.
+- **A text cut to its box:** the tallest emoji reach 1.016 em above the baseline, the interface
+  font's ascent is 0.969 em. In a cut text of 12 to 16 pt they lose one device pixel at the top at
+  some scales (M, with the real font).
 
 **What it costs.** One more patch carried on the fork, in the shaping code, which upstream changes
 often: likely work at each move of the pin.
