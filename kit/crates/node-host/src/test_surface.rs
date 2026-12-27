@@ -74,8 +74,9 @@ fn refused(hold: Arc<dyn SurfaceHold>, size: SurfaceSize) {
             let memory = unsafe { std::fs::File::from_raw_fd(libc::memfd_create(c"refused".as_ptr(), libc::MFD_CLOEXEC)) };
             memory.set_len(u64::from(width) * 4 * u64::from(height)).expect("memory");
             let planes = [kit_core::surface::DmabufPlane { fd: memory.as_raw_fd(), offset: 0, stride: width * 4 }];
-            // DRM_FORMAT_ARGB8888, plain rows.
-            let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0, planes: &planes };
+            // DRM_FORMAT_ARGB8888, in an order of its pixels that nobody makes: a card in software takes plain rows
+            // from any memory.
+            let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0x7f00_0000_0000_0001, planes: &planes };
             hold.present(Layer::Main, Frame { handle, width, height, alpha: Alpha::Opaque }, None);
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
