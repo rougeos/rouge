@@ -16,6 +16,7 @@ import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isMainThread, workerData } from "node:worker_threads";
+import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
@@ -230,7 +231,8 @@ export interface NativeHost {
   /** False, and nothing comes forward, once the request has ended. */
   comeForwardToShow?(id: number, window: string | undefined): boolean;
   answerShowRequest?(id: number, kind: string, reason: string): void;
-  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. `holds` and `places`
+   *  are what the dialog holds open: the folder first, then the items. */
   pinChoice?(id: string, picked: {
     readonly folder: Uint8Array;
     readonly folderShown: NativeShown;
@@ -238,7 +240,7 @@ export interface NativeHost {
     readonly shown: readonly NativeShown[];
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
-  }): Promise<{
+  }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
     readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
     readonly items?: readonly number[];
     readonly attempt?: number;
@@ -371,11 +373,29 @@ export function loadHost(): NativeHost {
 
 /**
  * Whether the logo key is Command here, as on our desktop (docs/commands.md, "The platforms"): what
- * the native module found, which also told the renderer. False where no module is loaded (a test
- * under plain Node), which it does not load.
+ * the native module says, which also told the renderer. The person may change it while the app
+ * runs: follow it with `subscribeCommandLogo`. False where no module is loaded (a test under plain
+ * Node), which it does not load.
  */
 export function isCommandLogo(): boolean {
   return (globalThis as any).__kitHost?.isCommandLogo?.() === true;
+}
+
+const commandLogoListeners = new Set<() => void>();
+
+/** Calls `listener` when `isCommandLogo` may have another answer; returns the unsubscriber. */
+export function subscribeCommandLogo(listener: () => void): () => void {
+  commandLogoListeners.add(listener);
+  return () => commandLogoListeners.delete(listener);
+}
+
+export function commandLogoChanged(): void {
+  for (const listener of [...commandLogoListeners]) listener();
+}
+
+/** `isCommandLogo`, and the caller is drawn again when it changes: for what shows a shortcut. */
+export function useIsCommandLogo(): boolean {
+  return useSyncExternalStore(subscribeCommandLogo, isCommandLogo);
 }
 
 /**

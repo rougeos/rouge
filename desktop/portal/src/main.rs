@@ -18,11 +18,12 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::pin::{Pin, pin};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use rouge_portal::{alive::alive, bus};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
@@ -94,7 +95,8 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Fail
     let gate = dialogs::Gate::default();
     let (tell_awake, awake_events) = mpsc::channel(EVENTS);
     let awake_gate = awake::Gate::default();
-    let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake) };
+    let front_end_came = Arc::new(Notify::new());
+    let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), settings: front_end_came.clone() };
     let connection = bus::connect(ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     let parts = async {
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
@@ -105,7 +107,7 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Fail
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
         let emitter = SignalEmitter::new(&connection, PATH)?;
-        let mut announcer = pin!(settings::announce(&emitter, file, show));
+        let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {
             Poll::Pending => announcer.as_mut().poll(context),
             ended => ended,

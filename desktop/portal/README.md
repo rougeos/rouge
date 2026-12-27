@@ -57,6 +57,10 @@ What happens when the file is not as it should be:
 
 The log never quotes the file. The program never repairs or replaces it.
 
+Apps hear a change through the front end, which keeps no values of its own. So every value is signaled as this program starts, for what changed while it was away, and again when a front end takes its name, for what changed while there was none.
+
+Two cases are left to the reader. An app of ours whose first reads are answered that there is no portal at all stops listening, and follows nothing until it starts again; in a session the first question starts the portal, so this is a session without one. A first read that takes more than 10 s is given up: the app keeps listening, and takes the value at its next change or at the next front end.
+
 The folder above it, `~/config`, has to be there: it is where the folder's coming is seen. Without it the program looks again every 30 s. The base system makes `~/config/desktop` at each sign-in.
 
 ## How it is made
@@ -66,7 +70,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
 - `lib.rs`: what `rouge-portal-notices` shares. `bus.rs` is the connection to the bus, which reads past what is too long before it is kept. `app.rs` is the form of an app's id.
 - `ways.rs`: hands to each module what concerns it, in the bus's order.
-- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. The last two run on threads of their own, for a disk may never answer.
+- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. Where an id has an entry in several folders, the image's counts first, then an installed app's, then one of the person's own folder (T2164). The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 

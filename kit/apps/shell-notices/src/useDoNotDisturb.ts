@@ -18,7 +18,7 @@ export interface DoNotDisturbController {
 //
 
 export const useDoNotDisturb = controller(function useDoNotDisturb(): DoNotDisturbController {
-  // Before the first query: it opens the table.
+  // Before the first query: it makes the tables.
   void startNotices();
   const rows = useLiveQuery("SELECT id FROM settings WHERE id = 'doNotDisturb'", [], ["settings"]);
   const set = useCallback((isOn: boolean) => void startNotices().then(notices => notices.setDoNotDisturb(isOn)), []);

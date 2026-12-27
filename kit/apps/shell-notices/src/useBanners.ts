@@ -31,7 +31,7 @@ const LEAVING_MS = 300;
 //
 
 export const useBanners = controller(function useBanners(): BannersController {
-  // Before the first query: it opens the table.
+  // Before the first query: it makes the tables.
   const started = startNotices();
   const views = useNoticeViews();
   const [ids, setIds] = useState<readonly number[]>([]);
