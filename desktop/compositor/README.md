@@ -3454,8 +3454,8 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build with `test-hooks`, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py`, the unit
-tests and clippy on it, and `test/shown-check.py` with it; all of it on
+arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py` and
+clippy on it, and `test/shown-check.py` with it; all of it on
 arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`

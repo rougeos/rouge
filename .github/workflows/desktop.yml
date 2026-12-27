@@ -186,10 +186,9 @@ jobs:
         rc=${PIPESTATUS[0]}
         tail -1 ../../build/plain-check.log >> "$GITHUB_STEP_SUMMARY"
         exit "$rc"
-    - name: Unit tests and clippy, for people
-      run: |
-        cargo test --locked --profile checked --bins
-        cargo clippy --locked --release --all-targets -- -D warnings
+    # (No unit tests of it: they are the same code, and the four parts run them.)
+    - name: Clippy, for people
+      run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build, with the check's orders
       run: cargo build --locked --profile checked --features scanout-check --bins --examples
     - name: Clippy, with the check's orders
