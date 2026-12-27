@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:37Z
+updated: 2026-12-27T18:53Z
 parent: T1888
 ---
 
@@ -35,3 +35,7 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 - 2026-12-27T18:37Z checked: A check refuses a new program of ours without it
 - 2026-12-27T18:37Z unblocked
 - 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The account service's own lines are changed too. Left: the test with a log's reader really gone, in the account service and in the apps service.
+- 2026-12-27T18:53Z Item 2: a test each for the account service and the apps service, branch base/log-reader-gone (033d46b1b). Green and red seen in the build machine; runs under way.
+  - Account service: the real program, built as the image builds it; with the old print line it ended with SIGABRT in the middle of the change.
+  - Apps service: the service's code in a process of its own (the service answers only a caller of a person's session); with the old print line the process ended.
+  - The log is a stream socket in both, as the journal's is.

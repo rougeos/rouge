@@ -5,8 +5,7 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:56Z
-blocked: The notes are written. The design of our own manager starts once the service of T898 is in the image, and a second reader goes over the notes before it.
+updated: 2026-12-27T19:12Z
 parent: T197
 ---
 
@@ -38,3 +37,11 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
 - 2026-12-27T01:56Z checked: Notes on difficult networks: each situation, how it shows, what works in it, with no code, name or structure of another program
 - 2026-12-27T01:56Z checked: What macOS, ChromeOS, Android and Windows do for sign-in pages, hotspots, synchronized networks and networks of an organization
 - 2026-12-27T04:56Z blocked: The notes are written. The design of our own manager starts once the service of T898 is in the image, and a second reader goes over the notes before it.
+- 2026-12-27T18:57Z Seen on a real network: after the cable's link comes up, a switch can keep its port closed for the first twenty to thirty seconds (spanning tree), at every start and every wake.
+  - Nothing comes in during that time, so the first requests for an address are lost. The usual client waits twice as long after each try, so the address comes well after the port has opened.
+  - For our own manager: ask again at once when the first packet of anybody's comes in on a link that has no address yet. It costs nothing while the port is closed, and brings the address as soon as the network is there.
+  - NetworkManager has no such setting; nothing is changed there.
+- 2026-12-27T19:12Z unblocked
+- 2026-12-27T19:12Z started
+- 2026-12-27T19:12Z Second reading of the notes started: cited sources to be opened and checked, gaps to be looked for.
+- 2026-12-27T19:12Z The service of T898 is in the image. A second reader goes over the notes now: the sources that were cited from memory are opened, and what is missing is named.

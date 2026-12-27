@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:05Z
+updated: 2026-12-27T19:16Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -104,3 +104,5 @@ Start with a focused design round and the interface with the system. Check the i
   - All three holds were released before sweeping the volume. File descriptors for the trial reached zero on close. This used one tmpfs volume. Repeat with actual media and check unmount separately.
 - 2026-12-27T19:05Z Kit accepted 4888283ee in T2137 for desktop 44. It checks a held folder and selected items when another app asks Files to open or replace a file. A released hold made the folder unavailable.
   - Kit tested FAT and exFAT in hosted jobs. Connect Files to the new arguments. Real media and the later grant remain separate.
+- 2026-12-27T19:16Z The T2172 replay passed 35 cases. Open and Replace used their original holds to catch a same-name replacement. With no stable identity the model still accepted a swap before acquisition, or a swap when there was no hold.
+  - The draft cancels a whole dialog with its test volume. To preserve a Save draft on removal (T2053), keep the dialog and retire only that visit. Route Home and verified disks through one server.

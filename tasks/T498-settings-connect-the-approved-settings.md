@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T19:07Z
+updated: 2026-12-27T19:16Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -118,3 +118,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Requested asks from the same service. A present empty list means no permission is declared. Until the list exists, avoid promising a dialog or duplicating the mapping from Flatpak. Both fields await delivery.
 - 2026-12-27T17:48Z T2152 confirmed a successful change only describes the setting. Files learned of it later in a separate process. Do not claim all editing has stopped in other windows when an off request succeeds. A delayed earlier success did not displace a later on reading.
 - 2026-12-27T19:07Z The T2170 candidate reads the preferred language order and regional formats. When a saved language has alternatives, OS requires clearing the alternatives in the same edit to return to the computer language. Check this with the existing Settings form and keep a regional format change separate.
+- 2026-12-27T19:16Z T2173 passed 18 generated service cases and 27 earlier form checks using b4426fca6. If the computer language conflicts with a saved order, let the person review and explicitly clear it. Keep regional formats unless the person also changes them.
+  - After a late save, compare the latest draft with the new saved order. Even putting the original order back may be a new edit. Check the actual session after sign-in before showing a saved language as active.
