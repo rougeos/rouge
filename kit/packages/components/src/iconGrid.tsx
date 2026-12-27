@@ -29,7 +29,7 @@ import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { FitCount } from "./fitCount.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
-import { useMetrics } from "./scale.ts";
+import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -87,9 +87,10 @@ const PLACES = Array.from({ length: MAX_COLUMNS }, (_, i) => i as Place);
 /** The narrowest an item may be, by its icon's size: room for the name's words, and 16 between two
  *  names at least. The first is the tile of a folder in the dock (T780). */
 const WIDTHS: Record<IconGridSize, number> = { 48: 112, 64: 128, 96: 144 };
-// An item's padding above and below, the space between its icon and its name, and the space between two lines: the
-// classes below say the same.
-const PAD = 8;
+// An item's padding above and below, the space between its icon and its name's shape, and the space between two
+// lines: the classes below say the same.
+const PAD_TOP = 8;
+const PAD_BOTTOM = 4;
 const NAME_GAP = 6;
 const LINE_GAP = 8;
 const NAME_LINES = 2;
@@ -221,8 +222,9 @@ const PlaceBox = tiwi(Column)`
 const Item = tiwi(Column)`
   items-center
   h-full
-  px-1
-  py-2
+  px-0.5
+  pt-2
+  pb-1
   gap-1.5
   rounded-lg
   corner-continuous
@@ -347,7 +349,7 @@ const NameBox = tiwi(Column)`
   max-w-full
   rounded-md
   corner-continuous
-  px-1
+  px-1.5
 
   ${{
     sel: {
@@ -404,7 +406,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   // Nothing is drawn until the width is known: a guess would move every item a frame later.
   const [fitting, setFitting] = useState<number | undefined>(undefined);
   const columns = Math.min(MAX_COLUMNS, fitting ?? 1);
-  const itemHeight = 2 * PAD + iconSize + NAME_GAP + NAME_LINES * m.line;
+  // The shape behind a name of one line is as tall as a row of a list (owner, T775); a second line adds a line.
+  const itemHeight = PAD_TOP + iconSize + NAME_GAP + m.height + (NAME_LINES - 1) * m.line + PAD_BOTTOM;
   const lineHeight = itemHeight + LINE_GAP;
 
   const order = useMemo(() => items.map(itemKey), [items, itemKey]);
@@ -544,6 +547,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, selectedLook, title, icon, iconTone, pictures]);
 
   const text = { size: m.text, lh: m.line };
+  // Selected or not, so that a selection moves nothing.
+  const namePadding = wrappingLabelStyle(m);
   const box = { w: iconSize, h: iconSize };
   const isInParts = selectedLook === "parts";
 
@@ -606,7 +611,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                             {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $faded={r[`f${i}`]} />)}
                             {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} $faded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
                           </IconBox>
-                          <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"}>
+                          <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"} style={namePadding}>
                             <Name style={text}>{r[`t${i}`]}</Name>
                           </NameBox>
                         </Item>
