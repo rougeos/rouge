@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T16:42Z
-blocked: T2076 is integrating the budget and disk replacement check. Measure actual storage cost on an installed image once that change is available.
+updated: 2026-12-27T18:51Z
+blocked: T2076 landed in 602e189cb. Waiting for an installed image with desktop 42 or later to measure the on-disk cache after sign-in. Real media checks stay with T2031.
 parent: T524
 ---
 
@@ -39,3 +39,4 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-27T13:43Z T1742 set a single 100 MB ceiling. The private reader trial is complete. T2076 now checks integration and disk replacement. Disk cost on an installed system remains unmeasured.
 - 2026-12-27T13:46Z blocked: T2076 is integrating the budget and disk replacement check. Measure actual storage cost on an installed image once that change is available.
 - 2026-12-27T16:42Z T2076 landed in 602e189cb. Compared with 242d1c2ee, only an unrelated installed-apps test differs. Still check actual storage, account restoration and size limits after installation. Check opening changes and removal with real disposable media in T2031.
+- 2026-12-27T18:51Z blocked: T2076 landed in 602e189cb. Waiting for an installed image with desktop 42 or later to measure the on-disk cache after sign-in. Real media checks stay with T2031.
