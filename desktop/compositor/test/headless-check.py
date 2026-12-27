@@ -4712,7 +4712,7 @@ def machine_sleeps(renderer, target, work):
     # (The login service is there after the compositor.)
     bus = LoginBus(os.path.join(rt, "bus"), owner="")
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "300", "NOTIFY_SOCKET": note.getsockname(), "ROUGE_IDLE_AFTER_FILE": file,
-           "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus"}
+           "CACHE_DIRECTORY": os.path.join(rt, "cache"), "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus"}
     comp, ctl, _, log = start(renderer, target, rt, "wayland-sleeps", env, ("--shell", piece))
     film = ShellProbe(listener)
 
@@ -5109,7 +5109,7 @@ def keyboard_layout(renderer, target, work):
     # Where the person's own layout is kept: not there yet, nor the folder above it.
     own = os.path.join(rt, "run", "keyboard")
     session = lambda bus: {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/{bus}", "STATE_DIRECTORY": os.path.join(rt, "state"),
-                           "ROUGE_KEYBOARD_FOLDER": own,
+                           "CACHE_DIRECTORY": os.path.join(rt, "cache"), "ROUGE_KEYBOARD_FOLDER": own,
                            "PATH": tools + ":" + os.environ.get("PATH", ""), "XKB_CONFIG_EXTRA_PATH": mine}
     # The keys' codes, by what they write on the American layout.
     A, Q, W, Y, Z = (KEYS[c] for c in "aqwyz")
@@ -5307,6 +5307,9 @@ def windows_come_back(renderer, target, work):
     for id in (FILM, TERM, MANY, LAST):
         open(os.path.join(entries, id + ".desktop"), "w").close()
     record, guard = os.path.join(kept, "windows.json"), os.path.join(kept, "guard.json")
+    cache = os.path.join(kept, "cache")
+    os.mkdir(cache, 0o700)
+    pictures = os.path.join(cache, "windows.pictures")
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(os.path.join(rt, "desk.sock"))
@@ -5327,11 +5330,11 @@ def windows_come_back(renderer, target, work):
         """The permission that a sign-in leaves for the first start (lock.rs)."""
         return str(time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000 + 15_000_000)
 
-    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False, behind=False, every=50, state=kept):
+    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False, behind=False, every=50, state=kept, empties=None):
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": str(every), "STATE_DIRECTORY": state, "NOTIFY_SOCKET": note.getsockname(),
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": str(every), "STATE_DIRECTORY": state, "CACHE_DIRECTORY": cache, "NOTIFY_SOCKET": note.getsockname(),
                "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus-{n[0]}", "CREDENTIALS_DIRECTORY": creds}
-        for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow), ("RECORD_WRITE_MS", write), ("BEHIND", int(behind) or None)):
+        for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow), ("RECORD_WRITE_MS", write), ("PICTURES_MS", empties), ("BEHIND", int(behind) or None)):
             if value:
                 env["ROUGE_COMPOSITOR_TEST_" + key] = str(value)
         if permit:
@@ -5715,6 +5718,70 @@ def windows_come_back(renderer, target, work):
         say("started", id=FILM)
         r = r, film(f"s waiting {ids[FILM]}"), film("s open f2 " + OPEN + "two"), at("f2"), comes(([TERM, MANY], []))
         says(r == (([FILM], []), "two done", KNOWN, was["f2"], ([TERM, MANY], [])), f"with Shift held, one opened, and then the offer taken: it is asked for the rest of its windows: {r}")
+        end()
+
+        # The windows' pictures, as a shutdown leaves them: the front one first, one that is damaged,
+        # one of a window that does not come back, and the start of one more.
+        def picture(app, name, width, height):
+            part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            whose = json.dumps({"app": app, "name": name and {"session": ids[app], "name": name}}).encode()
+            its = b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + part(b"iTXt", b"rouge-window" + bytes(5) + whose) \
+                + part(b"IDAT", zlib.compress((b"\0" + b"\x33\x55\xaa\xff" * width) * height)) + part(b"IEND", b"")
+            return struct.pack("<I", len(its)) + its
+
+        def leaves():
+            fills()
+            with open(pictures, "wb") as f:
+                f.write(picture(FILM, "two", 30, 20) + picture(FILM, "one", 20, 30) + b"\5\0\0\0wrong" + picture(TERM, None, 10, 10)
+                        + picture(MANY, "gone", 9, 9) + picture(MANY, "one", 5, 6) + picture(MANY, "two", 5, 5)[:-20])
+
+        def pictured(want=None):
+            """The pictures that are kept, once they are those."""
+            its = lambda: [(p["whose"]["app"].rsplit(".", 1)[-1], (p["whose"]["name"] or {}).get("name"), *p["size"]) for p in places()["restore"]["pictures"]]
+            wait_for(lambda: its() == want, 0.2 if want is None else 3)
+            return its()
+        *_, ITS, ITS_ONE = FOUR = [("Film", "two", 30, 20), ("Film", "one", 20, 30), ("Term", None, 10, 10), ("Many", "one", 5, 6)]
+        leaves()
+        begin(empties=700)
+        r = told(), marks(), os.listdir(cache)
+        s = comes(([FILM], [])), os.listdir(cache), pictured(FOUR)
+        says((r, s) == ((([], []), (False, True), ["windows.pictures"]), (([FILM], []), [], FOUR)), f"no app is started before the last session's pictures are gone from the disk; those of the windows that come back are kept: {r}, {s}")
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f2 " + OPEN + "two")
+        film("s open f1 " + OPEN + "one waits")
+        film("s rename f1 1")
+        r = pictured([("Film", "1", 20, 30), ITS, ITS_ONE])
+        film("s draw f1")
+        many = app(MANY)
+        many(f"s get one {ids[MANY]} 3")
+        many(f"s waiting {ids[MANY]}")
+        many("s open m2 " + OPEN + "two")
+        many("s brought")
+        r = r, pictured([ITS])
+        say("failed", id=TERM)
+        r = r, pictured([])
+        says(r == (([("Film", "1", 20, 30), ITS, ITS_ONE], [ITS]), []), f"each for as long as its window is waited for, by the name that it has then: {r}")
+        end()
+        leaves()
+        begin(permit=good(), behind=True, slow=400)
+        r = pictured(FOUR), os.listdir(cache)
+        ask(now["ctl"], {"cmd": "test_front", "shift": True})
+        r = r, comes(([], ALL)), pictured([])
+        says(r == ((FOUR, []), ([], ALL), []), f"with Shift held there are none, and what is offered then has none: {r}")
+        end()
+        leaves()
+        with open(record, "w") as f:
+            json.dump(dict(json.loads(whole), is_on=False), f)
+        begin()
+        wait_for(marks, 3)
+        r = os.listdir(cache), told(), pictured()
+        says(r == ([], ([], []), []), f"with the setting off they are gone too, and none is kept: {r}")
+        end()
+        leaves()
+        begin(state="nowhere")
+        r = pictured(), os.listdir(cache)
+        says(r == ([], []), f"nor does one stay on the disk with nothing else kept there: {r}")
         end()
 
         # A disk that takes its time.
@@ -6915,7 +6982,7 @@ def windows_return(renderer, target, work):
         n[0] += 1
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100"}
         env.update({f"ROUGE_COMPOSITOR_TEST_{k}": str(v) for k, v in slow.items()})
-        where = {"NOTIFY_SOCKET": note.getsockname(), "XDG_STATE_HOME": state, "PATH": tools + ":" + os.environ.get("PATH", "")} if state else {"STATE_DIRECTORY": folder}
+        where = {"NOTIFY_SOCKET": note.getsockname(), "XDG_STATE_HOME": state, "XDG_CACHE_HOME": os.path.join(rt, "cache"), "PATH": tools + ":" + os.environ.get("PATH", "")} if state else {"STATE_DIRECTORY": folder}
         now["name"] = f"wayland-return-{n[0]}"
         now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, now["name"], dict(env, **where), ("--no-shell-folders", *args))
 
@@ -7571,7 +7638,7 @@ def session_ready(renderer, target, work):
                     s.sendto(b"X=1", ns)
                     sent += 1
         env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
-                   XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_TEST_INPUT="1")
+                   XDG_STATE_HOME=os.path.join(rt, "state"), XDG_CACHE_HOME=os.path.join(rt, "cache"), ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
         args = ["--no-shell-folders"]
         if pieces:

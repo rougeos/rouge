@@ -241,6 +241,11 @@ impl Entries {
         self.coming.iter().any(|e| !e.is_aside())
     }
 
+    /// Whether that window is still to come back by itself.
+    pub fn awaits(&self, app: &str, name: Option<&Name>) -> bool {
+        self.coming.iter().any(|e| !e.is_aside() && e.is_same(app, name))
+    }
+
     /// The apps that are to be started now, those whose turn came first ahead.
     pub fn starts(&self) -> Vec<&str> {
         self.turns.iter().filter(|t| t.started.is_none()).map(|t| t.app.as_str()).collect()

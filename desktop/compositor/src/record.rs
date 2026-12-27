@@ -8,7 +8,8 @@
 //!   in the person's state folder (`XDG_STATE_HOME`, or `~/.local/state`), since
 //!   what starts a session is the system's, and a `StateDirectory=` there would
 //!   be too. Ours is made for this person alone (0700). One that is there with
-//!   other rights, of another owner, or as a link, is not used.
+//!   other rights, of another owner, or as a link, is not used. (The windows' pictures
+//!   are in the cache folder, by the same rules: pictures.rs.)
 //! - **In no session** (nested, headless) nothing is kept unless `STATE_DIRECTORY`
 //!   says where, so that no check writes into a person's folder.
 //! - **Written by a thread of its own**, since a disk can take its time: the
@@ -39,7 +40,7 @@ use std::{
     io::{self, Read, Write as _},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, MutexGuard},
+    sync::{Arc, Condvar, Mutex, MutexGuard, mpsc::Receiver},
     thread,
     time::Duration,
 };
@@ -53,7 +54,7 @@ use crate::{
     places::{Known, Places},
 };
 
-/// Our folder in the person's state folder.
+/// Our folder in the person's folders.
 const OWN: &str = "rouge-compositor";
 const NAME: &str = "windows.json";
 /// What a file is written as before it has its name.
@@ -156,14 +157,28 @@ impl Shared {
 /// Who writes the file.
 pub struct Record(Arc<Shared>);
 
-/// The folder to keep the record in, by the process's environment; None: nothing
-/// is kept on the disk.
-pub fn folder(env: impl Fn(&str) -> Option<OsString>, is_in_session: bool) -> Option<PathBuf> {
-    if let Some(given) = env("STATE_DIRECTORY") {
+/// Which folder of ours, by the variables that say where it is.
+pub struct Which {
+    what: &'static str,
+    /// It is named by its whole path.
+    given: &'static str,
+    /// The person's folder for all such things, and where that is without a word.
+    all: &'static str,
+    in_home: &'static str,
+}
+
+pub const STATE: Which = Which { what: "windows' places", given: "STATE_DIRECTORY", all: "XDG_STATE_HOME", in_home: ".local/state" };
+/// For the pictures (pictures.rs).
+pub const CACHE: Which = Which { what: "windows' pictures", given: "CACHE_DIRECTORY", all: "XDG_CACHE_HOME", in_home: ".cache" };
+
+/// The folder, by the process's environment; None: nothing is kept on the disk.
+pub fn folder(which: &Which, env: impl Fn(&str) -> Option<OsString>, is_in_session: bool) -> Option<PathBuf> {
+    let Which { what, given: by_name, all, in_home } = which;
+    if let Some(given) = env(by_name) {
         let dir = PathBuf::from(given);
         let is_one = dir.is_absolute() && !dir.as_os_str().to_string_lossy().contains(':');
         if !is_one {
-            tracing::warn!("windows' places: STATE_DIRECTORY is not one folder: nothing is kept on the disk");
+            tracing::warn!("{what}: {by_name} is not one folder: nothing is kept on the disk");
         }
         return is_one.then_some(dir);
     }
@@ -171,23 +186,23 @@ pub fn folder(env: impl Fn(&str) -> Option<OsString>, is_in_session: bool) -> Op
         return None;
     }
     let whole = |name: &str| env(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    let state = whole("XDG_STATE_HOME").or_else(|| whole("HOME").map(|home| home.join(".local/state")));
+    let theirs = whole(all).or_else(|| whole("HOME").map(|home| home.join(in_home)));
     // SAFETY: geteuid cannot fail.
     let person = unsafe { libc::geteuid() };
-    let made = state.ok_or_else(|| "neither XDG_STATE_HOME nor HOME says where it is".to_string()).and_then(|s| own(&s, person));
+    let made = theirs.ok_or_else(|| format!("neither {all} nor HOME says where it is")).and_then(|t| own(&t, person));
     if let Err(why) = &made {
-        tracing::warn!("windows' places: the folder {OWN} is not used ({why}): nothing is kept on the disk");
+        tracing::warn!("{what}: the folder {OWN} is not used ({why}): nothing is kept on the disk");
     }
     made.ok()
 }
 
-/// Our folder in `state` (or in the runtime folder, ending.rs), made if it is
-/// missing: this person's alone, and no link, which would have us write somewhere
+/// Our folder in one of the person's (or in the runtime folder, ending.rs), made if it
+/// is missing: this person's alone, and no link, which would have us write somewhere
 /// else.
-pub fn own(state: &Path, person: u32) -> Result<PathBuf, String> {
-    let dir = state.join(OWN);
+pub fn own(theirs: &Path, person: u32) -> Result<PathBuf, String> {
+    let dir = theirs.join(OWN);
     let said = |e: io::Error| e.to_string();
-    DirBuilder::new().recursive(true).mode(0o700).create(state).map_err(said)?;
+    DirBuilder::new().recursive(true).mode(0o700).create(theirs).map_err(said)?;
     match DirBuilder::new().mode(0o700).create(&dir) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(said(e)),
         _ => {}
@@ -321,9 +336,10 @@ pub struct Slow {
 }
 
 /// Who reads the folder, and writes there from then on. `date`: in seconds since
-/// 1970. `tells` is called on its thread, once `Record::places` has something, once
-/// `Record::opened` has, and as each write is over.
-pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'static) -> Option<Record> {
+/// 1970. `emptied`: `Record::opened` waits for a word from there. `tells` is called on
+/// its thread, once `Record::places` has something, once `Record::opened` has, and as
+/// each write is over.
+pub fn start(dir: PathBuf, date: u64, slow: Slow, emptied: Option<Receiver<()>>, tells: impl Fn() + Send + 'static) -> Option<Record> {
     let shared = Arc::new(Shared::default());
     let its = shared.clone();
     let works = move || {
@@ -334,6 +350,10 @@ pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'sta
         tells();
         thread::sleep(slow.guard);
         let start = found.written(&dir);
+        // (Without who would say so there is nothing to wait for.)
+        if let Some(emptied) = emptied {
+            let _ = emptied.recv();
+        }
         its.set(|s| s.opened = Some(Opened { kept, is_lost, start }));
         tells();
         writes(&dir, &its, slow, &tells);
@@ -482,7 +502,7 @@ pub mod tests {
     }
 
     fn starts(dir: &Folder) -> (Opened, Record) {
-        let record = start(dir.0.clone(), DATE, Slow::default(), || ()).unwrap();
+        let record = start(dir.0.clone(), DATE, Slow::default(), None, || ()).unwrap();
         (record.opened(SOON).unwrap(), record)
     }
 
@@ -631,7 +651,7 @@ pub mod tests {
             // One that is no folder is not made up for by ours.
             let env = |name: &str| Some(if name == "STATE_DIRECTORY" { given.into() } else { dir.0.clone().into() });
             for is_in_session in [false, true] {
-                assert_eq!(folder(env, is_in_session), is_one.then(|| PathBuf::from(given)), "{given}");
+                assert_eq!(folder(&STATE, env, is_in_session), is_one.then(|| PathBuf::from(given)), "{given}");
             }
         }
         assert!(dir.names().is_empty());
@@ -642,7 +662,7 @@ pub mod tests {
         let dir = Folder::new("session");
         let of = |state: Option<&str>, home: Option<&str>, is_in_session| {
             let (state, home) = (state.map(|s| dir.0.join(s)), home.map(|h| dir.0.join(h)));
-            folder(|name| match name { "XDG_STATE_HOME" => state.clone(), "HOME" => home.clone(), _ => None }.map(Into::into), is_in_session)
+            folder(&STATE, |name| match name { "XDG_STATE_HOME" => state.clone(), "HOME" => home.clone(), _ => None }.map(Into::into), is_in_session)
         };
         assert_eq!((of(Some("state"), Some("home"), false), dir.names()), (None, vec![]));
         assert_eq!(of(None, None, true), None);
@@ -651,7 +671,11 @@ pub mod tests {
         assert_eq!(of(None, Some("home"), true), Some(dir.0.join("home/.local/state").join(OWN)));
         // One that is not whole says nothing.
         let env = |name: &str| match name { "XDG_STATE_HOME" => Some("state".into()), "HOME" => Some(dir.0.join("other").into()), _ => None };
-        assert_eq!(folder(env, true), Some(dir.0.join("other/.local/state").join(OWN)));
+        assert_eq!(folder(&STATE, env, true), Some(dir.0.join("other/.local/state").join(OWN)));
+        // The pictures' is another, by its own words.
+        let env = |name: &str| match name { "STATE_DIRECTORY" => Some("/a".into()), "HOME" => Some(dir.0.join("other").into()), _ => None };
+        assert_eq!(folder(&CACHE, env, true), Some(dir.0.join("other/.cache").join(OWN)));
+        assert_eq!(folder(&CACHE, |name| (name == "CACHE_DIRECTORY").then(|| "/b".into()), false), Some("/b".into()));
     }
 
     #[test]

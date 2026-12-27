@@ -1955,6 +1955,10 @@ What a client can and cannot do today:
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
     back (`src/feed.rs`).
+  - **Their last pictures** (`src/pictures.rs`) are one file, `windows.pictures`. At a start it is deleted before
+    anything else is done with it: it is opened, unlinked, and read from there on a thread of its own, and no app is
+    told to start before that. It holds also with the setting off, with Shift, and with no record kept. A picture is
+    in memory for as long as its window is waited for. Nothing draws them yet.
   - **The guard** is `guard.json` beside the record, written and synced before anything comes back. One mark in it
     says that windows come back: from before the first app may start until a minute after the last window, and after
     a fault until the record on the disk says that they were set aside. The other says that the compositor runs. An
@@ -2394,7 +2398,8 @@ keyboard input, xkbcommon) write nothing below a warning (`log_to` in `src/main.
 are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,
 `$XDG_STATE_HOME/rouge-compositor` or `~/.local/state/rouge-compositor`, made with the rights 0700. One that is
 there with other rights, of another owner, or as a link, is not used: a line in the log, and no places are kept.
-Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
+Nested and headless, nothing is kept without `STATE_DIRECTORY`. For the windows' pictures the same holds of
+`CACHE_DIRECTORY`, `$XDG_CACHE_HOME` and `~/.cache`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
 overrides the renderer's choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
 
 On the dev image, until the element exists (as root; `dev` is signed in):
@@ -3201,10 +3206,12 @@ decided; which windows an app may still be asked for, while a write is not done 
 in which that is not known (T1771); the setting; and each end: told by the account service, by the login
 service (a bus of the check's own, `LoginBus`), a second time, taken back, with no new line to be had and with
 the bus gone, by a login service that started again, by one that did so as the machine stops, told by nobody,
-and one that does not come; and an app that calls its window by another name again and again. Time runs up to
-60 times as fast where it is waited for (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`).
+and one that does not come; an app that calls its window by another name again and again; and the pictures of the
+last session, gone from the disk before any app is started, and in memory for as long as each is waited for. Time
+runs up to 60 times as fast where it is waited for (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`).
 `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be read,
-`ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1` is
+`ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_PICTURES_MS` one
+that takes it before the pictures are deleted, `ROUGE_COMPOSITOR_TEST_SHIFT=1` is
 Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
 test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC,
 and a real session that comes to the front with Shift held.

@@ -101,7 +101,7 @@ def run(card, target, rt):
     threading.Thread(target=lambda: [None for _ in iter(lambda: note.recv(4096), b"")], daemon=True).start()
     # A session's start, which alone reads a layout: the person's file changes the keymap.
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1", NOTIFY_SOCKET=note.getsockname(),
-               STATE_DIRECTORY=os.path.join(rt, "state"), ROUGE_KEYBOARD_FOLDER=own, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={rt}/no-bus",
+               STATE_DIRECTORY=os.path.join(rt, "state"), CACHE_DIRECTORY=os.path.join(rt, "cache"), ROUGE_KEYBOARD_FOLDER=own, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={rt}/no-bus",
                PATH=tools + ":" + os.environ.get("PATH", ""))
     path = os.path.join(rt, "log")
     with open(path, "w") as log:

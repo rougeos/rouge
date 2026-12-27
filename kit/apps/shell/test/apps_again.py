@@ -216,7 +216,7 @@ class Person:
             if name.startswith("seen-"):
                 os.remove(self.at(name))
         env = {"DBUS_SESSION_BUS_ADDRESS": self.apps_bus, "KIT_SYSTEM_HELPER": self.at("helper")}
-        session = {"STATE_DIRECTORY": self.at("state"), "NOTIFY_SOCKET": self.at("notify"), "CREDENTIALS_DIRECTORY": self.at("creds"),
+        session = {"STATE_DIRECTORY": self.at("state"), "CACHE_DIRECTORY": self.at("cache"), "NOTIFY_SOCKET": self.at("notify"), "CREDENTIALS_DIRECTORY": self.at("creds"),
                    "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={self.at('no-system-bus')}", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "50",
                    "PATH": self.at("bin") + ":" + os.environ["PATH"]}
 

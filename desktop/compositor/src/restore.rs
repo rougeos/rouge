@@ -56,6 +56,9 @@
 //! - **One clock:** the date is that of the start with our own time since, so that a
 //!   clock that is set meanwhile changes nothing here.
 //! - **What is written of all this,** and when, is disk.rs's.
+//! - **The windows' pictures** (pictures.rs) come in as they are read, and each is kept for
+//!   as long as its window is to come back by itself: until it is there or is given up. Of
+//!   what is set aside there is none.
 //! - **The desktop's program says back** (`Say`) which app it has started and which
 //!   it could not, and what the person wants: the offer opened or dismissed, the
 //!   setting, and whether the end that is coming keeps the open windows. That last
@@ -85,6 +88,7 @@ use crate::{
     disk::{self, Disk, End, State, Wanted},
     entries::{Entries, Entry, Name, Verdict, Went},
     guard::Started,
+    pictures::Picture,
     record::{self, Kept, Opened, Record},
     sessions,
     state::{ClientState, Comp},
@@ -173,6 +177,8 @@ pub struct Restore {
     is_on: Option<bool>,
     /// Their word on the end that is coming, and until when it has to come.
     keeps_open: Option<(Duration, bool)>,
+    /// Of those that come back, from the front to the back.
+    pictures: Vec<Picture>,
     /// The last session's windows, from the front to the back.
     order: Vec<(String, Option<Name>)>,
     /// The first picture has not waited any longer.
@@ -275,7 +281,8 @@ impl Restore {
     pub fn renames(&mut self, app: &str, session: &str, old: &str, name: &str) {
         self.entries.rename(app, session, old, name);
         let of_app = self.order.iter_mut().filter(|(a, _)| a == app).filter_map(|(_, n)| n.as_mut());
-        for n in of_app.filter(|n| n.session == session && n.name == old) {
+        let of_picture = self.pictures.iter_mut().filter(|p| p.whose.app == app).filter_map(|p| p.whose.name.as_mut());
+        for n in of_app.chain(of_picture).filter(|n| n.session == session && n.name == old) {
             name.clone_into(&mut n.name);
         }
     }
@@ -333,6 +340,12 @@ impl Comp {
             self.record_opened(Duration::ZERO, false);
         }
         self.record_wrote(Duration::ZERO);
+        self.restore.is_changed = true;
+    }
+
+    /// One of the last session's pictures is read.
+    pub fn picture_read(&mut self, picture: Picture) {
+        self.restore.pictures.push(picture);
         self.restore.is_changed = true;
     }
 
@@ -436,6 +449,10 @@ impl Comp {
             }
             r.is_under_way = is_under_way;
         }
+        // (Before the record is read nobody knows which.)
+        if !r.is_kept() || r.disk.is_read() {
+            r.pictures.retain(|p| r.entries.awaits(&p.whose.app, p.whose.name.as_ref()));
+        }
         self.disk_follows(now);
         let r = &self.restore;
         let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
@@ -538,6 +555,7 @@ impl Comp {
             "guard": r.disk.guard(),
             "coming": r.entries.kept(Vec::new()),
             "ends": r.is_ending(),
+            "pictures": r.pictures.iter().map(|p| serde_json::json!({ "whose": p.whose, "size": p.size })).collect::<Vec<_>>(),
         })
     }
 
