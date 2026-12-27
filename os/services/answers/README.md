@@ -19,7 +19,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 **The question alone** is saved with `origin: "alone"`. There is one for each permission of an app, ever. A press that closes it without an answer is saved as a no. A question that vanishes by itself (sign-out, the desktop's program ends, the computer sleeps) is not saved, and comes again with the next notice.
 
-**The dialog at a start** is saved by `rouge-permissions` with `origin: "first"` and `asked`: the install of the app and the build that the dialog was about. A start with nothing to ask is saved too, without a word. Another install than the one kept is another app: what was said about the old one is dropped in the same save.
+**The dialog at a start** is saved by `rouge-permissions` with `origin: "first"` and `asked`: the install of the app and the build that the dialog was about. A start with nothing to ask is saved too, without a word. Another install than the one kept is another app, and so is the first one: what was said before is dropped in the same save.
 
 **Flatpak** reads the answers at each start of an app (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)). It counts a yes only when `asked` names the install that starts. Nothing within 5 seconds, an error or a damaged file: the app starts without what is asked about.
 
@@ -56,7 +56,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 - **When it cannot tell** which folder is open for the caller, or whether the account service is right: `Failed`, and nothing is changed. An account's file is removed only when the account service has just named another account and says that this one is not there. It says so of an account whose record is damaged too: such an account cannot sign in until it is removed.
 - **A power cut** leaves the old answers or the new, never a part. A reply is sent when the new ones are on the disk. When that is not known, the call says `Failed`, and so do the person's next ones until it is.
 - **A caller that has gone** before its change is written changes nothing.
-- **An app that goes and comes back** between two starts of `rouge-apps`, both by the `flatpak` command: its old answers are still here, and `asked` names the install that is gone. Its next start asks anew. One answer is not tied to an install: a yes from Settings for an app that was never started. It counts once a start has bound it, for whichever install that is.
+- **An app that goes and comes back** between two starts of `rouge-apps`, both by the `flatpak` command: its old answers are still here, and `asked` names the install that is gone. Its next start asks anew. An answer that names no install counts for none.
 
 ## Tests
 

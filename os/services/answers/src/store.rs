@@ -151,11 +151,9 @@ impl Store {
             if revision.is_some_and(|r| r != p.revision) {
                 return Err(Error::Changed);
             }
-            // What was said about an install that is gone says nothing of this.
-            if let (Some(new), Some(old)) = (&asked, p.asked.get(app)) {
-                if new.installation != old.installation {
-                    p.apps.remove(app);
-                }
+            // Only what was said about this install says something of it.
+            if asked.as_ref().is_some_and(|new| p.asked.get(app).is_none_or(|old| new.installation != old.installation)) {
+                p.apps.remove(app);
             }
             let words = p.apps.entry(app.into()).or_default();
             for a in answers {
@@ -396,9 +394,10 @@ mod tests {
     fn another_install_has_no_old_answer() {
         let s = store("install");
         let start = |answers: &[Answer], about: Asked| s.save(ANN, MAPS, Origin::First, answers, None, Some(about), &there).unwrap().0;
-        // What was said before the first start is about this install.
+        // What was said about no install is not about this one.
         save(&s, ANN, MAPS, Origin::Settings, true, None).unwrap();
-        assert_eq!(start(&answer("files", true), asked("1-1", 'a')).words[0].state, State::Yes);
+        let app = start(&answer("files", true), asked("1-1", 'a'));
+        assert_eq!((app.words[0].state, app.words[1].state), (State::Unanswered, State::Yes));
         let app = start(&[], asked("1-2", 'a'));
         assert!(app.words.iter().all(|w| w.state == State::Unanswered && w.may_ask), "{app:?}");
         assert_eq!(start(&answer("files", false), asked("1-3", 'a')).words[1].state, State::No);

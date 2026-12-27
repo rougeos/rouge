@@ -66,7 +66,8 @@ method Read(app: ?string) -> (apps: []App, revision: int)
 #
 # With `asked`, for the dialog at a start alone (origin first): the install and
 # the build that it was about. The call may then have no word. If it is another
-# install than the one kept, all that was said about that one is forgotten first.
+# install than the one kept, or none is kept, all that was said before is
+# forgotten first.
 #
 # With `revision`, the call holds only if nothing has changed since the Read or
 # the Save that gave that number. With origin settings it has to be there, or
