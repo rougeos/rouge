@@ -242,7 +242,7 @@ impl Engine {
     /// `program` is looked up at each start, so one that was replaced is used from the next start on.
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
-        let shows_errors = std::env::var_os(ERRORS).is_some();
+        let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
         Engine(Arc::new(Shared { program, keeps, variables, shows_errors, state: Mutex::default(), minder: Condvar::new() }))
     }
 

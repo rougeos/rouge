@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use cef::*;
-use kit_core::surface::SurfaceHost;
+use kit_core::surface::{SurfaceClient, SurfaceHost};
 use kit_web::{EngineConfig, Events, ViewOptions, WebEngine, WebView};
 
 pub use view::CefView;

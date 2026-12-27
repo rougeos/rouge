@@ -98,41 +98,59 @@ not is not known.
 ### The line
 
 The framework and the engine's program talk over one socket without a name, made for that one
-engine, with messages of ours that name no engine. A message and its files travel together. Both
-sides use the same code, and each takes the other's messages as hostile, because the engine runs
-the web's code.
+engine, with messages of ours that name no engine. A message and its files travel together.
 
-**What breaks a rule ends the line, and with it the engine, never the app.** An app that sends too long
-an address is the one exception: that call is refused, and the line goes on.
+**The app takes the engine's messages as hostile**, because the engine runs the web's code. The engine's
+side uses the same code with the same limits, but it trusts its app in one thing: where its files are, as
+the app that started it says so.
+
+**What breaks a rule ends the line, and with it the engine, never the app.** What an app itself asks for
+is not held against the engine. An address that is too long is not opened, and the page says that it did not
+load. A script that is too long is refused to the caller. A text that is typed or pasted goes in parts, and
+a composition is cut.
 
 All pages are in one engine, so **no page may get to a limit that ends the line**. The engine's side stops
 each page by itself before that (`Served::say` in `serve.rs`, the same for every engine). An engine that is
-in order never meets the app's limits; they are for one that a page has taken over.
+in order never meets the app's limits, in whatever order things come
+(`no_order_ends_an_engine_that_keeps_the_rules`); they are for one that a page has taken over.
+
+A text is as long as it is written on the line: a quote takes two bytes, and a control character six.
 
 | What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
 | --- | --- | --- | --- |
 | A message | more than 64 KiB or 4 files, or another number of files than it says | nothing longer comes about: its texts are cut (below) | `a_hostile_message_ends_the_line_and_leaves_nothing_open` |
-| An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
+| A file | anything but memory and a graphics card's buffer | it sends no other | `a_file_that_is_no_pictures_ends_the_line` |
+| An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
-| A download's name | one that is no name in a folder: with `/` or a control character, empty, `.` or `..` | these characters become `_` | the same two |
+| A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
 | Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
 | Events of a page that the app has not heard | 65, or 8 MiB of all pages together | after 32, or 4 MiB of all pages, only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
-| Messages that wait to be sent | 4,097 or 8 MiB, on either side | how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `how_a_page_is_now_waits_once` |
+| Messages that wait for an engine that does not read | 4,097 or 8 MiB | | `the_message_after_the_most_that_wait_ends_the_line` |
+| Messages that wait for an app that does not read | (its engine ends the line) 32,769 or 64 MiB | that is room for the newest state of 512 pages and as much again; how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `an_engine_has_room_for_how_all_its_pages_are` |
 | What a person does while a page holds the engine's thread | (the same) | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
-| A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave | `what_no_engine_may_do_ends_it_and_not_the_app` |
+| A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. The app gives a view that would need more fewer pixels to the point | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
 - **After a page's address was too long, a reload in a new engine opens only whose it was.**
+- **A page has an address once it has shown a document.** Until then the engine says that there is none,
+  and the app shows the one that it asked for.
 - **Nothing is taken that was not asked for** (`line/ledger.rs`): a page that nobody opened, an
   answer to no question, a number used before, a word after a page's `closed`.
-- **A picture's file is judged before it is touched** (`line/picture.rs`): it must be of the kind it
-  says, memory or a graphics card's, and as long as its rows need. Memory is read, never mapped: a
-  file that the engine cuts short then gives too few bytes, where a mapping would end the app with a
-  signal. That is one more copy, without a graphics card only.
+- **A question, an offer and a download have numbers of the framework's own.** Only the view that a
+  question was put to can answer it, and the question goes with its page. So a late yes never answers what
+  another page, or the next engine, asks.
+- **A file is judged before it is touched** (`line/picture.rs`), by what the kernel alone knows of it. A
+  question to the file itself, closing it included, goes to its file system, and one of the engine's own may
+  never answer. So a file of another kind is closed on a thread that nobody waits for.
+- **A picture's file is as long as its rows need, where the rows are plain.** How a graphics card lays them
+  otherwise only its driver knows: that is judged when the renderer imports the picture, which it refuses for
+  a file shorter than the driver asks for. Memory is read, never mapped: a file that the engine cuts short
+  then gives too few bytes, where a mapping would end the app with a signal. That is one more copy, without
+  a graphics card only.
 - **Unknown messages and fields are ignored**, so either side may be the newer one. A new value of a
   known field goes only to a side that said in its hello that it takes it.
 - **No text from a page is in an error or a log line.**
@@ -142,13 +160,16 @@ in order never meets the app's limits; they are for one that a page has taken ov
 - **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
   the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
   started.
-- **The app waits for it nowhere**, at quit neither. An engine whose app is gone ends by itself: a thread
-  that does nothing else reads the line, and ends the program within 3 s of the line's end, also while a
-  page holds the engine's own thread.
+- **The app never waits for the engine**, at quit neither. Its drawing thread takes one lock that other
+  threads take too, and nobody waits, starts a program or calls an app's code while they hold it. What does
+  wait has a thread of its own: reading the line, handing a picture to the graphics card, and starting and
+  ending the program.
+- **An engine whose app is gone ends by itself.** A thread that does nothing else reads the line, and ends
+  the program within 3 s of the line's end, also while a page holds the engine's own thread.
 - **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
   it is reloaded. Nothing starts it again by itself, so an engine that dies at each start is tried once a
   press. The next one starts when the one before has ended, as both use the same folder.
-- **When it does not answer for 5 s its pages say so.** The question goes along with input, a command or a
+- **When it does not answer for 5 s its pages say so**; a start may take 30 s. The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
   later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
   with every page in it, and opens this page in a new one.
@@ -168,7 +189,8 @@ used when it is a link or somebody else's. Two apps never share a folder.
 
 Where an app has no folders, as in a checkout, each start of the engine makes a new one in the system's
 folder for files of the moment, and it goes with the engine: the engine removes it at its end, and the app
-does when the engine was killed. On macOS, where the engine is in the app's process still, it is left
+does when the engine was killed. When both are killed, or the app is and its engine hangs, files may be left
+there; nothing of ours removes them later. On macOS, where the engine is in the app's process still, it is left
 to the system to clear. `KIT_WEB_DATA` names another place.
 
 Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
@@ -182,14 +204,14 @@ Nothing of a page lasts yet: cookies and storage are in memory, and gone when th
 - Hold the engine's thread, or end the engine by a fault in it. The other pages of the app are then not
   answering, or stopped, until they are reloaded.
 - Draw anything inside its own place, also something that looks like a notice or a dialog of ours. It draws
-  nothing outside it.
+  nothing outside it: a list of the page's own is cut off at the view's edges, and the caret stays within them.
 - Choose its title, and the names it gives. They are plain text of a bounded length, with no other promise:
   an app shows them as text and makes no path or command of them.
 
 **A page that took over the engine's process, besides:**
 
 - Be every page of that app: see what is typed into them, draw them, and tell any address for them. What an
-  address bar shows is the engine's word.
+  address bar shows is the engine's word, and so is who asks a question.
 - Do what the engine may do, and today that is what the app may do: both are in the app's one sandbox. The
   line holds what comes over it; walls around the engine are a task of their own
   ([proposals/web-view-engine.md](proposals/web-view-engine.md#3-the-sandbox)). A process group is
