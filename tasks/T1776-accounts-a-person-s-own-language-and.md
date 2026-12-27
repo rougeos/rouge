@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:27Z
+updated: 2026-12-27T01:20Z
 parent: T863
 ---
 
@@ -50,3 +50,4 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
   - That run did not check which layout a program is given: its desktop does not read a person's keyboard yet. The next run does.
 - 2026-12-27T00:27Z Main with the seventh joint branch taken in (d4a90c287) and pushed: one full run, 52031399629, and the root tests, 52031399469.
   - 265 unit tests of the service and 40 of the computer's answers pass on it. The image's desktop now reads a person's keyboard, so G25 can check it.
+- 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).

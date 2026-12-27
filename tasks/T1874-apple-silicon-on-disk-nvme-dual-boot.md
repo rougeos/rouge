@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T00:49Z
+updated: 2026-12-27T01:24Z
 ---
 
 ## Goal
@@ -31,3 +31,13 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 - 2026-12-27T00:45Z Owner approved a public rougeos/aura fork (2026-12-26) for carrying our T261 stage-1 selector commits cleanly under GPLv2+MIT without putting GPL patches in rougeos/rouge (D122/D195). Created fork rougeos/aura.
 - 2026-12-27T00:49Z Aligned with os-coordinator (#12328): OS opened T1876 (4096-byte logical sectors + given-partition install by PARTUUID, keeping existing ESP boot files and D426 swap placeholder, no partition-table write) and T1877 (signed Apple dev image publishing under rouge-dev after T1876).
   - First install will use T1876's engine (tested on a 4096-byte virtual disk first), with an owner inbox question before shrinking macOS. Mac side proceeds in parallel on items 1 and 2 (ESP boot bundle + T261 stage-1 selector on rougeos/aura).
+- 2026-12-27T00:54Z Settled T1876 given-partition installer contract with os-coordinator (#12333):
+  - ESP: 1 GiB FAT32, GPT type C12A7328-F81F-11D2-BA4B-00A0C93EC93B (only one on disk), >= 512 MiB free; Mac seeds only m1n1/boot-1-<sha256_16>.bin (nothing in EFI/BOOT, EFI/systemd, EFI/Linux/bootc, or loader/); hashed before and after.
+  - Root: >= 23 GiB, GPT type B921B045-1DF0-41C3-AF44-4C6F280D3FAE (only one on disk), no filesystem on it.
+  - Swap placeholder (D426): GPT type BC2FDF53-86F8-4C70-8013-660B36E36A98, empty, optional.
+  - Invocation from USB system: rouge-install --follow NAME --into-esp ID --into-root ID [--into-swap ID] DISK (never writes partition table; probes Apple SEP machine-secret keeper automatically).
+- 2026-12-27T00:57Z Audited aurora-silicon/u-boot 0a7f04607de6435dd3ccbd2a66d660b2daab7660 (164 non-merge commits above v2026.07): 0 RED, 5 WATCH; CONFIG_NO_NET=y, /chosen/rouge,stage2-seq and rouge,stage2-skipped preserved into EFI_DTB_TABLE_GUID. Safe to pin unpatched in variants/apple/u-boot.bst.
+- 2026-12-27T01:24Z Implemented, independently reviewed (PASS, D195 clean), signed, tagged, and pushed T261 Stage-1 selector + Stage-2 FDT cell handoff to rougeos/aura:
+  - Tag rouge-aura-t261-rev1 (3be6029f0c8d8c7238ae3d17eeeadd0f7786b516) on branch rouge-t261-selector (2 signed commits: 9347cef kboot_rouge FDT u32 cells + 3be6029 T261 bounded/fallible versioned ESP bundle selector).
+  - Verified: 31/31 Rust tests, ASan+UBSan kboot_rouge host suite, 7/7 byte-for-byte rouge-esp-pieces interop checks, and all 3 bare-metal aarch64 builds (Stage-1 LAB_PROXY=1/0 vital 0x071e60, Stage-2 ESP_STAGE2=1 vital 0x10dab8, all within 0x120000 cap).
+  - Next: package variants/apple/aura-stage2.bst + esp-bundle.bst in BuildStream and run local sandbox build + CI.

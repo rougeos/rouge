@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:12Z
+updated: 2026-12-27T01:10Z
 parent: T863
 ---
 
@@ -57,3 +57,4 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-26T23:49Z Found by the apps coordinator in the source, before any test: the desktop's compositor keeps its own record of windows in the folder that was meant for the setup's progress.
   - The setup gets that folder under a name of its own, ROUGE_SETUP_PROGRESS, and the compositor keeps its record in memory, as at the sign-in screen.
 - 2026-12-27T00:12Z Review points repaired and pushed: the setup's progress folder is now told as ROUGE_SETUP_PROGRESS. Run 52020617339 read, G26 red there; the next run is under way.
+- 2026-12-27T01:10Z Run 52029811139 read: G26 red there, repaired (the stick's suggestions are now read in every case; test fixes). Main merged in and pushed; next run under way.
