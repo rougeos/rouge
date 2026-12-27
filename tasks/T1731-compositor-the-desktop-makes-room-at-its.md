@@ -5,7 +5,7 @@ status: done
 owner: t1731-edge
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:25Z
+updated: 2026-12-27T03:55Z
 parent: T1599
 ---
 
@@ -77,6 +77,10 @@ No window is told of it, resized or drawn again.
   - The pointer and the scroll over the part of the desktop that is still shown reach its windows; only a press gives the edge back.
   - An app opened from the column gets the keyboard once the column goes.
 - 2026-12-26T20:25Z done
+- 2026-12-27T03:32Z The edge's check was red once, on arm64, before the thirty-sixth build went in: it missed the movement's first frame, took the second for the first, and found every place one frame off. The places it saw were those of a green run without its first frame, and the repeat was green.
+  - The check now counts frames from the one before the asking (kit/t1731-edge-check). A job tries it with the first frame missed on purpose, with a movement a frame ahead, and with one that stops as it turns.
+- 2026-12-27T03:43Z The missed first frame did not come again: 56 runs of the check, on the tree before and after the thirty-sixth, half of them on a busy machine, all green, each with its first frame seen. So what held the check up that one time is not known; the repaired check no longer depends on it.
+- 2026-12-27T03:55Z The repaired check was tried on a hosted machine (gh-52051159977): green as it is, green four times beside four busy loops, and it still catches a frame that is ahead and a movement that stops dead when it is turned round. With the first frame of each movement taken away, all lines of the ordinary motion stay green. Only the two lines of reduced motion turn red, as they should: there the first frame is the only one. It goes to main with the thirty-seventh.
 
 ## Result
 
