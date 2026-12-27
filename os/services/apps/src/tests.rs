@@ -223,7 +223,7 @@ fn account(address: &str) -> Apps {
             key.display()
         ),
     );
-    let folders = Folders { ours: dir.join("ours"), others: dir.join("others"), confirmed: dir.join("confirmed") };
+    let folders = Folders { ours: dir.join("ours"), others: dir.join("others"), confirmed: dir.join("confirmed"), ceiling: dir.join("ceiling") };
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
@@ -342,6 +342,13 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!((look.can, look.brings.len()), (Ok(Can::AlreadyInstalled), 0));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.place, access.source.as_str(), access.commit, access.access.err()), (Place::Account, SOURCE, look.commit, (!has_rules).then_some("rules-not-readable")));
+    // Where the person is asked, what they allowed is a part of it: nobody
+    // answers for them here.
+    std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\n#ask files\nshared ask \n").unwrap();
+    assert_eq!(apps.access(EDITOR).unwrap().access.err(), (!has_rules).then_some("rules-not-readable"));
+    std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\nask files\n").unwrap();
+    assert_eq!(apps.access(EDITOR).unwrap().access.err(), Some("answers-not-readable"));
+    std::fs::remove_file(&apps.folders.ceiling).unwrap();
     assert_eq!(apps.access("org.example.Lost").err(), Some(Reason::UnknownApp));
 
     // A new build is seen once the source is asked again.
@@ -472,7 +479,7 @@ fn who_an_app_is_from() {
 
     // A source of ours answers for its apps, as long as the account has it as
     // the image does.
-    let ours = Folders { ours: fresh("ours"), others: root().join("none"), confirmed: root().join("none") };
+    let ours = Folders { ours: fresh("ours"), others: root().join("none"), confirmed: root().join("none"), ceiling: root().join("none") };
     let config = std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
     let url = config.lines().find_map(|l| l.strip_prefix("url=")).unwrap().to_string();
     std::fs::write(ours.ours.join(format!("{SOURCE}.source")), format!("url={url}\ntitle=Ours\n")).unwrap();
@@ -487,7 +494,7 @@ fn who_an_app_is_from() {
     // One that the image does not know.
     let confirmed = fresh("confirmed").join("list");
     std::fs::write(&confirmed, format!("{SOURCE} {EDITOR}\n")).unwrap();
-    let none = Apps { folders: Folders { ours: root().join("none"), others: root().join("none"), confirmed }, ..apps };
+    let none = Apps { folders: Folders { ours: root().join("none"), others: root().join("none"), confirmed, ceiling: root().join("none") }, ..apps };
     assert_eq!(about(&none, "org.example.Sure"), ("The Sure".into(), false, Err("unknown-source"), Maker::NotConfirmed, None));
     // Nor its source, but it confirms this app itself.
     assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::Confirmed, None));
@@ -1487,7 +1494,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     });
     let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
     let mut apps = Apps::of_account(root().join("none"), &root().join("none"));
-    apps.folders = Folders { ours: root().join("none"), others: fresh("others"), confirmed: root().join("none") };
+    apps.folders = Folders { ours: root().join("none"), others: fresh("others"), confirmed: root().join("none"), ceiling: root().join("none") };
     for name in [SOURCE, OTHER] {
         std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
     }

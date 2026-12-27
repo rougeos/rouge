@@ -50,13 +50,22 @@ struct Envelope<'a> {
     more: Option<bool>,
 }
 
-/// An install of an app and the build of it. As Flatpak gives it: what is none
-/// is refused by rouge-answers.
+/// An install of an app and the build of it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Asked {
     pub installation: String,
     pub commit: String,
+}
+
+impl Asked {
+    /// As rouge-answers takes it, which keeps it: the one as Flatpak writes it
+    /// (`none` where a file system keeps no births), the other a SHA-256.
+    pub fn is_one(&self) -> bool {
+        let is_hex = |s: &str| s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+        let halves = self.installation.split_once('-').is_some_and(|(a, b)| [a, b].iter().all(|h| (1..=16).contains(&h.len()) && is_hex(h)));
+        (halves || self.installation == "none") && self.commit.len() == 64 && is_hex(&self.commit)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -159,7 +168,8 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
         Some("Start") => {
             let start: Start = read(parameters)?;
             let is_token = |t: &String| t.len() <= 256 && t.bytes().all(|c| c.is_ascii_graphic());
-            if !is_app_id(&start.app) || !start.words.iter().all(|w| WORDS.contains(&w.as_str())) || has_twice(&start.words) || !start.token.iter().all(is_token) {
+            let is_start = is_app_id(&start.app) && start.asked.is_one();
+            if !is_start || !start.words.iter().all(|w| WORDS.contains(&w.as_str())) || has_twice(&start.words) || !start.token.iter().all(is_token) {
                 return Err(Error::BadRequest);
             }
             Ok(Call::Start { start, more })
@@ -345,6 +355,11 @@ pub mod tests {
             ("Start", start_with("").replace(",\"may_ask\":true", "")),
             ("Start", start_with(r#","more":1"#)),
             ("Start", start_with(r#","token":"a b""#)),
+            ("Start", start_with("").replace("1f-2", "1f")),
+            ("Start", start_with("").replace("1f-2", "1f-2 ")),
+            ("Start", start_with("").replace("1f-2", "1F-2")),
+            ("Start", start_with("").replace("0f0f", "0f0")),
+            ("Start", start_with("").replace("0f0f", "0g0f")),
             ("Start", start_with(&format!(r#","token":"{}""#, "x".repeat(257)))),
             ("Start", start_with("").replace(r#"{"installation":"#, "[").replace(r#""},"#, r#""],"#)),
             ("Answer", r#"{"number":"1","answers":[{"word":"files","yes":true},{"word":"files","yes":false}]}"#.into()),

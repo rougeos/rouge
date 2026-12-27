@@ -64,9 +64,14 @@ NEVER_DIRS = ["xdg-run/app", "/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
 
+def normal(value):
+    """The folder that a filesystem value names, spelt in one way."""
+    return re.sub(r"/(\./)*(?=/)", "", re.sub(r"(/\.)+(?=/|$)", "", value.split(":")[0])).rstrip("/")
+
+
 def never_dir(value):
     """Whether a filesystem value names one, however it is spelt."""
-    path = re.sub(r"/(\./)*(?=/)", "", re.sub(r"(/\.)+(?=/|$)", "", value.split(":")[0])).rstrip("/")
+    path = normal(value)
     return path in ("/run", "xdg-run") or any(path == d or path.startswith(d + "/") for d in NEVER_DIRS)
 
 
@@ -116,11 +121,30 @@ def own_for_error(value, listed):
 BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given to every app, to be asked about"}
 
 
+# What "files" asks about: these whole, the folders under ~/ that are not
+# hidden, and the folders below with all under them. is_of_the_person in our
+# Flatpak patch 0014 has the same, and the self-test compares them.
+USER_WHOLE = ["host", "host-root", "home"]
+USER_FOLDERS = USER_DIRS + ["/home", "/var/home", "/media", "/run/media", "/mnt"]
+PATCH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../patches/flatpak/0014-the-persons-answer.patch")
+
+
 def gives_user_folder(value):
-    """Whether a filesystem value gives the folder that "files" asks about,
-    or a part of it."""
-    path = value.split(":")[0].rstrip("/")
-    return path in (OPEN, "host", "home", "~", "~/user") or path.startswith("~/user/")
+    """Whether a filesystem value gives something that "files" asks about."""
+    path = normal(value)
+    if path.startswith("~/"):
+        return not path.startswith("~/.")
+    return path in (OPEN, "~", *USER_WHOLE) or any(path == d or path.startswith(d + "/") for d in USER_FOLDERS)
+
+
+def asked_in_patch(text):
+    """The two lists above, as the patch has them."""
+    code = "\n".join(line[1:] for line in text.split("\n") if line.startswith("+"))
+    folders = re.search(r"\buser_folders\[\] = \{(.*?)NULL\s*\};", code, re.S)
+    whole = re.search(r"^is_of_the_person \(.*?^\}", code, re.S | re.M)
+    if not folders or not whole:
+        return None, None
+    return re.findall(r'strcmp \(fs, "([^"]+)"\) == 0', whole[0]), re.findall(r'"([^"]+)"', folders[1])
 
 
 def listed_in(lines):
@@ -288,6 +312,12 @@ def self_test():
         ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/user:ro\n#end\n", 1),
         ("asked, and a part given", "product", good + b"filesystem ~/user/Music\n", 1),
         ("asked, and the whole home given", "test", good + b"filesystem home\n", 1),
+        ("asked, and the host given", "test", good + b"filesystem host:ro\n", 1),
+        ("asked, and another folder of theirs given", "product", good + b"filesystem ~/Downloads:ro\n", 1),
+        ("asked, and every home given", "test", good + b"filesystem /var/home\n", 1),
+        ("asked, and one home given, spelt otherwise", "test", good + b"filesystem /./home//someone\n", 1),
+        ("asked, and the disks given", "test", good + b"filesystem /run/media/:ro\n", 1),
+        ("a folder of another name", "product", good + b"filesystem /mntx\n", 0),
         ("asked, and every folder given", "test", good + b"filesystem OPEN-ANY\n", 1),
         ("a question of no kind", "test", good + b"ask camera\n", 1),
         ("ask OPEN-ANY refused", "test", good + b"ask OPEN-ANY\n", 1),
@@ -306,7 +336,7 @@ def self_test():
         ("/run refused", "test", good + b"filesystem /run\n", 1),
         ("a service's folder under /run", "product", good + b"filesystem /run/example\n", 0),
         ("another folder of xdg-run", "product", good + b"filesystem xdg-run/application\n", 0),
-        ("a ~/ path", "product", good + b"filesystem ~/Downloads:ro\n", 0),
+        ("a hidden ~/ path", "product", good + b"filesystem ~/.themes:ro\n", 0),
         ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
         ("product, system bus refused", "product", good + b"socket system-bus\n", 1),
         ("test, session bus allowed", "test", good + b"socket session-bus\n", 0),
@@ -356,6 +386,11 @@ def self_test():
         ok = got == want
         bad += not ok
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    with open(PATCH) as f:
+        asked = asked_in_patch(f.read())
+    ok = asked == (USER_WHOLE, USER_FOLDERS)
+    bad += not ok
+    print(f"self-test: {'ok  ' if ok else 'FAIL'} the patch asks about the same folders: {asked}", file=sys.stderr)
     return 1 if bad else 0
 
 

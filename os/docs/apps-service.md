@@ -367,6 +367,7 @@ Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](
 | `not-readable` | what the app says of itself cannot be read |
 | `too-many` | it says more than 64 KiB of itself, or asks for more than 500 things. Of Flathub's 4,224 apps the largest says 25 KiB, and the most demanding asks for 43 |
 | `rules-not-readable` | this computer's own rules are missing or broken. It is the computer's fault, not the app's: do not show it as "everything is refused" |
+| `answers-not-readable` | `Access` only: what the person allowed this app cannot be read. It is the computer's fault too. Until it can be read, the app starts without what it was allowed |
 
 The lists are whole or not there, never shortened.
 

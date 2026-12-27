@@ -14,6 +14,11 @@ const MS: Duration = Duration::from_millis(1);
 const LONG: Duration = Duration::from_secs(20);
 const APP: &str = "org.example.App";
 
+/// A build, by its number.
+fn commit(n: usize) -> String {
+    format!("{n:064x}")
+}
+
 /// What the others know, and how `rouge-answers` behaves.
 #[derive(Default)]
 struct Known {
@@ -21,6 +26,8 @@ struct Known {
     answers: HashMap<String, (HashMap<String, bool>, Option<Value>)>,
     about: HashMap<String, Value>,
     fails: bool,
+    /// How long a Save takes.
+    slow: Duration,
     /// Every Save, as it came.
     saved: Vec<Value>,
 }
@@ -49,6 +56,10 @@ fn serve(socket: &Path, answer: impl Fn(&str, &Value) -> Value + Send + 'static)
 }
 
 fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
+    let slow = known.lock().unwrap().slow;
+    if method.ends_with("Save") {
+        std::thread::sleep(slow);
+    }
     let mut known = known.lock().unwrap();
     if known.fails {
         return json!({"error": "com.rougeos.Answers.Failed", "parameters": {}});
@@ -128,7 +139,7 @@ impl World {
     /// The person was asked about this app: an older build of the install that
     /// `start` is about, or another install.
     fn was_asked(&self, words: &[(&str, bool)], installation: &str) {
-        let asked = json!({"installation": installation, "commit": "old"});
+        let asked = json!({"installation": installation, "commit": commit(0)});
         let words = words.iter().map(|(w, yes)| (w.to_string(), *yes)).collect();
         self.known.lock().unwrap().answers.insert(APP.into(), (words, Some(asked)));
     }
@@ -260,8 +271,8 @@ fn a_first_start_and_its_answer() {
     assert_eq!(w.saved(), [json!({"app": APP, "origin": "first", "answers": said(true, false), "asked": asked})]);
     assert_eq!(w.one("Answer", json!({"number": number, "answers": said(true, true)})), error("Gone"));
     // The next build asks for nothing new.
-    w.start(|s| s.asked.commit = "new".into()).goes();
-    assert_eq!((w.saved().len(), &w.saved()[1]["answers"], &w.saved()[1]["asked"]["commit"]), (2, &json!([]), &json!("new")));
+    w.start(|s| s.asked.commit = commit(1)).goes();
+    assert_eq!((w.saved().len(), &w.saved()[1]["answers"], &w.saved()[1]["asked"]["commit"]), (2, &json!([]), &json!(commit(1))));
 }
 
 #[test]
@@ -345,7 +356,7 @@ fn a_risk_alone_is_a_question() {
     start.goes();
     assert_eq!(World::question(&dialog), Value::Null);
     // It is told once.
-    w.start(|s| (s.words, s.asked.commit) = (vec![], "new".into())).goes();
+    w.start(|s| (s.words, s.asked.commit) = (vec![], commit(1))).goes();
     // Who it is from is not known at all: that is a risk, and no switch is on.
     w.known.lock().unwrap().about.clear();
     w.known.lock().unwrap().answers.clear();
@@ -412,11 +423,110 @@ fn a_new_dialog_takes_the_place_of_the_old() {
     start.stops("closed");
 }
 
+/// The other build's question was made before the answer, or its start read
+/// what is kept before: either way the person is not asked twice.
+#[test]
+fn two_builds_of_one_app() {
+    let w = World::calm("builds");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let one = w.start(|_| {});
+    let q = World::question(&dialog);
+    w.show(&q);
+    let others = [1, 2].map(|n| w.start(|s| s.asked.commit = commit(n)));
+    let end = Instant::now() + LONG;
+    while w.service.starts.load(Ordering::SeqCst) < 3 {
+        assert!(Instant::now() < end);
+    }
+    std::thread::sleep(200 * MS);
+    // One more reads what is kept while the answer is on its way.
+    w.known.lock().unwrap().slow = 300 * MS;
+    let answer = w.call("Answer", json!({"number": q["number"], "answers": said(true, false)}), false);
+    std::thread::sleep(100 * MS);
+    let late = w.start(|s| s.asked.commit = commit(3));
+    assert_eq!(answer.next(), done());
+    w.known.lock().unwrap().slow = Duration::ZERO;
+    one.goes();
+    others.iter().for_each(Caller::goes);
+    late.goes();
+    assert_eq!(World::question(&dialog), Value::Null);
+    let with_words = w.saved().iter().filter(|s| s["answers"] != json!([])).count();
+    assert_eq!((w.saved().len(), with_words), (4, 1));
+}
+
+/// It says nothing until one of its few places is free, and lets nobody in, or
+/// is not there: the start that waits is still told so, and may leave.
+#[test]
+fn an_other_that_has_no_place() {
+    let dir = std::env::temp_dir().join(format!("rouge-permissions-place-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let others = Others { answers: dir.join("answers"), apps: dir.join("apps") };
+    let begun = Instant::now();
+    assert!(others.kept(APP, &mut || true).unwrap_err().contains("NotFound"));
+    assert!(begun.elapsed() < 1000 * MS, "nothing to wait for");
+
+    let listener = UnixListener::bind(&others.answers).unwrap();
+    // SAFETY: a listening socket's own descriptor; none waits but one.
+    assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
+    let first = UnixStream::connect(&others.answers).unwrap();
+    let (mut asked, begun) = (0, Instant::now());
+    let mut go_on = || {
+        asked += 1;
+        asked < 5
+    };
+    assert!(others.kept(APP, &mut go_on).unwrap_err().contains("nobody waits"));
+    assert!(asked == 5 && begun.elapsed() < 2000 * MS, "{asked} times in {:?}", begun.elapsed());
+    // Once there is a place it is asked.
+    let known = Arc::new(Mutex::new(Known::default()));
+    std::thread::spawn(move || {
+        std::thread::sleep(300 * MS);
+        drop(first);
+        for mut s in listener.incoming().flatten() {
+            let Ok(call) = read_message(&mut s, 1 << 16, LONG) else { continue };
+            let call: Value = serde_json::from_slice(&call).unwrap();
+            let _ = write_message(&mut s, answers(&known, call["method"].as_str().unwrap(), &call["parameters"]).to_string().as_bytes(), LONG);
+        }
+    });
+    assert_eq!(others.kept(APP, &mut || true), Ok(Kept::default()));
+
+    // A socket that nobody listens at any more, for a moment.
+    drop(UnixListener::bind(&others.apps).unwrap());
+    let begun = Instant::now();
+    assert!(others.about(APP, &mut || begun.elapsed() < 300 * MS).unwrap_err().contains("nobody waits"));
+    let (apps, again) = (others.apps.clone(), dir.join("again"));
+    std::thread::spawn(move || {
+        std::thread::sleep(300 * MS);
+        let about = json!({"parameters": {"name": "The App", "source": "x", "maker": "ours", "running": true}});
+        serve(&again, move |_, _| about.clone());
+        std::fs::rename(&again, &apps).unwrap();
+    });
+    assert!(others.about(APP, &mut || true).unwrap().running);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Only what is confirmed is said of where an app is from.
+#[test]
+fn who_an_app_is_from() {
+    let start = messages::tests::start(APP);
+    let need = Need { is_first: true, words: vec!["files".into()] };
+    let about = |maker, title: Option<&str>| {
+        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), running: false };
+        let q = question(&start, &need, Some(about));
+        (q.source, q.publisher, q.risks, q.permissions[0].on)
+    };
+    let publisher = Some("example.org".to_string());
+    assert_eq!(about(Maker::Confirmed, Some("Flathub")), ("Flathub".into(), publisher.clone(), vec![], true));
+    assert_eq!(about(Maker::NotConfirmed, Some("Flathub")), ("Flathub".into(), None, vec!["maker-not-confirmed"], false));
+    assert_eq!(about(Maker::Ours, Some("Rouge")), ("Rouge".into(), None, vec![], true));
+    assert_eq!(about(Maker::Confirmed, None), (String::new(), publisher, vec!["unknown-source"], true));
+}
+
 /// Starts leave room for the dialog, and one too many is told nothing.
 #[test]
 fn as_many_starts_as_there_is_room_for() {
     let w = World::calm("many");
-    let waits: Vec<Caller> = (0..STARTS).map(|n| w.start(|s| s.asked.commit = n.to_string())).collect();
+    let waits: Vec<Caller> = (0..STARTS).map(|n| w.start(|s| s.asked.commit = commit(n))).collect();
     waits.iter().for_each(|c| drop(c.next()));
     let mut s = w.start(|_| {}).s;
     let mut heard = Vec::new();

@@ -6,6 +6,8 @@
 Description=Questions about what an app may do
 Documentation=https://github.com/rougeos/rouge/blob/main/os/services/permissions/README.md
 Requires=rouge-permissions.socket
+# Who an app is from. Without it the question names what is not known.
+Wants=rouge-apps.socket
 After=rouge-permissions.socket rouge-apps.socket
 # Tried again for ever, one second apart: with systemd's own limit a service
 # that died five times would take its socket with it until the next sign-in.
@@ -22,7 +24,7 @@ ReadOnlyPaths=/run
 # Of the person's: the folder with the socket of rouge-apps, and nothing else.
 # It keeps nothing: the answers are kept by rouge-answers, under /run.
 ProtectHome=tmpfs
-BindReadOnlyPaths=%t/rouge-apps
+BindReadOnlyPaths=-%t/rouge-apps
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=yes

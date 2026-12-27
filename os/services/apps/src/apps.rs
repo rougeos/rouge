@@ -488,13 +488,16 @@ impl Apps {
 
     /// The words that the person allowed the installed app. An answer to an
     /// install that is gone is none, as at a start.
-    fn allowed(&self, id: &str, place: Place) -> Vec<String> {
-        let said = bus::allowed(&self.bus, id).unwrap_or_else(|e| {
+    fn allowed(&self, id: &str, place: Place) -> Or<Vec<String>> {
+        if !self.folders.asks() {
+            return Ok(Vec::new());
+        }
+        let said = bus::allowed(&self.bus, id).map_err(|e| {
             eprintln!("rouge-apps: what the person allowed {id} is not known: {e}");
-            bus::Allowed::default()
-        });
+            "answers-not-readable"
+        })?;
         let is_this = said.installation.is_some() && said.installation == self.installation(id, place);
-        if is_this { said.words } else { Vec::new() }
+        Ok(if is_this { said.words } else { Vec::new() })
     }
 
     /// Which install of an app this is, as Flatpak tells it to rouge-answers
@@ -566,7 +569,7 @@ impl Apps {
             source: app.source.clone(),
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
-            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata, self.allowed(id, place))),
+            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata, self.allowed(id, place)?)),
         })
     }
 

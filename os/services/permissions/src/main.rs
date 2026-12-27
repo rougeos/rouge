@@ -47,6 +47,22 @@ struct Service {
     uid: u32,
 }
 
+/// One of the places for starts, given back when it is dropped.
+struct Place<'a>(&'a AtomicUsize);
+
+impl Place<'_> {
+    fn take(starts: &AtomicUsize) -> Option<Place<'_>> {
+        let place = Place(starts);
+        (starts.fetch_add(1, Ordering::SeqCst) < STARTS).then_some(place)
+    }
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// The caller of Start: hears `waiting` for as long as it waits.
 struct Waiter<'a> {
     s: &'a mut UnixStream,
@@ -89,7 +105,7 @@ fn need(start: &Start, kept: &Kept) -> Need {
 /// The question for a start, from who the app is from. Not known: nobody
 /// confirmed it.
 fn question(start: &Start, need: &Need, about: Option<About>) -> Question {
-    let about = about.unwrap_or(About { name: None, name_from: None, source: String::new(), title: None, maker: Maker::NotConfirmed, publisher: None, running: false });
+    let about = about.unwrap_or(About { name: None, name_from: None, title: None, maker: Maker::NotConfirmed, publisher: None, running: false });
     let is_confirmed = about.maker != Maker::NotConfirmed;
     let mut risks = Vec::new();
     if !is_confirmed {
@@ -104,9 +120,9 @@ fn question(start: &Start, need: &Need, about: Option<About>) -> Question {
         id: start.app.clone(),
         name_from: about.name_from.filter(|_| about.name.is_some()).unwrap_or(NameFrom::App),
         name: about.name.unwrap_or_else(|| start.app.clone()),
-        source: about.title.unwrap_or(about.source),
+        source: about.title.unwrap_or_default(),
         maker: about.maker,
-        publisher: about.publisher,
+        publisher: about.publisher.filter(|_| about.maker == Maker::Confirmed),
         risks,
         running: about.running,
         token: start.token.clone(),
@@ -212,73 +228,77 @@ impl Service {
 
     fn start(&self, s: &mut UnixStream, start: Start, more: bool) {
         // Closed without a word: Flatpak tries again for ten seconds.
-        if self.starts.fetch_add(1, Ordering::SeqCst) < STARTS {
-            let mut waiter = Waiter { s, more, repeat: self.repeat, told: Instant::now() };
-            if waiter.tell() {
-                if let Some(now) = self.may_start(&start, &mut waiter) {
-                    let _ = write_message(s, &messages::start_reply(now), WRITE_TIME);
-                }
+        let Some(_place) = Place::take(&self.starts) else { return };
+        let mut waiter = Waiter { s, more, repeat: self.repeat, told: Instant::now() };
+        if waiter.tell() {
+            if let Some(now) = self.may_start(&start, &mut waiter) {
+                let _ = write_message(s, &messages::start_reply(now), WRITE_TIME);
             }
         }
-        self.starts.fetch_sub(1, Ordering::SeqCst);
     }
 
     /// Whether an app may start, once the person was asked what there is to
     /// ask. None: nobody waits for it any more.
     fn may_start(&self, start: &Start, waiter: &mut Waiter) -> Option<Now> {
         let app = &start.app;
-        // Flatpak asks rouge-answers itself after this: without an answer it
-        // gives nothing.
-        let unread = |e| {
-            eprintln!("rouge-permissions: {app}: {e}");
-            Now::Go
-        };
         // One that was never asked about does not start without its answer: it
         // would run without what the person is about to allow.
         let nobody = |need: &Need| if need.is_first { Now::NobodyToAsk } else { Now::Go };
+        let mut about = None;
 
-        let mut needed = match self.others.kept(app, &mut || waiter.is_there()) {
-            Ok(kept) => need(start, &kept),
-            Err(e) => return waiter.is_there().then(|| unread(e)),
-        };
-        let mut asked = None;
-        if needed.is_first || !needed.words.is_empty() {
-            if !start.may_ask && !needed.words.is_empty() {
+        // Once more after each answer that came meanwhile: it may have been
+        // about this app.
+        loop {
+            let answered = self.questions().answered_so_far();
+            let needed = match self.others.kept(app, &mut || waiter.is_there()) {
+                Ok(kept) => need(start, &kept),
+                Err(e) => {
+                    // Flatpak asks rouge-answers itself after this: without an
+                    // answer it gives nothing.
+                    eprintln!("rouge-permissions: {app}: {e}");
+                    return waiter.is_there().then_some(Now::Go);
+                }
+            };
+            let mut asked = None;
+            if needed.is_first || !needed.words.is_empty() {
+                if !start.may_ask && !needed.words.is_empty() {
+                    return Some(nobody(&needed));
+                }
+                let Some(about) = &about else {
+                    let known = self.others.about(app, &mut || waiter.is_there());
+                    about = Some(known.map_err(|e| eprintln!("rouge-permissions: {app}: who it is from is not known: {e}")).ok());
+                    // That took its time.
+                    continue;
+                };
+                // A risk is told once, at the first start.
+                asked = Some(question(start, &needed, about.clone())).filter(|q| !q.permissions.is_empty() || (needed.is_first && !q.risks.is_empty()));
+            }
+            if !waiter.is_there() {
+                return None;
+            }
+            let Some(question) = asked else {
+                if let Err(e) = self.others.save(app, &[], &start.asked) {
+                    eprintln!("rouge-permissions: {app}: that there was nothing to ask is not kept: {e}");
+                }
+                return Some(Now::Go);
+            };
+            if !start.may_ask {
                 return Some(nobody(&needed));
             }
-            let about = self.others.about(app, &mut || waiter.is_there()).map_err(|e| eprintln!("rouge-permissions: {app}: who it is from is not known: {e}"));
-            // That took its time: another start may have had its answer.
-            needed = match self.others.kept(app, &mut || waiter.is_there()) {
-                Ok(kept) => need(start, &kept),
-                Err(e) => return waiter.is_there().then(|| unread(e)),
-            };
-            let question = question(start, &needed, about.ok());
-            // A risk is told once, at the first start.
-            asked = Some(question).filter(|q| !q.permissions.is_empty() || (needed.is_first && !q.risks.is_empty()));
+            return Some(match self.ask(start, question, answered, waiter)? {
+                End::Overtaken => continue,
+                End::Answered => Now::Go,
+                End::Closed if needed.is_first => Now::Closed,
+                End::Closed => Now::Go,
+                End::TakenBack => nobody(&needed),
+            });
         }
-        if !waiter.is_there() {
-            return None;
-        }
-        let Some(question) = asked else {
-            if let Err(e) = self.others.save(app, &[], &start.asked) {
-                eprintln!("rouge-permissions: {app}: that there was nothing to ask is not kept: {e}");
-            }
-            return Some(Now::Go);
-        };
-        if !start.may_ask {
-            return Some(nobody(&needed));
-        }
-        Some(match self.ask(start, question, waiter)? {
-            End::Answered => Now::Go,
-            End::Closed if needed.is_first => Now::Closed,
-            End::Closed => Now::Go,
-            End::TakenBack => nobody(&needed),
-        })
     }
 
-    /// Puts a question to the person and waits for its end.
-    fn ask(&self, start: &Start, question: Question, waiter: &mut Waiter) -> Option<End> {
-        let number = self.questions().join(start, question, Instant::now());
+    /// Puts a question to the person and waits for its end. `answered` is from
+    /// before what is kept was read.
+    fn ask(&self, start: &Start, question: Question, answered: u64, waiter: &mut Waiter) -> Option<End> {
+        let Some(number) = self.questions().join(start, question, answered, Instant::now()) else { return Some(End::Overtaken) };
         self.changed.notify_all();
         let end = loop {
             if let Some(end) = self.questions().end(&number, Instant::now()) {

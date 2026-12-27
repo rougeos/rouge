@@ -150,9 +150,10 @@ fn answered(socket: &Path) -> Result<BTreeSet<String>, String> {
     Ok(ids.unwrap_or_default())
 }
 
-/// What the person said yes to for one app.
+/// What the person said yes to for one app. It is asked on an image that asks
+/// the person: there it is a fault that nobody keeps answers.
 fn said_yes(socket: &Path, id: &str) -> Result<Allowed, String> {
-    let said = call(socket, "Read", serde_json::json!({"app": id}))?.unwrap_or_default();
+    let said = call(socket, "Read", serde_json::json!({"app": id}))?.ok_or("nobody keeps answers")?;
     let app = &said["apps"][0];
     let yes = app["words"].as_array().into_iter().flatten().filter(|w| w["state"] == "yes");
     Ok(Allowed { words: yes.filter_map(|w| w["word"].as_str().map(String::from)).collect(), installation: app["asked"]["installation"].as_str().map(String::from) })
@@ -295,7 +296,7 @@ mod tests {
         assert_eq!(read(&socket), Some(Allowed::default()));
         assert_eq!(read(&socket), None, "an error is not a no");
         assert_eq!(*asked.lock().unwrap(), [r#"com.rougeos.Answers.Read {"app":"org.example.A"}"#; 3]);
-        assert_eq!(read(Path::new("/none/answers")), Some(Allowed::default()), "an image without that service");
+        assert_eq!(read(Path::new("/none/answers")), None, "nor is nobody there");
     }
 
     /// The portals are asked when the answers are gone, not before.

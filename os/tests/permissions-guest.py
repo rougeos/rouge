@@ -10,6 +10,8 @@ ceiling with the two `ask` lines, put in the place of the image's.
                               runs RP1 to RP8
     permissions-guest.py call SOCKET METHOD PARAMETERS
                               (as anybody) one call; prints the reply
+    permissions-guest.py refuse SOCKET
+                              (as a person) a service that refuses each call
     permissions-guest.py dialog PLAN LOG
                               (as a person) the desktop's part: does with each
                               question what the file PLAN says, and writes what
@@ -18,6 +20,7 @@ ceiling with the two `ask` lines, put in the place of the image's.
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...]}. A result passes only when every one of its checks ran and held.
 """
+import concurrent.futures
 import glob
 import json
 import os
@@ -43,14 +46,15 @@ SPOKEN = "org.freedesktop.Notifications=talk"
 FILES = "[Context]\nfilesystems=home;\n"
 NOTICES = f"[Session Bus Policy]\n{SPOKEN}\n"
 CHECKS = {
-    "RP1": ["asked", "yes", "once", "no", "closed", "closed-again", "risk-alone", "nothing-to-ask", "by-the-image"],
+    "RP1": ["asked", "yes", "once", "no", "closed", "closed-again", "risk-alone", "nothing-to-ask", "by-the-image",
+            "family", "odd-token", "apps-brought-back", "apps-gone"],
     "RP2": ["update-closed", "asked-again", "update-yes", "same-words"],
-    "RP3": ["not-shown", "not-shown-later", "no-desktop", "must-not", "must-not-later", "service-gone", "service-gone-later", "service-silent"],
+    "RP3": ["not-shown", "not-shown-later", "no-desktop", "must-not", "must-not-later", "service-gone", "service-gone-later", "service-silent", "service-refuses"],
     "RP4": ["gone", "slow", "damaged", "well-again", "root", "service", "other-person"],
-    "RP5": ["together", "removed", "taken-down", "reinstalled"],
-    "RP6": ["copy", "copy-after-update", "copy-after-removal", "copy-own-words", "bus", "own-status", "variable", "only-1"],
+    "RP5": ["together", "removed", "taken-down", "reinstalled", "another-install"],
+    "RP6": ["copy", "copy-after-update", "copy-after-removal", "copy-newest", "copy-other-install", "newest-other-install", "copy-own-words", "bus", "own-status", "variable", "only-1"],
     "RP7": ["call", "start"],
-    "RP8": ["shown", "access", "command-line", "switch-off"],
+    "RP8": ["shown", "access", "access-unread", "command-line", "switch-off"],
 }
 # The most that asking rouge-answers may add to an ordinary start, in the
 # middle of COUNT of them, and a start in which nothing is asked.
@@ -127,6 +131,20 @@ def call(path, method, parameters):
     return {"closed": True}
 
 
+def refuse(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        os.unlink(path)
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(path)
+    listener.listen()
+    while True:
+        s = listener.accept()[0]
+        s.recv(65536)
+        s.sendall(b'{"error":"com.rougeos.Permissions.Failed","parameters":{}}\0')
+        s.close()
+
+
 def dialog(plan, log):
     """What the desktop does with a question. The plan is read at each one:
     {"shows": bool, "yes": [word, ...] or null for a press on Close, "after":
@@ -199,8 +217,11 @@ class Start:
         try:
             self.out = self.process.communicate(timeout=timeout)[0].strip()
         except subprocess.TimeoutExpired:
+            # What it started may hold its output open.
             self.process.kill()
-            self.out = "it did not end: " + self.process.communicate()[0]
+            self.process.stdout.close()
+            self.process.wait()
+            self.out = "it did not end"
         self.rc, self.seconds = self.process.returncode, round(time.monotonic() - self.begun, 1)
         return self
 
@@ -364,6 +385,38 @@ def rp1(repo, d):
     # The TEST image's own list of the tests' apps, as the other tests need it.
     s = Start("rp1", app("Vouched")).end()
     note("RP1", "by-the-image", s.has(files=False) and not d.new(n), (s, d.new(n)))
+    # A family of names is also the name itself.
+    n = len(d.questions())
+    s = Start("rp1", app("Family")).end()
+    note("RP1", "family", s.has(files=False) and d.new(n) == [("first", app("Family"), ["notifications"])], (s, d.new(n)))
+    # A token that is none is left out, and the person is asked all the same.
+    d.do(yes=None)
+    s = Start("rp1", app("Never"), env=["XDG_ACTIVATION_TOKEN=rp token"]).end()
+    asked = d.questions()[n + 1:]
+    note("RP1", "odd-token", s.stopped(193) and s.seconds < 8 and len(asked) == 1 and "token" not in asked[0], (s, asked))
+
+    # Who an app is from is asked of rouge-apps, which is started for it; and
+    # where that cannot be, the question says what is not known.
+    apps, mine = "rouge-apps.socket rouge-apps.service", "rouge-permissions.socket rouge-permissions.service"
+    # Its other units have their sockets in the same folder.
+    halves = " ".join(f"rouge-apps-{x}.socket" for x in ("bus", "hold", "place", "pull", "rules"))
+    folder = f"/run/user/{uid('rp1')}/rouge-apps"
+
+    def without_apps(then):
+        d.close()
+        must(f"systemctl --user -M rp1@ stop {mine} {apps} {halves}; {then}; systemctl --user -M rp1@ start rouge-permissions.socket")
+        d.open()
+        s = Start("rp1", app("Never")).end()
+        return s, d.questions(), sh("systemctl --user -M rp1@ show -P ActiveState rouge-permissions.service")[1]
+    s, asked, state = without_apps(f"rm -rf {folder}")
+    note("RP1", "apps-brought-back", s.stopped(193) and s.seconds < 9 and state == "active" and [q["risks"] for q in asked] == [[]] and asked[0]["name"] == "Nobody's", (s, asked, state))
+    s, asked, state = without_apps(f"systemctl --user -M rp1@ mask --runtime {apps}; rm -rf {folder}")
+    note("RP1", "apps-gone", s.stopped(193) and s.seconds < 9 and state == "active" and [(q["risks"], q["source"], q["name"], q["permissions"]) for q in asked]
+         == [(["maker-not-confirmed", "unknown-source"], "", app("Never"), [{"word": "files", "on": False}])], (s, asked, state))
+    d.close()
+    must(f"systemctl --user -M rp1@ unmask --runtime {apps}; systemctl --user -M rp1@ start rouge-apps.socket {halves}; systemctl --user -M rp1@ stop {mine}; "
+         "systemctl --user -M rp1@ start rouge-permissions.socket")
+    d.open()
 
 
 def rp2(repo, d):
@@ -397,14 +450,18 @@ def rp3(repo, d):
 
     def both(env=()):
         two = [Start("rp1", app(name), env=env) for name in ("Never", "Later")]
-        return [s.end(100) for s in two]
+        with concurrent.futures.ThreadPoolExecutor() as pool:  # each with its own time
+            return list(pool.map(lambda s: s.end(100), two))
 
-    # A dialog that cannot show it, as behind the lock.
+    # A dialog that cannot show it, as behind the lock: each question has its ten
+    # seconds, one after the other.
     n = len(d.questions())
     d.do(shows=False)
     never, later = both()
-    note("RP3", "not-shown", never.stopped(194) and 9 < never.seconds < 20 and until(lambda: d.lines()[-1].get("question", 1) is None, 5), (never, d.lines()[-3:]))
-    note("RP3", "not-shown-later", before.has(files=True) and later.has(files=True) and 9 < later.seconds < 20 and len(d.new(n)) in (1, 2), (before, later, d.new(n)))
+    first, second = sorted(s.seconds for s in (never, later))
+    in_turn = 9 < first < 18 < second < 30
+    note("RP3", "not-shown", never.stopped(194) and in_turn and until(lambda: d.lines()[-1].get("question", 1) is None, 5), (never, d.lines()[-3:]))
+    note("RP3", "not-shown-later", before.has(files=True) and later.has(files=True) and in_turn and len(d.new(n)) == 2, (before, later, d.new(n)))
     d.close()
     never, later = both()
     note("RP3", "no-desktop", never.stopped(194) and later.has(files=True) and all(9 < s.seconds < 20 for s in (never, later)), (never, later))
@@ -425,6 +482,14 @@ def rp3(repo, d):
     never, later = both()
     must("systemctl --user -M rp1@ kill -s CONT rouge-permissions.service")
     note("RP3", "service-silent", never.stopped(194) and later.has(files=True) and all(9 < s.seconds < 20 for s in (never, later)), (never, later))
+    # What it says itself is the same at every try.
+    must(f"systemctl --user -M rp1@ stop {units}")
+    must(quoted(["systemd-run", "-M", "rp1@", "--user", "--collect", "-q", "-u", "rp-refuse", "/usr/bin/python3", "-I", ME, "refuse",
+                 f"/run/user/{uid('rp1')}/rouge-permissions/questions"]))
+    time.sleep(1)
+    never, later = both()
+    must("systemctl --user -M rp1@ stop rp-refuse; systemctl --user -M rp1@ start rouge-permissions.socket")
+    note("RP3", "service-refuses", never.stopped(194) and later.has(files=True) and all(s.seconds < 5 for s in (never, later)), (never, later))
     d.open()
 
 
@@ -516,16 +581,29 @@ def rp5(repo, d):
     d.do(yes=None)
     s = Start("rp1", app("Twice")).end()
     note("RP5", "reinstalled", had == kept == (["files"], [], True) and s.stopped(193) and d.new(n) == [("first", app("Twice"), ["files"])], (had, kept, s, d.new(n)))
+    # The answer is about the install that the question was about, and no other.
+    n = len(d.questions())
+    d.do()
+    s = Start("rp1", app("Twice"))
+    until(lambda: d.new(n) and "shown" in d.lines()[-1], 15)
+    said = json.dumps({"number": d.questions()[-1]["number"], "answers": [{"word": "files", "yes": True}]})
+    answered = as_user("rp1", f"cd $FLATPAK_USER_DIR && cp -a app/{app('Twice')} rp-other && mv app/{app('Twice')} rp-one && mv rp-other app/{app('Twice')} && "
+                              f"python3 -I {ME} call $XDG_RUNTIME_DIR/rouge-permissions/questions com.rougeos.Permissions.Answer '{said}'")
+    s.end()
+    note("RP5", "another-install", answered[0] == 0 and s.stopped(195) and len(d.new(n)) == 1, (answered, s, d.new(n)))
+    d.do(yes=[])
+    s = Start("rp1", app("Twice")).end()
+    done["RP5"]["another-install"] = (done["RP5"]["another-install"][0] and s.has(files=False) and len(d.new(n)) == 2, f"{done['RP5']['another-install'][1]}; then {s}")
 
 
 # From inside an app, a request to the Flatpak portal for a copy of it, which
 # writes what it has (busctl: see SPAWN in flatpak-guest.py).
 SPAWN = r"""
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
-W='f=no; [ -e "$HOME/user/rp-mark" ] && f=yes; echo "files=$f variable=${ROUGE_START_WITHOUT_QUESTIONS-unset}" > "$XDG_DATA_HOME/copy"'
+W='f=no; [ -e "$HOME/user/rp-mark" ] && f=yes; echo "files=$f variable=${ROUGE_START_WITHOUT_QUESTIONS-unset}" > "$XDG_DATA_HOME/copy'${NAME-}'"'
 for g in "$@"; do
   busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
-    'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 0 0
+    'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 ${FLAGS:-0} 0
 done
 """
 
@@ -535,9 +613,9 @@ done
 # which on a command line of Flatpak's would start another app.
 OWN_WORDS = SPAWN.split("for g in")[0] + r"""
 spawn() { busctl --user -- call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn 'ayaaya{uh}a{ss}ua{sv}' $(ay /) "$@"; }
-spawn 3 $(ay bash) $(ay -c) $(ay "${W/copy/copy-options}") 0 0 0 2 running-copy b true extra-args as 2 --running-copy --filesystem=home
+spawn 3 $(ay bash) $(ay -c) $(ay "${W/copy/copy-options}") 0 0 0 2 running-copy b true extra-args as 2 --running-copy=1-1 --filesystem=home
 spawn 3 $(ay bash) $(ay -c) $(ay "${W/copy/copy-variable}") 0 1 ROUGE_START_WITHOUT_QUESTIONS 1 0 0
-spawn 5 $(ay --running-copy) $(ay --command=bash) $(ay OTHER) $(ay -c) $(ay "${W/copy/copy-command}") 0 0 0 0
+spawn 5 $(ay --running-copy=1-1) $(ay --command=bash) $(ay OTHER) $(ay -c) $(ay "${W/copy/copy-command}") 0 0 0 0
 """
 
 
@@ -592,6 +670,45 @@ def rp6(repo, d):
     s.end()
     note("RP6", "copy-after-removal", removed[0] == 0 and wrote == "files=no variable=unset" and not d.new(n), (removed, s, wrote, d.new(n)))
 
+    # With the flag for the newest build (2) it is a start like any other: the
+    # person is asked what they were not yet.
+    def wrote(name, seconds=20):
+        file = f"/home/rp1/apps/{app('Moves')}/data/{name}"
+        until(lambda: os.path.exists(file), seconds)
+        time.sleep(0.3)
+        return sh(f"cat {file}")[1] if os.path.exists(file) else "no copy"
+
+    def open_moves(script):
+        d.do(yes=["files"])
+        data = f"/home/rp1/apps/{app('Moves')}/data"
+        sh(f"rm -f {data}/*")
+        s = Start("rp1", app("Moves"), f': > "$XDG_DATA_HOME/open"; while [ ! -e "$XDG_DATA_HOME/go" ]; do read -t 0.2 x < /dev/zero; done; set -- 1; {script}')
+        until(lambda: os.path.exists(f"{data}/open"), 30)
+        return s, lambda: must(f"touch {data}/go")
+    newest = 'FLAGS=2 NAME=-newest; . "$HOME/user/rp-spawn"'
+    s, go = open_moves(newest)
+    n = len(d.questions())
+    repo.publish((app("Moves"), FILES + "\n" + NOTICES, "The mover"))
+    updated = as_user("rp1", f"flatpak update --user -y --noninteractive {app('Moves')} 2>&1", 300)
+    d.do(yes=["notifications"])
+    go()
+    got = wrote("copy-newest")
+    s.end()
+    note("RP6", "copy-newest", updated[0] == 0 and got == "files=yes variable=unset" and d.new(n) == [("update", app("Moves"), ["notifications"])], (updated, s, got, d.new(n)))
+    # What was said about an install is said to its own copies alone.
+    s, go = open_moves(f'. "$HOME/user/rp-spawn"; {newest}')
+    n = len(d.questions())
+    as_user("rp1", f"flatpak uninstall --user -y --noninteractive {app('Moves')}")
+    install("Moves")
+    other = Start("rp1", app("Moves")).end()
+    asked = d.new(n)
+    go()
+    got = wrote("copy")
+    note("RP6", "copy-other-install", other.has(files=True) and asked == [("first", app("Moves"), ["files", "notifications"])] and got == "files=no variable=unset" and d.new(n) == asked,
+         (s.end(), other, got, d.new(n)))
+    got = wrote("copy-newest", 5)
+    note("RP6", "newest-other-install", s.rc == 0 and got == "no copy" and d.new(n) == asked, (s, got, d.new(n)))
+
     # An app that was told no, and one that the person was never asked about.
     # Only the portal says that a start is a running app's copy: the app's own
     # words bring it no more than it has, and no other app. Typed by the
@@ -607,7 +724,7 @@ def rp6(repo, d):
     time.sleep(3)
     wrote = {x: sh(f"cat {x}")[1].split(" ")[0] for x in sorted(glob.glob(f"{mine}/copy*") + glob.glob(f"{other}/copy*"))}
     nobody = answers_of("rp1", app("Never"))
-    typed = as_user("rp1", f"flatpak run --running-copy --command=bash {app('Never')} -c "
+    typed = as_user("rp1", f"flatpak run --running-copy=1-1 --command=bash {app('Never')} -c "
                            "'echo files=$([ -e ~/user/rp-mark ] && echo yes || echo no); echo > $XDG_DATA_HOME/copy-command' 2>&1")
     note("RP6", "copy-own-words", wrote == {f"{mine}/copy-options": "files=no", f"{mine}/copy-variable": "files=no"}
          and typed[0] == 0 and "files=no" in typed[1] and os.path.exists(f"{other}/copy-command")
@@ -664,13 +781,19 @@ def rp8(repo, d):
     note("RP8", "shown", yes[0] == no[0] == 0 and "~/user" in yes[1] and "~/user" not in no[1], (yes, no))
 
     def folders(name):
+        """Whether it has the person's folder, or the word for why that is not known."""
         out = as_user("rp1", f"python3 -I {ME} call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.Access '{json.dumps({'id': app(name)})}'")[1]
         try:
-            return "~/user" in [g["what"]["name"] for g in json.loads(out.splitlines()[-1])["parameters"]["access"]["gets"]]
+            said = json.loads(out.splitlines()[-1])["parameters"]
+            return said.get("access_missing") or "~/user" in [g["what"]["name"] for g in said["access"]["gets"]]
         except (ValueError, KeyError, IndexError):
             return out
     r = folders("Files"), folders("Both")
     note("RP8", "access", r == (True, False), r)
+    must("systemctl stop rouge-answers.socket rouge-answers.service")
+    r = folders("Files")
+    must("systemctl start rouge-answers.socket")
+    note("RP8", "access-unread", r == "answers-not-readable", r)
     # A yes is for what the package asks for, and the command line is none.
     s = Start("rp1", app("Quiet"), options=[]).end()
     rc, out = as_user("rp1", f"flatpak run --filesystem=home --filesystem=~/user --command=bash {app('Quiet')} -c 'echo ran files=$([ -e ~/user/rp-mark ] && echo yes || echo no)' 2>&1")
@@ -681,10 +804,12 @@ def rp8(repo, d):
         asking = f.read()
     with open(f"{HERE}/share/ceiling", "w") as f:
         f.write(re.sub(r"(?m)^ask .*$", "", asking) + "filesystem ~/user\n")
-    must("systemctl stop rouge-answers.service && systemctl --user -M rp1@ stop rouge-permissions.service")
+    must("systemctl stop rouge-answers.socket rouge-answers.service && systemctl --user -M rp1@ stop rouge-permissions.service")
     s = [Start("rp1", app("Both")).end(), Start("rp1", app("Never")).end()]
+    had = folders("Both"), folders("Never")
     ran = [must("systemctl show -P ActiveState rouge-answers.service"), must("systemctl --user -M rp1@ show -P ActiveState rouge-permissions.service")]
-    note("RP8", "switch-off", all(x.has(files=True) for x in s) and ran == ["inactive"] * 2 and not d.new(n), (s, ran))
+    note("RP8", "switch-off", all(x.has(files=True) for x in s) and had == (True, True) and ran == ["inactive"] * 2 and not d.new(n), (s, had, ran))
+    must("systemctl start rouge-answers.socket")
 
 
 def everything():
@@ -699,7 +824,8 @@ def everything():
         repo = Repo()
         repo.publish((app("Files"), FILES, "The asker"), (app("Both"), FILES + "\n" + NOTICES, None), (app("Close"), FILES, None), (app("None"), "", None),
                      (app("Quiet"), "", "The quiet one"), (app("Grows"), FILES, "The grower"), (app("Later"), FILES, "The late one"), (app("Never"), FILES, "Nobody's"),
-                     (app("Twice"), FILES, "Two of it"), (app("Gone"), FILES, "The leaver"), (app("Bus"), FILES, "The called one"), (app("Shared"), FILES, None), (app("Vouched"), "", None))
+                     (app("Twice"), FILES, "Two of it"), (app("Gone"), FILES, "The leaver"), (app("Bus"), FILES, "The called one"), (app("Shared"), FILES, None), (app("Vouched"), "", None), (app("Moves"), FILES, "The mover"),
+                     (app("Family"), "[Session Bus Policy]\norg.freedesktop.Notifications.*=talk\n", "The family"))
         # Nothing answers for Flathub: nothing waits for it.
         must("echo 127.0.0.1 dl.flathub.org >> /etc/hosts")
         must(f"systemd-run --unit=rp-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {repo.dir}/repo")
@@ -710,7 +836,7 @@ def everything():
         added = as_user("rp1", f"flatpak remote-add --user --gpg-import={repo.dir}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/ 2>&1")
         if added[0] != 0:
             raise RuntimeError(f"remote-add: {added}")
-        install("Files", "Both", "Close", "None", "Quiet", "Grows", "Later", "Never", "Twice", "Gone", "Bus", "Vouched")
+        install("Files", "Both", "Close", "None", "Quiet", "Grows", "Later", "Never", "Twice", "Gone", "Bus", "Vouched", "Moves", "Family")
         fetched = as_user("rp1", f"python3 -I {ME} call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.Refresh '{json.dumps({'source': SOURCE})}'")
         print(f"the catalogue: {fetched}", file=sys.stderr)
         d = Dialog("rp1")
@@ -734,6 +860,8 @@ def main():
             print(json.dumps(call(args[0], args[1], json.loads(args[2]))))
         except OSError as e:
             print(json.dumps({"oserror": str(e)}))
+    elif cmd == "refuse":
+        refuse(*args)
     elif cmd == "dialog":
         dialog(*args)
     elif cmd == "all":

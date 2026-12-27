@@ -249,6 +249,8 @@ type Permissions (
 #   rules-not-readable: this computer's own rules are missing or broken, a
 #     fault of the computer and not of the app. An app then gets nothing, or
 #     does not start
+#   answers-not-readable: what the person allowed the app cannot be read, only
+#     for an installed app. It starts without any of it until that can be read
 
 # Reads the machine only.
 method List() -> (
@@ -323,7 +325,7 @@ method Access(id: string) -> (
   branch: string,
   commit: string,
   access: ?Permissions,
-  # not-readable, too-many, rules-not-readable
+  # not-readable, too-many, rules-not-readable, answers-not-readable
   access_missing: ?string
 )
 

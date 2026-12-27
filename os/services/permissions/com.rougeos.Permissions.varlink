@@ -71,8 +71,9 @@ type Said (
 method Watch() -> (question: ?Question)
 
 # The question is on the screen, in front of the person: not behind the lock, not
-# in a session that is not in front. It has 10 seconds for that, and 10 again when
-# Watch was called anew; else it is taken back.
+# in a session that is not in front. It has 10 seconds for that from when Watch
+# has it, and 10 again when Watch was called anew, but no more than 2 minutes in
+# all; else it is taken back.
 method Shown(number: string) -> ()
 
 # What the person said, after Shown: before it the question is Gone here. A word
@@ -108,7 +109,7 @@ type Asked (
 # for whoever started it:
 #   193  closed
 #   194  nobody-to-ask
-#   195  removed: it was removed or updated while its question stood
+#   195  removed: it was removed, updated or installed anew while its question stood
 # No signal, shell or systemd uses them, and Flatpak's own failures are 1. An app
 # that did start ends with its own status, whatever that is.
 method Start(app: string, words: []string, asked: Asked, token: ?string, may_ask: bool) -> (

@@ -367,7 +367,7 @@ ends with a status of its own:
 | --- | --- |
 | 193 | the person closed the question of a first start |
 | 194 | nobody can be asked now, or this start must not ask |
-| 195 | the app was removed or updated while its question stood |
+| 195 | the app was removed, updated or installed anew while its question stood |
 
 An app that did start ends with its own status, whatever that is.
 
@@ -381,20 +381,30 @@ variable reaches neither the app nor anything that the app starts.
 Flatpak's portal, is never asked about: it always starts, with what the app has.
 
 - The portal says so with an option of `flatpak run` of its own,
-  `--running-copy`. It passes it for every `Spawn`, and nothing else in the
-  image passes it.
+  `--running-copy=INSTALL`. Nothing else in the image passes it.
+- `INSTALL` is the install that the running app is from. Flatpak writes it at
+  the app's start into the file that says who the app is (`/.flatpak-info`,
+  `rouge-app-install`), which the portal reads and the app cannot write. A copy
+  of a copy has it too.
+- What was said about an install is for its own copies alone. When the app was
+  removed meanwhile, also when it was installed anew, the copy starts without
+  anything that is asked about.
+- With the portal's flag for the newest build (`LATEST_VERSION`) it is no copy
+  of what runs, but a start like any other: the person is asked what they were
+  not yet. The portal passes `--newest-copy=INSTALL`, and when the app is of
+  another install by then, the start ends with 195.
 - An app cannot say it. The portal builds the command line itself: the app is
   the caller, as its sandbox names it, never an argument. What the caller
   writes (the command, its arguments, the environment, the options) comes as
   the value of an option that the portal names, after the app's name, or by a
   file, never as an option of its own. `RP6` tries it.
-- A copy gets the answers that are kept for the app and nothing for what was
-  never answered. No answer is saved.
-- A program outside every sandbox can type the option, as it can start
+- A copy gets the answers that are kept for its install and nothing for what
+  was never answered. No answer is saved.
+- A program outside every sandbox can type the options, as it can start
   anything else as the person. An app that they were never asked about starts
   then without a question, and without anything that is asked about.
 
-So the option and the variable can only give an app less, never more.
+So the options and the variable can only give an app less, never more.
 
 **When something fails, an app gets less, never more:**
 

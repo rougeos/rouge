@@ -1813,19 +1813,21 @@ RP_TITLES = {
     "RP1": ("An app's first start waits for the person's answer", "our Flatpak, rouge-permissions, rouge-answers and rouge-apps, with a ceiling that "
             "has the two ask lines and a dialog that the test plays: the question names the app, its source, who confirmed it and what it asks for; a yes "
             "gives the person's folder, a no does not, and neither is asked again; closed, the app ends with 193 and is asked about anew; one that asks for "
-            "nothing is a question only when nobody confirmed it"),
+            "nothing is a question only when nobody confirmed it; a family of names counts for the name itself, and a token that is none is left out; rouge-apps is started for the "
+            "question, and where it cannot be, the question says what is not known"),
     "RP2": ("An update that asks for more", "only what is new is asked; closed, the app starts with what it had and the next start asks again; a build that asks for nothing new asks nothing"),
     "RP3": ("Nobody to ask", "a dialog that does not show the question, none at all, rouge-permissions stopped, and one that says nothing: after 10 seconds an "
-            "app that was never asked about ends with 194, and one that was starts with what it had; with ROUGE_START_WITHOUT_QUESTIONS=1 the same at once"),
+            "app that was never asked about ends with 194, and one that was starts with what it had; with ROUGE_START_WITHOUT_QUESTIONS=1, or a service that refuses, the same at once"),
     "RP4": ("What was answered cannot be read, and who has no answers", "rouge-answers stopped, silent for 5 seconds, and its file damaged: the app starts "
             "without what is asked about, and says so; root and a service are never asked and get nothing of it; another person's yes gives nothing"),
     "RP5": ("Two starts, a removal and a new install", "two starts of one app share one question; an app that is removed while its question stands ends with "
-            "195 and the question is taken down; a new install of an app has none of its old answers"),
-    "RP6": ("Other ways to start an app", "a copy that a running app asks the Flatpak portal for is never asked about: after an update it has what the app has, after a removal nothing; an app that says the portal's word for a copy itself, in each "
+            "195 and the question is taken down; a new install of an app has none of its old answers, nor one that was given to a question about another install"),
+    "RP6": ("Other ways to start an app", "a copy that a running app asks the Flatpak portal for is never asked about: after an update it has what the app has, after a removal nothing, also when the app "
+            "was installed anew; one of the newest build is a start like any other, and of the same install; an app that says the portal's word for a copy itself, in each "
             "place that the call lets it write, gets no more than it has and starts no other app; a call on the bus "
             "whose caller gave up opens the app once, after the answer; an app's own exit status is left as it is; the variable reaches neither the app nor what it starts, and only its value 1 counts"),
     "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
-    "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes; the command line gives nothing that was not answered; without the ask "
+    "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read; the command line gives nothing that was not answered; without the ask "
             "lines neither service is asked"),
 }
 
