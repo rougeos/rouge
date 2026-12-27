@@ -207,6 +207,21 @@ def wait_for(pred, timeout=10.0, step=0.05):
     return None
 
 
+def in_its_way(file):
+    """A folder in the place of what is written first and then renamed over `file`: until the
+    folder goes, no write of it succeeds. One that is under way ends first, and what a kill left
+    of one is taken away."""
+    def is_made():
+        try:
+            os.mkdir(file + ".new")
+        except FileExistsError:
+            return False
+        return True
+    if not wait_for(is_made, 2):
+        os.unlink(file + ".new")
+        os.mkdir(file + ".new")
+
+
 def caught_up(ctl, *clients):
     """Waits until the clients (probes) that read have taken all the compositor
     told them, the compositor has their answers, and a frame shows it (a
@@ -5858,7 +5873,7 @@ def windows_come_back(renderer, target, work):
         begin()
         comes(([FILM], []))
         end(kill=True)
-        os.mkdir(record + ".new")
+        in_its_way(record)
         begin()
         settled()
         r = marks(), [e[3] for e in on_disk()]
@@ -5895,7 +5910,7 @@ def windows_come_back(renderer, target, work):
         end(kill=True)
         begin()
         settled()
-        os.mkdir(guard + ".new")
+        in_its_way(guard)
         say("open")
         r = comes(([FILM], []))
         film = starts(FILM)
@@ -6026,7 +6041,7 @@ def windows_come_back(renderer, target, work):
         app(LAST)("s open l 200 100 aa5533 server")
         settled()
         app(TERM)("s open t9 200 100 aa5533 server")
-        os.mkdir(record + ".new")
+        in_its_way(record)
         t = time.monotonic()
         r = answer(call()), 0.7 < time.monotonic() - t < 1.5, [e[0] for e in on_disk()].count("Term"), marks()
         os.rmdir(record + ".new")
@@ -6038,7 +6053,7 @@ def windows_come_back(renderer, target, work):
         begin()
         many, term, film = fill()
         settled()
-        os.mkdir(record + ".new")
+        in_its_way(record)
         drag("f1", 9, 7)
         settled()
         r = on_rect("one") != at("f1")
@@ -6108,7 +6123,7 @@ def windows_come_back(renderer, target, work):
         fills()
         begin(permit=good(), behind=True)
         film = app(FILM)
-        os.mkdir(guard + ".new")
+        in_its_way(guard)
         r = film(f"s waiting {ids[FILM]}")
         ask(now["ctl"], {"cmd": "test_front", "shift": False})
         r = r, wait_for(lambda: film("s told"), 3), comes(([], ALL)), marks()
@@ -6130,7 +6145,7 @@ def windows_come_back(renderer, target, work):
         says(r == ("", "done", ["two", "one"]), f"but for 5 s at the most, and with nothing taken from it: {r}")
         end()
         fills()
-        os.mkdir(guard + ".new")
+        in_its_way(guard)
         begin()
         r = app(FILM)(f"s waiting {ids[FILM]}"), told()
         os.rmdir(guard + ".new")
@@ -6390,7 +6405,7 @@ def windows_come_back(renderer, target, work):
         r = comes(([TERM, MANY], []))
         bus.stops(True)
         r = r, bus.is_let_go(0), marks()
-        os.mkdir(guard + ".new")
+        in_its_way(guard)
         before = len(lines())
         bus.stops(False)
         s = comes(([], ALL)), marks(), {len(l["restore"]["start"]) for l in lines()[before:]}
@@ -7254,7 +7269,7 @@ def windows_return(renderer, target, work):
         says(r and at("a") == was, f"after it was killed, once it had written: {at('a')}, was {was}")
 
         # The disk fails for a while: the end writes what the last change could not.
-        os.mkdir(record + ".new")
+        in_its_way(record)
         drag("a", 9, 14)
         was = at("a")
         p("s close a")
