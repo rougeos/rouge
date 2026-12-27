@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""The program that draws the locked screen, as it ships, under our compositor (T2218;
+docs/shell-surfaces.md, "The locked screen"). The compositor's own check
+(desktop/compositor/test/headless-check.py, `lock_line`) holds the line and the cover with a stand-in for
+this program; this one holds the program:
+
+- while the desktop is open it has its picture ready and rests: nothing of it is seen, and nothing drawn;
+- locked, the first picture is its own and whole, never the cover;
+- each letter is a dot, and the compositor's own field is not seen; the button for Return, pressed with
+  the pointer, asks for the check once, and a press beside it does nothing;
+- a wrong password is said; Caps Lock too;
+- locked, lit and left alone on battery, nothing is drawn;
+- a second display has the background alone, and its going leaves the first as it was;
+- before a sleep the time is gone from the picture, and it is back after it;
+- killed in the middle of a password, and stopped in the middle of one: the cover has the dots, nothing
+  typed is lost, the program is started again, and the password opens.
+
+The password service is a stand-in, with the words of os/accounts/src/check.rs. Our compositor's binary
+as for the painter's check (packages/components/test/painter.py): KIT_COMPOSITOR, or
+target/compositor/rouge-compositor; without one the part prints UNJUDGED, except on arm64 in the
+workflow, where a missing one is a FAIL. Linux:
+
+    python3 apps/lock/test/lock.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import contextlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+APP = os.path.join(KIT, "apps", "lock")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
+
+BUNDLE = os.path.join(APP, "dist", "app.mjs")
+CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
+W, H = 1200, 800
+PASSWORD = "zaymaxqw"
+KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
+ENTER, CAPS = 28, 58
+COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
+# The field on the program's picture (packages/lock-look/src/places.ts): its middle, and its button's.
+FIELD_Y = H - round(H * 0.1) - 212 + 156 + 14
+BUTTON = (W // 2 + 110, FIELD_Y)
+# A shared runner is slow: how long something may take that is not timed here.
+SOON = 20
+
+
+class Accounts:
+    """The password service: one password after the other, each noted."""
+
+    def __init__(self, path):
+        self.asked = []
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(4)
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        with contextlib.suppress(OSError):
+            while True:
+                s, _ = self.listener.accept()
+                threading.Thread(target=self.answer, args=(s,), daemon=True).start()
+
+    def answer(self, s):
+        with contextlib.suppress(OSError), s, s.makefile("rb") as told:
+            s.sendall(b'{"answer":"ready"}\n')
+            for line in iter(told.readline, b""):
+                self.asked.append(told.read(json.loads(line)["length"]).decode())
+                s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":0}\n')
+
+
+def pid_of_program():
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError):
+            args = open(f"/proc/{p}/cmdline").read().split("\0")
+            if CLI in args and BUNDLE in args:
+                return int(p)
+    return None
+
+
+def main():
+    if not os.path.exists(BUNDLE):
+        check("lock.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
+        return
+    if not os.access(COMPOSITOR, os.X_OK):
+        where = os.path.relpath(COMPOSITOR, KIT)
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("lock.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
+        else:
+            print(f"UNJUDGED lock: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
+        return
+    work = tempfile.mkdtemp(prefix="kit-lock-", dir="/tmp")
+    try:
+        run(work)
+    finally:
+        saved = os.path.join(KIT, "tests", "results", "lock")
+        os.makedirs(saved, exist_ok=True)
+        for name in os.listdir(work):
+            if name.endswith((".log", ".png")):
+                shutil.copy(os.path.join(work, name), saved)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def run(work):
+    folder, credentials, battery = (os.path.join(work, n) for n in ("shell.d", "credentials", "power/BAT0"))
+    for made in (folder, credentials, battery):
+        os.makedirs(made)
+    # On battery the background stands still, so that what is drawn is what changed.
+    for name, value in {"type": "Battery", "scope": "System", "present": "1", "capacity": "82", "status": "Discharging"}.items():
+        with open(os.path.join(battery, name), "w") as f:
+            f.write(value + "\n")
+    with open(os.path.join(folder, "lock.shell"), "w") as f:
+        f.write(f"command = {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE} --power-supply {work}/power\nlock = yes\n")
+    # A session starts locked, but for the permission to open once: good for a minute here.
+    with open(os.path.join(credentials, "permit"), "w") as f:
+        f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
+    accounts = Accounts(os.path.join(work, "accounts"))
+    env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
+               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en")
+    env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path, ctl = os.path.join(work, "compositor.log"), os.path.join(work, "lock.control")
+    log = open(log_path, "w")
+    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{W}x{H}", "--scale", "1", "--renderer", "pixman", "--socket", "lock", "--control",
+                             "--shell-folders", folder, "--wallpaper", "none", "--start", "locked"], cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+
+    def told(**order):
+        answer = ask(ctl, order)
+        assert answer.get("ok"), f"{order}: {answer}"
+        return answer
+
+    lock = lambda: told(cmd="lock_state")["lock"]
+    program = lambda: told(cmd="lock_state")["program"]
+    drawn_frames = lambda: told(cmd="frames")["frames"]["drawn"]
+
+    def typed(text):
+        for letter in text:
+            told(cmd="test_key", code=KEYS[letter])
+
+    def picture(name=None, **of):
+        png = told(cmd="picture", **of)["png"]
+        if name:
+            with open(os.path.join(work, f"{name}.png"), "wb") as f:
+                f.write(png)
+        return png
+
+    def answered():
+        """The program has drawn all that it was told, and is seen as the compositor says."""
+        p = program()
+        return p if p["runs"] and p["told"] and p["drawn"] == p["told"] else None
+
+    def is_seen():
+        return bool(answered()) and program()["shown"] == 1
+
+    def white(rows, top, bottom, left=0, right=W):
+        """How much white there is between two heights: text over the background."""
+        return sum(1 for y in range(top, bottom, 2) for x in range(left, right, 2) if min(pixel(rows, x, y)) > 200)
+
+    def is_cover(rows):
+        """The compositor's own picture: one color from edge to edge."""
+        return all(near(pixel(rows, x, y), COVER) for x, y in ((4, 4), (W - 5, 4), (4, H - 5), (W - 5, H - 5), (W // 2, H // 4)))
+
+    # The time's line, above the middle; and the field, without its button.
+    time_in = lambda rows: white(rows, H // 10, H // 10 + 116, W // 4, W * 3 // 4)
+    dots_in = lambda rows: white(rows, FIELD_Y - 10, FIELD_Y + 10, W // 2 - 116, W // 2 + 90)
+
+    try:
+        if not wait_for(lambda: os.path.exists(ctl), 15) or not wait_for(answered, SOON):
+            check("lock.start", False, {"log": open(log_path, errors="replace").read()[-1500:]})
+            return
+        # Open: ready, and at rest.
+        time.sleep(1)
+        frames, p = drawn_frames(), program()
+        time.sleep(3)
+        check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"],
+              {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames})
+
+        # Locked: each picture from the first locked one on is the program's.
+        told(cmd="lock")
+        seen = []
+        end = time.monotonic() + SOON
+        while time.monotonic() < end and len(seen) < 4:
+            if lock()["stage"] == "locked":
+                rows = png_rows(picture())
+                seen.append({"cover": is_cover(rows), "time": time_in(rows), "shown": program()["shown"]})
+        picture("locked")
+        check("lock.the-first-picture-is-its-own", len(seen) == 4 and all(not s["cover"] and s["time"] > 300 and s["shown"] == 1 for s in seen), seen)
+
+        # Letters.
+        empty = dots_in(png_rows(picture()))
+        typed(PASSWORD[:3])
+        wait_for(is_seen, 5, 0.01)
+        three = dots_in(png_rows(picture("typed")))
+        typed(PASSWORD[3:6])
+        wait_for(is_seen, 5, 0.01)
+        six = dots_in(png_rows(picture()))
+        check("lock.a-dot-for-each-letter", 0 < three < six and is_seen(), {"white in the field": [empty, three, six], "program": program()})
+
+        # Alone, lit, on battery.
+        time.sleep(1.5)
+        frames = drawn_frames()
+        time.sleep(4)
+        turn = 60 - time.time() % 60  # a minute's turn in these seconds draws the new time, once
+        check("lock.draws-nothing-when-left-alone", drawn_frames() - frames <= (3 if turn > 56 else 0), {"frames": drawn_frames() - frames, "to the next minute": round(turn, 1)})
+
+        # The button for Return.
+        def click(x, y):
+            for state in ("press", "release"):
+                told(cmd="test_button", x=x, y=y, state=state)
+        click(W // 2 - 60, FIELD_Y)
+        click(W // 2, H // 2)
+        time.sleep(0.5)
+        beside = list(accounts.asked)
+        click(*BUTTON)
+        wrong = wait_for(lambda: lock()["check"] == "wrong" and is_seen(), 5, 0.01)
+        time.sleep(0.5)
+        rows = png_rows(picture("wrong"))
+        check("lock.the-button-asks-once", beside == [] and accounts.asked == [PASSWORD[:6]], {"after presses beside it": len(beside), "after one on it": len(accounts.asked)})
+        message = white(rows, FIELD_Y + 22, FIELD_Y + 42, W // 4, W * 3 // 4)
+        check("lock.says-that-it-was-wrong", bool(wrong) and message > 30, {"check": lock()["check"], "white in the line under the field": message})
+
+        # A display more, and gone.
+        second = told(cmd="test_screen_add", width=800, height=600)["output"]
+        both = wait_for(lambda: answered() and program()["shown"] == 2, SOON)
+        rows = png_rows(picture("second", output=second))
+        other = {"cover": all(near(pixel(rows, x, y), COVER) for x, y in ((4, 4), (795, 4), (4, 595))), "white": white(rows, 0, 600, 0, 800)}
+        told(cmd="test_screen_remove", output=second)
+        one = wait_for(is_seen, SOON)
+        check("lock.another-display-has-the-background-alone", bool(both) and not other["cover"] and other["white"] < 40 and bool(one), {"both": bool(both), "its picture": other, "after it": program()})
+
+        # A sleep, and after it.
+        before = time_in(png_rows(picture()))
+        told(cmd="test_lock", event="sleep")
+        wait_for(answered, 5, 0.01)
+        asleep = time_in(png_rows(picture("asleep")))
+        told(cmd="test_lock", event="front")
+        after = wait_for(lambda: is_seen() and time_in(png_rows(picture("awake"))), 5)
+        check("lock.no-time-in-the-picture-of-a-sleep", before > 300 and asleep < 40 and bool(after) and after > 300, {"white where the time is": [before, asleep, after]})
+
+        # It ends, or hangs, in the middle of a password.
+        for how, sent in (("killed", signal.SIGKILL), ("stopped", signal.SIGSTOP)):
+            if lock()["stage"] == "open":
+                told(cmd="lock")
+                wait_for(lambda: lock()["stage"] == "locked" and is_seen(), SOON)
+            typed(PASSWORD[:3])
+            wait_for(is_seen, 5, 0.01)
+            was = pid_of_program()
+            os.kill(was, sent)
+            typed(PASSWORD[3:6])
+            covered = wait_for(lambda: program()["shown"] == 0, 4, 0.01)
+            rows = png_rows(picture(how))
+            left = (W - 240) // 2
+            dots = [min(pixel(rows, left + 22 + 14 * i, H // 2 + 56 + 18)) > 150 for i in range(8)]
+            again = wait_for(lambda: is_seen() and pid_of_program() not in (None, was), 40)
+            picture(f"{how}-again")
+            n = len(accounts.asked)
+            typed(PASSWORD[6:])
+            told(cmd="test_key", code=ENTER)
+            opened = wait_for(lambda: lock()["stage"] == "open", 5)
+            check(f"lock.{how}-in-the-middle-of-a-password", bool(covered) and is_cover(rows) and dots == [True] * 6 + [False] * 2 and bool(again) and bool(opened) and accounts.asked[n:] == [PASSWORD],
+                  {"the cover": bool(covered) and is_cover(rows), "its dots": sum(dots), "started again": bool(again), "opened": bool(opened), "asked": len(accounts.asked) - n})
+
+        # Nothing of the lock is in the log but that it was locked and opened.
+        said = open(log_path, errors="replace").read()
+        check("lock.no-password-in-the-log", not re.search("|".join((PASSWORD, PASSWORD[:6], PASSWORD[:3])), said), {"lines": said.count("\n")})
+    finally:
+        comp.send_signal(signal.SIGTERM)
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        log.close()
+
+
+if __name__ == "__main__":
+    main()
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
