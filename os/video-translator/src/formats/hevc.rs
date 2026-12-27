@@ -164,14 +164,12 @@ impl Hevc {
             .as_deref()
             .and_then(read)
             .ok_or(Fault::Broken("scaling lists that are used and were not sent"))?;
-        // libva keeps the film's own order, up and to the right (6.5.3); the kernel wants rows.
-        let small = rows::<16>(4);
-        let large = rows::<64>(8);
+        // Both keep them in rows (va_dec_hevc.h, "raster scan order"), not in the film's order.
         Ok(Some(HevcScalingMatrix {
-            list_4x4: lists.list_4x4.map(|it| in_rows(&it, &small)),
-            list_8x8: lists.list_8x8.map(|it| in_rows(&it, &large)),
-            list_16x16: lists.list_16x16.map(|it| in_rows(&it, &large)),
-            list_32x32: lists.list_32x32.map(|it| in_rows(&it, &large)),
+            list_4x4: lists.list_4x4,
+            list_8x8: lists.list_8x8,
+            list_16x16: lists.list_16x16,
+            list_32x32: lists.list_32x32,
             dc_16x16: lists.dc_16x16,
             dc_32x32: lists.dc_32x32,
         }))
@@ -183,27 +181,6 @@ fn control<T: Writable>(id: u32, value: &T) -> Control {
         id,
         value: bytes(value).to_vec(),
     }
-}
-
-/// For each place of the up-right diagonal scan of a square, its place in rows.
-fn rows<const N: usize>(side: usize) -> [usize; N] {
-    let mut places = [0; N];
-    let steps = (0..2 * side - 1).flat_map(|sum| (0..=sum).map(move |x| (x, sum - x)));
-    for (place, (x, y)) in places
-        .iter_mut()
-        .zip(steps.filter(|(x, y)| *x < side && *y < side))
-    {
-        *place = y * side + x;
-    }
-    places
-}
-
-fn in_rows<const N: usize>(list: &[u8; N], rows: &[usize; N]) -> [u8; N] {
-    let mut out = [0; N];
-    for (value, at) in list.iter().zip(rows) {
-        out[*at] = *value;
-    }
-    out
 }
 
 /// Collects the kernel's flags from libva's bits.
@@ -1036,13 +1013,24 @@ mod tests {
     }
 
     #[test]
-    fn scaling_lists_go_from_diagonals_to_rows() {
-        assert_eq!(
-            rows::<16>(4),
-            [0, 4, 1, 8, 5, 2, 12, 9, 6, 3, 13, 10, 7, 14, 11, 15]
-        );
-        assert_eq!(rows::<64>(8)[..6], [0, 8, 1, 16, 9, 2]);
-        assert_eq!(rows::<64>(8)[63], 63);
+    fn scaling_lists_stay_in_rows() {
+        let mut picture = film(64, 64);
+        picture.pic_fields |= 1 << 4;
+        let matrix: Vec<u8> = (0..std::mem::size_of::<MatrixHevc>())
+            .map(|it| it as u8)
+            .collect();
+        let sent = Sent {
+            matrix: Some(matrix.clone()),
+            ..Default::default()
+        };
+        let format = Hevc {
+            takes_matrix: true,
+            ..Default::default()
+        };
+        let given = format.matrix(&picture, &sent).unwrap().unwrap();
+        assert_eq!(given.list_4x4.concat(), matrix[..96]);
+        assert_eq!(given.list_8x8.concat(), matrix[96..480]);
+        assert_eq!(given.list_32x32.concat(), matrix[864..992]);
     }
 
     #[test]

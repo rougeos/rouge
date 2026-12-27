@@ -18,6 +18,7 @@ mkdir -p "$out"
 tracing=/sys/kernel/tracing
 pictures=50
 failed=0
+faults='BUG:\|Oops\|Unable to handle\|general protection\|refcount_t'
 
 echo "== build"
 cargo build --release --locked
@@ -35,8 +36,8 @@ echo "== machine"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    gstreamer1.0-plugins-bad mpv vlc-bin vlc-plugin-base vlc-plugin-video-output xvfb \
-    libgl1-mesa-dri libegl-mesa0 libva-dev libva-drm2 >"$out/apt.log" 2>&1
+    gstreamer1.0-plugins-bad mpv xvfb \
+    libva-dev >"$out/apt.log" 2>&1
 cc -shared -fPIC -Wall -o "$out/display.so" tests/display.c -lva-drm
 sudo modprobe visl
 # libva wants a graphics card's file to open; it is asked for nothing.
@@ -114,6 +115,9 @@ for path in "$out"/*."$suffix"; do
     said "$name-theirs" 'error'
     judge "the controls mean the same, for each picture's first slice" \
         tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first
+    for _ in 1 2 3 4 5; do judge "again" played "$name-slices" \
+        env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
+        ffmpeg -v error "${hardware[@]}" "${kept[@]}" -i "$path" -f null -; done
     judge "FFmpeg plays it slice by slice" played "$name-slices" \
         env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
         ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
@@ -137,17 +141,29 @@ judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-devic
     --untimed "$out/plain.$suffix"
 said mpv 'hardware\|error\|fail\|video-translator: '
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
-(Xvfb :7 -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
+(Xvfb :7 -ac -screen 0 1280x720x24 >"$out/xvfb.log" 2>&1 &)
 sleep 1
-judge "VLC plays it" played vlc env DISPLAY=:7 TEST_CARD="$card" LD_PRELOAD="$out/display.so" cvlc -vv \
-    --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
-sed -n '/video-translator: /,$p' "$out/vlc.log" | cut -c1-220 | head -60
+# Debian's VLC: Ubuntu 24.04 builds its own without the VA-API decoder. It does not start as root.
+docker build -q -t vlc - >/dev/null <<'END'
+FROM debian:trixie
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    vlc-bin vlc-plugin-base vlc-plugin-video-output libegl-mesa0 libgl1-mesa-dri libva-drm2 >/dev/null
+RUN useradd -m player
+USER player
+END
+devices=()
+for path in /dev/video* /dev/media* /dev/dri/*; do
+    [ ! -c "$path" ] || devices+=(--device "$path")
+done
+judge "VLC plays it" played vlc docker run --rm "${devices[@]}" -v "$out:$out:ro" -v /tmp/.X11-unix:/tmp/.X11-unix \
+    -e DISPLAY=:7 -e LIBVA_DRIVERS_PATH -e LIBVA_DRIVER_NAME -e VIDEO_TRANSLATOR_LOG \
+    -e TEST_CARD="$card" -e LD_PRELOAD="$out/display.so" \
+    vlc cvlc -vv --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
+said vlc 'hardware decoding\|hw decoder\|glconv\|libva\|video-translator: ' 40
 judge "all of it by the decoder" test "$(given vlc)" = $pictures
 
-if sudo dmesg | grep -q 'BUG:\|Oops\|Unable to handle\|general protection'; then
-    judge "the kernel stood" false
-    sudo dmesg | grep -A25 -m1 'BUG:\|Oops\|Unable to handle\|general protection' | cut -c1-160
-fi
+sudo dmesg >"$out/kernel.log"
+judge "the kernel says nothing of a fault" eval '! grep -A40 -m1 "$faults" "$out/kernel.log"'
 sudo chown -R "$(id -u)" "$out"
 echo "$failed failed"
 exit $((failed > 0))
