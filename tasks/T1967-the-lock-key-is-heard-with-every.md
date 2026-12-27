@@ -5,7 +5,7 @@ status: in-progress
 owner: t1967-lock-key
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T07:49Z
+updated: 2026-12-27T08:15Z
 parent: T1939
 ---
 
@@ -34,3 +34,4 @@ It is a small piece of the compositor's part of several people signed in at once
 - 2026-12-27T07:48Z checked: A check on a layout without Latin letters, seen failing first
 - 2026-12-27T07:49Z Read and accepted by the coordinator. One small change asked (the modifiers are looked at before the letter); it goes into the fortieth version, after main's thirty-ninth is merged into it.
 - 2026-12-27T07:49Z Accepted by kit-coordinator. At their word, the key's letter is now looked for only with Control and Command held (no job for this alone). Waiting to merge main after the next landing, then one more run on both types.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.

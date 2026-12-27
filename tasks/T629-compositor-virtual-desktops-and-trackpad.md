@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:44Z
+updated: 2026-12-27T08:15Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -54,9 +54,9 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
 
 ## Done when
 
-- [ ] A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
+- [x] A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
 - [ ] The touchpad library's gestures stage reports swipes and pinches of three and four fingers as they move
-- [ ] Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
+- [x] Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
 
 ## Log
 
@@ -241,3 +241,14 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - 00b7cf413 on `kit/t629-row-moves`: the rule acts only when the first picture missed a whole refresh. Forward in pieces 9 (2d8fef745) and 10 (bf1f63a5c). The end edge ten times on both processor types: gh-52076458639, gh-52076472239.
   - 6ce306d71 on `kit/t629-keys-dots`: the check waits for that surface to go. Five turns on both: gh-52076245579, gh-52076250202.
 - 2026-12-27T07:44Z The thirty-ninth's first run (pieces 4 to 8) was red in one step on both types, the desktop's end edge, by a rule that was too strict: a movement's second step was cut for any lateness of the first picture. Corrected by its author, read and joined; the whole runs start again on that state (kit/joint-39-3).
+- 2026-12-27T08:14Z Both repairs hold, on arm64 and x86_64. Pieces 9 and 10 are handed in.
+  - The clock's rule (00b7cf413): the end edge ten times on both renderers, 0 red. The stricter rule before it, on the same x86_64 machine: 21 red of 60. gh-52076458639, gh-52076472239.
+  - The check now makes a first picture miss its refresh and asks that the movement waits for it (d7354b6df). Right in every turn; with a fault that makes up for the late picture it is red 10 of 10. gh-52076948011, gh-52076956759.
+  - The menu bar's check (6ce306d71): five turns on each, all right. gh-52076245579, gh-52076250202.
+  - The heads, compared with origin: piece 7 11d5c228f, piece 8 872f6f841, piece 9 2025e35a6, piece 10 7f76aa482. The page has one list of what to ask the owner after some real use.
+  - Not checked: a real screen, a graphics card, fingers on a touchpad.
+- 2026-12-27T08:15Z checked: A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
+- 2026-12-27T08:15Z checked: Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
+- 2026-12-27T08:15Z On main with the thirty-ninth version (ae8d13980): the row of desktops with its keys, the dots in the bar, three or four fingers that take the row along, and a window that is moved and goes along at the screen's side. The full runs were green on both processor types before it landed.
+  - Item 2 stays open: the strokes come from the general input library today, not from a stage of our own touchpad library.
+  - Left: the owner's words after some real use (the page has the list), and the readings of both real machines with the last pieces.

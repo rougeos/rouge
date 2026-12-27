@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T07:34Z
+updated: 2026-12-27T08:15Z
 parent: T1813
 ---
 
@@ -168,3 +168,4 @@ It is needed before Settings can change a password. The base builds other parts 
   - A small part of it stands alone on kit/t1825-held at 128f8f6b6, for the next version.
   - Not run: the whole workflow, the real accounts service, and the model where the app's code runs on the drawing thread.
 - 2026-12-27T07:34Z Piece 2 is handed in and accepted (kit/t1825-calls 2a519c14e): the third outside reading left nothing in the code, both types are green, every guard was seen to fail when broken. It goes into the thirty-ninth version together with T1830's calls.
+- 2026-12-27T08:15Z The password calls are on main (ae8d13980, piece 2): an app of ours sends what was typed to our service without reading it. Left: Settings' own password page.

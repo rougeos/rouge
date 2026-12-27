@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:49Z
+updated: 2026-12-27T08:15Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -193,3 +193,8 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T07:49Z The coordinator has read 8ad6416a0: the rule with the moving row is right, nothing to change.
   - 8ad6416a0 did not compile (a function's name was there twice after the merge); repaired in e244f1b7d. The hosted job with row_windows and its seven faults runs on that one.
   - 91f5543d0 (the row's corrected first-picture rule) is merged locally and is pushed when that job has ended. Then the whole workflow, on both processor types.
+- 2026-12-27T08:08Z The first run of row_windows (gh-52077245001) said nothing yet: the build, 486 unit tests and the lint pass, but the check itself was wrong in two places, and none of the seven faults was judged.
+  - It took a new window to open on the screen beside, which it does not; the windows are dragged there now.
+  - And window_enter's dialogs out of sight were opened as if the person had asked for them. Since the desktops' new pieces such a dialog brings its window's desktop back, as it should; the check opens them unasked now.
+  - Both repaired and running again, with 91f5543d0 merged.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T07:39Z
+updated: 2026-12-27T08:15Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -104,3 +104,5 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T07:27Z Framework half at 10260de91: unit tests, typecheck and clippy green (gh-52073991439). The blink check is green but for one line: in a menu in its own surface, a Space right after Return does not reopen the menu. Trialling whether main does the same. The 50 ms fallback alone was not caught by its check; trying it apart.
 - 2026-12-27T07:34Z Both outside readings of the compositor's half are in, with work: seven points in the code, two in the words, six checks to be made sharper. The author has them. The framework's half was read whole and its shape is right. It goes into the fortieth version if it is not ready for the thirty-ninth.
 - 2026-12-27T07:39Z The outside readings of the compositor half are repaired on the branch, checks running with each repair taken out. The lost key in a popup surface's menu happens on main too, with no blink (gh-52075055199). Two blink checks that could not fail are replaced.
+- 2026-12-27T08:10Z After the merge of the 38th: compositor repairs rerun (the first run's check hung the probe), required behavior parts on arm64 and x86_64 and unit tests running on 66adae76f's framework code.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
