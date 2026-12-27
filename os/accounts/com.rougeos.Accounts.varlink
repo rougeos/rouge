@@ -93,8 +93,8 @@ type Account (
   name: string,
 
   # Absent: not known until this person signs in the next time, as for an account
-  # that came back with its folder. Then nothing is known of their language and
-  # keyboard either, and `name` is all there is to call them by.
+  # that came back with its folder. Then nothing is known of their languages,
+  # formats and keyboard either, and `name` is all there is to call them by.
   display_name: ?string,
 
   administrator: bool,

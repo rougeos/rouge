@@ -292,14 +292,16 @@ The record decides: where it is there and its folder can be synced, a failed rec
 They reach the person's session so (D421, T1776), from the next sign-in on:
 
 - **The language** is `preferredLanguage` in the user record that systemd gets from us (section 9). `pam_systemd` sets `LANG` from it, and is in the PAM stack of `rouge-signin`, of a text sign-in (`login`, `sshd`, `su`) and of the user's service manager, so there is no other place to keep in step.
-  - An account without one gets the computer's, as `/run/rouge-computer/answered.json` has it at that moment. Where that says none, or cannot be read, the field is absent and the session has the image's language. The list is read only for such an account, at the question, and the service does not wait for the program that writes it.
-  - A language that the image does not have changes nothing: `pam_systemd` passes over it.
+  - An account without one, or with none that the image has, gets the computer's, as `/run/rouge-computer/answered.json` has it at that moment. Where that says none, or cannot be read, the field is absent and the session has the image's language. The list is read only for such an account, at the question, and the service does not wait for the program that writes it.
+  - A language that the image does not have is left out, for every account by the same rule (below).
   - `LANGUAGE` wins over `LANG`. `pam_systemd` sets it for a record with `additionalLanguages`, which ours never has: it would have what comes after English.
 - **The other languages and the formats** are `environment` in the same record, for the same places. Without the two fields there is none, and nothing changes.
   - `LANGUAGE` is the list up to and with its first English, and is there only when that is more than one. Programs are written in English and have no translation to it, so with German after English they would show German.
   - `PANGO_LANGUAGE` is the whole list, only when `LANGUAGE` left some out: for the shapes of Chinese, Japanese and Korean.
   - `LC_NUMERIC`, `LC_TIME`, `LC_MONETARY`, `LC_MEASUREMENT`, `LC_PAPER`, `LC_ADDRESS`, `LC_TELEPHONE` and `LC_NAME` are the formats. `LC_TIME` follows them with the names of days and months.
-  - What the image lacks is left out at each question: one `LC_` that it lacks turns a whole program to English.
+  - What the image lacks is left out at each question: one `LC_` that it lacks turns a whole program to English. With none of the person's languages there the computer's holds, and without that one the image's own.
+  - The service reads the names of the image's locales once, when it starts. It never asks the C library, which keeps every name that it does not find.
+  - A record without a `language` loses its `moreLanguages` when it is read.
   - After a rollback an earlier image passes over the two fields, and loses them if it writes the record. The person sets them again (accepted).
 - **The keyboard** is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}`, for every account that has a layout, signed in or not. It is root's and anyone may read it (0644, in a folder 0755).
   - The service writes it at its start and after every change, by a rename, and only where its text changes. It is removed when the account has no layout any more or is wiped, and stays when the service ends. What could not be written is tried again every few seconds, at the space manager's next pass.
@@ -877,7 +879,7 @@ The service has a socket for each kind of caller, and none does another's work.
 - An administrator cannot help in somebody else's session. They sign in themselves. No fingerprint either.
 - Wrong passwords here have a count of their own, with the numbers of "Waits after wrong passwords". Once its tries are used up, the person waits in Settings, never at the lock or the sign-in screen. Any program of theirs outside a sandbox can use the tries up, so what can be held up is this one page, for the seconds that `early` carries.
 
-**What holds without the person.** A session left open, or a program of theirs outside a sandbox, can change their display name, language and keyboard, and nothing else. An app in a sandbox is refused. A container has no way to the socket; one that is given it cannot be told from the person (D183), nor can Settings be told from the person's other programs.
+**What holds without the person.** A session left open, or a program of theirs outside a sandbox, can change their display name, languages, formats and keyboard, and nothing else. An app in a sandbox is refused. A container has no way to the socket; one that is given it cannot be told from the person (D183), nor can Settings be told from the person's other programs.
 
 **The awkward cases, of stages 2 to 4.**
 

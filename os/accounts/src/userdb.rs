@@ -15,6 +15,7 @@
 
 use crate::record::{valid_language, Record};
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -145,17 +146,78 @@ fn computers_language(list: &str) -> Option<String> {
     language(v["kept"]["language"].as_str()?).map(String::from)
 }
 
-/// Whether the image has it.
-fn has_locale(name: &str) -> bool {
-    let Ok(name) = std::ffi::CString::new(name) else { return false };
-    // SAFETY: a text that lives through the call; what it gives is freed once.
-    unsafe {
-        let l = libc::newlocale(libc::LC_ALL_MASK, name.as_ptr(), std::ptr::null_mut());
-        if !l.is_null() {
-            libc::freelocale(l);
+/// The image's locales: a folder each, and nothing but them.
+const LOCALES: &str = "/usr/lib/locale";
+/// Read once, for the image does not change under the service. None: could not
+/// be read. libc is never asked: it keeps each name that it does not find for
+/// as long as the program runs, and a person can make up any number of them.
+static IMAGES: std::sync::OnceLock<Option<HashSet<String>>> = std::sync::OnceLock::new();
+
+fn images() -> Option<&'static HashSet<String>> {
+    IMAGES
+        .get_or_init(|| {
+            locales(std::path::Path::new(LOCALES))
+                .map_err(|e| eprintln!("{LOCALES}: {e}: every language counts as one that the image has"))
+                .ok()
+        })
+        .as_ref()
+}
+
+/// Whether the image has it; yes where that is not known.
+fn has_locale(images: Option<&HashSet<String>>, name: &str) -> bool {
+    images.is_none_or(|all| all.contains(&locale_key(name)))
+}
+
+/// A locale's name as libc compares it: of the character set, after the dot,
+/// only the letters and digits count, in small letters (UTF-8 is utf8).
+fn locale_key(name: &str) -> String {
+    let (name, modifier) = name.find('@').map_or((name, ""), |i| name.split_at(i));
+    let (place, set) = name.split_once('.').unwrap_or((name, ""));
+    let set: String = set.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect();
+    if set.is_empty() { format!("{place}{modifier}") } else { format!("{place}.{set}{modifier}") }
+}
+
+/// The keys of the locales in `dir`. A folder may leave its character set out of
+/// its name: hi_IN is the one of hi_IN.UTF-8 too.
+fn locales(dir: &std::path::Path) -> std::io::Result<HashSet<String>> {
+    let mut all = HashSet::new();
+    for folder in std::fs::read_dir(dir)? {
+        let folder = folder?;
+        let (name, letters) = (folder.file_name(), folder.path().join("LC_CTYPE"));
+        let Some(name) = name.to_str().filter(|_| letters.is_file()) else { continue };
+        all.insert(locale_key(name));
+        if !name.contains('.') {
+            let (place, modifier) = name.find('@').map_or((name, ""), |i| name.split_at(i));
+            all.insert(locale_key(&format!("{place}.{}{modifier}", character_set(&letters)?)));
         }
-        !l.is_null()
     }
+    if all.is_empty() {
+        return Err(std::io::Error::other("no locale is there"));
+    }
+    // libc has these in itself.
+    all.extend(["C", "POSIX", "C.utf8"].map(String::from));
+    Ok(all)
+}
+
+/// The character set that a locale's LC_CTYPE names, in libc's own form of the
+/// file: a mark, the number of its items, where each begins, and the items. This
+/// one is a text that ends with a NUL.
+fn character_set(letters: &std::path::Path) -> std::io::Result<String> {
+    use std::os::unix::fs::FileExt;
+    const ITEM: u64 = libc::CODESET as u64;
+    let f = std::fs::File::open(letters)?;
+    let number = |at: u64| {
+        let mut n = [0; 4];
+        f.read_exact_at(&mut n, at).map(|()| u32::from_ne_bytes(n) as u64)
+    };
+    let bad = || std::io::Error::other(format!("{}: no character set", letters.display()));
+    if number(4)? <= ITEM {
+        return Err(bad());
+    }
+    let mut text = [0; 64];
+    let read = f.read_at(&mut text, number(8 + 4 * ITEM)?)?;
+    let end = text[..read].iter().position(|b| *b == 0).filter(|end| *end > 0).ok_or_else(bad)?;
+    String::from_utf8(text[..end].to_vec()).map_err(|_| bad())
 }
 
 /// What the person's formats are for (task T172). Not the words, nor the order
@@ -165,14 +227,19 @@ const FORMATS: [&str; 8] =
 
 /// The first language of the person's sessions, and the variables for the others
 /// and for the formats. What the image lacks (`has`) is left out: one LC_ that
-/// it lacks turns a whole program to English.
-fn session<'a>(r: &'a Record, first: Option<&'a str>, has: impl Fn(&str) -> bool) -> (Option<&'a str>, Vec<String>) {
-    let more = if r.language.is_some() { &r.more_languages[..] } else { &[] };
-    if more.is_empty() && r.formats.is_none() {
-        return (first, Vec::new());
-    }
+/// it lacks turns a whole program to English. With none of the person's own there
+/// is the computer's (`computers`), and without that one none.
+fn session<'a>(r: &'a Record, computers: impl FnOnce() -> Option<&'a str>, has: impl Fn(&str) -> bool) -> (Option<&'a str>, Vec<String>) {
     let there = |l: &&str| language(l).is_some() && has(l);
-    let all: Vec<&str> = first.into_iter().chain(more.iter().map(String::as_str)).filter(there).collect();
+    let mut all: Vec<&str> = Vec::new();
+    for l in r.language.iter().chain(&r.more_languages).map(String::as_str).filter(there) {
+        if !all.iter().any(|a| locale_key(a) == locale_key(l)) {
+            all.push(l);
+        }
+    }
+    if all.is_empty() {
+        all.extend(computers().filter(there));
+    }
     // Programs are written in English and say of no translation to it, so with
     // one after it LANGUAGE would give that one.
     let is_english = |l: &&str| matches!(l.split(['_', '.', '@']).next(), Some("en" | "C" | "POSIX"));
@@ -188,7 +255,7 @@ fn session<'a>(r: &'a Record, first: Option<&'a str>, has: impl Fn(&str) -> bool
     if let Some(l) = r.formats.as_deref().filter(there) {
         set.extend(FORMATS.map(|k| format!("{k}={l}")));
     }
-    (all.first().copied().or(first), set)
+    (all.first().copied(), set)
 }
 
 /// `language`: of the person's sessions. With none they have the image's.
@@ -219,10 +286,10 @@ fn err(name: &str) -> Value {
 
 /// The replies to one call (each a full message), or an error.
 pub fn answer(call: &Value, records: &[Record]) -> Vec<Value> {
-    answer_with(call, records, || computers_language(COMPUTER), has_locale)
+    answer_with(call, records, || computers_language(COMPUTER), |l| has_locale(images(), l))
 }
 
-/// `computers`: the language of an account that has none of its own (D421),
+/// `computers`: the language where the image has none of the account's (D421),
 /// asked only for such a one, and once. `has`: whether the image has a locale.
 fn answer_with(call: &Value, records: &[Record], computers: impl FnOnce() -> Option<String>, has: impl Fn(&str) -> bool) -> Vec<Value> {
     // Never serve a record that names a system account or an ID outside the
@@ -247,8 +314,7 @@ fn answer_with(call: &Value, records: &[Record], computers: impl FnOnce() -> Opt
             .filter(|r| s("userName").map(|x| x == r.user_name).unwrap_or(true))
             .filter(|r| n("uid").map(|x| x == r.uid as u64).unwrap_or(true))
             .map(|r| {
-                let language = r.language.as_deref().and_then(language).or_else(|| computers.as_deref());
-                let (language, environment) = session(r, language, &has);
+                let (language, environment) = session(r, || computers.as_deref(), &has);
                 json!({"record": user_record(r, language, &environment), "incomplete": false})
             })
             .collect(),
@@ -317,6 +383,7 @@ fn serve_conn(stream: UnixStream, snap: Snapshot) {
 
 /// Listen on /run/systemd/userdb/com.rougeos.Accounts, in a thread of its own.
 pub fn start(snap: Snapshot) -> Result<(), String> {
+    images();
     std::fs::create_dir_all(DIR).map_err(|e| format!("mkdir {DIR}: {e}"))?;
     start_at(&format!("{DIR}/{SERVICE}"), snap)
 }
@@ -402,7 +469,7 @@ mod tests {
                 asked.set(asked.get() + 1);
                 computers_language(&list)
             };
-            let a = answer_with(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}}), &[r], computers, |_| unreachable!());
+            let a = answer_with(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}}), &[r], computers, |l| l != "sv_SE.UTF-8");
             let v = a[0]["parameters"]["record"].clone();
             assert!(v["userName"] == "u1" && v.get("additionalLanguages").is_none() && v.get("environment").is_none(), "{v}");
             v.get("preferredLanguage").map(|l| l.as_str().unwrap().to_string())
@@ -413,6 +480,9 @@ mod tests {
         assert_eq!((says(None), asked.get()), (has("de_DE.UTF-8"), 1));
         // The computer's is not looked at for a person with their own.
         assert_eq!((says(Some("fr_CH.UTF-8")), asked.get()), (has("fr_CH.UTF-8"), 0));
+        // The image lacks the person's own: the computer's, also with neither
+        // further languages nor formats.
+        assert_eq!((says(Some("sv_SE.UTF-8")), asked.get()), (has("de_DE.UTF-8"), 1));
         // One that systemd would refuse, with the whole record.
         let long = "a".repeat(128);
         assert!(valid_language(&long));
@@ -456,10 +526,10 @@ mod tests {
             // Not there: left out, and the next one is the first.
             (Some("sv"), vec!["de", "fr"], Some("is_IS"), Some("de"), vec!["LANGUAGE=de:fr".into()]),
             (Some("de"), vec!["sv"], None, Some("de"), vec![]),
-            // None is there: as without the others.
-            (Some("sv"), vec!["sv"], None, Some("sv"), vec![]),
+            // None is there: the computer's.
+            (Some("sv"), vec!["sv"], None, Some("it"), vec![]),
+            (Some("sv"), vec![], Some("fr"), Some("it"), formats("fr")),
             // What no call can make.
-            (None, vec!["de"], None, Some("it"), vec![]),
             (Some("fr"), vec!["de:x", "a\nB=1"], Some("a b"), Some("fr"), vec![]),
         ] {
             let r = Record { language: own.map(String::from), more_languages: more.iter().map(|l| l.to_string()).collect(),
@@ -470,7 +540,100 @@ mod tests {
             let said: Vec<String> = v.get("environment").map_or(vec![], |e| serde_json::from_value(e.clone()).unwrap());
             assert_eq!((v["preferredLanguage"].as_str(), said), (lang, set), "{own:?} {more:?} {dates:?}");
         }
-        assert!(has_locale("C") && !has_locale("xx_XX.UTF-8") && !has_locale("a\0b"));
+    }
+
+    #[test]
+    fn a_language_twice_counts_once_however_it_is_written() {
+        for (own, more, set) in [("fr", vec!["fr"], vec![]), ("fr", vec!["de", "fr", "de"], vec!["LANGUAGE=fr:de"]),
+                                 ("fr_CH.UTF-8", vec!["fr_CH.utf8", "de"], vec!["LANGUAGE=fr_CH.UTF-8:de"])] {
+            let r = Record { language: Some(own.into()), more_languages: more.iter().map(|l| l.to_string()).collect(), ..sample("u1") };
+            let call = json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}});
+            let a = answer_with(&call, &[r], || None, |_| true);
+            let said = a[0]["parameters"]["record"].get("environment").cloned().unwrap_or(json!([]));
+            assert_eq!(said, json!(set), "{own} {more:?}");
+        }
+    }
+
+    /// A locale's LC_CTYPE as far as it is read.
+    fn letters(set: &str) -> Vec<u8> {
+        let items = libc::CODESET as u32 + 1;
+        let mut all: Vec<u8> = [0x20090720, items].into_iter().chain((0..items).map(|_| 8 + 4 * items)).flat_map(u32::to_ne_bytes).collect();
+        all.extend_from_slice(set.as_bytes());
+        all.push(0);
+        all
+    }
+
+    #[test]
+    fn the_images_locales_are_compared_as_libc_does() {
+        let d = crate::store::temp_dir("udb-locales");
+        for (name, set) in [("fr_CH.utf8", "UTF-8"), ("de_CH.UTF-8", "UTF-8"), ("hi_IN", "UTF-8"), ("ca_ES@valencia", "UTF-8"), ("sv_SE", "ISO-8859-1")] {
+            std::fs::create_dir(d.join(name)).unwrap();
+            std::fs::write(d.join(name).join("LC_CTYPE"), letters(set)).unwrap();
+        }
+        std::fs::create_dir(d.join("xx_XX.utf8")).unwrap();
+        let all = locales(&d).unwrap();
+        for (name, there) in [("fr_CH.UTF-8", true), ("fr_CH.utf8", true), ("fr_CH", false), ("de_CH.utf-8", true), ("hi_IN", true),
+                              ("hi_IN.UTF-8", true), ("ca_ES.UTF-8@valencia", true), ("ca_ES@valencia", true), ("ca_ES.UTF-8", false),
+                              ("sv_SE", true), ("sv_SE.ISO-8859-1", true), ("sv_SE.UTF-8", false), ("FR_ch.UTF-8", false),
+                              ("xx_XX.UTF-8", false), ("C", true), ("C.UTF-8", true), ("POSIX", true), ("", false)] {
+            assert_eq!(has_locale(Some(&all), name), there, "{name}");
+        }
+        // Not known: each counts as there.
+        assert!(has_locale(None, "xx_XX.UTF-8"));
+        for broken in [&b""[..], &letters("")[..], &letters("UTF-8")[..40]] {
+            std::fs::write(d.join("hi_IN/LC_CTYPE"), broken).unwrap();
+            assert!(locales(&d).is_err(), "{broken:?}");
+        }
+        assert!(locales(&d.join("none")).is_err() && locales(&d.join("xx_XX.utf8")).is_err());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    // The form of the file is libc's: what is read is what libc says of each
+    // locale of the machine under the test.
+    #[test]
+    fn a_character_set_is_the_one_libc_says() {
+        for f in std::fs::read_dir(LOCALES).into_iter().flatten() {
+            let f = f.unwrap();
+            let letters = f.path().join("LC_CTYPE");
+            if !letters.is_file() {
+                continue;
+            }
+            let name = std::ffi::CString::new(f.file_name().into_encoded_bytes()).unwrap();
+            // SAFETY: a text that lives through the call; what it gives is
+            // checked, read and then freed once.
+            let said = unsafe {
+                let l = libc::newlocale(libc::LC_CTYPE_MASK, name.as_ptr(), std::ptr::null_mut());
+                assert!(!l.is_null(), "{name:?}");
+                let said = std::ffi::CStr::from_ptr(libc::nl_langinfo_l(libc::CODESET, l)).to_str().unwrap().to_string();
+                libc::freelocale(l);
+                said
+            };
+            assert_eq!(character_set(&letters).unwrap(), said, "{name:?}");
+        }
+    }
+
+    // Neither the person's nor the computer's is there: none, which gives the
+    // image's own.
+    #[test]
+    fn a_language_that_is_not_there_is_not_said() {
+        for own in [None, Some("sv")] {
+            let r = Record { language: own.map(String::from), ..sample("u1") };
+            let call = json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}});
+            let a = answer_with(&call, &[r], || Some("is_IS".into()), |_| false);
+            assert_eq!(a[0]["parameters"]["record"].get("preferredLanguage"), None, "{own:?}");
+        }
+    }
+
+    // libc keeps every name that newlocale was asked for and did not find, for
+    // as long as the program runs, and a person can make up any number.
+    #[test]
+    fn the_service_never_asks_libc_for_a_locale() {
+        for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
+            let f = f.unwrap().path();
+            let text = std::fs::read_to_string(&f).unwrap();
+            let service = text.split("#[cfg(test)]").next().unwrap();
+            assert!(!service.contains("newlocale(") && !service.contains("setlocale("), "{}", f.display());
+        }
     }
 
     fn server(tag: &str) -> (std::path::PathBuf, String) {

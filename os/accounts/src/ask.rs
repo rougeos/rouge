@@ -485,7 +485,7 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
     let op = "change";
     match as_seen(ctx.area, uid, name, want.revision) {
         // Before anything is compared: what is there is not what the person has.
-        Ok(r) if r.provisional => not_begun(op, name, "the display name, language and keyboard are not known before the next sign-in"),
+        Ok(r) if r.provisional => not_begun(op, name, "the display name, languages, formats and keyboard are not known before the next sign-in"),
         Ok(r) => {
             let mut after = r.clone();
             want.put(&mut after);

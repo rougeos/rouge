@@ -222,10 +222,12 @@ fn locale_name(v: &Value, k: &str, valid: fn(&str) -> bool) -> Res<Option<String
     }
 }
 
-/// Absent from a record made before it was kept.
+/// Null, or absent from a record made before it was kept. Without a language
+/// that they come after there are none.
 fn more_languages(v: &Value) -> Res<Vec<String>> {
-    let Some(all) = v.get("moreLanguages") else { return Ok(Vec::new()) };
-    serde_json::from_value(all.clone()).ok().filter(|all: &Vec<String>| valid_more_languages(all)).ok_or_else(|| "record: bad moreLanguages".into())
+    let Some(all) = v.get("moreLanguages").filter(|all| !all.is_null()) else { return Ok(Vec::new()) };
+    serde_json::from_value(all.clone()).ok().filter(|all: &Vec<String>| valid_more_languages(all)).ok_or("record: bad moreLanguages")
+        .map(|all| if v["language"].is_null() { Vec::new() } else { all }).map_err(String::from)
 }
 
 fn real_name(v: &Value) -> Res<String> {
@@ -545,6 +547,24 @@ mod tests {
             let r = std::panic::catch_unwind(|| Record::from_json(j));
             assert!(matches!(r, Ok(Err(_))), "record {j}: {r:?}");
         }
+    }
+
+    #[test]
+    fn no_further_languages_can_be_null() {
+        let mut r = Record { language: Some("fr".into()), more_languages: vec!["de".into()], formats: Some("it".into()), ..sample("u1") };
+        assert_eq!(Record::from_json(&r.to_json()).unwrap(), r);
+        let mut j = r.to_json();
+        j["moreLanguages"] = Value::Null;
+        r.more_languages.clear();
+        assert_eq!(Record::from_json(&j).unwrap(), r);
+    }
+
+    // Every change of such a record would be refused.
+    #[test]
+    fn further_languages_without_a_first_are_dropped() {
+        let r = Record { language: None, formats: Some("it".into()), ..sample("u1") };
+        let j = Record { more_languages: vec!["de".into()], ..r.clone() }.to_json();
+        assert_eq!(Record::from_json(&j).unwrap(), r);
     }
 
     #[test]
