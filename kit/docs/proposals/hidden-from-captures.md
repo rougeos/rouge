@@ -116,8 +116,8 @@ it is captured **(S)**.
 | C | A shape of our own, given to other makers' apps as well | Two ways in for years: whoever took ours has to be served until they change. A second proposal beside the first splits the discussion |
 
 What ours would say: `rouge_capture_v1`, for a surface, with one request, `set_hidden(region or whole)`, which holds from
-the surface's next frame. It gives nothing and takes nothing from another app, so any app may use it; it is written down
-as ours and as passing.
+the surface's next frame. It gives an app no power, so the compositor turns nobody away. But it is written down as ours
+and as passing, and we promise it to no other maker.
 
 **No protocol makes a browser say it.** Until Firefox or Chromium uses one, their private windows are safe in the kept
 pictures by the list, and in a recording by the person's own "Hide in Captures" alone.
