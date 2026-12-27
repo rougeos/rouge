@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T10:50Z
+updated: 2026-12-27T10:52Z
 blocked: Waiting for OS T2016 to provide the stand-in revision with early refusal, a failed check before erasure and a read failure after erasure.
 parent: T1758
 ---
@@ -27,3 +27,5 @@ Keep this offline with generated replies only. Leave T497 and the real installer
 - 2026-12-27T10:50Z Compared the current installer interface and T1758 replay with the proposed T2016 behavior. The existing replay assumes every percentage is absent. It already matches the plan after a lost reply, but its simulated failures do not cover both meanings of an unreadable stick.
   - Kit confirmed that fonts open on first use. Draw the recovery page with its text and icon before relying on it. Separately verify a language change and an unreadable stick. OS agreed to avoid promising an earlier system will boot.
 - 2026-12-27T10:50Z blocked: Waiting for OS T2016 to provide the stand-in revision with early refusal, a failed check before erasure and a read failure after erasure.
+- 2026-12-27T10:52Z The language catalog is read at startup. Kit confirmed that switching languages restarts setup. Draw the recovery text and icon behind the first page on each launch and check that the hidden page cannot take input or be announced.
+  - An initial draw cannot guarantee later access to mapped program or font files. OS T2016 is checking the fallback when the screens themselves exit. The replay still awaits the new stand-in.
