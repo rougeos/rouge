@@ -6,6 +6,8 @@
 
 [D503](../decisions/D503-offline-protocol-adapters.md) settles delivery of the shared adapters. They ship as signed Flatpaks with an offline baseline in the image. They use the same platform and framework extension as packaged apps ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md), T245).
 
+[D260](../decisions/D260-online-accounts-belong-to-the-system.md) settles who holds what (T1868). Online accounts belong to the system, which gives an adapter only what it needs when it runs. Contacts and calendars, which several apps need, are kept by a service of the person; mail, notes, photos and messages stay in their own app's library. What exactly an adapter is given is being worked out (T2081).
+
 The rest is a **proposal** for Q209. T405 covers the design. No adapter service has been built.
 
 ## One package, several accounts
