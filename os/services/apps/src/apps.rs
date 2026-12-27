@@ -493,7 +493,7 @@ impl Apps {
             return Ok(Vec::new());
         }
         let said = bus::allowed(&self.bus, id).map_err(|e| {
-            eprintln!("rouge-apps: what the person allowed {id} is not known: {e}");
+            rouge_peer::log!("rouge-apps: what the person allowed {id} is not known: {e}");
             "answers-not-readable"
         })?;
         let is_this = said.installation.is_some() && said.installation == self.installation(id, place);
@@ -530,7 +530,7 @@ impl Apps {
         // The account's setting of it is still the image's. One that is off
         // says as much of what came from it before.
         let checked = source.as_ref().filter(|s| {
-            sources::check(s, &self.account).inspect_err(|why| eprintln!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
+            sources::check(s, &self.account).inspect_err(|why| rouge_peer::log!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
         });
         let (listed, maker, publisher) = match checked {
             Some(s) if s.our_url.is_some() => (None, Maker::Ours, None),

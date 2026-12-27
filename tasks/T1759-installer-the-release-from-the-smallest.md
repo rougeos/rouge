@@ -5,7 +5,8 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:12Z
+updated: 2026-12-27T15:46Z
+blocked: On main. Left: two pictures from the test PC (the installer's screens without the card's own driver), which the coordinator takes today, and the first stick made from published images.
 parent: T1558
 ---
 
@@ -86,3 +87,4 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T14:12Z checked: One stick holds the standard system and the one for Nvidia cards, and picks the right one
 - 2026-12-27T14:12Z unblocked
 - 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). One stick holds both systems and picks the right one (I16); the stick is read whole before a disk is erased with the next batch (T2016). Next: a look on the test PC without the Nvidia driver, once main's image is published.
+- 2026-12-27T15:46Z blocked: On main. Left: two pictures from the test PC (the installer's screens without the card's own driver), which the coordinator takes today, and the first stick made from published images.

@@ -52,7 +52,7 @@ fn handle(store: &Store, mut s: UnixStream, c: Caller) {
         static N: AtomicU64 = AtomicU64::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
         if n % 1000 == 0 {
-            eprintln!("rouge-answers: uid {} ({}): not allowed ({} so far)", c.uid(), c.class(), n + 1);
+            rouge_peer::log!("rouge-answers: uid {} ({}): not allowed ({} so far)", c.uid(), c.class(), n + 1);
         }
         Error::NotAllowed.reply()
     };
@@ -79,7 +79,7 @@ fn start() -> std::io::Result<std::io::Error> {
 
 fn main() {
     let e = start().unwrap_or_else(|e| e);
-    eprintln!("rouge-answers: {e}");
+    rouge_peer::log!("rouge-answers: {e}");
     std::process::exit(1);
 }
 

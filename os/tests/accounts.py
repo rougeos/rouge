@@ -466,6 +466,53 @@ def standard_folders_ok(sf):
             and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
 
 
+def o36():
+    """T2027. The release of /boot when idle must not be answered in the middle
+    of a shut-down: the service manager answers it only once boot.mount has
+    stopped, which waits for services whose own stop walks over /boot. The
+    test asks for a release after 1 s idle by a drop-in of its own, named to
+    sort before ours, which turns it off again; and a unit of its own holds
+    boot.mount's stop for 5 s, then makes a private view of the file system,
+    as several services do at their stop. Without ours: 90 s for each."""
+    b = Box("O36")
+    b.boot()
+    b.run("mkdir -p /etc/systemd/system/boot.automount.d && "
+          "printf '[Automount]\\nTimeoutIdleSec=1\\n' > /etc/systemd/system/boot.automount.d/10-test.conf && "
+          "printf '[Unit]\\nAfter=boot.mount\\n[Service]\\nType=oneshot\\nRemainAfterExit=yes\\n"
+          "ProtectSystem=strict\\nTimeoutStopSec=60\\nExecStart=/usr/bin/true\\nExecStop=/usr/bin/sleep 5\\n"
+          "ExecStopPost=/usr/bin/true\\n' > /etc/systemd/system/o36-holds-boot.service && "
+          "systemctl stop boot.mount boot.automount && systemctl daemon-reload && "
+          "systemctl start boot.automount o36-holds-boot.service", check=True)
+    _, said = b.run("systemctl show boot.automount -p TimeoutIdleUSec -p DropInPaths")
+    b.read_times()
+    b.times.end()
+    b.v.send("\nls /boot > /dev/null\n")
+    t0 = time.monotonic()
+    b.v.send("\nsystemctl poweroff\n")
+    while b.v.alive() and time.monotonic() - t0 < 300:
+        time.sleep(0.5)
+    took = time.monotonic() - t0
+    b.v.stop()
+    b.v = None
+    # What it costs: the partition is in use whenever the power is lost, and is
+    # then checked at the next start.
+    b.boot()
+    b.run("ls /boot > /dev/null", check=True)
+    b.power_cut()
+    b.boot()
+    _, checked = b.run("ls /boot/EFI > /dev/null && echo usable; "
+                       "journalctl -b -o short-monotonic --no-pager -u 'systemd-fsck@*'; "
+                       "systemctl show -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic "
+                       "$(systemctl list-units --all --plain --no-legend 'systemd-fsck@*' | cut -d' ' -f1)")
+    b.poweroff()
+    record("O36", "A shut-down is not held by /boot's release when idle (T2027)",
+           "with a release asked for after 1 s idle by the test, ours keeps boot.automount's at never, and a shut-down "
+           "ordered just after /boot was used, with its unmount held for 5 s, ends within 30 s; after a power cut with "
+           "the partition mounted, it is usable at the next start (the check's lines are recorded)",
+           "TimeoutIdleUSec=infinity" in said and took < 30 and "usable" in checked,
+           f"took {took:.1f} s\n{said}\nafter the power cut:\n{checked}")
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -575,6 +622,26 @@ def part_o():
            "passwd succeeds with the current password only, and its slot has the fixed numbers (T1135); admin on and "
            "off succeed; demoting the last administrator is refused (D131)",
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
+
+    r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
+          and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
+          and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
+    record("O34", "The service's stop waits for the answers of the requests under way, and not for ever (T2027)",
+           "a sign-out held where its lock is dropped, let go 1 s into the stop: the stop is still waiting then, the "
+           "sign-out is answered and has its end line in ops.log; a request never let go holds the stop 2 s and "
+           "not more (the stop is over within 10 s)",
+           ok, json.dumps({k: v for k, v in r.items() if "queued" not in k and k not in ("held_under_lock", "all_out",
+                           "open_after_the_stop")}, indent=1))
+
+    ok = (r["held_under_lock"] and r["queued"] and r["all_out"] and r["stop_queued"].get("rc") == 0
+          and r["queued_answer"][0] is False and "was not opened" in r["queued_answer"][1].get("error", "")
+          and refused_by_the_stop(r["queued_answer"][1]) and r["open_after_the_stop"] == [False, []])
+    record("O35", "A sign-in that waits its turn while everyone is signed out opens nothing (T2027)",
+           "a sign-in that waits for the account's lock behind a sign-out held under it, then the service's stop, then "
+           "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
+           "account is mounted and no mapping of it is left",
+           ok, json.dumps(r, indent=1))
 
     b.poweroff()
     b.boot()
@@ -870,6 +937,7 @@ def part_o():
            "no crash or assertion lines; at every boot, systemd-homed, systemd-homework and homectl did not run "
            "and homed's userdb socket did not exist",
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
+    o36()
 
 
 def record_times(part, host=None, disk=None):
@@ -1131,6 +1199,13 @@ def power_calibrate(b, users):
     return seen
 
 
+def refused_by_the_stop(reply):
+    """The one refusal that a clean stop is expected to give a request (T2027):
+    `Busy`, because everyone is being signed out."""
+    error = (reply or {}).get("error", "")
+    return error.startswith("Busy: ") and error.endswith("stopped: the folder is being closed")
+
+
 def part_b(kind):
     n = B_SHORT_SPLIT[kind] if A.short else COUNTS["B"]
     b = new_box(f"B-{kind}")
@@ -1140,7 +1215,7 @@ def part_b(kind):
     pcal = {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
-    inflight = {"completed": 0, "failed": 0}
+    inflight = {"completed": 0, "failed": 0, "refused": 0}
     t0 = time.time()
     attempts = 0
     plan = ops_plan(n)
@@ -1204,8 +1279,12 @@ def part_b(kind):
                 # error, not a miss.
                 if r.get("ok"):
                     inflight["completed"] += 1
+                elif refused_by_the_stop(r.get("reply")):
+                    inflight["refused"] += 1
                 else:
                     inflight["failed"] += 1
+                    # The guest's state is this one's copy at its next command.
+                    b.guest_fresh = False
                     b.state["events"].append({"t": time.time(), "kind": "restart-request-failed", "op": opid,
                                               "request": op, "reply": r.get("reply")})
         if was_landed:
@@ -1252,6 +1331,7 @@ def part_b(kind):
     if kind == "restart":
         counts["inflight_completed"] = inflight["completed"]
         counts["inflight_failed"] = inflight["failed"]
+        counts["inflight_refused"] = inflight["refused"]
     need_passwd = -(-n // 3)
     note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
     note += "\n/home free (MiB) at start and every 10 attempts: " + ", ".join(
@@ -1259,7 +1339,7 @@ def part_b(kind):
     note += "\nspace at the end: " + json.dumps(spaces[-1][1])[:3000]
     if kind == "restart":
         failed = [e for e in b.state["events"] if e.get("kind") == "restart-request-failed"]
-        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed"
+        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed, {inflight['refused']} refused because everyone was being signed out"
         note += "".join(f"\n  failed: {json.dumps(e)[:400]}" for e in failed)
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
@@ -2274,11 +2354,21 @@ AC = {
             "that is being set: changed, once it is, and no try; the service killed before the removal is written down: the account is whole, and "
             "after: the next service removes it, its counts and its note; from start to end, one of two administrators: nothing of it left, nobody else "
             "signed out, and the one who stays may not be removed"),
+    "AC9": ("An administrator removes another person's account", "refused with no try: their own, an old press, somebody signed in whom the "
+            "page has as signed out, and anybody who is no administrator; somebody who signed in while the password was checked is not removed, nor "
+            "a name that was made again; the service killed after the sign-out: the account is whole, and once it is written down: the next service "
+            "removes it; somebody who is signed out; their programs are told of the end first; the program that asked gone after it had begun: done whole; "
+            "from start to end: the file says so at the reply, nothing of the account left and nobody else signed out"),
+    "AC10": ("An administrator gives and takes the right", "the last one keeps it; given: both files say so at the reply, and what is so already "
+             "changes nothing; one of two takes their own; the service killed while it is given: the next one gives it; two administrators at each "
+             "other: one is done, the other is refused as none, at once if it asks when that is written down; one removed while they take the "
+             "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before, "
+             "and tells a program that watches all along"),
 }
 
 
 def part_ac():
-    """AC1 to AC8 (task T1813): what a person's own programs read and ask of the
+    """AC1 to AC10 (task T1813): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -2499,22 +2589,26 @@ def judge_folders(fo, h):
         return out(k).splitlines()
 
     def subvols(text, person="u1"):
-        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp"))
-    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox")
-    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state"}
+        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp", "reserved"))
+    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox", "reserved")
+    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state", "has=fg-room"}
+    remade = "reserved was without the no-copy-on-write mark"
     tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
     ren = fo.get("renamed") or {}
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
+        "reserved": f"reserved={h}/apps/org.rouge.Test/reserved" in lines("write") and "marked reserved" in lines("state")
+                    and remade in out("plain_run") and remade not in out("write") + out("read"),
         "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
         "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
         # config/user-dirs.dirs: where the person's own is shown to the app (T1958).
         "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./config/user-dirs.dirs", "./.local/state/fg-state",
-                                               "cache 2", "tmp 2"},
+                                               "cache 2", "tmp 2", "reserved 2"},
         "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
                     and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
-        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run"),
+        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run")
+                 and "lacks=fg-room" in lines("plain_run") and "marked reserved" in lines("plain_state"),
         "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
                    and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
                    and "record=seen" not in out("persist") + out("persist_dot"),
@@ -2930,7 +3024,7 @@ def part_fp():
     data_ok = (all(inside.get(k) == [f"{ap}/{v}"] for k, v in
                    (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
                     ("XDG_STATE_HOME", ".local/state"), ("TMPDIR", "tmp")))
-               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox"} and inside.get("wrote_data") == ["yes"]
+               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"} and inside.get("wrote_data") == ["yes"]
                and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
     seen = set(inside.get("visible", []))
     hidden = set(inside.get("hidden", []))
@@ -2968,7 +3062,7 @@ def part_fp():
            sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
-           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
+           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those, sandbox and reserved there and nothing else, and "
            "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
            "gets only ~/user (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
@@ -3000,9 +3094,9 @@ def part_fp():
                  and granted_filesystems(gperms) == STYLE_FILES + ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
-                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
+                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset ROUGE_RESERVED_DIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user, the two style files and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -3159,6 +3253,22 @@ def part_fp():
            "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
+    # F27: the video decoder's files (patch 0013, D442).
+    vd = r.get("video_decoder", {})
+    seen = lambda key: vd.get(key, "").split()
+    both, none = ["video200", "media200", "done"], ["done"]
+    f27 = {"with": seen("with") == both, "no_folder": seen("no_folder") == none, "taken": seen("taken") == none,
+           "without": seen("without") == none, "sub_plain": seen("sub_plain")[-3:] == both,
+           "sub_sandbox": seen("sub_sandbox")[-1:] == none and not set(both[:2]) & set(seen("sub_sandbox")),
+           "sub_gpu": seen("sub_gpu")[-3:] == both}
+    record("F27", "An app that may use the graphics card is given the video decoder's files and no other",
+           "with files made by hand, two of them linked in /dev/rouge/video-decoder: an app with the graphics card sees "
+           "those two, not the one without a link (the camera's stand-in), nor what a link gives under another name, "
+           "that leads nowhere or that is no device; an app without the card, the app with --nodevice=dri and a "
+           "--sandbox sub-sandbox see none; a sub-sandbox that keeps the card sees the two; without the folder "
+           "nothing changes (our Flatpak's patch 0013; without it no app sees them)",
+           all(f27.values()), ", ".join(f"{k} {v}" for k, v in f27.items()) + "\n" + json.dumps(vd, indent=1)[:4000])
+
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
     f19 = judge_styles(st)
@@ -3205,12 +3315,12 @@ def part_fp():
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
     f12 = judge_folders(fo, h)
-    record("F12", "Each app has its data, cache and temporary folders; a snapshot leaves out the last two",
-           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state and sandbox are each a mount of their own "
-           "inside, the person's, 0700; cache and tmp are subvolumes (inode 256); /var/tmp is tmp; a second start finds "
+    record("F12", "Each app has its data, cache, temporary and reserved folders; a snapshot leaves out the last three",
+           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state, sandbox and reserved are each a mount of their own "
+           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp is tmp; a second start finds "
            "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
-           "record, the data, the configuration and the state, and none of the files in cache and tmp; a start with the "
-           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start. "
+           "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
+           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
            "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
            "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
@@ -3586,10 +3696,10 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
@@ -3603,7 +3713,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 6)),
+    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 10)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),

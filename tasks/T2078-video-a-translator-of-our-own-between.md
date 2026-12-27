@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T16:18Z
 parent: T2071
 ---
 
@@ -74,3 +74,36 @@ Whoever writes it has not read the source of the existing one, and does not read
 - 2026-12-27T15:08Z First runs with the virtual decoder: libva loads the driver, and with the call tracer FFmpeg decoded its 10 pictures through it (run 52126783193).
   - At full speed with the kernel's traces switched on, FFmpeg hung. The thread that had handed over the first picture was gone, so a fault inside the kernel's tracing is suspected, not yet shown. The next run checks that (52127348330).
   - An agent waits in the queue for the shared light slot for several minutes at times (five were waiting at 06:53).
+- 2026-12-27T15:10Z A whole film goes through the driver with the kernel's virtual decoder: FFmpeg, 50 of 50 HEVC pictures without an error, on x86_64 and arm64; copied to the processor they are 50 different pictures (run 52127348330).
+  - The virtual decoder decodes nothing, so this shows the way through, not that a picture is right.
+  - The hang was in the kernel, not in the driver: the virtual decoder's trace of an optional control that a request leaves out reads address 0. The test now leaves those two traces off.
+  - The pictures' parameters agree with GStreamer's but for the order of the list of earlier pictures. A comparison by meaning, over all of HEVC's controls, runs next.
+- 2026-12-27T15:21Z mpv plays an HEVC film through the driver on the virtual decoder: 50 of 50 pictures by the decoder, x86_64 and arm64 (run 52128927970).
+  - Two 8-bit films give the decoder the same as GStreamer does, 98 fields over 50 pictures. Two fields differ and cannot be known through libva; the README says why nothing is lost.
+  - Not yet: a 10-bit film with many tools is refused by the driver at each picture, and VLC did not get as far as the driver on the test's virtual screen. Both are being looked into.
+  - Found by reading and fixed: a slice list with one entry point only, and a decoder that takes one slice at a time but also offers whole pictures.
+- 2026-12-27T15:24Z 4:2:2 films (many cameras record them) are a later step for both formats, after the first try on a Mac: the pinned library has a profile for each.
+- 2026-12-27T15:37Z The comparison with GStreamer found a real fault of ours: HEVC's scaling lists were turned from the film's order into rows a second time. libva already has them in rows. Every film with such lists would have shown damaged pictures. Fixed, with a unit test; a film with lopsided lists now goes through the test.
+  - Also fixed: Main 10 was offered by a decoder that opens for 8 bits only, so a 10-bit film was refused at its first picture. Now a profile is offered with all its depths or not at all, and FFmpeg goes on with the processor (run 52129977729).
+  - The two short-term lists, even spacing without tiles, and zeros after a slice agree with GStreamer now, over four 8-bit films.
+  - Formats can name the kernel's menus that they want to ask (asked for T2088): commit 96b8c8a03.
+  - Open: on x86_64 one run hung at its last picture when slices went one by one, and the virtual decoder did not answer any program after that. It is being repeated.
+- 2026-12-27T15:56Z Five 8-bit HEVC films now give the virtual decoder the same as GStreamer does, on x86_64 and arm64: every field but two, for whole pictures and slice by slice, with lopsided scaling lists too (run 52133043662).
+  - The two fields are the ones that libva does not carry; they are in the README.
+  - The hang: the virtual decoder's own drawing read address 0 at the end of a film, when its file was closed with requests still on their way. The driver now waits for them first. Before: three of four first tries hung. After: none of eight.
+  - A decoder that does not answer can no longer hold the player: every wait has an end, and the closing of such a decoder goes on beside the player. No decoder that never answers has been tried yet.
+  - Main 10 cannot be shown on the virtual decoder, which has no 10-bit layout. The first real answer comes from the laptop.
+  - A folder for a real decoder is written: eight films, each picture's checksum against the processor's. On the virtual decoder it finds every picture wrong, as it must.
+  - Open: VLC does not decode through the driver yet in the test, for want of shared pictures in the test's software drawing.
+- 2026-12-27T16:06Z The whole test is green on x86_64 and arm64 (run 52134247764): five 8-bit HEVC films as GStreamer has them, a 10-bit film left to the processor, mpv, and a decoder that stops answering.
+  - The silent decoder: a test library whose first film gets no answer from its tenth picture on, and whose closing never ends. The driver notices it, a second film in the same player plays whole, and the player ends after 2 seconds.
+  - Found while writing that test and fixed: ending a film held a lock that other films need, for up to 2 seconds.
+  - VLC is out of the test. It needs a display whose graphics take shared pictures, which the test machines do not have. The README says so.
+  - The folder for the laptop is ready for the coordinator to read. Where there is no decoder it says "not tried".
+- 2026-12-27T16:12Z Stage 1 is accepted. Three things before the next stage:
+  - A fault that T2088 found is being repaired: a picture of more than 8 slices, handed over slice by slice, stopped the driver. The picture's memory went to the decoder only after its last slice, and the ninth slice waited for the first.
+  - The laptop's folder will open the decoder's two files only, chosen from what the kernel lists, so that no camera is opened.
+  - The structures are to be checked against the base's own libva, 2.24.1.
+- 2026-12-27T16:18Z The fault with more than 8 slices a picture is repaired (b39527cdb). A film with 12 slices plays whole and slice by slice on x86_64 and arm64, and agrees with GStreamer (run 52135748775). T2088's author has the commit.
+  - Our copies of libva's structures and numbers agree with the base's own version, 2.24.1: 261 places and numbers. The check fails when a field is moved, and runs with the others from now on.
+  - The laptop's folder now opens the decoder's two files only. Its test beside a virtual camera is running.

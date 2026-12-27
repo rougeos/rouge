@@ -205,6 +205,23 @@ class Hangs(Fresh):
                 m.stopped(True, "", 700)
                 self.assertIn("did not come back to a login", P.FAULTS[0])
 
+    def test_a_machine_still_on_its_way_is_asked_what_it_waits_for(self):
+        m = self.booted()
+        m.ordered("off", 100)
+        self.assertIsNone(m.overdue(129))
+        self.assertEqual(m.overdue(131), 31)
+        self.assertIsNone(m.overdue(150))
+        self.assertEqual(m.overdue(201), 101)
+        self.assertIsNone(m.overdue(900))
+        m.stopped(True, "", 220)
+        self.assertIn("asked at 31 and 101 s", P.FAULTS[0])
+
+    def test_a_machine_that_went_down_is_not_asked(self):
+        m = self.booted()
+        m.ordered("restart", 100)
+        self.say(m, 103, DOWN)
+        self.assertIsNone(m.overdue(900))
+
     def test_a_forced_end_with_no_order_and_no_reason(self):
         m = self.booted()
         m.stopped(True, LOGIN, 30)

@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:06Z
+updated: 2026-12-27T16:05Z
 parent: T172
 ---
 
@@ -39,3 +39,22 @@ It lands before the region setting or together with it.
   - F28 in a test machine: red with the image's service (nothing after 60 s), green with the change (1.7 s, a small made-up source).
   - Four other checks of F14 fail in that machine, with the unchanged service too: its network answers at once where the test needs a silent one. The run on GitHub judges them.
   - Next: what ten real apps cost.
+- 2026-12-27T15:11Z Correction on the four other checks of F14: they failed because a first, broken start of the test had left Flathub's name turned away in that machine, not because of its network.
+  - Repeated without that: 81 checks. Two fail because the machine has a real network behind Flathub, one because I had stopped the service.
+  - One is a race in the test itself, once in four runs of mine: a call made right after the kill can still reach the dying process (connection reset).
+- 2026-12-27T15:19Z Ten real apps (6.2 GB with their runtimes), written into os/docs/apps-service.md:
+  - French added to English: 18 s, 9 MB downloaded, 27 MB on the disk.
+  - Chinese on top: 16 s, 14 MB, 43 MB.
+  - All 15 translations had the new language after it. After the next start of the machine the session was in Chinese, with the files there already.
+  - The test machine is stopped and removed.
+- 2026-12-27T15:57Z The full run (52127491934) has ended with three red checks. F28 and all 79 checks of F14 are green.
+  - NW4: the test's own fault, as in the fonts' run.
+  - PT-IC: one start took 18.65 s, the limit is 18 s, on a machine 1.2 times slower than usual.
+  - G20: "a session in front whose class cannot be asked is not come over" was false. Not explained yet; that job runs once more.
+- 2026-12-27T16:00Z The two reds of run 52127491934 that were still open are read.
+  - The slow start (18.65 s, limit 18) is the fifth start of the installer's test machine. 8.15 s of it are one silence, from 5.84 to 14.00 s, right after the switch to the real root and before the first unit starts. The other 15 starts in this run and the run before take 0.4 to 0.9 s there. What follows took 4.6 s in both runs.
+  - The cause is not proven: the report has nothing on the runner's disk. This start follows the test's copy of an installed disk, so a busy disk is likely.
+  - The change of this task adds nothing to that stretch: no unit, no generator, and its service belongs to a signed-in person.
+  - The kill check has a race in the test: a call sent at once can still reach the dying process. A stand-in service shows the same 2 times in 150, and 0 in 150 once the process is gone. The test now waits for that.
+  - A start over its limit now says where its console stood still and what the disk did. 137 tests of the harness pass; the changed checks have not run on GitHub yet. Pushed without a run.
+- 2026-12-27T16:05Z Commit 04efe4a8d: the test's note in the CI document. Run 52134381411 has the updates and accounts parts only, to see the changed checks before the thirteenth joint branch takes the branch.

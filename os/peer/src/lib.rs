@@ -32,6 +32,9 @@
 //!   refused. The file itself is not read: `/proc/PID/root` is closed to a
 //!   service with a user of its own, and to a user unit hardened as the
 //!   skeleton's (measured, T807); the mount list is open to both.
+//! - Whether that person is an administrator at this moment
+//!   ([`Caller::is_administrator`]), from the user database and not from the
+//!   groups of the process, which are those of its sign-in.
 //!
 //! # What it cannot tell
 //!
@@ -85,6 +88,7 @@ macro_rules! log {
     }};
 }
 
+mod administrator;
 mod rule;
 mod secret;
 mod serve;

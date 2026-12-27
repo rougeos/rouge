@@ -17,6 +17,7 @@ What each patch changes, and why, is written at its head. In short:
   0010  the sound permission gives the sound server's socket and no device files
   0011  a running app's build can be set aside a second time
   0012  an app that is given the person's folder is told where the standard folders are
+  0013  an app that may use the graphics card is given the video decoder's files too
   0014  a start waits for the person's answer, and gives what they allowed
 
 0007 is not used here. They are applied when the image is built (os/elements/rouge/flatpak.bst), so

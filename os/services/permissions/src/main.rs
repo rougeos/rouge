@@ -141,7 +141,7 @@ impl Service {
             static REFUSED: AtomicU64 = AtomicU64::new(0);
             let n = REFUSED.fetch_add(1, Ordering::Relaxed);
             if n.is_multiple_of(100) {
-                eprintln!("rouge-permissions: uid {} ({}) refused ({} so far)", c.uid(), c.class(), n + 1);
+                rouge_peer::log!("rouge-permissions: uid {} ({}) refused ({} so far)", c.uid(), c.class(), n + 1);
             }
             let _ = write_message(&mut s, &Error::NotAllowed.reply(), WRITE_TIME);
             return;
@@ -213,10 +213,10 @@ impl Service {
         let result = if answers.iter().all(|a| has(&a.word)) {
             let said: Vec<Said> = question.permissions.iter().map(|p| Said { word: p.word.clone(), yes: answers.iter().any(|a| a.word == p.word && a.yes) }).collect();
             for word in said.iter().map(|s| &s.word).filter(|w| !answers.iter().any(|a| a.word == **w)) {
-                eprintln!("rouge-permissions: {}: the dialog said nothing of {word}, which is a no", start.app);
+                rouge_peer::log!("rouge-permissions: {}: the dialog said nothing of {word}, which is a no", start.app);
             }
             self.others.save(&start.app, &said, &start.asked).map_err(|e| {
-                eprintln!("rouge-permissions: {}: the answer is not kept: {e}", start.app);
+                rouge_peer::log!("rouge-permissions: {}: the answer is not kept: {e}", start.app);
                 Error::Failed
             })
         } else {
@@ -255,7 +255,7 @@ impl Service {
                 Err(e) => {
                     // Flatpak asks rouge-answers itself after this: without an
                     // answer it gives nothing.
-                    eprintln!("rouge-permissions: {app}: {e}");
+                    rouge_peer::log!("rouge-permissions: {app}: {e}");
                     return waiter.is_there().then_some(Now::Go);
                 }
             };
@@ -266,7 +266,7 @@ impl Service {
                 }
                 let Some(about) = &about else {
                     let known = self.others.about(app, &mut || waiter.is_there());
-                    about = Some(known.map_err(|e| eprintln!("rouge-permissions: {app}: who it is from is not known: {e}")).ok());
+                    about = Some(known.map_err(|e| rouge_peer::log!("rouge-permissions: {app}: who it is from is not known: {e}")).ok());
                     // That took its time.
                     continue;
                 };
@@ -278,7 +278,7 @@ impl Service {
             }
             let Some(question) = asked else {
                 if let Err(e) = self.others.save(app, &[], &start.asked) {
-                    eprintln!("rouge-permissions: {app}: that there was nothing to ask is not kept: {e}");
+                    rouge_peer::log!("rouge-permissions: {app}: that there was nothing to ask is not kept: {e}");
                 }
                 return Some(Now::Go);
             };
@@ -311,7 +311,7 @@ impl Service {
         };
         self.questions().leave(&number, Instant::now());
         self.changed.notify_all();
-        eprintln!("rouge-permissions: {}: question {number}: {}", start.app, end.map_or("nobody waits any more".into(), |e| format!("{e:?}")));
+        rouge_peer::log!("rouge-permissions: {}: question {number}: {}", start.app, end.map_or("nobody waits any more".into(), |e| format!("{e:?}")));
         end
     }
 }
@@ -342,7 +342,7 @@ fn begin() -> Result<std::io::Error, String> {
 
 fn main() {
     let e = begin().map_or_else(|e| e, |e| e.to_string());
-    eprintln!("rouge-permissions: {e}");
+    rouge_peer::log!("rouge-permissions: {e}");
     std::process::exit(1);
 }
 
