@@ -34,7 +34,8 @@ opens in a surface of its own.
   one pressed by its id is picked;
 - `shell-menus.tree-of-the-second`: the same of a menu out of the program's other surface: its items
   are under its title in that surface and in no other, and `act` finds one there only;
-- `shell-menus.at-once`: a menu opened at once after a choice takes the keys;
+- `shell-menus.at-once`: a menu of the bar opened at once after a choice in the other surface's
+  takes the keys;
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
   (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
   item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
@@ -262,15 +263,16 @@ def main():
         got, shut, back = picked(down_return), closed(), keyboard()
         check("shell-menus.keys", got == ["file-one"] and shut and back, {"picked": got, "closed": shut, "keyboard": back})
 
-        # A menu opened at once after a choice, while the chosen one still blinks (T1592), has the
-        # keyboard as any other: the bar never has it, so only the menu's own grab gives it the keys.
-        p = opened()
+        # A menu of the bar opened at once after a choice in the other surface's menu, which still
+        # blinks (T1592): the two surfaces' popups share one stack of grabs, and neither surface has
+        # the keyboard itself, so only the new menu's own grab gives it the keys.
+        p = opened("dock")
         first = picked(down_return)
         click(title("bar-file"))
         p2 = place()
         got = picked(down_return)
         shut, back = closed(), keyboard()
-        check("shell-menus.at-once", p and p2 and first == ["file-one"] and got == ["file-one"] and shut and back,
+        check("shell-menus.at-once", p and p2 and first == ["dock-one"] and got == ["file-one"] and shut and back,
               {"place": p2, "picked": [first, got], "closed": shut, "keyboard": back})
 
         p = opened()
