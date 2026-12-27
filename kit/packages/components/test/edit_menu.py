@@ -425,8 +425,14 @@ def windows(app, side):
     a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, side.apart(app, names)))
     texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
 
+    # The press that brings a window forward puts no caret in its field (D213): the field takes the
+    # focus from the next one.
+    b.do("press", "first")
+    b.app.inspect.idle(5)
     b.focus("first")
     b.hand.type("two")
+    a.do("press", "first")
+    a.app.inspect.idle(5)
     a.focus("first")
     a.hand.type("one")
     got = [texts(["one", "two"])]

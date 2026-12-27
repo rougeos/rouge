@@ -286,7 +286,7 @@ export const Dialog: FC<DialogProps> = props => {
               ) : undefined}
               <Pair ref={pair}>
                 <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-                <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+                <Button variant={isDestructive ? "base" : "primary"} isDestructive={isDestructive} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
               </Pair>
             </Actions>
           </ControlSizeContext.Provider>
