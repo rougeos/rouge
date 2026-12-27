@@ -1,12 +1,11 @@
 ---
 id: T2117
 title: Files — Check the first correct folder listing from the installed launcher
-status: in-progress
-owner: apps-structure-review
+status: done
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T15:51Z
-blocked: Waiting for the coordinated OS slot and installed review by the Apps coordinator. No installed session used in preparation.
+updated: 2026-12-27T16:19Z
 parent: T2111
 ---
 
@@ -19,7 +18,7 @@ Compare cold starts with reactivation and small folders with a 12,000-entry fold
 ## Done when
 
 - [x] Verify that cold and retained launches can record the requested and old rows on a common clock with no personal names. Check the procedure with controlled data.
-- [ ] Run on an installed image, record the actual renderer and report both first presentation and first correct listing, including misses. State what the observation cannot prove.
+- [x] Run on an installed image, record the actual renderer and report both first presentation and first correct listing, including misses. State what the observation cannot prove.
 
 ## Log
 
@@ -38,3 +37,17 @@ Compare cold starts with reactivation and small folders with a 12,000-entry fold
 - 2026-12-27T15:51Z checked: Verify that cold and retained launches can record the requested and old rows on a common clock with no personal names. Check the procedure with controlled data.
 - 2026-12-27T15:51Z blocked: Waiting for the coordinated OS slot and installed review by the Apps coordinator. No installed session used in preparation.
 - 2026-12-27T15:51Z I read the launcher, checked how the generated app folders are resolved, replayed 16 recorded launches and verified the stale, pre-existing override, interruption and normal rehearsals. Sent the reviewed script to OS. Only the installed check is outstanding.
+- 2026-12-27T16:18Z unblocked: The installed run returned all four observations and a clean exit. Reviewing the frame and cleanup records.
+- 2026-12-27T16:18Z assigned: apps-coordinator
+- 2026-12-27T16:19Z The installed launcher used the Files source on main at ae8d13980. I checked the cold start and the retained process for each generated folder against the expected names, order and total count.
+  - The first presentation and first correct listing coincided for every opening. The recorded rows never came from the preceding folder. The service reported GPU rendering.
+  - Some later records lacked a presentation time and the recorder skipped some frame numbers. They give no evidence about those presentations. Keys do not establish icons, text, occlusion or offscreen contents.
+  - The private records include both timings, renderer history and machine readings before and after. The script confirmed cleanup and normal service ownership. This is separate from the benchmark and the newer List check in T2118.
+- 2026-12-27T16:19Z checked: Run on an installed image, record the actual renderer and report both first presentation and first correct listing, including misses. State what the observation cannot prove.
+- 2026-12-27T16:19Z done
+
+## Result
+
+The installed Files window showed the requested rows at its first confirmed presentation for both generated folder sizes, on cold start and reopen.
+
+Reopening was quicker in both pairs. The instrumented run identifies visible keys and total counts. It does not establish how the labels or icons looked.
