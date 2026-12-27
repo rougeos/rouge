@@ -262,7 +262,7 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
               {BADGE_WORDS.flatMap(words => BADGE_WIDTHS.map(width => (
                 <Labeled key={`${words.language}-${width}`}>
                   <Caption>{`${words.language}, ${width} pt`}</Caption>
-                  <WindowFrame title="Vault" layout="unified" width={width + 24} height={214}>
+                  <WindowFrame title="Vault" layout="unified" width={width + 64} height={214}>
                     <Split>
                       <SidePane style={{ w: width }}>
                         <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${form}-${words.language}-${width}`} />
@@ -281,7 +281,7 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
         <Caption>A count on the selected row, 160 pt</Caption>
         <Line>
           {BADGE_WORDS.map(words => (
-            <WindowFrame key={words.language} title={words.downloads} layout="unified" width={184} height={214}>
+            <WindowFrame key={words.language} title={words.downloads} layout="unified" width={224} height={214}>
               <Split>
                 <SidePane style={{ w: 160 }}>
                   <Sidebar label={words.title} sections={awaySections(words)} selected="downloads" actions={REMOVE} actionsShown="always" testID={`badge-count-${words.language}`} />
@@ -294,4 +294,4 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
       </Labeled>
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [2500, 1100] });
+), { group: "Components/Sidebar", size: [2960, 1340] });

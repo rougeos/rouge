@@ -77,8 +77,9 @@ export type SidebarRowHeight = 24 | 28 | 32;
  *  `c`: both give way in proportion. */
 export type SidebarBadgeForm = "a" | "b" | "c";
 
-/** The name's cell: `floor` keeps up to 80 pt of the name beside a word. */
-type NameFit = "plain" | "floor";
+/** How the name takes its room: `grow`, all that is left; `floor`, the same, and never under its
+ *  own width or 80 pt, whichever is less; `own`, its own width, giving way with a word. */
+type NameFit = "grow" | "floor" | "own";
 
 type Depth = (typeof DEPTHS)[number];
 type Tone = "rest" | "selected" | "focused" | "tint" | "disabled";
@@ -96,6 +97,9 @@ interface Rec {
   /** A badge in words: it gives way to the name. */
   hasWord: boolean;
   nameFit: NameFit;
+  isFloored: boolean;
+  /** A word beside a name of its own width: the room between them. */
+  hasRoom: boolean;
   depth: Depth;
   isExpandable: boolean;
   /** Has an icon and does not expand: its icon stays put (`chevron="icon"`). */
@@ -128,7 +132,7 @@ const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
-const NAME_FITS = ["plain", "floor"] as const;
+const NAME_FITS = ["grow", "floor", "own"] as const;
 /** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
 const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 
@@ -379,30 +383,54 @@ const Middle = tiwi.view`
   }}
 `;
 
-// `floor`: its own width is 80 pt and it gives way first, but a flex item does not go below what it
-// holds, so it stops at the name's width or 80 pt, whichever is less.
+// A column, so that the floor below is its own narrowest width. No `min-w-0` on `floor`, which would
+// take that away; `max-w-full` lets it give way to the actions and a count.
 const NameCell = tiwi.view`
   flex
-  flex-row
-  grow
+  flex-col
   ps-0.75
 
   ${{
     fit: {
-      plain: "min-w-0",
-      floor: `
-        w-[83px]
-        max-w-full
-        shrink-1000
+      grow: `
+        grow
+        min-w-0
       `,
+      floor: `
+        grow
+        max-w-full
+      `,
+      own: "min-w-0",
     },
   }}
 `;
 
+// The floor: a second copy of the name that is not seen, as wide as the name up to 80 pt. A cut
+// text gives the layout no narrowest width to hold, and `grow` none of its own.
+const Floor = tiwi.view`
+  h-0
+  max-w-[80px]
+  opacity-0
+`;
+
+// Where a floor gives the cell its width, the name takes that width and adds none.
 const Label = tiwi.text`
-  grow
-  min-w-0
   truncate-fade
+
+  ${{
+    fit: {
+      grow: "min-w-0",
+      floor: `
+        w-0
+        min-w-full
+      `,
+      own: "min-w-0",
+    },
+  }}
+`;
+
+const Room = tiwi.view`
+  grow
 `;
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
@@ -520,7 +548,9 @@ export const Sidebar: FC<SidebarProps> = props => {
       key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
       badge, hasCount: badge !== "" && isCount, hasWord,
       // The chevron after the name takes room that the floor does not allow for.
-      nameFit: badgeForm === "a" && hasWord && !it?.children?.length ? "floor" : "plain",
+      nameFit: !hasWord ? "grow" : badgeForm !== "a" ? "own" : it?.children?.length ? "grow" : "floor",
+      isFloored: badgeForm === "a" && hasWord && !it?.children?.length,
+      hasRoom: hasWord && badgeForm !== "a",
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
@@ -674,8 +704,10 @@ export const Sidebar: FC<SidebarProps> = props => {
                   )}
                   <Middle role="none" $form={badgeForm}>
                     <NameCell role="none" $fit={r.nameFit.is(...NAME_FITS)}>
-                      <Label>{r.label}</Label>
+                      {when(r.isFloored, <Floor role="none"><text>{r.label}</text></Floor>)}
+                      <Label $fit={r.nameFit.is(...NAME_FITS)}>{r.label}</Label>
                     </NameCell>
+                    {when(r.hasRoom, <Room role="none" />)}
                     {/* After the label, before the count and the actions, so their columns line up
                         on every row; at the row's end when it has neither. */}
                     {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
