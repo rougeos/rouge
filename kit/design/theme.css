@@ -379,6 +379,7 @@
   --motion-resize: 300ms;         /* a change of size or place in a layout, and what it pushes */
   --motion-state: 200ms;          /* a change in place: a color, a check, a selection */
   --motion-follow: 300ms;         /* the release of something under the finger, from its speed */
+  --stroke-ahead: 250ms;          /* a stroke that goes one place along: its speed at the lift counts for this long */
   --motion-dismiss: 400ms;        /* something dismissed, brought back */
   --motion-dismiss-out: 250ms;    /* something leaving for good */
 }

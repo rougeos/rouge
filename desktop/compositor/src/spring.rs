@@ -42,6 +42,11 @@ impl Spring {
         Spring { left, speed, rate: TAU / time, since, is_first }
     }
 
+    /// Something let go at that speed: what the way it takes now begins with (`new`'s `before`).
+    pub fn at_speed(speed: f64) -> Spring {
+        Spring { left: 0.0, speed, rate: 1.0, since: None, is_first: false }
+    }
+
     /// The same way, `t` later.
     pub fn after(self, t: Duration) -> Spring {
         let t = t.as_secs_f64();

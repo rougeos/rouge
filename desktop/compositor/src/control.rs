@@ -336,6 +336,17 @@ enum Request {
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// A swipe of three fingers or more, the same way: `phase` begin and end as for `test_hold`, or
+    /// change, with `dx` and `dy`, the fingers' way since the last change in millimeters (swipe.rs).
+    TestSwipe {
+        phase: String,
+        fingers: Option<u32>,
+        cancelled: Option<bool>,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        time_us: Option<u64>,
+        device: Option<u32>,
+    },
     /// A touchpad's pinch, the same way: `phase` begin and end as for
     /// `test_hold`, or change, with `scale` (since the begin), `turn` (degrees
     /// clockwise since the last change) and `dx` and `dy` (the travel of the
@@ -850,6 +861,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestScroll { .. }
                 | Request::TestHold { .. }
                 | Request::TestPinch { .. }
+                | Request::TestSwipe { .. }
         )
     {
         state.person_input();
@@ -1199,6 +1211,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestAxis { .. }
             | Request::TestHold { .. }
             | Request::TestPinch { .. }
+            | Request::TestSwipe { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
@@ -1441,6 +1454,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
             state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Pinch, step, time);
+            json!({"ok": true})
+        }
+        Request::TestSwipe { phase, fingers, cancelled, dx, dy, time_us, device } => {
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            let device = format!("test:{}", device.unwrap_or(0));
+            let by = [dx, dy].map(|v| v.unwrap_or(0.0));
+            let is_way = dx.or(dy).is_some() && by.iter().all(|v| v.is_finite() && v.abs() <= 1e4);
+            match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 3..=5), None) if !is_way => state.swipe_begins(&device, n),
+                ("change", None, None) if is_way => state.swipe_moves(&device, by, time),
+                ("end", None, c) if !is_way => state.swipe_lifts(&device, c.unwrap_or(false), time),
+                _ => return (json!({"ok": false, "error": "phase begin with fingers 3 to 5, change with dx or dy, or end with cancelled or not"}), None),
+            }
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {

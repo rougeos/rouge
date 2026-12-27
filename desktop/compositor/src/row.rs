@@ -118,7 +118,7 @@ impl Row {
     }
 
     /// Where it is at rest.
-    fn rest(&self) -> f64 {
+    pub fn rest(&self) -> f64 {
         self.position(self.in_sight()).unwrap_or(0) as f64
     }
 
@@ -164,13 +164,34 @@ impl Comp {
     }
 
     /// From one desktop to the next, in points.
-    fn pitch(&self, screen: ScreenId) -> f64 {
+    pub fn pitch(&self, screen: ScreenId) -> f64 {
         f64::from(self.output_rect(screen).size.w) + GAP
+    }
+
+    /// The row of `screen` stays where it is on its way. Where that is.
+    pub fn row_held(&mut self, screen: ScreenId) -> f64 {
+        self.row_is(screen, |row| {
+            row.stands = row.way.take().and(row.stands);
+            row.fades = None;
+        });
+        self.screens[screen].row.place()
+    }
+
+    /// The row of `screen` is under the fingers, and they have it `at` that place.
+    pub fn row_follows(&mut self, screen: ScreenId, at: f64) {
+        self.row_is(screen, |row| row.stands = Some(at));
+        self.schedule_redraw_on(screen.bit());
+    }
+
+    /// The fingers on the row of `screen` have it no more (swipe.rs).
+    fn row_taken(&mut self, screen: ScreenId) {
+        self.swipe.take_if(|s| s.screen == screen);
     }
 
     /// The row of `screen`, which was at `was` with `from` in sight, goes to the desktop that is in
     /// sight now.
     pub fn row_goes(&mut self, screen: ScreenId, was: f64, from: DesktopId) {
+        self.row_taken(screen);
         let (pitch, is_reduced) = (self.pitch(screen), self.reduced_motion);
         self.row_is(screen, |row| {
             if is_reduced {
@@ -202,6 +223,7 @@ impl Comp {
 
     /// The row of `screen` is at rest, now. Whether it was not.
     pub fn row_rests(&mut self, screen: ScreenId) -> bool {
+        self.row_taken(screen);
         if !self.screens[screen].row.is_moving() {
             return false;
         }
