@@ -9,6 +9,8 @@
 //!   web-probe memory           the processes' memory with 1, 5 and 30 pages open
 //!   web-probe latency          a key and a pointer move to the picture that shows it, 300 of each
 //!   web-probe pages            the processes' memory with 0, 1 and 5 pages, and after the last closes
+//!   web-probe states           what the engine says of a page: its address, a reload while another loads,
+//!                              and more than an app takes
 //!   web-probe reading          one page over the whole window at 60 and at 120 pictures a second:
 //!                              what the engine hands over, and what each frame costs (run-linux.py)
 //!
@@ -20,6 +22,7 @@
 #[cfg(target_os = "linux")]
 mod apart;
 mod pages;
+mod states;
 mod sys;
 
 use std::collections::VecDeque;
@@ -720,6 +723,7 @@ fn main() {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode.as_str() {
             "measure" => measure(&mut p),
             "reading" => reading(&mut p),
+            "states" => states::states(&mut p),
             "latency" => latency(&mut p, 300, 35_000),
             // As a person's single press: the page has come to rest before each.
             "rest" => latency(&mut p, 150, 120_000),

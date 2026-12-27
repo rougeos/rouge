@@ -1,0 +1,129 @@
+//! What the engine says of a page, with a real engine: which address a reload opens when another one is on
+//! its way, and a page that says more than an app takes. Each check is a PASS or a FAIL line.
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use kit_web::WebEvent;
+
+use super::{Log, Probe};
+
+const LIMIT: Duration = Duration::from_secs(20);
+
+/// A site of this machine's own. Each page's title is its path and how often it was asked for; `/slow`
+/// is asked for and never answers.
+struct Site {
+    address: String,
+    asked: Arc<(Mutex<HashMap<String, u32>>, Condvar)>,
+}
+
+impl Site {
+    fn new() -> Site {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = format!("http://{}", listener.local_addr().expect("its address"));
+        let asked: Arc<(Mutex<HashMap<String, u32>>, Condvar)> = Arc::default();
+        let counts = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let counts = counts.clone();
+                std::thread::spawn(move || answer(stream, &counts));
+            }
+        });
+        Site { address, asked }
+    }
+
+    fn times(&self, path: &str) -> u32 {
+        self.asked.0.lock().unwrap().get(path).copied().unwrap_or(0)
+    }
+
+    fn was_asked(&self, path: &str, times: u32) -> bool {
+        let g = self.asked.1.wait_timeout_while(self.asked.0.lock().unwrap(), LIMIT, |a| a.get(path).copied().unwrap_or(0) < times).unwrap();
+        !g.1.timed_out()
+    }
+}
+
+fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar)) {
+    let mut lines = BufReader::new(stream.try_clone().expect("a copy")).lines();
+    let Some(Ok(first)) = lines.next() else { return };
+    let path = first.split(' ').nth(1).unwrap_or_default().to_string();
+    // To the end of what is asked, or the browser may hear of a reset before it reads the answer.
+    lines.by_ref().map_while(Result::ok).take_while(|l| !l.is_empty()).for_each(drop);
+    let times = {
+        let mut asked = asked.0.lock().unwrap();
+        let times = asked.entry(path.clone()).or_default();
+        *times += 1;
+        *times
+    };
+    asked.1.notify_all();
+    if path == "/slow" {
+        // Until the browser gives up.
+        lines.next();
+        return;
+    }
+    let page = format!("<!doctype html><title>{path} {times}</title><p>{path}</p>");
+    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{page}", page.len()).ok();
+}
+
+fn check(name: &str, ok: bool, seen: impl std::fmt::Debug) {
+    println!("{} {name}: {seen:?}", if ok { "PASS" } else { "FAIL" });
+}
+
+fn newest_url(l: &Log) -> Option<String> {
+    l.events.iter().rev().find_map(|(_, e)| if let WebEvent::Url(u) = e { Some(u.clone()) } else { None })
+}
+
+pub fn states(p: &mut Probe) {
+    let site = Site::new();
+    let page = format!("{}/b", site.address);
+    let v = p.open("page", &page, false);
+    let other = p.open("page2", &format!("{}/other", site.address), false);
+    let begun = Instant::now();
+    let is_there = p.title_since(v, begun, "/b 1", LIMIT).is_some() && p.title_since(other, begun, "/other 1", LIMIT).is_some();
+    check("states.loads", is_there, site.times("/b"));
+    let url = |p: &Probe| newest_url(&p.log(v).0.lock().unwrap());
+    let rests = |p: &Probe, since: Instant| p.wait(v, LIMIT, |l| l.events.iter().any(|(t, e)| *t >= since && matches!(e, WebEvent::Loading { loading: false, .. })));
+
+    // Another address is asked for and does not answer: the page that is there is still the one told.
+    p.views[v].1.navigate(&format!("{}/slow", site.address));
+    let is_asked = site.was_asked("/slow", 1);
+    check("states.the-address-is-the-page-that-is-there", is_asked && url(p).as_ref() == Some(&page), (is_asked, url(p)));
+    let since = Instant::now();
+    p.views[v].1.stop();
+    let is_stopped = rests(p, since);
+    let since = Instant::now();
+    p.views[v].1.reload();
+    let title = p.title_since(v, since, "/", LIMIT).map(|t| t.1);
+    check("states.a-reload-after-a-stop-opens-that-page", is_stopped && title.as_deref() == Some("/b 2") && site.times("/slow") == 1, (is_stopped, title, site.times("/slow")));
+
+    // The same without the stop. Said, not judged: what the engine does is the engine's.
+    p.views[v].1.navigate(&format!("{}/slow", site.address));
+    site.was_asked("/slow", 2);
+    p.views[v].1.reload();
+    let end = Instant::now() + LIMIT;
+    while site.times("/b") < 3 && site.times("/slow") < 3 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    println!("SAYS states.a-reload-while-another-loads: the page that is there asked for {} times, the other {}", site.times("/b"), site.times("/slow"));
+    p.views[v].1.stop();
+    let since = Instant::now();
+    p.views[v].1.navigate(&page);
+    check("states.goes-on", p.title_since(v, since, "/b ", LIMIT).is_some(), site.times("/b"));
+
+    // A page that says too much, and the one beside it.
+    let since = Instant::now();
+    p.views[v].1.eval("document.title = 'long ' + '\\u00e9'.repeat(4000)");
+    let title = p.title_since(v, since, "long ", LIMIT).map_or(0, |t| t.1.len());
+    check("states.a-long-title-is-cut", (1000..=1024).contains(&title), title);
+    p.views[v].1.eval("history.pushState(0, '', '/' + 'x'.repeat(100000)); document.title = 'far'");
+    let is_far = p.title_since(v, since, "far", LIMIT).is_some();
+    check("states.a-long-address-is-told-as-whose-it-is", is_far && url(p) == Some(format!("{}/", site.address)), (is_far, url(p).map(|u| u.len())));
+    p.views[v].1.eval("for (let n = 0; n < 20000; n++) document.title = 'n' + n; for (let n = 0; n < 150; n++) history.replaceState(0, '', '/v' + n); document.title = 'done'");
+    let is_done = p.title_since(v, since, "done", LIMIT).is_some();
+    let since = Instant::now();
+    p.views[other].1.eval("document.title = 'still here'");
+    let is_here = p.title_since(other, since, "still here", LIMIT).is_some();
+    check("states.a-page-that-says-much-takes-no-other-along", is_done && is_here && url(p) == Some(format!("{}/v149", site.address)), (is_done, is_here, url(p)));
+}
