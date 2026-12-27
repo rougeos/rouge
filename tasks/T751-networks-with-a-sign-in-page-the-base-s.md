@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-27T18:44Z
+updated: 2026-12-27T19:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -69,3 +69,4 @@ Lean: 1
 - 2026-12-27T18:44Z main is merged (the thirteenth joint branch is in it).
   - As settled with the desktop and the apps: a join, a sleep and a wake each take away what was found, until the first answer after them; the service hears the sleep from the login service itself. Whoever asks within three seconds hears the last answer and no error.
   - 61 tests of the service and 9 of the new program pass. The tests on the image, NW19 to NW23, are written; the first run of them comes now.
+- 2026-12-27T19:29Z The first version's text is read by the coordinator: a small program that asks one address that is nobody's, reads one reply and ends, and a call for it in the network service. Both outside readings of it have begun. The run on an image is under way.

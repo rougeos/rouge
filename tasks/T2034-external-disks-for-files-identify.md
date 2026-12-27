@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:10Z
+updated: 2026-12-27T19:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -186,3 +186,8 @@ Lean: 1
 - 2026-12-27T19:10Z The coordinator accepted the full rule for the error count, with the hold on a sleep.
   - `os/docs/external-disks.md` now says in a point of its own that a sleep can wait up to five seconds while a volume is open for writing.
   - Next: read run 52154886169, then push with G29 only. The portal commit 9c7014e08 lands after both of its runs are read.
+- 2026-12-27T19:18Z Run 52154886169 (08efbc326, G29 only): every answer as wanted.
+  - The optical disc is ejected with `done`. Its drive had counted 5 errors before the opening and 7 after the reading, with nothing written: so they are not looked at there.
+  - A disk that fails to write is never `done`, also after the service was ended and started again.
+  - Memory: 3 MB. No label, folder or serial number in the journal.
+  - Pushed: 2836492bf, with the rule for the errors that a sleep adds and its two new cases, G29 only.

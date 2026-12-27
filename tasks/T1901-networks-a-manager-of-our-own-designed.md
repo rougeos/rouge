@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:12Z
+updated: 2026-12-27T19:28Z
 parent: T197
 ---
 
@@ -45,3 +45,16 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
 - 2026-12-27T19:12Z started
 - 2026-12-27T19:12Z Second reading of the notes started: cited sources to be opened and checked, gaps to be looked for.
 - 2026-12-27T19:12Z The service of T898 is in the image. A second reader goes over the notes now: the sources that were cited from memory are opened, and what is missing is named.
+- 2026-12-27T19:17Z Sources opened (standards, vendor pages, the Wi-Fi helper's own files). Faults found, the main ones:
+  - With no country set, Linux allows our hotspot on 2.4 GHz channels 1 to 11 only, not on 5 or 6 GHz.
+  - A network can push routes or names that get around a full VPN.
+  - The address-conflict probe takes seconds, not a fraction of one.
+  - For the slow-switch case: a closed port already sends the switch's own messages, so 'first packet' must skip those.
+- 2026-12-27T19:17Z Second reading done: build/t1901/second-reading.md (faults, missing situations, test list, confirmed claims, what stayed unverified). The notes themselves are unchanged.
+- 2026-12-27T19:18Z Read by the coordinator: about 50 claims checked, 19 of them wrong, unproven or badly cited, and nine situations that were missing. The design starts from the notes and this second reading together, by somebody who has read no code of the reference manager.
+- 2026-12-27T19:18Z The design is being written (by somebody who has read no code of the reference manager). Read so far: the notes, their second reading, the service of T898, the pages on sign-in pages, VPN apps and a network per person. Next: what systemd's own network programs do and do not do, from their manuals and source, for the comparison.
+- 2026-12-27T19:28Z The comparison is done. It leans to: our own program decides, and programs that are in the image already do the rest.
+  - Addresses, routes and names: systemd's networkd and resolved. The Wi-Fi handshake: wpa_supplicant.
+  - Why: from the manuals and the source, networkd covers most of the address situations in the notes, and our program then needs no right over the network itself.
+  - What it cannot do: programs that only speak the old internet protocol on a network that only has the new one, and the same new-protocol address as the present manager gives.
+  - Read from source, not tried: asking again for an address at once by writing the link's file anew. The page describes a small trial for that.
