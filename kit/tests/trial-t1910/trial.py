@@ -79,8 +79,8 @@ def work():
         number, app, facts = job
         record = {"app": app, "facts": facts, "modes": {}}
         if facts:
-            record["modes"] = {mode: one(number, app, mode) for mode in ("today", "ro", "seventh")}
-            if has_window(record["modes"]["today"]) and (bad := [m for m in ("ro", "seventh") if differs(record["modes"]["today"], record["modes"][m])]):
+            record["modes"] = {mode: one(number, app, mode) for mode in (("seventh",) if os.environ.get("TRIAL") == "folders" else ("today", "ro", "seventh"))}
+            if "today" in record["modes"] and has_window(record["modes"]["today"]) and (bad := [m for m in ("ro", "seventh") if differs(record["modes"]["today"], record["modes"][m])]):
                 record["again"] = {mode: one(number, app, mode, "2") for mode in ("today", *bad)}
             subprocess.run(["flatpak", "--user", "uninstall", "-y", "--noninteractive", app], capture_output=True)
             sheet(app)
@@ -113,6 +113,8 @@ def report(record):
                 print("      in its own Home:", summary(r["own_home"]))
             if mode == "today" and r["starts"] and r["starts"][0]["memory_home"]:
                 print("      in today's Home, in memory:", summary(r["starts"][0]["memory_home"]))
+            if r.get("own_empty_folders"):
+                print("      empty folders it made there:", r["own_empty_folders"][:12])
             if r.get("in_user"):
                 print("      in ~/user:", summary(r["in_user"]))
             if r.get("beside"):

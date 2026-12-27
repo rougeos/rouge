@@ -89,6 +89,14 @@ def mount_points():
     return {os.path.relpath(m, home) for line in lines for m in line.split(": ", 1)[1].split()}
 
 
+
+def empty_folders(top):
+    """Folders the app made and left empty, two levels deep: not those that a mount needs."""
+    needed = {"/".join(m.split("/")[:n]) for m in mount_points() for n in range(1, m.count("/") + 2)}
+    found = [os.path.relpath(f"{folder}/{n}", top) for folder, names, _ in os.walk(top) for n in names if not os.path.islink(f"{folder}/{n}")]
+    return sorted(f for f in found if f.count("/") < 4 and f not in needed and not any(p for _, _, p in os.walk(f"{top}/{f}")))[:200]
+
+
 result = {"app": app, "mode": mode, "starts": []}
 for turn in (1, 2):
     log, start, seen, titles = open(out / f"output-{turn}", "wb"), time.monotonic(), None, []
@@ -144,6 +152,7 @@ for turn in (1, 2):
 
 data = home / ".var/app" / app
 result["own_home"] = files(str(own)) if mode == "seventh" else None
+result["own_empty_folders"] = empty_folders(str(own)) if mode == "seventh" else None
 result["in_user"] = files(str(home / "user"))
 result["beside"] = sorted(p.name for p in data.iterdir() if p.name not in ("data", "config", "cache", ".local", ".ld.so", "sandbox")) if data.exists() else []
 result["beside_bytes"] = {n: sum(b for _, b in files(str(data / n))) if (data / n).is_dir() else (data / n).lstat().st_size for n in result["beside"]}
