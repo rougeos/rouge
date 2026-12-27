@@ -32,7 +32,7 @@ export const english: PermissionStrings = {
   from: source => `From ${source}`,
   publishedBy: publisher => `Published by ${publisher}, confirmed`,
   confirmed: "Publisher confirmed",
-  warning: "Nobody has confirmed who publishes this app.",
+  warning: "The publisher of this app isn’t confirmed.",
   words: {
     files: "See and change all your files",
     camera: "Record video with the camera",
@@ -62,7 +62,7 @@ export const german: PermissionStrings = {
   from: source => `Von ${source}`,
   publishedBy: publisher => `Herausgegeben von ${publisher}, bestätigt`,
   confirmed: "Herausgeber bestätigt",
-  warning: "Niemand hat bestätigt, wer diese App herausgibt.",
+  warning: "Der Herausgeber dieser App ist nicht bestätigt.",
   words: {
     files: "Alle Ihre Dateien ansehen und ändern",
     camera: "Mit der Kamera Videos aufnehmen",
