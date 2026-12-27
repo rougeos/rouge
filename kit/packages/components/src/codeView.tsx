@@ -102,7 +102,7 @@ const Title = tiwi.text`
   text-xs
   font-medium
   text-primary-solid
-  truncate
+  truncate-fade
 `;
 
 const Badge = tiwi.view`

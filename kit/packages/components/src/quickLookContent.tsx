@@ -71,7 +71,7 @@ const Name = tiwi.text`
   ms-1.5
   text-sm
   font-semibold
-  truncate
+  truncate-fade
   min-w-0
   flex-1
 `;
@@ -102,7 +102,7 @@ const Picture = tiwi(Image)`
 `;
 
 const Reason = tiwi.text`
-  text-sm
+  text-xs
   text-secondary
 `;
 

@@ -5,9 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T16:25Z
+updated: 2026-12-27T04:49Z
 waiting: the owner
-preview: canvas kit/t973-back-swipe: Back by a swipe: to try; Back by a swipe: the looks, held
+preview: canvas kit/t973-swipe-main: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
 
 ## Goal
@@ -68,6 +68,14 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - With reduced motion on, neither shape fades yet: it goes at once when you lift. That comes when it is built for real.
   - If the preview is open, close it and open it again.
   - your turn: Which of the two shapes do you want, or both for apps to choose from?
+- 2026-12-27T04:49Z agent, iteration 5: Here it is again, as you asked, to double-check the page that slides on top of the other.
+  - The preview opens on that look now, in today's colors and window. The second entry shows it held still, going back and going forward.
+  - What you settled is in it: the page on top never changes, only the page behind darkens, and the page on top has rounded corners.
+  - In dark, the edge of the page on top is hard to see, because both pages are nearly black. I would give it a thin light line, like the one around a window.
+  - Looked at in pictures, light and dark. The movement is the one you tried before.
+  - your turn: Is the page on top right now?
+  - In dark, shall I add the thin light line? (my pick: yes)
+  - Still open from last time: for the arrow at the edge, the round button, the edge tab, or both for apps to choose from?
 
 ## Done when
 
@@ -175,3 +183,4 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - The tab: 8 of 8, both sides, a half swipe, one that counts, taken back, Escape, and with reduced motion. The arrow stays within 0.1 points of its place all the way out.
   - The round button, B and the row of cards did the right thing in every case, in a window of their own and in the canvas.
   - Not tried: real fingers, which is the owner's part of the round.
+- 2026-12-27T04:49Z preview: canvas kit/t973-swipe-main: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held

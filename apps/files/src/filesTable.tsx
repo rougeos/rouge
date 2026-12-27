@@ -20,6 +20,7 @@ const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
 const COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
+    cut: "middle",
     isIconFilled: true,
     iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
     icon: entry => {
@@ -44,7 +45,7 @@ const COLUMNS = [
       switch (entry.kind) {
         case "directory": return t.string`Folder`;
         case "symlink": return t.string`Symbolic link`;
-        case "file": return t.string`File`;
+        case "file": return t.string({ context: "file kind", note: "Regular file in the Kind column." })`File`;
         case "other": return t.string`Other`;
       }
     },

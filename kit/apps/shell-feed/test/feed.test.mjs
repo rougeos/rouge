@@ -25,6 +25,23 @@ if (process.argv[2] === "area") {
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   sayMotion(true);
   askForDesktopEdge(392);
+} else if (process.argv[2] === "awake") {
+  globalThis.__kitShellFeed = 3;
+  const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  let isAsked = false;
+  say("at first", watchAwake((awake) => {
+    say("awake", awake ?? null);
+    if (awake?.apps.length && !isAsked) {
+      isAsked = true;
+      sayOfAwakeApp("stop", "org.example.Film");
+      sayOfAwakeApp("allow", "org.example.Film");
+      askToStayAwake(3600);
+      askToStayAwake(0);
+    }
+  }).now ?? null);
+  // Before any line: nothing is known of the compositor, so nothing is said to it.
+  askToStayAwake(3600);
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
@@ -73,6 +90,7 @@ if (process.argv[2] === "area") {
       // The same state again, for something else that changed: nothing became of the panel.
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 1 },
       { key: "play", repeat: false },
+      { key: "unheardOf", repeat: false },
       { key: "brightnessUp", repeat: false },
       { key: "brightnessDown", repeat: true },
       { key: "keyboardLightUp", repeat: false },
@@ -93,6 +111,7 @@ if (process.argv[2] === "area") {
       ["launcher", "wanted"],
       ["launcher", "opened"],
       ["capsLock", true],
+      ["key", "play", false],
       ["key", "brightnessUp", false],
       ["key", "brightnessDown", true],
       ["key", "keyboardLightUp", false],
@@ -105,6 +124,29 @@ if (process.argv[2] === "area") {
       ["focus", null],
       ["capsLock", null],
     ]);
+  });
+
+  test("what keeps the screen on is told as the compositor says it, and only a compositor that says it is told anything (T868)", async () => {
+    const without = await seen(['{"feed":1}\n{"focus":null}\n'], "awake");
+    assert.deepEqual(without, { saw: [["at first", null]], back: "" });
+    const lines = [
+      { feed: 1 },
+      { focus: null, awake: [] },
+      { focus: null, awake: [{ id: "org.example.Film", stopped: false }], awakeUntil: 1767040860000 },
+      // The same again, for something else that changed: said once.
+      { focus: null, capsLock: true, awake: [{ id: "org.example.Film", stopped: false }], awakeUntil: 1767040860000 },
+      { focus: null, awake: [{ id: "org.example.Film", stopped: true }] },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "awake");
+    const film = (isStopped) => [{ id: "org.example.Film", isStopped }];
+    assert.deepEqual(saw, [
+      ["at first", null],
+      ["awake", { apps: [] }],
+      ["awake", { apps: film(false), until: 1767040860000 }],
+      ["awake", { apps: film(true) }],
+      ["awake", null],
+    ]);
+    assert.equal(back, '{"awake":"stop","id":"org.example.Film"}\n{"awake":"allow","id":"org.example.Film"}\n{"awake":"hold","seconds":3600}\n{"awake":"hold","seconds":0}\n');
   });
 
   test("a feed of another version is not read", async () => {

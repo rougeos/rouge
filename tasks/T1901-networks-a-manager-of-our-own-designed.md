@@ -5,7 +5,8 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T01:56Z
+updated: 2026-12-27T04:56Z
+blocked: The notes are written. The design of our own manager starts once the service of T898 is in the image, and a second reader goes over the notes before it.
 parent: T197
 ---
 
@@ -36,3 +37,4 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
   - The design waits until the service of ours is in the image (T898); it is not on the way of anything.
 - 2026-12-27T01:56Z checked: Notes on difficult networks: each situation, how it shows, what works in it, with no code, name or structure of another program
 - 2026-12-27T01:56Z checked: What macOS, ChromeOS, Android and Windows do for sign-in pages, hotspots, synchronized networks and networks of an organization
+- 2026-12-27T04:56Z blocked: The notes are written. The design of our own manager starts once the service of T898 is in the image, and a second reader goes over the notes before it.

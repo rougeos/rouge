@@ -1,0 +1,18 @@
+# Where the desktop's program fetches the notifications of apps
+# (desktop/portal/docs/notifications.md, section 2). The base system links it into
+# graphical-session.target.wants.
+[Unit]
+Description=Notifications of apps, for the desktop
+PartOf=graphical-session.target
+
+[Socket]
+ListenStream=%t/rouge-portal/notices
+# The person's alone. The program checks each caller all the same: a sandboxed app is the person too.
+SocketMode=0600
+DirectoryMode=0700
+# systemd's own limit on starts (TriggerLimit...) stays: without it, a program that dies at every start
+# would be started for as long as a call waits.
+Accept=no
+
+[Install]
+WantedBy=graphical-session.target
