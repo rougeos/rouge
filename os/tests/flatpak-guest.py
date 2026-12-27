@@ -1278,7 +1278,8 @@ def session_places(user):
     res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
                                 "systemctl --user show -P DropInPaths pipewire.service; "
                                 f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
-    res["read"] = sorted(p for p, (name, _, _) in mine.items() if name in res["seen"])
+    # The whole name: that of the "bus" place is the start of "bus_exports".
+    res["read"] = sorted(p for p, (name, _, _) in mine.items() if re.search(re.escape(name) + r"(?![\w])", res["seen"]))
     clean("person")
     res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
     # The app: as its manifest asks, with an override, with flags.
