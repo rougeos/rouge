@@ -13,7 +13,7 @@
 //! 261.5), and three things are asked. So each question has a thread and [`TIME`].
 
 use crate::Caller;
-use std::ffi::CStr;
+use std::ffi::{CStr, CString};
 use std::io;
 use std::mem::MaybeUninit;
 use std::sync::{mpsc, Condvar, Mutex, MutexGuard};
@@ -23,6 +23,9 @@ use std::time::{Duration, Instant};
 const GROUP: &CStr = c"wheel";
 /// The longest that a caller waits for the answer. After it, it is no.
 const TIME: Duration = Duration::from_secs(2);
+/// The most questions at once in one process, each on a thread of its own: many
+/// people's, where nobody answers. One more is no at once.
+pub(crate) const MOST: usize = 16;
 /// More groups than an account of ours is ever in.
 const GROUPS_MAX: usize = 4096;
 
@@ -33,8 +36,9 @@ impl Caller {
     ///
     /// No for root and for a system unit, which a service names itself
     /// ([`Caller::kind`]), and wherever it cannot be known: no answer in 2 s, no
-    /// such account, no such group. It takes about a millisecond, on the thread
-    /// that asks; only the same person's other questions wait for it.
+    /// such account, no such group, 16 other questions under way. It takes about
+    /// a millisecond, on the thread that asks; only the same person's other
+    /// questions wait for it.
     ///
     /// Not for the account service itself, whose answer this is.
     pub fn is_administrator(&self) -> bool {
@@ -80,6 +84,9 @@ impl Questions {
         if waited.timed_out() {
             return Err(late());
         }
+        if of.len() >= MOST {
+            return Err(format!("{MOST} other questions are under way"));
+        }
         of.push(uid);
         drop(of);
         let (tell, told) = mpsc::channel();
@@ -103,15 +110,29 @@ impl Questions {
 
 /// Whether the account of `uid` is in `group`, its own group counted.
 pub(crate) fn is_member(uid: u32, group: &CStr) -> Result<bool, String> {
-    // SAFETY: `e`, `b` and `found` are `entry`'s, and `n` is the length of `b`. The
-    // name that is read points into `b`.
-    let person = entry(|e, b, n, found| unsafe { libc::getpwuid_r(uid, e, b, n, found) },
-                       |p: &libc::passwd| (unsafe { CStr::from_ptr(p.pw_name) }.to_owned(), p.pw_gid));
-    let (name, own) = person.map_err(|e| format!("its account: {e}"))?.ok_or("no such account")?;
+    // SAFETY: `e`, `b` and `found` are `entry`'s, and `n` is the length of `b`. What
+    // is found points into `b`.
+    let person = entry(|e, b, n, found| unsafe { libc::getpwuid_r(uid, e, b, n, found) }, |p| unsafe { account_in(p, uid) });
+    let (name, own) = person.map_err(|e| format!("its account: {e}"))?.ok_or("no such account")??;
     // SAFETY: as above.
     let wanted = entry(|e, b, n, found| unsafe { libc::getgrnam_r(group.as_ptr(), e, b, n, found) }, |g: &libc::group| g.gr_gid);
     let wanted = wanted.map_err(|e| format!("the group {group:?}: {e}"))?.ok_or_else(|| format!("no group {group:?}"))?;
     Ok(groups_of(&name, own)?.contains(&wanted))
+}
+
+/// The name and the own group of the account `p`, found for `uid`.
+///
+/// # Safety
+/// Its name is null or the start of a text that ends in a zero byte.
+pub(crate) unsafe fn account_in(p: &libc::passwd, uid: u32) -> Result<(CString, u32), String> {
+    if p.pw_uid != uid {
+        return Err(format!("the account that was found is user {}'s", p.pw_uid));
+    }
+    if p.pw_name.is_null() {
+        return Err("its account has no name".into());
+    }
+    // SAFETY: as the caller says.
+    Ok((unsafe { CStr::from_ptr(p.pw_name) }.to_owned(), p.pw_gid))
 }
 
 /// What `read` takes of the entry that `ask`, one of the C library's lookups,

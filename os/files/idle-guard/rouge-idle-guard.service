@@ -73,7 +73,7 @@ LimitCORE=0
 MemoryMax=64M
 MemorySwapMax=0
 # 20 threads for callers, the accepting one, the main one and room for two more;
-# and for each person who calls one that asks whether they are an administrator.
+# and one for each question whether a caller is an administrator, 16 at most.
 TasksMax=48
 
 [Install]

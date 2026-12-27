@@ -1061,9 +1061,13 @@ pub(crate) mod secret {
             let (from, to) = (u64::from_str_radix(from, 16).unwrap(), u64::from_str_radix(to, 16).unwrap());
             for at in (from..to).step_by(some.len()) {
                 let size = some.len().min((to - at) as usize);
-                // Another test's memory may be gone by now.
+                // A part of it may be gone by now, another test's: what is there still
+                // is looked at.
                 if mem.read_exact_at(&mut some[..size], at).is_err() {
-                    continue;
+                    some.wipe();
+                    for (page, at) in some[..size].chunks_mut(4096).zip((at..).step_by(4096)) {
+                        let _ = mem.read_exact_at(page, at);
+                    }
                 }
                 // Nothing but one byte, as in a stack that was never used: a build
                 // that is not optimized took minutes for those of the other tests.
@@ -1161,7 +1165,7 @@ pub(crate) mod secret {
 /// Who is an administrator is asked of the computer as it is, each time.
 mod administrators {
     use super::*;
-    use crate::administrator::{is_member, Questions};
+    use crate::administrator::{account_in, is_member, Questions, MOST};
     use std::collections::BTreeMap;
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -1217,6 +1221,51 @@ mod administrators {
         go.send(()).unwrap();
         assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(false)));
         assert!(caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+    }
+
+    /// Where nobody answers for many people, one more is no at once, and is asked
+    /// again once one of them has ended.
+    #[test]
+    fn there_are_only_so_many_questions_at_once() {
+        static QUESTIONS: Questions = Questions::new();
+        let (short, uids) = (Duration::from_millis(200), 1000..1000 + MOST as u32);
+        let go = Arc::new(Mutex::new(()));
+        let held = go.lock().unwrap();
+        std::thread::scope(|s| {
+            for uid in uids.clone() {
+                let go = go.clone();
+                s.spawn(move || {
+                    let is = caller_of(uid).is_administrator_by(&QUESTIONS, short, move |_| {
+                        drop(go.lock());
+                        Ok(true)
+                    });
+                    assert!(!is, "{uid}");
+                });
+            }
+        });
+        // Each caller has its answer, and each question is under way still.
+        let t = Instant::now();
+        assert!(!caller_of(uids.end).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)), "asked beside so many");
+        assert!(t.elapsed() < LONG / 2);
+        drop(held);
+        let end = Instant::now() + LONG;
+        while !caller_of(uids.end).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)) {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn an_account_with_no_name_or_another_users_is_no_answer() {
+        // SAFETY: all of it may be zero.
+        let mut p: libc::passwd = unsafe { std::mem::zeroed() };
+        (p.pw_uid, p.pw_gid) = (1000, 1001);
+        // SAFETY: the name is null, and then a text of the C library's kind.
+        let of = |p: &libc::passwd, uid| unsafe { account_in(p, uid) };
+        assert!(of(&p, 1000).is_err());
+        p.pw_name = c"ann".as_ptr().cast_mut();
+        assert_eq!(of(&p, 1000), Ok((c"ann".to_owned(), 1001)));
+        assert!(of(&p, 0).is_err());
     }
 
     /// The C library's own answers, for each account that the computer's own files
