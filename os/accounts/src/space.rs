@@ -2923,7 +2923,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         // Checked again with what was really allocated: the partition may
         // have filled meanwhile (G3).
         let got = plan_.grow_to - sb.size;
-        if my_free.saturating_add(got) < min_free.min(FULL) {
+        if my_free.saturating_add(got) < min_free.min(FULL) || filled_meanwhile() {
             return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free; the partition filled meanwhile",
                                my_free.saturating_add(got) >> 20));
         }
@@ -2967,6 +2967,18 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     plan_.seconds = t0.elapsed().as_secs_f64();
     Ok(plan_)
 }
+
+/// The root tests make the partition read as filled between a sign-in's plan
+/// and its allocation.
+fn filled_meanwhile() -> bool {
+    #[cfg(test)]
+    return FILLED.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    false
+}
+
+#[cfg(test)]
+static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A sign-in's second half, the file system mounted read-write at `path`:
 /// the shrink, if planned (no time limit: until it is done, the folder is
@@ -3103,6 +3115,106 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         before_unmount()
     });
     (v, c)
+}
+
+/// The most a failed sign-in's cut may take: it moves nothing.
+const UNDO_BUDGET: Duration = Duration::from_secs(10);
+
+/// The close of a sign-in that failed, which also gives back the room it had
+/// set aside (T178): the empty end of the file system is cut off, as at a
+/// sign-out (where the sign-in had grown it), and once nothing is mounted the
+/// image is punched beyond the size the folder's superblock then says. `image`:
+/// an open file description of the caller's own (`reopen`). The answer is the
+/// close's alone: whatever fails here is logged, and the room stays set aside
+/// until a later sign-out.
+pub fn close_failed_sign_in(user: &str, image: &File) -> Res<crate::folder::Closed> {
+    let deadline = Instant::now() + crate::folder::flush_ceiling();
+    crate::folder::close_with_then(user, None, deadline,
+        |flushed, deadline| {
+            if flushed {
+                if let Err(e) = cut_empty_end(user, deadline) {
+                    rouge_peer::log!("{user:?}: after a failed sign-in, the folder was not cut back: {e}");
+                }
+            }
+            Ok(())
+        },
+        |closed| {
+            // A file system that lost writes, or is still mounted somewhere,
+            // is left as it is.
+            if !closed.data_may_be_lost && closed.detached.is_empty() {
+                if let Err(e) = punch_unmounted(user, image) {
+                    rouge_peer::log!("{user:?}: after a failed sign-in, nothing was given back: {e}");
+                }
+            }
+        })
+}
+
+/// One resize that moves nothing, to where the last chunk ends (`cut_to`), of
+/// a folder that is mounted and whose sign-in failed. Waits for its program
+/// as a sign-out does, so that nothing of ours is on the mount afterwards.
+fn cut_empty_end(user: &str, deadline: Instant) -> Res<()> {
+    let at = [crate::folder::stage_of(user), format!("{}/user", crate::folder::home_of(user))];
+    let Some(at) = at.iter().find(|p| crate::mounts::is_mounted(p)) else { return Ok(()) };
+    let dir = File::open(at).map_err(|e| format!("{at}: {e}"))?;
+    commit(&dir)?;
+    let (size, _) = dev_info(&dir)?;
+    let used = size.saturating_sub(statfs(&dir)?.1);
+    let to = cut_to(size, used, layout(&dir)?.top);
+    if to >= size {
+        return Ok(());
+    }
+    let r = resize_for(user, &dir, to, UNDO_BUDGET, Some(deadline), &|| None);
+    drop(dir);
+    while strays(user) > 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    match r {
+        Resized::Done => Ok(()),
+        r => Err(format!("the cut to {} MiB: {r:?}", to >> 20)),
+    }
+}
+
+/// Punch the image of a folder that is open and mounted nowhere beyond the
+/// file system its superblock describes (`punch_from`). Nothing at all where
+/// that size cannot be trusted. The caller holds the folder's lock.
+fn punch_unmounted(user: &str, image: &File) -> Res<()> {
+    let node = crate::dm::node(&crate::folder::dm_name(user)?)?;
+    // Refused by the kernel while the device is mounted, in any namespace,
+    // and while it is held nothing mounts it.
+    let mut dev = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_EXCL).open(&node).map_err(|e| format!("{node}: {e}"))?;
+    let mut b = vec![0u8; 4096];
+    {
+        use std::io::{Read, Seek, SeekFrom};
+        dev.seek(SeekFrom::Start(64 << 10)).and_then(|_| dev.read_exact(&mut b)).map_err(|e| format!("read the folder's superblock: {e}"))?;
+    }
+    let len = file_len(image)?;
+    let size = punchable_size(&b, len.saturating_sub(DATA_OFFSET))?;
+    #[cfg(test)]
+    if FAIL_PUNCH.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err("the punch failed (made by the test)".into());
+    }
+    punch(image, punch_from(DATA_OFFSET + size), len)
+}
+
+#[cfg(test)]
+static FAIL_PUNCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The size a superblock gives, if something may be destroyed on its word:
+/// its checksum is right (crc32c, what `mkfs.btrfs` uses here), it is whole
+/// blocks, and it is no larger than `capacity`.
+fn punchable_size(b: &[u8], capacity: u64) -> Res<u64> {
+    let sb = parse_super(b)?;
+    if b.len() < 4096 || b[196..198] != [0, 0] || b[..4] != crc32c(&b[32..4096]).to_le_bytes() {
+        return Err("the folder's superblock does not match its checksum".into());
+    }
+    if sb.size == 0 || sb.size % 4096 != 0 || sb.size > capacity {
+        return Err(format!("the folder's superblock says {} bytes, on an image with room for {capacity}", sb.size));
+    }
+    Ok(sb.size)
+}
+
+fn crc32c(b: &[u8]) -> u32 {
+    !b.iter().fold(!0u32, |c, x| (0..8).fold(c ^ u32::from(*x), |c, _| (c >> 1) ^ (0x82F6_3B78 & (c & 1).wrapping_neg())))
 }
 
 /// `give_back`'s reason when a cut was not begun: too little time was left.
@@ -3649,6 +3761,29 @@ mod tests {
 
     fn h(size: u64, free: u64) -> Have {
         Have { size, free, max: 1000 * G }
+    }
+
+    // Task T178: nothing is punched on the word of a superblock that may be wrong.
+    #[test]
+    fn a_size_is_punched_beyond_only_from_a_superblock_that_holds() {
+        assert_eq!(crc32c(b"123456789"), 0xE306_9283);
+        let sb = |size: u64| {
+            let mut b = vec![0u8; 4096];
+            b[64..72].copy_from_slice(b"_BHRfS_M");
+            for (at, v) in [(136, 1u64), (201, 1), (209, size)] {
+                b[at..at + 8].copy_from_slice(&v.to_le_bytes());
+            }
+            let c = crc32c(&b[32..]);
+            b[..4].copy_from_slice(&c.to_le_bytes());
+            b
+        };
+        assert_eq!(punchable_size(&sb(G), 2 * G), Ok(G));
+        for (b, capacity) in [(sb(0), G), (sb(G + 512), 2 * G), (sb(2 * G), G), (vec![0; 4096], G), (sb(G)[..300].to_vec(), 2 * G)] {
+            assert!(punchable_size(&b, capacity).is_err());
+        }
+        let mut spoiled = sb(G);
+        spoiled[210] ^= 1;
+        assert!(punchable_size(&spoiled, 2 * G).is_err(), "a size the checksum does not cover");
     }
 
     /// Tests that hold or read the floors held run one at a time (the
@@ -4512,7 +4647,7 @@ mod root {
             Ok(plan)
         })();
         if r.is_err() {
-            let _ = folder::close(user);
+            close_failed_sign_in(user, &reopen(dev.image()).unwrap()).expect("the close");
         }
         r
     }
@@ -6042,6 +6177,75 @@ mod root {
         assert!(late.is_empty(), "over their limits: {late:?}");
         sign_out("wb");
         sign_out("wa");
+    }
+
+    /// What op_signin does up to a failure after the mount: before the growth,
+    /// or after it (`grown`).
+    fn failed_sign_in(user: &str, vk: &VolumeKey, grown: bool) -> Res<()> {
+        sh("udevadm settle -t 10");
+        let dev = disk().device(user)?;
+        dev.activate_with_key(&folder::new_dm_name(user)?, vk)?;
+        let fl = folder_lock(user);
+        let r = (|| {
+            let _held = try_lock_for(&fl, FOLDER_WAIT).ok_or("Busy")?;
+            let plan = {
+                let _g = lock_within(FOLDER_WAIT).ok_or("Busy")?;
+                before_mount(user, dev.image(), &crate::dm::node(&folder::dm_name(user)?)?)?
+            };
+            let top = folder::mount_top(user)?;
+            if grown {
+                let size = after_mount(user, &plan, dev.image(), &top.to_string_lossy())?;
+                assert!(size > plan.found + (1 << 30), "the sign-in did not grow the folder");
+            }
+            Err("made by the test".to_string())
+        })();
+        close_failed_sign_in(user, &reopen(dev.image())?).expect("the close");
+        r
+    }
+
+    /// The files of a signed-in folder and what they hold.
+    fn t178_sums(user: &str) -> String {
+        out(&format!("cd {}/user && sha256sum t178-*", folder::home_of(user)))
+    }
+
+    // Task T178: what a sign-in set aside is given back when it fails.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_that_fails_gives_back_the_room_it_set_aside() {
+        let base = setup("t178-back", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("fa", 6 << 30);
+        let img = disk().image("fa").unwrap();
+        sign_in("fa", &vk).unwrap();
+        assert!(sh(&format!("cd {}/user && head -c 40M /dev/urandom > t178-a && head -c 1M /dev/urandom > t178-b && sync -f .",
+                            folder::home_of("fa"))));
+        let whole = t178_sums("fa");
+        assert!(whole.contains("t178-b"), "{whole}");
+        sign_out("fa");
+        let held = allocated_bytes(&img);
+        let slack = 2 * STEP;
+        for (what, grown) in [("after the mount", false), ("after the growth", true)] {
+            assert_eq!(failed_sign_in("fa", &vk, grown).unwrap_err(), "made by the test");
+            let now = allocated_bytes(&img);
+            eprintln!("MEASURE {what}: {} -> {} MiB set aside", held >> 20, now >> 20);
+            assert!(now <= held + slack, "{what}: {} MiB stayed set aside, {} MiB before", now >> 20, held >> 20);
+        }
+        FILLED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let e = sign_in("fa", &vk).unwrap_err();
+        assert!(e.contains("filled meanwhile"), "{e}");
+        let now = allocated_bytes(&img);
+        eprintln!("MEASURE filled meanwhile: {} -> {} MiB set aside", held >> 20, now >> 20);
+        assert!(now <= held + slack, "filled meanwhile: {} MiB stayed set aside", now >> 20);
+        // A punch that fails changes nothing of the close's answer.
+        FAIL_PUNCH.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(failed_sign_in("fa", &vk, false).unwrap_err(), "made by the test");
+        FAIL_PUNCH.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(allocated_bytes(&img) > held + slack, "the failing punch was not reached");
+        assert_eq!(failed_sign_in("fa", &vk, false).unwrap_err(), "made by the test");
+        sign_in("fa", &vk).unwrap();
+        assert_eq!(t178_sums("fa"), whole);
+        rule_holds("fa");
+        sign_out("fa");
     }
 
     /// A growth that a request stops while its room is being set aside grows

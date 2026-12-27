@@ -771,7 +771,11 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         let (note, plan, size, set_aside, held) = match r {
             Ok(n) => n,
             Err(e) => {
-                if let Err(c) = folder::close(name) {
+                let closed = match space::reopen(dev.image()) {
+                    Ok(image) => space::close_failed_sign_in(name, &image),
+                    Err(_) => folder::close(name),
+                };
+                if let Err(c) = closed {
                     rouge_peer::log!("{name}: closing after a failed sign-in: {c}");
                 }
                 return Err(e);
