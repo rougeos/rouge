@@ -35,10 +35,10 @@ Windows encrypts its drives by itself on many new PCs, often without a word. It 
 Do this in Windows, before you change anything in the firmware. Our stick starts only after that change, so it can warn you, but no longer prevent it.
 
 1. **Look what is encrypted.** Open a terminal as administrator (right click on the Start button) and type `manage-bde -status`. "Fully Decrypted" on every drive: nothing to do, go on with section 4.
-2. **Have the recovery key of each encrypted drive,** on paper or on another device: [account.microsoft.com/devices/recoverykey](https://account.microsoft.com/devices/recoverykey), or `manage-bde -protectors -get C:`. Do not go on without it.
+2. **Have the recovery key of each encrypted drive,** on paper or on another device: [account.microsoft.com/devices/recoverykey](https://account.microsoft.com/devices/recoverykey), or `manage-bde -protectors -get C:`. The key of a school's or a company's computer is with them, not on that page: ask them. Do not go on without it.
 3. **Pause the protection** of each one: `manage-bde -protectors -disable C:` (then the same with `D:` and so on).
 4. **Restart into the firmware, not into Windows:** `shutdown /r /fw /t 0`. The pause of the Windows drive ends the next time that Windows starts.
-5. **When all is done, start Windows once,** also if you gave up on the way. Until then the drive's key lies open on it, and anyone who has the computer can read it. `manage-bde -status` should then say "Protection On" for every drive; `manage-bde -protectors -enable D:` switches it on where it does not.
+5. **When all is done, start Windows once,** also if you gave up on the way. Our system starts by itself now, and its start menu does not list Windows on another disk. So choose Windows in the computer's own start menu: a key right after switching on, often F12, F11, F9 or Esc. Until then the drive's key lies open on it, and anyone who has the computer can read it. `manage-bde -status` should then say "Protection On" for every drive; `manage-bde -protectors -enable D:` switches it on where it does not.
 
 The security chip: never clear it while you still need a drive that Windows encrypted.
 
@@ -126,6 +126,7 @@ The command and the installer's service look for drives that Windows encrypted (
 | its protection is paused, or was never switched on | goes on; the last line of every ending is to start Windows once, when nothing was installed too |
 | opened by a password that a person types | goes on: our change does not touch that |
 
+- **A drive that belongs to another computer,** in a USB case say, stops it too: unplug it and begin again. For this computer's own Windows that is no way out. It meets the changed settings when its disk is back.
 - **Every drive counts.** With C: paused and D: beside it still on, the installation stops for D:, and the last line still says to start Windows once, for C:.
 - **A person can go on all the same,** with the recovery key at hand or when nothing on that drive is needed. The command asks for a `yes` for each disk, by its name.
 - **On the disk that is erased** a Windows drive stops nothing: the question about that disk says what is on it.

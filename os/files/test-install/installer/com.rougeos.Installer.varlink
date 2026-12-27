@@ -72,6 +72,9 @@ type Computer (
   # key lies open on it until Windows has started once. So the last words of
   # every ending are "start Windows once", when the person is refused, turns
   # back or switches off too. After a Start, Watch's start_windows counts.
+  # Say how: our system starts by itself, and our start menu does not list
+  # Windows on another disk. It is chosen in the computer's own start menu
+  # (often F12, F11, F9 or Esc, right after switching on).
   start_windows: bool
 )
 
@@ -103,7 +106,8 @@ type InstallPlan (
   note: ?Note,
   # The disks that stay and hold a drive which Windows may open only with its
   # recovery key (48 digits) afterwards. Not empty: the screens stop here and
-  # say what to do in Windows first (os/docs/install.md, section 3). A person
+  # say what to do in Windows first (os/docs/install.md, section 3), or to
+  # unplug a drive that belongs to another computer, and Plan again. A person
   # who has the key, or gave the drive up, says so in one confirmation that
   # names the disk; without it Start is refused.
   windows: []Note,

@@ -1894,9 +1894,12 @@ with tempfile.TemporaryDirectory() as d:
     on, off = windows_drive(CHIP, RECOVERY), windows_drive(CHIP, RECOVERY, CLEAR)
     check("a Windows drive: copies that disagree", state_of({**off, 2 << 20: on[2 << 20]}) == "unknown")
     check("a Windows drive that ends too early", state_of({at: on[at] for at in (0, 1 << 20)}, 2 << 20) == "unknown")
-    togo = bytearray(on[0])
-    togo[3:11], togo[424:464], togo[160:200] = b"MSWIN4.1", togo[160:200], bytes(40)
-    check("a Windows drive on a stick (To Go)", state_of({**on, 0: bytes(togo)}) == "active")
+    got = [state_of(windows_drive(CHIP, RECOVERY, *more, to_go=to_go, second_id=second_id))
+           for to_go in (False, True) for second_id in (False, True) for more in ((), (CLEAR,))]
+    check("a Windows drive with a stick's kind of header (To Go), or with the second id: read the same",
+          got == ["active", "paused"] * 4, got)
+    check("and a damaged one is not passed over", state_of(windows_drive(CHIP, to_go=True, second_id=True, damaged=(0,))) == "unknown")
+    togo = bytearray(windows_drive(CHIP, to_go=True)[0])
     togo[424] ^= 1
     for what, first in (("an ordinary FAT of an old Windows", bytes(togo)), ("NTFS", b"\xebR\x90NTFS    "), ("nothing", b"")):
         check(f"no Windows drive: {what}", state_of({0: first}) is None)
@@ -2328,7 +2331,7 @@ for state, ((code, last, disk_asked, installed), questions, lines, (_, _, _, wen
         (k, v) for k, v in ends.items() if k in ("active", "no_key", "unknown")):
     check(f"a Windows drive on another disk, {state}: stops with nothing written, and says what to do first",
           code == 1 and last.endswith("nothing written") and not disk_asked and not installed and len(questions) == 1
-          and "sdc" in questions[0] and "manage-bde -protectors -disable" in "".join(lines), (code, last, questions))
+          and "sdc" in questions[0] and "unplug it" in "".join(lines) and "manage-bde -protectors -disable" in "".join(lines), (code, last, questions))
     check(f"and yes goes on, {state}", went_on and again[-1] == "the disk"
           and ("recovery key" in again[0]) == (state != "no_key"), again)
 check("a Windows drive on the disk to erase: no further question", ends["erased"][0][3] and ends["erased"][1] == ["the disk"], ends["erased"])

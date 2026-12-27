@@ -1442,7 +1442,9 @@ def btrfs_devices(node):
 #   paused: its key lies open on it until Windows has started once
 WINDOWS_STATES = ("no_key", "active", "unknown", "paused")
 FVE = b"-FVE-FS-"
-FVE_ID = uuid.UUID("4967d63b-2e29-4ad8-8399-f6a339e3d001")
+# Windows writes either id (the second for its "encrypt on write"), with the same
+# table behind it. A wrong table would hold no whole copy, and say "unknown".
+FVE_IDS = {uuid.UUID(x).bytes_le for x in ("4967d63b-2e29-4ad8-8399-f6a339e3d001", "92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8")}
 FVE_MAX = 64 << 10
 
 
@@ -1476,7 +1478,7 @@ def windows_state(node):
     try:
         end, first = os.lseek(fd, 0, os.SEEK_END), os.pread(fd, 512, 0)
         # A stick's (To Go) begins like any FAT, but for an id.
-        to_go = first[3:11] == b"MSWIN4.1" and first[424:440] == FVE_ID.bytes_le
+        to_go = first[3:11] == b"MSWIN4.1" and first[424:440] in FVE_IDS
         if first[3:11] != FVE and not to_go:
             return None
         table = 440 if to_go else 176
@@ -1521,19 +1523,22 @@ def windows_here():
 def windows_lock(states, disk, model="", serial="", size_bytes=""):
     """Why an installation stops for drives in these states on a disk that
     stays, or None. The firmware's settings have changed by now, or the stick
-    would not have started, so all it can do is say so in time."""
+    would not have started, so all it can do is say so in time. Unplugging is
+    the way out for somebody else's drive alone: this computer's own Windows
+    meets the changed settings when its disk is back."""
     state = states[0] if states else None
     drive = f"{disk} holds a drive that Windows encrypted, and its protection is on"
+    unplug = "If it belongs to another computer, unplug it."
     if state == "active":
-        return Why("windows_active", f"{drive}. After this installation Windows may ask for its recovery key.",
+        return Why("windows_active", f"{drive}. After this installation Windows may ask for its recovery key. {unplug}",
                    model=model, serial=serial, size_bytes=size_bytes)
     if state == "no_key":
         return Why("windows_no_key", f"{drive}. It has no recovery key: if Windows asks for one after this "
-                                     "installation, nobody can open it.",
+                                     f"installation, nobody can open it. {unplug}",
                    model=model, serial=serial, size_bytes=size_bytes)
     if state == "unknown":
         return Why("windows_unknown", f"It cannot be read whether {disk} holds a drive that Windows encrypted. If it "
-                                      "does, Windows may ask for its recovery key after this installation.",
+                                      f"does, Windows may ask for its recovery key after this installation. {unplug}",
                    model=model, serial=serial, size_bytes=size_bytes)
     return None
 
@@ -2190,11 +2195,13 @@ CHIP_OF_WINDOWS = ("the security chip does not work for this system, perhaps bec
                    "recovery keys alone")
 WINDOWS_FIRST = """To keep it open, before anything is installed:
   1. Set the firmware's settings back as they were, and start Windows. If it asks for the recovery key now, type it in.
-  2. Have the recovery key of every encrypted drive at hand (account.microsoft.com/devices/recoverykey).
+  2. Have the recovery key of every encrypted drive at hand (account.microsoft.com/devices/recoverykey; for a computer of
+     a school or a company, they have it).
   3. Pause the protection, in a terminal run as administrator: manage-bde -protectors -disable C:
   4. Without starting Windows again, change the firmware's settings and start from this stick."""
 START_WINDOWS = ("last of all, start Windows once: its protection is paused, and until then anyone who has this "
-                 "computer can read the drive")
+                 "computer can read the drive. Choose Windows in the computer's own start menu (often F12, F11, F9 or Esc, "
+                 "right after switching on)")
 
 
 # Beside another system, whose files may hang on the same chip.
