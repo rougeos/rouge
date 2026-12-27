@@ -608,6 +608,34 @@ mod accept {
         let _ = std::fs::remove_file(&p);
     }
 
+    // T1988: whoever reads the log can be gone. The line for a refused caller is
+    // written on the accepting thread, which serves the next one all the same.
+    // In a process of its own, whose log nobody reads.
+    #[test]
+    fn a_log_that_nobody_reads_does_not_end_the_loop() {
+        const CHILD: &str = "ROUGE_PEER_TEST_LOG";
+        if std::env::var_os(CHILD).is_none() {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            let ended = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture", "tests::accept::a_log_that_nobody_reads_does_not_end_the_loop"])
+                .env(CHILD, "1")
+                .stderr(writer)
+                .output()
+                .unwrap();
+            assert!(ended.status.success(), "{}", String::from_utf8_lossy(&ended.stdout));
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let (p, _, _) = run(vec![None, Some(1000)], Slots::new(4, 32), b"no".to_vec(), move |_, _| tx.lock().unwrap().send(()).unwrap());
+        let _refused = UnixStream::connect(&p).unwrap();
+        let _next = UnixStream::connect(&p).unwrap();
+        let served = rx.recv_timeout(Duration::from_secs(5));
+        let _ = std::fs::remove_file(&p);
+        served.expect("the next caller was not served");
+    }
+
     // A refusal is sent without waiting: a refused caller that never reads
     // does not hold the loop.
     #[test]
