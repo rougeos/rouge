@@ -98,7 +98,7 @@ pub fn states(p: &mut Probe) {
     let title = p.title_since(v, since, "/", LIMIT).map(|t| t.1);
     check("states.a-reload-after-a-stop-opens-that-page", is_stopped && title.as_deref() == Some("/b 2") && site.times("/slow") == 1, (is_stopped, title, site.times("/slow")));
 
-    // The same without the stop. Said, not judged: what the engine does is the engine's.
+    // The same without the stop.
     p.views[v].1.navigate(&format!("{}/slow", site.address));
     site.was_asked("/slow", 2);
     p.views[v].1.reload();
@@ -106,11 +106,12 @@ pub fn states(p: &mut Probe) {
     while site.times("/b") < 3 && site.times("/slow") < 3 && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(10));
     }
-    println!("SAYS states.a-reload-while-another-loads: the page that is there asked for {} times, the other {}", site.times("/b"), site.times("/slow"));
+    check("states.a-reload-while-another-loads-opens-the-page-that-is-there", (site.times("/b"), site.times("/slow")) == (3, 2), (site.times("/b"), site.times("/slow")));
     p.views[v].1.stop();
     let since = Instant::now();
     p.views[v].1.navigate(&page);
-    check("states.goes-on", p.title_since(v, since, "/b ", LIMIT).is_some(), site.times("/b"));
+    // The fourth: the third may still be told after this, and what is asked of it would go with it.
+    check("states.goes-on", p.title_since(v, since, "/b 4", LIMIT).is_some(), site.times("/b"));
 
     // A page that says too much, and the one beside it.
     let since = Instant::now();

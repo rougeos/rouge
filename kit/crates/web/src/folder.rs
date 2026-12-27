@@ -1,7 +1,9 @@
 //! Where an engine keeps its files: in the app's own cache, or in a folder of one run where the app has
 //! none. Nobody but the person gets in, and two apps never share one.
 
+use std::collections::hash_map::RandomState;
 use std::fs::{DirBuilder, Permissions, remove_dir_all, set_permissions};
+use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::Path;
@@ -37,19 +39,15 @@ pub fn kept(cache: &Path) -> Option<String> {
     path.into_os_string().into_string().ok()
 }
 
-/// A new one, in the folder for files of the moment. Everybody may write there, so a name that is taken
-/// is somebody's, and never used.
+/// A new one, in the folder for files of the moment. Everybody may write there, so one that is there
+/// already is somebody's, and never used. No name comes twice: of two that remove a folder, the later one
+/// would take the next run's.
 pub fn new() -> io::Result<Folder> {
-    let stem = std::env::temp_dir().join(format!("kit-web-{}", std::process::id()));
-    let stem = stem.to_str().ok_or(io::ErrorKind::InvalidInput)?;
-    for n in 0..1000 {
-        let path = format!("{stem}-{n}");
-        match make(Path::new(&path)) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-            made => return made.map(|()| Folder { path, is_new: true }),
-        }
-    }
-    Err(io::ErrorKind::AlreadyExists.into())
+    let chance = RandomState::new().build_hasher().finish();
+    let path = std::env::temp_dir().join(format!("kit-web-{}-{chance:016x}", std::process::id()));
+    let folder = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    make(&path)?;
+    Ok(Folder { path: folder.into(), is_new: true })
 }
 
 fn make(path: &Path) -> io::Result<()> {
@@ -85,6 +83,7 @@ mod tests {
         let gone = one.path.clone();
         drop(one);
         assert!(!Path::new(&gone).exists() && Path::new(&two.path).exists());
+        assert_ne!(new().unwrap().path, gone, "a name that was used");
     }
 
     #[test]
