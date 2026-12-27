@@ -171,26 +171,32 @@ def confirm():
     os.unlink(f"{ORDERS}/confirm")
 
 
-def ended_at(what, step, stage, wanted):
-    """The key confirmed, the service held at `step` and killed there: the
-    state goes on to `wanted`. Returns the number of states before that, and
-    when the service ended."""
+def ended_at(what, step, stage):
+    """The key confirmed, the service held at `step` and killed there. Returns
+    the number of states before that, and when the service ended."""
     with open(PAUSE, "w") as f:
         f.write(step)
     confirm()
     is_held = wait(lambda: os.path.exists(PAUSED), 60) and wait(lambda: labels(-1)[0].split()[0] == stage, 10)
     since = len(states())
     check(f"{what}: held there, the state is {stage}", is_held, labels(-3))
-    end = end_service()
+    return since, end_service()
+
+
+def goes_on(what, stage, wanted, since, end):
+    """The operation's own next state, after the service has ended in `stage`."""
     left = until(since, lambda label: label.split()[0] != stage, STAYS)
     took = f"after {max(0, left[0] - end):.1f} s" if left else f"nothing else in {STAYS} s"
-    check(f"{what}: the picture does not stay", left and left[1] == wanted, f"{labels(since)}, {took}")
-    return since, end
+    check(f"{what}: the state goes on to {wanted}", left and left[1] == wanted, f"{labels(since)}, {took}")
 
 
-def to_sign_in_screen(what, end):
+def to_sign_in_screen(what, since, end):
+    """With an account there, the service ends the setup as soon as it is back
+    (os/accounts/src/first.rs, `start`): the program may not get to say that
+    it is over, but it may say nothing else."""
     came = wait(lambda: active(GREETER) and not active(UNIT), 120)
     check(f"{what}: the sign-in screen comes", came, f"after {time.monotonic() - end:.1f} s" if came else "not in 120 s")
+    check(f"{what}: the setup says nothing else before it", set(labels(since)) <= {"over"}, labels(since))
     check(f"{what}: the account is there", '"not-new"' in sh("rouge-accounts", "computer-state")[1])
 
 
@@ -283,12 +289,13 @@ def confirm_ended():
     user = shown[-1]["user"]
     # The steps of `publish` (os/accounts/src/steps.rs): the record of the account is written between them.
     what = "the service ended in confirm, before the record"
-    since, _ = ended_at(what, f"create {user} 5", "confirming", "ready undone")
+    since, end = ended_at(what, f"create {user} 5", "confirming")
+    goes_on(what, "confirming", "ready undone", since, end)
     to_key(what, since, True)
     search(what)
     what = "the service ended in confirm, after the record"
-    _, end = ended_at(what, f"create {user} 6", "confirming", "over")
-    to_sign_in_screen(what, end)
+    since, end = ended_at(what, f"create {user} 6", "confirming")
+    to_sign_in_screen(what, since, end)
     key_opens()
     search(what)
 
@@ -296,8 +303,9 @@ def confirm_ended():
 def signin_ended():
     to_key("a new computer", 0, False, 180)
     what = "the service ended in signin"
-    _, end = ended_at(what, f"signin {shown[-1]['user']} 1", "signingIn", "over")
-    to_sign_in_screen(what, end)
+    since, end = ended_at(what, f"signin {shown[-1]['user']} 1", "signingIn")
+    goes_on(what, "signingIn", "over", since, end)
+    to_sign_in_screen(what, since, end)
     key_opens()
     search(what)
 
@@ -320,11 +328,11 @@ def faults():
             word = "check"
         check(f"with {fault}, red: {name}", results.pop(name) is False)
 
-    def after_start_again(run):
-        def go():
+    def after_start_again(what, step, stage, wanted):
+        def run():
             to_key("started again", kill_program(), True)
-            run()
-        return go
+            goes_on(what, stage, wanted, *ended_at(what, step, stage))
+        return run
 
     to_key("a new computer", 0, False, 180)
     user = shown[-1]["user"]
@@ -332,12 +340,12 @@ def faults():
              lambda: to_key("no mark", kill_program(), True),
              "no mark: the first page says that the key shown before opens nothing")
     seen_red("a connection lost in confirm not acted on", 'case "confirming": return onAnswerToConfirm(undefined);', 'case "confirming": return;',
-             after_start_again(lambda: ended_at("lost in confirm", f"create {user} 5", "confirming", "ready undone")),
-             "lost in confirm: the picture does not stay")
+             after_start_again("lost in confirm", f"create {user} 5", "confirming", "ready undone"),
+             "lost in confirm: the state goes on to ready undone")
     seen_red("a connection lost in signin not acted on", 'case "signingIn":\n          note("the sign-in ended with no answer");\n          return endByState({ kind: "undone" });',
              'case "signingIn": return;',
-             after_start_again(lambda: ended_at("lost in signin", f"signin {user} 1", "signingIn", "over")),
-             "lost in signin: the picture does not stay")
+             after_start_again("lost in signin", f"signin {user} 1", "signingIn", "over"),
+             "lost in signin: the state goes on to over")
 
 
 PARTS = {"at-key": at_key, "signed-in": signed_in, "confirm-ended": confirm_ended, "signin-ended": signin_ended, "faults": faults}

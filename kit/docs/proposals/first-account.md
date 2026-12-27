@@ -345,7 +345,8 @@ operation, and root's side of 1 to 4 (`guest.py`, whose head says how both come 
 2. The program is killed while the key is shown, and after the start the computer is `new`, and the first page says
    that the key shown before opens nothing. The computer is switched off there: the same.
 3. The service is killed during `confirm`, before and after the account's record is written, and during `signin`. Each
-   ends at the sign-in screen or the first page, never at a picture that stays.
+   ends at the sign-in screen or the first page, never at a picture that stays. With an account there, the service ends
+   the setup itself as soon as it is back, about a second later: mostly before the program has asked `state` again.
 4. After each of these the journal, the kept dumps and the setup's folder are searched for the password and the keys.
 5. The running program has no core limit above zero, no `KIT_` trace and no `KIT_INSPECT` (OS's test, with a stand-in).
 
