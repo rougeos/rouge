@@ -51,7 +51,7 @@ A program cannot yet ask why something did not start. Files or the desktop telli
 | `os/system-programs/rule.bpf.c` | The rule: a BPF security module on `bprm_check_security`, `mmap_file` and `file_mprotect`. Declared "Dual MIT/GPL", which the kernel requires of such a module: this one file is offered under MIT or GPL-2.0 (`NOTICE`, `COPYING`) |
 | `rouge-system-programs.service` | Loads it early in the start, before anyone can sign in (`systemd-user-sessions.service`), pins it under `/sys/fs/bpf/rouge-system-programs/`, ends. About 100 ms (aarch64 VM), most of it processor time |
 | A stop of that unit, a restart, a shut-down | Unpins: the rule is gone. A start loads it again, in the unit's state |
-| `rouge-system-programs-journal.service` | Writes its lines. The rule does not depend on it. About 1.2 MiB |
+| `rouge-system-programs-journal.service` | Writes its lines. The rule does not depend on it. It starts at the end of the start (after `multi-user.target`): the journal's writer starts once the places it is locked out of are there, and lines from before wait in the kernel. About 1.2 MiB |
 | `/usr/libexec/rouge-system-programs/rouge-system-programs mode [log\|refuse]` | Reads or changes the state, as root, until the next start |
 
 The state at a start is the argument of `load` in the loader's unit.

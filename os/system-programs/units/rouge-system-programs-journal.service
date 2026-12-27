@@ -1,14 +1,17 @@
 # Writes what the rule says to the journal: one line a refusal (or, in log
 # only, a would-be one). The rule does not depend on it: if it ends, the rule
-# stays, and lines wait in the kernel until the room for them is full.
+# stays, and lines wait in the kernel until the room for them is full (some
+# 220; the rule makes 30 at once and then one a second).
+#
+# So it need not be early, and starts once the places it is locked out of are
+# there: it keeps the default dependencies and starts after
+# multi-user.target, behind the services that mount under /run at their start.
+# A mount made after a unit's start arrives in it without the unit's locks.
 [Unit]
 Description=Rouge: the journal of programs from outside the system
-DefaultDependencies=no
 RequiresMountsFor=/sys/fs/bpf /etc /var/tmp
 Requires=rouge-system-programs.service
-After=rouge-system-programs.service systemd-journald.socket
-Before=shutdown.target
-Conflicts=shutdown.target
+After=rouge-system-programs.service multi-user.target
 StartLimitIntervalSec=0
 
 [Service]

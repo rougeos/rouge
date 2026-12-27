@@ -69,6 +69,8 @@ config:
   - install -Dm644 -t "%{install-root}%{unitdir}" units/rouge-system-programs.service units/rouge-system-programs-journal.service
   - install -d "%{install-root}%{unitdir}/sysinit.target.wants"
   - ln -s ../rouge-system-programs.service "%{install-root}%{unitdir}/sysinit.target.wants/"
-  - ln -s ../rouge-system-programs-journal.service "%{install-root}%{unitdir}/sysinit.target.wants/"
+  # The journal's writer is not early (see its unit).
+  - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
+  - ln -s ../rouge-system-programs-journal.service "%{install-root}%{unitdir}/multi-user.target.wants/"
   # MIT for the folder; rule.bpf.c is also offered under the GPL (NOTICE).
   - install -Dm644 -t "%{install-root}%{datadir}/licenses/rouge-system-programs" LICENSE NOTICE COPYING
