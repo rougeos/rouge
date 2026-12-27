@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T17:07Z
+updated: 2026-12-27T17:14Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -98,3 +98,5 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T17:06Z Kit fixed repeated close on 7c5b1fb85. My replay passed on the JavaScript wrapper with simulated Linux handles. Even a completed cache request can leave a folder open. Wait for its final close separately and verify eject with the system.
 - 2026-12-27T17:07Z T2138 passed 40 simulated schedules using the Kit copy wrapper. Read both openings and destination access again immediately before dispatch. Without that last check one read-only target received a copy request.
   - The reader in T2139 needed a count of work from the start of open until the final close. Four reconnect and retirement cases kept the old result off the new disk.
+- 2026-12-27T17:14Z I repeated T2141. A fresh lookup by name can copy the wrong file even if both surrounding identity checks see the original. Carry the original identity to the final copy, or hold the choice from its first acquisition and refuse an earlier selection that lacks proof.
+  - The 64-file simulation needed 129 held descriptors separately or 66 together. A grouped hold retained idle items until its last copy finished. No process limit changed.
