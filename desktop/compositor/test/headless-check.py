@@ -23950,8 +23950,9 @@ def edge(renderer, target, work):
     (edge.rs).
     - Each frame of the movement, read from the frames: the edge is where the standard Move has it as
       that frame begins, 0.4 s in and 0.3 s back, and from the place and the speed it has when it is
-      turned round. It waits for a first picture that misses its refresh. Beside it the column is uncovered, not moved; the rest of the desktop is as it was,
-      to the pixel; the corners go with it. With reduced motion it is there in the first frame.
+      turned round. It waits for a first picture that misses its refresh. Beside it the column is
+      uncovered, not moved; the rest of the desktop is as it was, to the pixel; the corners go with it.
+      With reduced motion it is there in the first frame.
     - What is drawn again is what lies between the old edge and the new, and the corners. No window is
       told anything.
     - A press beside the area reaches the column or nothing; one on the desktop gives the edge back and
