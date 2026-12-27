@@ -1,0 +1,16 @@
+// Only the system reads and changes the networks until the service is there
+// (D411, T897).
+//
+// Every right of NetworkManager's is refused to everyone, at once and
+// without a question, administrators included. Root is not asked: polkit and
+// NetworkManager let it through before any rule is read. Reading the state
+// is no right of polkit's: the bus closes it, to everyone but root
+// (rouge-network.conf).
+//
+// The service of ours that people's screens will go through (T898) gets an
+// opening of its own here when it lands: for the service, not for a person.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0)
+        return polkit.Result.NO;
+    return polkit.Result.NOT_HANDLED;
+});

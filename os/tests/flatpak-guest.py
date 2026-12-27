@@ -2004,7 +2004,13 @@ def secrets(user, other):
     home = f"/home/{user}"
     folder = f"{home}/apps/{APP}"
     file = f"{folder}/secret"
+    # Flathub is off while the two install: the apps' runtime is not there, so
+    # every source that is on is asked for it, and here nothing answers for
+    # Flathub. That took 244 s in one run, and the other person's session, which
+    # stays for 60 s after they left, was gone by then.
+    off = [as_user(u, "flatpak remote-modify --user --disable flathub") for u in (user, other)]
     res = {"install": secrets_install(user, [APP, SECOND]), "install_other": secrets_install(other, [APP])}
+    res["flathub"] = off + [as_user(u, "flatpak remote-modify --user --enable flathub") for u in (user, other)]
 
     def ctl(what):
         return as_user(user, f"systemctl --user {what}")

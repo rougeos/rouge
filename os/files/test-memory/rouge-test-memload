@@ -16,7 +16,12 @@
 #       every PERIOD ms (default 50) wakes, reads every page of it and
 #       records how late it was and how long the read took. Writes a line
 #       per second to FILE (default stdout): count, the worst delay and the
-#       99th percentile, in ms, over the last second. Runs until killed.
+#       99th percentile, in ms, over the last second; and what the worst wake
+#       was made of: how late it was, how long the read took, and, for the
+#       wake and for its whole second ("wake/second"), the ms that the machine
+#       under this one took from the processors (steal, all of them together,
+#       in steps of 10), that some task here waited for a processor (cpu),
+#       and that the probe itself did (own). Runs until killed.
 #   rouge-test-memload forkbomb
 #       Forks without end; each child sleeps. For the tasks limit test.
 #
@@ -122,6 +127,24 @@ def fill(mb, rate, hot, seed, spread=False):
         time.sleep(max(0.0, 1.0 - (time.monotonic() - t)))
 
 
+def opened(path):
+    try:
+        return os.open(path, os.O_RDONLY)
+    except OSError:
+        return None
+
+
+def held(stat, pressure, own):
+    """What the processors were kept for since the start, in ms: stolen, waited
+    for by some task, waited for by this process. From files that stay open, so
+    that a reading asks for no memory while there is none."""
+    def field(fd, take):
+        return float(take(os.pread(fd, 512, 0).decode())) if fd is not None else float("nan")
+    return (field(stat, lambda s: s.split(None, 9)[8]) * 1000 / os.sysconf("SC_CLK_TCK"),
+            field(pressure, lambda s: s.split("total=")[1].split()[0]) / 1000,
+            field(own, lambda s: s.split()[1]) / 1e6)
+
+
 def probe(mb, period, out):
     n = mb * 256
     m = mmap.mmap(-1, n * PAGE, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
@@ -129,6 +152,8 @@ def probe(mb, period, out):
     for i in range(n):
         m[i * PAGE:i * PAGE + 64] = rng.randbytes(64)
     f = open(out, "a", buffering=1) if out else sys.stdout
+    files = [opened(p) for p in ("/proc/stat", "/proc/pressure/cpu", "/proc/self/schedstat")]
+    before = began = held(*files)
     lat = []
     nxt = time.monotonic() + period
     sec = time.monotonic() + 1
@@ -139,15 +164,20 @@ def probe(mb, period, out):
         for i in range(0, n * PAGE, PAGE):
             s += m[i]
         done = time.monotonic()
-        lat.append((done - nxt) * 1000)
+        now = held(*files)
+        lat.append(((done - nxt) * 1000, (woke - nxt) * 1000, (done - woke) * 1000,
+                    [b - a for a, b in zip(before, now)]))
+        before = now
         nxt += period
         if nxt < done:
             nxt = done + period
         if done >= sec:
-            lat.sort()
-            p99 = lat[min(len(lat) - 1, int(len(lat) * 0.99))]
-            f.write(f"{time.time():.1f} n={len(lat)} max={lat[-1]:.1f} p99={p99:.1f}\n")
-            lat = []
+            lat.sort(key=lambda w: w[0])
+            p99 = lat[min(len(lat) - 1, int(len(lat) * 0.99))][0]
+            worst, late, read, wake = lat[-1]
+            waits = " ".join(f"{name}={a:.0f}/{b - c:.0f}" for name, a, b, c in zip(("steal", "cpu", "own"), wake, now, began))
+            f.write(f"{time.time():.1f} n={len(lat)} max={worst:.1f} p99={p99:.1f} late={late:.1f} read={read:.1f} {waits}\n")
+            lat, began = [], now
             sec = done + 1
 
 

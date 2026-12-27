@@ -92,6 +92,11 @@ GROUPS = {
         # that was only near is not remembered, and Bluetooth works without the
         # machine area. Three starts, 81 s in run 51381556377.
         "BT1",
+        # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
+        # network joined once is joined again after a restart with nobody signed
+        # in, and the cable works without the machine area. Three starts, 75 s in
+        # run 51490033752.
+        "NW1",
         # UPower's battery history over a restart, and with no machine area
         # (T1537): three starts.
         "BH1",
@@ -166,7 +171,8 @@ GROUPS = {
         # a sandboxed app's launch to Files (G10, T591), the picture helper
         # (G11, T675), what an app of the image starts (G12, T657), who may set
         # the keyboard's light (G13, T896), the picture of the song that plays
-        # (G14, T882), the power modes (G15, T899), rouge-power (G17, T601), a
+        # (G14, T882), the power modes (G15, T899), that only the system
+        # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
         # repository (G21, T611), and our services' locks against their unit files (G22, T1692).

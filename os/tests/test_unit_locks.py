@@ -180,8 +180,8 @@ class NotYet(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def test_which_services(self):
-        names = ["rouge-a.service", "other.service", "rouge-b@1.service"]
-        self.assertEqual(locks.chosen(names, [], False), ["rouge-a.service", "rouge-b@1.service"])
+        names = ["rouge-a.service", "other.service", "rouge-b@1.service", "NetworkManager.service"]
+        self.assertEqual(locks.chosen(names, [], False), ["rouge-a.service", "rouge-b@1.service", "NetworkManager.service"])
         self.assertEqual(locks.chosen(names, [], True), names)
         self.assertEqual(locks.chosen(names, ["other.service"], False), ["other.service"])
 

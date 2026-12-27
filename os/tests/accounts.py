@@ -1604,9 +1604,9 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB and the skeleton's folder 1 MiB, each filled until a write fails with 'Disk quota "
-             "exceeded'; with all of them full an account is made, renamed and given a new password; a folder with room "
-             "again is written and the service answers"),
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
+             "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
              "as before T916; a start killed with a copy made and one killed just after an exchange each leave every "
              "entry as it was; the next start gives every folder its limit, with owners, modes, times and contents the "
@@ -2265,7 +2265,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 78  # so that one that is not reached fails
+APPS_CHECKS = 79  # so that one that is not reached fails
 
 
 def judge_would_get(lo):

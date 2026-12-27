@@ -765,8 +765,13 @@ def run(user):
     gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
     r = s.ask("Look", out, keep="look-offline")
     note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
-    for line in routes[1].splitlines():
+    # As they were printed, but for two words that "ip" prints and does not take
+    # back: the time a route has left, and the number of its next hop.
+    lines = [re.sub(r" (expires|nhid) \S+", "", line).strip() for line in routes[1].splitlines()]
+    for line in lines:
         fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
+    now = fg.sh("ip -4 route show default; ip -6 route show default")
+    note("the network is there again", lines and {*lines} <= {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in now[1].splitlines()}, (routes, now))
 
     told = beside("answers.json")
     unlike = {name: (s.kept.get(name), told.get(name)) for name in {*s.kept, *told} if not alike(s.kept.get(name), told.get(name) or [{}])}

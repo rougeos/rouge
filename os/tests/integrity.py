@@ -383,7 +383,7 @@ def t_baseline():
 # left it after the boot finished (the manager's FinishTimestampMonotonic) was
 # started later, by a timer for instance (fwupd-refresh.timer fires after
 # 15 minutes and a delay), and is reported but not counted. Template instances
-# (systemd-networkd-wait-online@eth0.service) are listed only once loaded,
+# (a name with @ and a card's name) are listed only once loaded,
 # which is enough: an instance the boot never loaded never ran.
 NET_WAIT_UNITS = (
     "echo \"finish $(systemctl show -P FinishTimestampMonotonic)\"; "
@@ -552,8 +552,9 @@ def enabled_here():
 # program, port; None for any) with the reason. S1 reads the TEST image, which
 # has the product's units and the development door: the product has no shell.
 LISTENERS = {
-    ("udp", "systemd-network", 68): "DHCP: the wired network's address",
-    ("udp", "systemd-network", 546): "DHCPv6, when a router asks for it",
+    # Its DHCP client for IPv4 listens to nobody: before it has an address it
+    # reads the card itself, and after that its socket is tied to the server.
+    ("udp", "NetworkManager", 546): "DHCPv6, when a router asks for it",
     ("udp", "avahi-daemon", None): "mDNS (5353) and its port for one-off queries (Q157)",
     ("udp", "systemd-timesyn", None): "the clock's own port while it asks a time server",
     ("tcp", "sshd", 22): "the development door, in the TEST image alone",
@@ -646,7 +647,7 @@ def t_startup():
             # For the inventory of what runs at boot (spec 24 section 12).
             ("blame (all)", "systemd-analyze blame --no-pager 2>&1"),
             ("sockets, timers and paths", "systemctl list-units --type=socket,timer,path --no-legend --plain --no-pager 2>&1"),
-            ("network", "networkctl --no-pager 2>&1 | head -8; ip -color=never -4 -br addr"),
+            ("network", "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>&1 | head -8; ip -color=never -4 -br addr"),
             ("failed units", "systemctl --failed --no-legend --plain | head -20"),
             ("our presets", OUR_PRESETS),
             ("enable links", ENABLE_LINKS),
@@ -1301,6 +1302,159 @@ def t_bluetooth():
            b.get("area") == "closed" and b.get("service") == "active success" and b.get("paired") != "b true"
            and b.get("folder") == BT_KEPT and b.get("folder-on") == "tmpfs" and b.get("folder-mode") == "700:root" and a.get("paired") == "b true" and "pair rc=0" in pair3,
            f"{up3}\n[at the start]\n{before}\n{pair3}\n[paired]\n{after}")
+
+
+# --- Networks: a cable by itself, and Wi-Fi that belongs to the computer (T897) ---
+
+NET_KEPT = "/var/lib/rouge/area/shared/networkmanager"
+NET_NAME, NET_WORD = "rouge-test-wifi", "correct horse battery staple"
+# Two virtual radios of the kernel's (mac80211_hwsim), which hear each other:
+# the second is a base station with a password (wpa_supplicant's own access
+# point mode, a process of the test's), the first is the computer's.
+# NetworkManager is told to leave the second alone before it exists: told
+# after, it takes the radio down when it lets go, sometimes once the base
+# station is up (run 51482816710).
+NET_RADIOS = (
+    "mkdir -p /run/NetworkManager/conf.d; printf '[keyfile]\\nunmanaged-devices=interface-name:wlan1\\n' "
+    "> /run/NetworkManager/conf.d/99-rouge-test-ap.conf; nmcli general reload conf; "
+    "modprobe mac80211_hwsim radios=2; for i in $(seq 40); do r=$(ls -d /sys/class/net/*/phy80211 2>/dev/null | cut -d/ -f5 | sort | tr '\\n' ' '); "
+    "[ $(echo $r | wc -w) = 2 ] && break; sleep 0.25; done; set -- $r; echo \"radios $r\"; "
+    "for i in $(seq 40); do s=$(nmcli -g GENERAL.STATE device show $2 2>/dev/null) && break; sleep 0.25; done; echo \"left alone $2 $s\"; "
+    f"printf 'ctrl_interface=/run/rouge-test-ap\\nnetwork={{{{\\nssid=\"{NET_NAME}\"\\nmode=2\\nfrequency=2412\\nkey_mgmt=WPA-PSK\\nproto=RSN\\n"
+    f"pairwise=CCMP\\npsk=\"{NET_WORD}\"\\n}}}}\\n' > /run/rouge-test-ap.conf; "
+    "systemd-run --quiet --collect --unit=rouge-test-ap wpa_supplicant -i $2 -D nl80211 -c /run/rouge-test-ap.conf; "
+    "for i in $(seq 40); do wpa_cli -p /run/rouge-test-ap -i $2 status 2>/dev/null | grep -q '^wpa_state=COMPLETED' && break; sleep 0.25; done; "
+    "echo \"station $(wpa_cli -p /run/rouge-test-ap -i $2 status 2>&1 | grep -E '^(wpa_state|mode)=' | tr '\\n' ' ')\"").replace("{{", "{").replace("}}", "}")
+NET_JOIN = (
+    "set -- $(ls -d /sys/class/net/*/phy80211 | cut -d/ -f5 | sort); "
+    f"nmcli connection add type wifi con-name {NET_NAME} ifname $1 ssid {NET_NAME} wifi-sec.key-mgmt wpa-psk "
+    f"wifi-sec.psk '{NET_WORD}' ipv4.method manual ipv4.addresses 10.77.0.2/24 ipv6.method disabled 2>&1; "
+    f"nmcli -w 60 connection up {NET_NAME} 2>&1; echo \"join rc=$?\"")
+NET_STATE = "; ".join([
+    "set -- $(ls -d /sys/class/net/*/phy80211 2>/dev/null | cut -d/ -f5 | sort)",
+    'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
+    'echo "service $(systemctl show -P ActiveState NetworkManager.service) $(systemctl show -P Result NetworkManager.service)"',
+    # Without the radios (the first start) neither is asked: wpa_cli with no
+    # interface waits for commands.
+    'echo "wifi $([ -z "$1" ] || nmcli -g GENERAL.STATE,GENERAL.CONNECTION device show $1 2>&1 | tr "\\n" " ")"',
+    'echo "heard $([ -z "$2" ] || wpa_cli -p /run/rouge-test-ap -i $2 all_sta 2>/dev/null | grep -c "^$(cat /sys/class/net/$1/address)$")"',
+    'echo "address $(cat /sys/class/net/$1/address 2>/dev/null)"',
+    f'echo "folder $(stat -c %a:%U {NET_KEPT} 2>&1) $(findmnt -nro FSTYPE -T {NET_KEPT} 2>&1)"',
+    f'echo "saved $(cd {NET_KEPT} && stat -c %a:%U:%n * 2>/dev/null | tr "\\n" " ")"',
+    f'echo "elsewhere $(ls -A /etc/NetworkManager/system-connections 2>/dev/null | tr "\\n" " ")"',
+    'echo "people $(loginctl list-users --no-legend | awk "{print \\$2}" | tr "\\n" " ")"'])
+# The cable (every test machine has one, with QEMU's own DHCP server): an
+# address, a way out and a name server, with nothing saved.
+NET_CABLE = "; ".join([
+    "for i in $(seq 120); do ip -4 route show default | grep -q . && break; sleep 0.5; done",
+    'echo "cable-address $(ip -4 -o addr show scope global | awk "\\$4 ~ /^10\\.0\\.2\\./ {print \\$2, \\$4}")"',
+    'echo "cable-way-out $(ip -4 route show default | head -1)"',
+    'echo "cable-names $(resolvectl dns --no-pager 2>/dev/null | grep -c "10\\.0\\.2\\.3")"',
+    'echo "cable-up-at $(systemctl show -P ActiveEnterTimestampMonotonic network.target) of $(systemctl show -P FinishTimestampMonotonic)"'])
+# The time client tries when the computer goes online (files/network/
+# 50-rouge-clock): it was started again after NetworkManager's start, or had
+# set the clock before that was needed.
+NET_CLOCK = "; ".join([
+    "n=$(systemctl show -P ActiveEnterTimestampMonotonic NetworkManager.service)",
+    "for i in $(seq 40); do t=$(systemctl show -P ActiveEnterTimestampMonotonic systemd-timesyncd.service); "
+    "{ [ -e /run/systemd/timesync/synchronized ] || [ \"$t\" -gt \"$n\" ]; } && break; sleep 0.5; done",
+    'echo "clock-client $(systemctl show -P ActiveState systemd-timesyncd.service)"',
+    'echo "clock-try $([ "$t" -gt "$n" ] && echo online || echo start-only)"',
+    'echo "clock-set $([ -e /run/systemd/timesync/synchronized ] && echo yes || echo no)"'])
+
+
+def network_rights(out):
+    """G16's checks, by name, from what network-rights-guest.py printed."""
+    try:
+        r = json.loads(out.strip().splitlines()[-1])
+        root, ears = r["root"], r["heard"]
+        checks = {"root is given all of it, the password too": (
+                      bool(r["radio"]) and all(x["rc"] == 0 for x in root.values())
+                      and '"wrong horse battery staple"' in root["password"]["out"] and root["supplicant"]["out"].startswith("ao ")),
+                  "the network was there until root removed it": r["still"] is True and r["deleted"] is True,
+                  "root hears the radio go off and on, and the person, who listens too, nothing": (
+                      ears["root"]["messages"] >= 2 and ears["person"]["messages"] == 0
+                      and any(" is owned by " in x for x in ears["person"]["first"]))}
+        for who in ("person", "administrator"):
+            x = r[who]
+            asked = {k: x[k] for k in ("state", "password", "switch", "scan", "delete", "supplicant")}
+            checks[f"{who}: another program's right is asked for" + (", and given" if who == "administrator" else "")] = (
+                x["control"]["questions"] >= 1 and (x["control"]["rc"] == 0) == (who == "administrator"))
+            checks[f"{who}: the bus refuses each request at once, with no question"] = all(
+                y["rc"] == 1 and y["out"].endswith("Access denied") and y["questions"] == 0 and y["seconds"] < 5 for y in asked.values())
+            checks[f"{who}: polkit refuses each right at once, with no question"] = (
+                x["rights"]["asked"] >= 10 and x["rights"]["given"] == [] and x["rights"]["questions"] == 0
+                and x["rights"]["answers"] == ["Not authorized."] and x["rights"]["slowest"] < 5)
+            checks[f"{who}: the network's file is closed"] = x["file"] == "Permission denied"
+        return checks
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError) as e:
+        return {f"an answer from the guest ({e!r})": False}
+
+
+def cable_ok(f):
+    return (" 10.0.2." in " " + f.get("cable-address", "") and "via 10.0.2.2" in f.get("cable-way-out", "")
+            and f.get("cable-names", "0") != "0")
+
+
+def t_network():
+    """NW1, NW2, NW3: a cable works by itself from the first start, a Wi-Fi
+    network joined once is joined again after a restart with nobody signed
+    in, and the cable works with a machine area that does not open (T897)."""
+    title = "A cable works by itself, from a new disk's first start"
+    crit = ("The first start of a new disk, with nothing saved and nobody signed in: the wired card has an address, a way "
+            "out and a name server from DHCP, and NetworkManager runs. The time client tries when the computer goes online")
+    title2 = "A Wi-Fi network joined once is joined again after a restart, with nobody signed in"
+    crit2 = ("Two virtual radios, one of them a base station with a password: the computer joins it, both sides say so, and "
+             f"the network is one file in the machine area ({NET_KEPT}, folder and file root's alone) and nowhere in /etc. "
+             "After a restart, with no account signed in but the console's root, the computer joins it by itself")
+    title3 = "A cable works with a machine area that does not open"
+    crit3 = ("The same disk started with another TPM: the area is closed, NetworkManager runs with its folder in memory, the "
+             "saved network is not known, and the cable works as in NW1")
+
+    def joined(x):
+        return (x.get("wifi", "").startswith("100 (") and x.get("wifi", "").split()[-1:] == [NET_NAME] and x.get("heard") == "1"
+                and x.get("folder") == "700:root btrfs" and x.get("saved", "").split() == [f"600:root:{NET_NAME}.nmconnection"]
+                and x.get("elsewhere") == "")
+
+    d = overlay("NW1")
+    with vm(d, "NW1") as v:
+        v.login(300)
+        _, cable = v.run(NET_CABLE, timeout=120)
+        _, first = v.run(NET_STATE)
+        _, clock = v.run(NET_CLOCK, timeout=60)
+        _, radios = v.run(NET_RADIOS, timeout=90)
+        _, join = v.run(NET_JOIN, timeout=120)
+        _, one = v.run(NET_STATE)
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again, radios2, two, cable2 = relogin(v, mark), "", "", ""
+        if again:
+            _, cable2 = v.run(NET_CABLE, timeout=120)
+            _, radios2 = v.run(NET_RADIOS, timeout=90)
+            v.run(f"for i in $(seq 90); do nmcli -g GENERAL.STATE,GENERAL.CONNECTION device | grep -q . ; "
+                  f"nmcli -t -f NAME,STATE connection show --active | grep -qx '{NET_NAME}:activated' && break; sleep 1; done", timeout=150)
+            _, two = v.run(NET_STATE)
+            if not joined(esp_fields(two)):
+                two += "\n[the service's journal]\n" + v.run("journalctl -b -u NetworkManager -u rouge-test-ap -o short-monotonic --no-pager | grep -E 'wlan|ap\\[' | tail -40")[1]
+            v.poweroff()
+    z, f, g = esp_fields(first), esp_fields(one), esp_fields(two)
+    c = esp_fields(clock)
+    record("NW1", title, crit, cable_ok(esp_fields(cable)) and z.get("service") == "active success" and z.get("saved") == ""
+           and c.get("clock-client") == "active" and (c.get("clock-try") == "online" or c.get("clock-set") == "yes"),
+           f"{cable}\n{first}\n{clock}")
+    record("NW2", title2, crit2,
+           again and "join rc=0" in join and joined(f) and joined(g) and g.get("people", "").split() == ["root"]
+           and cable_ok(esp_fields(cable2)),
+           f"{radios}\n{join}\n[joined]\n{one}\n[after the restart{'' if again else ': NO LOGIN'}]\n{radios2}\n{two or tail(v)}\n{cable2}")
+    with vm(d, "NW3") as v:
+        v.login(300)
+        _, cable = v.run(NET_CABLE, timeout=120)
+        _, st = v.run(NET_STATE)
+        v.poweroff()
+    c = esp_fields(st)
+    record("NW3", title3, crit3,
+           c.get("area") == "closed" and c.get("service") == "active success" and c.get("folder") == "700:root tmpfs"
+           and c.get("saved") == "" and cable_ok(esp_fields(cable)), f"{cable}\n{st}")
 
 
 def t_battery_history():
@@ -3253,6 +3407,18 @@ M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answe
 M1_HOG_END_S = 180           # the hog's scope is ended within this many seconds
 
 
+def probe_beside(pk, answers):
+    """M1's evidence on the probe's worst wake: what it was made of, and, of the
+    serial shell's answers (the guest's time at the end, seconds), the nearest."""
+    at = float(pk.get("probe_worst_at") or 0)
+    if not at or not answers:
+        return "the probe's worst wake: not known"
+    near, worst = min(answers, key=lambda a: abs(a[0] - at)), max(answers, key=lambda a: a[1])
+    return (f"the probe's worst wake (ms; steal, cpu and own: in the wake/in its second): {pk.get('probe_worst_why')}\n"
+            f"the serial shell beside it: {near[1]:.2f} s, {abs(near[0] - at):.1f} s from it; "
+            f"its own worst {worst[1]:.2f} s, {abs(worst[0] - at):.1f} s from it")
+
+
 def t_memory():
     """M1: compressed memory and the session's layout under pressure (T085,
     spec 32 section 2), in a 4 GiB machine with no desktop."""
@@ -3292,17 +3458,19 @@ def t_memory():
         # serial shell is asked something every 2 s meanwhile, and timed.
         v.run("(/usr/libexec/rouge/test-memory pressure > /var/tmp/rouge-mtest-pressure.out 2>&1; "
               "echo done > /var/tmp/rouge-mtest-pressure.done) &")
-        shell_worst, t0 = 0.0, time.time()
+        shell_worst, answers, t0 = 0.0, [], time.time()
         while time.time() - t0 < M1_HOG_END_S + 120:
             t = time.time()
             try:
-                _, done = v.run("cat /var/tmp/rouge-mtest-pressure.done 2>/dev/null; cat /proc/loadavg >/dev/null",
-                                timeout=60)
+                _, done = v.run("cat /var/tmp/rouge-mtest-pressure.done 2>/dev/null; cat /proc/loadavg >/dev/null; "
+                                "echo at=$EPOCHREALTIME", timeout=60)
             except vmtest.Timeout:
                 shell_worst = max(shell_worst, time.time() - t)
                 ev.append("the serial shell did not answer within 60 s")
                 break
-            shell_worst = max(shell_worst, time.time() - t)
+            took = time.time() - t
+            shell_worst = max(shell_worst, took)
+            answers.append((float(kv(done).get("at") or 0), took))
             if "done" in done:
                 break
             time.sleep(2)
@@ -3318,7 +3486,8 @@ def t_memory():
                 and float(pk.get("probe_worst_ms", 1e9)) < M1_PROBE_WORST_MS
                 and int(pk.get("probe_seconds", 0)) > 20
                 and shell_worst < M1_SHELL_WORST_S)
-        ev.append(f"-- pressure ({'ok' if p_ok else 'NOT OK'}); serial shell worst answer {shell_worst:.1f} s\n{p}")
+        ev.append(f"-- pressure ({'ok' if p_ok else 'NOT OK'}); serial shell worst answer {shell_worst:.1f} s\n"
+                  f"{probe_beside(pk, answers)}\n{p}")
         ok &= p_ok
 
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
@@ -5652,13 +5821,24 @@ def t_play():
               "descriptor left open for the start is seen inside")
     checks21, ev21 = {}, []
     # G22 (T1692): os/tests/unit-locks-guest.py holds the check.
-    title22 = "Our services run with the locks that their unit files ask for"
+    title22 = "Our services, and the network's two, run with the locks that their unit files ask for"
     crit22 = ("os/tests/unit-locks-guest.py, as root in the signed-in user's second session, over our running services "
-              "(rouge-*), the system's and the person's: what `systemctl show` says the unit asks for (mounts, namespaces, "
+              "(rouge-*), the system's and the person's, and over NetworkManager and wpa_supplicant, which must be running: what `systemctl show` says the unit asks for (mounts, namespaces, "
               "no-new-privileges, capabilities, that there is a system call filter) is what the main process has. A "
               "difference fails, but for the units of os/tools/run-not-yet, and so does a line of that list that is no "
               "longer needed, and a look at fewer than nine in ten of those that have a process. Names units and locks only")
     checks22, ev22 = {}, []
+    # G16, recorded from the same machine and session (task T897).
+    title16 = "Only the system changes the networks, and only the system hears of them"
+    crit16 = ("Root saves a Wi-Fi network for the whole computer, with a virtual radio there. The person at the screen, and an "
+              "administrator whose right password is typed at every question (polkit's own agent beside each request; a right "
+              "of another program shows that it is asked and, for the administrator, given), ask NetworkManager for its state, "
+              "the saved password, the radio's switch, a scan and the network's removal, and wpa_supplicant for its state: the "
+              "bus refuses each at once, with no question. So does polkit each of NetworkManager's rights. The person listens "
+              "for 5 s while root turns the radio off and on, and hears nothing; root hears it. The network's file is closed to "
+              "both. Root is given all that they asked for. A sandboxed app that asks the portal hears that the computer is "
+              "online, as there is a way out by the cable")
+    checks16, ev16 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -5801,6 +5981,7 @@ def t_play():
             record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G21", title21, crit21, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G22", title22, crit22, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G16", title16, crit16, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
         # A core is written unpacked before it is read and compressed, and /var here is a small one in memory:
@@ -6020,6 +6201,14 @@ def t_play():
             f13.get("session", "").endswith(" yes") and f13.get("login", "x") == "" and f13.get("after") == "1")
         checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
         ev13.append(o)
+
+        # G16: the networks, asked for by this user, from a service of their
+        # own manager, as an app of theirs would, and by an administrator.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "network-rights-guest.py"), "/run/g7/network-rights.py")
+        _, o = v.run(f"chmod 644 /run/g7/network-rights.py; python3 -I /run/g7/network-rights.py {u} -- "
+                     f"{mgr} systemd-run --user --quiet --collect --pipe --wait -- 2>&1 | tail -1", timeout=300)
+        checks16.update(network_rights(o))
+        ev16.append(o)
 
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
@@ -6961,6 +7150,17 @@ def t_play():
         checks10["the test app installed and the talk granted for this run"] = rc_r == 0 and rc_i == 0 and rc_g == 0
         ev10.append(f"--- the test repository (rc {rc_r})\n{o_r}\n--- install (rc {rc_i})\n{o_i}\n--- the grant file (rc {rc_g})"
                     f"\n{o_g}\n--- set up in {round(time.time() - t10)} s")
+
+        # G16 (T897): what an app hears of the network from the portal, which
+        # runs as the person and so is not answered by NetworkManager. There
+        # is a way out by the cable, so the app must hear "online".
+        rc_n, o_n = rcrun(f"ip -4 route show default; {U10} flatpak run --share=network --command=bash com.rougeos.test.Wayland -c "
+                          "'gdbus call --session --timeout 10 --dest org.freedesktop.portal.Desktop --object-path "
+                          "/org/freedesktop/portal/desktop --method org.freedesktop.portal.NetworkMonitor.GetStatus' 2>&1",
+                          timeout=120, lines=5)
+        checks16["a sandboxed app hears from the portal that the computer is online"] = (
+            "via 10.0.2.2" in o_n and "'available': <true>" in o_n)
+        ev16.append(f"--- the way out, and what a sandboxed app hears of it (rc {rc_n})\n{o_n}")
         sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash com.rougeos.test.Wayland -s "
                      f"< /run/g7/g10-sandbox.sh")
 
@@ -7355,6 +7555,8 @@ def t_play():
         try:
             r = json.loads(o.strip().splitlines()[-1])
             checks22 = {str(k): x is True for k, x in r["checks"].items()}
+            checks22["the network's two were looked at"] = (
+                {"NetworkManager.service", "wpa_supplicant.service"} <= set(r["seen"]["system"]["names"]))
             ev22.append(json.dumps(r["seen"], indent=1)[:20000])
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             # Only the last line: this log is public.
@@ -7489,6 +7691,7 @@ def t_play():
     record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
     record("G21", title21, crit21, all(checks21.values()) and bool(checks21), f"checks: {checks21}\n" + "\n".join(ev21))
     record("G22", title22, crit22, all(checks22.values()) and bool(checks22), f"checks: {checks22}\n" + "\n".join(ev22))
+    record("G16", title16, crit16, all(checks16.values()) and bool(checks16), f"checks: {checks16}\n" + "\n".join(ev16))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -7902,6 +8105,7 @@ def t_machine_secret():
     with vm(d, "MS1") as v:
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "machine-secret-guest.sh"), "/run/ms1.sh")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "area-holders.py"), "/run/area-holders.py")
         _, out = v.run("bash /run/ms1.sh 2>&1", timeout=600)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
@@ -7952,6 +8156,7 @@ def t_keeper_hook():
     with vm(d, "MS2") as v:
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keeper-hook-guest.sh"), "/run/ms2.sh")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "area-holders.py"), "/run/area-holders.py")
         _, out = v.run("bash /run/ms2.sh 2>&1", timeout=600)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
@@ -9380,6 +9585,7 @@ TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
+TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)

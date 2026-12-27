@@ -602,7 +602,7 @@ check("the image's list: the installer is in it, sign-ins and the network are no
       {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service", "systemd-poweroff.service",
          "systemd-reboot.service", "systemd-fsck@.service", "systemd-logind.service"} <= may
       and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
-                                "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
+                                "systemd-networkd", "NetworkManager", "wpa_supplicant", "rouge-update", "udisks", "systemd-repart",
                                 "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)
 
 # -- the note codes and the stand-in, against the interface -------------------

@@ -9,7 +9,7 @@
         the check against made-up roots: a good one, and each fault.
 
 The removals are integration commands of os/elements/oci/stack.bst, the
-dependency lines of rouge/system.bst, the install commands of
+dependency lines of rouge/system.bst, two of rouge/network.bst, the install commands of
 rouge/bootc.bst and SUPERSEDED in os/files/oci/firmware.py. A removal added
 there gets its line here.
 """
@@ -36,6 +36,9 @@ ABSENT = [
     ("fwupd's test programs", ["usr/libexec/installed-tests", "usr/share/installed-tests",
                                "usr/share/fwupd/remotes.d/fwupd-tests.conf"]),
     ("GStreamer's Spotify source", ["usr/lib/*/libgstspotify.so"]),
+    ("NetworkManager's translations", ["usr/share/locale/*/NetworkManager.mo"]),
+    ("a bus file for the network beside ours (T897)", [
+        f"{d}/dbus-1/system.d/{f}.conf" for d in ("usr/share", "etc") for f in ("org.freedesktop.NetworkManager", "wpa_supplicant")]),
     ("Python's -O and -OO bytecode", ["usr/*.opt-1.pyc", "usr/*.opt-2.pyc"]),
 ]
 
@@ -45,6 +48,7 @@ PRESENT = [
     "usr/lib/*-linux-gnu/libOpenCL.so.1", "usr/bin/gs", "usr/lib/cups/daemon/cups-driverd",
     "usr/lib/cups/filter/gstoraster", "usr/bin/podman", "usr/bin/bootc", "usr/bin/msgfmt",
     "usr/lib/python3*/__pycache__/os.cpython-*.pyc",
+    "usr/share/dbus-1/system.d/rouge-network.conf", "usr/share/polkit-1/rules.d/60-rouge-network.rules",
 ]
 
 # Files that describe a library or a program to whoever loads it.
@@ -114,6 +118,7 @@ def self_test():
         f"{a}/libOpenCL.so.1": "", "usr/bin/gs": "", "usr/lib/cups/daemon/cups-driverd": "",
         "usr/lib/cups/filter/gstoraster": "", "usr/bin/podman": "", "usr/bin/bootc": "",
         "usr/bin/msgfmt": "", "usr/lib/python3.14/__pycache__/os.cpython-314.pyc": "",
+        "usr/share/dbus-1/system.d/rouge-network.conf": "", "usr/share/polkit-1/rules.d/60-rouge-network.rules": "",
         f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-535.113.01.bin.zst": "",
         f"{NVIDIA}/tu102/gsp/bootloader-570.144.bin.zst": "->bootloader-535.113.01.bin.zst",

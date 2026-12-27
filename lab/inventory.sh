@@ -26,7 +26,7 @@ run 'tpm2_getcap properties-variable 2>&1 | grep -A1 -E "TPM2_PT_LOCKOUT_COUNTER
 run 'tpm2_pcrread sha256:0,1,2,3,4,5,7,11,12 2>&1'
 run 'lspci -nnk 2>&1'
 run 'lsusb 2>&1'
-run 'ip -br link; ip -4 -br addr; networkctl --no-pager 2>&1 | head'
+run 'ip -br link; ip -4 -br addr; nmcli device 2>&1 | head'
 run 'iw dev 2>&1; ls /sys/class/net; ls /sys/class/bluetooth 2>&1'
 run 'ls -l /sys/class/drm/; cat /sys/class/drm/*/status 2>/dev/null; cat /proc/fb; ls /dev/dri 2>&1'
 run 'cat /sys/power/state /sys/power/mem_sleep /sys/power/disk 2>&1'
