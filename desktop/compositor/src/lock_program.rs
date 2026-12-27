@@ -87,8 +87,9 @@ const ESCAPES: Duration = Duration::from_secs(2);
 struct Told {
     stage: Stage,
     rests: bool,
-    /// The output of the main screen, which has the time and the person.
-    screen: String,
+    /// The outputs, each to have a surface: the main screen's first, which has
+    /// the time and the person.
+    screens: Vec<String>,
     typed: usize,
     is_caps: bool,
     check: &'static str,
@@ -100,7 +101,7 @@ struct Told {
 impl Told {
     fn line(&self, n: u64) -> serde_json::Value {
         json!({
-            "n": n, "stage": self.stage.name(), "rests": self.rests, "screen": self.screen,
+            "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "check": self.check, "until": self.until,
         })
     }
@@ -440,9 +441,11 @@ impl Comp {
     }
 
     fn lock_program_state(&self) -> Told {
-        let (stage, screen) = (self.lock.stage(), self.screens[self.main_screen()].output.name());
+        let (stage, main) = (self.lock.stage(), self.main_screen());
+        let others = self.screens.ids().filter(|s| *s != main);
+        let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screen, typed: 0, is_caps: false, check: "ready", until: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, check: "ready", until: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -454,7 +457,7 @@ impl Comp {
         };
         let is_caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
         let until = self.lock.until.filter(|at| since_boot().as_secs() < *at);
-        Told { stage, rests: self.lock.rests(), screen, typed, is_caps, check, until }
+        Told { stage, rests: self.lock.rests(), screens, typed, is_caps, check, until }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -675,8 +678,8 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screen: "eDP-1".into(), typed: 4, is_caps: true, check: "wrong", until: Some(90) };
-        let is = json!({"n": 3, "stage": "locked", "rests": false, "screen": "eDP-1", "typed": 4, "caps": true, "check": "wrong", "until": 90});
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, check: "wrong", until: Some(90) };
+        let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
 

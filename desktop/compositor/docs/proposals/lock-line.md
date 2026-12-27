@@ -20,14 +20,14 @@ this file goes.
 First `{"lock":1}`, the version. Then the whole state each time it changes, with a number:
 
 ```json
-{"n":7,"stage":"locked","rests":false,"screen":"eDP-1","typed":4,"caps":false,"check":"ready","until":null}
+{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"check":"ready","until":null}
 ```
 
 | Word | Meaning |
 | --- | --- |
 | `stage` | `open`, `locking`, `locked`, `opening` |
 | `rests` | Draw the finished picture without the time, then nothing |
-| `screen` | The output that has the time and the person |
+| `screens` | The outputs, each to have a surface: first the one that has the time and the person |
 | `typed` | How many characters, 13 at most: as many as the field shows |
 | `caps` | Caps Lock |
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot` |

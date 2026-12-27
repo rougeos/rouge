@@ -25752,6 +25752,7 @@ def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=Tr
             # (Drawn at the next frame: looked for until it is there.)
             shows=lambda want, timeout=2: bool(wait_for(lambda: field_seen(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]) == want, timeout, 0.03)),
             seen=lambda: field_seen(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]),
+            look=lambda **of: png_rgba(ask(ctl, {"cmd": "picture", **of})["png"])[2],
         )
     finally:
         for p in (win, menu):
@@ -25814,7 +25815,6 @@ def lock_draws(renderer, target, rt, name, right, env=None, permit=30):
         listener.listen(4)
         with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n"}) as c:
             c.program = lambda: ask(c.ctl, {"cmd": "lock_state"})["program"]
-            c.look = lambda **of: png_rgba(ask(c.ctl, {"cmd": "picture", **of})["png"])[2]
             try:
                 yield c, born
             finally:
@@ -25879,8 +25879,8 @@ def lock_line(renderer, target, work):
     with lock_draws(renderer, target, rt, "wayland-lock-line", right) as (c, born):
         d = born()
         until(d, lambda t: t.get("stage") == "open")
-        screen = d.told()["screen"]
-        rest = {"stage": "open", "rests": True, "screen": screen, "typed": 0, "caps": False, "check": "ready", "until": None}
+        main = d.told()["screens"]
+        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "check": "ready", "until": None}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")
@@ -25888,9 +25888,11 @@ def lock_line(renderer, target, work):
         time.sleep(0.2)
         w = window(c.ctl)
         mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        # (The pointer may be at the middle.)
+        red = lambda rows: close(pixel(rows, w["x"] + 40, w["y"] + w["height"] - 40), (255, 0, 0))
         rows = c.look()
-        say(got == "configured %d %d" % SIZE and close(pixel(rows, *mid), (255, 0, 0)) and not close(pixel(rows, *spot), BLUE) and c.program()["shown"] == 0,
-            f"its surface is of the output's size and not seen while it is open: {got}, {pixel(rows, *mid)}, {c.program()}")
+        say(got == "configured %d %d" % SIZE and red(rows) and not close(pixel(rows, *spot), BLUE) and c.program()["shown"] == 0,
+            f"its surface is of the output's size and not seen while it is open: {got}, {red(rows)}, {c.program()}")
         n = len(d.lines())
         c.type("vex")
         time.sleep(0.2)
@@ -26003,7 +26005,7 @@ def lock_line(renderer, target, work):
         held = c.win("pointer").split()[3]
         told_to(c.ctl, {"cmd": "test_button", "x": mid[0], "y": mid[1], "state": "release"})
         say(int(d.p("pointer").split()[3]) == ups and ups % 2 == 0 and c.win("pointer").split()[3] == held, f"a button held on it is let go for it, and its release is nobody's: {ups}, {c.win('pointer')}")
-        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == rest) and close(pixel(c.look(), *mid), (255, 0, 0)), f"open, the desktop is there and it rests: {d.told()}")
+        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == rest) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
 
         if renderer == "gles":
             return
@@ -26068,13 +26070,13 @@ def lock_line(renderer, target, work):
         second = told_to(c.ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
         other = lambda: c.look(output=second)
         say(wait_for(lambda: beside_cover(other()) is None and padlock_seen(other()), 2) and blue(c), "a second screen has the cover, the first its picture")
+        ok = until(d, lambda t: t["screens"] == [*main, second])
         got = d.up("two", 1)
-        until(d, lambda t: True)
-        say(got == "configured 640 480" and blue(c, output=second) and d.told()["screen"] == screen, f"until there is one for it, of its size: {got}, {d.told()}")
+        say(ok and got == "configured 640 480" and blue(c, output=second), f"until there is one for it, of its size; it is told of both, the main one first: {got}, {d.told()}")
         closed = lambda: int(d.p("layers-closed").split()[1])
         n = closed()
         told_to(c.ctl, {"cmd": "test_screen_remove", "output": second})
-        say(wait_for(lambda: closed() == n + 1, 2) and blue(c), f"the screen gone, that one is told to close: {closed() - n}")
+        say(wait_for(lambda: closed() == n + 1, 2) and until(d, lambda t: t["screens"] == main) and blue(c), f"the screen gone, that one is told to close: {closed() - n}")
         n = closed()
         d.up("again")
         say(wait_for(lambda: closed() == n + 1, 2) and blue(c) and c.program()["surfaces"] == 1, f"one a screen, the newest: {c.program()}")
