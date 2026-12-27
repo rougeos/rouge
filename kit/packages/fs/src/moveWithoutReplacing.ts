@@ -63,7 +63,7 @@ export async function moveWithoutReplacing(from: Entry, to: Entry, options: Item
   if (!host.moveWithoutReplacing) {
     throw new Error("moveWithoutReplacing: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.moveWithoutReplacing(fromDirectory, fromName, item.identity, toDirectory, toName, item.held);
+  const answer = await host.moveWithoutReplacing(fromDirectory, fromName, item.identity, toDirectory, toName, item.hold, item.index);
   switch (answer.kind) {
     case "invalidName":
       return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };

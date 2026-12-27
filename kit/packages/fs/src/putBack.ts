@@ -65,7 +65,7 @@ export async function putBack(
   if (!host.putBack) {
     throw new Error("putBack: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.putBack(trashDirectory, from, item.identity, directory, toName, item.held);
+  const answer = await host.putBack(trashDirectory, from, item.identity, directory, toName, item.hold, item.index);
   switch (answer.kind) {
     case "restored":
       return { kind: answer.kind, isRecordLeft: answer.isRecordLeft };

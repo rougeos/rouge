@@ -92,6 +92,11 @@ impl Held {
         lock(&self.0)
     }
 
+    /// One that was let go already: it proves nothing.
+    pub fn released() -> Held {
+        Held(Arc::new(Mutex::new(None)))
+    }
+
     pub fn release(&self) {
         // Closed after the lock is free: the last close of a removed file can take a while.
         let item = self.state().take();
@@ -247,8 +252,8 @@ struct Registry {
     held: Vec<Weak<Mutex<Option<Kept>>>>,
     /// The next ticket.
     next: u64,
-    /// The holds being made, by ticket, each with its mount once that is known.
-    making: BTreeMap<u64, Option<u64>>,
+    /// The calls being made, by ticket, each with its mount.
+    making: BTreeMap<u64, u64>,
     /// For each mount that was released, the ticket of that moment: a hold asked for before it is
     /// not made.
     released: BTreeMap<u64, u64>,
@@ -263,16 +268,19 @@ impl Holder {
         }
     }
 
-    fn ticket(&'static self) -> Ticket {
+    fn ticket(&'static self, directory: BorrowedFd<'_>) -> io::Result<Ticket> {
+        // Asked of the process's own list of descriptors, so no disk is waited for.
+        let mount = mount_of(directory.as_raw_fd())?;
         let mut registry = lock(&self.registry);
-        let ticket = registry.next;
+        let number = registry.next;
         registry.next += 1;
-        registry.making.insert(ticket, None);
-        Ticket(ticket, self)
+        registry.making.insert(number, mount);
+        Ok(Ticket { number, mount, holder: self })
     }
 
-    /// `at` is the moment the release was asked for: what was asked for before it is waited for.
-    fn release(&self, at: u64, mount: u64) {
+    /// What was asked for on this mount before `ticket` was taken is waited for.
+    fn release(&self, ticket: Ticket) {
+        let (at, mount) = (ticket.number, ticket.mount);
         let mut registry = lock(&self.registry);
         // A release holds nothing: no other waits for it.
         registry.making.remove(&at);
@@ -289,7 +297,7 @@ impl Holder {
         }
         // A call that is under way has its directory open until it ends: waited for.
         let mut registry = lock(&self.registry);
-        while registry.making.range(..at).any(|(_, m)| m.is_none_or(|m| m == mount)) {
+        while registry.making.range(..at).any(|(_, &m)| m == mount) {
             registry = self.made.wait(registry).unwrap_or_else(PoisonError::into_inner);
         }
     }
@@ -302,31 +310,35 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// A place in line for one call of [`hold_entries`] or [`release_held`]: taken when the call is asked for, which can be
 /// on another thread than the one that makes it, and dropped once it holds no descriptor of the
 /// volume but those of its holds.
-pub struct Ticket(u64, &'static Holder);
+pub struct Ticket {
+    number: u64,
+    /// The mount of the directory the call is about.
+    mount: u64,
+    holder: &'static Holder,
+}
 
 impl Ticket {
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> Ticket {
-        PROCESS.ticket()
+    /// For a call about the open `directory`. It asks no disk and waits for none.
+    pub fn new(directory: BorrowedFd<'_>) -> io::Result<Ticket> {
+        PROCESS.ticket(directory)
     }
 }
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        lock(&self.1.registry).making.remove(&self.0);
-        self.1.made.notify_all();
+        lock(&self.holder.registry).making.remove(&self.number);
+        self.holder.made.notify_all();
     }
 }
 
-/// Lets go of every item that this process holds on the volume of the open `directory`, also of one
-/// that a call with an earlier `ticket` is still about to hold. When it returns, holds keep that
+/// Lets go of every item that this process holds on the volume that `ticket` was taken for, also of
+/// one that a call with an earlier ticket is still about to hold. When it returns, holds keep that
 /// mount busy no longer. It works for a mount that was detached, or whose disk is gone.
-pub fn release_held(ticket: Ticket, directory: BorrowedFd<'_>) -> io::Result<()> {
-    PROCESS.release(ticket.0, mount_of(directory.as_raw_fd())?);
-    Ok(())
+pub fn release_held(ticket: Ticket) {
+    PROCESS.release(ticket);
 }
 
-/// Holds `directory` and the entries `names` of it. Each answer is as [`identify_entries`] would
+/// Holds `directory`, the one that `ticket` was taken for, and the entries `names` of it. Each answer is as [`identify_entries`] would
 /// give: a hold, or why there is none. An item past the limit of the process is `EMFILE`.
 ///
 /// Hold only what an action is about, and let go when it ends.
@@ -338,10 +350,7 @@ pub fn hold_entries<N: AsRef<OsStr>>(ticket: &Ticket, directory: BorrowedFd<'_>,
 
 fn hold_at_most<N: AsRef<OsStr>>(most: usize, ticket: &Ticket, directory: BorrowedFd<'_>, names: impl IntoIterator<Item = N>) -> Holds {
     let fd = directory.as_raw_fd();
-    let volume = Volume::of(directory);
-    if let Ok(volume) = &volume {
-        lock(&ticket.1.registry).making.insert(ticket.0, Some(volume.mount));
-    }
+    let volume = Volume::of(directory, ticket.mount);
     let is_missing = |name: &CStr| stat_at(fd, name).is_err_and(|e| e.raw_os_error() == Some(libc::ENOENT));
     let entries = names.into_iter().map(|name| {
         let name = entry_name(name.as_ref()).ok_or(IdentityError::InvalidName)?;
@@ -371,7 +380,7 @@ struct Volume<'a> {
 }
 
 impl<'a> Volume<'a> {
-    fn of(directory: BorrowedFd<'a>) -> Result<Volume<'a>, IdentityError> {
+    fn of(directory: BorrowedFd<'a>, mount: u64) -> Result<Volume<'a>, IdentityError> {
         #[cfg(target_os = "linux")]
         {
             let file_system = super::sys::file_system(directory.as_raw_fd()).map_err(IdentityError::Other)?;
@@ -382,19 +391,25 @@ impl<'a> Volume<'a> {
         // Where the identity is the proof, it says whether there is one.
         #[cfg(not(target_os = "linux"))]
         super::identify_open(directory)?;
-        let mount = mount_of(directory.as_raw_fd()).map_err(IdentityError::Other)?;
         Ok(Volume { directory, mount })
     }
 
-    /// Holds the entry `name`, "." for the directory itself. The mount is looked up and the item
-    /// written down under one lock, so that a release either comes before, and nothing is opened, or
-    /// after, and finds it.
+    /// Holds the entry `name`, "." for the directory itself. The item is opened without the lock,
+    /// which a disk that sleeps would keep from every other call. Whether its mount was released since
+    /// the call was asked for is looked at under it: a release that comes later waits for this call,
+    /// so what is opened in between is either written down or let go.
     fn hold(&self, most: usize, ticket: &Ticket, name: &CStr) -> Result<Held, IdentityError> {
-        let mut registry = lock(&ticket.1.registry);
-        if registry.released.get(&self.mount).is_some_and(|&at| ticket.0 < at) {
-            return Ok(Held(Arc::new(Mutex::new(None))));
+        let is_released = |registry: &Registry| registry.released.get(&self.mount).is_some_and(|&at| ticket.number < at);
+        if is_released(&lock(&ticket.holder.registry)) {
+            return Ok(Held::released());
         }
-        let (place, pin) = self.pin(most, &ticket.1.pins, name)?;
+        let (place, pin) = self.pin(most, &ticket.holder.pins, name)?;
+        let mut registry = lock(&ticket.holder.registry);
+        if is_released(&registry) {
+            drop(registry);
+            drop(pin);
+            return Ok(Held::released());
+        }
         let held = Held(Arc::new(Mutex::new(Some(Kept { place, mount: self.mount, _pin: pin }))));
         if registry.held.len() == registry.held.capacity() {
             registry.held.retain(|held| held.strong_count() > 0);
@@ -459,7 +474,7 @@ mod tests {
     }
 
     fn hold(s: &Scratch, name: &str) -> Held {
-        hold_entries(&Ticket::new(), s.dir().as_fd(), [name]).entries.pop().unwrap().unwrap_or_else(|e| panic!("{name}: {e}"))
+        hold_entries(&Ticket::new(s.dir().as_fd()).unwrap(), s.dir().as_fd(), [name]).entries.pop().unwrap().unwrap_or_else(|e| panic!("{name}: {e}"))
     }
 
     fn at(held: &Held, s: &Scratch, name: &str) -> &'static str {
@@ -534,34 +549,44 @@ mod tests {
     }
 
     /// The release of a volume reaches what is held on it, and what was asked for before it but not
-    /// held yet; not what is asked for after it, nor another volume.
+    /// held yet; not what is asked for after it, nor another volume. It does not wait for a call on
+    /// another one.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_volume_is_released_whole() {
         static OWN: Holder = Holder::new();
-        let s = Scratch::within(&volumes()[0], "volume-release");
+        // The memory file system is the other volume, so the first is one that is not it.
+        let shm = mount_of(File::open("/dev/shm").unwrap().as_raw_fd()).unwrap();
+        let first = volumes().into_iter().find(|v| mount_of(File::open(v).unwrap().as_raw_fd()).unwrap() != shm);
+        let s = Scratch::within(&first.expect("a volume beside /dev/shm"), "volume-release");
         s.write(b"a", "a");
-        // Another volume: `/proc` cannot be held, so the memory file system, where the first is not it.
         let elsewhere = Scratch::within(Path::new("/dev/shm"), "volume-release-other");
         elsewhere.write(b"a", "a");
+        let ticket = |s: &Scratch| OWN.ticket(s.dir().as_fd()).unwrap();
         let hold_in = |ticket: &Ticket, s: &Scratch| hold_entries(ticket, s.dir().as_fd(), ["a"]).entries.pop().unwrap().unwrap();
-        let mount = mount_of(s.dir().as_raw_fd()).unwrap();
-        let is_other = mount != mount_of(elsewhere.dir().as_raw_fd()).unwrap();
-        let (a, b) = (hold_in(&OWN.ticket(), &s), hold_in(&OWN.ticket(), &elsewhere));
-        let early = OWN.ticket();
-        let now = OWN.ticket();
+        let (a, b) = (hold_in(&ticket(&s), &s), hold_in(&ticket(&elsewhere), &elsewhere));
+        // A call on the other volume that does not end, and one on this volume.
+        let (stuck, early) = (ticket(&elsewhere), ticket(&s));
+        let now = ticket(&s);
         std::thread::scope(|scope| {
-            let release = scope.spawn(|| OWN.release(now.0, mount));
+            let release = scope.spawn(|| OWN.release(now));
             // It waits for the call that has its ticket already.
             std::thread::sleep(std::time::Duration::from_millis(200));
             assert!(!release.is_finished(), "a hold that is being made was not waited for");
             let late = hold_in(&early, &s);
             assert_eq!(at(&late, &s, "a"), "released", "asked for before the release, made after it");
             drop(early);
+            let start = Instant::now();
+            while !release.is_finished() && start.elapsed() < std::time::Duration::from_secs(10) {
+                std::thread::yield_now();
+            }
+            let is_done = release.is_finished();
+            drop(stuck);
+            assert!(is_done, "the release waited for a call on another volume");
         });
         assert_eq!(at(&a, &s, "a"), "released");
-        assert_eq!(at(&b, &elsewhere, "a"), if is_other { "same" } else { "released" });
-        assert_eq!(at(&hold_in(&OWN.ticket(), &s), &s, "a"), "same", "asked for after the release");
+        assert_eq!(at(&b, &elsewhere, "a"), "same", "another volume's hold");
+        assert_eq!(at(&hold_in(&ticket(&s), &s), &s, "a"), "same", "asked for after the release");
     }
 
     #[cfg(target_os = "linux")]
@@ -572,7 +597,7 @@ mod tests {
         for name in ["a", "b", "c"] {
             s.write(name.as_bytes(), "x");
         }
-        let holds = hold_at_most(2, &OWN.ticket(), s.dir().as_fd(), ["a", "b", "c"]);
+        let holds = hold_at_most(2, &OWN.ticket(s.dir().as_fd()).unwrap(), s.dir().as_fd(), ["a", "b", "c"]);
         assert!(holds.entries[0].is_ok() && holds.entries[1].is_ok(), "{:?}", holds.entries);
         let refused = |answer: &Result<Held, IdentityError>| matches!(answer, Err(IdentityError::Other(e)) if e.raw_os_error() == Some(libc::EMFILE));
         assert!(refused(&holds.entries[2]), "{:?}", holds.entries[2]);
@@ -585,14 +610,15 @@ mod tests {
     #[test]
     fn what_cannot_be_held_is_unavailable_or_missing() {
         let d = File::open("/proc/self").unwrap();
-        let Holds { directory, entries } = hold_entries(&Ticket::new(), d.as_fd(), ["status", "none", ".."]);
+        let Holds { directory, entries } = hold_entries(&Ticket::new(d.as_fd()).unwrap(), d.as_fd(), ["status", "none", ".."]);
         assert!(matches!(directory, Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{directory:?}");
         assert!(matches!(entries[0], Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{entries:?}");
         assert!(matches!(entries[1], Err(IdentityError::Missing)), "{entries:?}");
         assert!(matches!(entries[2], Err(IdentityError::InvalidName)), "{entries:?}");
         // `/dev/shm` is a volume of its own in `/dev`.
         if super::super::sys::file_system(File::open("/dev").unwrap().as_raw_fd()).unwrap() == 0x0102_1994 {
-            let mounted = hold_entries(&Ticket::new(), File::open("/dev").unwrap().as_fd(), ["shm"]).entries.pop().unwrap();
+            let dev = File::open("/dev").unwrap();
+            let mounted = hold_entries(&Ticket::new(dev.as_fd()).unwrap(), dev.as_fd(), ["shm"]).entries.pop().unwrap();
             assert!(matches!(mounted, Err(IdentityError::Unavailable(Unavailable::OtherMount))), "{mounted:?}");
         }
     }
@@ -608,7 +634,8 @@ mod tests {
             }
             for count in [1_000, 10_000] {
                 let start = Instant::now();
-                let holds = hold_entries(&Ticket::new(), s.dir().as_fd(), &names[..count]);
+                static OWN: Holder = Holder::new();
+                let holds = hold_entries(&OWN.ticket(s.dir().as_fd()).unwrap(), s.dir().as_fd(), &names[..count]);
                 let held = start.elapsed();
                 let made = holds.entries.iter().filter(|e| e.is_ok()).count();
                 let start = Instant::now();
@@ -633,7 +660,7 @@ mod tests {
                 continue;
             }
             let name = OsStr::from_bytes(raw);
-            let held = hold_entries(&Ticket::new(), s.dir().as_fd(), [name]).entries.pop().unwrap().unwrap();
+            let held = hold_entries(&Ticket::new(s.dir().as_fd()).unwrap(), s.dir().as_fd(), [name]).entries.pop().unwrap().unwrap();
             assert!(matches!(held.is_at(s.dir().as_fd(), Some(name)), Still::Same));
         }
     }
@@ -685,7 +712,7 @@ mod tests {
             say(&format!("case only: ours {ours:?}, names {after:?}; a plain rename {plain:?}, names {:?}", names(&s.path(b""))));
 
             // Move, with the held item and the held folder.
-            let to = hold_entries(&Ticket::new(), dir.as_fd(), ["inner"]);
+            let to = hold_entries(&Ticket::new(dir.as_fd()).unwrap(), dir.as_fd(), ["inner"]);
             let folder = to.entries[0].as_ref().unwrap();
             assert!(matches!(folder.is_at(inner.as_fd(), None), Still::Same));
             move_without_replacing(dir.as_fd(), name("c.txt"), Some(Item::Held(&a)), inner.as_fd(), name("moved.txt")).unwrap();
@@ -759,6 +786,18 @@ mod tests {
             assert_eq!(names(&s.path(b"")).len(), 4, "nothing new under a refused name");
             say("a name the disk does not take: `invalidName` with `reason` from rename, move, copy and new folder");
 
+            // A name that is not text, as the system answers for it on a disk mounted as a desktop does.
+            let raw = OsStr::from_bytes(b"caf\xe9");
+            let made = File::create_new(s.path(b"caf\xe9"));
+            assert_eq!(made.as_ref().err().and_then(errno), Some(libc::EINVAL), "{made:?}");
+            let renamed = rename_without_replacing(dir.as_fd(), name("b.txt"), raw);
+            assert!(matches!(renamed, Err(RenameError::NameRefused(_))), "{renamed:?}");
+            let moved = move_without_replacing(dir.as_fd(), name("b.txt"), None, inner.as_fd(), raw);
+            assert!(matches!(moved, Err(MoveError::NameRefused(_))), "{moved:?}");
+            let copied = copy_without_replacing(dir.as_fd(), name("b.txt"), None, inner.as_fd(), raw, &CopyControl::new());
+            assert!(matches!(copied, Err(CopyError::NameRefused(_))), "{copied:?}");
+            say("a name that is not text: `invalidName` with `reason`");
+
             // The Trash: none until somebody makes its folders.
             let b = hold(&s, "b.txt");
             let none = move_to_trash(dir.as_fd(), name("b.txt"), Some(Item::Held(&b)), inner.as_fd(), name("b.txt"), "2026-02-03T04:05:06");
@@ -811,7 +850,7 @@ mod tests {
             let open = || File::open(folder).unwrap();
             let held = |name: &str| {
                 let directory = open();
-                let holds = hold_entries(&Ticket::new(), directory.as_fd(), [name]);
+                let holds = hold_entries(&Ticket::new(directory.as_fd()).unwrap(), directory.as_fd(), [name]);
                 (holds.entries.into_iter().next().unwrap().unwrap(), holds.directory.unwrap())
             };
             let still = |held: &Held, name: &str| match held.is_at(open().as_fd(), Some(OsStr::new(name))) {
@@ -826,7 +865,7 @@ mod tests {
             let (a, directory) = held("a");
             assert_eq!(unmount(0), Some(libc::EBUSY), "the hold is real");
             let opened = open();
-            release_held(Ticket::new(), opened.as_fd()).unwrap();
+            release_held(Ticket::new(opened.as_fd()).unwrap());
             drop(opened);
             assert_eq!(unmount(0), None, "after the release");
             mount("");
@@ -845,7 +884,7 @@ mod tests {
             mount("");
             assert_eq!(still(&a, "a"), "Other", "another mount is another volume");
             assert!(matches!(a.is_at(old.as_fd(), Some(OsStr::new("a"))), Still::Same), "the detached one");
-            release_held(Ticket::new(), old.as_fd()).unwrap();
+            release_held(Ticket::new(old.as_fd()).unwrap());
             assert_eq!(still(&a, "a"), "Released", "released through the detached mount");
             drop(old);
             assert_eq!(unmount(0), None);

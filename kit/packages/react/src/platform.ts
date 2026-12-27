@@ -100,9 +100,9 @@ export interface NativeOpenedFile {
   close(): Promise<void>;
 }
 
-/** One item held open (`@rouge-kit/fs`, `holdEntries`). */
-export interface NativeHeld {
-  isAt(directory: number, name?: Uint8Array): Promise<{ kind: "same" | "other" | "missing" | "released" | "failed"; errno?: number }>;
+/** The items of one hold, held open (`@rouge-kit/fs`, `holdEntries`). */
+export interface NativeHold {
+  isAt(index: number, directory: number, name?: Uint8Array): Promise<{ kind: "same" | "other" | "missing" | "released" | "failed"; errno?: number }>;
   release(): Promise<void>;
 }
 
@@ -253,7 +253,7 @@ export interface NativeHost {
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
   moveWithoutReplacing?(
-    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, held?: NativeHeld,
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
@@ -285,11 +285,11 @@ export interface NativeHost {
     identities: Uint8Array;
   }>;
   /** Holds an open directory and entries of it (`@rouge-kit/fs`; absent from older modules), with
-   *  `names` as for `identifyEntries`. `held` has one object for each answer that holds an item. */
+   *  `names` as for `identifyEntries`. `hold` has the items of the answers that hold one, in order. */
   holdEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
     kinds: Uint8Array;
     values: Int32Array;
-    held: NativeHeld[];
+    hold: NativeHold;
   }>;
   /** Lets go of every item held on the volume of an open directory (`@rouge-kit/fs`; absent from older
    *  modules). A number is the system's `errno`: the volume could not be told. */
@@ -303,7 +303,7 @@ export interface NativeHost {
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
   moveToTrash?(
-    directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string, held?: NativeHeld,
+    directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "trashed"; trashName: Uint8Array }
     | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
@@ -311,7 +311,7 @@ export interface NativeHost {
   >;
   /** Moves an item of an open Trash folder to an open directory only if its name is free there
    *  (`@rouge-kit/fs`; absent from older modules). */
-  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, held?: NativeHeld): Promise<
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number): Promise<
     | { kind: "restored"; isRecordLeft: boolean }
     | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
     | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
@@ -321,7 +321,7 @@ export interface NativeHost {
    *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
   copyWithoutReplacing?(
     fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
-    held?: NativeHeld,
+    hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
@@ -332,7 +332,7 @@ export interface NativeHost {
   /** As `copyWithoutReplacing`, of the regular file open as the descriptor `file`
    *  (`@rouge-kit/fs`; absent from older modules). */
   copyOpenFileWithoutReplacing?(
-    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, held?: NativeHeld,
+    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }

@@ -537,7 +537,8 @@ part, act, release it.
 **What is held keeps the volume busy**: it cannot be ejected. When an eject begins:
 
 1. Make no new holds for that volume.
-2. Stop copies (their `signal`) and wait for their results.
+2. Stop copies (their `signal`) and wait for the results of every call of this package that is under way
+   there: a copy, a move, a rename, `isAt`. Each has a directory of the volume open until it ends.
 3. Close watchers and the files and directories the app has open there.
 4. `await releaseHeld(stickDirectory)`, then close `stickDirectory`.
 5. Ask the system to eject.
@@ -560,8 +561,8 @@ open directory keeps a volume busy as a held item does, and those are the app's 
 
 `rename`, `move`, `copy`, `createFolder` and `putBack` answer `invalidName` with `reason:
 "fileSystem"` before they change or write anything, for a new name with one of `* ? < > | " : \`
-or a control character, or with a dot at the end (on FAT, a space at the end too), which the disk
-would silently drop. So an app can say that this disk does not take the name.
+or a control character, with a dot at the end (on FAT, a space at the end too), which the disk
+would silently drop, or that is not text where the disk is mounted to take only text. So an app can say that this disk does not take the name.
 
 ## `linkedFolders(directory, names, { within, signal })`
 

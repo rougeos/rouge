@@ -298,6 +298,9 @@ fn copy(
     }
     let before = facts(&source)?;
     control.total.store(before.len(), Ordering::Relaxed);
+    if is_refused(to_directory.as_raw_fd(), &name) {
+        return Err(CopyError::NameRefused(Which::Destination));
+    }
     // Asked before anything is copied, for a quick answer; the end decides.
     match stat_at(to_directory.as_raw_fd(), &name) {
         Ok(stat) => {
@@ -306,9 +309,6 @@ fn copy(
         }
         Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {}
         Err(e) => return Err(refused(e)),
-    }
-    if is_refused(to_directory.as_raw_fd(), &name) {
-        return Err(CopyError::NameRefused(Which::Destination));
     }
     // FAT holds no file of 4 GiB: said before anything is written, with the system's own code.
     #[cfg(target_os = "linux")]
@@ -1189,8 +1189,6 @@ mod tests {
         }
     }
 
-    /// The process ends in the middle, as in a crash.
-    #[cfg(target_os = "linux")]
     /// A disk pulled out while a copy runs: the runner takes it away when this check says so
     /// (`KIT_FS_PULLED`, the folder of the volume; `KIT_FS_PULL`, the folder where the two leave word,
     /// tests/ci/fs-volumes.sh).
@@ -1204,11 +1202,15 @@ mod tests {
         let work = Scratch::new("pulled");
         work.write(b"a", &"x".repeat(32 * CHUNK));
         let folder = File::open(&pulled).unwrap();
-        let held = crate::fs::hold_entries(&crate::fs::Ticket::new(), work.dir().as_fd(), ["a"]).entries.pop().unwrap().unwrap();
+        let hold = |directory: &File, name: &str| {
+            let ticket = crate::fs::Ticket::new(directory.as_fd()).unwrap();
+            crate::fs::hold_entries(&ticket, directory.as_fd(), [name]).entries.pop().unwrap().unwrap()
+        };
+        let held = hold(&work.dir(), "a");
         let mut is_out = false;
         let result = copy_without_replacing(work.dir().as_fd(), OsStr::new("a"), None, folder.as_fd(), OsStr::new("first"), &CopyControl::new());
         result.expect("the disk takes a copy before it is pulled out");
-        let there = crate::fs::hold_entries(&crate::fs::Ticket::new(), folder.as_fd(), ["first"]).entries.pop().unwrap().unwrap();
+        let there = hold(&folder, "first");
         let from = work.dir();
         let asked = Asked { source: Source::Entry { directory: from.as_fd(), name: OsStr::new("a") }, item: Some(Item::Held(&held)) };
         let result = copy(asked, folder.as_fd(), OsStr::new("second"), &CopyControl::new(), Way::default(), |phase| {
@@ -1224,10 +1226,12 @@ mod tests {
         });
         println!("on a disk pulled out: copy {result:?}; a held item of it: {:?}", there.is_at(folder.as_fd(), Some(OsStr::new("first"))));
         assert!(matches!(result, Err(CopyError::Other(Side::Destination, _))), "{result:?}");
-        crate::fs::release_held(crate::fs::Ticket::new(), folder.as_fd()).unwrap();
+        crate::fs::release_held(crate::fs::Ticket::new(folder.as_fd()).unwrap());
         assert!(matches!(there.is_at(folder.as_fd(), Some(OsStr::new("first"))), crate::fs::Still::Released));
     }
 
+    /// The process ends in the middle, as in a crash.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_process_that_ends_leaves_nothing_where_files_can_be_unnamed() {
         const FOLDERS: &str = "KIT_FS_ENDS";

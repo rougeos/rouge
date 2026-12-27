@@ -15,6 +15,34 @@ const volume = skip || reason ? undefined : await provingPlace();
 
 test("the native module has the operation", { skip }, () => assert.equal(reason, undefined));
 
+// Reported, not judged: the longest that the app's thread stood still while many items were held and
+// let go.
+test("1,000 and 10,000 items", { skip }, async (t) => {
+  const d = await folder(t, volume);
+  const names = Array.from({ length: 10_000 }, (_, i) => `p${i}.jpg`);
+  names.forEach((name) => d.write(name, ""));
+  for (const count of [1_000, 10_000]) {
+    let last = performance.now();
+    let longest = 0;
+    const tick = () => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    };
+    const timer = setInterval(tick, 1);
+    const start = last;
+    const hold = await holdEntries(d.handle, names.slice(0, count));
+    tick();
+    const [held, holding] = [performance.now() - start, longest];
+    longest = 0;
+    await hold.release();
+    tick();
+    clearInterval(timer);
+    const made = hold.entries.filter((e) => e.kind === "held").length;
+    t.diagnostic(`held ${made} of ${count} in ${held.toFixed(1)} ms, the thread stood ${holding.toFixed(1)} ms; let go, it stood ${longest.toFixed(1)} ms`);
+  }
+});
+
 test("one answer for each name, and the directory's", { skip }, async (t) => {
   const d = await folder(t, volume);
   d.write("a", "a");

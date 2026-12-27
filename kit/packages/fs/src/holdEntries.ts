@@ -2,7 +2,7 @@
 // operation is the framework's core's (crates/core/src/fs/held.rs), run by the native module on
 // Node's thread pool.
 import { getSystemErrorName } from "node:util";
-import { loadHost, type NativeHeld } from "@rouge-kit/react/platform";
+import { loadHost, type NativeHold } from "@rouge-kit/react/platform";
 import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
 
 /** How a held item compares with what has a name now. */
@@ -21,11 +21,13 @@ export type Still =
  * item's identity: it means nothing once it is let go, and cannot be saved or sent to another thread.
  */
 export class HeldItem {
-  /** For the operations of this package. */
-  readonly native: NativeHeld;
+  /** For the operations of this package: the hold it is part of, and its place there. */
+  readonly hold: NativeHold;
+  readonly index: number;
 
-  constructor(native: NativeHeld) {
-    this.native = native;
+  constructor(hold: NativeHold, index: number) {
+    this.hold = hold;
+    this.index = index;
   }
 
   /** Whether the entry `name` of `directory` is this item now; without a name, whether the open
@@ -37,7 +39,7 @@ export class HeldItem {
     if (name !== undefined && !bytes) {
       return { kind: "missing" };
     }
-    const answer = await this.native.isAt(fd, bytes);
+    const answer = await this.hold.isAt(this.index, fd, bytes);
     return answer.kind === "failed" ? { kind: answer.kind, code: getSystemErrorName(-answer.errno!) } : { kind: answer.kind };
   }
 }
@@ -101,13 +103,13 @@ export async function holdEntries(directory: OpenDirectory, names: readonly Entr
     throw new Error("holdEntries: the native module is older than @rouge-kit/fs; build it again");
   }
   signal?.throwIfAborted();
-  const { kinds, values, held } = await host.holdEntries(fd, Buffer.concat(bytes), Uint32Array.from(bytes, b => b.length));
+  const { kinds, values, hold } = await host.holdEntries(fd, Buffer.concat(bytes), Uint32Array.from(bytes, b => b.length));
   let next = 0;
   const read = (i: number): EntryHold => {
     const kind = KINDS[kinds[i]!]!;
     switch (kind) {
       case "held":
-        return { kind, item: new HeldItem(held[next++]!) };
+        return { kind, item: new HeldItem(hold, next++) };
       case "fileSystem":
       case "otherMount":
         return { kind: "unavailable", reason: kind };
@@ -124,7 +126,7 @@ export async function holdEntries(directory: OpenDirectory, names: readonly Entr
   };
   const release = async () => {
     signal?.removeEventListener("abort", abort);
-    await Promise.all(held.map(one => one.release()));
+    await hold.release();
   };
   const abort = () => void release();
   if (signal?.aborted) {

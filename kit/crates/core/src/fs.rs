@@ -144,15 +144,20 @@ fn is_refused(directory: libc::c_int, name: &CStr) -> bool {
         let name = name.to_bytes();
         let is_bad = |&b: &u8| b < 0x20 || br#"*?<>|":\"#.contains(&b);
         let is_bad_end = matches!(name.last(), Some(b'.' | b' '));
-        if !name.iter().any(is_bad) && !is_bad_end {
+        let is_text = std::str::from_utf8(name).is_ok();
+        if is_text && !name.iter().any(is_bad) && !is_bad_end {
             return false;
         }
-        match sys::file_system(directory) {
-            Ok(held::MSDOS) => true,
-            // exFAT keeps a space at the end.
-            Ok(held::EXFAT) => name.iter().any(is_bad) || name.ends_with(b"."),
-            _ => false,
+        let Ok(file_system @ (held::MSDOS | held::EXFAT)) = sys::file_system(directory) else {
+            return false;
+        };
+        // exFAT keeps a space at the end.
+        if name.iter().any(is_bad) || name.ends_with(b".") || (file_system == held::MSDOS && name.ends_with(b" ")) {
+            return true;
         }
+        // A name that is not text is for the mount to take or not: it says `EINVAL` to a look.
+        !is_text && CStr::from_bytes_with_nul(&[name, b"\0"].concat())
+            .is_ok_and(|name| stat_at(directory, name).is_err_and(|e| e.raw_os_error() == Some(libc::EINVAL)))
     }
     #[cfg(not(target_os = "linux"))]
     {

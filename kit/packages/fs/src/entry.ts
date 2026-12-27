@@ -1,6 +1,6 @@
 // What the operations of this package share: an open directory, and the name of one entry of it.
 import { types } from "node:util";
-import type { NativeHeld } from "@rouge-kit/react/platform";
+import type { NativeHold } from "@rouge-kit/react/platform";
 import { HeldItem } from "./holdEntries.ts";
 import type { OpenFile } from "./openFile.ts";
 
@@ -29,12 +29,14 @@ export interface ItemOptions {
 
 /** The item asked for, if any, as the native module takes it: its identity, or the hold of it.
  *  Anything else would be read as none asked for. */
-export function meantItem({ item }: ItemOptions, caller: string): { readonly identity?: Uint8Array; readonly held?: NativeHeld } {
+export function meantItem(
+  { item }: ItemOptions, caller: string,
+): { readonly identity?: Uint8Array; readonly hold?: NativeHold; readonly index?: number } {
   if (item === undefined) {
     return {};
   }
   if (item instanceof HeldItem) {
-    return { held: item.native };
+    return { hold: item.hold, index: item.index };
   }
   if (!types.isUint8Array(item)) {
     throw new TypeError(`${caller}: expected item as a Uint8Array or a HeldItem`);

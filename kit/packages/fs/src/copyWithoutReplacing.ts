@@ -97,8 +97,8 @@ export async function copyWithoutReplacing(from: Entry | OpenFile, to: Entry, op
   signal?.addEventListener("abort", cancel);
   try {
     const answer = await (entry
-      ? host.copyWithoutReplacing!(entry.directory, fromName!, item.identity, toDirectory, toName, control, item.held)
-      : host.copyOpenFileWithoutReplacing!(file!, item.identity, toDirectory, toName, control, item.held));
+      ? host.copyWithoutReplacing!(entry.directory, fromName!, item.identity, toDirectory, toName, control, item.hold, item.index)
+      : host.copyOpenFileWithoutReplacing!(file!, item.identity, toDirectory, toName, control, item.hold, item.index));
     switch (answer.kind) {
       case "copied":
         if (!answer.isShared) {

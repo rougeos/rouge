@@ -48,9 +48,10 @@ fn meant<'a>(identity: &'a Option<Vec<u8>>, held: &'a Option<Held>) -> Option<It
     held.as_ref().map(Item::Held).or(identity.as_deref().map(Item::Identity))
 }
 
-/// The hold that a call was given, as its own: released meanwhile, it proves nothing.
-fn own(held: Option<&NativeHeld>) -> Option<Held> {
-    held.map(|h| h.held.clone())
+/// The item of a hold that a call was given, as its own: released meanwhile, it proves nothing. A
+/// place that the hold does not have is an item that proves nothing either.
+fn own(hold: Option<&NativeHold>, index: Option<u32>) -> Option<Held> {
+    hold.map(|h| h.item(index))
 }
 
 /// How a rename or a move ended, as the package reads it: `kind` is `renamed` or `moved`, `exists`,
@@ -170,13 +171,14 @@ pub fn move_without_replacing(
     item: Option<Uint8Array>,
     to_directory: i32,
     to: Uint8Array,
-    held: Option<&NativeHeld>,
+    hold: Option<&NativeHold>,
+    index: Option<u32>,
 ) -> AsyncTask<Move> {
     AsyncTask::new(Move {
         from_directory: duplicate(from_directory),
         from: from.to_vec(),
         item: item.map(|i| i.to_vec()),
-        held: own(held),
+        held: own(hold, index),
         to_directory: duplicate(to_directory),
         to: to.to_vec(),
     })
@@ -435,11 +437,19 @@ pub fn identify_entries(directory: i32, names: Uint8Array, lengths: Uint32Array)
     AsyncTask::new(Identify { directory: duplicate(directory), names: names.to_vec(), lengths: lengths.to_vec() })
 }
 
-/// One item held open (kit_core::fs): let go by `release`, by a release of its volume, or when the
-/// object is collected.
+/// The items of one `hold_entries`, held open (kit_core::fs): let go together by `release`, by a
+/// release of their volume, or when the object is collected. One object for all of them: a person can
+/// choose ten thousand.
 #[napi]
-pub struct NativeHeld {
-    held: Held,
+pub struct NativeHold {
+    items: Arc<Vec<Held>>,
+}
+
+impl NativeHold {
+    fn item(&self, index: Option<u32>) -> Held {
+        let found = index.and_then(|i| self.items.get(i as usize)).cloned();
+        found.unwrap_or_else(Held::released)
+    }
 }
 
 /// What `is_at` says: `kind` is `same`, `other`, `missing`, `released` or `failed` (with the system's
@@ -483,14 +493,14 @@ impl Task for IsAt {
     }
 }
 
-pub struct Release(Held);
+pub struct Release(Arc<Vec<Held>>);
 
 impl Task for Release {
     type Output = ();
     type JsValue = ();
 
     fn compute(&mut self) -> Result<()> {
-        self.0.release();
+        self.0.iter().for_each(Held::release);
         Ok(())
     }
 
@@ -500,34 +510,34 @@ impl Task for Release {
 }
 
 #[napi]
-impl NativeHeld {
+impl NativeHold {
     /// JavaScript thread: whether the entry `name` of the open directory `directory` (a descriptor) is
-    /// the held item; without a name, whether the directory itself is.
+    /// the held item at `index`; without a name, whether the directory itself is.
     #[napi]
-    pub fn is_at(&self, directory: i32, name: Option<Uint8Array>) -> AsyncTask<IsAt> {
-        AsyncTask::new(IsAt { held: self.held.clone(), directory: duplicate(directory), name: name.map(|n| n.to_vec()) })
+    pub fn is_at(&self, index: u32, directory: i32, name: Option<Uint8Array>) -> AsyncTask<IsAt> {
+        AsyncTask::new(IsAt { held: self.item(Some(index)), directory: duplicate(directory), name: name.map(|n| n.to_vec()) })
     }
 
-    /// JavaScript thread: lets go on the thread pool, since the last close of a removed file can take
-    /// a while.
+    /// JavaScript thread: lets go of all of them on the thread pool, since the last close of a removed
+    /// file can take a while.
     #[napi]
     pub fn release(&self) -> AsyncTask<Release> {
-        AsyncTask::new(Release(self.held.clone()))
+        AsyncTask::new(Release(Arc::clone(&self.items)))
     }
 }
 
 /// The answers for the directory and then for each name, as `IdentityAnswers`: `values` holds the
-/// system's `errno` or 0, and `held` one object for each answer that holds an item, in order.
+/// system's `errno` or 0, and `hold` has the items of the answers that hold one, in order.
 #[napi(object, object_from_js = false)]
 pub struct HoldAnswers {
     pub kinds: Uint8Array,
     pub values: Int32Array,
-    pub held: Vec<NativeHeld>,
+    pub hold: NativeHold,
 }
 
 pub struct Hold {
     /// Taken on the JavaScript thread, so that a release asked for after the call reaches it.
-    ticket: Option<Ticket>,
+    ticket: Option<io::Result<Ticket>>,
     directory: Option<io::Result<OwnedFd>>,
     names: Vec<u8>,
     lengths: Vec<u32>,
@@ -547,8 +557,8 @@ impl Task for Hold {
         // The directory and the ticket go with this call: what is left open is what is held.
         let (ticket, opened) = (self.ticket.take(), self.directory.take());
         let Holds { directory, entries } = match (&ticket, &opened) {
-            (Some(ticket), Some(Ok(fd))) => kit_core::fs::hold_entries(ticket, fd.as_fd(), names),
-            (_, Some(Err(e))) => Holds {
+            (Some(Ok(ticket)), Some(Ok(fd))) => kit_core::fs::hold_entries(ticket, fd.as_fd(), names),
+            (_, Some(Err(e))) | (Some(Err(e)), _) => Holds {
                 directory: Err(IdentityError::Other(again(e))),
                 entries: self.lengths.iter().map(|_| Err(IdentityError::Other(again(e)))).collect(),
             },
@@ -572,7 +582,7 @@ impl Task for Hold {
     }
 
     fn resolve(&mut self, _env: Env, (kinds, values, held): Self::Output) -> Result<HoldAnswers> {
-        Ok(HoldAnswers { kinds: kinds.into(), values: values.into(), held: held.into_iter().map(|held| NativeHeld { held }).collect() })
+        Ok(HoldAnswers { kinds: kinds.into(), values: values.into(), hold: NativeHold { items: Arc::new(held) } })
     }
 }
 
@@ -580,24 +590,35 @@ impl Task for Hold {
 /// names are in `names`, as `identify_entries` takes them (kit_core::fs).
 #[napi]
 pub fn hold_entries(directory: i32, names: Uint8Array, lengths: Uint32Array) -> AsyncTask<Hold> {
-    let (ticket, directory) = (Some(Ticket::new()), Some(duplicate(directory)));
+    let (ticket, directory) = taken(directory);
     AsyncTask::new(Hold { ticket, directory, names: names.to_vec(), lengths: lengths.to_vec() })
 }
 
-pub struct ReleaseHeld {
-    ticket: Option<Ticket>,
-    directory: Option<io::Result<OwnedFd>>,
+/// The directory as the call's own, and the call's place in line (kit_core::fs): taken at the call, on
+/// the JavaScript thread, and neither asks a disk.
+fn taken(directory: i32) -> (Option<io::Result<Ticket>>, Option<io::Result<OwnedFd>>) {
+    let directory = duplicate(directory);
+    let ticket = match &directory {
+        Ok(fd) => Ticket::new(fd.as_fd()),
+        Err(e) => Err(again(e)),
+    };
+    (Some(ticket), Some(directory))
 }
+
+pub struct ReleaseHeld(Option<io::Result<Ticket>>);
 
 impl Task for ReleaseHeld {
     type Output = Option<i32>;
     type JsValue = Option<i32>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(match (self.ticket.take(), self.directory.take()) {
-            (Some(ticket), Some(Ok(fd))) => kit_core::fs::release_held(ticket, fd.as_fd()).err().map(|e| errno(&e)),
-            (_, Some(Err(e))) => Some(errno(&e)),
-            _ => return Err(Error::from_reason("a release runs once")),
+        Ok(match self.0.take() {
+            Some(Ok(ticket)) => {
+                kit_core::fs::release_held(ticket);
+                None
+            }
+            Some(Err(e)) => Some(errno(&e)),
+            None => return Err(Error::from_reason("a release runs once")),
         })
     }
 
@@ -610,8 +631,8 @@ impl Task for ReleaseHeld {
 /// descriptor) (kit_core::fs). Resolves with the system's `errno` if the volume could not be told.
 #[napi]
 pub fn release_held(directory: i32) -> AsyncTask<ReleaseHeld> {
-    let (ticket, directory) = (Some(Ticket::new()), Some(duplicate(directory)));
-    AsyncTask::new(ReleaseHeld { ticket, directory })
+    // The ticket alone says which mount: the call keeps nothing of the volume open.
+    AsyncTask::new(ReleaseHeld(taken(directory).0))
 }
 
 /// How a move to the Trash or back ended, as the package reads it: `kind` is `trashed` (with
@@ -699,13 +720,14 @@ pub fn move_to_trash(
     trash: i32,
     path: Uint8Array,
     deleted_at: String,
-    held: Option<&NativeHeld>,
+    hold: Option<&NativeHold>,
+    index: Option<u32>,
 ) -> AsyncTask<MoveToTrash> {
     AsyncTask::new(MoveToTrash {
         directory: duplicate(directory),
         name: name.to_vec(),
         item: item.map(|i| i.to_vec()),
-        held: own(held),
+        held: own(hold, index),
         trash: duplicate(trash),
         path: path.to_vec(),
         deleted_at,
@@ -751,13 +773,14 @@ pub fn put_back(
     item: Option<Uint8Array>,
     to_directory: i32,
     to: Uint8Array,
-    held: Option<&NativeHeld>,
+    hold: Option<&NativeHold>,
+    index: Option<u32>,
 ) -> AsyncTask<PutBack> {
     AsyncTask::new(PutBack {
         trash: duplicate(trash),
         name: name.to_vec(),
         item: item.map(|i| i.to_vec()),
-        held: own(held),
+        held: own(hold, index),
         to_directory: duplicate(to_directory),
         to: to.to_vec(),
     })
@@ -935,10 +958,11 @@ pub fn copy_without_replacing<'a>(
     to_directory: i32,
     to: Uint8Array,
     control: &NativeCopyControl,
-    held: Option<&NativeHeld>,
+    hold: Option<&NativeHold>,
+    index: Option<u32>,
 ) -> Result<Object<'a>> {
     let source = duplicate(from_directory);
-    let (from, item, held, to) = (from.to_vec(), item.map(|i| i.to_vec()), own(held), to.to_vec());
+    let (from, item, held, to) = (from.to_vec(), item.map(|i| i.to_vec()), own(hold, index), to.to_vec());
     start_copy(env, source, to_directory, control, move |source, destination, control| {
         kit_core::fs::copy_without_replacing(source.as_fd(), OsStr::from_bytes(&from), meant(&item, &held), destination, OsStr::from_bytes(&to), control)
     })
@@ -954,10 +978,11 @@ pub fn copy_open_file_without_replacing<'a>(
     to_directory: i32,
     to: Uint8Array,
     control: &NativeCopyControl,
-    held: Option<&NativeHeld>,
+    hold: Option<&NativeHold>,
+    index: Option<u32>,
 ) -> Result<Object<'a>> {
     let source = duplicate(file);
-    let (item, held, to) = (item.map(|i| i.to_vec()), own(held), to.to_vec());
+    let (item, held, to) = (item.map(|i| i.to_vec()), own(hold, index), to.to_vec());
     start_copy(env, source, to_directory, control, move |source, destination, control| {
         kit_core::fs::copy_open_without_replacing(File::from(source), meant(&item, &held), destination, OsStr::from_bytes(&to), control)
     })

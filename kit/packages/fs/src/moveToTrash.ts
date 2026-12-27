@@ -66,7 +66,7 @@ export async function moveToTrash(
   if (!host.moveToTrash) {
     throw new Error("moveToTrash: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.moveToTrash(directory, name, item.identity, trashDirectory, path, deletedAt, item.held);
+  const answer = await host.moveToTrash(directory, name, item.identity, trashDirectory, path, deletedAt, item.hold, item.index);
   switch (answer.kind) {
     case "trashed":
       return { kind: answer.kind, name: answer.trashName };
