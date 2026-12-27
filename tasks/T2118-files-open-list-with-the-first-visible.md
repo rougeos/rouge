@@ -2,10 +2,11 @@
 id: T2118
 title: Files — Open List with the first visible dates and sizes
 status: in-progress
-owner: apps-list-first
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T15:57Z
+updated: 2026-12-27T16:03Z
+blocked: Sent 2f0bb6f4e to Kit for both Linux checks with T2076. T2121 covers the separate parent watch timing in the Mac test. Verify the first visible frame from a clean install after landing.
 parent: T1133
 ---
 
@@ -32,3 +33,10 @@ Prepare a bounded set of likely visible details alongside opening the verified f
 - 2026-12-27T15:56Z The patch applies to e55da100c. All 46 targeted checks passed, plus two private cancellation and handoff checks. The navigation case passed five repeats on both the original and the candidate. The original had a separate intermittent failure in its unwatched Show check.
   - Each version ran twice in the timing comparison, once before and once after the other version. The opening batch read 24 rows and the 20-row viewport needed no second read. Ready for review. Both native frame checks remain open.
 - 2026-12-27T15:57Z My first replay passed the new held reading test. The unwatched Show case returned before its held read on this run, also observed in the unchanged code. Investigating separately before treating this as a stable pass.
+- 2026-12-27T15:58Z assigned: apps-coordinator
+- 2026-12-27T15:58Z Strict Files types passed. I replayed 48 headless checks with no skips, including two extra cancellation and handoff cases. T2121 tracks the intermittent unwatched Show result on both versions. The full first-frame check is unchanged.
+- 2026-12-27T16:00Z The new test passed again on top of main without T2076. The same browser exercise got noProof for Readme.txt after adding New.txt. T2121 now checks this earlier delayed Home notification too.
+  - The candidate passed strict Files types on main as well. Each catalog kept 45 draft entries with no missing, broken or stale messages. The committed-tree inputs plus T2076 reproduce the reviewed Files tree exactly, including the unchanged reopen.py.
+- 2026-12-27T16:01Z Signed 2f0bb6f4e on kit/t2118-list-open replaces 8976cc914. A three-way merge with 242d1c2ee gives the exact Files tree of the combined trial after refreshing the catalog locations. A standalone replay also passed nine reading checks and 24 launch checks.
+- 2026-12-27T16:01Z blocked: Sent 2f0bb6f4e to Kit for both Linux checks with T2076. T2121 covers the separate parent watch timing in the Mac test. Verify the first visible frame from a clean install after landing.
+- 2026-12-27T16:03Z Kit confirmed 2f0bb6f4e for build 43. T2121 covers controlled directory notifications in a separate test commit. T2123 checks a saved height above 600 pt.

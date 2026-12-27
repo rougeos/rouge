@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T15:51Z
+updated: 2026-12-27T16:01Z
 blocked: T2118 is correcting the first visible dates and sizes. Recheck cold, retained and racing opens on both Linux targets, then the window on the installed image.
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
@@ -112,3 +112,4 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T15:46Z Kit reported a failure in files-lifetime.first-rows on both Linux architectures in the first build 42 candidate. Date and Size displayed ellipses for one or two frames even on fast reads, cold and warm. Kit is holding 8976cc914 out of the next run. Keep the first-row check intact and cover a stalled read.
 - 2026-12-27T15:47Z T2118 covers first-frame details on ordinary reads and a stalled read. Check against the shared cache and keep the layout unchanged. T2115 remains separate.
 - 2026-12-27T15:51Z blocked: T2118 is correcting the first visible dates and sizes. Recheck cold, retained and racing opens on both Linux targets, then the window on the installed image.
+- 2026-12-27T16:01Z The replacement List candidate 2f0bb6f4e kept the first 20 labels stable on 22 of 22 headless launches with T2076. A held read returned at about 18 ms, then filled the details on release. Awaiting native Linux frames and a clean install.

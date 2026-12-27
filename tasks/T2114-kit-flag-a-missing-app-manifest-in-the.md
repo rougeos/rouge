@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T15:55Z
+updated: 2026-12-27T16:03Z
 blocked: Sent the signed candidate to Kit for the combined run and landing.
 parent: T2112
 ---
@@ -45,3 +45,4 @@ Catch the mismatch before a combined build. Keep the resolver strict and leave p
 - 2026-12-27T15:55Z checked: Show the app name and next step early, verify the existing workspaces and check the committed candidate with the image resolver.
 - 2026-12-27T15:55Z assigned: kit-coordinator
 - 2026-12-27T15:55Z blocked: Sent the signed candidate to Kit for the combined run and landing.
+- 2026-12-27T16:03Z Kit confirmed c6756c1c0 for build 43 and will close this task after landing.
