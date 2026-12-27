@@ -5,7 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:58Z
+updated: 2026-12-27T01:32Z
 parent: T426
 ---
 
@@ -27,7 +27,7 @@ The pictures of the windows (step 6) are not part of it.
 
 ## Done when
 
-- [ ] After a sign-in the desktop's program starts the apps that were open, in the order the compositor gives, and says of each whether it runs; its own end in the middle loses none and starts none twice
+- [x] After a sign-in the desktop's program starts the apps that were open, in the order the compositor gives, and says of each whether it runs; its own end in the middle loses none and starts none twice
 - [ ] What was set aside after a fault is offered as Open the Apps You Had, and can be taken or dismissed; its look is settled with the owner first
 - [ ] The setting that turns it off, and the box Open These Apps Again in the question before a restart or a sign-out, both reach the compositor
 - [ ] Checked with real apps under our compositor, each check seen red, and seen on the image after a restart, a sign-out and a power cut
@@ -55,3 +55,7 @@ The pictures of the windows (step 6) are not part of it.
 - 2026-12-27T00:08Z Part 1 at 91fcf6bde. Hosted: apps-again and window-restore 32 of 32 on arm64 (52028331022) and x86_64 (52028343343); the deliberate fault turns again.a-call-after-it-has-its-windows-is-nothing red (52028355405). notices.open-again was the check's own, repaired by the coordinator in their tree. Reported to kit-coordinator.
 - 2026-12-27T00:10Z Each never-red line gets its own fault (job gh-52029602474). The killed check never met its case (the start is said within milliseconds); changed at 9055f26f4.
 - 2026-12-27T00:58Z Every line of the new checks has now been seen red (52029602474, 52033026440). Clean at dc17fe9d9: x86_64 apps-again and window-restore 32 of 32 (52033038672), arm64 apps-again 13 of 13 (52033026440).
+- 2026-12-27T01:31Z checked: After a sign-in the desktop's program starts the apps that were open, in the order the compositor gives, and says of each whether it runs; its own end in the middle loses none and starts none twice
+- 2026-12-27T01:31Z On main (bdbc2b254), its first part. The apps that were open start again after a sign-in. 13 checks ran on both processor types.
+  - Next is the offer after a fault, as a design round. On an image it is not seen yet.
+- 2026-12-27T01:32Z Part 2 begun on kit/t1806-offer: the design of the offer, the box and the setting, one canvas entry.

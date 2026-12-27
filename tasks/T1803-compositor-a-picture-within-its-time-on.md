@@ -5,7 +5,7 @@ status: in-progress
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:47Z
+updated: 2026-12-27T01:30Z
 parent: T1753
 ---
 
@@ -41,3 +41,17 @@ First to find out:
   - The plan's savings are pixel arithmetic, nothing measured.
 - 2026-12-26T23:47Z Read the two machines' trials (figures by message only). Counted on a runner (gh-52026290133, passed): with cascaded windows as ours, all drawing, one strip blur fewer than windows each picture; only the front drawing, none; no steps shared.
   - Page: kit/t1803-5k 687f6af76. No code.
+- 2026-12-27T01:07Z Third trial pack ready: kit/t1803-pack 1dda56f67, pack jobs 52033525057 and 52033530894 passed; desktop run 52030645762 green on 1b3b85724.
+  - Cut 1 as a switch: still pictures at scales 1 and 2 show no visible difference (at most 4 of 255); movement not checked.
+  - Not run on a real card. Sent to the coordinator.
+- 2026-12-27T01:09Z The third pack is built, read and with both real machines' operators: windows as ours with the dock, only the front one drawing and all drawing, with the half-size step on and off by turns.
+  - Still pictures with and without that step differ by at most 4 of 255. Movement is not compared yet.
+- 2026-12-27T01:09Z From the coordinator, for the page when it is next edited: shimmer under movement is a condition of cut 1 and not a remark; if cut 1 wins on the cards, its first step is a moving check.
+- 2026-12-27T01:22Z The third readings are in from both real machines (figures by message only).
+  - The everyday scene, with one window drawing, meets the target in the middle on both; the slowest one in a hundred does not yet at the largest size. That is looked at first.
+  - The blur's half-size step helps one of the two when all windows draw at once, and does nothing on the other. It waits, and keeps its condition: a check of pictures in movement.
+- 2026-12-27T01:25Z The everyday scene meets the target in the middle on both machines; the slowest one in a hundred does not yet, and that is looked at first.
+  - Read from the trial's files alone; the findings and the change proposed went to the coordinator.
+- 2026-12-27T01:25Z The slowest pictures of the everyday scene on one of the two machines come in a fixed cycle, counted in pictures and not in time. So something is tidied up by a count. Which one, is looked for first in the readings that are there.
+- 2026-12-27T01:27Z The long pass's cycle was read from the files against render passes and hand-overs counted from the code: neither gives one constant product, so no driver source was read. Told to the coordinator; the next pack waits for its word.
+- 2026-12-27T01:30Z A fourth pack is being built on branch kit/t1803-stamps (not to land): each pass's processor and wall time, its calls to the card and render passes as counted, and the long passes set against the others. Both types are on the hosted stand-in.

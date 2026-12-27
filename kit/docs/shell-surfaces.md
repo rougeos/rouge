@@ -478,6 +478,9 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`locksScreen`**: with `readsShellFeed`, `true` for the one piece whose menu locks the screen (the
   menu bar; above). `kit-react shell-piece` writes `may_lock = yes`. The first piece in start order
   that asks has it. The default is `false`.
+- **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
+  last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
+  writes `restores = yes`. The default is `false`.
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.

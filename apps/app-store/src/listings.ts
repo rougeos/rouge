@@ -35,6 +35,22 @@ export interface Listing extends Omit<CatalogEntry, "artwork"> {
   readonly branch: string;
 }
 
+// After a source changes, List can still point to the old supplier's
+// catalog until Refresh succeeds, even when the catalog mark never changes.
+export function catalogMarks(source: AppSource) {
+  if (!source.isOn || source.mark.kind !== "value" || source.catalogue.kind !== "value") return undefined;
+  const { mark, sourceMark } = source.catalogue.value;
+  if (mark.kind !== "value" || sourceMark.kind !== "value" || sourceMark.value !== source.mark.value) return undefined;
+  return { source: sourceMark.value, catalog: mark.value };
+}
+
+// The same source name can later lead to a different address, even
+// for an offer with the same app ID, branch and commit.
+export function catalogSelection(row: Listing) {
+  const marks = catalogMarks(row.origin);
+  return marks && { id: row.id, offer: { source: row.source }, sourceMark: marks.source };
+}
+
 // Take the cached name directly from the declaration. Keep claims
 // even for a branch that loses search or has conflicting copies.
 function declaredIcons(entry: CatalogEntry, owners: Map<string, string | undefined>): Icon[] {
@@ -55,7 +71,7 @@ function declaredIcons(entry: CatalogEntry, owners: Map<string, string | undefin
 export function resolveListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
   const apps = new Map<string, Map<string, Listing | undefined>>();
   const owners = new Map<string, string | undefined>();
-  if (source.isOn && source.catalogue.kind === "value") {
+  if (catalogMarks(source)) {
     for (const entry of entries) {
       const [kind, id, arch, branch, extra] = entry.bundle.split("/");
       if (kind !== "app" || !id || !arch || arch !== architecture || !branch || extra !== undefined || /\s/.test(entry.bundle)) {

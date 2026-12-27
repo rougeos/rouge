@@ -47,9 +47,6 @@ export type WritableSource<T, W> = WritableHelperSource<T, W> | WritableOwnSourc
 export interface WritableHelperSource<T, W> extends HelperSource<T> {
   /** The write as the helper's JSON. */
   readonly write: (value: W) => unknown;
-  /** The helper may have handed a write on before it went: such a write ends `unknown`, not
-   *  `unavailable`, which says that nothing was sent. */
-  readonly isLostWriteUnknown?: boolean;
 }
 
 export interface WritableOwnSource<T, W> extends OwnSource<T> {
@@ -572,7 +569,6 @@ function remembered<T>(name: string, read: (json: unknown) => T | undefined): Wr
       };
     },
     write: (value) => value,
-    isLostWriteUnknown: true,
     isAbsentWithoutHelper: true,
   };
 }

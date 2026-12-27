@@ -234,6 +234,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
 | [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
 | [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |
+| [D411](D411-networkmanager-now-our-own-later.md) | NetworkManager now, hidden behind a service of our own, while a manager of our own is built beside it | decided | 2026-12-27 |
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
@@ -253,6 +254,9 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D429](D429-the-public-test-image-is-signed.md) | The public test image is signed with a lasting test key, and the test PC follows it like any other computer | decided | 2026-12-26 |
 | [D430](D430-when-an-unused-computer-sleeps.md) | A computer that nobody uses sleeps after 10 minutes on battery and 30 plugged in | decided | 2026-12-26 |
 | [D431](D431-the-power-modes-are-a-service-of-our-own.md) | The power modes are a small service of our own | decided | 2026-12-26 |
+| [D432](D432-a-person-links-an-app-and-a-server-in-each-environment.md) | An app is linked to a dev environment only by the person, and each environment runs a server for our own terminal | decided | 2026-12-27 |
+| [D433](D433-organizations-set-up-and-manage-computers-easily.md) | Setting up and managing the computers of a company or a school is very easy | decided | 2026-12-27 |
+| [D434](D434-rich-parental-controls.md) | Rich parental controls for accounts that are not administrators | decided | 2026-12-27 |
 
 ### App state and integrations
 
@@ -428,3 +432,5 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D246](D246-every-app-may-say-a-window-is-a-dialog.md) | Every app may say that a window is a dialog, and lend its window to the system's dialogs | decided | 2026-12-26 |
 | [D247](D247-an-app-gets-what-was-copied-only-after-a-press.md) | An app gets what was copied only right after a press in it | decided | 2026-12-26 |
 | [D248](D248-an-app-of-ours-asks-for-a-password-and-never-has-it.md) | An app of ours asks for a password and never has it | decided | 2026-12-26 |
+| [D249](D249-a-short-click-is-seen.md) | A short click on a button is seen, and a menu blinks the item that was chosen | decided | 2026-12-26 |
+| [D250](D250-text-has-two-grays.md) | Text has two strengths, what cannot be used has one color, and words are never in the accent | decided | 2026-12-26 |

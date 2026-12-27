@@ -5,8 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:36Z
-blocked: Waiting for the OS F14 image check with T1819. The offline replay and the caller for the five installed readings are ready. No live service or installed catalog has been tested in this comparison.
+updated: 2026-12-27T01:35Z
+blocked: Waiting for F14 in OS T1894. Compare the installed responses with the generated inputs and the offline replay.
 parent: T1766
 ---
 
@@ -37,3 +37,5 @@ Prepare an offline probe for an isolated TEST account using the T1761 generated 
 - 2026-12-27T00:34Z Two final offline replays agreed. Both readers shared one repair attempt and one explicit retry. After an unchanged catalog was verified under a new source mark, direct search returned it. Saved search waited for that source’s new key. No Install was sent.
   - The F14 handoff uses one List per settled checkpoint with a generated candidate row. Actual answers after the address change, failed refresh, recovery and service restart remain for the isolated image test.
 - 2026-12-27T00:36Z blocked: Waiting for the OS F14 image check with T1819. The offline replay and the caller for the five installed readings are ready. No live service or installed catalog has been tested in this comparison.
+- 2026-12-27T01:35Z The Store at bdbc2b254 matches the tree used in the offline replay. OS T1894 includes the five readings in F14. Waiting for the installed results.
+- 2026-12-27T01:35Z blocked: Waiting for F14 in OS T1894. Compare the installed responses with the generated inputs and the offline replay.

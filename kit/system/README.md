@@ -25,6 +25,10 @@ Lines of JSON on its standard output, one a message.
   `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
   to ask: none running, or no system bus at all, as in a sandbox, or one that does not answer), or
   `"state":"unknown"` (it could not read it for another reason, said on its standard error).
+- **What `unavailable` proves, in every family: nothing was sent.** A write that may have happened ends
+  `unknown`, and so does every write under way when a helper that was running goes (the package says that one).
+  Sound and player say `unavailable` for no output, no player, no tool or no service; appearance for a file it
+  could not read, lock or make a folder for; units for no bus.
 - Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
@@ -162,7 +166,7 @@ vector and never through a shell, and links no library of theirs:
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
   the tool's first line that is not the server's own log line. A tool that has not ended after
   2 seconds is ended and reaped, whether or not it has closed its output, its write answered
-  `unavailable` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
+  `unknown` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
   against a server that answers it takes 4 to 6 ms (20 runs, PipeWire 1.6.12 on aarch64).
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
@@ -285,7 +289,7 @@ nothing has to be put together from what a player said and what it answered.
   shown changes or is not known any more. While the value is `unknown` a write is `unavailable`. One call at a time; a waiting play or pause is replaced by a later one, skips
   count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
   at once in the helper's words, as the interface says such a call does nothing; an error of the
-  player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
+  player's is refused in its words; a player that has not answered in 2 seconds is `unknown`
   ("the player did not answer in 2 s"), and the next write goes on.
 - **A place in the track.** `{"action":"seek","player":N,"track":M,"seconds":S}` is the interface's
   `SetPosition`. `canSeek` is true where the player's `CanSeek` is and its track has a length and an
@@ -504,7 +508,8 @@ A unit that waits to be started again runs no longer, and its next start is anot
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
-app does not end. `unavailable`: the manager or the bus went.
+app does not end. `unknown`: the manager or the bus went, and it may have taken the word before. `unavailable`:
+there was no bus to ask.
 
 A write needs no list. One that comes before the first, or while the manager reloads, goes to the manager all the
 same, which says whether there is such a start; one that is no app's is refused. So is the id of all zeros: for the

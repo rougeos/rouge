@@ -5,7 +5,7 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:35Z
+updated: 2026-12-27T01:07Z
 parent: T1599
 ---
 
@@ -65,3 +65,7 @@ An app sends nothing before the person has said yes. The base keeps that answer 
   - Hosted run gh-52030851168: 33 unit tests, clippy, notices.py without the front end; the old order put back is seen red.
   - Step 3, the desktop's side, is begun. Found on the way: the first list of apps the helper gives has the image's own alone, and does not say so. Taken as whole, it would delete every Flatpak app's notices at each start. So the list gets a word that says when it is whole.
 - 2026-12-27T00:35Z The first outside reader has read the receiver. It declined the security part, so that rests on the second reader. Its points: one is the prompt's own fault; that a notice can be given twice after the desktop ends in the middle (the desktop's side has to know the last one it stored); that ten minutes can become eleven for one that waited out its minute; and two sentences of the page that say more than the code does. They go to the agent together with the second reader's.
+- 2026-12-27T01:07Z The receiver's second round is in (5ba8ad207), and main is merged into the branch (f8cc2e3e0).
+  - What it holds is counted in two halves, and the app that has the most gives way. The page has the numbers.
+  - gh-52034040266, green: 114 unit tests, clippy, 83 checks with the portal's real front end, and 23 of 23 faults seen. The file dialogs' own check: 255 passed (gh-52035148637); its step `disk` cannot run on a hosted machine.
+  - The desktop's side now stores how far it has taken the notices, in one write with them. Its check runs as gh-52035830210.

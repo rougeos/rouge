@@ -353,8 +353,8 @@ export const useAutomaticBrightness = controller(function useAutomaticBrightness
 - **`unknown` is never "off".** It comes again when the service is lost or starts again. Keep the row that
   is shown, disabled, until a value comes or `noService` does.
 - **A refused change needs no undoing:** the value was the confirmed one all along. Say why in the page's
-  own words: `refused` when the service could not save it, `unavailable` when it could not be asked, or
-  its answer was not seen.
+  own words: `refused` when the service could not save it, `unavailable` when it could not be asked (nothing
+  was sent), `unknown` when it was asked and its answer was not seen.
 - A change made elsewhere is a new value.
 - When and how much is the service's. The levels, for sliders, are not a source yet.
 - **It needs a power service that says whether the computer can** (`auto_brightness_capable`). One that
@@ -600,7 +600,7 @@ A result says first whether the service may have acted:
 | --- | --- |
 | `done` | `value`, the answer. Only this can say that a list is empty |
 | `failed` | the service's own error: `error`, its whole name, and `parameters`, as they came |
-| `notSent` | nothing reached the service. `reason`: `noService` (there is none, or the app cannot see it, as in a sandbox), `notAllowed` (the system does not let the app open the socket), `busy`, `tooLong` (over 4,096 bytes), `noConnection`, `stopped` |
+| `notSent` | nothing reached the service. `reason`: `noService` (there is none, or the app cannot see it, as in a sandbox), `notAllowed` (the system does not let the app open the socket), `busy`, `tooLong` (over 4,096 bytes), `noConnection` (also: the service closed before it had taken the call, and said nothing), `stopped` |
 | `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
 
 - **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
@@ -697,6 +697,32 @@ each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_D
 `startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
 and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
+## The first account, for the setup program
+
+`@rouge-kit/system/first-account` makes the first account of a new computer, shows its recovery key and signs
+the person in (T1817). It is for the setup program only: the service's socket refuses any other, which
+reads here as a computer that does not answer. It is an entry of its own, not part of the main one. The
+design, with every way it can end, is
+[docs/proposals/first-account.md](../../docs/proposals/first-account.md).
+
+`useFirstAccount()` gives where the operation is, and with it the moves that are possible there: `create`
+in `ready`, `leave` while the folder is made, `confirm` and `leave` while the key is shown, `askAgain` in
+`notKnown`. A move of a state that has passed does nothing. Read it in a controller of the app's own.
+
+- It belongs to the program and not to a page: a page that goes away ends nothing.
+- Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
+  Neither is wiped from memory before the program ends.
+- `before` in `ready` says how the last try ended. `undone` is that the key that was shown opens nothing: give
+  the password page a new `key` then, as the example there does, so that its fields are empty.
+- `isSlow` in `confirming` and `signingIn`: it has taken a minute. Say so, and offer nothing: how it ends is
+  not known.
+- `notKnown` with `isKeyConfirmed`: the person is to keep the key.
+- `over`: show the same picture on. The system ends the program.
+
+`@rouge-kit/system/first-account/testing` has `fakeFirstAccount(script)`, the same operation over a
+connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page. It refuses a
+`create` of a wrong form as the service does, whatever the script says.
+
 ## Setting a value
 
 ```ts
@@ -733,7 +759,14 @@ write's, until the next:
 
 - `{ kind: "refused", detail }`: the service said no, `detail` in its own words;
 - `{ kind: "unavailable", detail? }`: nothing to write to (no service, no output, the tool
-  missing), or the tool did not answer (`detail` says so);
+  missing, no helper). **It proves that nothing was sent**, so it may be offered again;
+- `{ kind: "unknown", detail? }`: it was handed on and its end was not heard, so it may or may not have
+  happened. Show the value read back; nothing is tried again by itself. Any source that takes writes can
+  say it: the helper went with the write under way, or
+  - the sound's tool did not answer (`detail` says so);
+  - a player did not answer, or the connection failed after the call;
+  - the service manager, or the bus, went after it was asked to end an app;
+  - brightness: the service was sent the change and its answer was not seen;
 - `{ kind: "invalid" }`: not a value the source takes (a volume outside 0 to 1).
 
 A write made while another of its kind is waiting replaces it: dragging a slider sends the last

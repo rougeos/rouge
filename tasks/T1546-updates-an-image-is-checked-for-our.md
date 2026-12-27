@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T01:18Z
 parent: T214
 ---
 
@@ -120,3 +120,5 @@ Lean: 1
 - 2026-12-27T00:21Z unblocked
 - 2026-12-27T00:21Z On `main` with the seventh joint branch. In its full run, 52017867956, the update tests refuse an unsigned image, one signed by another key and one with a changed version, by our updater and by a typed command (TS1 to TS4).
   - Left: the first image that `main` signs with the lasting test key, and the test PC following it.
+- 2026-12-27T01:18Z Main has signed for the first time with the real test key (run 52030909826): the index and both images under rouge-dev, read back with the policy inside each image and accepted.
+  - The name latest did not move, as it should: one test of the desktop was red (T1887). That test runs again; then the test PC moves over.

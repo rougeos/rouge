@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T12:07Z
+updated: 2026-12-27T01:16Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ So the app is not what stands still. The checks after this one are not run then,
 
 - [ ] What holds the read is known, or shown to be outside our code by a small program that does the same
 - [ ] The part passes 100 times in a row on a hosted runner, or gives a line of its own at once in place of using up its time
+
+## Log
+
+- 2026-12-27T01:16Z Seen again on x86_64 in main's run 52032951670, at the same place: after the check of the rate of all copies, as the next one starts a program. The job is repeated.

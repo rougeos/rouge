@@ -1,12 +1,11 @@
 ---
 id: T1802
 title: Files — Exercise the desktop Command key in the focused browser test
-status: in-progress
+status: done
 owner: Files shortcut test agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:34Z
-blocked: Kit T1796 still needs to land. Verify the integrated results and compare the landed Files test to 9776386de.
+updated: 2026-12-27T01:35Z
 parent: T1801
 ---
 
@@ -19,7 +18,7 @@ Use the existing recording host to exercise Command in the actual focused browse
 ## Done when
 
 - [x] Demonstrate the difference on the published Kit revision. Check that Command-W closes only the focused window and Control-W cannot stand in for it on the desktop. Preserve navigation and ordinary Linux coverage. Change only the Files test.
-- [ ] Rerun the relevant tests with clean dependencies. Review the Linux results on both architectures and compare the landed Files test with the reviewed change.
+- [x] Rerun the relevant tests with clean dependencies. Review the Linux results on both architectures and compare the landed Files test with the reviewed change.
 
 ## Log
 
@@ -38,3 +37,11 @@ Use the existing recording host to exercise Command in the actual focused browse
   - The later arm64 trial 52017498795 ran the fetched f66dcba96 sources. Its Files section also passed all seven. The whole trial exited 3. It cannot establish a passing integrated build.
 - 2026-12-26T22:51Z blocked: Kit T1796 still needs to land. Verify the integrated results and compare the landed Files test to 9776386de.
 - 2026-12-27T00:34Z The Files shortcut test at 2d59b8566 in the combined build matches 9776386de at 278296ed9. The installed shortcut in the older desktop is being checked separately in T1770.
+- 2026-12-27T01:35Z I read both Linux unit logs from 52034934292 on e8ca7fb54. The focused browser answered Command-W and Control-W used the other desktop’s binding. On each architecture 717 Files tests passed. Only the Mac fallback without an image helper was skipped.
+  - Both the tested and landed Files trees agree at bdbc2b254. The table test matches 9776386de. I also checked Kit’s currentPlatform guidance. T1770 covers the installed shortcut.
+- 2026-12-27T01:35Z checked: Rerun the relevant tests with clean dependencies. Review the Linux results on both architectures and compare the landed Files test with the reviewed change.
+- 2026-12-27T01:35Z done
+
+## Result
+
+The recording host now checks both shortcuts on Linux. The Files table test landed with Kit’s new desktop binding on main and passed on arm64 and x86_64. T1770 follows the installed browser.
