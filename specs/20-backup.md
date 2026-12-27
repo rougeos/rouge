@@ -52,7 +52,8 @@ Status: **Partly decided.** Decided: off-machine backup is a launch feature, as 
 | Agent environment homes (`apps/<agent-manager>/envs/<env>/`) | Yes | Part of `apps/`; the agent's own work and settings |
 | Folders the user turned history off for (VM images, datasets) | No | Same rule; shown in the folder's properties |
 | The OS image | No | Downloaded again; verified and identical for everyone |
-| Shared config (hostname, Wi-Fi, Bluetooth) | No (section 1.3) | |
+| Shared config (name, language, keyboard, time zone, Wi-Fi, Bluetooth) | No (section 1.3) | |
+| The answers about what an app may do (`rouge-answers`) | No | They lie in the machine area, one file a person. After a restore a reinstalled app asks again |
 | Local history itself | No | Backup keeps its own, thinned history (section 6) |
 
 ### 1.2 How a restored account gets its apps back
