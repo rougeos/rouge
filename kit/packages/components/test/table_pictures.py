@@ -82,9 +82,9 @@ class Screen:
 
 
 def place(a, row):
-    """The icon's place in a row: 22 pt wide, as tall as the row, 8 pt inside it."""
+    """The icon's place in a row: 16 pt wide, as tall as the row, 8 pt inside it."""
     x, y, _, h = node(a, f"p-{row}")["bounds"]
-    return [x + 8, y, 22, h]
+    return [x + 8, y, 16, h]
 
 
 def inked(a, screen, row):

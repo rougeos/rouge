@@ -18,6 +18,7 @@ depends:
 
 variables:
   unitdir: '%{indep-libdir}/systemd/system'
+  licensedir: '%{datadir}/licenses/rouge-accounts'
 
 config:
   build-commands:
@@ -36,3 +37,22 @@ config:
   # homed's units are enabled by this preset only: rouge/presets.bst ends with
   # `disable *` (spec 24 section 12).
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system-preset" homed/05-rouge-accounts-homed.preset
+  # License texts (T1730): ours, and every vendored crate's, as
+  # services/apps/apps.bst has them.
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - |
+    for d in ../.vendored-crates/*/; do
+      c=$(basename "$d")
+      texts=0
+      for f in "$d"*; do
+        [ -f "$f" ] || continue
+        b=$(basename "$f")
+        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
+          license*|licence*|copying*) texts=$((texts + 1)) ;;
+          notice*) ;;
+          *) continue ;;
+        esac
+        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
+      done
+      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
+    done

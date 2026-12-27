@@ -7,8 +7,8 @@ Description=Apps and their sources
 Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
 Requires=rouge-apps.socket
 # Not required: without one every other answer is still there.
-Wants=rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket
-After=rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket
+Wants=rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket
+After=rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket
 ConditionEnvironment=FLATPAK_USER_DIR
 # With systemd's own limit, five starts in ten seconds, a service that died
 # more often would take its socket with it until the next sign-in. The pause
@@ -23,6 +23,8 @@ UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 # It speaks to the network, so it sees little of the person's: Flatpak's
 # folder, where a source's list and its catalogue are written, the one where
 # Flatpak notes the apps that are open, and the one with the socket of
@@ -33,7 +35,16 @@ StateDirectory=rouge-apps
 StateDirectoryMode=0700
 ProtectHome=tmpfs
 BindPaths=%h/config/flatpak %S/rouge-apps
+# Of Flatpak's folder it writes the repository and the catalogues. The apps,
+# what the session starts of them and the person's own rules it only reads:
+# rouge-apps-place changes those. Its socket has made them.
+ReadOnlyPaths=%h/config/flatpak/app %h/config/flatpak/exports %h/config/flatpak/overrides
 BindReadOnlyPaths=%t/.flatpak %t/rouge-apps
+# Whoever reaches rouge-answers can say yes for the person, and this reads what
+# sources send. It has answers forgotten by rouge-apps-bus, which gives none.
+InaccessiblePaths=-/run/rouge-answers
+# The kernel's settings are read-only here.
+BindReadOnlyPaths=/sys
 PrivateTmp=yes
 PrivateDevices=yes
 # No PrivateNetwork=: it asks the sources, over IPv4 and IPv6. Netlink is how

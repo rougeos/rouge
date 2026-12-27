@@ -1,0 +1,140 @@
+# The license texts of what a program holds and its crates do not bring themselves, by the index
+# beside this file. Run by the element that builds the program, after its crates' own files are
+# copied:
+#
+#   bash collect REPOSITORY TREE LOCK VENDOR OUT
+#
+# TREE is `cargo tree -e normal,build --prefix none --format '{p}|{l}'` of what is built, LOCK its
+# lock file, VENDOR the folder of vendored crates, OUT the program's folder of licenses. Writes under
+# OUT/crates/NAME-VERSION/, OUT/parts/ID/ and OUT/protocols/. Stops the build when a compiled crate
+# has no license text and no line of its own version, when a source's or a part's line reads another
+# commit than the lock's, and when a file a line names is gone. The build sandbox has bash and coreutils only. Names come
+# from crates: every one is quoted, nothing is evaluated, and a name that would leave its folder
+# stops the build.
+set -euo pipefail
+shopt -s nullglob
+
+stop() { printf 'license texts: %s\n' "$*"; exit 1; }
+[ $# -eq 5 ] || stop "collect REPOSITORY TREE LOCK VENDOR OUT"
+repo=$1 tree=$2 lock=$3 vendor=$4 out=$5
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
+
+name_of() { # a crate's name, version or a part's id: one folder's name
+  case "$1" in ''|.*|*/*|*..*) stop "'$1' is not a name" ;; esac
+}
+path_of() { # a path inside a folder
+  case "$1" in ''|/*|*..*) stop "'$1' is not a path inside its folder" ;; esac
+}
+
+# The git sources of the lock, each with its commit.
+declare -A rev=() from=()
+name=""; version=""
+while IFS= read -r line; do
+  case "$line" in
+    'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+    'version = "'*) version=${line#version = \"}; version=${version%\"} ;;
+    'source = "git+'*)
+      url=${line#source = \"git+}; url=${url%\"}; commit=${url##*#}
+      url=${url%%#*}; url=${url%%\?*}
+      rev["$url"]=$commit; from["$name $version"]=$url ;;
+  esac
+done < "$lock"
+
+declare -A built=() versions=()
+while IFS='|' read -r p _; do
+  # An empty row parts two packages' trees; "(/" is a crate of our own, by its path.
+  case "$p" in ''|*"(/"*) continue ;; esac
+  read -r name version _ <<<"$p"
+  version=${version#v}
+  name_of "$name"; name_of "$version"
+  [ -d "$vendor/$name-$version" ] || stop "$name $version is compiled but not vendored"
+  [ -z "${built["$name $version"]:-}" ] || continue
+  built["$name $version"]=$name
+  versions["$name"]+=" $version"
+done < "$tree"
+[ ${#built[@]} -gt 0 ] || stop "no compiled crate was listed"
+
+text() { # FILE LICENSE COPYRIGHT: the copyright line, then each license's standard text
+  local file=$1 license=$2 copyright=$3 id
+  mkdir -p "${file%/*}"
+  [ -n "$copyright" ] || copyright="The crate's source has no copyright line."
+  printf '%s\n' "$copyright" > "$file"
+  for id in ${license// OR / }; do
+    name_of "$id"
+    [ -f "$here/texts/$id" ] || stop "there is no text for the license $id"
+    { printf '\n'; cat "$here/texts/$id"; } >> "$file"
+  done
+}
+
+declare -A line_of=() source_license=() source_copyright=()
+parts=0 below=0 protocols=0
+# The index, line by line. A line of another program's crate or source is passed over.
+while IFS='|' read -r kind a b c d e; do
+  case "$kind" in
+    ''|'#'*) ;;
+    crate)
+      name_of "$a"; name_of "$b"
+      # The index serves several programs, which may hold one crate in two versions: a line for
+      # a version this one does not build is passed over (the check of the list finds a stale one).
+      line_of["$a $b"]="$c|$d" ;;
+    source|part)
+      if [ "$kind" = part ]; then id=$a; a=$b; b=$c; c=$d; d=$e; name_of "$id"; fi
+      [ -n "${rev[$a]:-}" ] || continue
+      [ "${rev[$a]}" = "$b" ] || stop "the index reads $a at $b, and the lock is at ${rev[$a]}: read its notices again"
+      if [ "$kind" = source ]; then
+        source_license["$a"]=$c; source_copyright["$a"]=$d
+      else
+        text "$out/parts/$id/LICENSE" "$c" "$d"; parts=$((parts + 1))
+      fi ;;
+    below)
+      name_of "$a"; path_of "$b"
+      for version in ${versions[$a]:-}; do
+        file="$vendor/$a-$version/$b"
+        [ -f "$file" ] || stop "$a $version has no $b"
+        mkdir -p "$out/crates/$a-$version/below"
+        cp "$file" "$out/crates/$a-$version/below/${b//\//_}"
+        below=$((below + 1))
+      done ;;
+    protocol)
+      path_of "$a"
+      [ -f "$repo/$a" ] || stop "$a is not there"
+      head=""; inside=no
+      while IFS= read -r row; do
+        case "$row" in
+          *'</copyright>'*) row=${row%%'</copyright>'*}; row=${row#*'<copyright>'}; head+="$row"$'\n'; inside=done; break ;;
+          *'<copyright>'*) head+="${row#*'<copyright>'}"$'\n'; inside=yes ;;
+          *) [ "$inside" = no ] || head+="$row"$'\n' ;;
+        esac
+      done < "$repo/$a"
+      [ "$inside" = done ] && [ -n "${head//[[:space:]]/}" ] || stop "$a has no copyright block"
+      mkdir -p "$out/protocols"
+      printf '%s' "$head" > "$out/protocols/${a##*/}.txt"
+      protocols=$((protocols + 1)) ;;
+    *) stop "a line of the index is of no known kind: $kind" ;;
+  esac
+done < "$here/index"
+
+of_source=0 by_line=0 notices=0 missing=""
+for key in "${!built[@]}"; do
+  name=${built[$key]} version=${key#* }
+  d="$vendor/$name-$version" to="$out/crates/$name-$version"
+  # What Apache 2.0 asks to go along.
+  for file in "$d"/[Nn][Oo][Tt][Ii][Cc][Ee]*; do
+    mkdir -p "$to"; cp "$file" "$to/"; notices=$((notices + 1))
+  done
+  url=${from[$key]:-}
+  if [ -n "$url" ] && [ -n "${source_license[$url]:-}" ]; then
+    text "$to/LICENSE-of-its-source" "${source_license[$url]}" "${source_copyright[$url]}"
+    of_source=$((of_source + 1))
+    continue
+  fi
+  own=("$d"/[Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* "$d"/[Cc][Oo][Pp][Yy][Ii][Nn][Gg]* "$d"/[Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+  [ ${#own[@]} -eq 0 ] || continue
+  if [ -z "${line_of[$key]+x}" ]; then missing+=" $name-$version"; continue; fi
+  entry=${line_of[$key]}
+  text "$to/LICENSE-standard-text" "${entry%%|*}" "${entry#*|}"
+  by_line=$((by_line + 1))
+done
+[ -z "$missing" ] || stop "no license text and no line in the index:$missing"
+echo "license texts: ${#built[@]} compiled crates; $of_source given their source's text, $by_line a text by their line; $parts parts of other projects, $below texts from folders below, $protocols protocols, $notices NOTICE files"

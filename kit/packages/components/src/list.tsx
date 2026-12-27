@@ -19,13 +19,13 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
-import { NameFadeContext } from "./nameFade.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
@@ -208,7 +208,11 @@ const EmptyLayout = tiwi.view`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
+
+  ${{
+    material: `text-secondary-material`,
+  }}
 `;
 
 // Around the rows, whose scroll view fills the room.
@@ -275,7 +279,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      off: "text-tertiary",
+      off: "opacity-disabled",
       f1: `
         rounded-md
         bg-fill-3
@@ -399,11 +403,7 @@ const Texts = tiwi.view`
 const Title = tiwi.text`
   w-full
   min-w-0
-  truncate
-
-  ${{
-    faded: "truncate-fade",
-  }}
+  truncate-fade
 `;
 
 const TitleWithEnds = tiwi(Title)`
@@ -413,23 +413,21 @@ const TitleWithEnds = tiwi(Title)`
 const Subtitle = tiwi.text`
   w-full
   min-w-0
-  truncate
+  truncate-fade
   text-secondary
+  inactive:text-secondary
   text-[12px]
   leading-[15px]
 
   ${{
-    faded: "truncate-fade",
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -438,18 +436,17 @@ const Accessory = tiwi.text`
   shrink-0
   ms-2
   text-secondary
+  inactive:text-secondary
 
   ${{
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
     // At the end of the title's line, in the subtitle's size.
     onTitle: `
@@ -490,21 +487,20 @@ const Disc = tiwi.view`
 
 const Initials = tiwi.text`
   text-secondary
+  inactive:text-secondary
   font-semibold
   text-[12px]
   leading-[15px]
 
   ${{
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -521,11 +517,7 @@ const LineTitle = tiwi.text`
   grow
   w-0
   min-w-0
-  truncate
-
-  ${{
-    faded: "truncate-fade",
-  }}
+  truncate-fade
 `;
 
 const LineTitleWithEnds = tiwi(LineTitle)`
@@ -536,23 +528,21 @@ const LineSubtitle = tiwi.text`
   grow
   w-0
   min-w-0
-  truncate
+  truncate-fade
   text-secondary
+  inactive:text-secondary
   text-[12px]
   leading-[15px]
 
   ${{
-    faded: "truncate-fade",
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -581,22 +571,13 @@ const Badge = tiwi.view`
   }}
 `;
 
+// White on the accent and on the near-black it turns to in a row selected in the accent: no words
+// or numbers are in the accent (owner, 2026-12-26, T862).
 const BadgeText = tiwi.text`
   text-on-accent
   font-semibold
   text-[11px]
   leading-[14px]
-
-  ${{
-    ink: {
-      none: "",
-      contrast: `
-        text-accent
-        inactive:text-on-accent
-      `,
-      primary: "",
-    },
-  }}
 `;
 
 //
@@ -616,10 +597,6 @@ export const List: FC<ListProps> = props => {
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
   const isOnTitle = accessoryPlacement === "title" && isTwoLine;
-  // A file's name keeps its end (T861): only a name cut at its end fades.
-  const fade = useContext(NameFadeContext);
-  const isTitleFaded = fade !== "none" && titleCut === "end";
-  const isPreviewFaded = fade === "all";
   const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
   const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
@@ -632,6 +609,7 @@ export const List: FC<ListProps> = props => {
   const isPreview = useFocusPreview();
   const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
+  const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
@@ -710,7 +688,7 @@ export const List: FC<ListProps> = props => {
     >
       <Body ref={s.bodyRef} measure role="none">
         {items.length === 0 ? (
-          <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
+          <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller
@@ -743,28 +721,28 @@ export const List: FC<ListProps> = props => {
                         {when(r.hasIcon, <IconCell role="none" $ink={r.iconInk.is(...ICON_INKS)}><Glyph glyph={r.glyph} filled={r.isIconFilled} stroke={1.75} /></IconCell>)}
                         {when(r.hasAvatar, (
                           <AvatarCell role="none">
-                            <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
+                            <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
                           </AvatarCell>
                         ))}
                         {isOnTitle ? (
                           <Texts role="none">
                             <TextLine role="none">
-                              <LineTitleText $faded={isTitleFaded} style={titleText}>{r.title}</LineTitleText>
-                              {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
+                              <LineTitleText style={titleText}>{r.title}</LineTitleText>
+                              {when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                             </TextLine>
                             <TextLine role="none">
-                              <LineSubtitle $faded={isPreviewFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
-                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                              <LineSubtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText>{r.badge}</BadgeText></Badge>)}
                             </TextLine>
                           </Texts>
                         ) : (
                           <Texts role="none">
-                            <TitleText $faded={isTitleFaded} style={{ ...titleText, ...lower }}>{r.title}</TitleText>
-                            {when(r.hasSubtitle, <Subtitle $faded={isPreviewFaded} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
+                            <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
+                            {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
                           </Texts>
                         )}
-                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                        {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
+                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText>{r.badge}</BadgeText></Badge>)}
+                        {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
                       </Line>
                     </Band>
                   </Outer>

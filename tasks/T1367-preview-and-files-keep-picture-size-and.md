@@ -1,12 +1,11 @@
 ---
 id: T1367
 title: Preview and Files — Keep picture size and window placement with Kit step two
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:32Z
-blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
+updated: 2026-12-26T13:25Z
 parent: T1322
 ---
 
@@ -19,7 +18,7 @@ Keep the named Files browser restorable from the first frame as in T1322. Check 
 ## Done when
 
 - [x] Use the existing Preview screen and the Kit API to opt out of saved window placement for a new picture. Check Files with the new Kit launch behavior, identify transient roots and report any remaining changes.
-- [ ] Verify the placement policy and initial size at the actual Window boundary. Check both Linux targets and the landing with Kit. Keep a full native restart and pending owner design work separate.
+- [x] Verify the placement policy and initial size at the actual Window boundary. Check both Linux targets and the landing with Kit. Keep a full native restart and pending owner design work separate.
 
 ## Log
 
@@ -37,3 +36,10 @@ Keep the named Files browser restorable from the first frame as in T1322. Check 
 - 2026-12-24T09:37Z blocked: Kit will include the change after T426 in the next joint build. Awaiting both Linux results and the main comparison.
 - 2026-12-24T11:32Z Matched the reviewed changes to 9ea8553ea in T1373. The Apps code was unchanged through 1bd7fb761. Both targets passed 808 app tests and the same 65 Files window checks in run 51562471688.
 - 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
+- 2026-12-26T13:25Z Compared the actual Preview Window request at 604d05e9f to 3e9307e71 and the tested tree at e9c5898f6. They match, including initialContentSize and isRestorable set to false. Kit 39e005800 is present. Run 51946648963 passed both targets with 26 Preview tests and one absent-decoder skip each. Files passed the 65 window cases on both.
+- 2026-12-26T13:25Z checked: Verify the placement policy and initial size at the actual Window boundary. Check both Linux targets and the landing with Kit. Keep a full native restart and pending owner design work separate.
+- 2026-12-26T13:25Z done
+
+## Result
+
+Preview opens a new picture at its own size on main in 604d05e9f. This verifies the window request. A full desktop restart and the zoom design are separate.

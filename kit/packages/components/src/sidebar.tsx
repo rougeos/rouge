@@ -18,7 +18,7 @@
 // of 28 pt with a 22 pt icon column, 3 pt inside the selection and a 13 pt label, as the
 // reference app's; the selection a neutral fill whether the list has the focus or not (the
 // macOS look, the accent while focused, is the `accent` look, put to the owner in a compare
-// entry); the header in the 13 pt label size, semibold and tertiary, at the bottom of its row.
+// entry); the header in the 13 pt label size, semibold and secondary, at the bottom of its row.
 //
 // Built on the template list: the row is written once and the core builds it for every record,
 // so a long sidebar scrolls with no JavaScript work. Selection, expansion and the trailing
@@ -32,10 +32,10 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useContext, useMemo, useRef, useState, type FC } from "react";
-import { NameFadeContext } from "./nameFade.ts";
+import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { t, type Text } from "@rouge-kit/intl";
@@ -253,6 +253,12 @@ const Pill = tiwi.view`
   text-xs
 
   ${{
+    // In a window behind another every name and icon is in the second gray, as the window's title
+    // is (owner, 2026-12-26, T862).
+    behind: {
+      chrome: "inactive:text-secondary",
+      material: "inactive:text-secondary-material",
+    },
     tone: {
       // A resting row is the primary ink, as a selected one: the fill alone marks the selection
       // (owner, T285: fewer shades of gray in the sidebar).
@@ -271,7 +277,6 @@ const Pill = tiwi.view`
       focused: `
         text-accent-ink
         bg-accent
-        inactive:text-primary
         inactive:bg-fill-2
       `,
       tint: `
@@ -282,7 +287,11 @@ const Pill = tiwi.view`
         ring-focus-ring
         ring-inset
       `,
-      disabled: "text-tertiary",
+      disabled: `
+        text-primary
+        inactive:text-primary
+        opacity-disabled
+      `,
     },
   }}
 `;
@@ -327,12 +336,8 @@ const IconCell = tiwi.view`
 const Label = tiwi.text`
   grow
   min-w-0
-  truncate
+  truncate-fade
   ms-0.75
-
-  ${{
-    faded: "truncate-fade",
-  }}
 `;
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
@@ -340,19 +345,18 @@ const Badge = tiwi.text`
   shrink-0
   ms-1.5
   me-1
-  text-tertiary
+  text-secondary
+  inactive:text-secondary
 
   ${{
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-tertiary
-      `,
-      primary: `
-        text-primary
-        inactive:text-tertiary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -366,20 +370,19 @@ const Action = tiwi.view`
   rounded-md
   corner-continuous
   text-secondary
+  inactive:text-secondary
   active:bg-fill-3
   dark:active:bg-fill-4
 
   ${{
+    material: `
+      text-secondary-material
+      inactive:text-secondary-material
+    `,
     ink: {
       none: "",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
+      contrast: "text-accent-ink",
+      primary: "text-primary",
     },
   }}
 `;
@@ -397,14 +400,14 @@ const Header = tiwi.view`
 const HeaderText = tiwi.text`
   grow
   min-w-0
-  truncate
+  truncate-fade
   px-[6px]
   text-xs
   font-semibold
-  text-tertiary
+  text-secondary
 
   ${{
-    faded: "truncate-fade",
+    material: `text-secondary-material`,
   }}
 `;
 
@@ -419,7 +422,6 @@ export const Sidebar: FC<SidebarProps> = props => {
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
-  const isNameFaded = useContext(NameFadeContext) !== "none";
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
   const [openOwn, setOpenOwn] = useState<readonly string[]>(defaultExpanded);
@@ -427,6 +429,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isPreview = useFocusPreview();
   const isFocused = isFocusedOwn || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "sidebar");
+  const isOnMaterial = useOnMaterial();
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
@@ -557,7 +560,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           // The chevron button: toggles the row without selecting it; shown with the row
           // hovered or the keyboard's (`reveal`), or always in a preview.
           const disclosure = () => (
-            <Action $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={r.disclose} focusable={false} reveal={shouldRevealChevrons ? undefined : "hover"}
+            <Action $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={r.disclose} focusable={false} reveal={shouldRevealChevrons ? undefined : "hover"}
               testID={`${testID}-${r.key}-disclosure`} onPress={() => live.current.toggle(String(r.key))}>
               <icon glyph={r.chevron} stroke={2} style={SMALL} />
             </Action>
@@ -566,12 +569,13 @@ export const Sidebar: FC<SidebarProps> = props => {
           <RowBox role="none" style={{ h: rowHeight }}>
             {when(r.isHeader, (
               <Header role="none">
-                <HeaderText $faded={isNameFaded} role="heading">{r.label}</HeaderText>
+                <HeaderText $material={isOnMaterial} role="heading">{r.label}</HeaderText>
               </Header>
             ))}
             {when(r.isItem, (
               <Outer role="none">
                 <Pill
+                  $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
@@ -591,13 +595,13 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Label $faded={isNameFaded}>{r.label}</Label>
+                  <Label>{r.label}</Label>
                   {/* After the label, before the count and the actions, so their columns line up on
                       every row; at the row's end when it has neither. */}
                   {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
-                    <Action key={a.id} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
+                    <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
                       <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
                     </Action>

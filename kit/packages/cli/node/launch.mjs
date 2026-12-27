@@ -71,6 +71,9 @@ const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const host = () => require(process.env.KIT_ADDON);
+// As on the other threads (platform.ts, loadHost): there before the app's modules load, which may
+// ask it which key is Command.
+globalThis.__kitHost = host();
 const end = (why, code) => {
   host().appLoaded?.(false);
   try {

@@ -28,13 +28,14 @@
 # the bundles talk to the native module through its protocol. The GTK
 # dialog of the set is zenity's, from freedesktop-sdk, framed by the
 # compositor (GTK_CSD=0).
+# License texts: none. Our apps; the framework's npm packages their bundles hold have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+  ref: eed399c4134919481df6e72964e49cafc0b9098b
 - kind: local
   path: files/kit-play
   directory: os-play

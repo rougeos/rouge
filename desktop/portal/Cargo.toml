@@ -18,7 +18,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 tokio = { version = "1", default-features = false, features = ["net", "rt", "sync", "time"] }
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "process"] }
 
 # What an app sends reaches this program: nothing in it may panic, wrap or read past an end.
 [lints.rust]

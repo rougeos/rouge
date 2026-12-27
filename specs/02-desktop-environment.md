@@ -208,6 +208,17 @@ What keeps one part from harming the others:
 
 The design is [kit/docs/proposals/desktop-program.md](../kit/docs/proposals/desktop-program.md).
 
+### 2.8 What the desktop gives every app by itself
+
+An app starts with no permission ([D184](../decisions/D184-app-permissions-start-from-block-everything.md)), and the owner rules on each thing that every app gets. The first list is [D240](../decisions/D240-what-every-app-may-do-on-the-desktop.md). Ruled since then:
+
+- **What was copied:** only within five seconds of a key or a click in that app, the click that brings its window to the front included ([D247](../decisions/D247-an-app-gets-what-was-copied-only-after-a-press.md); being built, T781).
+- **Its dialogs** stay above its windows, and it may lend a window of its own to the system's Open and Save dialogs ([D246](../decisions/D246-every-app-may-say-a-window-is-a-dialog.md)).
+- **Its menus** may fade as they close; the desktop draws that ([D244](../decisions/D244-every-app-may-have-its-menus-fade.md)).
+- **Its windows** open where they were, always where they can be reached ([D245](../decisions/D245-a-window-opened-again-is-where-it-was.md)).
+
+The list the compositor goes by, one line for each protocol, is `desktop/compositor/src/globals.rs`.
+
 ## 3. UI toolkit for the shell and first-party apps
 
 ### 3.1 Why software rendering dominates the choice
@@ -337,6 +348,8 @@ The industry is converging on a hybrid:
 9. **Permissions.** By default an agent sees and drives only its own desktop. Reading or driving the user's desktop, or a window the user hands over, is a grant the user gives. The tree can contain secrets: password fields are marked as protected in AccessKit and their values are never served.
 
 ## 5. Virtual invisible desktops for agents
+
+The person's own apps, signed in, on a desktop of the agent's that nobody sees, are decided since 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)). They are windows of the person's own compositor ([38](38-agents-use-apps.md), part e; T1927). What follows is about the other kind: the screen of an agent's closed environment, with empty copies of apps.
 
 ### 5.1 Two designs
 

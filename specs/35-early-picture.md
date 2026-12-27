@@ -1,6 +1,6 @@
 # 35. A full-resolution picture early in start-up
 
-**Status: decided on 2026-12-26 by the owner ([D424](../decisions/D424-a-picture-of-ours-from-before-the-kernel.md)): option 1 below is built, with a plain placeholder until the owner gives the picture; it is in work (task T217). Investigated 2026-12-18; tried on the lab desktop on 2026-12-26 ([What the lab desktop showed](#what-the-lab-desktop-showed)). It is not on the critical path of [os-plan.md](os-plan.md).**
+**Status: decided on 2026-12-26 by the owner ([D424](../decisions/D424-a-picture-of-ours-from-before-the-kernel.md)): option 1 below is built and on `main` since that day, with a plain placeholder until the owner gives the picture (task T217; [What is built](#what-is-built)). Investigated 2026-12-18; tried on the lab desktop on 2026-12-26 ([What the lab desktop showed](#what-the-lab-desktop-showed)). It is not on the critical path of [os-plan.md](os-plan.md).**
 
 The owner, 2026-12-18: "it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do."
 
@@ -251,6 +251,16 @@ Tried on 2026-12-26, on the lab desktop (Nvidia card, 2560x1440), with the kerne
 - The boot loader leaves the picture alone, and so do simpledrm and Nvidia's driver.
 - The one gap is the compositor's first mode set.
 - Not shown by this: the product's own way, the kernel's deferred takeover in place of `fbcon=map:9`. It leaves the screen alone in the same way until text is written.
+
+## What is built
+
+On `main` since 2026-12-26 (T217). How it works in detail and how it is checked: [os/docs/sealing.md](../os/docs/sealing.md), section 2.7.
+
+- **The picture** is the `.splash` section of the signed start file, taken from `/usr/share/rouge/splash.bmp` of the image. The placeholder is a white disc on black, 480 by 480 pixels, made by `os/files/splash/make-splash`.
+- **The kernel** leaves the screen alone until there is text to show (`FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER`), and draws no logo of its own. This holds for every kernel we build.
+- **The product images** start with `quiet`, `loglevel=3` and `vt.global_cursor_default=0`. The test and development images keep their text, so there the picture is gone at the kernel's first line.
+- **Messages.** The screen and the serial console show the kernel's levels 0 to 2 only; all of them are in the journal. systemd still says on the screen when a unit fails or takes long.
+- **Today** a product image ends its start at a text login, so the picture stays until that prompt. Once the sign-in screen is in the product image, it is to stay until that screen's first frame (T1631).
 
 ## The first experiment, for the lab desktop
 

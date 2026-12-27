@@ -29,6 +29,250 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note: a name too long for its place fades at its end, where it had an ellipsis** (T1626; the
+  owner: "I'm good to fade both."). It is the library's look, nothing to pass or change:
+  - a `List`'s title and the line under it, a `Sidebar`'s names and section titles, a `Table`'s text
+    cells and column titles, a window's title and a toolbar's, a dialog's title, the labels of a
+    `Button`, a `Select`, a `SegmentedControl` and a `CrossFade`, and `<Text $truncate>`.
+  - A file name keeps both ends: `titleCut="middle"` on a `List`, `cut: "middle"` on a column, as
+    before. Numbers (`isNumeric`) keep their ellipsis.
+  - Words of your own that are a name: write `truncate-fade` where you wrote `truncate`.
+- **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
+  field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
+  use.", and show them nowhere else.
+  - The field gets a red border and a red ring. The reason is drawn under it with a warning sign, over
+    the rows below, or above it on the last rows. No row moves, and a press goes through it to the row.
+  - The table says it to a screen reader, once for each refusal: take away a status of your own.
+  - It stays as long as you give it. Take it away in `onChange`, since only the app knows which name can
+    be used, and in `onCancel`. While the edited row is scrolled out of view the reason hides with it.
+- **Act: `text-tertiary`, `text-tertiary-solid` and `text-placeholder` are gone** (T862, D250; the
+  owner: "Yes to all the proposed."). A class that names one is refused at build, as an unknown class. Write:
+  - `text-secondary` for all of it: a count, a date, a section's title, an empty list's words, a
+    placeholder. `<Text $tone="tertiary">` and `<AnimatedNumber tone="tertiary">` become `"secondary"`.
+  - `text-disabled` for words alone that cannot be used. A control, a row of a `List`, a `Table` or
+    a `Sidebar` and a menu's item have `isDisabled`, and need no color from you.
+- **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
+  both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
+  What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
+- **Note: in a window behind another, a sidebar's names and icons are in the second gray** (T862), as
+  the window's title is. `Sidebar` does it; nothing to change.
+- **New: `text-secondary-material`** (T862): the second gray on the see-through material, 68% white in
+  dark where `text-secondary` is 58%. `Sidebar`, `List`, `ToolbarTitle`, `SegmentedControl`, the light
+  `TextInput` and the menus take it by themselves. An app writes it only for words of its own drawn
+  straight on a window's bar or sidebar in the unified layout.
+- **Act: no words in the accent, and no text color without a name** (T862; the owner: "I don't think
+  we should use the accent as text for now. Let's go with black/white."). An action's words are
+  `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
+  apps' sources too (`packages/components/test/text-colors.test.mjs`): `text-white`, `text-[#828282]`
+  and `text-primary/60` are refused. A color that must have none is listed there, with its reason.
+
+- **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
+  An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
+  windows that wait, its window comes up behind what the person does, and it must not count on a
+  press. An app that already runs, as Files does from the sign-in on, is asked once more on the bus
+  where it is still listed, and gets `restore` then. Such a call is never an `activate` of an app
+  that is there: with nothing left to restore it hears nothing. `startApp` takes two new options for such
+  callers, `isWithoutPress` and `isAlreadyRunning`.
+
+- **Note. A change whose end nobody heard is `unknown` in every family, never `unavailable`** (T1809). From
+  `useSystemWrite`, `forceQuit` and `write`, `unavailable` now proves that nothing was sent. `unknown` comes when
+  a helper goes with a write under way, when the sound's tool or a player does not answer, when the service
+  manager goes after it was asked to end an app, and when brightness is sent and its answer is lost. A `switch`
+  over every kind of `refusal` or result needs the case; an app that offers "try again" on `unavailable` alone
+  is now right to.
+- **New. A kind's name says which language it is in: `KindApps.nameLanguage`** of `@rouge-kit/apps` (T1858;
+  [README](../packages/apps/README.md#kinds-of-file)). Settings' search: lower-case each row's name and the query
+  by that language, not by the interface's.
+- **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
+  `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
+  [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
+  tests). Each is what is in force and what is kept on the disk. A write is done only once it is on the disk.
+  `useSystemWrite`'s `refusal` has two more kinds for these, `notKept` and `unknown`: a `switch` over every
+  kind needs them.
+- **New. `copyWithoutReplacing` of `@rouge-kit/fs` takes a file that is already open as its source**
+  (T1865; [README](../packages/fs/README.md#copying-a-file-that-is-already-open)). Open with
+  `openRegularFile`, ask what you have to ask, then copy the open file: no name is looked up again.
+- **New. `power.battery` says how low the battery is by the power service's own word: `warning`**
+  (`none`, `low`, `critical`, `action`; T1781). Code that makes a whole `Battery` by hand (a canvas
+  entry's fake) gives it too: `warning: "none"`.
+- **New. `notices.session` of `@rouge-kit/system`** (T1781): what is said to a session at its start
+  (the last changes before a power cut may be missing). For the desktop.
+- **Act, when an app or its test asks which key is Command. On our desktop the logo key is Command**
+  (T1796; [commands.md](commands.md#the-platforms)). `Mod` shortcuts, the fields' Copy, Cut, Paste,
+  Select All and Undo, and a click that adds a row to a selection take the logo key there, and a
+  shortcut is written with the Mac's signs. Control no longer copies or runs a `Mod` command there.
+  Under another desktop nothing changes. Ask `currentPlatform()` of `@rouge-kit/commands` or
+  `isCommandLogo()` of `@rouge-kit/react`, not `process.platform`; a test sets `isCommandLogo` on the
+  host it records with, as `apps/files/test/filesTable.test.mjs` does.
+- **Note. A letter pressed with the logo key types nothing in a field, under any desktop** (T1796).
+  Before, it replaced the selected text with that letter (Control-Z brought the text back).
+- **Note. Fix: a system service that refuses a caller before reading its call is now heard** (T1859): the
+  result is its error (`NotAllowed`), not `unknown`; one that closes so and says nothing is `notSent`.
+- **New, for the setup program only. The first account of a new computer: `useFirstAccount` in
+  `@rouge-kit/system/first-account`** (T1817;
+  [README](../packages/system/README.md#the-first-account-for-the-setup-program), and
+  [its page](proposals/first-account.md) with an example and every way it can end). One operation from the password
+  to the signed-in person. Its state holds the moves that are possible there, and `isSlow` when the account or the
+  sign-in has taken a minute.
+  - `fakeFirstAccount` in `@rouge-kit/system/first-account/testing` runs the same operation with the answers you
+    list: `fake(useAccountSetup, setup.useFirstAccount)` on a canvas entry. A name or a language of a wrong form is
+    refused there as the service refuses it.
+  - The sign-in at its end is not in the image yet.
+- **Act, when an app brings something of others with it. Everything whose notice the product has to show
+  is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
+  font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
+  read from the root's lock file and needs none. The check `kit/tests/ci/notices.py` fails without it.
+- **Note. A `Menu` opened by Space has its first item chosen** (T1756), the first that can be, so that
+  Return takes it at once; so does one a screen reader opens. A press of the pointer chooses none, as
+  before. It holds in a window and in a shell surface that has the keyboard. Return on a menu's
+  trigger is still the window's default button's, and the arrows do not open a menu.
+- **New. Settings can read and change what a person said an app may do: `answersService` in
+  `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
+  with the switch as an example). Today one thing, notifications. Read it in a controller.
+  - `read(app?)` gives the apps and a `revision`, or says that there is no service (`noService`, which is
+    never "not allowed") or that it was not read.
+  - `save(app, answers, { revision })` ends as `kept` (show what it gives, not what was pressed),
+    `refused` with a reason, or `notKnown`. `changed` is that something, of any app, changed since your
+    read: read again, show it, and let the person press again. Never save again by itself.
+  - Nothing tells of a change yet: read again when your window becomes active, and after each save.
+  - `@rouge-kit/system/testing` has `startFakeAnswers` for tests and `fakeAnswers` for a canvas entry.
+  - The system's service is not in the image yet: until it is, every read is `noService`.
+- **Act. A catalogue is a source's only when its `sourceMark` says so** (T1765). `list`'s sources have
+  `catalogue.sourceMark`: the catalogue is the source's only if it and the source's `mark` are both values
+  and equal; anything else is "not this source's", and nothing from it is shown until a `refresh` works.
+  `look` answers `name`, `developer` and `version` with `no-catalogue` then
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Results that are kept").
+- **New. An app that keeps a row for each window can learn which rows may go: `forgottenWindows(ids)`** (T1771;
+  [app-structure.md](app-structure.md#windows-that-are-forgotten), with the function to copy). It gives those of the
+  `ids` that the desktop will never ask for in a `restore` again. `undefined` is "nobody knows": let nothing go, and
+  ask at the next start. On our desktop only.
+- **Note. Updates by themselves wait for an open app** (T1642). `appsService.list` can show an app with
+  `hasUpdate` and `isRunning` and no job for it: the service updates it once it is closed, or nobody uses the
+  computer. `update` on a person's press still goes ahead at once. Nothing new in the interface
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Updates by themselves").
+- **New. An app that keeps what it read of the sources knows offline whether it still holds** (T1707).
+  `list`'s sources have `mark` (which source it is) and `catalogue.mark` (which catalogue), and `list` and
+  `watch` have `sourcesMark`, one over all. All are `Given`s: compare the values. Keep a source's results
+  while it is on and its marks and `branch` are as saved; where a mark is missing, hold them back until it
+  is read again
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Results that are kept").
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **New. The clock opens the Control Center** (T1732), where the compositor can make room for it:
+  volume, brightness, the battery, Dark Mode and Accessibility. No app has anything to change.
+  `@rouge-kit/system` gains `brightness.display`, the built-in screen's light (`{ level }`, 0 to 1).
+- **New. Dark Mode, contrast, motion and the accent can be read and changed** (T1732): `appearance.settings`
+  of `@rouge-kit/system`, with `useSystemValue` and `useSystemWrite`, one key a write
+  (`{ colorScheme: "dark" }`; `undefined` is the default again). An app follows a change as before, by
+  itself: this is for a screen that shows or sets the choice, as Settings does. `noService` in a sandbox
+  and on a Mac.
+- **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
+  "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
+  - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and
+    render no `<Window>` before the first launch. An `id` holds from a window's first render, so a window shown at
+    the start and then given a row's `id` is a new one to the desktop.
+  - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
+  - An app with one window that renders it from its start changes nothing.
+  - To use it: build the native module again.
+- **New. In another app's Open dialog the person can choose whether that app may save or only read** (T1718). A request
+  has `access` where there is a choice, and an answer says what the person left it at. Name `access` in `serves` once your
+  dialog draws it; until then nothing changes. For Files alone ([packages/apps/README.md](../packages/apps/README.md),
+  "Dialogs for other apps").
+- **New. `pinChoice` answers `notAllowed` for a folder that no app is given** (T1718): Home as a whole, a hidden folder
+  in it, and what is neither in Home nor on a disk that was put in. Say so in the dialog, which is still open.
+- **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
+  `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
+  answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").
+- **Act, an app of several windows. The `id` that `onLaunch` answers with means the window that has it at that
+  moment** (T1715). If that one closes before it could come forward, none does; until now another window that
+  had taken the `id` came forward for it. A handler that waits for something and finds its window gone returns
+  `false` ([app-structure.md](app-structure.md), "Launches").
+- **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
+  further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
+  change in an app, unless it places something of its own over the first column by numbers.
+- **Act, only where another process opens your app's database. `LiveDb.open` opens it for one process**
+  (T1694). On a full disk the first write ended the whole app; now it throws "database or disk is full" and
+  the app goes on. Another process is refused with "database is locked". What to change:
+  - A database that another process opens too: `LiveDb.open(path, { isShared: true })`.
+  - Nothing else in the app opens the file, not even to read or copy it. `VACUUM INTO` writes a copy.
+  - A check that reads it while the app runs copies the log and the database first.
+  - The rules and the reasons: [app-structure.md](app-structure.md), "The app's database".
+- **Note. A commit of another connection is no longer missed when a write of the app's own comes right after
+  it** (T1699). The queries that read it are run again with that write.
+- **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
+  `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
+  that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
+  focus, and a focus the app moves in that change still wins.
+- **Note. What is brought into view keeps the content's padding in sight** (T1628). `native.reveal`,
+  the keys moving a selection and the focus moving now stop as far from a scroll view's edges as the
+  padding of the view, plus that of the one box that holds its content, so a padded list's first and
+  last rows are no longer flush with the edge. It is one number for every edge: a row in the middle
+  stops that far from the edge too. A view that was made larger or given a margin to get this can
+  drop it.
+
+- **Note. A link that wraps has one focus ring** (T284). The keyboard focus, hover and press rings of a
+  `Link` over several lines are one outline around the lines, with round corners, instead of a ring a line.
+  Where two lines do not overlap sideways, each keeps its own. Nothing to change in an app.
+- **New. A package can keep its canvas entries out of the canvas's own list** (T1654): `"isListedInCanvas": false`
+  in its package.json's `kit` block, for entries that are not there to be browsed (screenshots for the
+  website). Naming the package's folder to `kit-canvas`, `snapshot` or `list` shows them, and a task's focused
+  preview finds them by title.
+
+- **New. `ProgressBar`** (T804): `<ProgressBar label={t`Copying 3 items`} value={share} />`, with `share` from 0 to
+  1, or `undefined` while the total is not known. The fill moves evenly from each share to the next by itself, so
+  give it the measured share each time you have one, once a second is enough; do not animate or smooth it in the app.
+- **New. The role `progressbar`** (T804): for an element of your own that shows how far something is, with its
+  `range`. Without a range assistive technology is told that the share is not known. `ProgressBar` has it.
+- **New. `linear` on a slide loop** (T804): `loop: { k: "slide", p, to, linear: true }` in a `style` sweeps at one
+  speed; without it the sweep eases in and out, as before.
+- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
+  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
+  with `turn.comeForward(id?)`, which returns `false` once nobody waits for the answer.
+  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
+  - **For Settings:** take both identities before and after the size, and offer the button only with both.
+- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
+  key that is typed at the lock.
+- **Note. On our desktop an app gets what is copied only right after a press in it** (the owner; T781). A
+  field's Paste is as before: by the keys, from the menu bar and from a context menu. An app that reads what
+  is copied at another time (at its start, as it comes to the front, on a timer) gets it empty, with no
+  error. So read it where a key press or a click is handled. The rule is in the compositor's
+  [README](../../desktop/compositor/README.md), "Security notes".
+- **New. The standard entrance and exit have names, without a blur and with one** (T1596;
+  [motion.md](motion.md), "The standard entrance and exit"). Use them for anything of yours that
+  appears or leaves:
+
+  ```tsx
+  const Popover = tiwi.view`
+    enter-standard
+    exit-standard
+  `;
+
+  const Notice = tiwi.view`
+    enter-standard-blur
+    exit-standard-blur
+  `;
+  ```
+
+  In over 0.25 s from 96% of the size, out over 0.2 s; the blur is by the element's size. The same
+  classes work in `tiwi!`. The movement is the one of `enter-scale exit-scale`, which stay. The
+  library's popover and menus, and the desktop's notices, take the names; nothing moves differently.
+  - Both ways take the same one: with one of the two on `-blur`, both blur.
+  - On an element with a spring of its own (`motion-resize`) they play on that spring. Put the spring
+    on the box around it.
+- **Note. An entrance or an exit put together by hand fails the checks** (T1596), as a curve of its
+  own does: any `enter-*`, `exit-*` or `blur-fade` in an app's style that is not one of the names
+  above. No app has one today. A design that needs one is listed with its reason in
+  `packages/components/test/motion-one-offs.test.mjs`.
+- **New. `Dialog` has a second choice** (T1664): `alternate={{ label, isDisabled, onPress }}`, the type
+  `DialogAlternate`. It stands at the left end of the buttons, or on a line of its own above Cancel and the
+  default when the row is too narrow. Keep its label short, about what fits on one line in German: a longer one
+  is cut. Pass `undefined` where there is no such choice. For two answers to one
+  question ("Open Once" and "Always Open") in place of a checkbox; there is no fourth button. A dialog
+  without it looks and behaves as before.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
@@ -63,6 +307,9 @@ Each entry says what changed, and one of:
   `"accent"` may drop it.
 - **Note. A picture in a table's row has a small corner and a thin line at its own shape** (T642). The
   column's `pictureLook`, which was there only to compare, is gone.
+- **New. The speaker for a volume: `volumeLevel(level, isMuted)`** of `@rouge-kit/icons` (T619), the level
+  from 0 to 1: crossed out when muted or silent, one wave, two waves, as the desktop's overlay shows it.
+  `volume1` and `volumeX` have filled twins now, so all three can be drawn with `isFilled`.
 
 ## 2026-12-25
 
@@ -1333,14 +1580,14 @@ Each entry says what changed, and one of:
   ```tsx
   <Table … edit={editing && {
     row: editing.id, column: "name", label: t`Name`, text: editing.name,
-    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+    initialSelection: { start: 0, end: stemEnd }, error, onChange, onCommit, onCancel,
   }} />
   ```
 
   - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
     field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
     table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
-    the focus, and `isInvalid` marks it. The words that say why are yours.
+    the focus, and `error` says why (T887; until 2026-12-26 this was `isInvalid`).
   - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
     An edit still given after a press on another row reads as refused, and that press selects nothing.
   - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with

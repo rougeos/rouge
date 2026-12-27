@@ -1,0 +1,150 @@
+commit f18821765e592c96a04b2e927e8123ef59968a5c
+Date:   Sat Dec 26 11:13:14 2026 -0800
+
+    window: a window's input waits for what a popup was sent before it
+    
+    A popup's input and a window's come over one connection in one order, and wait in two queues. The
+    window's was handled first. So with a busy window thread, a button pressed right after a key or a
+    button that closes a menu was judged while the menu was still open, and was swallowed as the press
+    that closes it.
+    
+    Where an input hold is set, a window's button or key asks first whether an open popup has input
+    that it has not handled. If so, it is held as input behind a rebuild is, and no longer than that.
+    The question sorts what is already read into the popups' queue and wakes their hosts; it never
+    reads the socket. It is set as the first popup opens, and with none open it answers at once.
+
+diff --git a/changelog/unreleased/2026-12-26-popup-input-before-window-input.md b/changelog/unreleased/2026-12-26-popup-input-before-window-input.md
+new file mode 100644
+index 000000000..1bc33ee7f
+--- /dev/null
++++ b/changelog/unreleased/2026-12-26-popup-input-before-window-input.md
+@@ -0,0 +1 @@
++- Fixed on Linux Wayland: a button or a key sent to a window right after one sent to a popup could be handled first, the two arriving in separate queues. It now waits until the popups have handled theirs, where an input hold is set (`set_input_hold`).
+diff --git a/crates/rune-host/src/input/hold.rs b/crates/rune-host/src/input/hold.rs
+index 804664bcb..73c534f4d 100644
+--- a/crates/rune-host/src/input/hold.rs
++++ b/crates/rune-host/src/input/hold.rs
+@@ -46,6 +46,8 @@ pub enum InputHold {
+ 
+ static HOOK: OnceLock<fn(HoldInput) -> InputHold> = OnceLock::new();
+ static HELD: AtomicBool = AtomicBool::new(false);
++/// Asks the popups whether they have input they have not handled yet ([`set_popup_input_probe`]).
++static POPUP_INPUT: OnceLock<fn() -> bool> = OnceLock::new();
+ 
+ /// Most inputs kept at once; past it new input is discarded, but a release, which is kept past
+ /// it so that nothing stays pressed.
+@@ -68,6 +70,27 @@ pub fn set_input_hold(hold: fn(HoldInput) -> InputHold) {
+     let _ = hold;
+ }
+ 
++/// Sets, once, how the popups are asked whether they were sent input they have not handled yet.
++/// The probe first sorts what is already read into the popups' queue (it never reads the socket)
++/// and wakes their hosts, so that they handle it. Set by the popups' own code when the first
++/// popup opens; without a popup it is never set, and with none open it answers at once.
++#[doc(hidden)] pub fn set_popup_input_probe(probe: fn() -> bool) {
++    let _ = POPUP_INPUT.set(probe);
++}
++
++/// Whether a popup has input it has not handled yet. A popup's input and a window's come in one
++/// order over one connection, but in two queues, and the window's is handled first: a button or
++/// key of a window's must not be judged before an earlier one of a popup's has had its effect.
++fn popup_input_waiting() -> bool {
++    POPUP_INPUT.get().is_some_and(|probe| probe())
++}
++
++/// Whether `event`, just arrived, must wait for input a popup has not handled yet. Only discrete
++/// input asks: the rest never starts a hold.
++pub(crate) fn behind_popup_input(event: &WindowEvent) -> bool {
++    HOOK.get().is_some() && REPLAY.with(Cell::get).is_none() && kind(event).is_some() && popup_input_waiting()
++}
++
+ /// Whether input is waiting in the hold.
+ pub fn input_held() -> bool {
+     HELD.load(Ordering::Acquire)
+@@ -261,7 +284,9 @@ pub(crate) fn next(mut current: impl FnMut(WindowId) -> Option<bool>) -> Option<
+                     }
+                     InputHold::Go => {}
+                 }
+-                if !rebuilt {
++                // A popup's earlier input not handled yet is waited for as the rebuild is: no
++                // longer than that, so that a popup nothing steps cannot keep input.
++                if !rebuilt || popup_input_waiting() {
+                     let since = LET_GO.with(|c| *c.get().get_or_insert_with(crate::time::now));
+                     LET_GO.with(|c| c.set(Some(since)));
+                     if crate::time::now().saturating_duration_since(since) < REBUILD_WAIT {
+diff --git a/crates/rune-host/src/window/handler.rs b/crates/rune-host/src/window/handler.rs
+index 27f19dab2..2d4f8e5d8 100644
+--- a/crates/rune-host/src/window/handler.rs
++++ b/crates/rune-host/src/window/handler.rs
+@@ -430,8 +430,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
+     }
+     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+         // Discrete input that must wait for the app's answer to earlier input (`input::hold`), or
+-        // for the handlers of earlier input that the window has queued and not yet run.
+-        let queued = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.as_inspect_host_ref()).is_some_and(|h| h.app.rt().has_input_waiting());
++        // for the handlers of earlier input that the window has queued and not yet run, or for
++        // input a popup was sent before this and has not handled.
++        let queued = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.as_inspect_host_ref()).is_some_and(|h| h.app.rt().has_input_waiting())
++            || crate::input::hold::behind_popup_input(&event);
+         let Some(event) = crate::input::hold::take(id, event, queued) else { return };
+         self.guard(event_loop, |this| {
+             let _handling = crate::quit::handling();
+diff --git a/crates/rune-shell/src/popup/wayland/wire.rs b/crates/rune-shell/src/popup/wayland/wire.rs
+index 8c2a72c2e..f4eb019bd 100644
+--- a/crates/rune-shell/src/popup/wayland/wire.rs
++++ b/crates/rune-shell/src/popup/wayland/wire.rs
+@@ -349,6 +349,41 @@ fn has_surface_renderer() -> bool {
+     invoke_wakers(wakers);
+ }
+ 
++/// Whether an open popup was sent a button or a key that it has not handled yet. What is already
++/// read into the popups' queue is sorted to its hosts first (the socket is not read), and the
++/// hosts it is for are woken. Input read with a window's later input is therefore seen, both
++/// coming over one connection. With no popup open this looks at nothing further.
++///
++/// Where the two were on different connections, or on different seats, no order holds between
++/// them, and this changes nothing that did.
++#[doc(hidden)] pub fn has_unhandled_input() -> bool {
++    if !has_any_controller() {
++        return false;
++    }
++    let open: Vec<usize> = CONTROLLERS
++        .try_with(|cell| {
++            let Ok(map) = cell.try_borrow() else {
++                return Vec::new();
++            };
++            map.iter()
++                .filter(|(_, slot)| matches!(slot, DisplaySlot::Live(c) if !c.popups.is_empty()))
++                .map(|(ptr, _)| *ptr)
++                .collect()
++        })
++        .unwrap_or_default();
++    let mut waiting = false;
++    for ptr in open {
++        drain_pending_and_wake(ptr);
++        waiting |= try_with_live_controller(ptr, |c| {
++            c.state.events_by_host.values().flatten().any(|event| {
++                matches!(event, WirePopupEvent::PointerButton { .. } | WirePopupEvent::KeyboardKey(_))
++            })
++        })
++        .unwrap_or(false);
++    }
++    waiting
++}
++
+ /// Opens a Wayland `xdg_popup` with a real Rune-owned [`surface::PopupSurface`] attached before
+ /// `get_popup`, `xdg_popup.grab`, and initial `wl_surface.commit()`.
+ #[allow(unsafe_code, clippy::too_many_arguments)]
+diff --git a/crates/rune-shell/src/popup/wayland/wire/controller.rs b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+index 07b3e862a..a092226af 100644
+--- a/crates/rune-shell/src/popup/wayland/wire/controller.rs
++++ b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+@@ -183,6 +183,8 @@ impl DisplayPopups {
+             return;
+         }
+         let ptr = self.display_ptr;
++        // A window's button or key waits for one a popup was sent before it.
++        crate::input::hold::set_popup_input_probe(super::has_unhandled_input);
+         self.watch = Some(watch_display_queue(
+             move || {
+                 CONTROLLERS

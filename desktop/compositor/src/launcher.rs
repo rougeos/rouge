@@ -123,6 +123,24 @@ fn deadline(from: Instant, drew: Option<Instant>, patience: Duration) -> Option<
     drew.map(|d| d.max(from) + patience)
 }
 
+/// Whether a layer surface can be shown with the keyboard: it has a buffer, asks
+/// for the keyboard exclusively and is on the top or the overlay layer.
+pub fn takes_the_keyboard(l: &LayerSurface) -> bool {
+    if !l.alive() || !has_buffer(l.wl_surface()) {
+        return false;
+    }
+    let state = l.cached_state();
+    state.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(state.layer, Layer::Top | Layer::Overlay)
+}
+
+/// Whether a layer surface that was made is the one shell process `i` names in
+/// its file, by its `namespace`: Some(false) of a process that ended.
+pub fn is_of(state: &Comp, layer: &LayerSurface, i: usize, namespace: Option<&str>) -> Option<bool> {
+    let client = layer.wl_surface().client()?;
+    let of = client.get_data::<ClientState>().and_then(|d| d.shell);
+    (of == Some(i) && namespace == Some(layer.namespace())).then(|| crate::shell::running(state, &client) == Some(i))
+}
+
 /// A layer surface had its first configure.
 fn is_configured(surface: &WlSurface) -> bool {
     with_states(surface, |states| states.data_map.get::<LayerSurfaceData>().is_some_and(|d| d.lock().unwrap().initial_configure_sent))
@@ -273,14 +291,13 @@ impl Comp {
     /// not put on the screen.
     pub fn launcher_made(&mut self, layer: &LayerSurface) -> bool {
         let Some(i) = self.launcher_piece() else { return false };
-        let client = layer.wl_surface().client();
-        let of = client.as_ref().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell));
-        if of != Some(i) || self.shell[i].launcher.as_deref() != Some(layer.namespace()) {
-            return false;
-        }
-        if client.and_then(|c| crate::shell::running(self, &c)) != Some(i) {
-            tracing::debug!("a launcher's surface of a process that ended: not taken");
-            return true;
+        match is_of(self, layer, i, self.shell[i].launcher.as_deref()) {
+            None => return false,
+            Some(false) => {
+                tracing::debug!("a launcher's surface of a process that ended: not taken");
+                return true;
+            }
+            Some(true) => {}
         }
         if let Some(before) = self.launcher_let_go("another surface takes its place") {
             before.layer_surface().send_close();
@@ -317,10 +334,13 @@ impl Comp {
 
     /// Whether the panel could be shown now, with the keyboard.
     fn launcher_is_ready(&self) -> bool {
-        self.launcher.surface.as_ref().filter(|l| l.alive() && has_buffer(l.wl_surface())).is_some_and(|l| {
-            let state = l.cached_state();
-            state.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(state.layer, Layer::Top | Layer::Overlay)
-        })
+        self.launcher.surface.as_ref().is_some_and(takes_the_keyboard)
+    }
+
+    /// Whether nobody may be given the keyboard but who has it. The surface beside
+    /// the desktop's area (edge.rs) makes way for the panel.
+    fn launcher_is_kept_out(&self) -> bool {
+        self.lock.is_shut() || self.exclusive_over_edge().is_some()
     }
 
     /// A surface committed. True if it is the panel's and kept off the screen:
@@ -370,7 +390,7 @@ impl Comp {
             return false;
         }
         let Some(w) = self.launcher_forget() else { return false };
-        if self.keyboard_is_kept() {
+        if self.launcher_is_kept_out() {
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -492,7 +512,7 @@ impl Comp {
         }
         // Pressed again while it waits, it is taken back.
         let was_waiting = self.launcher_forget().is_some();
-        if self.keyboard_is_kept() {
+        if self.launcher_is_kept_out() {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
         }
@@ -635,7 +655,7 @@ impl Comp {
         }
         // Whatever is done now, that key opens nothing any more.
         self.launcher_forget();
-        if self.keyboard_is_kept() {
+        if self.launcher_is_kept_out() {
             return;
         }
         let (name, ms) = (self.shell[i].name().to_string(), patience.as_millis());

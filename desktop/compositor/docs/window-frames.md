@@ -734,8 +734,8 @@ N solid rectangles for the layers (at most three each), N draws of the one cell,
 measured with 200 stuck windows of one client on pixman: 0.4 to 0.6 ms a frame (mean), within the
 frame-time bound. One phase a frame at most, so up to 120 a second at 120 Hz and fewer at a lower
 rate, the turn's speed the same. Smithay's elements cannot turn a picture by an arbitrary angle (only quarter turns), so
-the turning is in the sheet. With reduced motion (`ROUGE_REDUCED_MOTION=1`, until the desktop's
-settings reach the compositor) it holds the first phase. When the painter has no sheet (absent,
+the turning is in the sheet. With reduced motion (the desktop's program
+says it, T1731; the README) it holds the first phase. When the painter has no sheet (absent,
 late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
 takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
 waits on the painter. A window that shows by itself that its app does not answer gets neither (above,

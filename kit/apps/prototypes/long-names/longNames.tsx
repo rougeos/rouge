@@ -1,8 +1,8 @@
-// Names too long for their rows, cut by an ellipsis (today) or a fade (T1626): a sidebar, a list
-// and a table as the standard windows hold them, on the opaque sidebar and over the material.
+// Names too long for their rows, faded at their ends by the library (T1626): a sidebar, a list and
+// a table as the standard windows hold them, on the opaque sidebar and over the material.
 import { useState, type FC } from "react";
 import {
-  List, NameFadeContext, SegmentedControl, SelectionLookContext, Sidebar, Table, WindowChromeContext, WindowContent,
+  List, SegmentedControl, SelectionLookContext, Sidebar, Table, WindowChromeContext, WindowContent,
   WindowFrame, type ListItem, type SidebarSection, type TableColumn,
 } from "@rouge-kit/components";
 import { fileText, folder } from "@rouge-kit/icons";
@@ -88,7 +88,6 @@ const FILE_COLUMNS: TableColumn<Document>[] = [
 //
 
 interface LongNamesProps {
-  readonly defaultCut?: "ellipsis" | "all" | "names";
   readonly defaultWidth?: keyof typeof WIDTHS;
   readonly defaultGround?: "opaque" | "material";
 }
@@ -151,8 +150,7 @@ const Stack = tiwi.view`
 //
 
 export const LongNames: FC<LongNamesProps> = props => {
-  const { defaultCut = "all", defaultWidth = "normal", defaultGround = "opaque" } = props;
-  const [cut, setCut] = useState(defaultCut);
+  const { defaultWidth = "normal", defaultGround = "opaque" } = props;
   const [width, setWidth] = useState(defaultWidth);
   const [ground, setGround] = useState(defaultGround);
   const size = WIDTHS[width];
@@ -161,7 +159,6 @@ export const LongNames: FC<LongNamesProps> = props => {
   return (
     <Page role="none">
       <Switches role="none">
-        <SegmentedControl label="Long names" options={[{ value: "ellipsis", label: "Ellipsis (Today)" }, { value: "all", label: "Fade" }, { value: "names", label: "Fade Names Only" }]} value={cut} onChange={setCut} testID="names-cut" />
         <SegmentedControl label="Width" options={[{ value: "normal", label: "Normal" }, { value: "narrow", label: "Narrow" }]} value={width} onChange={setWidth} testID="names-width" />
         <SegmentedControl label="Ground" options={[{ value: "opaque", label: "Opaque" }, { value: "material", label: "Material" }]} value={ground} onChange={setGround} testID="names-ground" />
       </Switches>
@@ -169,36 +166,33 @@ export const LongNames: FC<LongNamesProps> = props => {
         {isOverMaterial ? <Poster w={size.window + 48} h={2 * HEIGHT + 72} seed={3} label="Long names" /> : undefined}
         <WindowChromeContext.Provider value={isOverMaterial ? { material: MATERIAL } : {}}>
           <SelectionLookContext.Provider value={{ focus: true }}>
-            <NameFadeContext.Provider value={cut === "ellipsis" ? "none" : cut}>
-              {/* The rows are templates, made once: built again when the choice changes. */}
-              <Windows key={cut} role="none">
-                <WindowFrame title="Conversations" layout="unified" width={size.window} height={HEIGHT} testID="names-chat">
-                  <Body role="none">
-                    <SidePane role="none" style={{ w: size.sidebar + 40 }}>
-                      <List label="Conversations" items={CONVERSATIONS} defaultSelected={["club"]} accessoryPlacement="title" look="accent" isInSidebar className="grow min-h-0" testID="names-chat-list" />
-                    </SidePane>
-                    <WindowContent testID="names-chat-content">
-                      <Stack role="none">
-                        <Table label="Documents" rows={DOCUMENTS} rowKey={d => d.id} columns={COLUMNS} defaultSelected={["c"]} testID="names-table" />
-                      </Stack>
-                    </WindowContent>
-                  </Body>
-                </WindowFrame>
-                <WindowFrame title="Folders" layout="unified" width={size.window} height={HEIGHT} testID="names-files">
-                  <Body role="none">
-                    <SidePane role="none" style={{ w: size.sidebar }}>
-                      <Sidebar label="Folders" sections={SECTIONS} defaultSelected="photos" testID="names-sidebar" />
-                    </SidePane>
-                    <WindowContent testID="names-files-content">
-                      <Stack role="none">
-                        <List label="Folders" items={DOCUMENTS.map(d => ({ id: d.id, title: d.name, icon: fileText, accessory: d.size }))} defaultSelected={["c"]} testID="names-list" />
-                        <Table label="Files" rows={FILES} rowKey={d => d.id} columns={FILE_COLUMNS} testID="names-file-table" />
-                      </Stack>
-                    </WindowContent>
-                  </Body>
-                </WindowFrame>
-              </Windows>
-            </NameFadeContext.Provider>
+            <Windows role="none">
+              <WindowFrame title="Conversations" layout="unified" width={size.window} height={HEIGHT} testID="names-chat">
+                <Body role="none">
+                  <SidePane role="none" style={{ w: size.sidebar + 40 }}>
+                    <List label="Conversations" items={CONVERSATIONS} defaultSelected={["club"]} accessoryPlacement="title" look="accent" isInSidebar className="grow min-h-0" testID="names-chat-list" />
+                  </SidePane>
+                  <WindowContent testID="names-chat-content">
+                    <Stack role="none">
+                      <Table label="Documents" rows={DOCUMENTS} rowKey={d => d.id} columns={COLUMNS} defaultSelected={["c"]} testID="names-table" />
+                    </Stack>
+                  </WindowContent>
+                </Body>
+              </WindowFrame>
+              <WindowFrame title="Folders" layout="unified" width={size.window} height={HEIGHT} testID="names-files">
+                <Body role="none">
+                  <SidePane role="none" style={{ w: size.sidebar }}>
+                    <Sidebar label="Folders" sections={SECTIONS} defaultSelected="photos" testID="names-sidebar" />
+                  </SidePane>
+                  <WindowContent testID="names-files-content">
+                    <Stack role="none">
+                      <List label="Folders" items={DOCUMENTS.map(d => ({ id: d.id, title: d.name, icon: fileText, accessory: d.size }))} defaultSelected={["c"]} testID="names-list" />
+                      <Table label="Files" rows={FILES} rowKey={d => d.id} columns={FILE_COLUMNS} testID="names-file-table" />
+                    </Stack>
+                  </WindowContent>
+                </Body>
+              </WindowFrame>
+            </Windows>
           </SelectionLookContext.Provider>
         </WindowChromeContext.Provider>
       </Ground>

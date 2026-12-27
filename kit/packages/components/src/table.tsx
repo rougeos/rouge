@@ -99,12 +99,11 @@ import {
   axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { createRef, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CellField } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
-import { NameFadeContext } from "./nameFade.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
@@ -180,8 +179,11 @@ export interface TableEdit {
   readonly text: string;
   /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
   readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** The draft cannot be used: the field's border says so. The words are the app's. */
-  readonly isInvalid?: boolean;
+  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
+   *  drawn under it, over the rows below, and said by assistive technology; nothing moves. It stays
+   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
+   *  can be used. */
+  readonly error?: Text;
   readonly onChange?: (text: string) => void;
   /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
    *  none; while it gives it, the field keeps its draft, its caret and the focus. */
@@ -426,7 +428,6 @@ const HeaderCell = tiwi.view`
   min-w-0
   text-secondary
   active:bg-fill-2
-  inactive:text-tertiary
 
   ${{
     start: {
@@ -444,7 +445,7 @@ const HeaderCell = tiwi.view`
 const HeaderTitle = tiwi.text`
   shrink
   min-w-0
-  truncate
+  truncate-fade
   text-[12px]
   leading-[15px]
 `;
@@ -553,7 +554,7 @@ const EmptyLayout = tiwi.view`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Around the rows, whose scroll view fills the room.
@@ -628,7 +629,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      off: "text-tertiary",
+      off: "opacity-disabled",
       f1: `
         rounded-md
         bg-fill-3
@@ -724,14 +725,17 @@ const Cell = tiwi.view`
   px-2
 `;
 
-// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
+// The icon's 16 pt box before the first cell's text. It begins where a cell's text does, and so
+// under the start of its heading, and not centered in 22 pt as the list's and the sidebar's, which
+// have no heading (owner, T1133: "in the Name column, it doesn't really look aligned with the
+// icons"; T1671). A picture is fitted in the same box.
 const CellIcon = tiwi.view`
-  w-[22px]
+  w-4
   h-full
   shrink-0
   items-center
   justify-center
-  me-1
+  me-2
 
   ${{
     ink: {
@@ -767,11 +771,7 @@ const CellIcon = tiwi.view`
 const CellText = tiwi.text`
   grow
   min-w-0
-  truncate
-
-  ${{
-    faded: "truncate-fade",
-  }}
+  truncate-fade
 `;
 
 const CellTextWithEnds = tiwi(CellText)`
@@ -797,7 +797,6 @@ export function Table<T>(props: TableProps<T>) {
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
-  const isNameFaded = useContext(NameFadeContext) !== "none";
   const forced = useForced(forceState);
   // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
   // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;
@@ -890,10 +889,20 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
+  // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
+  const [isEditAway, setEditAway] = useState(false);
+  const editAt = useRef(editIndex);
+  editAt.current = editIndex;
+  const lookForEdit = useCallback(() => {
+    const at = editAt.current, r = range.current;
+    setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
+  }, []);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
+    lookForEdit();
   }, [reportInView]);
+  useLayoutEffect(lookForEdit, [editIndex]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1095,7 +1104,7 @@ export function Table<T>(props: TableProps<T>) {
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {cols.map((c, i) => {
-                const T = c.isNumeric ? CellNumber : CellTextWithEnds;
+                const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
                 return (
                   <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
@@ -1105,9 +1114,7 @@ export function Table<T>(props: TableProps<T>) {
                         {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                       </CellIcon>
                     ) : undefined}
-                    {field?.column === c.id ? field.content
-                      : c.isNumeric || c.cut === "middle" ? <T style={lower}>{r[CELLS[i]!]}</T>
-                      : <CellText $faded={isNameFaded} style={lower}>{r[CELLS[i]!]}</CellText>}
+                    {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
                   </Cell>
                 );
               })}
@@ -1128,7 +1135,8 @@ export function Table<T>(props: TableProps<T>) {
           label={editing.label}
           text={editing.text}
           initialSelection={editing.initialSelection}
-          isInvalid={editing.isInvalid}
+          error={editing.error}
+          isAway={isEditAway}
           isPreview={!!forced.forceState?.includes("focus")}
           metrics={m}
           height={rowHeight - 4}

@@ -435,10 +435,10 @@ try:
            and calls == ["Next", "Play", "Next", "Next"], "writes-wait-in-order", f"{answers}, the player called {calls}")
     out.drain()
 
-    # A player that never answers a call: unavailable after the bound, and the next write goes on.
+    # A player that never answers a call: unknown after the bound, and the next write goes on.
     beta.stop()
     a, took = write(helper, out, 30, "pause", beta_id)
-    report(a and a["result"] == "unavailable" and "did not answer" in a.get("detail", "") and took and 1.9 <= took <= 3.0,
+    report(a and a["result"] == "unknown" and "did not answer" in a.get("detail", "") and took and 1.9 <= took <= 3.0,
            "a-call-that-is-not-answered", f"{json.dumps(a)} in {took} s")
     beta.go_on()
     beta.called(); out.drain()
@@ -870,7 +870,7 @@ try:
         got = said.read().decode()
     lines = got.splitlines()
     said = [l for l in lines if "[31mred kit-system: player: a line of its own xxx" in l]
-    report(a and a["result"] == "unavailable" and len(said) == 2 and all(l.startswith("kit-system: player: ") and len(l) < 500 for l in lines)
+    report(a and a["result"] == "unknown" and len(said) == 2 and all(l.startswith("kit-system: player: ") and len(l) < 500 for l in lines)
            and "cannot read a player" in said[0] and "a call to the player failed" in said[1]
            and not any(c in got for c in "\x1b\u202e"), "words-in-the-log", json.dumps([l[:130] for l in lines]))
     errors.quit()
@@ -1078,7 +1078,7 @@ try:
     seeker.tell({"refuse": None})
     seeker.stop()
     a, took = write(helper, out, 72, "seek", at, track=v and v["track"], seconds=5)
-    report(a and a["result"] == "unavailable" and took and took <= 3.0, "seek-not-answered", f"{json.dumps(a)} in {took} s")
+    report(a and a["result"] == "unknown" and took and took <= 3.0, "seek-not-answered", f"{json.dumps(a)} in {took} s")
     seeker.quit()
     out.drain(0.8)
 

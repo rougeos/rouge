@@ -12,13 +12,18 @@ the text in place of a fade shows as ink on the translucent ground, where it is 
   must follow the eased ramp (smoothstep) over 1.5 times the text's size (14 pt: 21 pt) from the
   end, within 0.03, and over 32 pt with truncate-fade-8.
 - `....no-ellipsis`: the cut title is not the ellipsis title (that one keeps ink at its end).
-- `....fits`: a title that fits, with truncate-fade, is the same picture as without it.
+- `....fits`: a title that fits, with truncate-fade, is the same picture as without it; so is one
+  in a box exactly as wide as itself (`....just`).
 - `....rtl`: a Hebrew title fades at its left and keeps its right (its start) at full ink.
 - `....clamp`: a two-line clamp with truncate-fade shows two lines; the first ends at full ink,
   the second fades out at its own end (its last inked column nearly gone); a Hebrew one's second
   line fades at its left; a title that fits in two lines is the same picture as the same clamp
   without the fade.
 - `tf.a11y.*`: the whole string stays the text's accessible name, cut or not, faded or not.
+- `names.<ground>.<appearance>.<control>.<row>`: in List (one line, its first row selected in the
+  accent, and two lines), Sidebar and Table, a name too long fades at its end (the last inked
+  column of each of its lines nearly gone), a Hebrew one at its left, and one that fits has full
+  ink at both ends. `names.a11y.*`: the whole name is what a screen reader has of each row.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/truncate-fade/.
   python3 truncate_fade.py"""
@@ -115,7 +120,7 @@ def same(p, q):
 def rows_of(a, ground, look):
     sfx = "" if ground == "opaque" else "-glass"
     tag = f"{ground}.{look}"
-    pics = {k: picture(a, f"tf-{k}{sfx}", f"{k}-{tag}") for k in ("cut", "ref", "ellipsis", "fits", "fits-plain", "rtl", "long", "clamp", "clamp-rtl", "clamp-fits", "clamp-fits-plain")}
+    pics = {k: picture(a, f"tf-{k}{sfx}", f"{k}-{tag}") for k in ("cut", "ref", "ellipsis", "fits", "fits-plain", "just", "just-plain", "rtl", "long", "clamp", "clamp-rtl", "clamp-fits", "clamp-fits-plain")}
     scale = pics["cut"][0] / ROW_PT
     cut, ref, ell, rtl, lng = (ink(pics[k], scale) for k in ("cut", "ref", "ellipsis", "rtl", "long"))
     w = len(cut)
@@ -132,6 +137,8 @@ def rows_of(a, ground, look):
           {"ellipsis_end_ink": max(ell[int(w - fade_px * 0.6):]), "cut_end_ink": max(cut[int(w - fade_px * 0.25):])})
     diff = same(pics["fits"], pics["fits-plain"])
     check(f"tf.{tag}.fits", diff == 0, {"pixels_differing": diff})
+    diff = same(pics["just"], pics["just-plain"])
+    check(f"tf.{tag}.just", diff == 0, {"pixels_differing": diff})
     left, right = max(rtl[:end]), max(rtl[int(w - fade_px):])
     check(f"tf.{tag}.rtl", left <= 10 and right > 80 and max(rtl[:int(fade_px * 0.25)]) < 0.6 * right,
           {"first_px_ink": left, "right_ink": right, "left_quarter_ink": max(rtl[:int(fade_px * 0.25)])})
@@ -142,9 +149,42 @@ def rows_of(a, ground, look):
           {"lines_first_last_ink": ends, "rtl": ends_rtl, "fits_pixels_differing": fits})
 
 
+def cropped(pic, scale):
+    """A row's picture without its rounded corners: 4 points off each side, 3 off top and bottom."""
+    w, h, rows = pic
+    x, y = int(4 * scale), int(3 * scale)
+    return w - 2 * x, h - 2 * y, [r[x:w - x] for r in rows[y:h - y]]
+
+
+CONTROLS = {"list": 1, "two": 2, "side": 1, "table": 1}
+
+
+def names_of(a, ground, look, scale):
+    sfx = "" if ground == "opaque" else "-glass"
+    for control, lines in CONTROLS.items():
+        for row in ("long", "he", "short"):
+            pic = picture(a, f"names-{control}{sfx}-{row}", f"names-{control}-{row}-{ground}.{look}")
+            ends = line_ends(cropped(pic, scale), scale)
+            if row == "long":
+                good = all(first >= 0.6 and last <= 0.3 for first, last in ends)
+            elif row == "he":
+                good = all(first <= 0.3 and last >= 0.6 for first, last in ends)
+            else:
+                good = all(first >= 0.6 and last >= 0.6 for first, last in ends)
+            check(f"names.{ground}.{look}.{control}.{row}", len(ends) == lines and good, {"first_last_ink": ends})
+
+
+def said(node):
+    """Every label and value under a node of the tree, itself included."""
+    out = {node.get("label"), node.get("value")}
+    for c in node.get("children", []):
+        out |= said(c)
+    return out
+
+
 def main():
     os.makedirs(SHOTS, exist_ok=True)
-    a = App(bundle=os.path.join(HERE, "app", "dist", "truncateFade.mjs"), size="900x760")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "truncateFade.mjs"), size="1300x760")
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -154,12 +194,18 @@ def main():
         for id, want in (("tf-cut-text", LONG), ("tf-rtl-text", HEBREW), ("tf-ellipsis-text", LONG), ("tf-cut-text-glass", LONG), ("tf-clamp-text", CLAMPED)):
             n = find(tree, id) or {}
             check(f"tf.a11y.{id}", n.get("label") == want or n.get("value") == want, [n.get("role"), n.get("label"), n.get("value")])
+        for control in CONTROLS:
+            for row, name in (("long", LONG), ("he", HEBREW), ("short", "Short")):
+                n = find(tree, f"names-{control}-{row}") or {}
+                check(f"names.a11y.{control}.{row}", name in said(n), sorted(str(x) for x in said(n)))
+        scale = picture(a, "tf-cut", "scale")[0] / ROW_PT
         for dark in (False, True):
             a.inspect.call("appearance", dark=dark)
             a.inspect.idle(5)
             time.sleep(0.3)
             for ground in ("opaque", "glass"):
                 rows_of(a, ground, "dark" if dark else "light")
+                names_of(a, ground, "dark" if dark else "light", scale)
     finally:
         a.stop()
     sys.exit(len(failures))

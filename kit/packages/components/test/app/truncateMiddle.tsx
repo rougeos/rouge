@@ -135,7 +135,7 @@ const OwnWidth = tiwi.text`
   top-0
   start-0
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const Clamped = tiwi.text`

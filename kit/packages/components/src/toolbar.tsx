@@ -19,18 +19,19 @@
 // Icon buttons in a toolbar carry the standard button's fill, as classic macOS toolbars gave their
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
 // judge in the canvas: 10 pt between items; the title 13 pt
-// semibold in primary ink with the subtitle 11 pt on a 14 pt line in tertiary under it, 6 pt from
+// semibold in primary ink with the subtitle 11 pt on a 14 pt line in secondary under it, 6 pt from
 // the title's baseline to the subtitle's cap height (the owner's choices of 2026-12-21, T212, and
 // 2026-12-23, T667; measured from the pixels, test/toolbar_title.py); the
 // pair is centred on the controls' line, as the title alone is; in an inactive window the
-// title turns tertiary and the subtitle stays tertiary, and the controls' ink dims to tertiary
-// (icon buttons and segments to tertiary, a field's text to secondary; fills stay), as macOS dims them (toolbar-context.ts).
+// title turns to the secondary ink the subtitle has, and so does the controls' ink (icon buttons,
+// segments, a field's text; fills stay), as macOS dims them (toolbar-context.ts).
 //
 // Dragging the window by the toolbar's empty areas is the core's to provide (a region that moves
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
 import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { InToolbar } from "./toolbar-context.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -77,16 +78,24 @@ const Title = tiwi.text`
   text-xs
   font-semibold
   text-primary
-  truncate
-  inactive:text-tertiary
+  truncate-fade
+  inactive:text-secondary
+
+  ${{
+    material: `inactive:text-secondary-material`,
+  }}
 `;
 
 // 11 pt on a 14 pt line, which puts its cap height 6 pt under the title's baseline.
 const Subtitle = tiwi.text`
   text-[11px]
   leading-[14px]
-  text-tertiary
-  truncate
+  text-secondary
+  truncate-fade
+
+  ${{
+    material: `text-secondary-material`,
+  }}
 `;
 
 const Space = tiwi.view`
@@ -114,11 +123,12 @@ export const Toolbar: FC<ToolbarProps> = props => {
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
 export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
   const { title, subtitle, testID } = props;
+  const isOnMaterial = useOnMaterial();
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
-      <Title role="heading">{title}</Title>
-      {subtitle ? <Subtitle>{subtitle}</Subtitle> : undefined}
+      <Title $material={isOnMaterial} role="heading">{title}</Title>
+      {subtitle ? <Subtitle $material={isOnMaterial}>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );
 };

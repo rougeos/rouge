@@ -72,7 +72,7 @@ const StillsLayout = tiwi(Column)`
 const StillsNote = tiwi.text`
   w-[1904px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -91,7 +91,7 @@ const StillBox = tiwi(Column)`
 
 const CellCaption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 // A slice of the desktop at the middle of its top: the black bar and, under it, the top of the

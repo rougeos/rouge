@@ -1,0 +1,4 @@
+# Units whose run folder is not held to the rule yet: their owner is another
+# area, or the image still takes them from before their line. os/tools/service-check
+# and test G22 (os/tests/unit-locks-guest.py) both read this; G22 fails on a
+# line that the running image no longer needs. A unit a line.

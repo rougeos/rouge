@@ -5,9 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:50Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:19Z
 ---
 
 ## Goal
@@ -36,6 +34,10 @@ I recommend later: nothing on a Mac waits for it, the desktop there comes first,
 4. Never: ARM containers only on a Mac
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T12:13Z option 1: Later: ARM containers only for now, and the small virtual machine when containers on Macs are used in earnest
 
 ## Done when
 
@@ -98,3 +100,5 @@ Lean: 1
   - Comparison vs plain qemu-x86_64-static on 16 KiB host (zero VM, 4.5 MiB GPLv2): 24 ms cold uname, 906 ms 64 MiB sha256sum (1.48-1.80x slower than FEX in KVM), 0 MiB idle RAM, no virtiofs overhead, but breaks strict 4 KiB mmap/mprotect/32-bit x86 binaries and CONFIG_BINFMT_MISC is off on 7.4.0-rouge-apple.
   - Sent complete empirical package to os-coordinator for the Stage 2 owner decision (microVM + FEX vs qemu-user vs defer).
 - 2026-12-24T06:50Z asked: Should a Mac running Rouge run containers made for Intel and AMD computers (x86_64), and how? Most container images exist for ARM too and run at full speed on a Mac already. This is for the ones that do not, and for building something meant for an x86 server. The Mac's kernel uses larger memory pages than x86 programs expect, so the fast translator (FEX) cannot run on it directly. It needs a small virtual machine around it, and the vision has virtual machines out of scope. That is why I ask. Measured on the MacBook Air with M1, in the small machine: the first x86 command after half a second, 120 MB of memory while it runs and nothing when it does not, about 40 MB more in the Mac's image. Plain computing takes 1.4 times as long as the same program made for ARM. Compiling takes 9 to 11 times as long, since each short program is translated anew. The other way, a plain translator (QEMU) without a virtual machine, is 4.5 MB. It computes about 1.5 times slower than FEX, and some x86 programs do not run in it at all on this kernel, 32-bit ones above all. I recommend later: nothing on a Mac waits for it, the desktop there comes first, and the trial is written down and can be taken up as it is. (1: Later: ARM containers only for now, and the small virtual machine when containers on Macs are used in earnest; 2: Now, with the small virtual machine and FEX: started only when an x86 container is, about 40 MB more in the Mac's image; 3: Now, with the plain translator: small and without a virtual machine, slower, and some programs do not run; 4: Never: ARM containers only on a Mac)
+- 2026-12-26T12:13Z answered: option 1 (Later: ARM containers only for now, and the small virtual machine when containers on Macs are used in earnest)
+- 2026-12-26T12:19Z Owner decided option 1 (2026-12-26): ARM containers only for now; revisit the small 4 KiB KVM + FEX virtual machine later when x86 containers on Macs are used in earnest. Keeping the local Stage 1 trial branch intact and retiring the temporary worktree folder.

@@ -1,10 +1,11 @@
 //! What is installed, what an app of a source is, and what may be asked for.
 
-use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote, Running};
+use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{reserved, rules};
+use crate::{changed, reserved, rules};
 use crate::sources::{self, Folders, Source};
+use crate::open::{self, Running};
 use crate::wire::{AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
@@ -34,6 +35,8 @@ pub struct Apps {
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
     pub reserved: PathBuf,
+    /// The service's own state folder; empty in the units that have none.
+    pub state: PathBuf,
 }
 
 impl Apps {
@@ -45,6 +48,7 @@ impl Apps {
             rules,
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
+            state: PathBuf::new(),
         }
     }
 
@@ -70,6 +74,14 @@ impl Apps {
             eprintln!("rouge-apps: the image's apps are left out: {why}");
             "not-known"
         })
+    }
+
+    /// The ids of the apps that are installed, the account's and the image's.
+    /// Fails when either cannot be read: what is left out would be taken for
+    /// removed.
+    pub fn ids(&self) -> Result<BTreeSet<String>, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image().map_err(|_| Reason::Failed)?);
+        Ok(current(&account).into_keys().chain(current(&image).into_keys()).map(String::from).collect())
     }
 
     /// The system comes with apps. Not opened when it does not: Flatpak would
@@ -113,9 +125,9 @@ impl Apps {
     }
 
     /// Asks every source that something came from what it has now: the apps
-    /// with something newer, each with its source, and whether what they share
-    /// has. A source that fails is passed over as long as another answers.
-    pub fn ask_all(&self, on_came: &dyn Fn()) -> Result<(Vec<(String, String)>, bool), Reason> {
+    /// with something newer, each with its source, and the ids of what they
+    /// share that has. A source that fails is passed over as long as another answers.
+    pub fn ask_all(&self, on_came: &dyn Fn()) -> Result<News, Reason> {
         let account = self.in_account()?;
         let mut asked: Vec<String> = account.iter().map(|i| i.source.clone()).collect();
         asked.sort();
@@ -146,7 +158,7 @@ impl Apps {
         }
         let installation = self.open()?;
         let Newer { apps, shared } = self.newer(&installation, &account);
-        Ok((apps.into_iter().collect(), !shared.is_empty()))
+        Ok((apps.into_iter().collect(), shared.iter().map(|i| i.piece.id.clone()).collect()))
     }
 
     /// Whether a change can be asked for, from what the machine knows, and the
@@ -242,8 +254,18 @@ impl Apps {
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {
-        let (account, image) = (self.in_account()?, self.in_image());
+        self.list_and(&|| {})
+    }
+
+    /// `list`, with something done between the look for the marks and the
+    /// reading of what they are of: a change then, in a test.
+    pub fn list_and(&self, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
+        // Before anything is read: a change while this reads gives a mark that
+        // is older than the answer, and the reader asks again.
         let known = sources::of_image(&self.folders);
+        let look = changed::look(&self.account, &self.state, &known);
+        meanwhile();
+        let (account, image) = (self.in_account()?, self.in_image());
         let installation = self.open()?;
         let remotes = installation.remotes().map_err(|e| failed("the account's sources", &e))?;
         let on = |name: &str| remotes.iter().find(|r| r.name == name && !r.is_disabled);
@@ -279,7 +301,10 @@ impl Apps {
             }
         };
 
-        let running = flatpak::running();
+        // One reading for the mark and for what is said of each app.
+        let running = open::now();
+        let open_mark = running.as_deref().map(open::mark).map_err(|why| *why);
+        let running = running.unwrap_or_default();
         let (ours, theirs) = (current(&account), current(image.as_deref().unwrap_or_default()));
         let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
         let apps = ids
@@ -320,7 +345,8 @@ impl Apps {
                     installation: install.map(|(name, _)| name),
                     others: others.map(|i| Other { branch: i.piece.branch.clone(), source: i.source.clone(), installation: made(i).map(|(name, _)| name) }).collect(),
                     open,
-                    restart,
+                    // Nothing seen is not nothing open.
+                    restart: if open_mark.is_err() { Err("not-known") } else { restart },
                 }
             })
             .collect();
@@ -328,16 +354,18 @@ impl Apps {
         let shared = account.iter().filter(|i| i.piece.kind == Kind::Runtime).try_fold(0u64, |sum, i| sum.checked_add(i.disk).filter(|s| *s <= flatpak::SIZE_MAX));
         let sources = known
             .iter()
-            .map(|s| SourceState {
+            .zip(look.sources)
+            .map(|(s, seen)| SourceState {
                 name: s.name.clone(),
                 title: s.title.clone(),
                 ours: s.our_url.is_some(),
                 is_on: on(&s.name).is_some(),
                 branch: remotes.iter().find(|r| r.name == s.name).and_then(|r| r.default_branch.clone()).ok_or("not-given"),
-                catalogue: remotes.iter().find(|r| r.name == s.name).and_then(catalogue).ok_or("never-fetched"),
+                catalogue: remotes.iter().find(|r| r.name == s.name).and_then(|r| catalogue(r, seen.catalogue)).ok_or("never-fetched"),
+                mark: seen.mark,
             })
             .collect();
-        Ok(ListAnswer { apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources })
+        Ok(ListAnswer { apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
     }
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {
@@ -346,8 +374,12 @@ impl Apps {
         if current(image.as_deref().unwrap_or_default()).contains_key(id) {
             return Err(Reason::InImage);
         }
+        let catalogue = self.own_catalogue(&source, &remote);
         std::thread::scope(|s| {
-            let names = s.spawn(|| names::ask(&self.helper, &remote.catalogue, id));
+            let names = s.spawn(|| match &catalogue {
+                Some(folder) => names::ask(&self.helper, folder, id),
+                None => Listed::none("no-catalogue"),
+            });
             let result = self.ask(id, &source, &remote, &account, &image);
             let listed = names.join().unwrap_or(Listed::none("not-listed"));
             match result {
@@ -359,6 +391,14 @@ impl Apps {
                 Err(e) => Err(unanswered(&format!("Look {id} from {}", source.name), &e)),
             }
         })
+    }
+
+    /// The folder of the catalogue here, if the source as it is now supplied
+    /// it: nothing is read from any other.
+    fn own_catalogue(&self, source: &Source, remote: &Remote) -> Option<PathBuf> {
+        let seen = changed::look(&self.account, &self.state, std::slice::from_ref(source)).sources.pop()?;
+        let there = seen.catalogue.ok()?;
+        (there.from.ok()? == seen.mark.ok()?).then(|| remote.catalogue.with_file_name(there.folder))
     }
 
     /// Look's part that waits for the network. The outer failure is the
@@ -469,8 +509,11 @@ impl Apps {
     /// `on_percent` is called whenever something came, the same percent or
     /// another.
     pub fn refresh(&self, source: &str, on_percent: &dyn Fn(u32)) -> Result<bool, Reason> {
-        self.source(source)?;
+        let (known, _) = self.source(source)?;
         let mut last = String::new();
+        // Before the library reads the account's settings: a change from here
+        // on leaves the source with another mark than this one.
+        let before = changed::look(&self.account, &self.state, std::slice::from_ref(&known)).sources.pop();
         let installation = self.open()?;
         let result = installation.refresh(source, |percent, words| {
             // The library may repeat itself about a source that hangs.
@@ -479,6 +522,9 @@ impl Apps {
                 on_percent(percent);
             }
         });
+        if result.is_ok() {
+            changed::fetched(&self.account, &self.state, &known, before.map_or(Err("not-known"), |b| b.mark));
+        }
         result.map_err(|e| {
             // The library says the same of a source whose list it could not
             // get: asked again, that one says why.
@@ -493,6 +539,10 @@ impl Apps {
         })
     }
 }
+
+/// What the sources have newer: the apps, each with its source, and the ids
+/// of what they share.
+pub type News = (Vec<(String, String)>, Vec<String>);
 
 /// Whether a source has what is looked for, by its name and what it offers.
 type HasIt<'a> = dyn FnMut(&str, &[Offered]) -> Result<bool, Error> + 'a;
@@ -591,9 +641,19 @@ fn bring(
     Ok(true)
 }
 
-fn catalogue(remote: &Remote) -> Option<Catalogue> {
+fn catalogue(remote: &Remote, there: Or<changed::There>) -> Option<Catalogue> {
     let asked = std::fs::metadata(&remote.asked).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
-    remote.catalogue.join("appstream.xml.gz").is_file().then(|| Catalogue { path: remote.catalogue.to_string_lossy().into_owned(), asked })
+    let has_it = |folder: &Path| folder.join("appstream.xml.gz").is_file();
+    // The folder itself, not the link that leads there now: the mark and what
+    // is read under the path are then of one catalogue. One that went since it
+    // was seen is named by the link again, and by no mark.
+    let seen = there.map(|c| (remote.catalogue.with_file_name(c.folder), c.mark, c.from)).ok().filter(|(folder, ..)| has_it(folder));
+    let (path, mark, source_mark) = match seen {
+        Some((folder, mark, from)) => (folder, Ok(mark), from),
+        None if has_it(&remote.catalogue) => (remote.catalogue.clone(), Err("not-known"), Err("not-known")),
+        None => return None,
+    };
+    Some(Catalogue { path: path.to_string_lossy().into_owned(), asked, mark, source_mark })
 }
 
 /// FLATPAK_ERROR_NOT_CACHED.
