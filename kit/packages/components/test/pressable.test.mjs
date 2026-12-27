@@ -198,6 +198,25 @@ test("a menu's trigger is an ordinary button, which opens the menu; a menu in a 
   act(() => nested.unmount());
 });
 
+test("a menu says when it opens and closes, also when it goes from the screen while open", () => {
+  const told = [];
+  const menu = () => h(m.Menu, { label: "Edit", testID: "edit", entries: [{ label: "Undo", value: "undo" }], onAction: () => {}, onOpenChange: (isOpen) => told.push(isOpen), trigger: h(m.Button, null, "Edit") });
+  const r = render(menu());
+  const press = () => act(() => byTestID(r, "edit")[0].props.onPress());
+  const list = () => r.root.find((n) => typeof n.type !== "string" && n.props.onPick !== undefined);
+  assert.deepEqual(told, []);
+  press();
+  assert.deepEqual(told, [true]);
+  act(() => list().props.onClose());
+  assert.deepEqual(told, [true, false]);
+  press();
+  act(() => list().props.onPick("undo"));
+  assert.deepEqual(told, [true, false, true, false]);
+  press();
+  act(() => r.unmount());
+  assert.deepEqual(told, [true, false, true, false, true, false]);
+});
+
 test("a trigger of an app's own making opens the menu the same way: a Pressable, or usePressable by name", () => {
   // A Pressable in the app's own look.
   const r1 = render(h(m.Menu, { label: "Filters", testID: "filters", entries: [{ label: "Open", value: "open" }], onAction: () => {}, trigger: h(m.Pressable, { label: "Filters" }, "Filters") }));

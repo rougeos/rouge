@@ -1,6 +1,6 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
-import { useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
@@ -28,6 +28,9 @@ export interface MenuProps {
    *  the menu by itself (PressableContext). */
   readonly trigger: ReactNode;
   readonly onAction: (value: string) => void;
+  /** Told true as the menu opens, and false as it closes, also when it goes from the screen while
+   *  open: for what an app does only while its entries are seen. */
+  readonly onOpenChange?: (isOpen: boolean) => void;
 }
 
 //
@@ -46,12 +49,19 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, testID, trigger, onAction } = props;
+  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
   const key = useAnchorKey(testID);
   const box = useRef<any>(null);
+  const tell = useRef(onOpenChange);
+  tell.current = onOpenChange;
+  useEffect(() => {
+    if (!isOpen) return;
+    tell.current?.(true);
+    return () => tell.current?.(false);
+  }, [isOpen]);
   const hold = useHold(box, { open: () => { setInitial(undefined); setIsOpen(true); }, close: () => setIsOpen(false) });
   // A press that no pointer gesture owns: Space, or assistive technology.
   const onPress = () => {

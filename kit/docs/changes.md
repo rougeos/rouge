@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: `Menu` says when it is open (`onOpenChange`, T1897).** Told `true` as it opens and `false`
+  as it closes, also when the menu goes from the screen while open. For what an app does only while
+  the entries are seen.
+
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
   lists what is near by, and the computer looks only while a component that calls it is on screen;
