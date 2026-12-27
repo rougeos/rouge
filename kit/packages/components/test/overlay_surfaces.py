@@ -1074,6 +1074,10 @@ def popover_fields(work, surfaces):
         said("first-letter", "a", shown=shown)
         if a.p.poll() is not None:
             return
+        # The app hears the first field take the focus once, and never lose it on the way.
+        settle(a)
+        told = readout(a, "out-told")
+        check(f"os.{path}.field.told-once", told == "+", {"told": told})
         # Typed without a pause while the second field arrives and the content is laid out again.
         before = bounds("field-late")
         typed = readout(a, "out-typed")
@@ -1103,6 +1107,12 @@ def popover_fields(work, surfaces):
         key(ctl, TAB)
         key(ctl, 48)
         said("tab", "b")
+        # Focus the app asks for: what is typed goes to that field, and to no other.
+        press("focus-asked")
+        key(ctl, KEY_C)
+        got = wait_for(lambda: readout(a, "out-asked") == "some", 3)
+        check(f"os.{path}.field.asked", bool(got) and readout(a, "out-typed") == "b",
+              {"asked": readout(a, "out-asked"), "others": readout(a, "out-typed")})
         # Closed with a field focused, and a popover with a field opened out of one that closes
         # as the focus leaves it.
         key(ctl, ESC)
@@ -1120,6 +1130,36 @@ def popover_fields(work, surfaces):
         key(ctl, ESC)
         wait_for(lambda: bounds("field-inner") is None, 3)
         settle(a)
+        # Two fields that ask for nothing: the popover's own first focus, then Tab, each held
+        # through twenty letters.
+        def plain(want):
+            wait_for(lambda: a.p.poll() is None and readout(a, "out-plain") == want, 3)
+            return readout(a, "out-plain")
+
+        press("plain")
+        wait_for(lambda: bounds("field-two"), 5, 0.05)
+        settle(a)
+        got = []
+        for name in ("one", "two"):
+            for _ in SECRET_KEYS:
+                key(ctl, 48)
+            got.append(plain(f"{name}:{SECRET_KEYS}"))
+            key(ctl, TAB)
+        check(f"os.{path}.field.plain", got == [f"one:{SECRET_KEYS}", f"two:{SECRET_KEYS}"], {"heard": got, "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("field-two") is None, 3)
+        settle(a)
+        # The window's own field, through twenty redraws of the window and a popover opened and
+        # closed over it.
+        press("field-window")
+        for _ in SECRET_KEYS:
+            key(ctl, 48)
+        press("bare")
+        key(ctl, ESC)
+        settle(a)
+        key(ctl, 48)
+        got = wait_for(lambda: readout(a, "out-window") == SECRET_KEYS + "b", 3)
+        check(f"os.{path}.field.window", bool(got), {"heard": readout(a, "out-window"), "app-ended": a.p.poll()})
         # From the press to the popover's first frame, with a field (it waits for a poll) and without.
         times = {}
         for name, trigger, node in (("with-field", "edge", "field-first"), ("without", "bare", None)):

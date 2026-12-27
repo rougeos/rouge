@@ -15,9 +15,10 @@
 // text fields: one there at once, a secure one that arrives a moment later, and some in the rows
 // of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
 // one that closes as the focus leaves it, from which Inner opens a second popover with a field.
+// Plain opens one whose two fields ask for no focus. The window has a field of its own.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, usePassword } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, ContextMenu, Menu, Popover, Select, TextInput, type MenuEntry } from "../../src/index.ts";
 
@@ -203,6 +204,11 @@ const App: FC = () => {
   const [isOuterOpen, setIsOuterOpen] = useState(false);
   const [isInnerOpen, setIsInnerOpen] = useState(false);
   const [inner, setInner] = useState("");
+  const [told, setTold] = useState("");
+  const [isPlainOpen, setIsPlainOpen] = useState(false);
+  const [plain, setPlain] = useState("");
+  const [windowTyped, setWindowTyped] = useState("");
+  const asked = usePassword();
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
     clearInterval(timer.current);
@@ -222,6 +228,7 @@ const App: FC = () => {
     setIsCut(value === "cut");
   };
   const openFields = (): void => {
+    setTold("");
     setIsFieldOpen(true);
     setTimeout(() => setIsLate(true), LATE_AFTER_MS);
   };
@@ -242,8 +249,11 @@ const App: FC = () => {
         <Top>
           <Button testID="bare" onPress={() => setIsBareOpen(true)}>Bare</Button>
           <Button testID="outer" onPress={() => setIsOuterOpen(true)}>Outer</Button>
+          <Button testID="plain" onPress={() => setIsPlainOpen(true)}>Plain</Button>
+          <Out id="out-window" v={windowTyped} />
         </Top>
       )}
+      {process.env.APP_FIELD && <TextInput label="Window" testID="field-window" spelling="off" onChange={setWindowTyped} />}
       {!isCut && (
         <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
           <Target>
@@ -266,7 +276,11 @@ const App: FC = () => {
           <Popover label="Fields" anchor="edge" onClose={() => setIsFieldOpen(false)}>
             {/* Inside: what is outside a popover is not in the tree while it is open. */}
             <Out id="out-typed" v={typed} />
-            <TextInput label="Name" testID="field-first" shouldAutoFocus spelling="off" onChange={setTyped} />
+            {/* What the app is told of the first field's focus: + as it takes it, - as it loses it. */}
+            <Out id="out-told" v={told} />
+            <FocusArea onFocusWithin={(isWithin) => setTold((before) => before + (isWithin ? "+" : "-"))}>
+              <TextInput label="Name" testID="field-first" shouldAutoFocus spelling="off" onChange={setTyped} />
+            </FocusArea>
             {/* What is typed here is never shown: only whether it is what the check types. */}
             {isLate && <TextInput label="Secret" isSecure testID="field-late" onChange={(v) => setTyped(`secret:${v.length}:${v === SECRET}`)} />}
             <Scroller>
@@ -274,6 +288,17 @@ const App: FC = () => {
                 {FIELD_ROWS.map((i) => <TextInput key={i} label={`Row ${i}`} testID={`field-row-${i}`} spelling="off" onChange={setTyped} />)}
               </Rows>
             </Scroller>
+            {/* Asked for by the app, as `Tx::focus` does. */}
+            <Button testID="focus-asked" onPress={() => asked.focus()}>Ask</Button>
+            <TextInput label="Asked" isSecure password={asked} testID="field-asked" />
+            <Out id="out-asked" v={asked.isEmpty ? "empty" : "some"} />
+          </Popover>
+        )}
+        {isPlainOpen && (
+          <Popover label="Plain" anchor="plain" onClose={() => setIsPlainOpen(false)}>
+            <Out id="out-plain" v={plain} />
+            <TextInput label="One" testID="field-one" spelling="off" onChange={(v) => setPlain(`one:${v}`)} />
+            <TextInput label="Two" testID="field-two" spelling="off" onChange={(v) => setPlain(`two:${v}`)} />
           </Popover>
         )}
         {isBareOpen && (
