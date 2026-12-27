@@ -5,8 +5,8 @@ status: in-progress
 owner: Files test agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:11Z
-blocked: Waiting for Kit to include 5644c80eb in a combined run and confirm both Linux targets, the Mac and the landing on main.
+updated: 2026-12-27T09:26Z
+blocked: Awaiting the combined Linux and macOS checks on kit/joint-40-3 at 395d6509d, then the landing on main. Kit is reading the unit results.
 parent: T1978
 ---
 
@@ -37,3 +37,7 @@ The shared folder read test reported a missing name on the Mac after three secon
 - 2026-12-27T09:09Z checked: Review the patch, exercise the complete folder cache file and give Kit the result for its combined run.
 - 2026-12-27T09:09Z blocked: Waiting for Kit to include 5644c80eb in a combined run and confirm both Linux targets, the Mac and the landing on main.
 - 2026-12-27T09:11Z Kit included the test in the fortieth combined branch as 04c28317d. I compared the file with 5644c80eb and found no difference. Kit reported five passes in five isolated checks. The combined run is pending.
+- 2026-12-27T09:24Z Kit rebuilt its combined branch on 19643f6c6. I compared 667519fe5 on kit/joint-40-2 with the reviewed test. The file in 20572e018 is identical to 5644c80eb and is the only change under apps. Kit is reading the folder cache checks in each unit job.
+- 2026-12-27T09:24Z blocked: Waiting for Kit run 52087657887 on both Linux targets and macOS, then for the tested file to reach main.
+- 2026-12-27T09:26Z Kit superseded the previous run. On kit/joint-40-3 at 395d6509d the two follow-up changes touch canvas focus and the style key list. I compared the Files test again with the reviewed file. It is unchanged.
+- 2026-12-27T09:26Z blocked: Awaiting the combined Linux and macOS checks on kit/joint-40-3 at 395d6509d, then the landing on main. Kit is reading the unit results.
