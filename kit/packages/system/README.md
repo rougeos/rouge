@@ -192,8 +192,8 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
   app's name.
-- **Show it, never trust it.** The id is what the window says of itself, and an app outside the image
-  names itself. Decide nothing by either.
+- **Show it, never trust it.** The id of a program in no sandbox is what its window says of itself, and
+  an app outside the image names itself. Decide nothing by either.
 - `noService` never comes. `unknown` until the image's apps are read, a few milliseconds after the
   helper starts. The first value holds those alone; the other apps' names come in the next, at most
   100 ms later. `isWhole` is false until every place was read, and stays so where one
