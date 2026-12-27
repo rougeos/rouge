@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:19Z
+updated: 2026-12-27T13:22Z
 blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
 parent: T1003
 ---
@@ -24,3 +24,4 @@ Verify the display and search against a known catalog, including the language an
 ## Log
 
 - 2026-12-27T13:19Z blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
+- 2026-12-27T13:22Z The generated catalog in T2070 lets package work proceed independently. The installed import still needs T516 stage C, which waits for T527.
