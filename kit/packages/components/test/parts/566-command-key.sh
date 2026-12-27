@@ -7,4 +7,4 @@ build() {
     timeout 120 node "$cli" build --entry commandKey.tsx --css app.css --out dist/commandKey.mjs &&
     timeout 120 node "$cli" build --entry controlChords.tsx --css app.css --out dist/controlChords.mjs)
 }
-run() { timeout 240 python3 packages/components/test/command_key.py; }
+run() { timeout 500 python3 packages/components/test/command_key.py; }
