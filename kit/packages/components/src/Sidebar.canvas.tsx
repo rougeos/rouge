@@ -230,7 +230,7 @@ export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)
 export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
   <Preview>
     <MenuPane>
-      <ContextMenu label="Favorite" entries={rowEntries} onAction={() => {}} defaultAt={[120, 150]} defaultRows={["backup"]} shouldFill testID="sb-menu">
+      <ContextMenu label="Favorite" entries={rowEntries} onAction={() => {}} defaultAt={[60, 160]} defaultRows={["backup"]} shouldFill testID="sb-menu">
         <Sidebar label="Favorites" sections={FAVORITES} defaultSelected="home" testID="sb-favorites" />
       </ContextMenu>
     </MenuPane>
