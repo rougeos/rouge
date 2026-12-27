@@ -483,6 +483,14 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 `scale`, `off` and `opacity` it draws. Frame costs and the measurements are in
 `docs/proposals/window-animations.md`, section 7.
 
+**An arc.** `arc`, an inline style property of an `icon`: it draws that share (0 to 1) of a ring
+in place of its glyph, from twelve o'clock, clockwise, the ring of radius 9 in the glyphs' 24 unit
+grid and its line the icon's `stroke` wide (the spinner, T1925). A share above none is at least a
+dot. In a later batch the arc travels to a new share at one speed for the element's `motion`
+duration, and lands at once without one. With a `turn` loop it goes around; when the loop goes it
+turns on to twelve as it takes its length. With reduced motion it fades in place while it has the
+loop, and every share lands at once.
+
 ### Bindings on the drawing thread
 
 - `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.

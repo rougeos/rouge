@@ -225,6 +225,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(t) = s.blur_trail {
         put("blurTrail", json!(t));
     }
+    if let Some(a) = s.arc {
+        put("arc", json!(a));
+    }
     if let Some(l) = &s.loop_ {
         put("loop", json!({"kind": format!("{:?}", l.kind), "period": l.period}));
     }

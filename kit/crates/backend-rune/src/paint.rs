@@ -18,10 +18,14 @@ pub fn set_reduced_motion(on: bool) {
     REDUCED.store(on, Ordering::Relaxed);
 }
 
+pub fn is_motion_reduced() -> bool {
+    REDUCED.load(Ordering::Relaxed)
+}
+
 /// A turn every `period` seconds; with reduced motion, a fade to a third and back every two
 /// seconds, which the renderer is told to keep playing.
 pub fn turn(period: f64) -> LoopSpec {
-    if REDUCED.load(Ordering::Relaxed) {
+    if is_motion_reduced() {
         LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true)
     } else {
         LoopSpec::rotation(period)
