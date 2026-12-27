@@ -2,11 +2,10 @@
 id: T2159
 title: Settings — Let each person turn off checks for network sign-in pages
 status: in-progress
-owner: apps-coordinator
+owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:23Z
-blocked: Waiting for the per-person preference shared with the desktop through Kit and the Settings design in T372.
+updated: 2026-12-27T18:30Z
 parent: T498
 ---
 
@@ -29,3 +28,8 @@ Start with checks on for a person who has never chosen. When checks are off, kee
 - 2026-12-27T18:22Z blocked: Waiting for the per-person preference shared with the desktop through Kit and the Settings design in T372.
 - 2026-12-27T18:23Z OS confirmed that an unreadable choice suppresses automatic checks and shows as unknown in Settings. Only a genuinely absent preference starts on.
   - The service reports internet_checked in whole CLOCK_BOOTTIME seconds. It clears that field on every join and wake until a new answer arrives.
+- 2026-12-27T18:29Z Kit T2160 will supply one preference through Kit System for both Settings and the network menu. T2161 owns the separate window. The menu waits while locked and checks after unlock.
+  - The keyboard example retains a previous value when a file becomes unreadable, and drops a wrong-typed field. Here either path could enable checks when the saved choice is unknown. Asked Kit to publish an explicit unknown even after an earlier successful read.
+- 2026-12-27T18:30Z unblocked: Kit confirmed the source will follow its settings helper. Try the Settings controller with generated replies while the shared implementation is being built.
+- 2026-12-27T18:30Z assigned: apps-disk-queue
+- 2026-12-27T18:30Z started
