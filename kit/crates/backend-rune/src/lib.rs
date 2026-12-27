@@ -49,6 +49,7 @@ mod live;
 mod material;
 mod min_size;
 mod motion;
+mod motion_reduced;
 mod multiline;
 mod overlay;
 mod paint;
@@ -658,6 +659,7 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
+        motion_reduced::connected();
         if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
             h.app.update_if(windows::connected);
         }

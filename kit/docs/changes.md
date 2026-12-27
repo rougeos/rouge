@@ -54,6 +54,12 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   const onChange = (isSignInCheckOn: boolean) => set({ isSignInCheckOn });
   // `refusal` says why the last change did not happen; `isOn` stays what the disk has.
   ```
+- **New: `useIsMotionReduced()`, and with Reduce Motion on, Move fades** (T1724;
+  [motion.md](motion.md), "Reduced motion and travel").
+  - An element on `motion-move` or `motion-move-out` whose `top-*`, `left-*` or `translate-*`
+    changes now fades in at its new place, where it appeared at once. Nothing to change.
+  - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
+    macOS. An app needs it only for motion it computes or times by itself.
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes
