@@ -30,6 +30,12 @@ export interface BrandConfig {
 const REPO_URL = 'https://github.com/rougeos/rouge'
 const HELP_PATH = '/help'
 
+export const AUDIENCES = {
+  developers: { labelKey: 'audience.developers', href: '/for/developers' },
+  apple: { labelKey: 'audience.apple', href: '/for/apple-fans' },
+  windows: { labelKey: 'audience.windows', href: '/for/windows-switchers' },
+} as const satisfies Record<string, BrandLink>
+
 export const BRAND: BrandConfig = {
   name: 'Rouge',
   repoUrl: REPO_URL,
@@ -51,6 +57,10 @@ export const BRAND: BrandConfig = {
         { labelKey: 'nav.guide', href: '/guide' },
         { labelKey: 'nav.help', href: HELP_PATH },
       ],
+    },
+    {
+      headingKey: 'footer.heading.for',
+      links: Object.values(AUDIENCES),
     },
     {
       headingKey: 'footer.heading.architecture',

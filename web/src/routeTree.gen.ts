@@ -13,6 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ForAppleFansRouteImport } from './routes/for/apple-fans'
+import { Route as ForDevelopersRouteImport } from './routes/for/developers'
+import { Route as ForWindowsSwitchersRouteImport } from './routes/for/windows-switchers'
 import { Route as RfdsIndexRouteImport } from './routes/rfds/index'
 import { Route as RfdsIdRouteImport } from './routes/rfds/$id'
 
@@ -36,6 +39,21 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ForAppleFansRoute = ForAppleFansRouteImport.update({
+  id: '/for/apple-fans',
+  path: '/for/apple-fans',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForDevelopersRoute = ForDevelopersRouteImport.update({
+  id: '/for/developers',
+  path: '/for/developers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForWindowsSwitchersRoute = ForWindowsSwitchersRouteImport.update({
+  id: '/for/windows-switchers',
+  path: '/for/windows-switchers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RfdsIndexRoute = RfdsIndexRouteImport.update({
   id: '/rfds/',
   path: '/rfds/',
@@ -52,6 +70,9 @@ export interface FileRoutesByFullPath {
   '/guide': typeof GuideRoute
   '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
+  '/for/apple-fans': typeof ForAppleFansRoute
+  '/for/developers': typeof ForDevelopersRoute
+  '/for/windows-switchers': typeof ForWindowsSwitchersRoute
   '/rfds/$id': typeof RfdsIdRoute
   '/rfds/': typeof RfdsIndexRoute
 }
@@ -60,6 +81,9 @@ export interface FileRoutesByTo {
   '/guide': typeof GuideRoute
   '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
+  '/for/apple-fans': typeof ForAppleFansRoute
+  '/for/developers': typeof ForDevelopersRoute
+  '/for/windows-switchers': typeof ForWindowsSwitchersRoute
   '/rfds/$id': typeof RfdsIdRoute
   '/rfds': typeof RfdsIndexRoute
 }
@@ -69,20 +93,44 @@ export interface FileRoutesById {
   '/guide': typeof GuideRoute
   '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
+  '/for/apple-fans': typeof ForAppleFansRoute
+  '/for/developers': typeof ForDevelopersRoute
+  '/for/windows-switchers': typeof ForWindowsSwitchersRoute
   '/rfds/$id': typeof RfdsIdRoute
   '/rfds/': typeof RfdsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds/'
+  fullPaths:
+    | '/'
+    | '/guide'
+    | '/help'
+    | '/api/health'
+    | '/for/apple-fans'
+    | '/for/developers'
+    | '/for/windows-switchers'
+    | '/rfds/$id'
+    | '/rfds/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds'
+  to:
+    | '/'
+    | '/guide'
+    | '/help'
+    | '/api/health'
+    | '/for/apple-fans'
+    | '/for/developers'
+    | '/for/windows-switchers'
+    | '/rfds/$id'
+    | '/rfds'
   id:
     | '__root__'
     | '/'
     | '/guide'
     | '/help'
     | '/api/health'
+    | '/for/apple-fans'
+    | '/for/developers'
+    | '/for/windows-switchers'
     | '/rfds/$id'
     | '/rfds/'
   fileRoutesById: FileRoutesById
@@ -92,6 +140,9 @@ export interface RootRouteChildren {
   GuideRoute: typeof GuideRoute
   HelpRoute: typeof HelpRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ForAppleFansRoute: typeof ForAppleFansRoute
+  ForDevelopersRoute: typeof ForDevelopersRoute
+  ForWindowsSwitchersRoute: typeof ForWindowsSwitchersRoute
   RfdsIdRoute: typeof RfdsIdRoute
   RfdsIndexRoute: typeof RfdsIndexRoute
 }
@@ -126,6 +177,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/for/apple-fans': {
+      id: '/for/apple-fans'
+      path: '/for/apple-fans'
+      fullPath: '/for/apple-fans'
+      preLoaderRoute: typeof ForAppleFansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/for/developers': {
+      id: '/for/developers'
+      path: '/for/developers'
+      fullPath: '/for/developers'
+      preLoaderRoute: typeof ForDevelopersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/for/windows-switchers': {
+      id: '/for/windows-switchers'
+      path: '/for/windows-switchers'
+      fullPath: '/for/windows-switchers'
+      preLoaderRoute: typeof ForWindowsSwitchersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rfds/': {
       id: '/rfds/'
       path: '/rfds'
@@ -148,6 +220,9 @@ const rootRouteChildren: RootRouteChildren = {
   GuideRoute: GuideRoute,
   HelpRoute: HelpRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ForAppleFansRoute: ForAppleFansRoute,
+  ForDevelopersRoute: ForDevelopersRoute,
+  ForWindowsSwitchersRoute: ForWindowsSwitchersRoute,
   RfdsIdRoute: RfdsIdRoute,
   RfdsIndexRoute: RfdsIndexRoute,
 }

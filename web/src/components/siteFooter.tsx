@@ -41,12 +41,12 @@ const TopGrid = tiwi.div`
   grid
   gap-8
   sm:gap-10
-  md:grid-cols-12
+  lg:grid-cols-12
 `
 
 const BrandColumn = tiwi.div`
   space-y-3
-  md:col-span-5
+  lg:col-span-4
 `
 
 const BrandName = tiwi.p`
@@ -66,8 +66,8 @@ const ColumnsGrid = tiwi.div`
   grid
   grid-cols-2
   gap-8
-  sm:grid-cols-3
-  md:col-span-7
+  sm:grid-cols-4
+  lg:col-span-8
 `
 
 const LinkColumn = tiwi.div`
@@ -138,7 +138,7 @@ const BottomBar = tiwi.div`
 const MetaNote = tiwi.span`
   font-mono
   text-code-xs
-  text-secondary-solid
+  text-secondary
 `
 
 //

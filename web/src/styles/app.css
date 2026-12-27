@@ -434,3 +434,290 @@
     }
   }
 }
+
+/* Audience stories. The illustrations use local palettes and inherit the site appearance. */
+@layer components {
+  /* The gold and silver surfaces stay bright in either appearance. */
+  .audience-bright {
+    --text-color-primary: var(--color-accent-ink);
+  }
+
+  .audience-tile {
+    --tile: #1289fc;
+    color: white;
+    background: linear-gradient(170deg,
+      color-mix(in srgb, var(--tile) 70%, white), var(--tile) 56%,
+      color-mix(in srgb, var(--tile) 67%, black));
+    box-shadow: inset 0 1.5px 2px #ffffff75, inset 0 -1px 2px #0002, 0 5px 9px -3px #0003;
+  }
+
+  li:nth-child(2) > .audience-tile, span.audience-tile:nth-child(2) { --tile: #384158; }
+  li:nth-child(3) > .audience-tile, span.audience-tile:nth-child(3) { --tile: #8f4ce5; }
+  li:nth-child(4) > .audience-tile, span.audience-tile:nth-child(4) { --tile: #f86d22; }
+  :nth-child(5) > .audience-tile { --tile: #0eac82; }
+  :nth-child(6) > .audience-tile { --tile: #188ab7; }
+
+  .audience-blueprint {
+    --line: light-dark(#66511a0e, #fbe1aa0b);
+    background:
+      linear-gradient(var(--line) 1px, transparent 1px) center / 36px 36px,
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) center / 36px 36px,
+      radial-gradient(ellipse 45% 70% at 72% 66%, light-dark(#ffe9b1, #583714), transparent),
+      light-dark(#faf9f6, #171819);
+  }
+
+  .audience-plate {
+    --plane: url(#wafer);
+    --edge: url(#wafer-edge);
+    --rim: light-dark(#65676c, #c2c4ca);
+    --etch: light-dark(#454649, #e0e1e3);
+    filter: drop-shadow(0 13px 10px light-dark(#19180932, #0009));
+    transition: filter var(--motion-state) var(--ease-out);
+  }
+
+  .audience-plate-lit {
+    --plane: url(#gold);
+    --edge: url(#gold-edge);
+    --rim: #a45400;
+    --etch: #683600;
+    filter: drop-shadow(0 11px 17px #f49b0088);
+  }
+
+  .audience-test {
+    background:
+      repeating-linear-gradient(152deg, #ffef9c88 0 1px, transparent 1px 9px) 0 0 / 100% 23% no-repeat,
+      repeating-linear-gradient(152deg, #9a370033 0 1px, transparent 1px 9px) 0 100% / 100% 23% no-repeat,
+      linear-gradient(152deg, #fff4ab, #ffcd3f 55%, #ed7904);
+  }
+
+  .audience-folders {
+    background:
+      radial-gradient(circle, var(--color-line-1) .9px, transparent 1px) center / 16px 16px,
+      linear-gradient(130deg, light-dark(#faf9f6, #333435), light-dark(#e2ded8, #202125));
+  }
+
+  .audience-folder {
+    --folder: #ffb713;
+    color: #46280899;
+    filter: drop-shadow(0 8px 6px #2d1d0f2e);
+  }
+
+  .audience-folder::before,
+  .audience-folder::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: color-mix(in srgb, var(--folder) 82%, black);
+    border-radius: 10% / 13%;
+    clip-path: polygon(0 0, 40% 0, 52% 16%, 100% 16%, 100% 100%, 0 100%);
+  }
+
+  .audience-folder::after {
+    inset-block-start: 24%;
+    clip-path: none;
+    background: linear-gradient(color-mix(in srgb, var(--folder) 55%, white), var(--folder));
+    box-shadow: inset 0 1px 2px #fff9, 0 -2px #fffa;
+  }
+
+  .audience-code {
+    background: radial-gradient(ellipse at 80% 105%, #ffba65, transparent 65%),
+      linear-gradient(135deg, #42337d, #937cf2 55%, #ee92c6);
+  }
+
+  .audience-session {
+    background: radial-gradient(ellipse at 50% 30%, light-dark(#fffffb, #4b4131), transparent 75%),
+      light-dark(#f5e7cb, #30281b);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .audience-plate { transition: none; }
+  }
+}
+
+@layer components {
+  .audience-studio {
+    background: radial-gradient(ellipse 75% 70% at 50% 70%, light-dark(#ffdda6, #4e311c), transparent);
+  }
+
+  .audience-controls {
+    border-radius: 50%;
+    width: 12px;
+    height: 12px;
+    margin-inline: 10px 26px;
+    background: #c79000;
+    box-shadow: -18px 0 #f0b100, 18px 0 #996f00, inset 0 1px 1px #0002;
+  }
+
+  .audience-wallpaper {
+    background:
+      radial-gradient(ellipse 95% 95% at 105% 124%, #11244c 19%, #405ab4 53%, #9aaae6 65%, #e7ddf6 66%, transparent 66.6%),
+      radial-gradient(ellipse 134% 146% at -21% 155%, #c33737 28%, #ff7656 51%, #ffbf83 64%, #fff4cb 65%, transparent 65.5%),
+      radial-gradient(ellipse 106% 116% at 104% -38%, #fff3c4 39%, #ffa558 66%, #ffcc95 67%, transparent 67.5%),
+      linear-gradient(155deg, #fff4c9 3%, #ffcd99 30%, #ec879c 62%, #7743a2 80%);
+  }
+
+  .audience-focus {
+    transition: inset-inline-start var(--motion-move) var(--ease-morph),
+      top var(--motion-move) var(--ease-morph), scale var(--motion-move) var(--ease-morph);
+  }
+
+  .audience-window {
+    --margin: 2.65%;
+    border-radius: 1.93% / 3%;
+  }
+
+  .audience-window-files {
+    --margin: 2.47%;
+    border-radius: 1.8% / 3%;
+  }
+
+  .audience-crop {
+    margin: calc(-1 * var(--margin));
+  }
+
+  .audience-picture {
+    background: linear-gradient(145deg, light-dark(#e0e7ff, #343650), #879fbe 50%, #f5ccaa);
+  }
+
+  .audience-backup {
+    background:
+      repeating-radial-gradient(circle, transparent 0 13px, #edfffd4f 13.5px 14px),
+      linear-gradient(135deg, #0e6469, #36b99d 60%, #bef7cb);
+  }
+
+  .audience-drive {
+    position: relative;
+    transform: rotate(-12deg) skewX(5deg) scaleY(.92);
+    background: linear-gradient(135deg, #b9bfc7, #f6f6f8 34%, #b5bbc2 84%, #f2f3fb);
+    box-shadow: inset 0 2px 1px #fff, 0 1px #8f9399, 0 3px #b7bbbf, 0 9px #969da6,
+      0 11px #595e65, 0 12px #212528, 0 24px 32px #06383588;
+  }
+
+  .audience-drive::after {
+    content: "";
+    position: absolute;
+    inset: auto 14% -7px auto;
+    width: 7%;
+    height: 3px;
+    border-radius: 5px;
+    background: #afffdb;
+    box-shadow: 0 0 4px #00ff8c;
+  }
+
+  .audience-dial {
+    background: linear-gradient(#32363d, #626b77);
+    box-shadow: inset 0 2px 5px #0008, 0 2px 1px white;
+    color: #c4ffea;
+  }
+
+  .audience-devices {
+    background: radial-gradient(circle at 75% 24%, #fff6d0, transparent 58%),
+      linear-gradient(150deg, #ffe6cf, #fdb18c 59%, #cd7a78);
+  }
+
+  .audience-laptop,
+  .audience-phone {
+    padding: 1.3cqw;
+    background: #17161b;
+    box-shadow: 0 0 0 1px #999, 0 0 0 2px #eee, 0 3cqw 6cqw -1cqw #360b225e;
+  }
+
+  .audience-laptop::before {
+    content: "";
+    position: absolute;
+    inset: 98% -10% auto;
+    height: 6%;
+    background: linear-gradient(#edecef, #999da7 72%, #494f5f);
+    border-radius: 3% 3% 12% 12% / 20% 20% 90% 90%;
+  }
+
+  .audience-phone { padding: 3%; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .audience-focus { transition: none; }
+  }
+}
+
+@layer components {
+  .audience-calm {
+    background: linear-gradient(var(--color-surface-1), light-dark(#edf7f7, #162027));
+  }
+
+  .audience-note {
+    background: light-dark(#fffffff2, #171d29f5);
+    backdrop-filter: blur(18px);
+  }
+
+  .audience-lake {
+    --sky: light-dark(#83d4eb, #141a44);
+    --horizon: light-dark(#fef7d4, #3e517e);
+    --moment: #1684fb;
+  }
+
+  .audience-lake[data-moment="history"] {
+    --sky: light-dark(#e79b99, #372d67);
+    --horizon: light-dark(#ffe4aa, #c56e64);
+    --sun: translate(-40px, 32px);
+    --moment: #009b80;
+  }
+
+  .audience-lake[data-moment="exit"] {
+    --sky: light-dark(#a3a4ef, #231349);
+    --horizon: light-dark(#ffd9d0, #925fb0);
+    --sun: translate(48px, -18px) scale(1.22);
+    --moment: #7554e7;
+  }
+
+  .audience-lake[data-moment="home"] {
+    --sky: light-dark(#7ad7bf, #062541);
+    --horizon: light-dark(#e1fcd6, #29908c);
+    --sun: translate(-52px, -44px) scale(.8);
+    --moment: #e96d15;
+  }
+
+  .audience-sun { transform: var(--sun, none); }
+  .audience-note .audience-tile { --tile: var(--moment); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .audience-sun { transition: transform var(--motion-move) var(--ease-morph); }
+    .audience-lake stop { transition: stop-color var(--motion-move) var(--ease-morph); }
+  }
+
+  .audience-versions {
+    background: radial-gradient(ellipse at 90% 80%, #fff2c4, transparent 65%),
+      linear-gradient(155deg, #ff8854, #ffbe42);
+  }
+
+  .audience-version {
+    background: linear-gradient(140deg, light-dark(#def3fc, #283454), light-dark(#9dc4f3, #394d83));
+  }
+
+  :last-child > .audience-version {
+    background: linear-gradient(140deg, light-dark(#d4ffea, #063426), light-dark(#73dabc, #1b625c));
+  }
+
+  .audience-rules {
+    background: linear-gradient(145deg, light-dark(#e2f6f4, #1e3939), light-dark(#d4eaff, #202835));
+  }
+
+  .audience-board {
+    background: repeating-linear-gradient(45deg, transparent 0 9px, #88eaff1a 9px 10px),
+      radial-gradient(circle, #348587, #122e45 75%);
+  }
+
+  .audience-pins {
+    background:
+      repeating-linear-gradient(90deg, #ffd872 0 2%, transparent 2% 4%) center top / 90% 8% no-repeat,
+      repeating-linear-gradient(90deg, #ffd872 0 2%, transparent 2% 4%) center bottom / 90% 8% no-repeat,
+      repeating-linear-gradient(#ffd872 0 2%, transparent 2% 4%) left center / 8% 90% no-repeat,
+      repeating-linear-gradient(#ffd872 0 2%, transparent 2% 4%) right center / 8% 90% no-repeat;
+    transform: rotate(-14deg);
+    filter: drop-shadow(0 14px 13px #031620cc);
+  }
+
+  .audience-chip {
+    background: linear-gradient(140deg, #b6c5c9, #fcffff 35%, #9fa8b3 68%, #d1dadc);
+    box-shadow: inset 0 2px 1px white, inset 0 -2px 2px #0006, 0 0 0 3px #191e22;
+  }
+}
