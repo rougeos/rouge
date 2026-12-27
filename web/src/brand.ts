@@ -17,6 +17,7 @@ export interface BrandFooterColumn {
 
 export interface BrandConfig {
   readonly name: string
+  readonly cosmos: string
   readonly repoUrl: string
   readonly domain: string
   readonly helpPath: string
@@ -32,6 +33,7 @@ const HELP_PATH = '/help'
 
 export const BRAND: BrandConfig = {
   name: 'Rouge',
+  cosmos: 'Cosmos',
   repoUrl: REPO_URL,
   domain: 'rouge.example',
   helpPath: HELP_PATH,

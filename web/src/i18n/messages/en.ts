@@ -1,4 +1,7 @@
+import { EN_PRODUCTS } from './enProducts'
+
 export const EN_MESSAGES = {
+  ...EN_PRODUCTS,
   'meta.pageTitle': '{section} — {brand}',
   'brand.tagline': 'An immutable Linux operating system built for speed, reliability, and agents.',
   'brand.description':

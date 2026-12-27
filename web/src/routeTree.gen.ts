@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CosmosRouteImport } from './routes/cosmos'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -19,6 +20,11 @@ import { Route as RfdsIdRouteImport } from './routes/rfds/$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CosmosRoute = CosmosRouteImport.update({
+  id: '/cosmos',
+  path: '/cosmos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GuideRoute = GuideRouteImport.update({
@@ -49,6 +55,7 @@ const RfdsIdRoute = RfdsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cosmos': typeof CosmosRoute
   '/guide': typeof GuideRoute
   '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
@@ -57,6 +64,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cosmos': typeof CosmosRoute
   '/guide': typeof GuideRoute
   '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
@@ -66,6 +74,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/cosmos': typeof CosmosRoute
   '/guide': typeof GuideRoute
   '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
@@ -74,12 +83,21 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds/'
+  fullPaths:
+    | '/'
+    | '/cosmos'
+    | '/guide'
+    | '/help'
+    | '/api/health'
+    | '/rfds/$id'
+    | '/rfds/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds'
+  to:
+    '/' | '/cosmos' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds'
   id:
     | '__root__'
     | '/'
+    | '/cosmos'
     | '/guide'
     | '/help'
     | '/api/health'
@@ -89,6 +107,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CosmosRoute: typeof CosmosRoute
   GuideRoute: typeof GuideRoute
   HelpRoute: typeof HelpRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -103,6 +122,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cosmos': {
+      id: '/cosmos'
+      path: '/cosmos'
+      fullPath: '/cosmos'
+      preLoaderRoute: typeof CosmosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/guide': {
@@ -145,6 +171,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CosmosRoute: CosmosRoute,
   GuideRoute: GuideRoute,
   HelpRoute: HelpRoute,
   ApiHealthRoute: ApiHealthRoute,
