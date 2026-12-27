@@ -28852,12 +28852,111 @@ def popup_exit(renderer, target, work):
         check(r.startswith("dead") and told and ask(ctl, {"cmd": "info"}).get("ok"),
               f"{name}: an exit numbered 7: {r}, logged: {told}; the compositor goes on (protocol)")
 
+    def finished(on):
+        """T1592: `finish`. The popup and its chain give up the grab and all input and are drawn on."""
+        name, ctl = on.name, on.ctl
+        p, w = on.new("toplevel 420 300 4a6a8a")
+        p("keys-on")
+
+        def grabs():
+            return ask(ctl, {"cmd": "info"}).get("grabs")
+
+        def done():
+            """popup_done events the client's popups have had, all told."""
+            return int(p("popup-done").split()[1])
+
+        def menu(sub=False):
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+            r = [p("popup-at 160 110 200 120 22aa22 grab last")]
+            if sub:
+                r.append(p("submenu 80 60 aa2222 grab last"))
+            return r
+
+        def key():
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            return p("keys-on")
+
+        def is_at(x, y, rgb):
+            want = tuple(int(rgb[i:i + 2], 16) for i in (0, 2, 4))
+            return bool(wait_for(lambda: close(pixel(on.settled(), w["x"] + x, w["y"] + y), want), 2))
+
+        def pressed(x, y):
+            """Where the client says a press at (x, y) of its window went: the surface's own place."""
+            before = p("pointer").split()
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + x, "y": w["y"] + y})
+            after = p("pointer").split()
+            return int(after[3]) - int(before[3]), after[5:7]
+
+        r = menu()
+        held = (grabs(), key())
+        asked = (p("popup-finish"), p("kfocus"), grabs(), key(), done())
+        check(r == ["ok done 0"] and held == ({"pointer": True, "keyboard": True}, "keys-on popup")
+              and asked[:4] == ("ok", "kfocus main", {"pointer": False, "keyboard": False}, "keys-on main") and asked[4] == 0,
+              f"{name}: a finished menu gives the keyboard back with no popup_done: {held} then {asked} (finish keyboard)")
+        drawn = (is_at(170, 120, "22aa22"), p("popup-redraw 200 120 2222aa"), is_at(170, 120, "2222aa"))
+        check(drawn == (True, "ok", True), f"{name}: it is still drawn, and takes a new picture: {drawn} (finish drawn)")
+        through = pressed(170, 120)
+        outside = pressed(30, 30)
+        check(through == (2, ["170", "120"]) and outside == (2, ["30", "30"]) and done() == 0 and is_at(170, 120, "2222aa"),
+              f"{name}: a press on it, and one beside it, are the window's, and it stays: {through}, {outside} (finish input)")
+        moved = (p("popup-reposition 1"), p("popup-finish"), is_at(170, 120, "2222aa"), done())
+        check(moved[1:] == ("ok", True, 0), f"{name}: asked to move, and finished again, it stays: {moved} (finish again)")
+        went = bool(wait_for(lambda: done() == 1, 3))
+        check(went and is_at(170, 120, "4a6a8a"), f"{name}: left there, it is dismissed: popup_done {went} (finish a second)")
+        p("popup-destroy")
+
+        r, n = menu(), done()
+        p("popup-finish")
+        t0 = time.monotonic()
+        again = menu()
+        first_done = done() - n
+        check(r == again == ["ok done 0"] and grabs() == {"pointer": True, "keyboard": True} and key() == "keys-on popup" and time.monotonic() - t0 < 0.9
+              and first_done == 1,
+              f"{name}: another menu asked for meanwhile has the grab, and its client lives; the finished one is dismissed: {r}, {again}, {first_done} (finish next)")
+        p("popup-destroy")
+
+        for which in ("popup-finish submenu", "popup-finish"):
+            r, n = menu(sub=True), done()
+            asked = (p(which), grabs(), key(), done() - n)
+            check(r == ["ok done 0"] * 2 and asked[:3] == ("ok", {"pointer": False, "keyboard": False}, "keys-on main") and asked[3] == 0
+                  and pressed(170, 120) == (2, ["170", "120"]),
+                  f"{name}: {which}: the whole chain, menu and submenu, is finished: {r}, {asked} (finish chain)")
+            p("submenu-destroy")
+            p("popup-destroy")
+
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        p("popup-at 160 110 200 120 22aa22")
+        n = done()
+        asked = (p("popup-finish"), done() - n, pressed(170, 120))
+        check(asked[0] == "ok" and asked[1] == 0 and asked[2] != (2, ["170", "120"]),
+              f"{name}: a popup with no grab is not finished: it keeps its input: {asked} (finish other)")
+        p("popup-destroy")
+
+        menu()
+        n = done()
+        p("popup-finish")
+        p("popup-redraw 300 200 aa2222")
+        grown = bool(wait_for(lambda: done() > n, 0.6))
+        check(grown, f"{name}: a finished popup that grows is dismissed: {grown} (finish size)")
+        p("popup-destroy")
+
+        menu()
+        n = done()
+        p("popup-finish")
+        ask(ctl, {"cmd": "lock"})
+        t0 = time.monotonic()
+        locked = bool(wait_for(lambda: done() > n, 0.6))
+        ask(ctl, {"cmd": "unlock"})
+        check(locked, f"{name}: the lock takes a finished popup at once: {locked} after {time.monotonic() - t0:.2f} s (finish lock)")
+        p("popup-destroy")
+
     run_at(1, pictures, painter=True)
     run_at(1.5, pictures, painter=True)
     run_at(1, halfway)
     run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
     run_at(1, ways)
     run_at(1, undrawn)
+    run_at(1, finished)
 
 
 def fills(renderer, target, work):

@@ -27,6 +27,7 @@ mod edge;
 mod ending;
 mod entries;
 mod feed;
+mod finished;
 mod foreign;
 mod frames;
 mod glide;

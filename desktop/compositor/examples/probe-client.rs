@@ -99,6 +99,7 @@
 //!   popup-destroy                                destroy it
 //!   popup-exit HOW [submenu]                     rouge_popup_exit_v1 for it, or for its submenu: none,
 //!                                                standard or fade, or a number the protocol has not
+//!   popup-finish [submenu]                       rouge_popup_exit_v1's finish for it, or for its submenu
 //!   popup-flood N W H RRGGBB                     N popups side by side, each asking for the standard
 //!                                                exit, shown, then all destroyed in one batch
 //!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
@@ -2626,6 +2627,15 @@ fn main() {
                         .send_request(exit_proto::rouge_popup_exit_manager_v1::Request::SetExit { surface: surface.clone(), exit: WEnum::Unknown(n.parse().unwrap()) })
                         .expect("sent"),
                 }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["popup-finish", of @ ..] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 2..=2, ()).expect("popup exit manager 2");
+                let of = if of.is_empty() { &popup } else { &submenu };
+                mgr.finish(&of.as_ref().expect("a popup first").surface);
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead {e}"),

@@ -444,6 +444,8 @@ pub struct Comp {
     pub tint: crate::fill::Tint,
     /// The popups that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
+    /// The popups finished and still drawn (finished.rs).
+    pub finished: Option<crate::finished::Finished>,
     /// Whether the screen is locked, and its cover (lock.rs). Open until
     /// main.rs sets the start that was asked.
     pub lock: crate::lock::Lock,
@@ -657,6 +659,7 @@ impl Comp {
             material_global,
             tint: Default::default(),
             leaving,
+            finished: None,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             password: Default::default(),
             check: Default::default(),
@@ -2824,6 +2827,7 @@ impl CompositorHandler for Comp {
             }
         }
         self.popups.commit(surface);
+        self.finished_commit(surface);
         self.popup_answers(surface);
         self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
@@ -3577,6 +3581,7 @@ impl XdgShellHandler for Comp {
         // First, while its parent is known and its surfaces are as shown.
         self.popup_leaves(&surface);
         self.popup_gone();
+        self.finished_destroyed();
         // What was under it may be under the pointer now.
         self.pointer_recheck = true;
         self.schedule_redraw();
@@ -3587,6 +3592,11 @@ impl XdgShellHandler for Comp {
             return;
         }
         self.unconstrain_popup(&surface);
+        // Nothing that takes input opens from a finished popup (finished.rs).
+        if surface.get_parent_surface().is_some_and(|p| self.is_finished(&p)) {
+            surface.send_popup_done();
+            return;
+        }
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
         // One with no parent is a layer surface's: tracked once it has it (its
         // handler's `new_popup`). Tracked here too, it would be in the tree
@@ -3605,6 +3615,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+        // A finished popup takes no new place: it is told the one it has (finished.rs).
+        if self.is_finished(surface.wl_surface()) {
+            crate::mode::popup_reposition(&surface, token);
+            return;
+        }
         surface.with_pending_state(|state| {
             state.geometry = positioner.get_geometry();
             state.positioner = positioner;
@@ -3637,6 +3652,8 @@ impl XdgShellHandler for Comp {
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
         let had = self.keyboard_had();
+        // A finished popup is still in the seat's list, and this one would be refused (finished.rs).
+        self.finished_goes();
         let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
             Ok(g) => g,
             Err(e) => {
