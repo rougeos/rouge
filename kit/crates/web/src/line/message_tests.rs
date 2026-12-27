@@ -122,6 +122,10 @@ fn every_limit_holds() {
     let sized = |width: u32, height: u32, stride: u32| ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width, height, pixels: Pixels::Memory { stride } });
     assert_eq!(state("a".repeat(ADDRESS), "t".repeat(WORDS)).check(), Ok(()));
     assert_eq!(sized(7680, 4320, 7680 * 4).check(), Ok(()));
+    let download = |name: &str| ToApp::Download { page: 1, download: 1, address: String::new(), name: name.into() };
+    assert_eq!(download("..a report\\.é").check(), Ok(()));
+    let caret = |place: [f32; 4]| ToApp::Caret { page: 1, place: Some(place) };
+    assert_eq!(caret([-5.0, -5.0, 0.0, 0.0]).check(), Ok(()), "a caret has no width, and may lie outside");
     const AR24: u32 = 0x3432_5241;
     for (what, m) in [
         ("address", state(long(ADDRESS), String::new())),
@@ -134,14 +138,23 @@ fn every_limit_holds() {
         ("top", ask(1, String::new(), long(WORDS))),
         ("offer", ToApp::Offered { page: 2, opener: 1, address: long(ADDRESS), from_press: true }),
         ("visit", ToApp::Visit { page: 1, address: long(ADDRESS) }),
-        ("download's name", ToApp::Download { page: 1, download: 1, address: String::new(), name: long(WORDS) }),
-        ("place that is no number", ToApp::Caret { page: 1, place: Some([f32::NAN, 0.0, 0.0, 0.0]) }),
+        ("download's name", download(&long(WORDS))),
+        ("a name that is a way", download("../a")),
+        ("a name that is a line", download("a\nb")),
+        ("a name that ends early", download("a\0b")),
+        ("this folder", download(".")),
+        ("the folder above", download("..")),
+        ("no name", download("")),
+        ("place that is no number", caret([f32::NAN, 0.0, 0.0, 0.0])),
+        ("a width below nothing", caret([0.0, 0.0, -1.0, 0.0])),
+        ("a list's height below nothing", ToApp::Popup { page: 1, place: Some([0.0, 0.0, 1.0, -1.0]) }),
         ("place without end", ToApp::Popup { page: 1, place: Some([0.0, 0.0, f32::INFINITY, 0.0]) }),
         ("no width", sized(0, 2, 16)),
         ("no height", sized(4, 0, 16)),
         ("width", sized(u32::MAX, 1, u32::MAX)),
         ("pixels", sized(16_384, 16_384, 65_536)),
-        ("row shorter than the picture", sized(4, 2, 15)),
+        ("row shorter than the picture", sized(4, 2, 12)),
+        ("a row that ends within a pixel", sized(4, 2, 18)),
         ("a thin picture in rows of 128 KiB", sized(1, 16_384, 131_072)),
         ("a card's picture with too many pixels", {
             let pixels = Pixels::Card { fourcc: AR24, modifier: 0, planes: vec![Plane { offset: 0, stride: 65_536 }] };
@@ -151,7 +164,8 @@ fn every_limit_holds() {
         ("a format of another kind", card(0x3231_564e, 0, &[(0, 16)])),
         ("a layout left unsaid", card(AR24, 0x00ff_ffff_ffff_ffff, &[(0, 16)])),
         ("plain rows in two planes", card(AR24, 0, &[(0, 16), (0, 16)])),
-        ("plain rows too short", card(AR24, 0, &[(0, 15)])),
+        ("plain rows too short", card(AR24, 0, &[(0, 12)])),
+        ("plain rows that end within a pixel", card(AR24, 0, &[(0, 18)])),
         ("no plane", card(AR24, 1, &[])),
         ("five planes", card(AR24, 1, &[(0, 16); 5])),
         ("a plane without a row", card(AR24, 1, &[(0, 0)])),

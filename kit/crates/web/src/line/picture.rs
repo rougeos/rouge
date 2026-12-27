@@ -69,7 +69,7 @@ impl Picture {
         if !side(self.width) || !side(self.height) || self.width * self.height > PIXELS {
             return Err(End::Broken("a picture's size out of range"));
         }
-        let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride);
+        let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride) && stride % 4 == 0;
         let good = match &self.pixels {
             // The app makes room for all of its rows, so a thin picture in long rows is a large one.
             Pixels::Memory { stride } => row(*stride) && stride / 4 * self.height <= PIXELS,
@@ -152,8 +152,8 @@ mod open {
         }
     }
 
-    /// Whether it is a block of memory (memfd). Only those have seals, and the kernel says so without
-    /// a call to whatever stands behind another file: reading one of those could wait forever.
+    /// Whether it is memory. Only that has seals (a memfd, or a file in /dev/shm), and the kernel says so
+    /// without a call to whatever stands behind another file: reading one of those could wait forever.
     fn is_memory(file: &OwnedFd) -> bool {
         // SAFETY: a question about an open descriptor.
         unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) >= 0 }

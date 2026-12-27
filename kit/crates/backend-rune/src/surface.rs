@@ -158,8 +158,7 @@ impl RuneSurface {
     /// Re-runs the view it is in: its popup, cursor or caret changed, which are element properties.
     fn rebuild(&self) {
         REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        // One at a time: a page may change its cursor faster than the drawing thread takes the work, and
-        // what waits there would grow without end.
+        // One at a time.
         if HANDLE.get().is_none() || self.is_rebuilding.swap(true, Ordering::AcqRel) {
             return;
         }

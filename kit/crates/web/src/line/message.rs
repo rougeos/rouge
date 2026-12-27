@@ -194,6 +194,20 @@ fn near(numbers: &[f32]) -> Result<(), End> {
     if numbers.iter().all(|v| (-FAR..=FAR).contains(v)) { Ok(()) } else { Err(End::Broken("a place out of range")) }
 }
 
+/// Left, top, width, height.
+fn place(p: &Option<[f32; 4]>) -> Result<(), End> {
+    let p = p.unwrap_or_default();
+    near(&p)?;
+    if p[2] >= 0.0 && p[3] >= 0.0 { Ok(()) } else { Err(End::Broken("a place out of range")) }
+}
+
+/// A page can choose it, and an app may make a path of it: it is one name in a folder and no way out.
+fn file_name(n: &str) -> Result<(), End> {
+    text(n, WORDS)?;
+    let is_way = matches!(n, "" | "." | "..") || n.contains(|c: char| c == '/' || c.is_control());
+    if is_way { Err(End::Broken("a file's name that is none")) } else { Ok(()) }
+}
+
 fn size(s: &SurfaceSize) -> Result<(), End> {
     let sides = [s.width, s.height].iter().all(|v| (0.0..=SIDE).contains(v));
     if sides && (0.1..=16.0).contains(&s.scale) { Ok(()) } else { Err(End::Broken("a size out of range")) }
@@ -267,10 +281,10 @@ impl Message for ToApp {
             ToApp::State { address, title, .. } => text(address, ADDRESS).and(text(title, WORDS)),
             ToApp::LoadFailed { address, reason, .. } => text(address, ADDRESS).and(text(reason, WORDS)),
             ToApp::Picture(p) => p.check(),
-            ToApp::Popup { place, .. } | ToApp::Caret { place, .. } => near(&place.unwrap_or_default()),
+            ToApp::Popup { place: p, .. } | ToApp::Caret { place: p, .. } => place(p),
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
-            ToApp::Download { address, name, .. } => text(address, ADDRESS).and(text(name, WORDS)),
+            ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
             ToApp::FocusLeaves { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
         }

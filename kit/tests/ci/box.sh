@@ -60,21 +60,24 @@ start)
     shift
     # vgem: a graphics card with nothing behind it, whose buffers are as real as any driver's. For the
     # checks of what a web engine says of its pictures (crates/web/src/line/picture_tests.rs). Under a
-    # name of ours, so that no renderer in the container takes it for a card.
-    sudo modprobe vgem
+    # name of ours, so that no renderer in the container takes it for a card. A machine that has none
+    # to give starts without it: that check then fails and says why, and nothing else does.
     node=
-    for _ in $(seq 100); do # it is there a moment after its driver
-      for c in /sys/class/drm/card*; do
-        case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+    if sudo modprobe vgem; then
+      for _ in $(seq 100); do # it is there a moment after its driver
+        for c in /sys/class/drm/card*; do
+          case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+        done
+        [ -n "$node" ] && [ -e "$node" ] && break
+        sleep 0.1
       done
-      [ -n "$node" ] && [ -e "$node" ] && break
-      sleep 0.1
-    done
-    [ -e "$node" ] || { echo "box: vgem is loaded, and there is no card of it" >&2; exit 1; }
+    fi
     # udev sets the node's mode a moment after the kernel made it: the last word is ours.
-    sudo udevadm settle --timeout=30
-    sudo chmod a+rw "$node"
-    card=(--device "$node:/dev/kit-card")
+    if [ -e "$node" ] && sudo udevadm settle --timeout=30 && sudo chmod a+rw "$node"; then
+      card=(--device "$node:/dev/kit-card")
+    else
+      echo "::warning::box: no virtual card (vgem) here: kit-web's check of a card's picture will fail"
+    fi
   fi
   rust=; [ "${1:-}" = --rust ] && rust=-rust
   cargo_home=${CARGO_HOME_HOST:-${RUNNER_TEMP:-/tmp}/cargo}
