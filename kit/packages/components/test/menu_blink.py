@@ -124,8 +124,13 @@ def place(work, surfaces):
             return n
 
         n = choose_by_keyboard()
+        took = lambda: sum("focused=true" in l for l in o.lines(a, "kit: overlay-keyboard ")) if surfaces else 0
+        before = took()
         o.key(ctl, SPACE)
         again = bool(wait_for(opened, 3))
+        # The menu opened while the last one still blinks has a grab of its own, and the keyboard
+        # (keys typed at the window would reach a menu without one all the same).
+        held = bool(wait_for(lambda: took() > before, 2)) if surfaces else True
         got = did(n)
         check(f"menu-blink.{path}.key", got == ["chose two"] and again, f"said {got}, open again {again}")
         if surfaces:
@@ -133,7 +138,7 @@ def place(work, surfaces):
             time.sleep(0.3)
             o.key(ctl, ENTER)
             got = did(n)
-            check("menu-blink.surface.reopened", got == ["chose two", "chose two"], f"said {got}")
+            check("menu-blink.surface.reopened", held and got == ["chose two", "chose two"], f"keyboard {held}, said {got}")
         closed()
 
         n = choose_by_keyboard()
