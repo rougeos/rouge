@@ -271,7 +271,7 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
-| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.5 GB (task T2107; its export prints what each element adds) | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest; under the exact name only when every element was copied whole |
+| Our elements | `own-ARCH-KERNEL-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.5 GB (task T2107; its export prints what each element adds) | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest; under the exact name only when every element was copied whole |
 | Our large elements | `own-ARCH-blobs-<hash of their BuildStream keys>` (`os/tools/ci-blobs-key`) | the firmware and, on x86_64, Nvidia's user space (`own-elements ... blobs`), 1.1 GB unpacked on x86_64; a branch that changes neither saves none | when the key missed, and both are in the local cache |
 | Our kernel | `own-ARCH-kernel-<hash of what builds it>`, or with `-partial-<run>-<attempt>` as above (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed, also after a build step that failed or ran out of time |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
@@ -450,7 +450,7 @@ When several differ, begin with the one that the others are built from: its diff
 
 ### Every element is in a group
 
-`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, the other account service (`rouge/accounts-homed.bst`), what is in no image, and what an image is composed from (its files are compared in the image).
+`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, what is in no image, and what an image is composed from (its files are compared in the image).
 
 That the check can still find a difference is shown in every run: the image job builds `test/build-again-plant.bst` two times, which differs on purpose, and fails unless every difference is named.
 

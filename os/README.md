@@ -10,7 +10,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 
 | Path | What lives there |
 | --- | --- |
-| `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow), `accounts` (`own`, the default, or `homed`). |
+| `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow). |
 | `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
 | `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)), the font preferences (`fonts.bst`; [docs/fonts.md](docs/fonts.md)). |
@@ -30,7 +30,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
-| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
+| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds its unit, PAM service and drop-ins. |
 | `picture-helper/` | The program that gives the pixels of a picture or a PDF page nobody vouches for, and the decoders it starts in a sandbox, a Rust crate ([docs/picture-helper.md](docs/picture-helper.md)). |
 | `layerkeep/` | The tool that cuts the image into layers, a Rust crate ([29](../specs/29-image-layers.md) section 11). |
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
@@ -147,7 +147,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 ## Naming, as the tree does it today
 
 - **Element folders by role:** `rouge/` for the product, `test/` for the TEST image only, `kernel/`, `nvidia/`, `services/<name>/`, `variants/<name>/`, `oci/<image>/`. Element names are lower case with hyphens.
-- **Files beside their element:** `os/files/<name>/`, with `<name>` the element's name or its area. Exceptions: `files/bootc/` serves `bootc-config.bst` and `bootc.bst`; `files/oci/` serves `rouge/oci-tools.bst`; `files/test/` serves `test/autologin.bst` and `test/sleep-evidence.bst`; `files/test-graphics/` serves `test/graphics-helper.bst`; the account service keeps its files in its crate (`os/accounts/own/`, `os/accounts/homed/`).
+- **Files beside their element:** `os/files/<name>/`, with `<name>` the element's name or its area. Exceptions: `files/bootc/` serves `bootc-config.bst` and `bootc.bst`; `files/oci/` serves `rouge/oci-tools.bst`; `files/test/` serves `test/autologin.bst` and `test/sleep-evidence.bst`; `files/test-graphics/` serves `test/graphics-helper.bst`; the account service keeps its files in its crate (`os/accounts/own/`).
 - **Installed names:** our units, programs and drop-ins start with `rouge-` (`rouge-machine-area.service`, `50-rouge-volatile.toml`); helpers go under `/usr/libexec/rouge/`. Test-only things say `rouge-test` (`rouge-test-journal.service`, `05-rouge-test.preset`, `/usr/libexec/rouge-test/`).
 - **Images:** `rouge`, `rouge-test`, `rouge-nvidia`, and `rouge-lab` for the lab's package. Exception: their `os-release` variant IDs are `base`, `test` and `nvidia`.
 - **Graphics test tools** go by several names: `os/graphics-test/`, `files/test-graphics/`, `include/graphics-test-sources.yml`, `test/gfx-client.bst`, `rouge-test-graphics`.

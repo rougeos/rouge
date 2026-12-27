@@ -19,17 +19,15 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
   status USER                  one account: its record, state, mounts, lock
   create USER [--real-name NAME] [--admin] [--size SIZE] [--recovery-key]
                                new account; password from $NEWPASSWORD; prints its recovery
-                               key (always made; the homed variant only with --recovery-key)
+                               key (always made)
   signin USER                  open the folder; password from $PASSWORD
   signout USER                 end the user's programs and close the folder
   signout-all [stop]           sign every signed-in user out; `stop` (the unit's stop):
                                the service opens nothing more until it ends
-  passwd USER                  change password from $PASSWORD to $NEWPASSWORD (the homed
-                               variant also needs the recovery key in $RECOVERYKEY)
+  passwd USER                  change password from $PASSWORD to $NEWPASSWORD
   repair USER                  an account in NeedsRepair: new password from $NEWPASSWORD,
                                with the recovery key in $RECOVERYKEY
-  update USER --real-name NAME change the display name (the homed variant needs $PASSWORD
-                               for a signed-out folder)
+  update USER --real-name NAME change the display name
   admin USER on|off            mark or unmark an administrator
   wipe USER                    remove the account and all its data (D128)
   space                        the partition, its reserve, and per open folder: its size, free

@@ -1,7 +1,6 @@
-//! The account service without systemd-homed (spec 26, decision D134): one
-//! request per connection on a root-only Unix socket, one line of JSON each
-//! way, the same requests and answers as the homed wrapper had. Requests for
-//! one user are served one at a time; creating, wiping and changing
+//! The account service (spec 26, decision D134): one request per connection
+//! on a root-only Unix socket, one line of JSON each way. Requests for one
+//! user are served one at a time; creating, wiping and changing
 //! administrators are serialized with each other, so the last-administrator
 //! rule (D131) cannot be raced.
 //!

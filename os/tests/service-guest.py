@@ -1150,9 +1150,9 @@ def sv11(V, control):
     # hand would make its state folder on the in-memory /var as it ends.
     _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
-                    "rouge-accounts.service NetworkManager.service systemd-homed.service 'user@*.service'", 120)
+                    "rouge-accounts.service NetworkManager.service 'user@*.service'", 120)
     um = []
-    for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
+    for m in (AREA,):
         if os.path.ismount(m):
             um.append((m, sh(f"umount {m}")[0]))
     after = os.path.ismount(AREA)

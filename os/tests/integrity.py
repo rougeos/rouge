@@ -787,17 +787,15 @@ def t_startup():
 # machine's area are the only places outside the ESP that persist (spec 04
 # section 1.3; spec 21 section 2.6).
 # The users' subvolume (@homes) is mounted at /var/lib/rouge/homes, and /home
-# is a tmpfs of mount points (spec 26 section 2). The homed variant, which
-# mounts @homes at /home, is kept buildable and not tested here.
+# is a tmpfs of mount points (spec 26 section 2).
 HOMES = "/var/lib/rouge/homes"
 PERSISTENT = [f"{HOMES}/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/var/lib/rouge/area/shared/rouge-marker",
               # TEST IMAGE ONLY: the journal, bound from @machine (spec 22,
               # "Evidence for a stuck suspend or resume").
               "/var/log/journal/rouge-marker"]
 # The machine area (spec 23 section 2.1): an encrypted image file in
-# @machine, mounted at /var/lib/rouge/area, with homed's record directories
-# bind-mounted from it. It persists because @machine does.
-AREA_MOUNTS = ("/var/lib/rouge/area", "/var/lib/systemd/home", "/var/cache/systemd/home")
+# @machine, mounted at /var/lib/rouge/area. It persists because @machine does.
+AREA_MOUNTS = ("/var/lib/rouge/area",)
 
 
 # A computer that was never named (T1946, os/docs/computer-answers.md): the
@@ -814,7 +812,7 @@ def t_transient():
     d = overlay("E1")
     crit = ("Files written as root to /etc, /var, /var/roothome and every other writable non-tmpfs mount "
             "are gone after a reboot, as is a file written in /home (in memory), except under /var/lib/rouge/homes (@homes), /var/lib/rouge/machine (@machine), the machine "
-            "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories) and, in the "
+            "area opened from an image file in @machine (/var/lib/rouge/area) and, in the "
             "TEST image only, the journal (/var/log/journal, bound from @machine), which survive; /usr cannot be written; /var/lib/rouge/homes and the machine area are btrfs subvolume mounts; the "
             "machine ID is the same after the reboot, derived from the TPM, with no ID kept on @machine. The computer, "
             "never named, is called rouge- and four hex digits, the ones its machine ID gives, the same after the reboot, "
