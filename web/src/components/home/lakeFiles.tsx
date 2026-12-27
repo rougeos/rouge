@@ -59,6 +59,11 @@ const Search = tiwi.span`
   hv-search
 `
 
+const SearchIcon = tiwi.svg`
+  size-3.5
+  shrink-0
+`
+
 const Sidebar = tiwi.div`
   hv-sidebar
 `
@@ -96,11 +101,13 @@ const Icon = tiwi.svg`
 export const LakeFiles: FC<LakeFilesProps> = props => {
   const { count, isArchived, isSelected } = props
   const t = useTranslations()
-  const groups = [
-    { name: 'archive', count: isArchived ? 8 : 7, threshold: 90 },
+  const groups = ([
+    { name: 'archive', count: isArchived ? 8 : 7, threshold: 72 },
     { name: 'duplicates', count: 16, threshold: 74 },
     { name: 'sunsets', count: 24, threshold: 82 },
-  ] as const
+  ] as const).filter(group => count >= group.threshold)
+  // Each group replaces its contents with one folder in the root.
+  const itemCount = groups.reduce((total, group) => total - group.count + 1, 214)
   const photos = PHOTOS
     .filter(([name]) => count < 74 || (name !== 'IMG_0419_dock.jpg' && name !== 'IMG_0533.jpg'))
     .filter(([name]) => count < 82 || !name.startsWith('Lake_sunset'))
@@ -112,9 +119,15 @@ export const LakeFiles: FC<LakeFilesProps> = props => {
       <Toolbar>
         <Heading>
           {t('home.lake.folder')}
-          <Items>{t('home.lake.count', { count: 214 })}</Items>
+          <Items>{t('home.lake.count', { count: itemCount })}</Items>
         </Heading>
-        <Search>{t('home.lake.search')}</Search>
+        <Search>
+          <SearchIcon viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.5" />
+            <path d="m9.5 9.5 3 3" />
+          </SearchIcon>
+          {t('home.lake.search')}
+        </Search>
       </Toolbar>
       <Sidebar>
         {t('home.lake.favorites')}
@@ -128,11 +141,11 @@ export const LakeFiles: FC<LakeFilesProps> = props => {
           <span>{t('home.lake.size')}</span>
           <span>{t('home.lake.date')}</span>
         </HeadingRow>
-        {groups.filter(group => count >= group.threshold).map(group => (
-          <Row key={group.name}>
+        {groups.map(group => (
+          <Row key={group.name} data-folder={group.name}>
             <Name>
-              <Icon viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-                <path d="m4 3 5 5-5 5m5-10 5 5-5 5" />
+              <Icon viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
+                <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3l1.75 2H13A1.5 1.5 0 0 1 14.5 6v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12Z" />
               </Icon>
               <strong>{t(`home.lake.${group.name}`)}</strong>
             </Name>

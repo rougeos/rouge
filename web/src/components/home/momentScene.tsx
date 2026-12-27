@@ -29,6 +29,19 @@ const Call = tiwi.div`
   hv-call
 `
 
+const Video = tiwi.img`
+  hv-video
+`
+
+const CallBar = tiwi.div`
+  hv-call-bar
+`
+
+const CallIcons = tiwi.svg`
+  h-5
+  w-24
+`
+
 const Light = tiwi.span`
   hv-light
 `
@@ -63,6 +76,19 @@ const File = tiwi.div`
   hv-slide-file
 `
 
+const Cookbook = tiwi.div`
+  hv-window
+  hv-cookbook
+`
+
+const Recipe = tiwi.div`
+  hv-recipe
+`
+
+const Ingredients = tiwi.ul`
+  hv-ingredients
+`
+
 const Dialog = tiwi.div`
   hv-dialog
 `
@@ -93,15 +119,13 @@ export const MomentScene: FC<MomentSceneProps> = props => {
   const t = useTranslations()
   const [state, setState] = useState<'initial' | 'waiting' | 'allowed' | 'resolved'>('initial')
   const isInitial = state === 'initial'
+  const app = moment === 'recipes' && isInitial ? 'recipes' : moment === 'drive' && !isInitial ? 'slides' : 'files'
   const resolve = () => setState('resolved')
 
   return (
     <>
       {moment !== 'call' && (
-        <MenuBar
-          app={t(moment === 'drive' && !isInitial ? 'home.scene.slides' : 'home.scene.files')}
-          clock={t('home.scene.clock')}
-        >
+        <MenuBar app={t(`home.scene.${app}`)} clock={t('home.scene.clock')}>
           {state === 'allowed' && <Recipes type="button" onClick={resolve}>{t('home.scene.recipes')}</Recipes>}
         </MenuBar>
       )}
@@ -113,7 +137,18 @@ export const MomentScene: FC<MomentSceneProps> = props => {
       )}
       {moment === 'call' && (
         <Call>
-          {t('home.scene.call')}
+          <Video src="/home/sister-call.webp" width={1152} height={864} loading="lazy" alt={t('home.scene.platform')} />
+          <CallBar>
+            {t('home.scene.call')}
+            <CallIcons viewBox="0 0 96 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="7" y="2" width="6" height="10" rx="3" />
+              <path d="M4 9a6 6 0 0 0 12 0M10 15v3M7 18h6" />
+              {!isInitial && <path d="M2 2l16 16" />}
+              <rect x="39" y="4" width="12" height="12" rx="2" />
+              <path d="m51 8 5-3v10l-5-3" />
+              <path d="M77 11q9-9 18 0l-3 3-3-2v-2a11 11 0 0 0-6 0v2l-3 2Z" />
+            </CallIcons>
+          </CallBar>
           {isInitial && (
             <Indicator>
               <Light />
@@ -136,6 +171,20 @@ export const MomentScene: FC<MomentSceneProps> = props => {
             <File>{t('home.scene.deck')}</File>
           </Drive>
         </>
+      )}
+      {moment === 'recipes' && isInitial && (
+        <Cookbook>
+          <Title>{t('home.scene.recipes')}</Title>
+          <Recipe>
+            <strong>{t('home.scene.risotto')}</strong>
+            {t('home.scene.servings')}
+          </Recipe>
+          <Ingredients>
+            <li>{t('home.scene.rice')}</li>
+            <li>{t('home.scene.mushrooms')}</li>
+            <li>{t('home.scene.stock')}</li>
+          </Ingredients>
+        </Cookbook>
       )}
       {isInitial ? (
         <Dialog role="group" aria-labelledby={`question-${moment}`}>

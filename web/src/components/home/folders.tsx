@@ -86,6 +86,10 @@ const Apps = tiwi.div`
   hv-apps
 `
 
+const Item = tiwi.div`
+  hv-app-row
+`
+
 const Dialog = tiwi.div`
   hv-dialog
 `
@@ -100,6 +104,11 @@ const Actions = tiwi.div`
 
 const Action = tiwi(Button)`
   hv-button
+`
+
+const Remove = tiwi(Button)`
+  hv-button
+  hv-remove
 `
 
 const Default = tiwi(Button)`
@@ -118,6 +127,11 @@ const Drive = tiwi.strong`
 
 const Detail = tiwi.div`
   hv-detail
+`
+
+const Check = tiwi.svg`
+  size-3.5
+  shrink-0
 `
 
 const Prompt = tiwi.div`
@@ -154,7 +168,7 @@ const Caption = tiwi.p`
 
 export const Folders: FC = () => {
   const t = useTranslations()
-  const [removal, setRemoval] = useState<'pending' | 'keep' | 'erase'>('pending')
+  const [removal, setRemoval] = useState<'pending' | 'cancel' | 'keep' | 'erase'>('pending')
   const [drive, setDrive] = useState<'pending' | 'later' | 'use'>('pending')
   const [isDismissed, setIsDismissed] = useState(false)
 
@@ -182,9 +196,14 @@ export const Folders: FC = () => {
                 <Folder>config/</Folder>
               </List>
               <Apps aria-live="polite">
-                {removal === 'pending' && <div>{t('home.folders.budget')}</div>}
-                {removal !== 'erase' && <div>{t('home.folders.data')}</div>}
-                {removal === 'erase' && <div>{t('home.lake.count', { count: 0 })}</div>}
+                {(removal === 'pending' || removal === 'cancel') && (
+                  <Item>{t('home.folders.budget')}<span>{t('home.lake.fileSize', { size: 48 })}</span></Item>
+                )}
+                {removal !== 'erase' ? (
+                  <Item>{t('home.folders.data')}<span>{t('home.lake.fileSize', { size: 12 })}</span></Item>
+                ) : (
+                  <Item>{t('home.lake.count', { count: 0 })}</Item>
+                )}
               </Apps>
             </Home>
             {removal === 'pending' ? (
@@ -192,8 +211,9 @@ export const Folders: FC = () => {
                 {t('home.folders.question')}
                 <Note>{t('home.folders.note')}</Note>
                 <Actions>
-                  <Action type="button" onClick={() => setRemoval('keep')}>{t('home.folders.keep')}</Action>
-                  <Default type="button" onClick={() => setRemoval('erase')}>{t('home.folders.erase')}</Default>
+                  <Action type="button" onClick={() => setRemoval('cancel')}>{t('home.folders.cancel')}</Action>
+                  <Remove type="button" onClick={() => setRemoval('erase')}>{t('home.folders.erase')}</Remove>
+                  <Default type="button" onClick={() => setRemoval('keep')}>{t('home.folders.keep')}</Default>
                 </Actions>
               </Dialog>
             ) : <Replay onReplay={() => setRemoval('pending')} />}
@@ -204,8 +224,14 @@ export const Folders: FC = () => {
             <Sheet>
               <TitleBar>{t('home.folders.rewind')}</TitleBar>
               <Drive>{t('home.folders.drive')}</Drive>
-              <Detail>{t('home.folders.encryption')}</Detail>
-              <Detail>{t('home.folders.format')}</Detail>
+              {(['encryption', 'format'] as const).map(detail => (
+                <Detail key={detail}>
+                  {t(`home.folders.${detail}`)}
+                  <Check viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m2 7 3.5 3.5 6.5-7" />
+                  </Check>
+                </Detail>
+              ))}
               {drive === 'pending' ? (
                 <Prompt>
                   {t('home.folders.prompt')}
@@ -236,12 +262,10 @@ export const Folders: FC = () => {
                 </Notice>
               )}
               <Slot>
-                {t('home.folders.slotA')}
                 <Version>{t('home.folders.versionA')}</Version>
                 <span>{t('home.folders.failed')}</span>
               </Slot>
               <Slot>
-                {t('home.folders.slotB')}
                 <Version>{t('home.folders.versionB')}</Version>
                 <span>{t('home.folders.running')}</span>
               </Slot>

@@ -6,6 +6,7 @@ import { BRAND } from '../brand'
 import { stripLocalePrefix, useLocale } from '../i18n'
 import { AppearanceSwitch } from './appearanceSwitch'
 import { SiteArrow } from './siteArrow'
+import { SiteWordmark } from './siteWordmark'
 
 //
 // Props.
@@ -39,22 +40,12 @@ const Inner = tiwi.div`
   md:grid-cols-[1fr_auto_1fr]
 `
 
-const Wordmark = tiwi(Link)`
+const HomeLink = tiwi(Link)`
   site-focus
   inline-flex
   items-center
   justify-self-start
-  gap-2
   min-h-11
-  text-lg
-  font-semibold
-  tracking-[-0.045em]
-  text-primary
-`
-
-const Mark = tiwi.svg`
-  size-[23px]
-  fill-accent
 `
 
 const DesktopNav = tiwi.nav`
@@ -148,8 +139,7 @@ const Sheet = tiwi(Drawer.Popup)`
   overflow-y-auto
   border-b
   border-line-0
-  bg-material
-  backdrop-blur-[20px]
+  bg-surface-1
   outline-none
   [transform:translateY(var(--drawer-swipe-movement-y,0px))]
   transition-transform
@@ -167,12 +157,6 @@ const SheetBar = tiwi.div`
   justify-between
   border-b
   border-line-0
-`
-
-const MenuTitle = tiwi(Drawer.Title)`
-  text-base
-  font-semibold
-  tracking-tight
 `
 
 const Close = tiwi(Drawer.Close)`
@@ -195,7 +179,7 @@ const MobileLink = tiwi(Link)`
   flex
   min-h-14
   items-center
-  justify-between
+  gap-2.5
   text-xl
   font-medium
   tracking-tight
@@ -203,8 +187,8 @@ const MobileLink = tiwi(Link)`
 
   ${{
     active: `
-      after:h-0.5
-      after:w-5
+      after:size-1.5
+      after:rounded-full
       after:bg-accent
     `,
   }}
@@ -284,13 +268,7 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
   return (
     <Bar ref={bar}>
       <Inner>
-        <Wordmark to={localize('/')}>
-          <Mark viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2 2h12a7 7 0 0 1 1.8 13.76L22 22h-7l-6-6v-5h5a2 2 0 0 0 0-4H2Z" />
-            <path d="M2 9h5v8l-5 5Z" />
-          </Mark>
-          {BRAND.name}
-        </Wordmark>
+        <HomeLink to={localize('/')}><SiteWordmark /></HomeLink>
         <DesktopNav aria-label={t('shell.primaryNav')}>
           {links.map(item => (
             <SectionLink
@@ -323,7 +301,7 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
               <Viewport>
                 <Sheet>
                   <SheetBar>
-                    <MenuTitle>{BRAND.name}</MenuTitle>
+                    <Drawer.Title><SiteWordmark /></Drawer.Title>
                     <Close aria-label={t('shell.closeMenu')}>
                       <MenuIcon viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
                         <path d="m4 4 12 12M16 4 4 16" />

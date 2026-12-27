@@ -19,10 +19,6 @@ const Sheet = tiwi.div`
   hv-peek
 `
 
-const Panel = tiwi.div`
-  hv-inspector
-`
-
 const Title = tiwi.div`
   hv-peek-title
 `
@@ -35,16 +31,12 @@ const Key = tiwi.kbd`
   hv-key
 `
 
-const File = tiwi.strong`
-  hv-photo-name
+const Photo = tiwi.img`
+  hv-photo
 `
 
-const Details = tiwi.dl`
-  hv-details
-`
-
-const Type = tiwi.span`
-  hv-type
+const Caption = tiwi.div`
+  hv-photo-caption
 `
 
 //
@@ -56,33 +48,23 @@ export const PhotoPeek: FC<PhotoPeekProps> = props => {
   const t = useTranslations()
   const [isOpen, setIsOpen] = useState(true)
   const isMoved = status === 'moved'
-  const isInArchive = isMoved || status === 'missing'
 
   return (
     <Sheet data-status={status}>
-      <Panel>
-        <Title>
-          {isMoved ? (
-            <Toggle type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-              {t('home.lake.peek')}<Key>{t('home.lake.space')}</Key>
-            </Toggle>
-          ) : t('home.folders.rewind')}
-          <span>{status === 'past' ? t('home.lake.folder') : t(`home.lake.${status}`)}</span>
-        </Title>
-        {status !== 'missing' && (
-          <>
-            <File>{t('home.lake.photo')}</File>
-            <Type>{t('home.lake.jpeg')} · {t('home.lake.fileSize', { size: 3.4 })}</Type>
-            {isOpen && (
-              <Details>
-                <dt>{t('home.lake.captured')}</dt><dd>{t('home.lake.taken')}</dd>
-                <dt>{t('home.lake.dimensions')}</dt><dd>{t('home.lake.resolution')}</dd>
-                <dt>{t('home.lake.location')}</dt><dd>{t(isInArchive ? 'home.lake.archive' : 'home.lake.folder')}</dd>
-              </Details>
-            )}
-          </>
-        )}
-      </Panel>
+      <Title>
+        {isMoved ? (
+          <Toggle type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+            {t('home.lake.peek')}<Key>{t('home.lake.space')}</Key>
+          </Toggle>
+        ) : t('home.folders.rewind')}
+        <span aria-live="polite">{status === 'past' ? t('home.lake.folder') : t(`home.lake.${status}`)}</span>
+      </Title>
+      {isOpen && (
+        <>
+          <Photo src="/home/grandpa-laughing.webp" width={1152} height={864} loading="lazy" alt={t('home.lake.description')} />
+          <Caption><strong>{t('home.lake.photo')}</strong> · {t('home.lake.taken')}</Caption>
+        </>
+      )}
     </Sheet>
   )
 }

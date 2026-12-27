@@ -55,7 +55,7 @@ export const Rewind: FC = () => {
 
   return (
     <>
-      <LakeFiles count={96} isArchived={isMissing} isSelected={!isMissing} />
+      <LakeFiles count={isNow ? 96 : 0} isArchived={isMissing} isSelected={!isMissing} />
       <PhotoPeek status={isMissing ? 'missing' : isNow ? 'restored' : 'past'} />
       <Panel>
         <Time aria-live="polite">{time}</Time>
