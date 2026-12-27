@@ -812,14 +812,16 @@ def dies_at_start(user):
     with open(f"{drop}/t714.conf", "w") as f:
         f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'sleep 0.3; kill -SEGV $$$$'\n")
     u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
-    t = time.monotonic()
-    rc, out = u.direct("gdbus", "call", "--session", "--timeout", "30", "--dest", FILES, "--object-path",
-                       f"/{FILES.replace('.', '/')}", "--method", "org.freedesktop.Application.Activate", "@a{sv} {}", timeout=60)
-    took = time.monotonic() - t
-    note(f"a launch of Files, which crashes at its start (rc {rc}, {took:.2f} s)", out)
-    checks["a launch of an app that crashes at its start is answered, with the app's name"] = (
-        "com.rougeos.Launch.DidNotStart" in out and FILES in out and took < 10)
-    shutil.rmtree(drop)
+    try:
+        t = time.monotonic()
+        rc, out = u.direct("gdbus", "call", "--session", "--timeout", "30", "--dest", FILES, "--object-path",
+                           f"/{FILES.replace('.', '/')}", "--method", "org.freedesktop.Application.Activate", "@a{sv} {}", timeout=60)
+        took = time.monotonic() - t
+        note(f"a launch of Files, which crashes at its start (rc {rc}, {took:.2f} s)", out)
+        checks["a launch of an app that crashes at its start is answered, with the app's name"] = (
+            "com.rougeos.Launch.DidNotStart" in out and FILES in out and took < 10)
+    finally:
+        shutil.rmtree(drop)
     u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
     rc, out = u(f"systemctl --user start {unit} && systemctl --user is-active {unit}")
     checks["and the app starts again once it can"] = rc == 0 and out.splitlines()[-1:] == ["active"]

@@ -45,7 +45,7 @@ import hashlib, json, os, socket, sys
 rt = os.environ["XDG_RUNTIME_DIR"]
 n = sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]
 s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(os.path.join(rt, n))
-s.sendall(sys.argv[1].encode() + b"\\n")
+s.sendall(sys.argv[1].encode() + b"\n")
 f = s.makefile("rb")
 r = json.loads(f.readline())
 if r.get("bytes"):
