@@ -711,6 +711,12 @@ def unit():
     inside = "/dev/disk/by-id/virtio-IN01"
     say("file-inside", "disks in ann's file; the computer has two inside, one with a file system that nothing uses",
         f"{len((state(ANN) or {'disks': 'none'})['disks'])}; {props(os.path.basename(os.path.realpath(inside)) + '1').get('ID_FS_USAGE')}")
+    # A signal is for whoever it is sent to: only udisks' and the sign-in service's may reach this one.
+    name = next((x.split()[0] for x in sh("busctl --system --no-pager --no-legend list --unique")[1].splitlines() if x.split()[1:2] == [pid]), "none")
+    since = int(time.time())
+    person(ANN, "sh", f"busctl --system emit --destination={name} /x org.example.Stranger Word")
+    kept = wait(lambda: "org.example.Stranger" in sh(f"journalctl -b -o cat --no-pager --since=@{since} | grep 'Rejected receive message'")[1], 5, 0.5)
+    say("unit-stranger", "ann: a signal straight to the service", "not heard of" if kept is None else "kept from it by the bus")
     call("call-root", "root", "Open", volume="x")
     call("call-word", ANN, "Format", volume="x")
     call("call-extra", ANN, "Open", volume="x", force=True)

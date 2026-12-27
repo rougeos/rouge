@@ -9184,7 +9184,7 @@ def t_external_disks():
         # The service, its files and who is let in.
         "unit": r"active, user rouge-disks, capabilities 0, starts again 0, threads \d+", "unit-exposure": r".* [01]\.\d \S+.*",
         "file-folder": "rouge-disks 750", "file-own": r'0: \{"version":1', "file-other": r"1: .*Permission denied",
-        "file-inside": "0; filesystem",
+        "file-inside": "0; filesystem", "unit-stranger": "kept from it by the bus",
         "call-root": r"Refused not_allowed .*", "call-word": r"BadRequest .*", "call-extra": r"BadRequest .*",
         "call-nothing": r"Refused gone .*", "call-nothing-behind": r"Refused behind .*",
         "two-file": stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
@@ -9230,7 +9230,7 @@ def t_external_disks():
         "right-options-with": r"OptionNotPermitted: .*", "right-options-without": r"ok: .*",
         "right-udev-with": "512; new; 0", "right-udev-with-device": "root rouge-disks 640", "right-udev-without": "0; the same; 1",
         # What the service's user may do beyond what the service does.
-        "internal-open": refused, "internal-format": refused, "form-internal": refused, "form-format": refused,
+        "internal-open": refused, "internal-format": refused, "form-internal": refused, "form-format": r"AccessDenied: .*",
         "form-person-open": r"AccessDenied: .*", "form-options": r".*noexec.*; Ann's True, folder 700, file 600", "form-run": r"126: .*Permission denied",
         "form-raw-read": "512", "form-raw-write": r".*Permission denied.*", "form-raw-internal": r"(?!512).*Permission denied.*",
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
