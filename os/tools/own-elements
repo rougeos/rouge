@@ -48,7 +48,8 @@
 #           3. at the one commit of our own repository, if it is built from
 #              it: the desktop, the framework, its apps and the portal speak
 #              to each other, and one left behind goes unseen (task T1292). A
-#              hardware variant's own elements move by themselves.
+#              hardware variant's own elements move by themselves, and so for
+#              now does Software's catalog reader (`alone` below).
 #           4. with its license texts in the image, or with a word why not
 #              (`license-texts` below).
 #           Exit 1 with the names.
@@ -190,7 +191,12 @@ if [ "${1:-}" = check ]; then
   grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
-  pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
+  # Software's catalog reader (T2068) is built from the commit that first
+  # holds its source, which is newer than the others' pin. Its app, the one
+  # thing it speaks to, is not built by any element yet. Take this out when
+  # the others' pin holds apps/app-store/catalog-reader: its ref moves there.
+  alone='^delivery/app-store-catalog-reader\.bst '
+  pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | grep -v "${alone}" | sort -k2)"
   [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
   license_texts "${here}/../elements" || bad=1
   [ "${bad}" = 0 ] || exit 1
@@ -287,6 +293,9 @@ cache_elements() {
   # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
   echo delivery/repo.bst
+  # Software's catalog reader (T2068), in no image: a small Rust build for
+  # its app's package.
+  echo delivery/app-store-catalog-reader.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
   # The product image's stack, which the TEST image's holds: base.yml's
   # image job builds it, and the job that composes the product images after
