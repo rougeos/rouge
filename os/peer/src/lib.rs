@@ -80,8 +80,8 @@
 #[macro_export]
 macro_rules! log {
     ($($line:tt)*) => {{
-        use std::io::Write as _;
-        let _ = writeln!(std::io::stderr(), $($line)*);
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
     }};
 }
 

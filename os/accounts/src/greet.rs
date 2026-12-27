@@ -370,7 +370,7 @@ impl World for System<'_> {
         // The account's count of wrong tries (tries.rs), with the lock
         // screen's.
         let gone = || self.caller.is_some_and(|c| hung_up(c.as_raw_fd()));
-        let ticket = match tries::shared().enter(user, password.bytes(), &gone) {
+        let ticket = match tries::shared().enter(user, password.bytes(), Instant::now() + tries::WAIT, &gone) {
             Ok(t) => t,
             Err(Refused::Early(s)) => return json!({"answer": "early", "seconds": s}),
             Err(Refused::Busy) => return json!({"answer": "busy"}),

@@ -2195,10 +2195,13 @@ AC = {
             "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
     "AC7": ("A person sets their own password", "three wrong ones are free and the right one is then too early, with the seconds; the screens' "
             "count is not touched, and the recovery key is no password; set: the file says so at the reply, the new one signs in and the old "
-            "one does not; the service killed before the record is written and after: no reply, and one of the two holds, as the file says"),
+            "one does not; the service killed on each side of the step that decides: no reply, one of the two holds, as the file says, and the "
+            "wrong tries are forgotten with the old one"),
     "AC8": ("A person removes their own account", "the last administrator is refused; told as it begins, the sign-in screen asked for before the "
-            "folder closes; the caller gone: nothing removed; the service killed before the removal is written down: the account is whole, and "
-            "after: the next service removes it; from start to end: nothing of it left, and nobody else signed out"),
+            "folder closes; the caller gone: nothing removed; beside a new password "
+            "that is being set: changed, once it is, and no try; the service killed before the removal is written down: the account is whole, and "
+            "after: the next service removes it, its counts and its note; from start to end, one of two administrators: nothing of it left, nobody else "
+            "signed out, and the one who stays may not be removed"),
 }
 
 

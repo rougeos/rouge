@@ -212,6 +212,21 @@ mod tests {
         assert_eq!((said(&p), &row(&p, true, false)["may"]), ([false; 3], &json!([])));
     }
 
+    /// Of two administrators one removes their own account: the other is the last
+    /// one, and their page has no "remove" from then on.
+    #[test]
+    fn who_is_left_as_the_only_administrator_may_not_be_removed() {
+        let two = [person(1000, "ann", true, "active"), person(1001, "ben", true, "active"), person(1002, "cat", false, "active")];
+        let mut all = All { people: two.into(), complete: true };
+        let may = |all: &All| {
+            let rows = list(all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
+            rows.into_iter().map(|r| r["may"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(may(&all)[0], json!(["change", "password", "remove"]));
+        all.people.remove(1);
+        assert_eq!(may(&all), [json!(["change", "password"]), json!([])]);
+    }
+
     #[test]
     fn from_the_first_step_of_a_sign_in_to_the_last_of_a_sign_out() {
         for (state, want) in [("inactive", json!(false)), ("opening", json!(true)), ("active", json!(true)), ("closing", json!(true)),

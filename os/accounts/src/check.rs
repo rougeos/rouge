@@ -295,7 +295,9 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
         let admit = |peer: &Real| caller(peer, &account);
         accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
             match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| counted(tries::shared(), &name, s, pw, check)),
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| {
+                    counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
+                }),
                 Err(e) => eprintln!("password check: no locked memory: {e}"),
             }
         }));
@@ -304,10 +306,11 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
 }
 
 /// `check`, made only where the account's count of wrong tries lets it be, and
-/// counted before it is answered.
-pub(crate) fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8],
+/// counted before it is answered. `end`: how long another's check of the account
+/// is waited for.
+pub(crate) fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8], end: Instant,
            check: impl Fn(&str, &UnixStream, &[u8]) -> Answer) -> Answer {
-    let ticket = match tries.enter(name, secret, &|| crate::turns::hung_up(caller.as_raw_fd())) {
+    let ticket = match tries.enter(name, secret, end, &|| crate::turns::hung_up(caller.as_raw_fd())) {
         Ok(t) => t,
         Err(Refused::Early(s)) => return Answer::Early(s),
         Err(Refused::Busy) => return Answer::Busy,
@@ -688,23 +691,24 @@ mod tests {
         let dir = crate::store::temp_dir("counted");
         let t = tries::Tries::new(&dir.join("tries"), Box::new(|| ("boot".into(), 0)));
         let (caller, _other) = UnixStream::pair().unwrap();
+        let end = Instant::now() + tries::WAIT;
         let made = std::cell::Cell::new(0);
         let check = |_: &str, _: &UnixStream, _: &[u8]| {
             made.set(made.get() + 1);
             Answer::Wrong(0)
         };
-        let got: Vec<String> = (0..5).map(|_| counted(&t, "u", &caller, b"pw", check).line()).collect();
+        let got: Vec<String> = (0..5).map(|_| counted(&t, "u", &caller, b"pw", end, check).line()).collect();
         assert_eq!(made.get(), 3);
         let want = [Answer::Wrong(0), Answer::Wrong(0), Answer::Wrong(60), Answer::Early(60), Answer::Early(60)];
         assert_eq!(got, want.map(|a| a.line()));
         // An answer that says nothing of the password leaves the count.
         let wrong = |_: &str, _: &UnixStream, _: &[u8]| Answer::Wrong(0);
         for _ in 0..2 {
-            counted(&t, "v", &caller, b"pw", wrong);
+            counted(&t, "v", &caller, b"pw", end, wrong);
         }
         for said in [|| Answer::Busy, || Answer::Unavailable("memory")] {
-            assert_eq!(counted(&t, "v", &caller, b"pw", |_, _, _| said()), said());
+            assert_eq!(counted(&t, "v", &caller, b"pw", end, |_, _, _| said()), said());
         }
-        assert_eq!(counted(&t, "v", &caller, b"pw", wrong), Answer::Wrong(60));
+        assert_eq!(counted(&t, "v", &caller, b"pw", end, wrong), Answer::Wrong(60));
     }
 }

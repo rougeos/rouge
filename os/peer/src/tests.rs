@@ -608,6 +608,15 @@ mod accept {
         let _ = std::fs::remove_file(&p);
     }
 
+    /// The macro takes nothing by a name that means something else where it is used.
+    mod with_names_of_its_own {
+        mod std {}
+        #[test]
+        fn a_line_is_written_all_the_same() {
+            crate::log!("a line of {}", "the tests");
+        }
+    }
+
     // T1988: whoever reads the log can be gone. The line for a refused caller is
     // written on the accepting thread, which serves the next one all the same.
     // In a process of its own, whose log nobody reads.

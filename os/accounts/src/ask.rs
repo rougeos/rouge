@@ -14,7 +14,7 @@ use crate::own;
 use crate::people::REVISION_MAX;
 use crate::record::{self, Record, Res};
 use crate::signin::Password;
-use crate::steps::{self, Ctx};
+use crate::steps::{self, Ctx, Did};
 use crate::store::Area;
 use crate::turns;
 use rouge_peer::{read_secret, write_message, ReadError, Slots};
@@ -311,27 +311,23 @@ pub fn is_administrator(area: &Area, uid: u32, name: &str) -> Res<bool> {
 
 // --- the changes --------------------------------------------------------------------
 
+/// The account is not as its person saw it: changed, or gone, the name perhaps
+/// another's by now.
+pub const CHANGED: &str = "Changed: the account is not as it was seen";
+const LAST: &str = "LastAdministrator: the computer needs one";
+
 /// The record of the account `name`, if it is still that of the user `uid` and
 /// as it was at `revision`.
-pub fn as_seen(op: &str, area: &Area, uid: u32, name: &str, revision: u64) -> Result<Record, Said> {
-    match area.read_record(name) {
-        Ok(Some(r)) if r.uid == uid && r.generation == revision => Ok(r),
-        // Changed, or gone since the caller was looked up, the name perhaps
-        // another's by now.
-        Ok(_) => Err(Said::Refused("changed")),
-        Err(e) => Err(not_begun(op, name, &e)),
-    }
+pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> {
+    area.read_record(name)?.filter(|r| r.uid == uid && r.generation == revision).ok_or_else(|| CHANGED.into())
 }
 
 /// Whether the account may be removed by its person: as they saw it, and not the
 /// last administrator's (D131).
-pub fn may_be_removed(op: &str, area: &Area, uid: u32, name: &str, revision: u64) -> Result<(), Said> {
-    let own = as_seen(op, area, uid, name, revision)?;
-    let all = area.records().map_err(|e| not_begun(op, name, &e))?;
-    if own.admin && !all.iter().any(|r| r.admin && r.user_name != name) {
-        return Err(Said::Refused("last_administrator"));
-    }
-    Ok(())
+pub fn may_be_removed(area: &Area, uid: u32, name: &str, revision: u64) -> Res<()> {
+    let own = as_seen(area, uid, name, revision)?;
+    let last = own.admin && !area.records()?.iter().any(|r| r.admin && r.user_name != name);
+    if last { Err(LAST.into()) } else { Ok(()) }
 }
 
 /// `want` made of the account `name` of the user `uid`, the caller holding its
@@ -339,9 +335,9 @@ pub fn may_be_removed(op: &str, area: &Area, uid: u32, name: &str, revision: u64
 /// is written, and not at all where nothing is.
 pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce()) -> Said {
     let failed = |why: &str| not_begun("change", name, why);
-    let before = match as_seen("change", ctx.area, uid, name, want.revision) {
+    let before = match as_seen(ctx.area, uid, name, want.revision) {
         Ok(r) => r,
-        Err(said) => return said,
+        Err(e) => return failed(&e),
     };
     // Before anything is compared: what is there is not what the person has.
     if before.provisional {
@@ -367,10 +363,10 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
 /// `password` was found right, before anything is written.
 pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, proven: impl FnOnce()) -> Said {
     let op = "set-password";
-    let before = match as_seen(op, ctx.area, uid, name, want.revision) {
+    let before = match as_seen(ctx.area, uid, name, want.revision) {
         Ok(r) if r.generation == REVISION_MAX => return not_begun(op, name, "there is no revision after this one"),
         Ok(r) => r,
-        Err(said) => return said,
+        Err(e) => return not_begun(op, name, &e),
     };
     let mut begun = false;
     let r = steps::passwd_proven(ctx, name, want.password.bytes(), want.new_password.bytes(), || {
@@ -393,10 +389,20 @@ pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, pro
 /// undone now, as after every request that fails, and then looked at.
 fn after_error(op: &str, ctx: &Ctx, name: &str, e: &str, before: &Record, is_after: impl Fn(&Record) -> bool) -> Said {
     eprintln!("{op} {name:?}: {e}");
-    match steps::recover(ctx, name) {
-        Ok(Some(done)) => eprintln!("recovered: {done}"),
-        Ok(None) => {}
-        Err(e) => eprintln!("{name}: recovery after a failed request: {e}"),
+    let did = match steps::recover(ctx, name) {
+        Ok(done) => done.map(|r| {
+            eprintln!("recovered: {}", r.text);
+            r.did
+        }),
+        Err(e) => {
+            eprintln!("{name}: recovery after a failed request: {e}");
+            e.starts_with(steps::NEEDS_REPAIR).then_some(Did::NeedsRepair)
+        }
+    };
+    match did {
+        Some(Did::NeedsRepair) => return Said::Refused("repair"),
+        Some(Did::Dropped) => return Said::NotKnown,
+        _ => {}
     }
     match (ctx.area.read_intent(name), ctx.area.read_record(name)) {
         (Ok(None), Ok(Some(r))) if r == *before => Said::Refused(if e == turns::NO_MEMORY { "memory" } else { "failed" }),
@@ -409,20 +415,26 @@ fn after_error(op: &str, ctx: &Ctx, name: &str, e: &str, before: &Record, is_aft
 /// journal has a line for one that is a fault, and none for what a caller can
 /// make as often as they like.
 pub fn not_begun(op: &str, name: &str, e: &str) -> Said {
-    if e.starts_with("Busy") {
-        return Said::Refused("busy");
-    }
     if e.starts_with(steps::BAD_PASSWORD) {
         return Said::Wrong(0);
     }
-    eprintln!("{op} {name:?}: {e}");
-    Said::Refused(if e == turns::NO_MEMORY {
+    let reason = if e.starts_with("Busy") {
+        "busy"
+    } else if e == CHANGED || e.ends_with(steps::NO_ACCOUNT) {
+        "changed"
+    } else if e == LAST {
+        "last_administrator"
+    } else if e == turns::NO_MEMORY {
         "memory"
     } else if e.starts_with(steps::NEEDS_REPAIR) {
         "repair"
     } else {
         "failed"
-    })
+    };
+    if ["memory", "repair", "failed"].contains(&reason) {
+        eprintln!("{op} {name:?}: {e}");
+    }
+    Said::Refused(reason)
 }
 
 // --- the connection -----------------------------------------------------------------
@@ -468,6 +480,7 @@ pub fn start() -> io::Result<()> {
         let e = rouge_peer::serve(&listener, &Slots::new(PER_PERSON, TOTAL), refusal, |mut s, caller| {
             let uid = caller.uid();
             let account = caller.is_user_unsandboxed().then(|| own::account(uid)).flatten();
+            own::serving(&s);
             serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), |s, name, asked| match asked {
                 Asked::Change(want) => Some(own::change(s, uid, name, &want)),
                 Asked::SetPassword(want) => Some(own::set_password(s, uid, name, want)),
@@ -832,6 +845,28 @@ mod tests {
         assert_eq!(changed(&ctx, first.uid, "ann", want), (Said::Refused("failed"), false));
     }
 
+    /// The change is cut short, and what is found then is not what it was made on:
+    /// a password's slot is gone, or the whole image is another.
+    #[test]
+    fn a_change_cut_over_a_damaged_or_another_image_is_not_said_to_have_done_nothing() {
+        for (step, lost, want) in [(1, "old", Said::Refused("repair")), (2, "old", Said::Refused("repair")), (4, "new", Said::NotKnown),
+                                   (1, "image", Said::NotKnown), (4, "image", Said::NotKnown)] {
+            let b = Bed::new(&format!("ask-damage-{step}-{lost}"));
+            b.account("ann", "old");
+            let images = Imgs(b.disk.clone());
+            let first = b.area.read_record("ann").unwrap().unwrap();
+            let free = (0..).find(|n| first.keys.iter().all(|k| k.slot != *n)).unwrap();
+            let damage = |at: u32| match lost {
+                _ if at != step => {}
+                "old" => b.disk.lose_slot("ann", first.password_slot().unwrap()),
+                "new" => b.disk.lose_slot("ann", free),
+                _ => b.disk.replace("ann"),
+            };
+            let hook = At { op: "passwd", step, check: Some(&damage) };
+            assert_eq!(password_set(&b.ctx(&images, &hook), first.uid, "ann", 1, "old", "new"), (want, true), "{step} {lost}");
+        }
+    }
+
     /// The change is cut short, and the record that is found then has the next
     /// revision, but is not the one that was to be written.
     #[test]
@@ -842,7 +877,9 @@ mod tests {
                 assert!(["update", "passwd"].contains(&op) && step == 1);
                 let r = self.0.read_record(user)?.unwrap();
                 let slot = r.password_slot()?;
-                self.0.write_record(&Record { real_name: "Another".into(), ..r.with_password_slot(slot, slot + 5, "new") })?;
+                let another = Record { real_name: "Another".into(), ..r.with_password_slot(slot, slot + 5, &r.keys[0].fp) };
+                self.0.write_record(&another)?;
+                assert_eq!(self.0.read_record(user), Ok(Some(another)));
                 self.0.remove_intent(user)?;
                 Err("cut short".into())
             }
@@ -924,7 +961,7 @@ mod tests {
         let b = Bed::new("ask-remove");
         b.account("ann", "pw");
         let ann = b.area.read_record("ann").unwrap().unwrap();
-        let may = |uid, name, revision| may_be_removed("test", &b.area, uid, name, revision);
+        let may = |uid, name: &str, revision| may_be_removed(&b.area, uid, name, revision).map_err(|e| not_begun("test", name, &e));
         assert_eq!(may(ann.uid, "ann", 1), Err(Said::Refused("last_administrator")));
         // Another account changes nothing in that, but for an administrator's.
         let ben = Record { user_name: "ben".into(), uid: ann.uid + 1, admin: false, ..ann.clone() };
