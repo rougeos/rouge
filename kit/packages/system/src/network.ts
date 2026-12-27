@@ -114,7 +114,8 @@ const NAME = "com.rougeos.Network";
 /** The service ends a join within 75 s, and the other two within 15. */
 const JOIN_MS = 90_000;
 const CALL_MS = 20_000;
-/** A call's end does not wait longer for the file: it is told as it is. */
+/** A call's end does not wait longer for the file: it is told as it is. So a call can say done while
+ *  the screen still shows the state before it, until that reading comes. */
 const READ_MS = 2000;
 /** The first answer to `Look` comes at once; the next ones when something changes, which may be never. */
 const FIRST_LOOK_MS = 10_000;
