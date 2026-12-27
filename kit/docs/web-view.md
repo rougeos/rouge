@@ -84,6 +84,9 @@ What `<WebView>` uses on Linux. macOS follows (T2054).
 | `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
 | `crates/web/src/bin/kit-web-stand-in.rs` | an engine without a browser, for the checks (`crates/web/tests/engine.rs`) |
 
+On two real machines a page moves as evenly as with the engine in the app's process, or more so, and a key
+press costs about a millisecond more. Why a key does and a pointer's move does not is not known.
+
 ### The line
 
 The framework and the engine's program talk over one socket without a name, made for that one
