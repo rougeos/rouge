@@ -18,7 +18,7 @@
 // of 28 pt with a 22 pt icon column, 3 pt inside the selection and a 13 pt label, as the
 // reference app's; the selection a neutral fill whether the list has the focus or not (the
 // macOS look, the accent while focused, is the `accent` look, put to the owner in a compare
-// entry); the header in the 13 pt label size, semibold and tertiary, at the bottom of its row.
+// entry); the header in the 13 pt label size, semibold and secondary, at the bottom of its row.
 //
 // Built on the template list: the row is written once and the core builds it for every record,
 // so a long sidebar scrolls with no JavaScript work. Selection, expansion and the trailing
@@ -338,18 +338,18 @@ const Badge = tiwi.text`
   shrink-0
   ms-1.5
   me-1
-  text-tertiary
+  text-secondary
 
   ${{
     ink: {
       none: "",
       contrast: `
         text-accent-ink
-        inactive:text-tertiary
+        inactive:text-secondary
       `,
       primary: `
         text-primary
-        inactive:text-tertiary
+        inactive:text-secondary
       `,
     },
   }}
@@ -399,7 +399,7 @@ const HeaderText = tiwi.text`
   px-[6px]
   text-xs
   font-semibold
-  text-tertiary
+  text-secondary
 `;
 
 //

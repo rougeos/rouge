@@ -27,7 +27,7 @@ const Title = tiwi.text`
   shrink
 
   ${{
-    inactive: "text-tertiary",
+    inactive: "text-secondary",
   }}
 `;
 

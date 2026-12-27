@@ -19,12 +19,12 @@
 // Icon buttons in a toolbar carry the standard button's fill, as classic macOS toolbars gave their
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
 // judge in the canvas: 10 pt between items; the title 13 pt
-// semibold in primary ink with the subtitle 11 pt on a 14 pt line in tertiary under it, 6 pt from
+// semibold in primary ink with the subtitle 11 pt on a 14 pt line in secondary under it, 6 pt from
 // the title's baseline to the subtitle's cap height (the owner's choices of 2026-12-21, T212, and
 // 2026-12-23, T667; measured from the pixels, test/toolbar_title.py); the
 // pair is centred on the controls' line, as the title alone is; in an inactive window the
-// title turns tertiary and the subtitle stays tertiary, and the controls' ink dims to tertiary
-// (icon buttons and segments to tertiary, a field's text to secondary; fills stay), as macOS dims them (toolbar-context.ts).
+// title turns to the secondary ink the subtitle has, and so does the controls' ink (icon buttons,
+// segments, a field's text; fills stay), as macOS dims them (toolbar-context.ts).
 //
 // Dragging the window by the toolbar's empty areas is the core's to provide (a region that moves
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
@@ -78,14 +78,14 @@ const Title = tiwi.text`
   font-semibold
   text-primary
   truncate
-  inactive:text-tertiary
+  inactive:text-secondary
 `;
 
 // 11 pt on a 14 pt line, which puts its cap height 6 pt under the title's baseline.
 const Subtitle = tiwi.text`
   text-[11px]
   leading-[14px]
-  text-tertiary
+  text-secondary
   truncate
 `;
 

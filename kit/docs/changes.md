@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Act: `text-tertiary`, `text-tertiary-solid` and `text-placeholder` are gone** (T862, D250; the
+  owner: "Yes to all the proposed."). A class that names one is refused at build, as an unknown class. Write:
+  - `text-secondary` for all of it: a count, a date, a section's title, an empty list's words, a
+    placeholder. `<Text $tone="tertiary">` and `<AnimatedNumber tone="tertiary">` become `"secondary"`.
+  - `text-disabled` for words alone that cannot be used. A control, a row of a `List`, a `Table` or
+    a `Sidebar` and a menu's item have `isDisabled`, and need no color from you.
+- **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
+  both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
+  What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
+
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
   windows that wait, its window comes up behind what the person does, and it must not count on a

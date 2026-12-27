@@ -53,7 +53,7 @@ const Member = tiwi.view`
       active:bg-fill-4
       dark:active:bg-fill-3
     `,
-    dim: "inactive:text-tertiary",
+    dim: "inactive:text-secondary",
   }}
 `;
 

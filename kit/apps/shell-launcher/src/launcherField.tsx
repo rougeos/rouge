@@ -44,7 +44,7 @@ const Input = tiwi.input`
   text-[22px]
   leading-[26px]
   text-primary
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
 `;
 

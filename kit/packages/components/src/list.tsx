@@ -207,7 +207,7 @@ const EmptyLayout = tiwi.view`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Around the rows, whose scroll view fills the room.

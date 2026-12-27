@@ -86,7 +86,7 @@ const When = tiwi.text`
   grow
   w-0
   text-xs
-  text-tertiary
+  text-secondary
   truncate
 `;
 
@@ -107,7 +107,7 @@ const Further = tiwi(Row)`
 const Dot = tiwi.text`
   shrink-0
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const FurtherText = tiwi.text`
@@ -122,7 +122,7 @@ const State = tiwi.text`
   w-full
   whitespace-normal
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 //

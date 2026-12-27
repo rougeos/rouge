@@ -113,7 +113,7 @@ const Controls = tiwi(Row)`
 
 const Caption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Sizes = tiwi(Column)`
@@ -139,7 +139,7 @@ const RadiusKnob = tiwi(Column)`
 
 const SizeName = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   w-10
 `;
 

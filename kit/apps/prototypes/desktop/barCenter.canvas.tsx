@@ -190,7 +190,7 @@ const NoteColumn = tiwi(Column)`
 const Note = tiwi.text`
   w-[600px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -227,7 +227,7 @@ const StillsLayout = tiwi(Column)`
 const StillsNote = tiwi.text`
   w-[1840px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -246,7 +246,7 @@ const StillBox = tiwi(Column)`
 
 const CellCaption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

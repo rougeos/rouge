@@ -217,7 +217,7 @@ const Time = tiwi.text`
   shrink-0
   text-[11px]
   leading-[14px]
-  text-tertiary
+  text-secondary
 
   ${{
     covered: `

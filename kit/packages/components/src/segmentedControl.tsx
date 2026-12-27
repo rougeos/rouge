@@ -120,10 +120,7 @@ const Segment = tiwi.view`
       flex-1
       min-w-0
     `,
-    dim: `
-      inactive:text-tertiary
-      selected:inactive:text-tertiary
-    `,
+    dim: `selected:inactive:text-secondary`,
     off: `text-disabled`,
     // On a window's material (T185): the selected segment white in light, white 20% over the
     // track in dark, with the material's shadow in place of shadow-xs and its dark ring.

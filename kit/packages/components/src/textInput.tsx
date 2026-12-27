@@ -3,7 +3,7 @@
 // Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
 // classic macOS; the border does not change. An invalid field keeps its danger border under the
 // ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the
-// solid ink (fields are opaque surfaces), the placeholder tertiary, selected text the accent at
+// solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
 import { useState, type FC, type ReactNode } from "react";
@@ -109,7 +109,7 @@ const Field = tiwi.input`
   focus:ring-2
   ring-focus-ring
 
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
 
   disabled:opacity-disabled
@@ -129,8 +129,9 @@ const Field = tiwi.input`
     `,
     invalidRing: { accent: "", danger: "ring-danger/50" },
     // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
-    // contrast, as measured (secondary ink); the fill stays.
-    dim: "inactive:text-secondary-solid",
+    // contrast, as measured (secondary ink); the fill stays. The translucent one, as the
+    // placeholder's: on the search field's fill the solid twin is fainter than it.
+    dim: "inactive:text-secondary",
     $defaultVariants: { variant: "base" },
   }}
 `;
@@ -158,7 +159,7 @@ const Slot = tiwi.view`
     side: {
       leading: `
         inset-s-2
-        text-tertiary
+        text-secondary
       `,
       trailing: "inset-e-1",
     },

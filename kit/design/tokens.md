@@ -63,20 +63,24 @@ canvas entry, "Buttons on a material", gives the sources). The owner's choice, 2
 
 ### Text
 
-Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and has opaque twins (`-solid`) that match it over `surface-1`. The reference switches a whole subtree to the opaque set on solid surfaces (fields, dialogs, tooltips) because translucent ink lets a solid grey show through and reads slightly off; over materials and tints the translucent set keeps contrast constant.
+Text is translucent by default (`text-primary`, `-secondary`, `-disabled`) and the first two have opaque twins (`-solid`) that match it over `surface-1`. The reference switches a whole subtree to the opaque set on solid surfaces (fields, dialogs, tooltips) because translucent ink lets a solid grey show through and reads slightly off; over materials and tints the translucent set keeps contrast constant.
 
 | Token | Light | Dark |
 | --- | --- | --- |
 | `primary` | black 90% | white 90% |
 | `secondary` | black 58% | white 58% |
 | `disabled` | black 36% | white 36% |
-| `tertiary` | black 30% | white 30% |
 | `primary-solid` | `#1a1a1a` | `#e7e7e7` |
 | `secondary-solid` | `#6b6b6b` | `#9b9b9b` |
-| `tertiary-solid` | `#b3b3b3` | `#595959` |
-| `placeholder` | `#767676` | `#8c8c8c` | A field's placeholder: solid, about 4.5:1 on surface-2 (review, ours; the reference used tertiary at 30%) |
 
-Roles: primary for labels and content; secondary for supporting text, resting icons (but not an icon button's, primary since T180), check marks; tertiary for placeholders, group labels, shortcuts in menus (since T125: the owner asked for them lighter), empty states, the lightest icon buttons.
+What each name is for (the owner, 2026-12-27, T862: "These colors need to be standard tokens, not just arbitrary values used in components."; the record is [D250](../../decisions/D250-text-has-two-grays.md)):
+
+- `text-primary`: what is read first. A label, a name, content, an action's words.
+- `text-secondary`: the one gray. What supports it (a detail, a date, a count, a section's title, a menu's shortcut, a placeholder, an empty list's words) and an icon at rest; not an icon button's, which is primary (T180).
+- `text-disabled`: words alone that cannot be used. A control or a row has `isDisabled`, which fades it whole: it is not given this color by hand.
+- `text-primary-solid`, `text-secondary-solid`: the first two on an opaque surface, where the translucent ones would let it show through.
+
+There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 to 1), and a third gray that reads is black at 54% or more, which is the second one.
 
 ### Accent, inverse, status
 
@@ -418,5 +422,5 @@ Translucent icons are composited as one layer (the strokes are drawn opaque and 
 
 - **The font on our OS** (owner): candidates that can be shipped include Inter, Geist, IBM Plex Sans and Noto Sans (all under the SIL Open Font Licence), with a matching monospace (Geist Mono, JetBrains Mono, IBM Plex Mono). Metrics differ from San Francisco; the 13 / 18 scale should be checked against whichever is chosen.
 - **The accent** (owner): the reference's yellow, or another; and whether users can choose it (the derivation of hover and pressed shades then belongs in the core).
-- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for decoration, not for anything that must be read. Placeholders use the solid `placeholder` ink. Of the edges the review found faint, the owner took the stronger edge on the window lights only (T124); the others stay as they are.
+- **Contrast:** secondary text is 4.6 to 5.3 to 1 in light and 4.7 to 6.9 in dark on every opaque surface of ours, where small text needs 4.5 (T862). What cannot be used is below that on purpose ("Disabled", above). Of the edges the review found faint, the owner took the stronger edge on the window lights only (T124); the others stay as they are.
 - **High contrast and increased-contrast modes** are not covered by the reference.
