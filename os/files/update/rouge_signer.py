@@ -9,9 +9,16 @@ makes it). This computer hands a notice to its firmware only when every
 program it needs to start is of another generation: the running version's
 start file and the kept one's, the boot loader in both places and the stop
 screen. A program this computer does not need to start does not hold the
-notice back. A computer INSTALLED from an image that carries a notice has no
-kept version, so it waits until its first update; the installer that enrols
-the keys is to put the notices into dbx with them (D428, not built).
+notice back.
+
+A version's start file must be its own: the one under its name whose signed
+command line names that version. A start file that is not its version's own
+makes the notice wait until that version is replaced; it is never
+overwritten. The only file ever written on the EFI partition is the boot
+loader, where ours is older or missing. A computer INSTALLED from an image
+that carries a notice has no kept version, so it waits until its first
+update; the installer that enrols the keys is to put the notices into dbx
+with them (D428, not built).
 
 A generation is named by what dbx names it by: the SHA-256 of its
 certificate's to-be-signed part (EFI_CERT_X509_SHA256). Reading it from a
@@ -21,7 +28,10 @@ Pure functions first (read a signed program, read signature lists, decide);
 then the one step that touches the computer.
 
     python3 -I rouge_signer.py signer FILE     the generation of a signed program
-    python3 -I rouge_signer.py notice FILE...  refused unless each is a notice
+    python3 -I rouge_signer.py notice KEK.crt CERT... -- FILE...
+                                               refused unless each FILE is a
+                                               notice signed by KEK.crt that
+                                               withdraws none of the CERTs
     python3 -I rouge_signer.py self-test
 """
 import hashlib
@@ -32,14 +42,22 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 
 # The image's label: the generation its programs are signed with.
 LABEL = "org.rouge.boot.signer"
 NOTICES = "/usr/lib/rouge/update/dbx"
 NOTICE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.auth", re.ASCII)
-# A signed program is read whole; ours are about 150 MiB.
-PE_MAX = 512 << 20
+# The boot loader is read whole; of any other program, its headers, its
+# signatures and its command line.
+LOADER_MAX = 16 << 20
 SIGNATURES_MAX = 128 << 10
+SECTION_MAX = 64 << 10
+NOTICE_MAX = 16 << 10
+# The composefs digest a start file's command line names.
+VERITY = re.compile(r"(?:^|\s)composefs\.digest=v1-sha512-12:([0-9a-f]+)(?=\s|$)")
+# systemd-boot's mark, in its .sdmagic section: what bootctl looks for.
+BOOT_MARK = b"#### LoaderInfo: systemd-boot "
 LIST_MAX = 1 << 20
 # EFI_CERT_X509_SHA256_GUID, as stored.
 X509_SHA256 = bytes.fromhex("92a4d23bc0967940b420fcf98ef103ed")
@@ -50,6 +68,9 @@ OID_SIGNED_DATA = bytes.fromhex("2a864886f70d010702")
 # TIME_BASED_AUTHENTICATED_WRITE_ACCESS, APPEND_WRITE.
 APPEND = struct.pack("<I", 0x67)
 DBX = "dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+FIRMWARE_DB = "db-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+# EFI_CERT_X509_GUID, as stored.
+X509 = bytes.fromhex("a159c0a5e494a74a87b5ab155c2bf072")
 SECURE_BOOT = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
 
@@ -58,7 +79,8 @@ class Unreadable(ValueError):
 
 
 class NotWritten(OSError):
-    """A file on the EFI partition could not be replaced; it is as it was."""
+    """The boot loader on the EFI partition could not be replaced; it is as it
+    was."""
 
 
 def need(condition, what):
@@ -68,37 +90,68 @@ def need(condition, what):
 
 # -- a signed program ----------------------------------------------------------
 
-def certificate_table(data):
-    """The signatures of the PE program `data`: the PKCS#7 blobs of its
-    certificate table. Unreadable when it is not a whole PE program, or the
-    table is cut short, overlaps a section or is followed by anything."""
-    need(len(data) >= 0x40 and data[:2] == b"MZ", "not a program")
-    pe = struct.unpack_from("<I", data, 0x3C)[0]
-    need(pe + 24 <= len(data) and data[pe:pe + 4] == b"PE\0\0", "not a program")
-    count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
-    opt = pe + 24
-    need(optional >= 2 and opt + optional + 40 * count <= len(data) and count <= 96, "headers cut short")
-    magic = struct.unpack_from("<H", data, opt)[0]
+def part(read, at, size):
+    out = read(at, size)
+    need(len(out) == size, "the file is cut short")
+    return out
+
+
+def headers(read, total):
+    """(sections [(name, size, offset)], offset of the certificate table, its
+    size) of a PE program of `total` bytes, read(offset, size) by parts.
+    Unreadable when the headers or a section are cut short."""
+    head = read(0, 0x40)
+    need(len(head) == 0x40 and head[:2] == b"MZ", "not a program")
+    pe = struct.unpack_from("<I", head, 0x3C)[0]
+    need(pe + 24 <= total, "not a program")
+    coff = part(read, pe, 24)
+    need(coff[:4] == b"PE\0\0", "not a program")
+    count, optional = struct.unpack_from("<H", coff, 6)[0], struct.unpack_from("<H", coff, 20)[0]
+    need(2 <= optional <= 4096 and count <= 96 and pe + 24 + optional + 40 * count <= total, "headers cut short")
+    opt = part(read, pe + 24, optional + 40 * count)
+    magic = struct.unpack_from("<H", opt)[0]
     need(magic in (0x10B, 0x20B), "not a program")
-    dirs = opt + (96 if magic == 0x10B else 112)
-    need(dirs + 8 * 5 <= opt + optional and struct.unpack_from("<I", data, dirs - 4)[0] >= 5, "not signed")
-    start, size = struct.unpack_from("<II", data, dirs + 8 * 4)
-    need(start and size, "not signed")
-    need(size <= SIGNATURES_MAX and start % 8 == 0 and start + size <= len(data), "signatures cut short")
-    need(len(data) - (start + size) < 8, "something follows the signatures")
+    dirs = 96 if magic == 0x10B else 112
+    start = size = 0
+    if dirs + 8 * 5 <= optional and struct.unpack_from("<I", opt, dirs - 4)[0] >= 5:
+        start, size = struct.unpack_from("<II", opt, dirs + 8 * 4)
+    sections = []
     for i in range(count):
-        rsize, ptr = struct.unpack_from("<II", data, opt + optional + 40 * i + 16)
-        need(ptr + rsize <= len(data), "a section is cut short")
-        need(not rsize or ptr + rsize <= start, "the signatures overlap a section")
-    out, at = [], start
-    while at < start + size:
-        need(at + 8 <= start + size, "signatures cut short")
-        length, revision, kind = struct.unpack_from("<IHH", data, at)
-        need(length >= 8 and at + length <= start + size and revision == 0x200 and kind == 2,
-             "a signature of an unknown form")
-        out.append(data[at + 8:at + length])
+        at = optional + 40 * i
+        vsize, _, rsize, ptr = struct.unpack_from("<IIII", opt, at + 8)
+        need(ptr + rsize <= total, "a section is cut short")
+        sections.append((opt[at:at + 8].rstrip(b"\0"), min(vsize, rsize), ptr, rsize))
+    return sections, start, size
+
+
+def certificate_table(read, total):
+    """The signatures of a PE program: the PKCS#7 blobs of its certificate
+    table. Unreadable when the table is cut short, overlaps a section or is
+    followed by anything."""
+    sections, start, size = headers(read, total)
+    need(start and size, "not signed")
+    need(size <= SIGNATURES_MAX and start % 8 == 0 and start + size <= total, "signatures cut short")
+    need(total - (start + size) < 8, "something follows the signatures")
+    need(all(not rsize or ptr + rsize <= start for _, _, ptr, rsize in sections), "the signatures overlap a section")
+    table, out, at = part(read, start, size), [], 0
+    while at < size:
+        need(at + 8 <= size, "signatures cut short")
+        length, revision, kind = struct.unpack_from("<IHH", table, at)
+        need(length >= 8 and at + length <= size and revision == 0x200 and kind == 2, "a signature of an unknown form")
+        out.append(table[at + 8:at + length])
         at += (length + 7) & ~7
     return out
+
+
+def section(read, total, name):
+    """The contents of the one section `name`, of a sensible size."""
+    found = [(size, ptr) for n, size, ptr, _ in headers(read, total)[0] if n == name]
+    need(len(found) == 1 and found[0][0] <= SECTION_MAX, f"no one {name.decode()} section of a sensible size")
+    return part(read, found[0][1], found[0][0])
+
+
+def from_bytes(data):
+    return (lambda at, size: data[at:at + size]), len(data)
 
 
 def tlv(data, at, end, tag=None):
@@ -163,13 +216,51 @@ def pkcs7_signers(data):
     return {certs[s] for s in signers}
 
 
-def signers(data):
-    """The generations (32 bytes each) that signed the program `data`."""
+def signed_by(read, total):
+    """The generations (32 bytes each) that signed the program."""
     out = set()
-    for blob in certificate_table(data):
+    for blob in certificate_table(read, total):
         out |= pkcs7_signers(blob)
     need(out, "not signed")
     return frozenset(out)
+
+
+def signers(data):
+    return signed_by(*from_bytes(data))
+
+
+def inspect(path):
+    """What a program on the EFI partition is, from one opening of it and
+    only the parts needed: None when there is none, else {"signers" (or None:
+    cannot be read), "verity" (the version its command line names, or None),
+    "boot" (whether it is systemd-boot)}."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    found = {"signers": None, "verity": None, "boot": False}
+    try:
+        st = os.fstat(fd)
+        need(stat.S_ISREG(st.st_mode), f"{path} is not a file")
+
+        def read(at, size):
+            return os.pread(fd, size, at)
+        for key, get in (("signers", lambda: signed_by(read, st.st_size)),
+                         ("verity", lambda: named_by(section(read, st.st_size, b".cmdline"))),
+                         ("boot", lambda: section(read, st.st_size, b".sdmagic").startswith(BOOT_MARK))):
+            try:
+                found[key] = get()
+            except (Unreadable, struct.error):
+                pass
+    finally:
+        os.close(fd)
+    return found
+
+
+def named_by(cmdline):
+    """The one composefs digest a command line names, or None."""
+    found = set(VERITY.findall(cmdline.rstrip(b"\0").decode("ascii", errors="replace")))
+    return found.pop() if len(found) == 1 else None
 
 
 # -- signature lists -----------------------------------------------------------
@@ -194,9 +285,50 @@ def certificate_hashes(data, only=False):
     return out
 
 
+def notice_date(data):
+    """When the notice was made (its EFI_TIME), which is their order."""
+    need(len(data) >= 16, "a notice cut short")
+    year, month, day, hour, minute, second = struct.unpack_from("<HBBBBB", data)
+    need(2000 <= year <= 9999 and 1 <= month <= 12 and 1 <= day <= 31 and hour < 24 and minute < 60 and second < 60
+         and data[7:16] == bytes(9), "a notice with a date that is not one")
+    return year, month, day, hour, minute, second
+
+
+def notice_message(data):
+    """What a notice's signature is over: the variable's name and GUID, the
+    attributes (with append), the date and the list."""
+    length = struct.unpack_from("<I", data, 16)[0]
+    return ("dbx".encode("utf-16-le") + bytes.fromhex("cbb219d73a3d9645a3bcdad00e67656f") + APPEND
+            + data[:16] + data[16 + length:])
+
+
+def signed_by_kek(data, kek):
+    """Whether the notice's signature is one of `kek`'s (a PEM certificate's
+    path): asked of openssl, at the build."""
+    length = struct.unpack_from("<I", data, 16)[0]
+    signed = data[40:16 + length]
+
+    def der_value(tag, body):
+        n = len(body).to_bytes((len(body).bit_length() + 7) // 8 or 1, "big")
+        return bytes([tag]) + (bytes([len(body)]) if len(body) < 128 else bytes([0x80 | len(n)]) + n) + body
+    # The firmware's form is the bare SignedData; openssl wants it wrapped.
+    wrapped = der_value(0x30, der_value(0x06, OID_SIGNED_DATA) + der_value(0xA0, signed))
+    with tempfile.TemporaryDirectory() as d:
+        sig, content = os.path.join(d, "sig"), os.path.join(d, "content")
+        with open(sig, "wb") as f:
+            f.write(wrapped)
+        with open(content, "wb") as f:
+            f.write(notice_message(data))
+        return subprocess.run(["openssl", "smime", "-verify", "-binary", "-inform", "DER", "-in", sig, "-content",
+                               content, "-noverify", "-nointern", "-certfile", kek],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=60).returncode == 0
+
+
 def notice_hashes(data):
     """The generations a notice (an authenticated append) withdraws."""
-    need(len(data) >= 16 + 24, "a notice cut short")
+    need(16 + 24 <= len(data) <= NOTICE_MAX, "a notice cut short, or too large")
+    notice_date(data)
     length, revision, kind = struct.unpack_from("<IHH", data, 16)
     need(revision == 0x200 and kind == 0x0EF1 and data[24:40] == PKCS7_GUID, "not a signed append")
     need(24 <= length <= len(data) - 16, "a notice cut short")
@@ -208,11 +340,11 @@ def notice_hashes(data):
 
 # -- decisions -----------------------------------------------------------------
 
-def next_notice(notices, revoked):
-    """The oldest of `notices` ([(name, hashes, bytes)]) that the firmware
-    does not hold whole, or None."""
-    for notice in sorted(notices):
-        if not notice[1] <= revoked:
+def next_notice(notices, held, tried=()):
+    """The oldest of `notices` (sorted) that the firmware does not hold whole
+    and that was not tried in vain with this version, or None."""
+    for notice in notices:
+        if not notice["hashes"] <= held and notice["hash"] not in tried:
             return notice
     return None
 
@@ -230,7 +362,7 @@ def holds_back(withdrawn, parts):
 
 # -- the computer ---------------------------------------------------------------
 
-def read(path, limit=PE_MAX):
+def read(path, limit):
     """A regular file whole, None when it is not there."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -263,8 +395,30 @@ def revoked(efivars):
     return frozenset(h for h, _ in certificate_hashes(data[4:]))
 
 
+def trusted(efivars):
+    """The hashes of the certificates the firmware's db holds."""
+    data = read(os.path.join(efivars, FIRMWARE_DB), LIST_MAX + 4)
+    need(data is not None and len(data) >= 4, "the firmware's db cannot be read")
+    out, at = set(), 4
+    while at < len(data):
+        need(at + 28 <= len(data), "db cut short")
+        length, header, each = struct.unpack_from("<III", data, at + 16)
+        need(length >= 28 + header and at + length <= len(data) and each > 16, "db cut short")
+        for i in range(at + 28 + header, at + length - each + 1, each):
+            if data[at:at + 16] == X509:
+                try:
+                    out.add(certificate(data[i + 16:i + each])[2])
+                except (Unreadable, struct.error):
+                    pass  # a maker's certificate of another shape
+            elif data[at:at + 16] == X509_SHA256:
+                out.add(data[i + 16:i + 48])
+        at += length
+    return frozenset(out)
+
+
 def notices(folder):
-    """The notices the image carries: [(name, hashes, bytes)]."""
+    """The notices the image carries, the oldest first: {"name", "date",
+    "hash" (of the file), "hashes" (withdrawn), "data"}."""
     try:
         names = os.listdir(folder)
     except FileNotFoundError:
@@ -272,9 +426,46 @@ def notices(folder):
     out = []
     for name in names:
         if NOTICE.fullmatch(name):
-            data = read(os.path.join(folder, name), LIST_MAX)
-            out.append((name, notice_hashes(data), data))
-    return sorted(out)
+            data = read(os.path.join(folder, name), NOTICE_MAX)
+            out.append({"name": name, "hashes": notice_hashes(data), "date": notice_date(data), "data": data,
+                        "hash": hashlib.sha256(data).hexdigest()})
+    return sorted(out, key=lambda n: (n["date"], n["name"]))
+
+
+def own_loader(tree, arch):
+    """This version's signed boot loader."""
+    data = read(os.path.join(tree, f"usr/lib/systemd/boot/efi/systemd-boot{arch}.efi.signed"), LOADER_MAX)
+    need(data is not None, "this version holds no signed boot loader")
+    return data
+
+
+def usable(tree, efivars, arch):
+    """(notices that may be given, names of those that may not): none may
+    name a certificate in the firmware's db, with which it would refuse
+    everything, nor the signer of this version."""
+    carried = notices(os.path.join(tree, NOTICES.lstrip("/")))
+    if not carried:
+        return [], []
+    never = trusted(efivars) | signers(own_loader(tree, arch))
+    return ([n for n in carried if not n["hashes"] & never],
+            [n["name"] for n in carried if n["hashes"] & never])
+
+
+def withdrawn_here(tree, efivars, arch):
+    """The generations nothing may be staged of: what dbx lists, and what
+    this version's own notices name."""
+    return revoked(efivars).union(*(n["hashes"] for n in usable(tree, efivars, arch)[0]))
+
+
+def any_open(tree, efivars):
+    """Whether the image carries a notice the firmware does not hold, on a
+    computer with Secure Boot: else there is nothing to do, and nothing else
+    is read."""
+    carried = notices(os.path.join(tree, NOTICES.lstrip("/")))
+    if not carried or not secure_boot(efivars):
+        return False
+    held = revoked(efivars)
+    return any(not n["hashes"] <= held for n in carried)
 
 
 def replace(path, data, sync_folder):
@@ -282,6 +473,7 @@ def replace(path, data, sync_folder):
     name nothing starts, synced, renamed over, the file system and the folder
     synced, and read back."""
     folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         temporary = path + ".new"
@@ -300,103 +492,96 @@ def replace(path, data, sync_folder):
         sync_folder(fd)
     finally:
         os.close(fd)
-    if read(path) != data:
+    if read(path, LOADER_MAX) != data:
         raise OSError(f"{path} does not read back as written")
 
 
-def image_program(dump, objects):
-    """The start file of a version, from its own image in the system's store:
-    `dump` yields the lines of the image's listing (composefs dump format),
-    `objects` is the store's folder."""
-    found = []
-    for line in dump:
-        fields = line.split(" ", 9)
-        if len(fields) > 8 and re.fullmatch(r"/boot/EFI/Linux/[A-Za-z0-9._+-]+\.efi", fields[0]):
-            need(re.fullmatch(r"[0-9a-f]{2}/[0-9a-f]+", fields[8]), "the image's start file is of an unknown shape")
-            found.append(fields[8])
-    need(len(found) == 1, f"the image holds {len(found)} start files")
-    data = read(os.path.join(objects, found[0]))
-    need(data is not None, "the image's start file is not in the store")
-    return data
-
-
-def stored_program(manifest, bootc="/usr/bin/bootc", objects="/sysroot/composefs/objects", timeout=600):
-    """image_program() of the version with the manifest `manifest`."""
-    p = subprocess.Popen([bootc, "internals", "cfs", "--system", "oci", "dump", f"localhost/bootc-{manifest}"],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="surrogateescape")
-    try:
-        data = image_program(p.stdout, objects)
-        need(p.wait(timeout) == 0, "the image's listing did not complete")
-        return data
-    finally:
-        if p.poll() is None:
-            p.kill()
-        p.stdout.close()
-        p.wait()
+def loader_places(esp, arch, started):
+    """(path, ours by its place) of the boot loader: systemd's own folder, the
+    fallback path (which another system sharing the partition may own), and
+    the file this start came from when that is on this partition elsewhere."""
+    places = [(os.path.join(esp, "EFI", "systemd", f"systemd-boot{arch}.efi"), True),
+              (os.path.join(esp, "EFI", "BOOT", f"BOOT{arch.upper()}.EFI"), False)]
+    if started and os.path.exists(started) and not any(os.path.exists(p) and os.path.samefile(p, started)
+                                                       for p, _ in places):
+        places.append((started, False))
+    return places
 
 
 def withdraw(dep, c):
-    """withdraw_now(), where a file that cannot be replaced makes the notice
-    wait."""
+    """One start's work, after it is known good. `dep`: rouge-update's
+    deployments(). `c`: esp, efivars, tree (the running root), arch (x64 or
+    aa64), started (the loader's file this start came from, if on this
+    partition), tried (hashes of the notices tried in vain with this version),
+    sync_folder, make_writable, say. Returns (state, why): "none" (nothing to
+    do), "waits", "refused" or "given"; on "refused" of a write, c["failed"]
+    is that notice's hash. One notice at most is written. c["warning"] is set
+    when what holds back will not go by itself at the next start."""
     try:
         return withdraw_now(dep, c)
     except NotWritten as e:
+        c["warning"] = True
         return "waits", str(e)
 
 
 def withdraw_now(dep, c):
-    """One start's work, after it is known good. `dep`: rouge-update's
-    deployments(). `c`: esp, efivars, tree (the running root), arch (x64 or
-    aa64), program(manifest) -> bytes, sync_folder, make_writable, say.
-    Returns (state, why): "none" (nothing to do), "waits", "refused" (the
-    firmware did not take it) or "given". One notice at most."""
-    carried = notices(os.path.join(c["tree"], NOTICES.lstrip("/")))
-    if not carried or not secure_boot(c["efivars"]):
+    if not any_open(c["tree"], c["efivars"]):
         return "none", None
+    own = own_loader(c["tree"], c["arch"])
+    good, bad = usable(c["tree"], c["efivars"], c["arch"])
     held = revoked(c["efivars"])
-    ever = held.union(*(n[1] for n in carried))
-    esp, replace_ = c["esp"], lambda path, data: replace(path, data, c["sync_folder"])
-
-    # The boot loader in both places: ours, when the one there is of a
-    # withdrawn generation or cannot be read.
-    own = read(os.path.join(c["tree"], f"usr/lib/systemd/boot/efi/systemd-boot{c['arch']}.efi.signed"))
-    need(own is not None, "this version holds no signed boot loader")
+    ever = held.union(*(n["hashes"] for n in good))
+    refused = (f"the notice {bad[0]} names a key this computer starts from: it is never given"
+               if bad else None)
     if signers(own) & ever:
         return "waits", "this version itself is signed with the older key"
-    places = [os.path.join(esp, "EFI", "systemd", f"systemd-boot{c['arch']}.efi"),
-              os.path.join(esp, "EFI", "BOOT", f"BOOT{c['arch'].upper()}.EFI")]
-    for path in places:
-        there = read(path)
-        who = signers_or_none(there)
-        if there is not None and (who is None or who & ever):
-            replace_(path, own)
+    notice = next_notice(good, held, c.get("tried", ()))
+    if notice is None:
+        left = next_notice(good, held)
+        if left is not None:
+            return "refused", f"the firmware did not take the notice {left['name']}; tried again with the next version"
+        return ("refused", refused) if refused else ("none", None)
+
+    # The boot loader: ours, where ours is missing, of a withdrawn generation
+    # or cannot be read. In a place that another system may own, only a file
+    # that is systemd-boot is ours.
+    esp = c["esp"]
+    places = loader_places(esp, c["arch"], c.get("started"))
+    for path, by_place in places:
+        if os.path.lexists(path + ".new"):
+            os.unlink(path + ".new")
+        there = inspect(path)
+        if there is None and not by_place:
+            continue
+        if there is not None and not (by_place or there["boot"]):
+            continue
+        if there is None or there["signers"] is None or there["signers"] & ever:
+            replace(path, own, c["sync_folder"])
             c["say"](f"the boot loader at {path[len(esp):]} is replaced with this version's")
 
-    notice = next_notice(carried, held)
-    if notice is None:
-        return "none", None
-    name, withdrawn, data = notice
     if dep["staged"]:
         return "waits", "an update is staged"
     if not dep["kept"]:
         return "waits", "there is no version to go back to yet"
+    # Everything is judged as it is on the partition now, and then written to
+    # the firmware at once.
     parts = []
     for what, v in (("the version that runs", dep["running"]), ("the version kept to go back to", dep["kept"])):
         need(v and v["files"], f"bootc's status does not name the files of {what}")
-        right = c["program"](v["digest"])
-        path = os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{v['files']}.efi")
-        if read(path) != right:
-            replace_(path, right)
-            c["say"](f"the start file of {what} was not its own; it is put back")
-        parts.append((what, signers_or_none(right)))
-    for path in places:
-        there = read(path)
-        if there is not None or path == places[0]:
-            parts.append((f"the boot loader at {path[len(esp):]}", signers_or_none(there)))
-    screen = read(os.path.join(esp, "EFI", "Linux", "rouge-cannot-start.efi"))
+        there = inspect(os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{v['files']}.efi"))
+        if there is None or there["signers"] is None or there["verity"] != v["files"]:
+            c["warning"] = True
+            return "waits", (f"the start file of {what} ({v['version'] or v['digest'][:19]}) is not its own; "
+                             "this waits until that version is replaced")
+        parts.append((what, there["signers"]))
+    for path, by_place in places:
+        there = inspect(path)
+        if there is not None and (by_place or there["boot"]):
+            parts.append((f"the boot loader at {path[len(esp):]}", there["signers"]))
+    screen = inspect(os.path.join(esp, "EFI", "Linux", "rouge-cannot-start.efi"))
     if screen is not None:
-        parts.append(("the screen of a computer that cannot start", signers_or_none(screen)))
-    why = holds_back(withdrawn, parts)
+        parts.append(("the screen of a computer that cannot start", screen["signers"]))
+    why = holds_back(notice["hashes"], parts)
     if why:
         return "waits", why
 
@@ -405,28 +590,52 @@ def withdraw_now(dep, c):
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
         try:
-            written = os.write(fd, APPEND + data)
+            written = os.write(fd, APPEND + notice["data"])
         finally:
             os.close(fd)
-        if written != 4 + len(data):
+        if written != 4 + len(notice["data"]):
             raise OSError("written in part")
     except OSError as e:
+        c["failed"] = notice["hash"]
         return "refused", f"the firmware did not take it ({str(e)[:200]})"
-    if not withdrawn <= revoked(c["efivars"]):
+    if not notice["hashes"] <= revoked(c["efivars"]):
+        c["failed"] = notice["hash"]
         return "refused", "the firmware took it and does not list it"
-    return "given", name
+    if next_notice(good, revoked(c["efivars"]), c.get("tried", ())):
+        return "waits", "one notice was given; another goes at a later start"
+    return ("refused", refused) if refused else ("given", notice["name"])
 
 
-def note(folder, state, why, at):
-    """What `status` says of the last try, kept beside the record."""
+def stored(folder):
+    try:
+        data = read(os.path.join(folder, "withdrawal.json"), 16 << 10)
+        v = None if data is None else json.loads(data)
+    except (OSError, ValueError):
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def tried(folder, version):
+    """The hashes of the notices tried in vain with the version `version`."""
+    t = stored(folder).get("tried")
+    return frozenset(k for k, v in t.items() if v == version) if isinstance(t, dict) else frozenset()
+
+
+def note(folder, state, why, at, failed=None, version=None):
+    """What `status` says of the last try, and which notices were tried in
+    vain with which version, kept beside the record."""
     path = os.path.join(folder, "withdrawal.json")
+    t = stored(folder).get("tried")
+    t = {k: v for k, v in t.items() if v == version} if isinstance(t, dict) else {}
+    if failed:
+        t[failed] = version
     if state == "none":
         if os.path.lexists(path):
             os.unlink(path)
         return
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
     with open(path + ".new", "w") as f:
-        json.dump({"state": state, "why": why, "at": at}, f)
+        json.dump({"state": state, "why": why, "at": at, "tried": t}, f)
         f.flush()
         os.fsync(f.fileno())
     os.rename(path + ".new", path)
@@ -434,12 +643,8 @@ def note(folder, state, why, at):
 
 def noted(folder):
     """note()'s last, or None."""
-    try:
-        data = read(os.path.join(folder, "withdrawal.json"), 4096)
-        v = None if data is None else json.loads(data)
-    except (OSError, ValueError):
-        return None
-    if not isinstance(v, dict) or v.get("state") not in ("waits", "refused", "given"):
+    v = stored(folder)
+    if v.get("state") not in ("waits", "refused", "given"):
         return None
     return {"state": v["state"], "why": str(v.get("why"))[:200], "at": str(v.get("at"))[:20]}
 
@@ -463,11 +668,22 @@ def made_certificate(name):
     return der(0x30, tbs, der(0x30), der(0x03, b"\0")), issuer, serial, hashlib.sha256(tbs).digest()
 
 
-def made_program(name, contents=b"", key=None):
-    """A PE program of one section, signed by the made-up key `key` (None: not
-    signed)."""
-    section = (b"text:" + name + contents).ljust(512, b"\0")
-    section = section.ljust((len(section) + 511) // 512 * 512, b"\0")
+def made_program(name, contents=b"", key=None, verity=None, boot=False):
+    """A PE program signed by the made-up key `key` (None: not signed), with a
+    command line naming `verity`, or systemd-boot's mark."""
+    parts = [(b".text", b"text:" + name + contents)]
+    if verity:
+        parts.append((b".cmdline", b"rw composefs.digest=v1-sha512-12:" + verity.encode() + b" quiet\0"))
+    if boot:
+        parts.append((b".sdmagic", BOOT_MARK + b"261 ####\0"))
+    opt = bytearray(112 + 16 * 8)
+    struct.pack_into("<H", opt, 0, 0x20B)
+    struct.pack_into("<I", opt, 108, 16)
+    headers_, body = b"", b""
+    for n, data in parts:
+        raw = data.ljust((len(data) + 511) // 512 * 512, b"\0")
+        headers_ += n.ljust(8, b"\0") + struct.pack("<IIII", len(data), 0x1000, len(raw), 1024 + len(body)) + bytes(16)
+        body += raw
     table = b""
     if key is not None:
         cert, issuer, serial, _ = made_certificate(key)
@@ -476,16 +692,11 @@ def made_program(name, contents=b"", key=None):
         blob = der(0x30, der(0x06, OID_SIGNED_DATA), der(0xA0, signed))
         entry = struct.pack("<IHH", 8 + len(blob), 0x200, 2) + blob
         table = entry.ljust((len(entry) + 7) // 8 * 8, b"\0")
-    opt = bytearray(112 + 16 * 8)
-    struct.pack_into("<H", opt, 0, 0x20B)
-    struct.pack_into("<I", opt, 108, 16)
-    if table:
-        struct.pack_into("<II", opt, 112 + 8 * 4, 512 + len(section), len(table))
+        struct.pack_into("<II", opt, 112 + 8 * 4, 1024 + len(body), len(table))
     head = bytearray(b"MZ".ljust(0x40, b"\0"))
     struct.pack_into("<I", head, 0x3C, 0x40)
-    coff = b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, len(opt), 0)
-    header = b".text".ljust(8, b"\0") + struct.pack("<IIII", len(section), 0x1000, len(section), 512) + bytes(16)
-    return bytes(head + coff + bytes(opt) + header).ljust(512, b"\0") + section + table
+    coff = b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, len(parts), 0, 0, 0, len(opt), 0)
+    return bytes(head + coff + bytes(opt) + headers_).ljust(1024, b"\0") + body + table
 
 
 def made_list(*hashes, when=bytes(16), kind=X509_SHA256):
@@ -493,14 +704,15 @@ def made_list(*hashes, when=bytes(16), kind=X509_SHA256):
     return b"".join(kind + struct.pack("<III", 28 + each, 0, each) + bytes(16) + h + when for h in hashes)
 
 
-def made_notice(*hashes, **kw):
+def made_notice(*hashes, date=(2027, 1, 1), **kw):
+    stamp = struct.pack("<HBB", *date) + bytes(12)
     cert = struct.pack("<IHH", 24 + 4, 0x200, 0x0EF1) + PKCS7_GUID + b"sign"
-    return bytes(16) + cert + made_list(*hashes, **kw)
+    return stamp + cert + made_list(*hashes, **kw)
 
 
 def self_test():
     import shutil
-    import tempfile
+    source = os.path.join(os.path.dirname(os.path.realpath(__file__)), "dbx")
     failed, count = [], [0]
 
     def check(what, ok):
@@ -534,14 +746,14 @@ def self_test():
         struct.pack_into("<I", b, at, value)
         return bytes(b)
     directory = 0x40 + 24 + 112 + 8 * 4
-    check("a table that overlaps a section", lambda: unreadable(lambda: signers(patched(directory, 512))))
+    start = struct.unpack_from("<I", program, directory)[0]
+    check("a table that overlaps a section", lambda: unreadable(lambda: signers(patched(directory, 1024))))
     check("a table past the end", lambda: unreadable(lambda: signers(patched(directory + 4, 1 << 30))))
     check("a section past the end", lambda: unreadable(lambda: signers(patched(0x40 + 24 + 240 + 16, 1 << 30))))
-    start = struct.unpack_from("<I", program, directory)[0]
     check("a signature longer than the table", lambda: unreadable(lambda: signers(patched(start, 1 << 20))))
     check("any one byte changed is read or refused, nothing else", lambda: all(
         unreadable(lambda i=i: signers(program[:i] + bytes([program[i] ^ 0xFF]) + program[i + 1:]))
-        or True for i in [*range(0, 512), *range(start, len(program))]))
+        or True for i in [*range(0, 1024), *range(start, len(program))]))
     check("a list of hashes", lambda: {h for h, _ in certificate_hashes(made_list(old, new))} == {old, new})
     check("lists of another kind are passed over", lambda: certificate_hashes(made_list(old, kind=bytes(16))) == [])
     check("a cut short list", lambda: unreadable(lambda: certificate_hashes(made_list(old)[:-1])))
@@ -549,33 +761,40 @@ def self_test():
     check("a notice with a time is refused", lambda: unreadable(lambda: notice_hashes(made_notice(old, when=b"\1" * 16))))
     check("a notice with another list", lambda: unreadable(lambda: notice_hashes(made_notice(old, kind=bytes(16)))))
     check("an empty notice", lambda: unreadable(lambda: notice_hashes(made_notice())))
-    a, b = ("1.auth", frozenset({old}), b""), ("2.auth", frozenset({new}), b"")
-    check("the oldest notice not yet held", lambda: next_notice([b, a], frozenset()) == a
-          and next_notice([a, b], {old}) == b and next_notice([a, b], {old, new}) is None)
+    check("a notice with a date that is none", lambda: unreadable(lambda: notice_hashes(made_notice(old, date=(2027, 13, 1)))))
+    a = {"name": "b.auth", "hashes": frozenset({old}), "hash": "1"}
+    b = {"name": "a.auth", "hashes": frozenset({new}), "hash": "2"}
+    check("the oldest notice not yet held, nor tried in vain", lambda: next_notice([a, b], frozenset()) == a
+          and next_notice([a, b], {old}) == b and next_notice([a, b], frozenset(), {"1"}) == b
+          and next_notice([a, b], {old, new}) is None)
     check("what holds back", lambda: holds_back({old}, [("x", {new})]) is None
           and "older" in holds_back({old}, [("x", {new}), ("y", {old})])
           and "read" in holds_back({old}, [("x", None)]))
-    listing = ["/ 0 40755 2 0 0 0 0.0 - - -\n", "/boot/EFI/Linux/6.1.efi 9 100644 1 0 0 0 0.0 ab/cdef - cdef\n"]
+    check("a command line names one version", lambda: named_by(b"composefs.digest=v1-sha512-12:ab\0") == "ab"
+          and named_by(b"quiet") is None
+          and named_by(b"composefs.digest=v1-sha512-12:ab composefs.digest=v1-sha512-12:cd") is None)
     d = tempfile.mkdtemp()
     try:
-        os.makedirs(os.path.join(d, "o", "ab"))
-        with open(os.path.join(d, "o", "ab", "cdef"), "wb") as f:
-            f.write(b"the program")
-        check("the start file from the image's listing",
-              lambda: image_program(listing, os.path.join(d, "o")) == b"the program")
-        check("a listing without one", lambda: unreadable(lambda: image_program(listing[:1], os.path.join(d, "o"))))
         for name, test in scenarios(os.path.join(d, "s"), shutil):
             check(name, test)
     finally:
         shutil.rmtree(d)
+    for name in sorted(os.listdir(source)) if os.path.isdir(source) else []:
+        check(f"the tree's dbx folder holds notices only: {name}", lambda name=name: name == "README" or (
+            NOTICE.fullmatch(name) and notice_hashes(read(os.path.join(source, name), NOTICE_MAX))))
     print(f"rouge_signer self-test: {count[0]} checks, {len(failed)} failed")
     return 1 if failed else 0
 
 
 def scenarios(d, shutil):
     """withdraw() on made-up computers."""
-    old = made_certificate(b"key1")[3]
-    one, two = (lambda name: made_program(name, key=b"key1")), (lambda name: made_program(name, key=b"key2"))
+    old, offline = made_certificate(b"key1")[3], made_certificate(b"off1")
+
+    def loader(key):
+        return made_program(b"loader", key=key, boot=True)
+
+    def version(name, key=b"key2", verity=None):
+        return made_program(name, key=key, verity=verity or {b"run": "a1", b"kept": "b2"}[name])
 
     def put(path, data):
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -584,92 +803,165 @@ def scenarios(d, shutil):
 
     def computer(**over):
         shutil.rmtree(d, ignore_errors=True)
-        s = dict(loader=one(b"loader"), other=one(b"loader"), running=two(b"run"), kept=two(b"kept"),
-                 kept_file=None, screen=two(b"screen"), stray=None, secure=1, own=two(b"loader"),
-                 dbx=b"", notice=made_notice(old), staged=None, has_kept=True)
+        s = dict(loader=loader(b"key1"), other=loader(b"key1"), elsewhere=None, running=version(b"run"),
+                 kept=version(b"kept"), screen=made_program(b"screen", key=b"key2"), stray=None, secure=1,
+                 own=loader(b"key2"), dbx=b"", notices=[made_notice(old)], staged=None, has_kept=True)
         s.update(over)
         tree, esp, vars_ = (os.path.join(d, n) for n in ("tree", "esp", "vars"))
         put(os.path.join(tree, "usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"), s["own"])
         os.makedirs(os.path.join(tree, NOTICES.lstrip("/")))
-        if s["notice"]:
-            put(os.path.join(tree, NOTICES.lstrip("/"), "20270101-a.auth"), s["notice"])
+        for i, notice in enumerate(s["notices"]):
+            put(os.path.join(tree, NOTICES.lstrip("/"), f"{i}.auth"), notice)
         put(os.path.join(vars_, SECURE_BOOT), bytes([6, 0, 0, 0, s["secure"]]))
-        if s["dbx"]:
-            put(os.path.join(vars_, DBX), bytes(4) + s["dbx"])
+        db = offline[0]
+        put(os.path.join(vars_, FIRMWARE_DB), bytes(4) + X509 + struct.pack("<III", 28 + 16 + len(db), 0, 16 + len(db))
+            + bytes(16) + db)
+        put(os.path.join(vars_, DBX), bytes(4) + s["dbx"])
         for path, data in (("EFI/systemd/systemd-bootx64.efi", s["loader"]), ("EFI/BOOT/BOOTX64.EFI", s["other"]),
-                           ("EFI/Linux/bootc/bootc_composefs-r.efi", s["running"]),
-                           ("EFI/Linux/bootc/bootc_composefs-k.efi", s["kept_file"] or s["kept"]),
+                           ("EFI/Else/loader.efi", s["elsewhere"]),
+                           ("EFI/Linux/bootc/bootc_composefs-a1.efi", s["running"]),
+                           ("EFI/Linux/bootc/bootc_composefs-b2.efi", s["kept"]),
                            ("EFI/Linux/rouge-cannot-start.efi", s["screen"]), ("EFI/x/stray.efi", s["stray"])):
             if data is not None:
                 put(os.path.join(esp, path), data)
-        dep = {"running": {"digest": "r", "files": "r"}, "staged": s["staged"],
-               "kept": {"digest": "k", "files": "k"} if s["has_kept"] else None}
+        dep = {"running": {"digest": "sha256:r", "files": "a1", "version": "2"}, "staged": s["staged"],
+               "kept": {"digest": "sha256:k", "files": "b2", "version": "1"} if s["has_kept"] else None}
         said = []
-        c = {"tree": tree, "esp": esp, "efivars": vars_, "arch": "x64", "say": said.append,
-             "program": lambda m: {"r": s["running"], "k": s["kept"]}[m],
+        c = {"tree": tree, "esp": esp, "efivars": vars_, "arch": "x64", "say": said.append, "tried": frozenset(),
+             "started": None if s["elsewhere"] is None else os.path.join(esp, "EFI/Else/loader.efi"),
              "sync_folder": os.fsync, "make_writable": lambda p: None}
         return dep, c, s
 
     def appended(c):
-        data = read(os.path.join(c["efivars"], DBX))
-        return data is not None and data.endswith(made_list(old))
+        """The hashes appended to the made-up dbx file."""
+        data = read(os.path.join(c["efivars"], DBX), LIST_MAX) or b""
+        out, at = set(), data.find(APPEND)
+        while at >= 0:
+            length = struct.unpack_from("<I", data, at + 4 + 16)[0]
+            size = struct.unpack_from("<I", data, at + 4 + 16 + length + 16)[0]
+            out |= {h for h, _ in certificate_hashes(data[at + 4 + 16 + length:at + 4 + 16 + length + size])}
+            at = data.find(APPEND, at + 4)
+        return out
 
-    def run(**over):
-        dep, c, s = computer(**over)
-        # A made-up variable file is no firmware: what was appended is after
-        # the attributes and the signature, not a list on its own.
-        path = os.path.join(c["efivars"], DBX)
-
-        def as_firmware(p):
-            c["written"] = True
-        c["make_writable"] = as_firmware
+    def give(dep, c, ignores=False):
+        """withdraw() where the made-up firmware lists what was appended."""
         real = globals()["revoked"]
+        globals()["revoked"] = lambda e: real_list(e) | (frozenset() if ignores else appended(c))
 
-        def listed(efivars):
-            if not c.get("written"):
-                return real(efivars)
-            data = read(path) or b""
-            return frozenset({old}) if data.endswith(made_list(old)) and not s.get("ignores") else frozenset()
-        globals()["revoked"] = listed
+        def real_list(e):
+            data = read(os.path.join(e, DBX), LIST_MAX) or bytes(4)
+            end = data.find(APPEND, 4)
+            return frozenset(h for h, _ in certificate_hashes(data[4:len(data) if end < 0 else end]))
         try:
-            return withdraw(dep, c), c, s
+            return withdraw(dep, c)
         finally:
             globals()["revoked"] = real
 
-    def waits(why, **over):
-        (state, said), c, _ = run(**over)
-        return state == "waits" and why in said and not appended(c)
+    def run(**over):
+        ignores = over.pop("ignores", False)
+        dep, c, s = computer(**over)
+        return give(dep, c, ignores), c, s
+
+    def at(c, path):
+        return read(os.path.join(c["esp"], path), LOADER_MAX)
+
+    def waits(why, warns=False, **over):
+        (state, said), c, s = run(**over)
+        return (state == "waits" and why in said and not appended(c) and bool(c.get("warning")) == warns
+                and at(c, "EFI/Linux/bootc/bootc_composefs-b2.efi") == s["kept"])
 
     def given(**over):
         (state, _), c, _ = run(**over)
-        return state == "given" and appended(c)
+        return state == "given" and appended(c) == {old}
 
-    def restored():
-        (state, _), c, s = run(kept_file=one(b"kept"))
-        return state == "given" and read(os.path.join(c["esp"], "EFI/Linux/bootc/bootc_composefs-k.efi")) == s["kept"]
+    def loaders(**over):
+        (state, _), c, s = run(**over)
+        return (state == "given" and at(c, "EFI/systemd/systemd-bootx64.efi") == s["own"]
+                and at(c, "EFI/BOOT/BOOTX64.EFI") == s["own"])
 
-    def loaders():
-        (state, _), c, s = run(other=b"not a program")
-        return state == "given" and all(read(os.path.join(c["esp"], p)) == s["own"] for p in
-                                        ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI"))
+    def shared():
+        for other in (b"another system's program", made_program(b"other", key=b"key1")):
+            (state, _), c, _ = run(other=other)
+            if state != "given" or at(c, "EFI/BOOT/BOOTX64.EFI") != other:
+                return False
+        return True
+
+    def started_elsewhere():
+        (state, _), c, s = run(elsewhere=loader(b"key1"))
+        return state == "given" and at(c, "EFI/Else/loader.efi") == s["own"]
 
     def untouched_without(**over):
         (state, _), c, s = run(**over)
-        return state == "none" and read(os.path.join(c["esp"], "EFI/systemd/systemd-bootx64.efi")) == s["loader"]
+        return state == "none" and at(c, "EFI/systemd/systemd-bootx64.efi") == s["loader"]
 
-    def refused():
+    def refused(**how):
         dep, c, s = computer()
-        os.makedirs(os.path.join(c["efivars"], DBX))
-        real = globals()["revoked"]
-        globals()["revoked"] = lambda e: frozenset()
-        try:
-            return withdraw(dep, c)[0] == "refused"
-        finally:
-            globals()["revoked"] = real
+        if how.get("error"):
+            os.unlink(os.path.join(c["efivars"], DBX))
+            os.makedirs(os.path.join(c["efivars"], DBX))
+            real = globals()["revoked"]
+            globals()["revoked"] = lambda e: frozenset()
+            try:
+                return withdraw(dep, c)[0] == "refused" and c["failed"]
+            finally:
+                globals()["revoked"] = real
+        state = give(dep, c, ignores=True)[0]
+        if state != "refused":
+            return False
+        # Kept beside the record: not written again with this version, and
+        # again with the next.
+        note(d, state, "x", "t", c["failed"], "a1")
+        put(os.path.join(c["efivars"], DBX), bytes(4))
+        c["tried"] = tried(d, "a1")
+        again = give(dep, c)[0] == "refused" and not appended(c)
+        c["tried"] = tried(d, "a2")
+        return again and give(dep, c)[0] == "given"
+
+    def two():
+        other = made_certificate(b"key0")[3]
+        first, second = made_notice(other, date=(2027, 1, 1)), made_notice(old, date=(2028, 1, 1))
+        dep, c, s = computer(notices=[second, first])
+        if give(dep, c)[0] != "waits" or appended(c) != {other}:
+            return False
+        dep, c, s = computer(notices=[second, first])
+        c["tried"] = {hashlib.sha256(first).hexdigest()}
+        return give(dep, c)[0] == "given" and appended(c) == {old}
+
+    def bad(names):
+        def test():
+            (state, why), c, _ = run(notices=[made_notice(names)])
+            return state == "refused" and "never given" in why and not appended(c)
+        return test
+
+    def cut_inside(point):
+        def test():
+            dep, c, s = computer()
+            real, real_sync = os.rename, c["sync_folder"]
+
+            def stop(*_):
+                raise KeyboardInterrupt
+            if point == "rename":
+                os.rename = stop
+            else:
+                c["sync_folder"] = stop
+            try:
+                withdraw(dep, c)
+                return False
+            except KeyboardInterrupt:
+                pass
+            finally:
+                os.rename = real
+            path = os.path.join(c["esp"], "EFI/systemd/systemd-bootx64.efi")
+            if read(path, LOADER_MAX) != (s["loader"] if point == "rename" else s["own"]):
+                return False
+            # What a power cut leaves, which no clean-up of ours removed.
+            put(path + ".new", b"half")
+            c["sync_folder"] = real_sync
+            return give(dep, c)[0] == "given" and not os.path.exists(path + ".new")
+        return test
 
     def no_room():
-        dep, c, s = computer(kept_file=one(b"kept"))
-        path = os.path.join(c["esp"], "EFI/Linux/bootc/bootc_composefs-k.efi")
+        dep, c, s = computer()
         real = os.fsync
 
         def full(fd):
@@ -679,40 +971,66 @@ def scenarios(d, shutil):
             state, why = withdraw(dep, c)
         finally:
             os.fsync = real
-        return (state == "waits" and "as it was" in why and not appended(c) and read(path) == s["kept_file"]
+        path = os.path.join(c["esp"], "EFI/systemd/systemd-bootx64.efi")
+        return (state == "waits" and "as it was" in why and not appended(c) and read(path, LOADER_MAX) == s["loader"]
                 and not os.path.exists(path + ".new"))
 
     return [
-        ("no room to put a start file back: the old one stays whole, and it waits", no_room),
         ("all of the new generation: the loader is replaced and the notice given", loaders),
-        ("an older program nothing needs does not hold it back", lambda: given(stray=one(b"stray"))),
+        ("a missing loader of ours is put back", lambda: loaders(loader=None)),
+        ("a damaged one in our folder is replaced", lambda: loaders(loader=b"junk")),
+        ("another system's program at the fallback path is left and does not count", shared),
+        ("the file this start came from counts as the loader", started_elsewhere),
+        ("an older program nothing needs does not hold it back", lambda: given(stray=made_program(b"s", key=b"key1"))),
         ("nor one that cannot be read", lambda: given(stray=b"junk")),
-        ("the kept version of the older key holds it back", lambda: waits("kept to go back", kept=one(b"kept"))),
-        ("the version that runs, likewise", lambda: waits("that runs", running=one(b"run"))),
-        ("a file under the kept version's name that is not its own is put back", restored),
-        ("an older screen holds it back", lambda: waits("cannot start", screen=one(b"screen"))),
+        ("the kept version of the older key holds it back", lambda: waits("kept to go back",
+                                                                        kept=version(b"kept", key=b"key1"))),
+        ("the version that runs, likewise", lambda: waits("that runs", running=version(b"run", key=b"key1"))),
+        ("a kept start file that names another version: waits, nothing touched", lambda: waits(
+            "to go back to (1) is not its own", warns=True, kept=version(b"kept", verity="a1"))),
+        ("a kept start file that cannot be read, likewise", lambda: waits("is not its own", warns=True, kept=b"junk")),
+        ("an older screen holds it back", lambda: waits("cannot start", screen=made_program(b"s", key=b"key1"))),
         ("no kept version", lambda: waits("no version to go back", has_kept=False)),
         ("an update staged", lambda: waits("staged", staged={"digest": "s"})),
-        ("this version is itself of the older key", lambda: waits("this version itself", own=one(b"loader"))),
+        ("this version is itself of the older key", lambda: waits("this version itself", own=loader(b"key1"),
+                                                                dbx=made_list(old), notices=[
+                                                                    made_notice(made_certificate(b"key0")[3])])),
         ("no Secure Boot: nothing", lambda: untouched_without(secure=0)),
-        ("no notice: nothing", lambda: untouched_without(notice=None)),
-        ("already held: nothing is written", lambda: run(dbx=made_list(old))[0][0] == "none"),
-        ("a write the firmware refuses", refused),
+        ("no notice: nothing", lambda: untouched_without(notices=[])),
+        ("already held: nothing is read or written", lambda: untouched_without(dbx=made_list(old))),
+        ("a notice that names a certificate of db is never given", bad(offline[3])),
+        ("nor one that names this version's signer", bad(made_certificate(b"key2")[3])),
+        ("a write the firmware refuses", lambda: refused(error=True)),
+        ("taken and not listed: one try for each version", refused),
+        ("two notices: one a start, the oldest first; one tried in vain lets the next go", two),
+        ("cut after the new file is written", cut_inside("rename")),
+        ("cut after the rename", cut_inside("sync")),
+        ("no room on the partition: the old loader stays, and it waits", no_room),
     ]
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "signer":
-        who = signers(read(sys.argv[2]) or b"")
-        need(len(who) == 1, "signed by more than one key")
-        print(next(iter(who)).hex())
-    elif len(sys.argv) > 2 and sys.argv[1] == "notice":
-        for name in sys.argv[2:]:
+        found = inspect(sys.argv[2])
+        need(found is not None and found["signers"] is not None and len(found["signers"]) == 1,
+             "no one signer can be read")
+        print(next(iter(found["signers"])).hex())
+    elif sys.argv[1:2] == ["notice"] and "--" in sys.argv[3:]:
+        split = sys.argv.index("--", 3)
+        kek, certs = sys.argv[2], sys.argv[3:split]
+        never = set()
+        for name in certs:
+            der_bytes = subprocess.run(["openssl", "x509", "-in", name, "-outform", "DER"], check=True,
+                                       stdout=subprocess.PIPE, timeout=60).stdout
+            never.add(certificate(der_bytes)[2])
+        for name in sys.argv[split + 1:]:
             try:
                 need(NOTICE.fullmatch(os.path.basename(name)), "its name is not of a notice")
-                notice_hashes(read(name, LIST_MAX) or b"")
+                data = read(name, NOTICE_MAX) or b""
+                need(not notice_hashes(data) & never, "it names a certificate the computer starts from")
+                need(signed_by_kek(data, kek), "it is not signed by our key-exchange key")
             except (Unreadable, struct.error) as e:
-                sys.exit(f"{name} is not a notice this system can read: {e}")
+                sys.exit(f"{name} is not a notice this system can use: {e}")
     elif sys.argv[1:] == ["self-test"]:
         sys.exit(self_test())
     else:

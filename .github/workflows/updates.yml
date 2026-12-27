@@ -367,6 +367,16 @@ jobs:
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
+        if [ "$PART" = K ]; then
+          # liar (T1937): old under a label that names generation 2, which
+          # only the start file it writes gives away. Config only.
+          g2=$(python3 -I os/files/update/rouge_signer.py signer out/seal-two/*.efi)
+          skopeo copy -q oci:/var/tmp/registry:old oci:/var/tmp/oci/old-reg
+          python3 os/tests/make-variant.py /var/tmp/oci/old-reg /var/tmp/oci/liar \
+            --label org.rouge.boot.signer="$g2" | tee out/variant-liar.txt
+          skopeo copy -q oci:/var/tmp/oci/liar oci:/var/tmp/registry:liar
+          rm -rf /var/tmp/oci/old-reg /var/tmp/oci/liar
+        fi
         if [ "$PART" = MS ]; then
           # kernel-zstd: the image of kernel with zstd layers, as published
           # (task T1571): a computer that holds gzip layers updates to it.

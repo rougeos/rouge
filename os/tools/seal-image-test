@@ -67,13 +67,50 @@ address goes-on "the placeholder address, a test key"
 cert "A release key"
 printf 'go to help.example.org\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
 address goes-on "a real address, a release key"
-# A notice that withdraws a signing key (T1937): one that cannot be read is
-# refused.
-mkdir -p "$t/root/usr/lib/rouge/update/dbx"
-printf 'not a notice\n' > "$t/root/usr/lib/rouge/update/dbx/20270101-bad.auth"
-out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
-if ! grep -q 'carries a notice that cannot be read' <<<"${out}" || grep -q 'sealing went on' <<<"${out}"; then
-  echo "BAD a notice that cannot be read: expected refused, got:"; echo "${out}"; failed=$((failed + 1))
-fi
+# The notices that withdraw a signing key (T1937): one that is whole goes on;
+# whatever computers could not use is refused.
+dbx="$t/root/usr/lib/rouge/update/dbx"
+mkdir -p "${dbx}"
+made() { openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -batch -subj "/CN=$1/" \
+  -keyout "$t/keys/$1.key" -out "$t/keys/$1.crt" 2>/dev/null; }
+made KEK; made other; made old; cert "Rouge THROWAWAY TEST db - DO NOT TRUST"
+notice() { # OUT NAMED-CERT SIGNING-KEY
+  python3 -I - "${here}/../files/update/rouge_signer.py" "$t/keys" "$@" <<'PY'
+import importlib.util, os, struct, subprocess, sys
+spec = importlib.util.spec_from_file_location("r", sys.argv[1])
+r = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(r)
+keys, out, named, key = sys.argv[2:6]
+crt = lambda n: os.path.join(keys, n + ".crt")
+der = subprocess.run(["openssl", "x509", "-in", crt(named), "-outform", "DER"], check=True, capture_output=True).stdout
+body = r.made_list(r.certificate(der)[2])
+stamp = struct.pack("<HBB", 2027, 1, 1) + bytes(12)
+message = "dbx".encode("utf-16-le") + bytes.fromhex("cbb219d73a3d9645a3bcdad00e67656f") + r.APPEND + stamp + body
+whole = subprocess.run(["openssl", "smime", "-sign", "-binary", "-noattr", "-md", "sha256", "-outform", "DER", "-signer",
+                        crt(key), "-inkey", os.path.join(keys, key + ".key")], input=message, check=True,
+                       capture_output=True).stdout
+# The bare SignedData inside openssl's wrapper.
+_, at, end = r.tlv(whole, 0, len(whole), 0x30)
+_, _, at = r.tlv(whole, at, end, 0x06)
+_, at, end = r.tlv(whole, at, end, 0xA0)
+signed = whole[at:end]
+with open(out, "wb") as f:
+    f.write(stamp + struct.pack("<IHH", 24 + len(signed), 0x200, 0x0EF1) + r.PKCS7_GUID + signed + body)
+PY
+}
+sealing() { # sealing refused|goes-on WHAT
+  local out
+  out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "$1" in
+    refused) grep -q 'carries a notice that cannot be used' <<<"${out}" && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
+}
+notice "${dbx}/20270101-a.auth" old KEK; sealing goes-on "a whole notice"
+notice "${dbx}/20270101-a.auth" old other; sealing refused "a notice signed by another key"
+notice "${dbx}/20270101-a.auth" db KEK; sealing refused "a notice that names the image's own signer"
+printf 'not a notice\n' > "${dbx}/20270101-a.auth"; sealing refused "a file that is no notice"
+notice "${dbx}/20270101-a.auth" old KEK; : > "${dbx}/README.txt"; sealing refused "another file in the folder"
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

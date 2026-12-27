@@ -174,14 +174,18 @@ cut between --again's rollback and the counting leaves that version uncounted.
                  when done again after a power cut.
 
 The signing key (D440, task T1937; rouge_signer.py). An image may carry a
-notice that withdraws an older generation of the signing key. `keys` waits
-for this start to be good and then, with Secure Boot on: puts this version's
-boot loader where the one on the EFI partition is of a withdrawn generation
-or cannot be read, and hands the firmware the oldest notice it does not hold,
-once everything this computer needs to start is of a later generation. One
-notice a start at most; a write the firmware refuses changes nothing else, is
-said once, shows in `status`, and is tried again after the next good start.
-An update of a generation dbx lists is not staged.
+notice that withdraws an older generation of the signing key. While the
+firmware does not hold one, `keys` waits for this start to be good and then,
+with Secure Boot on: puts this version's boot loader where ours on the EFI
+partition is missing, of a withdrawn generation or unreadable, and hands the
+firmware the oldest notice it does not hold, once everything this computer
+needs to start is of a later generation. A start file that is not its
+version's own makes the notice wait until that version is replaced; it is
+never overwritten. One notice a start at most. A write the firmware refuses
+changes nothing else, is said, shows in `status`, and that notice is tried
+again with the next version of the system. A notice that names a certificate
+in the firmware's db, or this version's own, is never given. An update of a
+generation dbx lists, or one of this version's notices names, is not staged.
 
 An image the signature policy refuses (T1546) is one sentence (NOT_OURS_TEXT)
 and nothing else; what bootc said of it is in the journal (-t rouge-update).
@@ -2388,40 +2392,53 @@ def step_stage(c):
         c.get("check_staged", check_staged)()
 
 
+def refused_here(efivars, tree="/"):
+    """The generations nothing may be staged of (hex), empty without Secure
+    Boot: what dbx lists and what this version's notices name (D440)."""
+    if not rouge_signer.secure_boot(efivars):
+        return frozenset()
+    return frozenset(h.hex() for h in rouge_signer.withdrawn_here(tree, efivars, efi_arch()))
+
+
+def efi_arch():
+    return {"x86_64": "x64", "aarch64": "aa64"}[platform.machine()]
+
+
 def step_signer(c):
-    """A version signed with a key this computer's firmware refuses is not
-    staged (D440): it would not start."""
+    """A version signed with a withdrawn key is not staged: it would not
+    start."""
     signer = c["new"].get("signer")
     if not signer:
         return
     try:
-        efivars = c.get("efivars") or EFIVARS
-        held = rouge_signer.secure_boot(efivars) and {h.hex() for h in rouge_signer.revoked(efivars)}
-    except (OSError, ValueError, struct.error) as e:
+        held = refused_here(c.get("efivars") or EFIVARS, c.get("tree", "/"))
+    except (OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
         print(f"rouge-update: the keys this computer refuses cannot be read ({str(e)[:200]})", flush=True)
         return
-    if held and signer in held:
+    if signer in held:
         raise Stop(1, NOT_ACCEPTED)
 
 
-def check_staged(esp=None, efivars=None, status=None, mark=None, entries=None):
+def check_staged(esp=None, efivars=None, status=None, mark=None, entries=None, tree="/"):
     """step_signer again, on the start file bootc has written: a label is only
     what the image says of itself. A refused one is unstaged."""
-    efivars = efivars or EFIVARS
     try:
-        held = rouge_signer.secure_boot(efivars) and rouge_signer.revoked(efivars)
+        held = refused_here(efivars or EFIVARS, tree)
         if not held:
             return
         s = deployments((status or bootc_status)())[0]["staged"]
         if not s or not s["files"]:
             return
-        data = rouge_signer.read(os.path.join(esp or esp_path(), "EFI", "Linux", "bootc",
-                                              f"bootc_composefs-{s['files']}.efi"))
-    except (OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
+        found = rouge_signer.inspect(os.path.join(esp or esp_path(), "EFI", "Linux", "bootc",
+                                                  f"bootc_composefs-{s['files']}.efi"))
+    except (OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
         print(f"rouge-update: warning: the staged version's signature cannot be checked ({str(e)[:200]})", flush=True)
         return
-    who = None if data is None else rouge_signer.signers_or_none(data)
-    if data is None or who is not None and not who & held:
+    if found is None:
+        print("rouge-update: warning: the staged version's start file is not where it is expected; its signature "
+              "was not checked", flush=True)
+        return
+    if found["signers"] is not None and not {h.hex() for h in found["signers"]} & held:
         return
     with contextlib.suppress(FileNotFoundError):
         os.unlink(mark or STAGED_MARK)
@@ -2441,16 +2458,40 @@ def esp_path():
     return path
 
 
+def started_from(esp):
+    """The boot loader's file this start came from, when it lies on the
+    partition `esp`; else None."""
+    try:
+        uuid, ident = efivar("LoaderDevicePartUUID"), efivar("LoaderImageIdentifier")
+        if not uuid or not ident or not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
+            return None
+        if os.stat(f"/dev/disk/by-partuuid/{uuid.lower()}").st_rdev != os.stat(esp).st_dev:
+            return None
+    except (OSError, ValueError):
+        return None
+    parts = [x for x in ident.split("\\") if x]
+    if not parts or any(x in (".", "..") or "/" in x for x in parts):
+        return None
+    return os.path.join(esp, *parts)
+
+
 def withdrawal_context():
-    return {"tree": "/", "esp": esp_path(), "efivars": EFIVARS, "say": lambda m: say(5, m),
-            "arch": {"x86_64": "x64", "aarch64": "aa64"}[platform.machine()],
-            "program": rouge_signer.stored_program, "sync_folder": sync_folder, "make_writable": make_writable}
+    esp = esp_path()
+    return {"tree": "/", "esp": esp, "efivars": EFIVARS, "say": lambda m: say(5, m), "arch": efi_arch(),
+            "started": started_from(esp), "sync_folder": sync_folder, "make_writable": make_writable}
 
 
 def run_keys(records=None):
-    """`keys` (see "The signing key" above). Waits, like `boot clear`, for
-    this start to be good."""
-    if not rouge_signer.notices(rouge_signer.NOTICES) or not rouge_signer.secure_boot(EFIVARS):
+    """`keys` (see "The signing key" above). With no notice left to give,
+    nothing else is read; else it waits, like `boot clear`, for this start to
+    be good."""
+    try:
+        if not rouge_signer.any_open("/", EFIVARS):
+            with contextlib.suppress(OSError):
+                rouge_signer.note(RECORD_DIR, "none", None, None)
+            return
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
+        say(4, f"the keys cannot be read ({str(e)[:TEXT_MAX]})")
         return
     records = records or Records()
     if not boot_check(records, THEN_GOOD_WAIT):
@@ -2461,19 +2502,36 @@ def run_keys(records=None):
             return
     lock = open_lock(LOCK)
     fcntl.flock(lock, fcntl.LOCK_EX)
+    c, version = {}, None
+    # A stop asked from here on waits until what is written is whole.
+    with signals_put_off():
+        try:
+            dep, _ = deployments(bootc_status())
+            version = (dep["running"] or {}).get("files")
+            c = withdrawal_context()
+            c["tried"] = rouge_signer.tried(RECORD_DIR, version)
+            state, why = rouge_signer.withdraw(dep, c)
+        except (Stop, OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
+            state, why = "waits", str(e)[:TEXT_MAX]
+        if state == "given":
+            say(5, f"older releases are no longer accepted by this computer's firmware (notice {why})")
+        elif state != "none":
+            say(4 if state == "refused" or c.get("warning") else 5, f"the older signing key is not withdrawn yet: {why}")
+        try:
+            rouge_signer.note(RECORD_DIR, state, why, now_utc(), c.get("failed"), version)
+        except OSError as e:
+            say(4, f"what was said cannot be written down ({str(e)[:TEXT_MAX]})")
+
+
+def withdrawal_shown(efivars=None):
+    """What `status` says of a withdrawal: None without a notice or without
+    Secure Boot, whatever was noted before."""
     try:
-        dep, _ = deployments(bootc_status())
-        state, why = rouge_signer.withdraw(dep, withdrawal_context())
-    except (Stop, OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
-        state, why = "waits", str(e)[:TEXT_MAX]
-    if state == "given":
-        say(5, f"older releases are no longer accepted by this computer's firmware (notice {why})")
-    elif state != "none":
-        say(4 if state == "refused" else 5, f"the older signing key is not withdrawn yet: {why}")
-    try:
-        rouge_signer.note(RECORD_DIR, state, why, now_utc())
-    except OSError as e:
-        say(4, f"what was said cannot be written down ({str(e)[:TEXT_MAX]})")
+        if not rouge_signer.notices(rouge_signer.NOTICES) or not rouge_signer.secure_boot(efivars or EFIVARS):
+            return None
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError):
+        return None
+    return rouge_signer.noted(RECORD_DIR)
 
 
 STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_signer, step_room, step_stage]
@@ -3011,7 +3069,7 @@ def run_status(as_json, busy, records=None):
     except Stop:
         transport, follows = None, None
     v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry",
-                    boot=boot_bundle(), withdrawal=rouge_signer.noted(RECORD_DIR))
+                    boot=boot_bundle(), withdrawal=withdrawal_shown())
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
 
 
@@ -3433,7 +3491,7 @@ def self_test_signer(check, stops):
         put(os.path.join(vars_, rouge_signer.DBX), bytes(4) + rouge_signer.made_list(old))
 
         def step(signer):
-            step_signer({"new": {"signer": signer}, "efivars": vars_})
+            step_signer({"new": {"signer": signer}, "efivars": vars_, "tree": d})
         check("signer: a version of a refused key is not staged", lambda: stops(lambda: step(old.hex()), 1))
         check("signer: another is", lambda: step("0" * 64) is None and step(None) is None)
         status = {"status": {"staged": {"image": {"imageDigest": "sha256:" + "1" * 64},
@@ -3443,9 +3501,17 @@ def self_test_signer(check, stops):
             put(uki, rouge_signer.made_program(b"u", key=key))
             os.makedirs(entries, exist_ok=True)
             put(mark, b"{}")
-            check_staged(esp, vars_, lambda: status, mark, entries)
+            check_staged(esp, vars_, lambda: status, mark, entries, d)
         check("signer: a staged start file of the newer key stays",
               lambda: staged_as(b"key2") is None and os.path.exists(mark) and os.path.isdir(entries))
+
+        def moved():
+            os.unlink(uki)
+            put(mark, b"{}")
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                check_staged(esp, vars_, lambda: status, mark, entries, d)
+            return "not where it is expected" in said.getvalue() and os.path.exists(mark)
+        check("signer: a staged start file that is not where expected is said", moved)
 
         def refused():
             was = say
