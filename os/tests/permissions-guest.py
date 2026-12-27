@@ -471,12 +471,15 @@ def rp4(repo, d):
                       "flatpak", "run", "--command=bash", app("Shared"), "-c", "echo ran files=$([ -e ~/user ] && echo yes || echo no)"]))
     log = sh("journalctl -b -q -o cat -u rouge-answers -n 5")[1]
     note("RP4", "root", root[0] == 0 and "ran files=no" in root[1] and unread not in root[1] and not d.new(n), (root, log))
-    # A service has no manager of a person's, so no app of its starts: it ends
-    # there, at once, and nobody is asked.
+    # A service has no manager of a person's, so no app of its gets a scope and
+    # starts: it ends there, at once, and nobody is asked. It has a home here:
+    # without one Flatpak ends sooner, as it cannot write to "/".
     begun = time.monotonic()
-    served = sh(quoted(["systemd-run", "--collect", "--wait", "-q", "-P", "-p", "User=rouge-example", f"--setenv={env}",
+    served = sh(quoted(["systemd-run", "--collect", "--wait", "-q", "-P", "-p", "User=rouge-example", "-p", "RuntimeDirectory=rp-service",
+                        "--setenv=HOME=/run/rp-service", f"--setenv={env}",
                         "flatpak", "run", "--command=bash", app("Shared"), "-c", probe]))
-    shown = sh(quoted(["systemd-run", "--collect", "--wait", "-q", "-P", "-p", "User=rouge-example", f"--setenv={env}",
+    shown = sh(quoted(["systemd-run", "--collect", "--wait", "-q", "-P", "-p", "User=rouge-example", "-p", "RuntimeDirectory=rp-service",
+                        "--setenv=HOME=/run/rp-service", f"--setenv={env}",
                        "flatpak", "info", "--show-permissions", app("Shared")]))
     note("RP4", "service", served[0] not in (0, 193, 194, 195) and unread not in served[1] and time.monotonic() - begun < 9 and shown[0] == 0 and "~/user" not in shown[1]
          and unread not in shown[1] and not d.new(n), (served, shown))
