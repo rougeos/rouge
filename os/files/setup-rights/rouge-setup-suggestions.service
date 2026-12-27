@@ -26,7 +26,8 @@ ProtectSystem=strict
 ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# No PrivateDevices=: the unit's device rules hold its ExecStartPre=+ too, which
+# mounts the ESP. The parser's user can open no disk.
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 ProtectKernelTunables=yes

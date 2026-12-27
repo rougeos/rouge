@@ -11,6 +11,7 @@ import time
 
 SOCKET = "/run/rouge/first-account"
 SUGGESTIONS = "/run/rouge/setup/suggestions.json"
+CREDENTIAL = "/run/credentials/rouge-setup-first.service/rouge.test.setup"
 
 
 def log(text):
@@ -61,9 +62,10 @@ def main():
             log(f"suggested: {f.read()}")
     except OSError as e:
         log(f"no suggestions: {e}")
-    folder = os.environ.get("CREDENTIALS_DIRECTORY")
+    # By its whole path: the compositor takes CREDENTIALS_DIRECTORY out of
+    # what it starts.
     try:
-        with open(os.path.join(folder or "/nonexistent", "rouge.test.setup"), encoding="utf-8") as f:
+        with open(CREDENTIAL, encoding="utf-8") as f:
             said = json.load(f)
     except FileNotFoundError:
         log("nothing to enter; waiting")

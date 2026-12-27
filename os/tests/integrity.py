@@ -2306,7 +2306,7 @@ def t_setup():
 
     # The setup's processes are in its login session's scope: their lines are
     # read by the name the unit gives its log, not by the unit.
-    journal = f"{comp_log('$(id -u rouge-setup)')} -o cat --no-pager"
+    journal = "journalctl -b -t rouge-setup -o cat --no-pager"
 
     def log(v):
         out = says(v, f"journalctl -b -u {unit} -u rouge-setup-suggestions -u rouge-setup-over -u rouge-screen "
@@ -2320,7 +2320,7 @@ def t_setup():
     with os_root(d) as (_, _, esp):
         os.makedirs(os.path.join(esp, "loader", "rouge"), exist_ok=True)
         with open(os.path.join(esp, esp_file), "w") as f:
-            f.write('{"version":1,"timeZone":"Europe/Paris","a":' + "[" * 2000 + "]" * 2000 + "}")
+            f.write('{"version":1,"timeZone":"Europe/Paris","a":' + "[" * 2000)
     v = vm(d, "G26", extra_args=base + smbios_cred("rouge.test.setup", json.dumps({**said, "stop": "key"})))
     try:
         v.start()
@@ -2400,7 +2400,8 @@ def t_setup():
         keys = f"$({journal} | grep -cF 'the recovery key is on the screen')"
         news = f"$({journal} | grep -cF \"state: {{'answer': 'new'}}\")"
         for what, death in (("the program dies", f"kill -SEGV {program}"),
-                            ("the compositor dies", f"kill -SEGV $(systemctl show -P MainPID {unit})"),
+                            # Not SEGV: a Rust program lets the first one sent to it pass.
+                            ("the compositor dies", f"kill -ABRT $(systemctl show -P MainPID {unit})"),
                             ("the account service is restarted", "systemctl restart rouge-accounts.service")):
             before = says(v, f"echo {keys} {news}").split()
             v.run(death, check=True)
