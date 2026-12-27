@@ -103,12 +103,12 @@ impl Element {
     }
 
     /// Draws the view where it is: at once, or on the spring from where it is drawn.
+    ///
+    /// It leaves `fix` as it is. Only the last of what is told to a binding before a frame is heard,
+    /// so a pinch that ends before its moves are drawn would spring from a place made for the old
+    /// `fix`, far out of the view (T643).
     fn show(&mut self, is_moving: bool) {
         self.moves_until = is_moving.then(|| Instant::now() + 2 * WAY);
-        if !is_moving {
-            // Nothing is left for it to make up for.
-            self.fix.snap([0.0; 2]);
-        }
         let (at, fix, offset) = (self.view.at(), self.fix.get(), self.scrolled.offset());
         let place = [0, 1].map(|i| at[i] - fix[i] + offset[i]);
         if is_moving {
@@ -452,6 +452,7 @@ fn rested(id: NodeId, tx: &mut Tx) -> bool {
         }
         // Before the sum of many commands costs it its fractions.
         if e.fix.get().iter().any(|fix| fix.abs() > 4096.0) {
+            e.fix.snap([0.0; 2]);
             e.show(false);
         }
         let shown = e.view.shown();
