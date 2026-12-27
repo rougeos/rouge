@@ -22,7 +22,8 @@ The most consequential open choice is what happens to unfinished work after a cr
 ## In progress
 
 - Apps opened Files on Linux arm64 in German and Korean. Both catalogs are drafts. Kit’s combined run includes the translator context change and Software’s fix for an observed removal followed by a reinstall (T1969, T1968).
-- Two different favorites can read Dokumente in German or 문서 in Korean. Apps is comparing parent names as hints (T1975). Kit is making room for the folder name beside a long status (T1974).
+- Two different favorites can read Dokumente in German or 문서 in Korean. Parent names separated the sample folders (T1975). Kit has three layouts for long labels and status messages under review (T1974).
+- Files could reopen with both files copied and the folder still marked Stopping (T1985). A Software trial awaiting Kit checks cut icon reads from 73 to 37 (T1986).
 
 ## Decided
 
@@ -48,8 +49,14 @@ The 22 open questions and design reviews are in order, oldest first.
 
 ## Problems and bottlenecks
 
-The Mac wrote 5.1 GiB to swap in 18 minutes while a kernel link and a Kit build overlapped. Keep heavy jobs in the shared queue and use remote builds. Apps retired 125 redundant listeners (T1873).
+Apps retired 125 redundant listeners (T1873). The Mac wrote 5.1 GiB to swap in 18 minutes while a kernel link and a Kit build overlapped.
+
+A later image unpack increased swap use by 3.4 GiB in 31 seconds. Kit plans to run further builds remotely tonight and OS will test a soft memory threshold.
 
 ## Next
 
-Review recovery after a stopped transfer. Check the Files and Software changes when Kit lands them, then review the revised Favorites labels.
+Test whether Files can derive a stopped result from the saved file answers and confirmation that the folder walk ended. Check the Files and Software changes when Kit lands them.
+
+## Corrections
+
+- 22:57 Pacific. Updated the Favorites comparison and added the evening transfer, icon and memory measurements.

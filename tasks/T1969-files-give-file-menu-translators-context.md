@@ -5,7 +5,7 @@ status: in-progress
 owner: Files catalog agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:28Z
+updated: 2026-12-27T06:33Z
 blocked: Waiting for Kit’s joint run on both targets and comparison with main.
 parent: T1924
 ---
@@ -39,3 +39,4 @@ Update the offline instructions to include the generated catalogs. Keep both tra
 - 2026-12-27T06:13Z I inspected all three windows from arm64 trial 52067202660. With German and Korean in the session list only, Files stayed in English. Each explicit draft choice translated the sidebar, count, search and Kind values. Both distinct File messages were present.
   - The name column kept the initial book emoji and final.txt visible in every window. The accessibility tree had the same full generated name each time. The build took 363 ms and the command took three seconds after 33 seconds of preparation. The full run and main comparison are separate.
 - 2026-12-27T06:28Z The arm64 unit checks passed on 5bf396b51. The combined run remains open. The Now Playing check could not find its test player on arm64. I notified Kit.
+- 2026-12-27T06:33Z The signed change 7ee572619 in Kit’s second combined run matches the Files tree I reviewed. Only T1978’s test diagnostic follows it. Run 52069364401 at 55c3119db includes the repair for the missing test player.

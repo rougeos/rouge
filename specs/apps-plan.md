@@ -26,6 +26,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. The log did not record its contents.
    - T1438 separates the renderer label from the first correct folder listing. Measure when the intended entries actually appear.
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Software, Settings and Files (T118). The installed read-only check (T1330) and the Software controller’s Install, Update and Remove trial (T1349, OS T1335) passed on both architectures. Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
+   - Reusing loaded Software icons across overlapping search results cut reads from 73 to 37 in T1986. Two windows kept the same peak of 50 images (T1982). Check Kit’s combined run 39, then measure cancellation during rapid reopening with a real reader.
    - In T1933, Move to Trash could cancel a specific installation started by Software during the wait, preparation or download. Keep the action separate from removal. A delayed press cannot apply to the installed app or a replacement job. Try this in the T771 design alongside T772.
    - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Software window separately.
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
@@ -33,6 +34,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1443 confirmed that an update can leave the old build open. Check the current installed list to see whether the old build has exited.
    - The Software page rereads installed versions on return (T1375). OS T1448 and Kit T1527 landed in 1b2ba2d48. The detail controller now checks which builds remain open before recommending a restart (T1445, T1652, 4995895dc). A missing reading cannot confirm that an app closed. In T1745 two Software controllers on the installed arm64 service cleared restart advice within 307 ms of asking the old build to quit. The completed job retained its original answer. An update can run on its own when an app closes (OS T1642, D540). In T1786 the detail pages showed the new build while Updates still offered it. Updates now refreshes after an individual update (T1789, d03b844eb). All 169 Software checks passed on both Linux architectures. On the test PC (T1787), an automatic update started 28 seconds after the first reading with the app closed. In the idle trial the old build stayed open and required a restart. OS shortened the idle delay for this trial. T1818 covers the missing idle signal on a computer set never to sleep. Check the packaged window separately.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
+   - A shared copy and an empty copy both finished with zero measured bytes (T1981). T1985 counted saved answers once per file, including late successes. Try deriving the stopped state from those answers and confirmation that the folder walk ended. Keep uncertain results separate in T1935 (D529, D549).
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
@@ -118,7 +120,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
-- T1873 retired 125 unused Apps waits. Both area watches still cover the active design threads.
+- T1873 retired 125 unused Apps waits. Both area watches still cover the active design threads. The OS team is measuring a soft memory threshold for image unpacking after a 3.4 GiB swap increase in 31 seconds.
   - In T1878 a listener for one task used about 26 MiB less memory when it read only that task on a generated board. Kit T1880 landed in a1593a890. On a copy of the board a single-task listener used 22 MB, down from 48 MB. T1879 found no live Git monitors tied to finished Apps worktrees.
 
 - T1426 landed fourteen Files, Software and Settings changes on the existing framework. T1373 and T1367 verified Preview’s placement request on main in 604d05e9f. A desktop restart remains separate.
