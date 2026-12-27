@@ -6078,6 +6078,15 @@ def ending_told(uid):
     return int(sh(["sh", "-c", f"journalctl --sync; journalctl -b -u rouge-accounts-ending@{uid} -o cat --no-pager | grep -c ^Starting"])[1].split()[-1])
 
 
+def desktop_place(uid):
+    """A socket where the desktop of `uid` has its own, which nobody listens on: a
+    person without one is not told of a session's end."""
+    at = f"/run/user/{uid}/rouge-compositor"
+    os.makedirs(at, exist_ok=True)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(f"{at}/session")
+
+
 def ac9(say):
     """Another person's account removed by an administrator."""
     done = {"parameters": {}}
@@ -6143,6 +6152,7 @@ def ac9(say):
     uid = third_person()
 
     # Begun, and then the program that asked is gone.
+    desktop_place(uid)
     told, t0, log = ending_told(uid), time.time_ns(), len(ops_log())
     finish = held_call(say, ACC, "signout-space", 1, of_row("Remove", ACA, ACC, signed_in=True), by=ACA)
     held = [os.path.exists(f"/run/rouge-session/{ACC}.leaving"), ending_told(uid) - told, list_read(ACA)["rows"][ACC]["signed_in"]]
@@ -6321,10 +6331,11 @@ def ac10(say):
     second, first = finish(), removal()
     for op, user in (("remove", ACC), ("check", ACC), ("check", ACA)):
         note(t0, op=op, user=user, what="held by the test")
+    S["users"].pop(ACC)
+    # Their program waits for the removal, and ends with their session.
     say("removed by the one whose right they take: that is done, and nothing else", [ok["reply"], waits, first, second, left_of(ACC, uid)], waits
         and first["reply"] == {"parameters": {}} and left_of(ACC, uid) == [] and administrators() == [ACA]
-        and "revision" not in str(second.get("reply")) and changes_logged(log, "set-administrator") == (0, []))
-    S["users"].pop(ACC)
+        and str(second.get("reply")).startswith("no result: ") and changes_logged(log, "set-administrator") == (0, []))
 
 
 def cmd_calls(*only):

@@ -74,8 +74,8 @@ LIMITS = {
     ("set-password", ""): (8, "5.3 s"),
     # A sign-out and a wipe in one.
     ("remove-own", ""): (3, "0.24 s"),
-    ("remove", ""): (3, "not measured on a runner yet"),
-    ("set-administrator", ""): (3, "not measured on a runner yet"),
+    ("remove", ""): (3, "0.31 s"),
+    ("set-administrator", ""): (3, "0.08 s"),
     ("wipe", ""): (3, "0.2 s"),
     ("room", ""): (10, "it moves space out of the open folders"),
     ("admin", ""): (2, "0.03 s"),
