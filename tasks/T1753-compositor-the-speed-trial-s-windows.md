@@ -1,11 +1,11 @@
 ---
 id: T1753
 title: Compositor: the speed trial's windows draw on the graphics card, as apps do
-status: in-progress
+status: done
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:32Z
+updated: 2026-12-27T00:58Z
 parent: T1729
 ---
 
@@ -20,7 +20,7 @@ Found with T1729's reading.
 ## Done when
 
 - [x] The trial's windows can hand over buffers made on the card, and the report says which kind was used
-- [ ] Read on both real machines at 2560x1600 and at 5120x2880, with and without a blur
+- [x] Read on both real machines at 2560x1600 and at 5120x2880, with and without a blur
 
 ## Log
 
@@ -38,3 +38,12 @@ Found with T1729's reading.
 - 2026-12-26T21:52Z Read on the second real machine too: 15 of 15 scenes, the compositor went through all of them. At 2560x1600 the desktop's own part of a picture is within or close to its target; at 5120x2880 it is over it with one window and a blur, and with three windows or more. What to cut next is a task of its own.
 - 2026-12-26T22:06Z The trial is on main (eed399c41). Its second item was read on both real machines on 2026-12-26; the repair of one line of its report follows with the next build.
 - 2026-12-26T22:32Z the short run for T1590's last item (./run.sh --sharing) and the repaired card time are packed for both types from 5b216d862; hosted jobs green. Sent to kit-coordinator for the two machines.
+- 2026-12-27T00:45Z checked: Read on both real machines at 2560x1600 and at 5120x2880, with and without a blur
+- 2026-12-27T00:45Z Both real machines are read at both sizes, with and without blur. The figures are kept off this board. The cuts they ask for are T1803.
+- 2026-12-27T00:58Z done
+
+## Result
+
+On main since the thirty-third and thirty-fourth builds. The speed trial's windows draw on the graphics card, as apps do, and both real machines have run it.
+
+What it showed is followed in T1803: a picture within its time on a 5K screen too.

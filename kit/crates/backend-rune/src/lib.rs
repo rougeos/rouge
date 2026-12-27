@@ -488,6 +488,10 @@ fn run_loop(w: WindowSpec) {
     // This thread draws, in an app written in Rust too.
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();
+    // Before the first runtime, which takes the platform's set of keys as it is made.
+    if w.is_command_logo {
+        rune_core::keys::set_command_is_logo();
+    }
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
         shell::start(w.app_id.clone());

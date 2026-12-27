@@ -1,11 +1,11 @@
 ---
 id: T1747
 title: The file dialogs' two halves are checked together in every run
-status: in-progress
+status: done
 owner: t1747-both-halves
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:48Z
+updated: 2026-12-27T00:45Z
 parent: T1718
 ---
 
@@ -50,3 +50,10 @@ Example: the framework renames the word that says "reading only". The portal the
 - 2026-12-26T22:48Z checked: The two steps that join the portal service and the framework's half of the file dialogs run in a workflow on both processor types, with the framework's module of the same tree
 - 2026-12-26T22:48Z checked: Where they cannot run, the check says so as not judged, and never passes in silence; seen once
 - 2026-12-26T22:48Z The whole run on both types is read by the coordinator: kit 52014493570 with the new part 35 of 35 on each, desktop 52014493561 with the two steps said as not judged where they cannot run. One red line beside it, lock-move.gold.signs-in-again on x86_64, is of another part and is being repeated (gh-52019774845). The piece is in the next joint build.
+- 2026-12-27T00:28Z blocked: Work done and reported. Waiting for kit-coordinator to read the whole run's result and land kit/t1747-both-halves at 4755b41d6.
+- 2026-12-27T00:45Z unblocked
+- 2026-12-27T00:45Z done
+
+## Result
+
+On main in c2607f420. The part portal-dialogs runs the portal's program with the framework's own half on both processor types, from one tree; where the program is missing it says so as not judged.

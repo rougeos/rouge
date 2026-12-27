@@ -151,12 +151,16 @@ def entry(root, app_id, name):
     os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
 
 
-def start_bar(feed, zone, n, power, sound, image):
+def start_bar(feed, zone, n, power, sound, image, home=None):
     """The program from its own folder, in `zone`, reading its battery from `power`, its sound from the
     stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
-    of a socket pair, or None) inheritable, as the compositor hands it."""
+    of a socket pair, or None) inheritable, as the compositor hands it. A second program beside the
+    first needs a `home` of its own: the desktop's database is one program's alone, and another one
+    stands still for five seconds at its start, waiting for it."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
            "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak")}
+    if home is not None:
+        env["HOME"] = home
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
@@ -352,6 +356,7 @@ def main():
     })
     sound, utc_sound = sound_state(), sound_state()
     image = image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
+    utc_home = tempfile.mkdtemp(prefix="menubar-home-")
     ours, theirs = socket.socketpair()
     send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
     # There from the bar's start: a bar that followed the service would be seen to.
@@ -508,7 +513,7 @@ def main():
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
         # how the tree gives the two spaces before the time is not what is checked.
-        utc = start_bar(None, "UTC", 12, no_battery, utc_sound, image)
+        utc = start_bar(None, "UTC", 12, no_battery, utc_sound, image, home=utc_home)
         utc.wait_sockets(30)
         shown_surface(utc)
         time.sleep(1.0)
@@ -540,6 +545,7 @@ def main():
         shutil.rmtree(sound, ignore_errors=True)
         shutil.rmtree(utc_sound, ignore_errors=True)
         shutil.rmtree(image, ignore_errors=True)
+        shutil.rmtree(utc_home, ignore_errors=True)
     return len(failures)
 
 

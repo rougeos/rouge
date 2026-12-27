@@ -37,7 +37,7 @@ from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
 
 WIDTH, SCREEN_WIDTH, BAR_HEIGHT = 392, 1200, 28
 ESC, TAB, ENTER, SPACE, LEFT, RIGHT, DOWN = 1, 15, 28, 57, 105, 106, 108
-TILES = ["control-center-accessibility", "control-center-dark"]
+TILES = ["control-center-do-not-disturb", "control-center-accessibility", "control-center-dark"]
 
 
 def find_words(node, words):
@@ -173,12 +173,12 @@ def with_services():
         first = wait_for(c.focused_in_column, 3, 0.05)
         check("column.the-focus-is-on-the-first-tile", str(first).startswith(TILES[0]), {"focused": first})
         walked = [first]
-        for code in (RIGHT, RIGHT, TAB, TAB):
+        for code in (RIGHT, RIGHT, RIGHT, TAB, TAB):
             c.d.key(code)
             time.sleep(0.2)
             walked.append(c.focused_in_column())
         check("column.the-keyboard-goes-through-it",
-              walked[1:] == [f"{TILES[0]}-detail", TILES[1], "control-center-brightness", "control-center-volume"],
+              walked[1:] == [TILES[1], f"{TILES[1]}-detail", TILES[2], "control-center-brightness", "control-center-volume"],
               {"walked": walked})
 
         level = c.power.level["display"]
@@ -264,6 +264,7 @@ def with_services():
         is_open = lambda: bool(find_words(c.d.tree(), "Reduce Motion"))
         arrow = "control-center-accessibility-detail"
         wait_for(c.focused_in_column, 3, 0.05)
+        c.d.key(RIGHT)  # past Do Not Disturb, to Accessibility and then its arrow
         c.d.key(RIGHT)
         was = wait_for(lambda: c.focused_in_column() == arrow, 3, 0.05)
         c.d.key(SPACE)

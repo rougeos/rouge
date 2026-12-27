@@ -253,6 +253,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D429](D429-the-public-test-image-is-signed.md) | The public test image is signed with a lasting test key, and the test PC follows it like any other computer | decided | 2026-12-26 |
 | [D430](D430-when-an-unused-computer-sleeps.md) | A computer that nobody uses sleeps after 10 minutes on battery and 30 plugged in | decided | 2026-12-26 |
 | [D431](D431-the-power-modes-are-a-service-of-our-own.md) | The power modes are a small service of our own | decided | 2026-12-26 |
+| [D432](D432-a-person-links-an-app-and-a-server-in-each-environment.md) | An app is linked to a dev environment only by the person, and each environment runs a server for our own terminal | decided | 2026-12-27 |
 
 ### App state and integrations
 

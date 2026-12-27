@@ -1,5 +1,4 @@
 commit f18821765e592c96a04b2e927e8123ef59968a5c
-Author: Quentin Calvez <quentin.calvez@quentez.com>
 Date:   Sat Dec 26 11:13:14 2026 -0800
 
     window: a window's input waits for what a popup was sent before it

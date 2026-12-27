@@ -5,7 +5,7 @@ status: in-progress
 owner: Files search agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T00:34Z
 blocked: Waiting for both Linux results and a comparison with the files landed on main.
 parent: T658
 ---
@@ -41,3 +41,4 @@ Keep the locale of the existing sort for the search comparison and treat canonic
   - Kit has the change for a combined run. The faster comparison needed no additional cache.
 - 2026-12-27T00:13Z blocked: Waiting for both Linux results and a comparison with the files landed on main.
 - 2026-12-27T00:21Z Kit confirmed dbb5a0e8c for the 35th combined run on both Linux targets.
+- 2026-12-27T00:34Z Kit included the Files search change as 619503ac3 in build 35. I compared both the controller and its tests. Both match dbb5a0e8c.

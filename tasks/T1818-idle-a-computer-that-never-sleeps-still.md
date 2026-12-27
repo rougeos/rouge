@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:44Z
+updated: 2026-12-27T01:20Z
 parent: T090
 ---
 
@@ -37,3 +37,5 @@ Found on 2026-12-26 on the test PC, while Apps' check of that update ran (T1787)
   - Checked with a stand-in desktop and suspend; the 1680 s wait itself was not sat through, and nothing was tried on real hardware.
   - A selective run: a full one is still needed before the merge.
 - 2026-12-26T23:44Z Run read: both image jobs and G23 passed on 627cb0d9d. Accepted. It lands with the eighth joint branch, after that branch's full run.
+- 2026-12-27T00:26Z On the test PC both sleeps came: the ordinary one, and the one after a wake that nobody followed. The repair for a computer that never sleeps is in the eighth joint branch.
+- 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).

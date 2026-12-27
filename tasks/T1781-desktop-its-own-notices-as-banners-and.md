@@ -5,7 +5,7 @@ status: in-progress
 owner: t1781-own-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:48Z
+updated: 2026-12-27T00:45Z
 parent: T1599
 ---
 
@@ -25,11 +25,11 @@ An update that failed is told by nothing today, so it is not part of this.
 
 ## Done when
 
-- [ ] The desktop's program keeps its notices in a table of its own, by rules that are tested without a screen: one of a kind at a time, one an app for faults, the oldest goes past a limit or by age, and a full disk ends nothing
-- [ ] Each of the four notices comes when its cause happens: an app that quit unexpectedly (with Open Again), changes that may be missing after a power cut, little space left and almost none, the battery about to run out
-- [ ] A notice shows as a banner by the approved design and stands in the column under the tiles afterwards; the critical ones stay until answered, also under Do Not Disturb
-- [ ] Do Not Disturb is a tile in the Control Center, and holds after a restart
-- [ ] Nothing shows while the screen is locked, and what came meanwhile is in the column after it
+- [x] The desktop's program keeps its notices in a table of its own, by rules that are tested without a screen: one of a kind at a time, one an app for faults, the oldest goes past a limit or by age, and a full disk ends nothing
+- [x] Each of the four notices comes when its cause happens: an app that quit unexpectedly (with Open Again), changes that may be missing after a power cut, little space left and almost none, the battery about to run out
+- [x] A notice shows as a banner by the approved design and stands in the column under the tiles afterwards; the critical ones stay until answered, also under Do Not Disturb
+- [x] Do Not Disturb is a tile in the Control Center, and holds after a restart
+- [x] Nothing shows while the screen is locked, and what came meanwhile is in the column after it
 - [ ] Seen under our compositor with real windows, light and dark, and on the image
 
 ## Log
@@ -58,3 +58,9 @@ An update that failed is told by nothing today, so it is not part of this.
 - 2026-12-26T23:48Z The one red line of the thirty-fourth's run (Open Again starts the app) was the check's fault.
   - For an app that the system ships, the system's own entry always wins. The check had put its marking entry in the person's folder, so the stand-in system's empty entry was started: started, and no mark.
   - The task's own jobs were green because their native module was built without the test hooks that the workflow has. Repaired in the thirty-fourth's tree, whole run 52027175067.
+- 2026-12-27T00:45Z checked: The desktop's program keeps its notices in a table of its own, by rules that are tested without a screen: one of a kind at a time, one an app for faults, the oldest goes past a limit or by age, and a full disk ends nothing
+- 2026-12-27T00:45Z checked: Each of the four notices comes when its cause happens: an app that quit unexpectedly (with Open Again), changes that may be missing after a power cut, little space left and almost none, the battery about to run out
+- 2026-12-27T00:45Z checked: A notice shows as a banner by the approved design and stands in the column under the tiles afterwards; the critical ones stay until answered, also under Do Not Disturb
+- 2026-12-27T00:45Z checked: Do Not Disturb is a tile in the Control Center, and holds after a restart
+- 2026-12-27T00:45Z checked: Nothing shows while the screen is locked, and what came meanwhile is in the column after it
+- 2026-12-27T00:45Z On main in c2607f420. Checked under our compositor on both processor types (part 553 and the pictures, run 52027175067). Left: seen on the image.

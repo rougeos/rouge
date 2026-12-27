@@ -35,9 +35,13 @@ shares no build with the renderer.
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
     `X11Layout` and `X11Variant` of the system's `org.freedesktop.locale1`, the first of each, compiled from `/usr/share/X11/xkb`
-    alone, and followed as it changes. Model and options stay. Until the service has answered, and
-    when what it says cannot be used, the keymap of `XKB_DEFAULT_*` or the last one holds, with one
-    line in the log for each kind of trouble. **It is asked only in a session's start**, which is
+    alone, and followed as it changes. Model and options stay. Until the service has answered, the
+    keymap of `XKB_DEFAULT_*` holds; when what it says cannot be used, the last one does, with one
+    line in the log for each kind of trouble. A computer's keyboard that is taken back (an empty
+    layout) is none here too. A keymap that the seat does not take is tried again at the next
+    reading of a source. The person's folder is the only one watched once it is there, and one that
+    cannot be watched is still read at the start (T1824). The check's `ROUGE_KEYBOARD_REFUSE`, with
+    test input on, names a file while whose being there no keymap is taken. **It is asked only in a session's start**, which is
     `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
     the first-start setup or a session has to be one. The service's address is the system bus's
     (`DBUS_SYSTEM_BUS_ADDRESS` if set).
@@ -122,6 +126,7 @@ shares no build with the renderer.
       without them a cut glide runs on by 800 points.
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
+      wxWidgets (`libwx_gtk3*`) maps SDL too, to play sounds, and its windows are GTK 3's (T1844).
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
       on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
       unknown for as long as it lives.
@@ -1945,7 +1950,8 @@ What a client can and cannot do today:
     100 ms at the most. The 7 days are by the date at the start, and by our own time from then on; a day that lies
     ahead counts as today. An offer that was taken is written as one until each window is here or the session ends.
   - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
-    setting, the apps to start now, and those that are offered. An app is in `start` until the piece says
+    setting, the apps to start now, and those that are offered. A `failed` gives up only what still waits:
+    for an app whose windows are all here it changes nothing. An app is in `start` until the piece says
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
     back (`src/feed.rs`).

@@ -110,7 +110,7 @@ try:
     fake, fake_out = start_fake()
     v = value(out.json())
     report(v == {"isPresent": True, "percentage": 57.0, "state": "discharging", "timeToEmpty": 5400.0,
-                 "timeToFull": None, "health": 91.0, "chargeCycles": 212.0}, "value", json.dumps(v))
+                 "timeToFull": None, "health": 91.0, "chargeCycles": 212.0, "warning": "none"}, "value", json.dumps(v))
 
     # A change of the summary; a time of 0 is not known.
     tell(fake, fake_out, {"display": {"Percentage": 58, "State": 1, "TimeToEmpty": 0, "TimeToFull": 1800}})
@@ -125,6 +125,13 @@ try:
     tell(fake, fake_out, {"battery": {"ChargeCycles": 300, "Capacity": 88.04}})
     v = value(out.json())
     report(v and (v["chargeCycles"], v["health"]) == (300.0, 88.0), "health-and-cycles", json.dumps(v))
+
+    # The service's own judgement of how low the battery is (UPower's WarningLevel).
+    tell(fake, fake_out, {"display": {"WarningLevel": 4}})
+    v = value(out.json())
+    report(v and v["warning"] == "critical", "warning", json.dumps(v))
+    tell(fake, fake_out, {"display": {"WarningLevel": 1}})
+    out.json()
 
     # The same values again: no line.
     tell(fake, fake_out, {"display": {"Percentage": 58}})
@@ -179,7 +186,7 @@ try:
     tell(fake, fake_out, {"display": {"IsPresent": False, "Percentage": 0}, "battery": None})
     v = value(out.json())
     report(v == {"isPresent": False, "percentage": None, "state": None, "timeToEmpty": None, "timeToFull": None,
-                 "health": None, "chargeCycles": None}, "no-battery", json.dumps(v))
+                 "health": None, "chargeCycles": None, "warning": None}, "no-battery", json.dumps(v))
 
     # The service does not say whether there is a battery: not known, which is not "none".
     tell(fake, fake_out, {"display": {"IsPresent": None}})
