@@ -89,6 +89,14 @@ Each entry says what changed, and one of:
   go. `onPress` runs when it did. A `Pressable` that shows its click another way takes
   `hasPressHold={false}`; an element of your own made with `usePressable` asks with
   `hasPressHold: true`.
+- **Note: a name too long for its place fades at its end, where it had an ellipsis** (T1626; the
+  owner: "I'm good to fade both."). It is the library's look, nothing to pass or change:
+  - a `List`'s title and the line under it, a `Sidebar`'s names and section titles, a `Table`'s text
+    cells and column titles, a window's title and a toolbar's, a dialog's title, the labels of a
+    `Button`, a `Select`, a `SegmentedControl` and a `CrossFade`, and `<Text $truncate>`.
+  - A file name keeps both ends: `titleCut="middle"` on a `List`, `cut: "middle"` on a column, as
+    before. Numbers (`isNumeric`) keep their ellipsis.
+  - Words of your own that are a name: write `truncate-fade` where you wrote `truncate`.
 - **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
   field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
   use.", and show them nowhere else.
