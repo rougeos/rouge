@@ -23,7 +23,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. People can paste directly. Programs can copy and receive an immediate empty reply when they ask to read the clipboard ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
-| Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
+| [Bootable USB tool](#bootable-usb) | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
 | Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
 | Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
 | [Software](../decisions/D552-software-name.md) | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
@@ -83,6 +83,20 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
 Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
+
+## Bootable USB
+
+**Decided ([D511](../decisions/D511-bootable-usb-app.md)).** A Kit app will prepare a USB drive for a PC. It can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
+
+**Proposed by Apps and OS (T745, T1759, T2182).** Choose the image for the destination PC. Check the detached Ed25519 signature over the original manifest bytes before parsing. Verify both the download and the unpacked image against their signed lengths and hashes before erasing anything.
+
+Show the entire removable drive and all volumes that will be lost. Exclude ambiguous or busy devices and storage backing the running system or the source image. Require a matching logical sector size and capacity for both the image and the stated minimum. Confirm the same drive is held unmounted before writing.
+
+Clear both ends of the physical drive. Write and verify the middle of the image before writing its last MiB and then its first. Flush each stage. Keep the backup partition table at the image boundary even on a larger drive. Read back exactly the image length in order outside the host cache and compare its hash. Report ejection separately.
+
+A partially written drive started in one virtual firmware trial. If verification did not finish, ask the person to choose the drive again and rewrite it from the beginning. A successful comparison only establishes what the drive returned at that time.
+
+**Open.** Q546 covers which computers can run the writer. The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open.
 
 ## First setup
 
@@ -231,7 +245,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
-- **Q546** asks which systems should run the [bootable USB app](../decisions/D511-bootable-usb-app.md) first. A Mac could prepare a drive for a PC. The [PC installer](../decisions/D428-the-first-installer.md) has its own hardware requirements. T745 covers destination selection, warning about erasure, verifying the image and safe removal.
+- **Q546** asks which systems should run the [bootable USB app](#bootable-usb) first. A Mac could prepare a drive for a PC.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).

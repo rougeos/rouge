@@ -1,11 +1,11 @@
 ---
 id: T1887
 title: Apps: Tasks crashed once as it started, with the desktop alive
-status: in-progress
+status: done
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:30Z
+updated: 2026-12-27T20:22Z
 parent: T426
 ---
 
@@ -24,8 +24,8 @@ The same test passed with the same desktop in the full run before it (5201786795
 
 ## Done when
 
-- [ ] The cause is found, or the start is repeated often enough on both architectures to say how rare it is
-- [ ] An app that starts beside another one never crashes in that repeat
+- [x] The cause is found, or the start is repeated often enough on both architectures to say how rare it is
+- [x] An app that starts beside another one never crashes in that repeat
 
 ## Log
 
@@ -85,3 +85,12 @@ The same test passed with the same desktop in the full run before it (5201786795
 - 2026-12-27T19:30Z Other libraries that close (read, not tried):
   - EGL (libglvnd) closes a maker's library when EGL is torn down or that library fails to load; our release build on Linux draws through Vulkan only and does not load EGL for drawing.
   - Video: libva opens its drivers so that closing does not unmap them; our renderer never closes GStreamer. GStreamer's own handling of its plugins was not read.
+- 2026-12-27T20:22Z checked: The cause is found, or the start is repeated often enough on both architectures to say how rare it is
+- 2026-12-27T20:22Z checked: An app that starts beside another one never crashes in that repeat
+- 2026-12-27T20:22Z done
+
+## Result
+
+On main with 263f8fea7. The cause: an app started another program at the very moment a graphics driver was being closed, and the new process waited for ever or ended. Our apps now keep the drivers in place, and Tasks asks for its tool at the first write and not as it starts.
+What it costs: about 22 MB with the test container's 13 drivers, most of it files that all apps share; 0.4 MB at most on a machine without a card, where only the loader stays.
+Not covered: a program started during a driver's slow set-up. The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600.

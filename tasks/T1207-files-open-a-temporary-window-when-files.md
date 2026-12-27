@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T19:40Z
+updated: 2026-12-27T20:24Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -119,3 +119,6 @@ Lean: 1
   - T2177 will try the migration alongside an older queue that is still finishing a copy. The launch choice stays open.
 - 2026-12-27T19:40Z In T2177 moving window state before a copy result reached the database left it marked incomplete. Waiting until the result was saved and the older connection closed kept both windows and the answer. All 13 generated cases passed with no repeated start.
   - Kit reopened T2063 for a separate two-writer case on a full disk. One of 400 writes failed on arm64. Use one startup owner and recheck on the image. Q545 remains open.
+- 2026-12-27T20:20Z In T2187 the current queue could ask to quit after a temporary writer lock left an observed result unsaved. The trial retried only the result write. When the lock cleared, both connections saw the same answer before Quit. No file action repeated.
+  - A persistent lock left the claim uncertain. Check the committed row and the live owner before migration. This does not choose a shutdown policy or resolve Q545.
+- 2026-12-27T20:24Z T2151 landed in 01f448c93. Both Linux targets refused newer databases before changing the journal. Check the installed rollback separately from the full disk and busy cases. Q545 remains open.

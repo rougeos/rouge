@@ -6,13 +6,16 @@ integrity.py's NW4 (T898).
         As root, with network-radios.py beside this file. PART is one of
         prepare (first), file, ends, who, secrets, restarts, names, looks,
         flood, room, costs (last), closed and after-closed (without the
-        machine area), or state. The last line is JSON: {"checks": {part: {what:
-        bool}}, "seen": [...]}.
+        machine area), setup and after-setup (a computer with no account, and
+        its next start), or state. The last line is JSON: {"checks": {part:
+        {what: bool}}, "seen": [...]}.
     network-service-guest.py session NAME
         Inside a person's session: makes the calls it is asked to make, so
         that they come from a program of that person's.
     network-service-guest.py boxed METHOD
         In a sandbox made as Flatpak makes one: one call; prints the reply.
+    network-service-guest.py once
+        One call, as [METHOD, PARAMETERS] on its input; prints the reply.
 
 The password that NW7 looks for everywhere is made on the machine, and is never
 an argument or in a file that a person can read.
@@ -21,6 +24,7 @@ import base64
 import concurrent.futures
 import errno
 import glob
+import hashlib
 import json
 import os
 import pwd
@@ -44,6 +48,10 @@ RUN = "/run/nw"
 UNIT, SERVICE = "rouge-network.service", 857
 NM, NM_PATH = "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"
 PEOPLE = {"bob": 8, "ann": 9}
+# The setup of a new computer (NW18), and the first account as it makes it.
+SETUP, SETUP_UID, GREETER, GREETER_UID = "rouge-setup-first.service", 855, "rouge-greeter.service", 849
+FIRST = {"language": "fr_FR.UTF-8", "layout": "fr", "variant": "oss", "timeZone": "Europe/Paris", "hostname": "nw18",
+         "user": "ann", "name": "Ann Test", "password": "correct-horse-battery-9"}
 RIGHT, WRONG = "correct horse battery staple", "incorrect horse battery staple"
 HOME, WORK, NEAR = "Rouge-Home", "Rouge-Work", "Rouge-Nebenan"
 CHECKS, SEEN, REPLIES = {}, [], []
@@ -231,6 +239,8 @@ def session(name):
             for t in all_of:
                 t.join()
             got = sum(counts)
+        elif "start" in what:
+            got = subprocess.Popen(what["start"]).pid
         else:
             r = subprocess.run(what["run"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=100)
             got = [r.returncode, r.stdout.strip()]
@@ -457,11 +467,14 @@ def ends(check):
     until(lambda: f"{HOME}:WPA2" in sh("nmcli", "-t", "-f", "SSID,SECURITY", "device", "wifi", "list", "--rescan", "yes")[1].splitlines(), 40, 1)
 
 
+def every_call(saved_one):
+    return {"Look": {}, "Join": {"name": b64(HOME), "security": "password", "password": b64(RIGHT)},
+            "JoinSaved": {"network": saved_one}, "Leave": {}, "SetWifi": {"on": False}}
+
+
 def who(check):
     home = at_home()
-    calls = {"Look": {}, "Join": {"name": b64(HOME), "security": "password", "password": b64(RIGHT)},
-             "JoinSaved": {"network": home}, "Leave": {}, "SetWifi": {"on": False}}
-    no = "Refused not_allowed"
+    calls, no = every_call(home), "Refused not_allowed"
 
     def refused(name, asks):
         before = state()
@@ -933,8 +946,182 @@ def after_closed(check):
     check("after a restart it is forgotten", now and wifi(now) == {"on": True} and rows and all("network" not in r for r in rows), [now, rows])
 
 
+# ---- The setup of a new computer (NW18) ----
+
+def at_screen():
+    """The session at the screen, as the login service has it."""
+    number = sh("loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value")[1]
+    if not number:
+        return {}
+    said = sh("loginctl", "show-session", number, "-p", "Id", "-p", "Name", "-p", "Class", "-p", "State")[1]
+    return dict(line.split("=", 1) for line in said.splitlines() if "=" in line)
+
+
+def is_at_screen(name):
+    s = at_screen()
+    return (s.get("Name"), s.get("Class"), s.get("State")) == (name, "greeter", "active")
+
+
+def is_active(unit):
+    return sh("systemctl", "is-active", unit)[1] == "active"
+
+
+def as_a_service(uid):
+    """Runs a program as that user and outside any session."""
+    def run(argv, said):
+        return subprocess.run(["systemd-run", "-q", "--wait", "--pipe", f"--uid={uid}", *argv], input=said,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60).stdout.strip()
+    return run
+
+
+def inside(unit, uid):
+    """Runs a program as that user and in the session that the unit has."""
+    with open(f"/proc/{main_pid(unit)}/cgroup") as f:
+        group = f.read().strip().split("::", 1)[1]
+    if not re.fullmatch(rf"/user\.slice/user-{uid}\.slice/session-\w+\.scope", group):
+        raise RuntimeError(f"{unit} is in {group}")
+
+    def enter():
+        with open(f"/sys/fs/cgroup{group}/cgroup.procs", "w") as f:
+            f.write("0")
+        os.setgroups([])
+        os.setgid(pwd.getpwuid(uid).pw_gid)
+        os.setuid(uid)
+
+    def run(argv, said):
+        return subprocess.run(argv, input=said, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
+                              cwd="/", preexec_fn=enter).stdout.strip()
+    return run
+
+
+def refused(check, what, run, network):
+    """Every call of the interface by programs that `run` starts."""
+    before = wifi(), saved()
+    got = {m: run([sys.executable, "-I", ME, "once"], json.dumps([m, p])) for m, p in every_call(network).items()}
+    check(f"{what}: every call is refused, and nothing changes",
+          set(got.values()) == {"Refused not_allowed"} and (wifi(), saved()) == before, [got, before, wifi(), saved()])
+
+
+def one_secret():
+    """The password of both starts: made from the machine's own number, so
+    that the second start need not take it from what the first one kept."""
+    with open("/etc/machine-id") as f:
+        word = hashlib.sha256(f.read().encode()).hexdigest()[:32]
+    with open(os.open(f"{RUN}/secret", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(f"nw18 {word}")
+
+
+def cannot_read(check, name, network):
+    """The password of a saved one, asked for by a program in that session."""
+    (path,) = glob.glob(f"{SAVED}/{network}*.nmconnection")
+    got = {how: in_session(name, {"run": argv}) for how, argv in {
+        "its file": ["cat", path], "NetworkManager": ["nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", "id", network]}.items()}
+    check(f"{name} cannot read its password", got["its file"][0] != 0 and not any(secret() in out for _, out in got.values())
+          and REPLIES and secret() not in "\n".join(REPLIES) and b64(secret()) not in "\n".join(REPLIES), got)
+
+
+def near(name, who):
+    """The row of a network near by, in the list as `who` sees it."""
+    def row():
+        said = ask(who, "Look", hold=3, more=True)["said"]
+        return [r for r in (said[-1][1].get("parameters", {}).get("networks", []) if said else []) if r["name"]["text"] == name]
+    return (until(row, 40) or [None])[0]
+
+
+def setup(check):
+    """A new computer, in its setup: the program of the setup's own screens is
+    this one, with all that the unit gives and forbids it."""
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o1777)
+    one_secret()
+    new = json.loads(must("rouge-accounts", "computer-state"))["computer"]
+    check("the computer has no account", new == "new" and not os.path.exists("/home/ann"), new)
+    check("its setup came by itself", until(lambda: is_at_screen("rouge-setup") and sh("systemctl", "is-active", "rouge-screen.service")[1] != "activating", 90, 0.5), at_screen())
+    radios("up", 1)
+    until(lambda: wifi().get("on"), 20)
+    station(1, HOME, "wpa2", secret())
+    refused(check, "the sign-in screen's user, while the setup is at the screen", as_a_service(GREETER_UID), "0" * 16)
+
+    with open(f"/usr/lib/systemd/system/{SETUP}") as f:
+        start = re.search(r"(?m)^ExecStart=.*$", f.read())[0]
+    real = "--shell /usr/libexec/rouge-setup/program"
+    if real not in start:
+        raise RuntimeError(f"{SETUP} starts another program: {start}")
+    start = start.replace(real, f'--shell "/usr/bin/python3 -I {ME} session setup"')
+    with open(os.open(f"{RUN}/first", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+        json.dump(FIRST, f)
+    os.makedirs(f"/run/systemd/system/{SETUP}.d", exist_ok=True)
+    with open(f"/run/systemd/system/{SETUP}.d/95-nw18.conf", "w") as f:
+        f.write(f"[Service]\nExecStart=\n{start}\nLoadCredential=rouge.test.setup:{RUN}/first\n")
+    must("systemctl", "daemon-reload")
+    must("systemctl", "stop", SETUP)
+    check("the setup is stopped, and nobody is at the screen", until(lambda: not at_screen() and not is_active(SETUP), 10), at_screen())
+    refused(check, "the setup's user, without the setup's session", as_a_service(SETUP_UID), "0" * 16)
+    check("and nobody came to the screen meanwhile", not at_screen(), at_screen())
+
+    must("systemctl", "start", SETUP)
+    if not until(lambda: os.path.exists(f"{RUN}/setup") and is_at_screen("rouge-setup"), 40):
+        raise RuntimeError(f"no program of the setup's: {sh('journalctl', '-b', '-t', 'rouge-setup', '-n', '15', '-o', 'cat', '--no-pager')[1][-600:]}")
+    at = [in_session("setup", {"run": argv})[1] for argv in (["id", "-u"], ["cat", "/proc/self/cgroup"])]
+    check("the program is the setup's user's, in the setup's own session at the screen",
+          at == [str(SETUP_UID), f"0::/user.slice/user-{SETUP_UID}.slice/session-{at_screen()['Id']}.scope"], [at, at_screen()])
+    row = near(HOME, "setup")
+    check("it lists the network near by", row and row["security"] == "password" and "network" not in row, row)
+    got = join("setup", HOME, secret())
+    home = network(got)
+    check("it joins it with the password", end(got) == "done" and on(got["file"]) == HOME, got)
+    check("and it is kept", home and saved() == [home] and secret() in kept(home) and got["file"]["kept"] is True
+          and wifi(got["file"])["joined"].get("network") == home and got["said"][-1][1]["parameters"]["password_saved"] is True, [got, saved()])
+    cannot_read(check, "setup", home)
+    row = near(HOME, "setup")
+    check("its list shows it as saved", row and row.get("network") == home, row)
+    print(f"setup: joined after {took(got)} s", flush=True)
+
+    # The setup goes on to its end as on any new computer: the stand-in makes
+    # the account and signs in (os/files/test-setup-standin).
+    in_session("setup", {"start": ["/usr/bin/python3", "-I", "/usr/libexec/rouge-setup/program"]})
+    over = until(lambda: is_active("rouge-session@ann.service") and not is_active(SETUP)
+                 and os.path.exists("/var/lib/rouge/area/services/rouge-setup/.done"), 180, 0.5)
+    new = json.loads(must("rouge-accounts", "computer-state"))["computer"]
+    check("the first account is made and signed in, and the setup is over", over and new == "not-new",
+          [new, sh("journalctl", "-b", "-t", "rouge-setup", "-n", "15", "-o", "cat", "--no-pager")[1][-600:]])
+    check("the network is still saved, and joined", saved() == [home] and on() == HOME, [saved(), state()])
+
+
+def after_setup(check):
+    """Its next start."""
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o1777)
+    one_secret()
+
+    def nobody():
+        people = {s["user"] for s in json.loads(must("loginctl", "list-sessions", "--json=short")) if s["class"].startswith("user")}
+        return people <= {"root"} and not os.path.ismount("/home/ann") and is_at_screen("rouge-greeter")
+    check("the sign-in screen is there, and nobody has signed in", until(nobody, 90, 0.5), at_screen())
+    there = saved()
+    if len(there) != 1:
+        raise RuntimeError(f"saved: {there}")
+    home = there[0]
+    check("the network is there", secret() in kept(home) and state()["kept"] is True, state())
+    radios("up", 1)
+    until(lambda: wifi().get("on"), 20)
+    station(1, HOME, "wpa2", secret())
+    start = time.monotonic()
+    joined = until(lambda: on() == HOME, 90)
+    print(f"after-setup: joined by itself after {time.monotonic() - start:.1f} s", flush=True)
+    check("it is joined by itself, before anybody signs in", joined and wifi()["joined"].get("network") == home and nobody(), [state(), at_screen()])
+    refused(check, "the sign-in screen's user, in its own session at the screen", inside(GREETER, GREETER_UID), home)
+    refused(check, "the setup's user, while the sign-in screen is there", as_a_service(SETUP_UID), home)
+    must("rouge-accounts", "signin", "ann", env={**os.environ, "PASSWORD": FIRST["password"]}, timeout=200)
+    sign_in("ann")
+    row = near(HOME, "ann")
+    check("the account's person sees it as saved", row and row.get("network") == home, row)
+    cannot_read(check, "ann", home)
+
+
 PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
-         "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed}
+         "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed,
+         "setup": setup, "after-setup": after_setup}
 
 
 def main(parts):
@@ -961,6 +1148,10 @@ if __name__ == "__main__":
     elif sys.argv[1] == "boxed":
         # Without parameters where one is needed: the refusal comes before.
         print(end(talk(sys.argv[2], {}, 0, sys.argv[2] == "Look")))
+    elif sys.argv[1] == "once":
+        method, parameters = json.load(sys.stdin)
+        look = method == "Look"
+        print(end(talk(method, parameters, 5 if look else 0, look)))
     elif sys.argv[1] == "state":
         print(json.dumps(state()))
     else:

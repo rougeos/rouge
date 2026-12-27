@@ -177,6 +177,7 @@ export const useStoreActions = controller(function useStoreActions(
   // A completion may be the first we hear about work from another window.
   // Compare only the last Watch and collect affected apps until List starts.
   const ended = useRef<Set<string> | undefined>(undefined);
+  const beforeRoundEnd = useRef(0);
   const interruptions = useRef(0);
   const reconcile = useCallback(() => {
     affected.current = new Set();
@@ -191,7 +192,15 @@ export const useStoreActions = controller(function useStoreActions(
     const pending = affected.current;
     const next = new Set<string>();
     for (const item of jobs) {
-      if (!finished(item) || item.appId.kind !== "value") continue;
+      if (!finished(item)) continue;
+      if (item.appId.kind !== "value") {
+        if (item.kind !== "updateAll" || item.appId.reason !== "many") continue;
+        next.add(item.job);
+        // A round can skip an open app without posting a job for it.
+        // Even the first Watch can include a round that ended during List.
+        if (!ended.current?.has(item.job)) beforeRoundEnd.current = lastListStarted();
+        continue;
+      }
       next.add(item.job);
       if (ended.current?.has(item.job)) continue;
       if (ended.current && item.appId.value === id && request?.isPending && request.reply.kind === "unknown") {
@@ -201,7 +210,8 @@ export const useStoreActions = controller(function useStoreActions(
       else if (pending.except === item.appId.value) pending.except = undefined;
     }
     ended.current = next;
-    const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
+    const missedRound = page?.installed && store.listOrder <= beforeRoundEnd.current;
+    const needsCheck = id && (missedRound || (pending instanceof Set ? pending.has(id) : pending.except !== id));
     // A retired offer cannot authorize another press, but the job still
     // finishes. Include both windows even if a pre-completion List is pending.
     if (request?.kind === "install" && request.isPending && job?.step === "done" &&
@@ -222,7 +232,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, request, job, restartCheckId, isCurrent, reconcile, requests]);
+  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, requests]);
 
   // Watch samples the whole account. A short start and exit may show
   // up only in List, so compare both readings, even on an unchanged Watch.

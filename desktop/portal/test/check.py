@@ -521,6 +521,20 @@ def front_end(bus):
         check("the program ended: the next question starts it again", one("color-scheme") == 2)
         seen = heard.take(len(ALL))
         check("and the front end passes on what it then signals", set(seen) == ALL, seen)
+        # The front end ended while the program runs on: what changes meanwhile is heard when a new one comes.
+        front = bus.pid(FRONT)
+        os.kill(front, signal.SIGKILL)
+        owned = lambda: bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", (FRONT,)), path="/org/freedesktop/DBus")[0]
+        until(lambda: not owned())
+        program = bus.pid()
+        bus.put({"colorScheme": "dark"})
+        until(lambda: bus.read(APPEARANCE, "color-scheme") == 1)
+        bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "StartServiceByName", GLib.Variant("(su)", (FRONT, 0)), path="/org/freedesktop/DBus", timeout=30000)
+        seen = heard.take(len(ALL), within=2)
+        check("the front end ended, the file changed, a new one comes: the app hears every value, from the same program",
+              set(seen) == ALL and isinstance(seen, dict) and seen[APPEARANCE, "color-scheme"] == 1 and bus.pid() == program, seen)
+        bus.put({"colorScheme": "light"})
+        check("and the next change", (seen := heard.take(1)) == {(APPEARANCE, "color-scheme"): 2}, seen)
     seen = refused(lambda: one("secret-word"))
     check("a key that is not there: not found", seen is not None and seen[0].endswith("NotFound"), seen)
     # What the front end does not cut, the program refuses; the app gets an empty answer.

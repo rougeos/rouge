@@ -1,7 +1,8 @@
 // The hooks a part of the interface uses (docs/commands.md, "In TSX"): a handler for a command in
 // the current scope, a command as a control reads it, and the window's registry.
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Text } from "@rouge-kit/intl";
+import { subscribeCommandLogo } from "@rouge-kit/react/platform";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import type { MenuBarMenu } from "./menu.ts";
 import { CommandRegistry, type CommandScopeNode } from "./registry.ts";
@@ -48,6 +49,10 @@ export function useCommandPlace(): CommandPlace {
 /** A window's registry, made once: its shortcut table, its menu bar, and whose conventions. */
 export function useCommandRegistry(keymap: Keymap, menus?: readonly MenuBarMenu[], platform?: Platform): CommandRegistry {
   const [registry] = useState(() => new CommandRegistry({ keymap, menus, platform }));
+  useEffect(() => {
+    registry.followPlatform();
+    return subscribeCommandLogo(() => registry.followPlatform());
+  }, [registry]);
   return registry;
 }
 

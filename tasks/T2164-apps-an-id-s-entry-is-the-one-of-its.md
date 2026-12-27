@@ -1,11 +1,11 @@
 ---
 id: T2164
 title: Apps: an id's entry is the one of its installation, in the list, the name and the start
-status: in-progress
+status: done
 owner: t1796-command-key
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:25Z
+updated: 2026-12-27T20:22Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ The rule is `app_folders`, which the framework's core and the desktop's helper b
 
 ## Done when
 
-- [ ] An id that is installed is named, drawn and started by its installed entry, whichever folders have one of the same id
-- [ ] An entry whose id only the person's own folder has is listed and started as today
-- [ ] The launcher's list, the names in the menu bar and the start agree: one rule, read in one place, each side with a test seen red
+- [x] An id that is installed is named, drawn and started by its installed entry, whichever folders have one of the same id
+- [x] An entry whose id only the person's own folder has is listed and started as today
+- [x] The launcher's list, the names in the menu bar and the start agree: one rule, read in one place, each side with a test seen red
 
 ## Log
 
@@ -38,3 +38,11 @@ The rule is `app_folders`, which the framework's core and the desktop's helper b
   - shell-appearance clean: PASS 6, FAIL 0. With the telling taken out: PASS 5, FAIL 1:
   - FAIL shell-appearance.restart: bar and window stay [255,255,255] before and after.
   - So the app does not read the value again by itself; the portal telling it is what moves it.
+- 2026-12-27T20:22Z checked: An id that is installed is named, drawn and started by its installed entry, whichever folders have one of the same id
+- 2026-12-27T20:22Z checked: An entry whose id only the person's own folder has is listed and started as today
+- 2026-12-27T20:22Z checked: The launcher's list, the names in the menu bar and the start agree: one rule, read in one place, each side with a test seen red
+- 2026-12-27T20:22Z done
+
+## Result
+
+On main with 263f8fea7. An installed app's own entry decides its name, its icon and how it starts. A copy of it in the person's folder is not read; an entry that only the person has works as before. The desktop's list, the names in the menu bar and the file dialogs read them in one order. The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600.

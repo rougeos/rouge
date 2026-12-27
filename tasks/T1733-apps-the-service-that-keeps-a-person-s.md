@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T18:47Z
+updated: 2026-12-27T20:42Z
 parent: T277
 ---
 
@@ -235,3 +235,13 @@ Lean: 1
   - Waiting for the thirteenth joint branch on main: then the merge and the one push.
 - 2026-12-27T18:47Z Main with the thirteenth joint branch is merged into base/first-dialog, and the branch is pushed once: head 83422926c. The full run is 52154778128, the account service's own 52154777946.
   - Before the push: log-lines, service-check, own-elements, notices and the other source checks pass; the unit tests of all four programs pass on the merged tree.
+- 2026-12-27T20:14Z Run 52154778128 is still going; accounts-root 52154777946 is green. One red so far, F14, two checks, both from my change.
+  - The test asks rouge-apps-rules itself, and that program's own reply has another form since Access says which words an app declares. The program answered as it should each time; the test compared the old form.
+  - Repaired in the test alone and tried in the local machine with the real programs. The commit is local; it is not pushed while the run goes on.
+- 2026-12-27T20:22Z The full run 52154778128 (head 83422926c) has ended: everything green but F14, the two checks told before.
+  - The repair of the test is pushed as aa8235baa, without a new full run. The group short-1, which holds F14, runs again on the same images: 52166164376.
+  - Kit, the apps and the desktop read none of the reply that changed its form: it is between two units of the service.
+- 2026-12-27T20:42Z base/first-dialog is ready to merge at aa8235baa.
+  - F14 passes with all 80 checks in run 52166164376, on the images of the full run 52154778128; everything else in that run is green, and so is accounts-root 52154777946.
+  - The coordinator merges it with kit/t2156-apps-access into the fifteenth joint branch, whose full run holds F14 again.
+  - base/first-dialog-on, the switch in the TEST image, stays local until the desktop's dialog.

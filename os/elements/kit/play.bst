@@ -35,7 +35,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: d1042e094e6fbf498c69ab66d471d9021f8b55fc
+  ref: c8de522f3875413d26202861e00e6d40a76feb37
 - kind: local
   path: files/kit-play
   directory: os-play

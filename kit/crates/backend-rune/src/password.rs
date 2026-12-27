@@ -492,15 +492,15 @@ mod tests {
             Box::new(move |result: Result<OwnedFd, Unsent>| told.send(result.unwrap_err()).unwrap()) as Done
         };
         // A key waits for as long as it is not answered, and no longer: no other test here has an event or a batch.
-        use crate::busy::{batch_applied, batch_submitted, input_outstanding, pong, sent, sent_so_far};
+        use crate::busy::{TEST_BATCHES, batch_applied, batch_submitted, input_outstanding, pong, sent, sent_so_far};
+        let _alone = TEST_BATCHES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         sent(&Event::Submit { id: 2, v: String::new(), seq: 0, early: None });
         let (dropped, mut answered) = (Asked::new(done()), Asked::new(done()));
         assert_eq!(input_outstanding(), (1, 0));
         pong(sent_so_far());
         assert_eq!(input_outstanding(), (0, 2));
         // Another batch, sent after them, is applied first.
-        batch_submitted();
-        batch_applied();
+        batch_applied(batch_submitted());
         assert_eq!(input_outstanding(), (0, 2));
         drop(dropped);
         assert_eq!(input_outstanding(), (0, 1));

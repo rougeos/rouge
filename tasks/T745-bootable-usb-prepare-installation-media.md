@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T20:03Z
+updated: 2026-12-27T20:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T118
@@ -38,7 +38,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Agree with OS how to identify a compatible image, select a removable destination, verify the result and recover from interruption.
+- [x] Agree with OS how to identify a compatible image, select a removable destination, verify the result and recover from interruption.
 - [ ] Review the destructive action and the destination display with the owner. Exercise cancellation and an unavailable device using disposable media.
 - [ ] Verify the installed app and a boot from the prepared media on the agreed targets.
 
@@ -52,3 +52,9 @@ Lean: 1
 - 2026-12-27T20:02Z Sent OS the five-stage review and host comparison from T2182. Verify the body, then flush the completed image and read it in order, comparing the prefix at the beginning of that pass. This reads nearly twice the image size. Report an eject failure separately.
   - Windows needs administrator access and volume locks. Linux needs exclusive access, direct reads and coordination with the device manager. macOS still needs proof of raw access and readback behavior. No host was tested on hardware.
 - 2026-12-27T20:03Z asked: Which computers should be able to make the PC installer USB drive in the first version? I suggest Windows first so someone can prepare the drive on the PC they want to try. Linux and macOS would also let someone prepare it on a second computer. A Mac here would make a drive for a PC. Each system needs its own permission and unmount checks, and a way to verify what the drive actually returns. The Windows build of Kit and the raw readback path on macOS still need proving. This covers writing the USB drive only. Resizing a Windows partition would be a separate choice. (1: Windows first; 2: Windows and Linux; 3: Windows and macOS; 4: Windows, Linux and macOS)
+- 2026-12-27T20:16Z OS accepted the review in the second T1759 proposal. Check the signed PC image, both lengths and hashes, matching logical sector size and sufficient capacity. Confirm the whole removable drive and its volumes. Exclude ambiguous, busy, system and source drives. Recheck the same attachment under exclusive access before erasure.
+  - Clear the physical ends. Write and verify the middle of the image first. Write its last MiB, then its first, flushing each. On a larger drive leave the image’s backup table in place. Verify the whole image in order before reporting it checked. Eject has a separate result.
+- 2026-12-27T20:16Z In the OS team’s virtual firmware trial an interrupted exact-size image could boot with just the first sectors restored. The larger image did not boot at that cut. Both booted when complete. This was one firmware and generated media.
+  - After an interruption tell the person the drive is unfinished and ask them to choose it again for a full rewrite. Platform choice, release key, location, published sizes, design and physical tests remain open.
+- 2026-12-27T20:16Z checked: Agree with OS how to identify a compatible image, select a removable destination, verify the result and recover from interruption.
+- 2026-12-27T20:16Z Clarification on the virtual trial. The image size stayed fixed. The second drive was larger than that same image, so the backup table was short of the end of the drive.

@@ -8,6 +8,9 @@
 //! - Where nothing proves which item it is (a USB stick, a network folder), the choice goes on: "cannot tell"
 //!   is not "changed". But one that nothing proved when it was shown, and that is proved now, is another one: a
 //!   disk does not learn it.
+//! - What the dialog holds open ([`crate::fs::hold_entries`]) must still be what has its name, also where nothing
+//!   else proves which item it is (FAT, exFAT). Once it is let go, nothing is known of it, and the folder counts
+//!   as gone. What is not held is compared by what was shown, alone.
 //! - A link is never an item. Any program that can write in the folder could have put it there, to a file that
 //!   it may not read itself.
 //! - A folder is given with all that is in it, so not every folder can be ([`may_be_given`]). The dialog is still
@@ -29,7 +32,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::{Choice, Item, There};
-use crate::fs::{IdentityError, identify_entries, identify_pinned};
+use crate::fs::{Held, IdentityError, identify_entries, identify_pinned};
 use crate::opens::HOME_FOLDER;
 
 /// A look that has made no step for so long stands still: a step is the folder, or one item. The service counts
@@ -67,6 +70,15 @@ pub struct Picked {
     pub home: PathBuf,
     /// A name that nothing has may be chosen: a save.
     pub may_be_new: bool,
+    /// The folder and the items as the dialog holds them: the folder first, then the items in their order. None,
+    /// or no place: that one is not held.
+    pub held: Vec<Option<Held>>,
+}
+
+impl Picked {
+    fn held(&self, place: usize) -> Option<&Held> {
+        self.held.get(place)?.as_ref()
+    }
 }
 
 /// The folder that the person sees as Home. Without an account's folder, one that is not there.
@@ -104,7 +116,7 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
     let options = libc::O_DIRECTORY | libc::O_CLOEXEC;
     let Ok(folder) = File::options().read(true).custom_flags(options).open(&picked.folder) else { return Some(Looked::FolderUnavailable) };
     let own = identify_entries(folder.as_fd(), std::iter::empty::<&OsStr>()).directory;
-    if !is_same(&picked.folder_shown, &own) {
+    if !is_same(&picked.folder_shown, &own) || picked.held(0).is_some_and(|held| !held.is_open_file(&folder)) {
         return Some(Looked::FolderUnavailable);
     }
     let (mut items, mut changed, mut not_allowed) = (Vec::new(), Vec::new(), Vec::new());
@@ -112,8 +124,9 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
         if !goes_on() {
             return None;
         }
-        match look_at(&folder, name, shown, picked, &meanwhile) {
+        match look_at(&folder, name, shown, picked.held(at as usize + 1), picked, &meanwhile) {
             Ok(item) => items.push(item),
+            Err(Unfit::Released) => return Some(Looked::FolderUnavailable),
             Err(Unfit::Changed) => changed.push(at),
             Err(Unfit::NotAllowed) => not_allowed.push(at),
         }
@@ -137,10 +150,16 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
 enum Unfit {
     Changed,
     NotAllowed,
+    /// What the dialog held of it was let go: nothing can be said of it.
+    Released,
 }
 
 /// The item `name` of `folder`, if it is one an app can be given and still the one that was `shown`.
-fn look_at(folder: &File, name: &[u8], shown: &Shown, picked: &Picked, meanwhile: &impl Fn()) -> Result<Item, Unfit> {
+fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picked: &Picked, meanwhile: &impl Fn()) -> Result<Item, Unfit> {
+    // Before the name is looked at: at an eject it may be gone, and that is not a change.
+    if held.is_some_and(Held::is_released) {
+        return Err(Unfit::Released);
+    }
     let path = if name.is_empty() { c".".to_owned() } else { entry(name).ok_or(Unfit::NotAllowed)? };
     let found = match pin(folder, &path, libc::O_NOFOLLOW) {
         Ok(found) => found,
@@ -161,6 +180,10 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, picked: &Picked, meanwhile
     // Of what is open, and not of what has its name: another item can have that for just this moment.
     if !is_same(shown, &identify_pinned(folder.as_fd(), found.as_fd())) {
         return Err(Unfit::Changed);
+    }
+    if let Some(held) = held.filter(|held| !held.is_open_file(&found)) {
+        // Let go of during this look, or another item.
+        return Err(if held.is_released() { Unfit::Released } else { Unfit::Changed });
     }
     meanwhile();
     // Its number is given to no other item while it is open, so what has the name now is the same one.
@@ -453,7 +476,7 @@ fn unescaped(mut text: &[u8]) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fs::Identities;
+    use crate::fs::{Holds, Identities, Ticket, hold_entries};
     use std::fs;
     use std::sync::mpsc::channel;
 
@@ -499,7 +522,17 @@ mod tests {
             let items = names.iter().map(|name| name.as_ref().as_bytes().to_vec()).zip(entries.into_iter().map(known)).collect();
             // So that the folder itself can be given too.
             let home = self.0.parent().expect("its place").into();
-            Picked { folder: self.0.clone(), folder_shown: known(directory), items, are_folders: false, home, may_be_new: false }
+            Picked { folder: self.0.clone(), folder_shown: known(directory), items, are_folders: false, home, may_be_new: false, held: Vec::new() }
+        }
+
+        /// `picked`, of this folder, with the folder and the items held where the disk keeps them.
+        fn held(&self, picked: &Picked) -> Picked {
+            let folder = File::open(&self.0).expect("the folder");
+            let ticket = Ticket::new(folder.as_fd()).expect("a place in line");
+            let names = picked.items.iter().map(|(name, _)| OsStr::from_bytes(name));
+            let Holds { directory, entries } = hold_entries(&ticket, folder.as_fd(), names);
+            let held = std::iter::once(directory).chain(entries).map(Result::ok).collect();
+            Picked { held, ..picked.clone() }
         }
 
         /// Whether this disk proves which item is which. On one that does not, what depends on it is not checked.
@@ -714,7 +747,7 @@ mod tests {
     #[test]
     fn where_nothing_proves_an_item_the_choice_goes_on() {
         // The kernel's own files prove nothing.
-        let picked = Picked { folder: "/proc/self".into(), folder_shown: Shown::Unproven, items: vec![(b"status".to_vec(), Shown::Unproven)], are_folders: false, home: "/nowhere".into(), may_be_new: false };
+        let picked = Picked { folder: "/proc/self".into(), folder_shown: Shown::Unproven, items: vec![(b"status".to_vec(), Shown::Unproven)], are_folders: false, home: "/nowhere".into(), may_be_new: false, held: Vec::new() };
         assert_eq!(same(look(&picked)).items[0].there, There::Unnumbered);
         // What is proved now was not there when nothing could be: another disk, or another item.
         let scratch = Scratch::new("unproven");
@@ -726,12 +759,15 @@ mod tests {
         }
     }
 
+    fn sticks() -> Vec<PathBuf> {
+        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty()).collect()
+    }
+
     /// One folder on each disk at hand, whether or not it proves an item: in memory, in the temporary folder (a
     /// container's does not), and on the sticks a runner mounts (tests/ci/fs-volumes.sh).
     fn anywhere(tag: &str) -> Vec<Scratch> {
-        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
-        let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
-        let others = std::iter::once(std::env::temp_dir()).chain(sticks).map(|place| Scratch::within(place, &format!("{tag}-any")));
+        let others = std::iter::once(std::env::temp_dir()).chain(sticks()).map(|place| Scratch::within(place, &format!("{tag}-any")));
         std::iter::once(Scratch::new(tag)).chain(others).collect()
     }
 
@@ -748,6 +784,57 @@ mod tests {
             assert_eq!(same(look(&picked)).items[0].there, There::Nothing);
             scratch.write("new");
             assert_eq!(changed(look(&picked)), [0]);
+        }
+    }
+
+    #[test]
+    fn on_any_disk_what_is_held_must_still_have_its_name() {
+        for scratch in anywhere("held") {
+            scratch.write("a");
+            scratch.write("b");
+            let shown = scratch.shown(&["a", "b"]);
+            let picked = scratch.held(&shown);
+            if !picked.held.iter().all(Option::is_some) {
+                // A stick keeps what is held: without it nothing would be checked there.
+                assert!(!sticks().iter().any(|stick| scratch.0.starts_with(stick)), "not held in {}", scratch.0.display());
+                println!("nothing is held in {}", scratch.0.display());
+                continue;
+            }
+            println!("held in {}", scratch.0.display());
+            assert_eq!(same(look(&picked)).items.len(), 2);
+            // Another file takes the name, for an Open and for a Save over a file.
+            fs::rename(scratch.write("new"), scratch.0.join("b")).expect("replaced");
+            for may_be_new in [false, true] {
+                assert_eq!(changed(look(&Picked { may_be_new, ..picked.clone() })), [1]);
+            }
+            // What is not held is compared by what was shown, alone.
+            let mut partly = picked.clone();
+            partly.held[2] = None;
+            for without in [shown, partly] {
+                if scratch.proves() {
+                    assert_eq!(changed(look(&without)), [1]);
+                } else {
+                    assert_eq!(same(look(&without)).items.len(), 2);
+                }
+            }
+            // One that was let go says nothing: the folder counts as gone, and no file as changed.
+            for place in [0, 2] {
+                scratch.write("b");
+                let picked = scratch.held(&scratch.shown(&["a", "b"]));
+                picked.held[place].as_ref().expect("held").release();
+                assert!(matches!(look(&picked), Looked::FolderUnavailable), "{place}");
+                fs::remove_file(scratch.0.join("b")).expect("removed");
+                assert!(matches!(look(&picked), Looked::FolderUnavailable), "{place}");
+            }
+            // Another folder under the same name is not the one that is held.
+            let inner = Scratch(scratch.0.join("inner"));
+            fs::create_dir(&inner.0).expect("a folder");
+            inner.write("a");
+            let picked = inner.held(&inner.shown(&["a"]));
+            fs::rename(&inner.0, scratch.0.join("moved")).expect("moved");
+            fs::create_dir(&inner.0).expect("another folder");
+            inner.write("a");
+            assert!(matches!(look(&picked), Looked::FolderUnavailable));
         }
     }
 

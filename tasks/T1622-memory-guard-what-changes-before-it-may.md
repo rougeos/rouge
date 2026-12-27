@@ -5,7 +5,8 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-27T18:49Z
+updated: 2026-12-27T20:09Z
+blocked: Accepted, pausing off; lands with the fifteenth. Before pausing is switched on: the desktop's dialog, and both outside readers once more
 parent: T1308
 ---
 
@@ -36,3 +37,5 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-27T18:17Z The third reading's points are sorted. The core gets a simpler form instead of single repairs: one table of what is wanted and what is known, one function that compares them, and a test that tries every order of events against a stand-in kernel. Pausing stays off.
 - 2026-12-27T18:40Z Rebuilt as wish against fact, with the all-orders test; green locally, committed, not pushed: it came out larger, so the coordinator sees it first.
 - 2026-12-27T18:49Z Four points done, main merged, one stale and one reworded guest check; pushed for [integrity:memory].
+- 2026-12-27T20:08Z base/guard-pause at 9eea99ea0: base run and accounts-root green; with the coordinator to merge, pausing off.
+- 2026-12-27T20:09Z blocked: Accepted, pausing off; lands with the fifteenth. Before pausing is switched on: the desktop's dialog, and both outside readers once more
