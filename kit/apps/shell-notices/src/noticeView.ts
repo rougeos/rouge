@@ -11,8 +11,8 @@ import { CRITICAL, dataOf, type NoticeKind, type NoticeRow } from "./rules.ts";
 
 export interface NoticeView {
   readonly id: number;
-  readonly kind: NoticeKind;
-  /** The app it is about; empty for the desktop's own. */
+  readonly kind: NoticeKind | "app";
+  /** The app it is about or from; empty for the others of the desktop's own. */
   readonly app: string;
   /** When it came, in milliseconds since the epoch. */
   readonly posted: number;
@@ -50,12 +50,14 @@ function timeOf(posted: number, now: number): Text {
   return t`${hour}:${minute} ${select(half, { am: "AM", other: "PM" })}`;
 }
 
-function words(row: NoticeRow & { readonly kind: NoticeKind }, appName: string): Pick<NoticeView, "title" | "body"> {
+function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {
   const { bytes = 0, percent } = dataOf(row);
   const isSmall = bytes < 1e9;
   const size = isSmall ? Math.round(bytes / 1e6) : Math.round(bytes / 1e8) / 10;
   const unit = select(isSmall ? "mb" : "gb", { mb: "MB", other: "GB" });
   switch (row.kind) {
+    case null:
+      return { title: row.title || appName, body: row.body ?? "" };
     case "appQuit":
       return { title: t`${appName} quit unexpectedly`, body: t`You can open it again.` };
     case "changesLost":
@@ -72,21 +74,21 @@ function words(row: NoticeRow & { readonly kind: NoticeKind }, appName: string):
   }
 }
 
-export function noticeView(row: NoticeRow & { readonly kind: NoticeKind }, names: ReadonlyMap<string, string>, icons: ReadonlyMap<string, AppIconFile>, now: number): NoticeView {
-  const isQuit = row.kind === "appQuit";
-  const name = isQuit ? names.get(row.app) || row.app : "";
+export function noticeView(row: NoticeRow, names: ReadonlyMap<string, string>, icons: ReadonlyMap<string, AppIconFile>, now: number): NoticeView {
+  const hasApp = row.app !== "";
+  const name = names.get(row.app) || row.app;
   return {
     id: row.id,
-    kind: row.kind,
+    kind: row.kind ?? "app",
     app: row.app,
     posted: row.posted,
-    appName: isQuit ? name : t`System`,
-    icon: isQuit ? icons.get(row.app) : undefined,
+    appName: hasApp ? name : t`System`,
+    icon: icons.get(row.app),
     ...words(row, name),
     time: timeOf(row.posted, now),
-    actions: isQuit ? [{ id: "open", label: t`Open Again` }] : [],
+    actions: row.kind === "appQuit" ? [{ id: "open", label: t`Open Again` }] : [],
     isCritical: CRITICAL.has(row.kind),
     isUnread: row.isSeen === 0,
-    isOpenable: isQuit,
+    isOpenable: hasApp,
   };
 }
