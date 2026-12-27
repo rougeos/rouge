@@ -5,7 +5,7 @@ status: in-progress
 owner: Files search agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:13Z
+updated: 2026-12-27T00:21Z
 blocked: Waiting for both Linux results and a comparison with the files landed on main.
 parent: T658
 ---
@@ -40,3 +40,4 @@ Keep the locale of the existing sort for the search comparison and treat canonic
 - 2026-12-27T00:13Z I verified the signature on dbb5a0e8c and matched both files to the patch I tested. Both new cases failed on the parent. Strict types and 96 focused checks passed on the draft, with nine Linux skips.
   - Kit has the change for a combined run. The faster comparison needed no additional cache.
 - 2026-12-27T00:13Z blocked: Waiting for both Linux results and a comparison with the files landed on main.
+- 2026-12-27T00:21Z Kit confirmed dbb5a0e8c for the 35th combined run on both Linux targets.
