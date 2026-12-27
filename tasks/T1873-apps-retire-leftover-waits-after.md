@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:42Z
+updated: 2026-12-27T06:44Z
 parent: T118
 ---
 
@@ -48,6 +48,8 @@ Check which background jobs still serve current work when memory pressure delays
   - Both Apps watches were active, pressure was normal and the swap-out counter held steady across the two readings. No additional stalled job identified.
 - 2026-12-27T06:42Z At 06:38 UTC two jobs in the shared queue overlapped. The Mac had been at normal pressure when image packaging started alongside compositor tests. The warning followed, with 6.05 GiB of swap writes by 06:39:55. The VM’s measured host footprint reached 26.5 GiB. Apps paused both local replays.
   - Both jobs advanced. The Mac coordinator agreed to run the next image unpack and seal alone and measure before and after. The separate cost of each job remains unknown.
+- 2026-12-27T06:44Z Kit identified the other job as its desktop build. Kit will send future builds tonight to hosted machines. The image packaging was the Mac job. The OS tests began later. Total swap writes increased by 6.77 GiB between 06:38:50 and 06:41:45 UTC and held steady through 06:44:29.
+  - I verified the OS proposal in 70ff92067. It gives the local disk build a 6 GiB soft memory threshold. OS will compare the next two builds with and without it. This change has yet to be measured.
 
 ## Result
 
