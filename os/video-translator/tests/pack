@@ -43,6 +43,7 @@ deblock=2,-1:ref=5:bframes=6:open-gop=1"
 film simple 416x240 yuv420p 50 "8 bits, small, few tools" "wpp=0:sao=0:deblock=0:bframes=0:ref=1:weightp=0"
 film plain 1280x720 yuv420p 50 "8 bits, usual settings" keyint=30
 film pairs 416x240 yuv420p 50 "8 bits, two slices a picture" slices=2
+film many 1280x720 yuv420p 50 "8 bits, twelve slices a picture" slices=12:ctu=32
 film tools 1918x1078 yuv420p 50 "8 bits, many tools, an odd size" "$tools:scaling-list=default"
 film lists 1280x720 yuv420p 25 "8 bits, scaling lists of its own" "scaling-list=$out/films/lists.txt"
 film deep 1280x720 yuv420p10le 50 "10 bits, usual settings" keyint=30
