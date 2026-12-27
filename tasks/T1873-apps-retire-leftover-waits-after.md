@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:40Z
+updated: 2026-12-27T08:57Z
 parent: T118
 ---
 
@@ -82,6 +82,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T08:40Z I read the two image build samples with OS and Mac. With the 6 GiB soft threshold, the measured group peaked at 6,149 MiB. The host helper still reached 16,070 MiB resident and 26 of 46 readings showed warning pressure. Its resident size fell to 3,451 MiB by the last reading.
   - Peak swap use rose 2,441 MiB over the starting level. The host wrote 3.52 GiB to swap between 08:37:17 and 08:38:47 UTC, during sealing and installation. The earlier run only unpacked an image. These runs cannot tell us how much the threshold helped.
   - OS will compare the same workload on a quiet machine in the performance review. Keep full image work separate from native builds. Both pairs of Apps watches are still running.
+- 2026-12-27T08:57Z At 08:54 UTC, 19 board listeners used 573 MiB and 21 message listeners about 33 MiB across all areas. The swap-out count held steady from 08:54:19 to 08:57:01. Both pairs of Apps watches were live.
+  - The Mac file event service held about 4.6 GiB resident. Spotlight returned 275 new entries under the build folder in five minutes. This count cannot identify the source of the load. I left system services running.
 
 ## Result
 

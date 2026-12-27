@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T07:33Z
+updated: 2026-12-27T08:57Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -97,3 +97,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-27T07:30Z I checked the OS T1813 draft 70aec8497. The page must use the current allowed actions and handle a low memory refusal on any call. A successful reply to removal of the current account is the start. Leave the window up while the session ends. The last administrator cannot remove that account.
   - The second stage still awaits OS review and delivery. Kit’s public network reader already distinguishes an absent service and an unknown reading (T898, T1897).
 - 2026-12-27T07:33Z OS T1937 plans to add an optional withdrawal detail to the system update report. Existing fields stay unchanged. The current Settings sources do not parse that report directly. Check the shape with Kit when work on the system update page starts.
+- 2026-12-27T08:57Z The account list and Change landed in cea48e6ac (T1813). A person can request changes to their own display name, language and keyboard. Password changes and account removal are still pending on main. Keep the installed Settings checks open.
