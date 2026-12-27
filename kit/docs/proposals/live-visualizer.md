@@ -62,11 +62,10 @@ The bar watches `sound.levels` only while all of these hold; without a watch the
 
 - The player shown is `playing`, and the bar shows the song's level.
 - The output is not muted (`sound.output`).
-- The desktop is not away. **The bar cannot know this today:** the compositor's feed says nothing
-  of the lock. Pick: the feed gains `"away":true` while locked or while another console is shown.
-  That is a small change of `desktop/compositor`, in our area. Nothing turns screens off yet.
-- Reduce Motion is off. **The system has no such setting yet** (the bar's known limit), so the
-  controller takes it as an input, false for now. When true: no watch, a still picture.
+- The screen is not locked. The feed's `locked` (`watchLocked`) says it, and the lock covers sleep
+  and another console too; nothing turns screens off yet, so no new word was needed.
+- Reduce Motion is off (`appearance.settings`). When it is on: no watch, the still bars.
+- The bar's item is seen: not grown into the panel or the new-song moment.
 
 Under a full-screen window the bar is covered and does not know it, so the helper goes on.
 

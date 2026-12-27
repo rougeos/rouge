@@ -137,7 +137,8 @@ def player_checks():
         shown_surface(bar)
         time.sleep(2.0)
         check("nowPlaying.none-without-player", label() is None, {"item": label()})
-        check("nowPlaying.records-nothing-without-player", not os.path.exists(os.path.join(sound, "record.starts")))
+        check("nowPlaying.records-nothing-without-player", not os.path.exists(os.path.join(sound, "record.starts")),
+              {"starts": os.path.exists(os.path.join(sound, "record.starts"))})
 
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         playing = wait(label, lambda l: l == "Now Playing: Salt, Nord")
@@ -253,7 +254,7 @@ def player_checks():
 
         player.stop()
         player = None
-        check("nowPlaying.records-nothing-once-its-player-is-gone", records(False))
+        check("nowPlaying.records-nothing-once-its-player-is-gone", records(False), {"recording": is_recording()})
         gone = wait(label, lambda l: l is None)
         check("nowPlaying.gone-with-its-player", gone is None, {"item": gone})
     except Exception as e:

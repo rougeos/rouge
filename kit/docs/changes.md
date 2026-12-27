@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: what the computer plays, as four levels, and a source read only some of the time**
+  (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
+  times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
+  `undefined` for "nothing to watch now" and answers `unknown`. Nothing to change.
 - **Note: emoji are larger in small text, as on the Mac** (T131; the owner, 2026-12-27: "As close as
   possible to Mac size is what we're aiming for."). 1.25 em up to 16 pt, half a point more for each point
   of text above that, one em from 24 pt; monospace text keeps one em. The line, the caret and the selection
