@@ -44,7 +44,7 @@ impl Spring {
 
     /// Something let go at that speed: what the way it takes now begins with (`new`'s `before`).
     pub fn at_speed(speed: f64) -> Spring {
-        Spring { left: 0.0, speed, rate: 1.0, since: None }
+        Spring { left: 0.0, speed, rate: 1.0, since: None, is_first: false }
     }
 
     /// The same way, `t` later.
