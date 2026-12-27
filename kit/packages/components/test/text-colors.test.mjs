@@ -50,6 +50,7 @@ const UNNAMED = [
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#ff453a]", "the pointer's drawing"],
   ["shell-painter/src/spinnerPhase.tsx", "[#828282]", "the pointer's drawing"],
+  ["shell-painter/src/spinnerPhase.tsx", "white", "the ring over a stuck window, on its dimming"],
   ["components/src/windowControl.tsx", "black/55", "the sign in a window's light, on the light's color"],
 ];
 
@@ -57,6 +58,7 @@ const UNNAMED = [
  *  their own. */
 const ACCENT_MARKS = [
   ["components/src/list.tsx", "IconCell"],
+  ["components/src/spinner.tsx", "Box"],
   ["components/src/table.tsx", "CellIcon"],
   ["tasks/src/choice.tsx", "OptionMark"],
   ["tasks/src/details.tsx", "StatusLine"],
