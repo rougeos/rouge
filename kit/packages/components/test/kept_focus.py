@@ -16,7 +16,7 @@ the app's own and one inside a box that is switched off around it:
 
 Then: the others inside that box, which get no keyboard either; what is typed in the same turn as the field is switched off, while the app is busy; paste, cut and
 undo in a field, and a paste asked for before it; an input method's open composition; another
-window taking the keyboard for a moment; a press on
+app's window taking the keyboard for a moment; a press on
 what is kept; a button that switches itself off by its own press; Escape; the page moving the focus.
 
     python3 packages/components/test/kept_focus.py   # Linux, after building test/app/keptFocus.tsx
@@ -363,36 +363,37 @@ def composing(a):
         time.sleep(0.3)
 
 
-def windows():
-    """The session's windows: each one's title and whether it has the keyboard."""
+def front_pid():
+    """The process whose window has the keyboard."""
     said = subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout
-    found, rest = [], [json.loads(said)]
+    rest = [json.loads(said)]
     while rest:
         n = rest.pop()
         rest += n.get("nodes", []) + n.get("floating_nodes", [])
-        if n.get("pid"):
-            found.append((n.get("name"), n.get("focused")))
-    return found
+        if n.get("pid") and n.get("focused"):
+            return n["pid"]
+    return None
 
 
 def window_loses_the_keyboard(a):
-    """Another window in front for a moment while the field is switched off, and the app at work."""
+    """Another app's window in front for a moment while the field is switched off, and this app at
+    work meanwhile."""
     ok = tab_to(a, "field")
     empty(a)
     typed("ab")
     ok = ok and is_out(a, "field", "ab")
     switch_off(a)
     forget(a)
-    key("ctrl+w")
-    time.sleep(1.0)
-    settled(a)
-    # Typed in the other window, which has no element with the keyboard: the app hears it, and so
-    # takes a batch while this window is without the keyboard.
-    typed("q")
-    had = wait_for(lambda: "window:q" in heard(a))
-    check("kept.window.another-window-had-the-keyboard", had, (heard(a), windows()))
-    key("ctrl+w")
-    time.sleep(1.0)
+    key("ctrl+t")
+    other = App(bundle=BUNDLE, size="300x300", n=2, painter="cpu")
+    try:
+        other.wait_first_frame(30)
+        away = wait_for(lambda: front_pid() == other.p.pid) and "later" not in heard(a)
+        had = away and wait_for(lambda: heard(a) == ["later"], 8) and front_pid() == other.p.pid
+    finally:
+        other.stop()
+    check("kept.window.the-app-was-at-work-without-the-keyboard", had, (front_pid(), heard(a)))
+    ok = ok and wait_for(lambda: front_pid() == a.p.pid)
     settled(a)
     forget(a)
     typed("x")

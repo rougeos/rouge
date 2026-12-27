@@ -3,7 +3,7 @@
 // enabled; an element of the app's own that hears every press; two inside a box that is switched off
 // around them; a button that switches itself off by its own press; and all that the app hears.
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
-import { addFieldListener, addKeyListener, instantly, native, render, Window, type HostNode } from "@rouge-kit/react";
+import { addFieldListener, addKeyListener, instantly, native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Dialog, Row, SegmentedControl, Select, Slider, Switch, TextArea, TextInput } from "../../src/index.ts";
 
@@ -12,6 +12,9 @@ import { Button, Column, Dialog, Row, SegmentedControl, Select, Slider, Switch, 
 //
 
 const OPTIONS = [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }];
+
+// How long after Control+T the app has something of its own to say: another app's window is up by then.
+const LATER_MS = 4000;
 
 // How long the app is busy after it switched everything off in answer to Return in the field.
 const BUSY_MS = 600;
@@ -85,7 +88,6 @@ const App: FC = () => {
   const [field, setField] = useState("");
   const [area, setArea] = useState("");
   const [heard, setHeard] = useState<readonly string[]>([]);
-  const [isAside, setIsAside] = useState(false);
   const other = useRef<HostNode>(null);
   // Does an edit in the field that has the keyboard, as an app's Edit menu does.
   const edit = useRef<(what: "paste" | "undo") => void>(undefined);
@@ -110,7 +112,7 @@ const App: FC = () => {
       edit.current?.(e.key === "j" ? "paste" : "undo");
       return instantly(() => setIsOff(true));
     }
-    if (e.cmd && e.key === "w") return setIsAside(before => !before);
+    if (e.cmd && e.key === "t") return void setTimeout(() => hear("later"), LATER_MS);
     if (e.cmd && e.key === "i") {
       setField("");
       setArea("");
@@ -152,7 +154,6 @@ const App: FC = () => {
   );
 
   return (
-    <>
     <Page>
       {isOpen ? undefined : readouts}
       {isOpen ? (
@@ -198,14 +199,6 @@ const App: FC = () => {
         </Dialog>
       ) : undefined}
     </Page>
-    {isAside ? (
-      <Window title="Aside" onClose={() => setIsAside(false)}>
-        <Page testID="aside">
-          <Readout>Aside</Readout>
-        </Page>
-      </Window>
-    ) : undefined}
-    </>
   );
 };
 
