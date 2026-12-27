@@ -18,6 +18,10 @@ pub fn set_reduced_motion(on: bool) {
     REDUCED.store(on, Ordering::Relaxed);
 }
 
+pub(crate) fn is_reduced_motion() -> bool {
+    REDUCED.load(Ordering::Relaxed)
+}
+
 /// `loop-blink` (a chosen menu row, T1592): unseen, and at 50 ms seen, in one step; it holds there.
 const BLINK: &[Beat] = &[
     Beat::new(0.0).opacity(0.0),

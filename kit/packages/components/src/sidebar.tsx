@@ -236,6 +236,8 @@ export interface SidebarProps {
    *  sections in the new order. For a keyboard and a screen reader, give the same in the row's menu
    *  (Move Up, Move Down). */
   readonly onReorder?: (id: string, before: string | null) => void;
+  /** Previews only, until one is chosen: what shows where a dragged row would go. */
+  readonly reorderDrawing?: "line" | "room";
 }
 
 //
@@ -514,7 +516,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
-    onSelect, onExpandedChange, onAction, onReorder,
+    onSelect, onExpandedChange, onAction, onReorder, reorderDrawing = "line",
   } = props;
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -747,7 +749,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         $bounce={shouldBounce}
         reorder={onReorder && {
           blockField: "block", groupField: "group", movableField: "isMovable", onReorder,
-          line: <DropLine />,
+          line: reorderDrawing === "line" ? <DropLine /> : undefined,
           lift: <Lift />,
         }}
         items={records}

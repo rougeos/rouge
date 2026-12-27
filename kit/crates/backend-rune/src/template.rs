@@ -165,6 +165,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let dragged = crate::reorder::drawn(h, id, est);
     let drag_revision = if is_reorderable { crate::reorder::revision() } else { 0 };
     let held = dragged.as_ref().map(|d| d.block.clone());
+    // Without a line to draw, the rows make room.
+    let makes_room = is_reorderable && slotted(&tree, id, "reorder-line").is_none();
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
     // A list that follows its end lands added rows at their full height at once (D70): the
@@ -195,11 +197,23 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                     }
                     None => {
                         let build_row = || crate::group_focus::within(&groups, || row(h, id, i, &inh, env)).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE));
-                        match held.as_deref().and_then(|block| crate::reorder::part(h, id, i, block)) {
-                            // What is dragged stays in its place, dimmed; what is under it is closed.
-                            Some(crate::reorder::Part::Own) => build_row().opacity(crate::reorder::LEFT_OPACITY),
-                            Some(crate::reorder::Part::Under) => el().h(0.0).w_full().motion(rune::Spring::NONE),
-                            None => build_row(),
+                        let Some(block) = held.as_deref() else { return build_row() };
+                        let part = crate::reorder::part(h, id, i, block);
+                        if matches!(part, Some(crate::reorder::Part::Under)) {
+                            return el().h(0.0).w_full().motion(rune::Spring::NONE);
+                        }
+                        let is_own = part.is_some();
+                        // What is dragged stays in its place, dimmed, or leaves it to the room.
+                        let row = match (is_own, makes_room) {
+                            (true, false) => build_row().opacity(crate::reorder::LEFT_OPACITY),
+                            (true, true) => build_row().opacity(0.0),
+                            (false, _) => build_row(),
+                        };
+                        let key = h.tree().lists.get(&id).map(|d| d.key(i)).unwrap_or_default();
+                        match (makes_room && !is_own).then(|| crate::reorder::aside(h, id, est, i, &key)).flatten() {
+                            Some(aside) if crate::paint::is_reduced_motion() => row.live_offset(&aside),
+                            Some(aside) => row.live_offset(aside.smooth(crate::paint::spring(kit_core::theme::LAYOUT_SPRING))),
+                            None => row,
                         }
                     }
                 }
@@ -247,9 +261,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         .claims_drag_axis(false);
     if let Some(d) = dragged {
         let part = |name: &str| {
-            let tree = h.tree();
-            let child = tree.nodes.get(&id)?.children.iter().copied().find(|c| tree.nodes.get(c).is_some_and(|c| c.props.slot.as_deref() == Some(name)));
-            drop(tree);
+            let child = slotted(&h.tree(), id, name);
             child.map(|c| build(h, c, &drag_inh, env, None))
         };
         if let Some(copy) = copy_of(h, id, &d.block, &drag_inh, env) {
@@ -263,6 +275,11 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         }
     }
     view.scroll_drag_auto_scroll(crate::reorder::edge_scroll()).child(content)
+}
+
+/// The child of list `id` drawn as its part `name`.
+fn slotted(tree: &kit_core::tree::Tree, id: NodeId, name: &str) -> Option<NodeId> {
+    tree.nodes.get(&id)?.children.iter().copied().find(|c| tree.nodes.get(c).is_some_and(|c| c.props.slot.as_deref() == Some(name)))
 }
 
 /// The dragged row drawn once more, from nodes of its own that no action or test name leads to.

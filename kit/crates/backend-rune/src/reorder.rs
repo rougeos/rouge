@@ -39,6 +39,8 @@ struct Held {
     /// The input of the release: the line and the copy stay until the batch that answers it.
     waiting: Option<u64>,
     copy: Live<[f32; 2]>,
+    /// Where the rows make room instead of a line: how far each row, by key, has moved aside.
+    aside: HashMap<String, Live<[f32; 2]>>,
 }
 
 thread_local! {
@@ -101,7 +103,7 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
                     lists.remove(&id);
                     return;
                 };
-                let held = Held { block: block.to_string(), press_y: d.y, y: d.y, is_moving: false, is_inside: true, waiting: None, copy: Live::new([0.0, 0.0]) };
+                let held = Held { block: block.to_string(), press_y: d.y, y: d.y, is_moving: false, is_inside: true, waiting: None, copy: Live::new([0.0, 0.0]), aside: HashMap::new() };
                 lists.insert(id, held);
                 // Numbered as a drag's inputs are, so that its delay and frames are measured
                 // (drags.rs).
@@ -148,6 +150,31 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
             }
         }
     });
+}
+
+/// How far row `i`, keyed `key`, stands aside so that the room is where the dragged row would go:
+/// the rows between its own place and that one move by a row. `rows` under the dragged one are
+/// closed, so they are not counted.
+pub(crate) fn aside(h: &Host, id: NodeId, row_height: f32, i: usize, key: &str) -> Option<Live<[f32; 2]>> {
+    let rows = rows(h, id)?;
+    LISTS.with(|lists| {
+        let mut lists = lists.borrow_mut();
+        let held = lists.get_mut(&id).filter(|held| held.is_moving)?;
+        let own = rows.iter().position(|r| r.block == held.block)?;
+        let under = rows.iter().filter(|r| r.block == held.block).count() - 1;
+        let at = if i > own { i.saturating_sub(under) } else { i };
+        let to = placed(&rows, row_height, held).map_or(own, |p| (p.at / row_height).round() as usize);
+        let by = if at > own && at < to {
+            -row_height
+        } else if at >= to && at < own {
+            row_height
+        } else {
+            0.0
+        };
+        let live = held.aside.entry(key.to_string()).or_insert_with(|| Live::new([0.0, 0.0]));
+        live.set([0.0, by]);
+        Some(live.clone())
+    })
 }
 
 pub(crate) fn drawn(h: &Host, id: NodeId, row_height: f32) -> Option<Drawn> {

@@ -255,18 +255,27 @@ const moved = (items: readonly SidebarItem[], id: string, before: string | null)
   return [...rest.slice(0, at), ...items.filter(one => one.id === id), ...rest.slice(at)];
 };
 
-const Reorderable: FC = () => {
+interface ReorderableProps {
+  readonly drawing: "line" | "room";
+}
+
+const Reorderable: FC<ReorderableProps> = props => {
+  const { drawing } = props;
   const [items, setItems] = useState(MOVABLE);
 
   return (
-    <Sidebar label="Favorites" testID="sb-reorder" defaultSelected="projects" defaultExpanded={["documents"]}
+    <Sidebar label="Favorites" testID={`sb-reorder-${drawing}`} reorderDrawing={drawing} defaultSelected="projects" defaultExpanded={["documents"]}
       sections={[{ id: "fav", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }]}
       onReorder={(id, before) => setItems(all => moved(all, id, before))} />
   );
 };
 
-export const SidebarReorder = entry("Sidebar: rows in another order", () => (
-  <LongPane><Reorderable /></LongPane>
+export const SidebarReorderLine = entry("Sidebar: rows in another order, a line", () => (
+  <LongPane><Reorderable drawing="line" /></LongPane>
+), { group: "Components/Sidebar", size: [260, 460] });
+
+export const SidebarReorderRoom = entry("Sidebar: rows in another order, rows make room", () => (
+  <LongPane><Reorderable drawing="room" /></LongPane>
 ), { group: "Components/Sidebar", size: [260, 460] });
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (

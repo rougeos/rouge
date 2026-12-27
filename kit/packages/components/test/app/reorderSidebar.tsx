@@ -88,7 +88,7 @@ const Example: FC = () => {
   return (
     <Page>
       <Pane>
-        <Sidebar testID="sb" label="Places" sections={sections} selected={selected} defaultExpanded={["documents"]} onSelect={setSelected} onReorder={onReorder} />
+        <Sidebar testID="sb" label="Places" sections={sections} selected={selected} defaultExpanded={["documents"]} onSelect={setSelected} onReorder={onReorder} reorderDrawing={process.env.DRAWING === "room" ? "room" : "line"} />
       </Pane>
       <Out id="order" value={favorites.map(one => one.id).join(" ")} />
       <Out id="more" value={more.slice(0, 3).map(one => one.id).join(" ")} />
