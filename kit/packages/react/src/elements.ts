@@ -7,6 +7,7 @@
 import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
+import type { Password } from "./password.ts";
 import type { HostNode } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
@@ -373,6 +374,10 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
+   *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
+   *  and takes no `value`. One field for one password. */
+  password?: Password;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;

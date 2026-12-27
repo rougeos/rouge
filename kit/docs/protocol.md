@@ -190,6 +190,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["sh", id, place]` | Show a place in a list, a scroll view or a `multiline` `input` at once, in the frame that draws this batch: `"start"`, `"end"` (its left and right ends for a scroll view that scrolls sideways only, its top and bottom for any other), `{"offset": points}` from its start, along the same way (one that scrolls both ways keeps its place sideways), or `{"offset": {"x", "y"}}` both ways, as the `scroll` event tells it, `{"row": key}` (a template list's record, centred unless already in view), `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection), or `{"top": {"key": key, "inset": 8}}` (that record's row as the first in view: its top `inset` points below the list's edge, or, with no `inset`, clear of the list's whole `scroll-fade` there; as far as the list scrolls, near its end). Sent with the ops that change the rows, the new rows are first drawn at that place. |
 | `["it", id, text]` | Insert text at an input's caret, over its selection, as a paste does: one undo step, told with `input` and then `selection`. A one-line input takes line breaks as a space. While an input method composes in the input, the text waits, and goes in after what was composed. A `disabled` input ignores it, and so does a `secure` one, which answers no `caret` request either (`native.insertText`). |
 | `["ed", id, edit]` | Do an edit in an input as the edit's key does there: `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`. Told as the key's is (`input`, `selection`). One it can do nothing with changes nothing, the clipboard included; a `disabled` input ignores them all (`native.edit`; T1094). |
+| `["cp", id]` | Empty a password field (`password.clear()`; D248). Any other input ignores it. |
 | `["rv", id]` | Bring any node into view by the smallest move, both ways, at once, in the frame that draws this batch: in the nearest scroll view around it that scrolls up and down, and the nearest that scrolls sideways. A node already in full view moves nothing. (`native.reveal`; a template list's row: `sh` with `visible`.) |
 | `["ff", id, ask]` | Give the keyboard's focus to the node, or to the first thing inside it that can take it, and bring the node into view as `rv` does (`native.focusFirst`). What can take it: what says `focusable`, a pressable that does not refuse, a field, a range control, a surface, a template list with such rows; nothing hidden or disabled. Judged on the tree as the whole batch leaves it, and answered by the event `focusedfirst`; with nothing to focus, neither the focus nor a scroll moves. The ring follows `f`'s rule: drawn if the last input was the keyboard. |
 | `["fp", id, ask]` | Ask where what has the keyboard's focus inside the node is, in the frame now on screen (`native.focusPlace`). Answered by the event `focusplace`; moves nothing. A dialog asks it once it is open, so that nothing out of view keeps the focus (T915). |
@@ -272,6 +273,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline` | An input's initial text and configuration. |
+| `password` | `{"key": number, "repeats": key}`: the input asks for a password, whose text the client is never told (see "Passwords"). `key` is the client's number for it; `repeats`, optional, the one it has to be the same as. The input is `secure` and of one line, and takes no `v`. |
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
@@ -514,6 +516,22 @@ than the field's latest edit, and an answer equal to the field's text (an echo),
 client never undoes typing; an answer to the latest edit that differs (the client rejected or
 reformatted the edit) replaces the text.
 
+### Passwords
+
+An `input` with `password` asks for a password that the client never has (D248,
+[proposals/password-field.md](proposals/password-field.md)). Its text is in the native side's editor alone.
+
+- It sends no `input` and no `selection`, and its `submit` has an empty `v`. `password` says what the
+  client may know, when it changes.
+- Of the keys pressed in it, `keydown` and `key` tell Enter, Escape, Tab and those with Command or
+  Control, wherever in the tree a node's `keys` ask for more. The others end in the field, or are told
+  to nobody.
+- It takes 1,024 bytes. A letter or a paste that does not fit goes in not at all.
+- It is emptied by `cp`, when it leaves the tree or gets another `key`, and after five minutes without a
+  key in it.
+- While one holds something, the process's own limit for a core dump is zero.
+- The inspect tree says `empty` or `filled` among its states, and nothing else of it.
+
 ## Events
 
 JSON strings passed to `onEvent`, with `t` naming the event.
@@ -525,6 +543,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
 | `input`, `submit` | `id`, `v` (text), `seq`; `submit` has `early` too |
+| `password` | `id`, `empty`, `same`: whether a password field holds nothing, and whether it holds the same as the one it repeats (never while empty). Sent when either changes. `expired`, present (true) only when it was emptied because nobody had touched it for five minutes |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
@@ -598,7 +617,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `navigate`, `input`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `navigate`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to

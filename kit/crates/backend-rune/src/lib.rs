@@ -55,6 +55,7 @@ mod paint;
 #[cfg(target_os = "linux")]
 mod painter;
 mod paragraph;
+mod password;
 mod picture;
 #[cfg(target_os = "linux")]
 mod ping;

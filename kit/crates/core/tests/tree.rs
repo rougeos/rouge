@@ -175,6 +175,30 @@ fn input_configuration_changes_are_reported() {
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
+// A password field (`password`, D248): secure and of one line whatever else it says, its text never in
+// the tree, and what the interface knows of it told once.
+#[test]
+fn a_password_is_never_in_the_tree() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"password":{"key":7},"multiline":true}],["c",2,"input",{"password":{"key":8,"repeats":7}}],["c",3,"input",{}]]"#);
+    assert!(t.nodes[&1].props.secure && t.inputs[&1].secure && !t.inputs[&1].multiline);
+    assert_eq!((t.repeated_by(2), t.repeated_by(1), t.repeated_by(3)), (Some(1), None, None));
+    t.take_effects();
+    // No value goes in, and none is told.
+    assert_eq!(t.apply(Op::Value { id: 1, value: "a".into(), ack: 0 }), Ok(false));
+    assert_eq!(t.apply(Op::ClearPassword { id: 1 }), Ok(true));
+    assert_eq!(t.apply(Op::ClearPassword { id: 3 }), Ok(false));
+    assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1)]);
+    let typed = PasswordTold { empty: false, same: false };
+    assert!(t.password_is(1, typed) && !t.password_is(1, typed) && !t.password_is(3, typed));
+    // An ordinary field from here on, or another password's: it has nothing of the one before.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": {"key": 9}})), classes: None }).unwrap();
+    assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1), Effect::InputConfigured(1)]);
+    assert_eq!(t.inputs[&1].told, PasswordTold::default());
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": null})), classes: None }).unwrap();
+    assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1), Effect::InputConfigured(1)]);
+}
+
 // What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure
 // field never anything, whatever it is given: its text is never handed to a spell checker (T317,
 // D216).

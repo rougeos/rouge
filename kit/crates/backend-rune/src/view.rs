@@ -286,7 +286,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
-            crate::script_fonts::prepare(&edit.text);
+            // A secure field draws dots.
+            if !p.secure {
+                crate::script_fonts::prepare(&edit.text);
+            }
             // What an input method is composing is drawn before it is part of the text.
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
@@ -333,11 +336,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.return_inserts_newline(true)
             }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
+            if p.password.is_some() {
+                e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::has_room(h, id, content.text()));
+            }
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
                     let seq = h.tree().inputs.get(&id).map(|i| i.seq);
                     if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
-                        emit(Event::Submit { id, v: ed.text.clone(), seq, early: crate::signals::early(h, tx, 0) })
+                        let v = if h.is_password(id) { String::new() } else { ed.text.clone() };
+                        emit(Event::Submit { id, v, seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
                 });
@@ -610,12 +617,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             e = e.no_focus_follows()
         }
     }
-    if let Some(keys) = p.keys.clone().filter(|k| !k.is_empty())
-        && p.listens(listen::KEY)
-    {
+    let keys = p.keys.clone().filter(|k| !k.is_empty() && p.listens(listen::KEY));
+    let is_password = n.kind == Kind::Input && p.password.is_some();
+    if keys.is_some() || is_password {
+        let keys = keys.unwrap_or_default();
         // A text field handles keys such as Escape itself; its own `keys` come first.
         let handler = move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
-            let Some(key) = key_name(&k.key) else { return false };
+            if is_password && crate::password::on_key(h, id, k) {
+                tx.live_only();
+                return true;
+            }
+            let Some(key) = key_name(&k.key).filter(|name| !crate::password::keeps(h, name, k)) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
             // A chord the element does not name goes on to the window (`claims_key`).

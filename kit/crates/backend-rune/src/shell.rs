@@ -216,7 +216,7 @@ pub(crate) fn slots() -> Vec<Slot> {
 
 /// Notes the element the person used, when an event says so: a press, a key or text it took.
 pub(crate) fn note_used(e: &Event) {
-    if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Submit { id, .. } = e {
+    if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Password { id, .. } | Event::Submit { id, .. } = e {
         table().used.node = Some(*id);
     }
 }
@@ -489,7 +489,7 @@ fn trace() -> bool {
 
 /// Keys reaching the surface (the view's own handler), traced with KIT_SHELL_TRACE.
 fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
-    if trace() {
+    if trace() && !h.field_edits.focused.is_some_and(|id| h.is_password(id)) {
         eprintln!("kit: shell surface key: {k:?}");
     }
     crate::view::on_key(h, k, tx)

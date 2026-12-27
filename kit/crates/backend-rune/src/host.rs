@@ -488,6 +488,9 @@ impl Host {
 
     /// Tells the app an input's text, which its editor has just changed.
     pub(crate) fn tell_text(&self, id: NodeId) {
+        if self.is_password(id) {
+            return crate::password::tell(self, id, false);
+        }
         let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
         let seq = self.tree_mut().input_edited(id, &v);
         if let Some(seq) = seq {
@@ -671,6 +674,10 @@ impl Host {
         self.tree().nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
     }
 
+    pub(crate) fn is_password(&self, id: NodeId) -> bool {
+        self.tree().inputs.get(&id).is_some_and(|i| i.password.is_some())
+    }
+
     /// An editor for a text input, with its text and its initial selection.
     fn make_editor(&mut self, id: NodeId) {
         if let Some(i) = self.program.tree().inputs.get(&id) {
@@ -702,6 +709,7 @@ impl Host {
         sh.caret_rects.remove(&id);
         drop(sh);
         self.drop_editor(id);
+        crate::password::gone(self, id);
     }
 
     /// The window this state drew has gone before the app took its content away: no batch will tell it
@@ -726,6 +734,9 @@ impl Host {
                 self.insert_waiting();
             }
             Effect::Edit(id, edit) => self.edit_field(id, edit, tx),
+            Effect::ClearPassword(id) => {
+                crate::password::clear(self, id, false);
+            }
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
             Effect::ScrollTo(key, id, x, y) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
@@ -796,6 +807,10 @@ impl Host {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
                     e.set_single_line(!i.multiline);
+                }
+                // It may repeat another from here on.
+                if self.is_password(id) {
+                    crate::password::tell(self, id, false);
                 }
             }
             Effect::InputRemoved(id) => self.forget_input(id),

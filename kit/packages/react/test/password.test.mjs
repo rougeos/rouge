@@ -1,0 +1,112 @@
+// A password field and its handle (D248): what goes to the native part, and what the app reads. The
+// reconciler runs against a fake native host that keeps what it is sent: no window, no native module.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h, useEffect, useState } from "react";
+
+mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
+const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
+await build({
+  stdin: {
+    contents: 'export { render } from "./reconciler.ts"; export { usePassword } from "./password.ts";',
+    resolveDir: fileURLToPath(new URL("../src", import.meta.url)),
+  },
+  outfile: join(dir, "password.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+  logLevel: "error",
+});
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+
+const ops = [];
+let event;
+globalThis.__kitHost = {
+  connect(listener) { event = (e) => listener(JSON.stringify(e)); },
+  apply(json) { ops.push(...JSON.parse(json).ops); },
+  request() { return "null"; },
+  dropBytes() {},
+};
+const { render, usePassword } = await import(pathToFileURL(join(dir, "password.mjs")).href);
+
+/** After the timers and the commits that are due now. */
+const settled = async () => {
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setImmediate(r));
+};
+const sent = async () => { await settled(); return ops.splice(0); };
+
+const app = { rendered: 0, expired: 0, submitted: [] };
+await new Promise((ready) => {
+  const App = () => {
+    app.next = usePassword();
+    app.again = usePassword({ repeats: app.next, onExpire: () => app.expired++ });
+    [app.place, app.setPlace] = useState(1);
+    app.rendered++;
+    useEffect(ready, []);
+    const again = { ref: (n) => { if (n) app.againId = n.id; }, password: app.again, onSubmit: (text) => app.submitted.push(text) };
+    return h("view", {},
+      h("input", { ref: (n) => { if (n) app.nextId = n.id; }, password: app.next, value: "never sent" }),
+      app.place > 0 ? h("input", { key: app.place, ...again }) : null);
+  };
+  render(h(App));
+});
+const first = await sent();
+
+test("a field is told which password it asks for, and never a text", () => {
+  const made = Object.fromEntries(first.filter((o) => o[0] === "c" && o[2] === "input").map((o) => [o[1], o[3]]));
+  const { key } = made[app.nextId].password;
+  assert.deepEqual(made[app.againId].password, { key: key + 1, repeats: key });
+  assert.ok(made[app.nextId].secure && made[app.againId].secure);
+  assert.ok(!JSON.stringify(first).includes("never sent"));
+});
+
+test("the handle says what the native part tells, and a message it is in has no more", async () => {
+  assert.deepEqual([app.again.isEmpty, app.again.isSame], [true, false]);
+  event({ t: "password", id: app.againId, empty: false, same: true });
+  assert.deepEqual([app.again.isEmpty, app.again.isSame, app.next.isEmpty], [false, true, true]);
+  const { rendered } = app;
+  await settled();
+  assert.ok(app.rendered > rendered, "the app is rendered again");
+  assert.equal(JSON.stringify(app.again), '{"isEmpty":false,"isSame":true}');
+  event({ t: "submit", id: app.againId, v: "", seq: 0 });
+  assert.deepEqual(app.submitted, [""]);
+});
+
+test("clear and focus are the field's", async () => {
+  await sent();
+  app.again.clear();
+  app.again.focus();
+  assert.deepEqual(await sent(), [["cp", app.againId], ["f", app.againId]]);
+});
+
+test("a field that nobody touched for its time says so once", () => {
+  event({ t: "password", id: app.againId, empty: true, same: false, expired: true });
+  assert.deepEqual([app.expired, app.again.isEmpty], [1, true]);
+});
+
+test("another field for the same password starts empty, and the one before says nothing for it", async () => {
+  const before = app.againId;
+  event({ t: "password", id: before, empty: false, same: false });
+  app.setPlace(2);
+  await settled();
+  assert.notEqual(app.againId, before);
+  assert.equal(app.again.isEmpty, true);
+  event({ t: "password", id: app.againId, empty: false, same: false });
+  event({ t: "password", id: before, empty: true, same: false });
+  assert.equal(app.again.isEmpty, false);
+});
+
+test("without its field it is empty, and its calls do nothing", async () => {
+  app.setPlace(0);
+  await settled();
+  assert.equal(app.again.isEmpty, true);
+  await sent();
+  app.again.clear();
+  assert.deepEqual(await sent(), []);
+});

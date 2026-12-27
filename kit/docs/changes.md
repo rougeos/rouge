@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. An app asks for a password and never has it: `PasswordInput`, with `usePassword()` of
+  `@rouge-kit/react`** (D248, T1825; [protocol.md](protocol.md), "Passwords"). The handle says whether
+  something was typed (`isEmpty`) and whether two fields hold the same (`usePassword({ repeats })`,
+  `isSame`); `clear()` empties the field and `focus()` gives it the keyboard. Of the keys pressed in it
+  the app hears Return, Escape, Tab and those with Command or Control. It is emptied when it leaves and
+  after five minutes without a key (`onExpire`: empty what belongs with it). Sending one to a service of
+  ours comes next; until then a page has nothing to do with what is typed.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
