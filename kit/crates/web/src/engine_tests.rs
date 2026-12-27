@@ -3,6 +3,7 @@
 #![cfg(target_os = "linux")]
 
 use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 
 use kit_core::surface::{Cursor, Lent};
@@ -375,26 +376,32 @@ fn an_engine_and_its_pages_fall_silent_in_one_go() {
     let view = both.open();
     both.engine_reads();
     let (shared, looked, id) = (both.app.0.clone(), both.app.0.clone(), view.id);
+    let ((go, goes), (tell, told)) = (mpsc::channel(), mpsc::channel());
     let looks = std::thread::spawn(move || {
-        let mut seen = [0; 2];
-        loop {
-            let s = looked.lock();
-            let Some(run) = &s.run else { return seen };
-            let is_silent = s.views[&id].state.standing == Standing::Silent;
-            assert_eq!(run.is_silent, is_silent, "the engine, and its page");
-            seen[usize::from(is_silent)] += 1;
+        // From before it falls silent until it has.
+        while goes.recv().is_ok() {
+            loop {
+                let s = looked.lock();
+                let is_silent = s.views[&id].state.standing == Standing::Silent;
+                assert_eq!(s.run.as_ref().unwrap().is_silent, is_silent, "the engine, and its page");
+                if is_silent {
+                    break;
+                }
+            }
+            tell.send(()).unwrap();
         }
     });
     for _ in 0..3000 {
+        go.send(()).unwrap();
         drop(shared.fall_silent(shared.lock()));
+        told.recv().expect("in one go");
         view.back();
         both.engine_reads();
         both.app_reads().unwrap();
         assert!(view.state().unwrap().standing == Standing::Live);
     }
-    both.stops();
-    let seen = looks.join().expect("in one go");
-    assert!(seen.iter().all(|n| *n > 100), "{seen:?}: too few to say anything");
+    drop(go);
+    looks.join().unwrap();
 }
 
 /// An app whose engine's program is not there. It counts the starts that got as far as asking for a folder.
@@ -515,6 +522,43 @@ fn an_app_without_threads() {
     minder_ends(&app);
     assert!(has_ended.load(SeqCst), "the one before is waited for");
     assert_eq!(starts.load(SeqCst), 0);
+}
+
+/// One that was killed, and that the system does not give back: somebody traces it, and does not look.
+#[test]
+fn a_program_that_does_not_end_holds_nobody_up() {
+    let mut c = Command::new(std::env::current_exe().unwrap());
+    c.args(["--ignored", "--exact", "engine::tests::a_program_that_is_traced", "--nocapture"]).process_group(0);
+    let mut program = c.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (traces, said) = (program.stdin.take(), program.stdout.take().unwrap());
+    assert!(BufReader::new(said).lines().map_while(Result::ok).any(|l| l.contains("traced: 0")));
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        kill(program);
+        tell.send(()).ok();
+    });
+    assert_eq!(told.recv_timeout(GRACE / 2), Err(mpsc::RecvTimeoutError::Timeout), "it is not given back");
+    assert_eq!(told.recv_timeout(GRACE), Ok(()), "and not waited for");
+    drop(traces);
+}
+
+#[test]
+#[ignore = "started by a_program_that_does_not_end_holds_nobody_up"]
+fn a_program_that_is_traced() {
+    // SAFETY: system calls, and in the new process nothing else: it traces this one until its standard input
+    // ends.
+    unsafe {
+        libc::prctl(libc::PR_SET_PTRACER, libc::PR_SET_PTRACER_ANY, 0, 0, 0);
+        if libc::fork() == 0 {
+            libc::setsid();
+            let traces = libc::ptrace(libc::PTRACE_SEIZE, libc::getppid(), 0, 0);
+            let said = if traces == 0 { c"\ntraced: 0\n" } else { c"\ntraced: no\n" };
+            libc::write(1, said.as_ptr().cast(), said.count_bytes());
+            libc::read(0, [0u8; 1].as_mut_ptr().cast(), 1);
+            libc::_exit(0);
+        }
+    }
+    std::thread::sleep(Duration::from_secs(60));
 }
 
 /// Notes whether nobody held the engine's state when it went.

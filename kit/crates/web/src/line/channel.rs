@@ -8,6 +8,7 @@
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind};
 use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::Builder;
@@ -27,7 +28,7 @@ const CONTROL: usize = unsafe { libc::CMSG_SPACE((HANDLES * size_of::<RawFd>()) 
 
 /// One side's end: `Out` is what it says, `In` what it hears.
 pub struct Line<Out, In> {
-    socket: OwnedFd,
+    socket: ManuallyDrop<OwnedFd>,
     /// Wakes the thread in `next` when something begins to wait here.
     wake: OwnedFd,
     out: Mutex<Outbox<Out>>,
@@ -77,7 +78,7 @@ impl<Out: Message, In: Message> Line<Out, In> {
         let wake = check(unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) })?;
         // SAFETY: just made, and nothing else holds it.
         let wake = unsafe { OwnedFd::from_raw_fd(wake) };
-        Ok(Line { socket, wake, out: Mutex::new(Outbox { waiting: VecDeque::new(), is_held: true, refused: None, ended: None }), heard: PhantomData })
+        Ok(Line { socket: ManuallyDrop::new(socket), wake, out: Mutex::new(Outbox { waiting: VecDeque::new(), is_held: true, refused: None, ended: None }), heard: PhantomData })
     }
 
     /// Says the first word of a line that was held, and lets go of the rest.
@@ -334,8 +335,17 @@ fn files_of(head: &libc::msghdr) -> Vec<OwnedFd> {
     files
 }
 
-/// Closes files that may be anything, on a thread that nobody waits for: closing one asks its file system too.
-/// They are one message's at most, as the line ends with it.
+/// What nobody took goes with this end, and may be anything too.
+impl<Out, In> Drop for Line<Out, In> {
+    fn drop(&mut self) {
+        // SAFETY: nobody has the line any more.
+        let_go(vec![unsafe { ManuallyDrop::take(&mut self.socket) }]);
+    }
+}
+
+/// Closes files that may be anything, on a thread that nobody waits for: closing one asks its file system, and
+/// a connection may wait for its other side. A line has two such threads at most, for the first message with
+/// a file that is no picture, which ends it, and for its own end.
 fn let_go(files: Vec<OwnedFd>) {
     // By their numbers: without a thread they stay open, and this one still does not wait.
     let numbers: Vec<RawFd> = files.into_iter().map(IntoRawFd::into_raw_fd).collect();

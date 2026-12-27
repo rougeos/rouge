@@ -376,6 +376,23 @@ fn a_file_that_is_no_pictures_ends_the_line() {
     }
 }
 
+/// A connection that waits for its other side when it is closed, sent along and never taken.
+#[test]
+fn what_nobody_took_holds_nobody_up() {
+    let far = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut near = std::net::TcpStream::connect(far.local_addr().unwrap()).unwrap();
+    near.set_nonblocking(true).unwrap();
+    while io::Write::write(&mut near, &[0; 1 << 16]).is_ok() {}
+    let waits = libc::linger { l_onoff: 1, l_linger: 10 };
+    // SAFETY: reads `waits`, which is as long as said.
+    check(unsafe { libc::setsockopt(near.as_raw_fd(), libc::SOL_SOCKET, libc::SO_LINGER, (&raw const waits).cast(), size_of_val(&waits) as _) }).unwrap();
+    let (app, engine) = hostile();
+    raw(&engine, b"{}", &[near.into()]);
+    let start = Instant::now();
+    drop(app);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+}
+
 #[test]
 fn a_file_that_nobody_answers_for_holds_nobody_up() {
     alone("line::channel::tests::an_engine_with_a_file_system");

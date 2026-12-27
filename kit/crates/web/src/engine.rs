@@ -795,7 +795,7 @@ impl Shared {
             return;
         };
         line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
-        let Ok(mut program) = self.spawn(theirs) else {
+        let Ok(program) = self.spawn(theirs) else {
             line.end(End::Broken("its program does not start"));
             return;
         };
@@ -822,7 +822,7 @@ impl Shared {
         drop(s);
         // The thread that reads ends with the line, whatever the program does.
         line.end(End::Closed);
-        kill(&mut program);
+        kill(program);
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -1057,13 +1057,18 @@ impl State {
     }
 }
 
-fn kill(program: &mut Child) {
+fn kill(mut program: Child) {
     let group = -(program.id() as libc::pid_t);
     // SAFETY: a signal to the group that the program leads. Its number is still its own, as nobody has
     // waited for the program yet.
     unsafe { libc::kill(group, libc::SIGKILL) };
     program.kill().ok();
-    program.wait().ok();
+    // It runs no more. Its own end may still be held up, by what it had open or by who traces it, and then
+    // the next one does not wait for it.
+    let (tell, told) = mpsc::channel();
+    let waits = move || _ = tell.send(program.wait());
+    Builder::new().name("kit-web-waits".into()).spawn(waits).ok();
+    told.recv_timeout(GRACE).ok();
 }
 
 #[cfg(test)]
