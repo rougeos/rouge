@@ -123,6 +123,7 @@ const Toggle = tiwi(Pressable)`
   min-w-0
   items-center
   gap-1.5
+  py-1
   ps-2
   pe-0.5
 
@@ -199,6 +200,7 @@ const Fact = tiwi(Row)`
   min-w-0
   items-center
   gap-1.5
+  py-1
   ps-2
   pe-2
 `;
