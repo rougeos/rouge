@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T13:46Z
+updated: 2026-12-27T14:02Z
 blocked: Waiting for Kit T2075 to identify the previous run and Apps T2077 to check the recovery offer. Retain saved windows when either Files or the desktop might still use them.
 parent: T1490
 ---
@@ -97,3 +97,7 @@ Lean: 1
 - 2026-12-27T13:43Z Kit T1771 can rule out another restore request, but cannot establish that Files crashed. AppEnd groups crashes with memory pressure and expires at the next start. T2075 asks Kit for the missing evidence. T2077 checks the one-time offer with controlled inputs.
 - 2026-12-27T13:45Z D559 records a single offer after a confirmed Files crash. Unknown or ordinary exits remain quiet. T1771 alone cannot authorize cleanup. Kit has started T2075 and Apps has started T2077. No installed records were removed.
 - 2026-12-27T13:46Z blocked: Waiting for Kit T2075 to identify the previous run and Apps T2077 to check the recovery offer. Retain saved windows when either Files or the desktop might still use them.
+- 2026-12-27T13:56Z In T2077 a saved row survived a refused Close deletion. The existing database then looked identical to the case where that window was still open. Asked Kit T2075 about identifying which windows the crashed run still had on screen. Unknown membership must stay out of the offer.
+- 2026-12-27T13:57Z Kit has proposed remembering the window IDs still shown at the time of the crash and removing a closed ID before the app handles Close. A background start would leave evidence for the next manual launch. Asked about keeping the remaining IDs on a partial restore and matching a delayed answer to the right run. This is a proposal.
+- 2026-12-27T13:57Z The Kit proposal now preserves evidence on a partial restore, clears only the named run and suppresses unknown or interrupted records. Check it against T2077 when it is available.
+- 2026-12-27T14:02Z T2077 passed 20 scenarios and 11 more using the proposed Kit calls in a simulation. Reassign the saved lifetime to the current run upon restore. Suppress a second restore of a window closed during the same run even if the database still names it. Keep all uncertain records.
