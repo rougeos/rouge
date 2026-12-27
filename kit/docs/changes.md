@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
+  T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
+  and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
+  path. `createFolder`'s folder has `use` too.
 - **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
   T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
   held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When an eject

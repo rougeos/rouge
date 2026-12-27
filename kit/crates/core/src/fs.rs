@@ -50,6 +50,7 @@ use std::os::unix::ffi::OsStrExt;
 #[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStringExt;
 
+mod below;
 mod copy;
 mod folder;
 mod held;
@@ -59,6 +60,7 @@ mod moving;
 mod open;
 mod trash;
 
+pub use below::{OpenFolderError, open_folder_below};
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open_without_replacing, copy_without_replacing};
 pub use folder::{CreateFolderError, Unproven, create_folder};
 #[cfg(target_os = "linux")]
