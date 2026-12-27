@@ -13,7 +13,7 @@
 // kept), no-room (none is set aside), no-cap (the database may grow past its file), shared-index (the
 // ordinary way of opening), cow (the folder is copied on write).
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,6 +24,8 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 const ID = "com.example.StateTrial";
 const WRITES = 200;
 const MANY = 1000;
+/** Rounds of two connections writing at once. */
+const PAIRS = 20;
 /** A step of the app's that takes longer than this has hung. */
 const STEP_MS = 60_000;
 const FAULT = process.env.KIT_STATE_FAULT ?? "";
@@ -35,6 +37,9 @@ const state = (n) => JSON.stringify({ n, path: "x".repeat(60 + ((n * 37) % 300))
 async function openApp(bundle) {
   const { LiveDb, isDiskFull } = await import(pathToFileURL(bundle).href);
   let db;
+  let log;
+  /** The log's length: it never shrinks, and on a full disk was not to grow past the room. */
+  const logLength = () => statSync(log).size;
   const kind = (error) => (isDiskFull(error) ? "full" : /locked/.test(error.message) ? "locked" : `${error.code}:${error.errcode}:${error.message}`);
   const write = (count, isWatched) => {
     let stop;
@@ -47,10 +52,12 @@ async function openApp(bundle) {
         said.ok++;
       } catch (error) {
         said.errors[kind(error)] = (said.errors[kind(error)] ?? 0) + 1;
+        said.logAtFirstError ??= logLength();
       }
       said.longestMs = Math.max(said.longestMs, Math.round(performance.now() - began));
     }
     stop?.();
+    said.log = logLength();
     return said;
   };
   return {
@@ -58,6 +65,7 @@ async function openApp(bundle) {
       const opened = await LiveDb.openState("windows.sqlite");
       if (opened.reason) return { reason: opened.reason };
       db = opened.db;
+      log = `${opened.path}-wal`;
       if (opened.isNew) {
         db.transaction(() => {
           db.run("CREATE TABLE win (id INTEGER PRIMARY KEY, n INTEGER, state TEXT)", [], ["win"]);
@@ -350,12 +358,20 @@ async function others(work, bundle) {
     const { volume, running } = await begun(work, bundle);
     try {
       fill(volume);
-      const { mine, other, died } = await running.ask("pair", { count: WRITES });
       // Each waits for the other's write to end. Both write without a pause here, more than an app does, so
-      // that one can now and then wait out its second and be told "locked".
+      // that one can now and then wait out its second and be told "locked". Never "full": the room is there.
       const isRight = (said) => said?.ok >= WRITES - 5 && Object.keys(said.errors).every((kind) => kind === "locked");
+      let wrong;
+      let longest = 0;
+      let rounds = 0;
+      while (rounds < PAIRS && !wrong) {
+        rounds++;
+        const { mine, other, died } = await running.ask("pair", { count: WRITES });
+        longest = Math.max(longest, mine?.log ?? 0, other?.log ?? 0);
+        if (!isRight(mine) || !isRight(other)) wrong = { mine, other, died };
+      }
       const check = await running.ask("check");
-      say("two-connections", isRight(mine) && isRight(other) && check.integrity === "ok", { mine, other, died, check });
+      say("two-connections", !wrong && check.integrity === "ok", { rounds, longestLog: longest, wrong, check });
     } finally {
       await running.finish("SIGKILL");
       volume.drop();
