@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T10:15Z
+updated: 2026-12-27T11:01Z
 parent: T118
 ---
 
@@ -108,6 +108,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T10:15Z Between 10:11:50 and 10:15:20 UTC the Mac wrote no new pages to swap and use fell by 600 MiB. Pressure was normal at each reading. The file event service dropped from about one core to nearly idle on its own.
   - I measured 21 task and 21 message listeners at about 635 MiB together across all areas, including compressed memory. Each name had at most one listener of each kind. Both Apps pairs were live.
   - The OS test recorded a twentieth check after 101 seconds of silence. Its phase timeout is 600 seconds. I left it running.
+- 2026-12-27T11:01Z OS restored the second shared slot at 11:00 UTC after the two larger jobs finished. I verified two slots, a guest and a test in progress, and more than 16,500 MiB available in the build machine. The Mac showed normal pressure and no new swap writes from 10:30:47 through 11:01:49 UTC.
+  - OS retained the 6 GiB soft threshold for disk and image jobs and keeps image work separate from native renderer builds. Report a renewed increase in swap to OS for a return to one slot.
 
 ## Result
 
