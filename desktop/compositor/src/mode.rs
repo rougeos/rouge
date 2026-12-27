@@ -572,6 +572,8 @@ impl Comp {
                 }
             }
         }
+        // A finished menu goes too: it is off `client_grab` (finished.rs).
+        self.finished_goes();
         // Which grabs end: at the take-out, any; for a client, the one it
         // was given (`client_grab`), if it is still the pointer's or the
         // keyboard's (its serial says so). A grab's start data is not read:

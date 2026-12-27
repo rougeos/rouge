@@ -3243,9 +3243,19 @@ impl Comp {
     /// The same, with who gets the keyboard if the menus had it (else
     /// `keyboard_after_menu` says who).
     pub(crate) fn end_menus_to(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>, to: Option<&WlSurface>) {
-        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        use smithay::desktop::PopupUngrabStrategy;
         let (root, had) = self.client_grab.take().map_or((None, None), |g| (g.popup_root, g.had));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
+        self.menu_grabs_end(serial, root, had, to);
+    }
+
+    /// The keyboard's and the pointer's part of the end of a popup grab of
+    /// ours, `serial`'s: whatever of the two it still holds is given back, the
+    /// keyboard first (`end_menus`), to `to` or else to who
+    /// `keyboard_after_menu` says for the chain's `root` and who `had` it.
+    /// Also for a finished chain, which keeps the grab's list (finished.rs).
+    pub(crate) fn menu_grabs_end(&mut self, serial: Serial, root: Option<WlSurface>, had: Option<WlSurface>, to: Option<&WlSurface>) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
@@ -3300,6 +3310,8 @@ impl Comp {
     /// open goes with it. Nobody would see it, and it would keep the keyboard
     /// (T879).
     pub fn end_menus_of(&mut self, layer: &WlSurface) {
+        // A finished one is off `client_grab` (finished.rs).
+        self.finished_goes();
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(layer)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
             self.end_menus(serial, grab);

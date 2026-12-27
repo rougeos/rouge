@@ -2169,6 +2169,7 @@ impl Comp {
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
                 // (A menu ends as at the lock, and what is left of a grab after it.)
+                self.finished_goes();
                 let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)));
                 if let Some((serial, menu)) = menu {
                     self.end_menus(serial, menu);

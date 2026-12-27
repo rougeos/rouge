@@ -29025,6 +29025,40 @@ def popup_exit(renderer, target, work):
         check(locked, f"{name}: the lock takes a finished popup at once: {locked} after {time.monotonic() - t0:.2f} s (finish lock)")
         p("popup-destroy")
 
+        one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
+        two = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        menu()
+        n = done()
+        p("popup-finish")
+        went = ask(ctl, {"cmd": "test_desktop_go", "desktop": two}).get("ok")
+        gone = bool(wait_for(lambda: done() > n, 0.6))
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        check(went and gone, f"{name}: a change of desktop takes a finished popup at once: {went}, {gone} (finish desktop)")
+        p("popup-destroy")
+
+        # Opened from the finished one, with a grab asked before it has read a popup_done.
+        menu()
+        p("popup-finish")
+        r = p("submenu 80 60 aa2222 grab last")
+        n = done()
+        check(r.startswith("ok done") and n >= 0 and p("kfocus") == "kfocus main",
+              f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {r}, popup_done {n} (finish from finished)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # A second menu finished within the first one's second has a second of its own.
+        menu()
+        p("popup-finish")
+        time.sleep(0.6)
+        menu()
+        n = done()
+        p("popup-finish")
+        t0 = time.monotonic()
+        went = bool(wait_for(lambda: done() > n, 3))
+        after = time.monotonic() - t0
+        check(went and after > 0.8, f"{name}: a second finish has a second of its own: {went} after {after:.2f} s (finish twice)")
+        p("popup-destroy")
+
     run_at(1, pictures, painter=True)
     run_at(1.5, pictures, painter=True)
     run_at(1, halfway)
