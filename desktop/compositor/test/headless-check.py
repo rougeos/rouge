@@ -28864,7 +28864,7 @@ def popup_exit(renderer, target, work):
         def done():
             """popup_done events the client's popups have had, all told; -1 where the client is gone."""
             said = p("popup-done").split()
-            return int(said[1]) if len(said) == 2 and said[1].isdigit() else -1
+            return int(said[1]) if said[0] == "done" else -1
 
         def menu(sub=False):
             ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
