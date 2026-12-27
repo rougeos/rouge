@@ -82,4 +82,10 @@ fn a_page_that_waits_for_anothers_room_gets_it() {
     assert_eq!(of(&pages), (0, 1), "it waits");
     pages.hear(&ToEngine::Heard { page: 1, count: UNHEARD as u32 }, &line);
     assert_eq!(of(&pages), (1, 0), "it is on its way");
+    // The same when one of them goes unheard: the app counts nothing of it any more.
+    (0..UNHEARD).for_each(|_| assert!(pages.say(far(1), vec![], &line)));
+    assert!(pages.say(far(11), vec![], &line));
+    assert_eq!(of(&pages), (1, 1), "it waits again");
+    assert!(pages.say(ToApp::Closed { page: 3 }, vec![], &line));
+    assert_eq!(of(&pages), (2, 0));
 }

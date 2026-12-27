@@ -128,7 +128,8 @@ struct State {
     /// How many programs were started: the number of the newest.
     runs: u64,
     views: HashMap<u64, Slot>,
-    /// The highest number given to a view or an offer.
+    /// The highest number given to a view, an offer, a question or a download. The engine's own begin again
+    /// in each program, so nothing outside this file ever sees one of those.
     given: u64,
     /// The thread that minds the newest program. The next program waits for its end, as both use the same folder.
     before: Option<JoinHandle<()>>,
@@ -144,6 +145,7 @@ struct Run {
     ledger: Ledger,
     shown_by: HashMap<u32, u64>,
     offers: HashMap<u64, Offer>,
+    questions: HashMap<u64, Question>,
     has_greeted: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
@@ -160,6 +162,15 @@ type ForHost = (Arc<dyn SurfaceHost>, ToApp);
 struct Offer {
     page: u32,
     state: PageState,
+}
+
+/// One that waits for its answer. It goes with its page.
+struct Question {
+    /// Who was asked, and nobody else may answer.
+    view: u64,
+    page: u32,
+    /// What the engine calls it.
+    number: u64,
 }
 
 /// What is known of a view, in whatever program its page is.
@@ -344,8 +355,11 @@ impl View {
     pub fn answer(&self, question: u64, answer: Answer) {
         self.shared.with(|s, _| {
             let Some(run) = &mut s.run else { return };
-            if run.ledger.answer(question) {
-                run.line.send(ToEngine::Answer { question, answer }, vec![]).ok();
+            if run.questions.get(&question).is_none_or(|q| q.view != self.id) {
+                return;
+            }
+            if let Some(Question { number, .. }) = run.questions.remove(&question).filter(|q| run.ledger.answer(q.number)) {
+                run.line.send(ToEngine::Answer { question: number, answer }, vec![]).ok();
             }
         });
     }
@@ -355,7 +369,7 @@ impl View {
         let host = self.shared.with(|s, after| {
             let slot = s.views.remove(&self.id)?;
             if let (Some(run), Some(page)) = (&mut s.run, slot.page) {
-                run.shown_by.remove(&page);
+                run.forget(page);
                 if run.ledger.close(page) {
                     run.line.send(ToEngine::Close { page }, vec![]).ok();
                 }
@@ -526,11 +540,42 @@ impl Slot {
         }
     }
 
+    /// Its page is gone, and with it what the engine counts and whatever could be answered. What the page did
+    /// is still to be heard, and so is a window that it opened: that one outlives it, as on the web.
+    fn leave(&mut self) {
+        self.page = None;
+        (self.unheard, self.unheard_bytes) = (0, 0);
+        self.heard.retain(|e| !matches!(e, Event::Question { .. }));
+    }
+
     fn stand(&mut self, standing: Standing, after: &mut After) {
         if self.state.standing != standing {
             self.state.standing = standing;
             self.tell(Event::State(self.state.clone()), after);
         }
+    }
+}
+
+impl Run {
+    fn new(number: u64, line: Arc<Line<ToEngine, ToApp>>) -> Run {
+        Run {
+            number,
+            line,
+            ledger: Ledger::default(),
+            shown_by: HashMap::new(),
+            offers: HashMap::new(),
+            questions: HashMap::new(),
+            has_greeted: false,
+            asked: Some(Instant::now()),
+            asks_again: false,
+            is_silent: false,
+            idle: None,
+        }
+    }
+
+    fn forget(&mut self, page: u32) {
+        self.shown_by.remove(&page);
+        self.questions.retain(|_, q| q.page != page);
     }
 }
 
@@ -641,7 +686,8 @@ impl Shared {
         run.line.end(why);
         for id in run.shown_by.values() {
             if let Some(slot) = s.views.get_mut(id) {
-                slot.page = None;
+                slot.leave();
+                slot.heard.retain(|e| !matches!(e, Event::Offered { .. }));
                 slot.stand(Standing::Stopped, after);
             }
         }
@@ -670,18 +716,7 @@ impl Shared {
         let (me, its) = (self.clone(), line.clone());
         Builder::new().name("kit-web-reader".into()).spawn(move || me.read(number, &its))?;
         line.send(hello, vec![]).ok();
-        Ok(Run {
-            number,
-            line,
-            ledger: Ledger::default(),
-            shown_by: HashMap::new(),
-            offers: HashMap::new(),
-            has_greeted: false,
-            asked: Some(Instant::now()),
-            asks_again: false,
-            is_silent: false,
-            idle: None,
-        })
+        Ok(Run::new(number, line))
     }
 
     /// The thread that starts the program and sees to its end.
@@ -843,7 +878,7 @@ impl State {
             return Ok(None);
         }
         let Some(page) = message.page() else { return Ok(None) };
-        let bytes = message.event_bytes();
+        let (is_event, bytes) = (message.is_event(), message.event_bytes());
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
@@ -868,27 +903,36 @@ impl State {
                     self.refuse(offer);
                     return Ok(None);
                 }
-                Event::Offered { offer, address, from_press }
+                Some(Event::Offered { offer, address, from_press })
             }
             ToApp::Question { question, asks: Asks::Unknown, .. } => {
                 if run.ledger.answer(question) {
                     run.line.send(ToEngine::Answer { question, answer: Answer::Refuse }, vec![]).ok();
-                    run.line.send(ToEngine::Heard { page, count: 1 }, vec![]).ok();
                 }
-                return Ok(None);
+                None
             }
-            ToApp::Question { question, asks, .. } => Event::Question { question, asks },
-            ToApp::LoadFailed { address, reason, .. } => Event::LoadFailed { address, reason },
-            ToApp::Visit { address, .. } => Event::Visit { address },
-            ToApp::Download { download, address, name, .. } => Event::Download { download, address, name },
+            ToApp::Question { question: number, asks, .. } => {
+                let Some(view) = shown_by else { return Ok(None) };
+                self.given += 1;
+                run.questions.insert(self.given, Question { view, page, number });
+                Some(Event::Question { question: self.given, asks })
+            }
+            ToApp::LoadFailed { address, reason, .. } => Some(Event::LoadFailed { address, reason }),
+            ToApp::Visit { address, .. } => Some(Event::Visit { address }),
+            ToApp::Download { address, name, .. } => {
+                self.given += 1;
+                Some(Event::Download { download: self.given, address, name })
+            }
             ToApp::Closed { .. } => {
-                run.shown_by.remove(&page);
+                run.forget(page);
+                // One that nobody has taken yet is on offer no more.
+                run.offers.retain(|_, o| o.page != page);
                 if let Some(slot) = slot {
-                    slot.page = None;
+                    slot.leave();
                     slot.stand(Standing::Closed, after);
                 }
                 shared.settle(self);
-                Event::Closed
+                Some(Event::Closed)
             }
             ToApp::Picture(ref p) => {
                 let Some(slot) = slot else { return Ok(None) };
@@ -913,13 +957,23 @@ impl State {
             _ => return Ok(slot.map(|v| (v.host.clone(), message))),
         };
         let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
-        if let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) {
-            if bytes > 0 && (slot.unheard >= UNHEARD || held + bytes > WAITING_BYTES) {
-                return Err(End::Broken("more events than the app has heard"));
+        let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else { return Ok(None) };
+        if is_event && (slot.unheard >= UNHEARD || held + bytes > WAITING_BYTES) {
+            return Err(End::Broken("more events than the app has heard"));
+        }
+        slot.unheard += u32::from(is_event);
+        slot.unheard_bytes += bytes;
+        match event {
+            Some(event) => slot.tell(event, after),
+            // The app is told nothing, so nothing would make it listen. With more to hear it is counted then: the
+            // engine takes the oldest off its count, whichever was heard.
+            None if slot.unheard == 1 => {
+                (slot.unheard, slot.unheard_bytes) = (0, 0);
+                if let Some(run) = &self.run {
+                    run.line.send(ToEngine::Heard { page, count: 1 }, vec![]).ok();
+                }
             }
-            slot.unheard += u32::from(bytes > 0);
-            slot.unheard_bytes += bytes;
-            slot.tell(event, after);
+            None => {}
         }
         Ok(None)
     }
@@ -933,3 +987,7 @@ fn kill(program: &mut Child) {
     program.kill().ok();
     program.wait().ok();
 }
+
+#[cfg(test)]
+#[path = "engine_tests.rs"]
+mod tests;

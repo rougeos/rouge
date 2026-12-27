@@ -355,4 +355,4 @@ impl Message for ToApp {
 
 #[cfg(test)]
 #[path = "message_tests.rs"]
-pub(super) mod tests;
+pub(crate) mod tests;

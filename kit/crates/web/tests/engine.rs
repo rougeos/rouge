@@ -471,7 +471,7 @@ fn a_page_at_its_limits_takes_no_other_along() {
     let own = "https://a.example:8080/";
     assert_eq!(p.state.address, own, "whose it is, and not a part of it");
     assert!(p.heard.contains(&Event::Visit { address: own.into() }));
-    assert!(p.heard.contains(&Event::Download { download: 1, address: own.into(), name: ".._.._a_b".into() }));
+    assert!(p.heard.iter().any(|e| matches!(e, Event::Download { address, name, .. } if address == own && name == ".._.._a_b")));
 
     // A person who types on while a page holds the engine's thread. The app says that the engine is silent,
     // and does not lose it.

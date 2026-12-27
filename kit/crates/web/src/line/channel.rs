@@ -95,6 +95,16 @@ impl<Out: Message, In: Message> Line<Out, In> {
         }
     }
 
+    /// The next message if there is one, for a check that holds both ends itself.
+    #[cfg(test)]
+    pub(crate) fn try_next(&self, buffer: &mut Vec<u8>) -> Result<Option<(In, Vec<OwnedFd>)>, End> {
+        self.flush()?;
+        let mut news = libc::pollfd { fd: self.socket.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: one entry, as said.
+        let has_news = unsafe { libc::poll(&raw mut news, 1, 0) } > 0;
+        if has_news { self.next(buffer).map(Some) } else { Ok(None) }
+    }
+
     /// Ends the line: the other side reads what was sent and then its end, and the thread in `next`
     /// returns. Gives back why it ended first.
     pub fn end(&self, why: End) -> End {

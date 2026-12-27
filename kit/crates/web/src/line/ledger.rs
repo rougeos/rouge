@@ -86,7 +86,7 @@ impl Ledger {
         }
         let Some(page) = message.page() else { return Ok(Verdict::Leave) };
         let Some(known) = self.pages.get_mut(&page) else { return Err(End::Broken("a page that is not open")) };
-        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. }) {
+        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. } | ToApp::Closed { .. }) {
             return Err(End::Broken("more than its state of a page that nobody has taken"));
         }
         let leaving = known.stage == Stage::Closing;

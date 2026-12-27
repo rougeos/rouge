@@ -93,7 +93,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Served {
-    fn new(line: Line<ToApp, ToEngine>) -> Served {
+    pub(crate) fn new(line: Line<ToApp, ToEngine>) -> Served {
         Served { line, heard: Mutex::default(), pages: Mutex::default() }
     }
 
@@ -124,7 +124,7 @@ impl Served {
     }
 
     /// Whether there was room for it.
-    fn keep(&self, message: ToEngine) -> bool {
+    pub(crate) fn keep(&self, message: ToEngine) -> bool {
         let mut heard = lock(&self.heard);
         if heard.back_mut().is_some_and(|last| last.merge(&message)) {
             return true;
@@ -155,6 +155,10 @@ impl Pages {
             known.later.drain(..).for_each(|m| _ = line.send(m, vec![]));
             self.known.remove(&page);
             self.questions.retain(|_, p| *p != page);
+            self.offers.remove(&page);
+            let is_said = line.send(message, files).is_ok();
+            self.say_later(line);
+            return is_said;
         } else if message.is_event() {
             if is_full || known.sizes.len() >= UNHEARD {
                 // Where it is now, and why it is not elsewhere, is worth telling later.
@@ -188,6 +192,12 @@ impl Pages {
         line.send(message, files).is_ok()
     }
 
+    /// There is more room. Of every page, as another's long addresses may have been in its way.
+    fn say_later(&mut self, line: &Line<ToApp, ToEngine>) {
+        let later: Vec<ToApp> = self.known.values_mut().flat_map(|k| std::mem::take(&mut k.later)).collect();
+        later.into_iter().for_each(|m| _ = self.say(m, vec![], line));
+    }
+
     /// Whether the engine has something to do for it.
     fn hear(&mut self, message: &ToEngine, line: &Line<ToApp, ToEngine>) -> bool {
         match message {
@@ -198,9 +208,7 @@ impl Pages {
                 if let Some(known) = self.known.get_mut(page) {
                     known.sizes.drain(..known.sizes.len().min(*count as usize));
                 }
-                // Of every page: another's long addresses may have been in its way.
-                let later: Vec<ToApp> = self.known.values_mut().flat_map(|k| std::mem::take(&mut k.later)).collect();
-                later.into_iter().for_each(|m| _ = self.say(m, vec![], line));
+                self.say_later(line);
                 return false;
             }
             _ => {}
