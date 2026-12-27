@@ -231,10 +231,16 @@ jobs:
         elif [ "$PART" = K ]; then
           # A withdrawn signing key (task T1937): two, three and panic carry
           # the notice that withdraws generation 1 (test keys), sealed with
-          # generation 2 below; old is a later release of generation 1.
+          # generation 2 below, and a later notice that withdraws a key
+          # nothing is signed with; old is a later release of generation 1.
           k="$RUNNER_TEMP/keys"
           os/tools/revoke-signer "$k/db.crt" "$k/KEK.key" "$k/KEK.crt" /var/tmp/notice.auth
-          notice=(--add /usr/lib/rouge/update/dbx/20000101-generation-1.auth 644 /var/tmp/notice.auth)
+          openssl req -new -x509 -newkey rsa:2048 -nodes -days 2 -batch -subj "/CN=THROWAWAY TEST retired key/" \
+            -keyout /var/tmp/retired.key -out /var/tmp/retired.crt 2>/dev/null
+          os/tools/revoke-signer /var/tmp/retired.crt "$k/KEK.key" "$k/KEK.crt" /var/tmp/retired.auth
+          rm /var/tmp/retired.key
+          notice=(--add /usr/lib/rouge/update/dbx/20000101-generation-1.auth 644 /var/tmp/notice.auth
+            --add /usr/lib/rouge/update/dbx/20000102-retired.auth 644 /var/tmp/retired.auth)
           line=/usr/lib/bootc/install/00-rouge.toml
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two "${notice[@]}" \
             --append $line $'\n# keys-test two\n' | tee out/variant-two.txt

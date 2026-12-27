@@ -128,13 +128,15 @@ fi
 
 # The notices that withdraw a signing key (D440). One that computers could not
 # use would have every one of them wait, or refuse everything: each is checked
-# whole here (signed by the key-exchange key, a date, no certificate this
-# image or the firmware's db holds), before anything is signed.
+# whole here (signed by the key-exchange key in the form firmware takes, a
+# date, no certificate this image or the firmware's db holds: the key folder
+# holds both, db.crt and the offline ones), before anything is signed.
 dbx="${root}/usr/lib/rouge/update/dbx"
 if [ -d "${dbx}" ] && [ -n "$(ls -A "${dbx}")" ]; then
   [ -f "${keys}/KEK.crt" ] || { echo "seal-image: the image carries a notice that cannot be used: no KEK.crt to check it with" >&2; exit 1; }
   certs=("${keys}/db.crt")
   for c in "${keys}"/offline-*.crt; do [ ! -f "${c}" ] || certs+=("${c}"); done
+  [ "${#certs[@]}" -gt 1 ] || { echo "seal-image: the image carries a notice that cannot be used: no offline-*.crt in the key folder to hold it against" >&2; exit 1; }
   python3 -I "${here}/../files/update/rouge_signer.py" notice "${keys}/KEK.crt" "${certs[@]}" -- "${dbx}"/* >&2 \
     || { echo "seal-image: the image carries a notice that cannot be used" >&2; exit 1; }
 fi

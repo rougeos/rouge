@@ -1623,7 +1623,7 @@ def t_signers():
     names generation 2."""
     from integrity import Verdicts
     V = Verdicts({"K1": ["falls back", "waits", "status", "loader", "not listed", "not its own"],
-                  "K2": ["given", "listed", "kept", "status"],
+                  "K2": ["given", "listed", "kept", "second", "status"],
                   "K3": ["refused by the updater", "refused by the firmware", "starts again", "unstaged"],
                   "K4": ["falls back", "back"],
                   "K5": ["cuts before the notice", "cuts around the notice", "given after the cuts"]})
@@ -1667,13 +1667,17 @@ def t_signers():
         ev = V.ev["K2"]
         ok = follow_to(v, "three", ev) and reboot_until_login(v)[0]
         good, names = uncounted(v)
-        ok2, out = withdrawal(v, "given")
+        # Two notices: one a start, the older first.
+        ok2, out = wait_for(v, WITHDRAWAL, "one notice was given", 900)
         V.note("K2", "given", ok and good and ok2, f"after three is good ({names}): {out}")
         V.note("K2", "listed", listed(v) == [first], f"dbx lists {listed(v)}; A's generation is {first}")
         ok = restart(v, ev, "after the notice", settled=True)
         _, out = v.run(marks)
-        V.note("K2", "kept", ok and "person" in out and "area" in out and listed(v) == [first],
+        V.note("K2", "kept", ok and "person" in out and "area" in out,
                f"after a restart: a person's folder and the machine area hold: {out}")
+        ok2, out = withdrawal(v, "given")
+        both = listed(v) or []
+        V.note("K2", "second", ok2 and len(both) == 2 and both[0] == first, f"the second notice: {out}; dbx lists {both}")
         _, st = v.run("rouge-update status")
         V.note("K2", "status", "Older signing key" not in st, f"status:\n{st}")
 
@@ -1771,7 +1775,8 @@ def t_signers():
         good, v = cuts(v, 12, "with two kept")
         V.note("K5", "cuts around the notice", ok and good and v is not None, f"three runs: {ok}")
         v.run("rouge-update keys", timeout=900)
-        V.note("K5", "given after the cuts", listed(v) == [first] and three != two, f"dbx lists {listed(v)}")
+        both = listed(v) or []
+        V.note("K5", "given after the cuts", len(both) == 2 and first in both and three != two, f"dbx lists {both}")
         v.run(INSECURE)
         rc, out = v.run("rouge-update back 2>&1", timeout=600)
         ok = rc == 0 and restart(v, ev, "back")
@@ -1788,7 +1793,8 @@ def t_signers():
              "both places is of the new generation, dbx lists nothing and `status` says why; with the kept version's "
              "start file replaced by another's, it waits and touches nothing"),
             ("K2", "The notice is handed to the firmware once both versions are new",
-             "dbx then lists the older generation; after a restart a person's folder and the machine area hold"),
+             "dbx then lists the older generation; after a restart a person's folder and the machine area hold, and the "
+             "second notice is given"),
             ("K3", "An older release does not come back",
              "The updater does not stage a later release of the older generation; its start file, asked of the loader "
              "by hand, is refused by the firmware; the machine starts again; one whose label names the newer "

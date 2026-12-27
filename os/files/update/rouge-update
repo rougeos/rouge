@@ -2458,27 +2458,35 @@ def esp_path():
     return path
 
 
-def started_from(esp):
-    """The boot loader's file this start came from, when it lies on the
-    partition `esp`; else None."""
+def partition_device(uuid):
+    return os.stat(f"/dev/disk/by-partuuid/{uuid}").st_rdev
+
+
+def started_from(esp, efivars=None, device_of=partition_device):
+    """(file, elsewhere): the boot loader's file this start came from, when the
+    loader says it and it lies on the partition `esp`, else None; and whether
+    the loader names another partition, or one that is not found. Neither
+    when the loader says nothing."""
     try:
-        uuid, ident = efivar("LoaderDevicePartUUID"), efivar("LoaderImageIdentifier")
-        if not uuid or not ident or not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
-            return None
-        if os.stat(f"/dev/disk/by-partuuid/{uuid.lower()}").st_rdev != os.stat(esp).st_dev:
-            return None
+        uuid = efivar("LoaderDevicePartUUID", efivars)
+        ident = efivar("LoaderImageIdentifier", efivars)
+        if not uuid:
+            return None, False
+        if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid) or device_of(uuid.lower()) != os.stat(esp).st_dev:
+            return None, True
     except (OSError, ValueError):
-        return None
-    parts = [x for x in ident.split("\\") if x]
+        return None, True
+    parts = [x for x in (ident or "").split("\\") if x]
     if not parts or any(x in (".", "..") or "/" in x for x in parts):
-        return None
-    return os.path.join(esp, *parts)
+        return None, False
+    return os.path.join(esp, *parts), False
 
 
 def withdrawal_context():
     esp = esp_path()
+    started, elsewhere = started_from(esp)
     return {"tree": "/", "esp": esp, "efivars": EFIVARS, "say": lambda m: say(5, m), "arch": efi_arch(),
-            "started": started_from(esp), "sync_folder": sync_folder, "make_writable": make_writable}
+            "started": started, "elsewhere": elsewhere, "sync_folder": sync_folder, "make_writable": make_writable}
 
 
 def run_keys(records=None):
@@ -2518,20 +2526,21 @@ def run_keys(records=None):
         elif state != "none":
             say(4 if state == "refused" or c.get("warning") else 5, f"the older signing key is not withdrawn yet: {why}")
         try:
-            rouge_signer.note(RECORD_DIR, state, why, now_utc(), c.get("failed"), version)
+            rouge_signer.note(RECORD_DIR, state, why, now_utc(), c.get("failed"), version, c.get("again", False))
         except OSError as e:
             say(4, f"what was said cannot be written down ({str(e)[:TEXT_MAX]})")
 
 
-def withdrawal_shown(efivars=None):
-    """What `status` says of a withdrawal: None without a notice or without
-    Secure Boot, whatever was noted before."""
+def withdrawal_shown(version=None, efivars=None):
+    """What `status` says of a withdrawal to the running version `version`:
+    None without a notice or without Secure Boot, whatever was noted before,
+    and for what was noted with another version."""
     try:
         if not rouge_signer.notices(rouge_signer.NOTICES) or not rouge_signer.secure_boot(efivars or EFIVARS):
             return None
     except (OSError, ValueError, struct.error, subprocess.SubprocessError):
         return None
-    return rouge_signer.noted(RECORD_DIR)
+    return rouge_signer.noted(RECORD_DIR, version)
 
 
 STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_signer, step_room, step_stage]
@@ -3069,7 +3078,8 @@ def run_status(as_json, busy, records=None):
     except Stop:
         transport, follows = None, None
     v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry",
-                    boot=boot_bundle(), withdrawal=withdrawal_shown())
+                    boot=boot_bundle(),
+                    withdrawal=withdrawal_shown((dep["running"] or {}).get("files")))
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
 
 
@@ -3521,6 +3531,27 @@ def self_test_signer(check, stops):
             finally:
                 globals().update(say=was)
         check("signer: a staged one of the refused key is unstaged", refused)
+    with tempfile.TemporaryDirectory() as d:
+        here, uuid = os.stat(d).st_dev, "0123abcd-0000-4000-8000-000000000000"
+
+        def says(name, value):
+            with open(os.path.join(d, f"{name}-{LOADER_GUID}"), "wb") as f:
+                f.write(bytes(4) + (value + "\0").encode("utf-16-le"))
+
+        def came(device=here):
+            return started_from(d, d, lambda asked: device if asked == uuid else 0)
+        check("signer: started from: a loader that says nothing", lambda: came() == (None, False))
+        says("LoaderDevicePartUUID", uuid.upper())
+        says("LoaderImageIdentifier", "\\EFI\\systemd\\x.efi")
+        check("signer: started from: a file of this partition",
+              lambda: came() == (os.path.join(d, "EFI", "systemd", "x.efi"), False))
+        check("signer: started from: another partition", lambda: came(here + 1) == (None, True))
+
+        def missing(asked):
+            raise FileNotFoundError(asked)
+        check("signer: started from: one that is not found", lambda: started_from(d, d, missing) == (None, True))
+        says("LoaderImageIdentifier", "\\EFI\\..\\x.efi")
+        check("signer: started from: a name with ..", lambda: came() == (None, False))
     check("signer: the command of its unit", lambda: parse_args(["keys"]) == ("keys", None))
 
 
