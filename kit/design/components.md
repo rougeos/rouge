@@ -184,7 +184,7 @@ Not a component in the reference (it uses plain text nodes), but every component
   - Hovering highlights; moving off the popup clears the highlight.
   - Escape, an outside press, or Tab closes it.
   - Focus moves into the popup on open and returns on close (see Focus restoration below).
-- **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; groups role group labelled by their label.
+- **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; a group's label describes each of its rows (no group element between: VoiceOver's press does not reach a row in one, T1058, T1912).
 - **Submenus (ours):** open 200 ms after their item is highlighted, their first row on the item, 4 px over the menu's edge (the owner, 2026-12-21, T337, replacing T125's 1 px of space; AppKit overlaps 5 px).
 - **Menu bar (ours, T125):** a row of titles each opening its menu. While one is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; a press on the open menu's title closes it; with none open, the pointer over the titles opens nothing.
 - **Not in the reference:** separators, submenus, checkbox and radio items, a context menu (the reference uses the operating system's native context menu). A desktop library needs them (inventory.md).

@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. A row of a menu is described by the heading over it** (T1912; [component-style.md](component-style.md),
+  "Names and descriptions"). Nothing to write: a screen reader now says "Force Quit, Photos is not
+  answering" where a `Menu`, a `ContextMenu` or a menu of a `MenuBar` has `{ group: "Photos is not answering" }` over
+  that row. Before, the heading was drawn and told to nobody, and two rows of one name sounded the same.
+  - A section ends at the next `group` or at a `separator`. A row that belongs to no heading but follows
+    a section needs a separator before it.
+
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
   windows that wait, its window comes up behind what the person does, and it must not count on a
