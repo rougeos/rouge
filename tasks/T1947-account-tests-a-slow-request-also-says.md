@@ -5,7 +5,7 @@ status: in-progress
 owner: T1946's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:31Z
+updated: 2026-12-27T05:43Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ The limits stay as they are. A slow request stays red; the report then also says
 - 2026-12-27T05:30Z Started: a probe on the runner in request_times.py, the guest's clock matched to the runner's at each reading of the log
 - 2026-12-27T05:31Z Trial on a small ext4 frozen for 6 s: beside a 7.0 s request the report said 5.956 s as the slowest small write; a quiet moment 5 s later said 0.000 s. Unit tests pass (132).
 - 2026-12-27T05:31Z checked: A trial with a disk slowed on purpose shows it
+- 2026-12-27T05:43Z Pushed; run 52064355856
