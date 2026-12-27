@@ -9253,7 +9253,7 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
-        "word-slept": "over", "word-held": "0 1 1", "word-errors": "1", "word-eject": off, "word-let-go": "0",
+        "word-slept": r"after [0-3]\.\d s, 0", "word-held": "0 1 1", "word-errors": "1", "word-eject": off, "word-let-go": "0",
         "no-word-errors": "1", "no-word-eject": r"NotEjected failed .*", "no-word-let-go": "0",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),

@@ -1037,24 +1037,25 @@ def error(case):
     a sleep. After the login service's word of one it is no lost writing. The
     sleep is a stand-in: over a real one, this machine loses the disk."""
     held = lambda: sh("systemd-inhibit --list --no-pager --no-legend | grep -c rouge-disks")[1]
-    slept = lambda: sh("systemctl show -P ExecMainExitTimestampMonotonic systemd-suspend.service")[1]
     d, a = plugged("AAA01")
     before = held()
     p = open_it(f"{case}-open", ANN, a)
     opened = held()
     person(ANN, "big", f"{p}/word.bin", 5)
     if case == "word":
-        drop = "/run/systemd/system/systemd-suspend.service.d"
+        drop, mark = "/run/systemd/system/systemd-suspend.service.d", f"{RUN}/slept"
         os.makedirs(drop, exist_ok=True)
         with open(f"{drop}/90-g29.conf", "w") as f:
-            f.write("[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
+            f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'systemd-inhibit --list --no-pager --no-legend | "
+                    f"grep -c rouge-disks >{mark}.new; mv {mark}.new {mark}'\n")
         sh("systemctl daemon-reload")
-        n = slept()
+        t = time.monotonic()
         sh("systemctl suspend -i")
-        took = wait(lambda: slept() != n, 20)
+        wait(lambda: os.path.exists(mark), 20)
+        took = time.monotonic() - t
         # Held once more: the service has heard of the wake.
         again = wait(lambda: held() == "1", 20)
-        say("word-slept", "the sleep", "none" if took is None else "over" if took < 4 else f"only after {took:.1f} s")
+        say("word-slept", "the sleep, and who has it wait still", f"after {took:.1f} s, {read(mark, 'none').strip()}")
         say("word-held", "who has a sleep wait: before the opening, after it, after the sleep", f"{before} {opened} {'0' if again is None else '1'}")
         os.remove(f"{drop}/90-g29.conf")
         sh("systemctl daemon-reload")
