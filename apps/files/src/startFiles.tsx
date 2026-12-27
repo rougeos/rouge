@@ -31,7 +31,13 @@ export async function startFiles(
   let active: ReturnType<FilesWindows["open"]> | undefined;
   type Answer = (window: string | false) => void;
   // A verified request holds its listing until the screen subscribes.
-  let pending: { pin: AbortController; path?: string; restoreKey?: string; answer?: Answer } | undefined;
+  let pending: {
+    pin: AbortController;
+    path?: string;
+    restoreKey?: string;
+    isOpenRequest: boolean;
+    answer?: Answer;
+  } | undefined;
   let dispose = () => {};
   let stopLaunches = () => {};
   let stopShowing = () => {};
@@ -39,6 +45,8 @@ export async function startFiles(
   const cancelShow = () => showing?.abort();
   let finished = false;
   const requests: { launch: Launch; answer?: Answer }[] = [];
+  // Hold one later offer while trying the requested folders. Only restore if none opened.
+  let offered: { key: string; id: string; answer: (window: string | false | undefined) => void } | undefined;
 
   // Dialogs share the session's cache, never the browser's lifetime or queue.
   const dialogs = new Set<() => void>();
@@ -55,6 +63,8 @@ export async function startFiles(
 
   const cancel = () => {
     cancelShow();
+    offered?.answer(false);
+    offered = undefined;
     pending?.answer?.(false);
     for (const request of requests.splice(0)) request.answer?.(false);
     pending?.pin.abort();
@@ -125,12 +135,21 @@ export async function startFiles(
         void visit(restoreKey, launch.kind === "open" ? launch.paths : undefined, answer)
           .catch(() => log("[Files] Unable to open a window"));
       }
+      if (!finished && !pending && offered) {
+        const { key, id, answer } = offered;
+        offered = undefined;
+        void visit(key, undefined, answer, id).catch(() => log("[Files] Unable to open a window"));
+      }
     };
     const release = (answer: string | false = false) => {
       pending?.answer?.(answer);
       pending?.pin.abort();
       pending = undefined;
-      if (requests.length) {
+      if (active && offered) {
+        offered.answer(undefined);
+        offered = undefined;
+      }
+      if (requests.length || offered) {
         queueMicrotask(advance);
       }
     };
@@ -184,7 +203,8 @@ export async function startFiles(
       if (finished || instance !== lifetime) {
         return;
       }
-      const restoring = pending?.restoreKey ?? key;
+      // A provisional Open frame does not own a later restore, even during its read.
+      const restoring = first?.reserved ? undefined : pending?.restoreKey ?? key;
       cancel();
       key = undefined;
       retire(active ?? restoring);
@@ -215,7 +235,7 @@ export async function startFiles(
 
     // Register before rendering. A request can also start Files windowless.
     if (serve) stopShowing = serve(async (request, turn) => {
-      if (finished || first || pending || requests.length || key || showing || turn.signal.aborted) return noAnswer;
+      if (finished || first || pending || requests.length || offered || key || showing || turn.signal.aborted) return noAnswer;
       if (!identify) return { kind: "unconfirmed", reason: "noProof" };
       const pin = new AbortController();
       showing = pin;
@@ -335,23 +355,27 @@ export async function startFiles(
       show();
     };
 
-    const visit = async (restoreKey?: string, paths?: readonly (string | Buffer)[], answer?: Answer) => {
+    const visit = async (
+      restoreKey?: string, paths?: readonly (string | Buffer)[], answer?: Answer, offeredId?: string,
+    ) => {
       if (finished || pending || (!paths && active)) {
         return;
       }
       start(restoreKey);
       const pin = new AbortController();
       cancelShow();
-      pending = { pin, restoreKey, answer };
+      pending = { pin, restoreKey, isOpenRequest: paths !== undefined, answer };
       const current = active;
       let created: string | undefined;
       let shown = false;
+      const hasChangedPlacement = () => offeredId !== undefined && restoreKey !== undefined && windows.placement(restoreKey) !== offeredId;
       try {
         const before = current?.get();
         let path: string | undefined;
         if (paths) {
           path = await cache.prepareRequest(paths, pin.signal);
         } else {
+          if (hasChangedPlacement()) return;
           path = restoreKey === undefined ? "" : windows.get(restoreKey)?.path;
           if (path === undefined) {
             throw new Error("Unknown Files window");
@@ -359,7 +383,7 @@ export async function startFiles(
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
         }
-        if (pin.signal.aborted || path === undefined || active?.get() !== before) {
+        if (pin.signal.aborted || path === undefined || active?.get() !== before || hasChangedPlacement()) {
           return;
         }
         if (before?.path === path) {
@@ -413,7 +437,7 @@ export async function startFiles(
           }
           if (pending?.pin === pin) {
             release();
-            if (!active && !windowless && !requests.length) {
+            if (!active && !windowless && !requests.length && !offered) {
               dismiss();
             }
           }
@@ -426,16 +450,22 @@ export async function startFiles(
       if (finished) return false;
       if (launch.kind === "action") return;
       if (launch.kind === "restore") {
-        if (active || pending) return;
+        if (active || offered || (pending && !pending.isOpenRequest)) return;
         // Files has one browser. Keep the other saved rows for later offers.
-        key = windows.restoreKey(launch.windows);
-        if (key === undefined) {
+        const saved = windows.restoreKey(launch.windows);
+        if (saved === undefined) {
           if (!isStarted) {
             isStarted = true;
             render(<Window isShown={false} onClose={() => {}} />);
           }
           return;
         }
+        if (pending) {
+          const id = windows.placement(saved);
+          if (id === undefined || !launch.windows.includes(id)) return;
+          return new Promise<string | false | undefined>(answer => { offered = { key: saved, id, answer }; });
+        }
+        key = saved;
       }
       start();
       if (launch.kind === "open" || launch.kind === "restore") {

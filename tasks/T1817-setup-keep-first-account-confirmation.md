@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:45Z
+updated: 2026-12-27T00:45Z
 parent: T497
 ---
 
@@ -56,3 +56,10 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-26T23:45Z All fifteen points are repaired, at `a776f1dbd`: 58 of 58 in Node on the Mac, types good.
   - The new checks were run over the code as the readers had it (`46c51dc9e`) and are red there, each of them.
   - Now each repair is taken out by itself, 38 faults with the page's nine: on the Mac, and in a hosted job on x86_64 (gh-52026895498) and on arm64 (gh-52026901593).
+- 2026-12-27T00:33Z Both hosted jobs ended at their limit of 45 minutes, and are no result for most of the faults.
+  - On both types the clean code passed: 58 of 58, and 30 repeats with none red. The first four faults were caught, and the fifth hung, on the Mac too.
+  - The fault was at fault, not the code: it left every abandoned question of `state` able to start new ones without end. It is narrowed, each run has a time limit, and all 38 are run again.
+- 2026-12-27T00:45Z All repairs are proven, at `a776f1dbd`.
+  - 58 of 58 on the Mac, on hosted x86_64 (gh-52032558805) and on hosted arm64 (gh-52032567143), with 30 repeats on each hosted type and none red.
+  - 38 faults, each put back by itself: every one turned its named check red, on all three.
+  - Not run: the real service, the image, a whole kit run. The coordinator joins the branch.

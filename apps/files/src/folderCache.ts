@@ -351,12 +351,10 @@ export class FolderCache {
     const stamp = folder?.stamp;
     if (!folder || !stamp || !keys.length || keys.length > 256
       || keys.some(key => folderIndex(snapshot).get(key)?.kind !== "symlink")) return;
-    // An overlapping watch can return the same listing. Neither the
-    // request nor Table will ask again in that case. Wait at most once.
-    let waited = false;
+    // A refresh can overlap each end of the lookup. Wait once at each
+    // check because an unchanged listing gets no new visible range report.
     const current = async () => {
-      if (!waited && !signal.aborted && folder.isStale && folder.pending) {
-        waited = true;
+      if (!signal.aborted && folder.isStale && folder.pending) {
         await folder.pending.promise;
       }
       return !signal.aborted && this.folders.get(path) === folder

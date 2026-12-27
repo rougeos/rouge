@@ -6,7 +6,8 @@
 //
 // To make the order of events the test's own: "answerWhen" names a file, and a write is answered
 // only once it is there; "endWhen" names one that holds the end of a helper whose input is closed,
-// and "lateLines" are written just before that end.
+// and "lateLines" are written just before that end. With "isGoneAtWrite" it records a write and ends
+// with no answer.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const family = process.argv[2];
@@ -38,6 +39,7 @@ process.stdin.on("data", (chunk) => {
       continue;
     }
     appendFileSync(process.env.FAKE_HELPER_LOG, `${family} write ${JSON.stringify(w.value)}\n`);
+    if (plan.isGoneAtWrite === true) process.exit(3);
     const answer = plan.answer ?? { result: "done" };
     whenThere(plan.answerWhen, () => {
       say({ source: w.write, write: w.id, ...answer });

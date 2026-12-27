@@ -5,7 +5,7 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:29Z
+updated: 2026-12-27T00:30Z
 blocked: Waiting for the installed keyboard and reopen check on the next test PC image with Kit 33.
 parent: T1490
 ---
@@ -48,3 +48,4 @@ Let the focused browser take the same close path from the standard shortcut as f
 - 2026-12-26T21:48Z blocked: Waiting for an installed desktop containing f6f5a0290. Check that the shortcut advertised by the installed menu closes the focused browser. With Kit 32 it is Control-W. After T1796 it is Command-W.
 - 2026-12-27T00:29Z The new image pin eed399c41 contains the landed Files close command and its Mod+W binding. I requested a test PC check of the menu label, the focused shortcut and the next launch on OS main after 29d4c7774.
 - 2026-12-27T00:29Z blocked: Waiting for the installed keyboard and reopen check on the next test PC image with Kit 33.
+- 2026-12-27T00:30Z OS accepted the menu, close, process lifetime and reopen check for the next test PC slot.

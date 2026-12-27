@@ -1,0 +1,324 @@
+# The first account of a new computer, in one operation
+
+**State: a proposal, nothing built** (T1817, 2026-12-26). OS and Apps read it before any code; the code goes to
+outside readers after that.
+
+For the setup program of a new computer ([D528](../../../decisions/D528-first-setup-handoff.md), T497, T1757). The
+account service's side is on `main` ([spec 26](../../../specs/26-account-service.md), section 6.9), but for the last
+request, `signin`, which is being built (T1757).
+
+## In short
+
+- **One operation, one connection:** make the account, show its recovery key, take the person's word, sign them in.
+  `callService` does not fit: it asks once and closes.
+- **The state says what can be done.** Each state holds its own moves, so a page cannot call one that is not possible.
+- **There is no account before `confirm`,** and nothing is cut after it.
+- **One press ends it.** On `done` the sign-in follows at once, with no page in between.
+- **JavaScript holds the two secrets** until the operation is over, in a program that the system then ends. Nothing
+  is wiped before that, and this page does not say otherwise.
+
+## The interface
+
+```ts
+// @rouge-kit/system/first-account
+export interface FirstAccountAnswers {
+  readonly user: string;
+  readonly name: string;
+  /** As `LANG` has it: `fr_CH.UTF-8`. */
+  readonly language: string;
+  /** As the system names them: `ch` and `fr`. `variant` may be empty. */
+  readonly layout: string;
+  readonly variant: string;
+}
+
+export type FirstAccount =
+  /** The computer is asked whether it is new. */
+  | { readonly kind: "asking" }
+  /** It is. `before`: how the last try ended, if there was one. */
+  | {
+      readonly kind: "ready";
+      readonly before?: NotMade;
+      readonly create: (answers: FirstAccountAnswers, password: string) => void;
+    }
+  /** The folder is being made: some seconds. */
+  | { readonly kind: "making"; readonly leave: () => void }
+  /** The key is there to be shown, for 30 minutes at most. There is no account yet. */
+  | { readonly kind: "key"; readonly recoveryKey: string; readonly confirm: () => void; readonly leave: () => void }
+  /** The person's word is given, and the account is being made. */
+  | { readonly kind: "confirming" }
+  | { readonly kind: "signingIn"; readonly step: "checking" | "starting" | "showing" }
+  /** The rest is the system's, which ends this program. Keep what is on the screen. */
+  | { readonly kind: "over" }
+  /** The computer did not say whether it is new. `isKeyConfirmed`: an account may be there, with the key just shown. */
+  | { readonly kind: "notKnown"; readonly isKeyConfirmed: boolean; readonly askAgain: () => void };
+
+export type NotMade =
+  /** Nothing was made, and no key was shown. */
+  | { readonly kind: "refused"; readonly reason: FirstAccountRefusal }
+  /** A key was shown, and it opens nothing. */
+  | { readonly kind: "undone" };
+
+export type FirstAccountRefusal =
+  | "user" | "name" | "password" | "space" | "memory" | "busy" | "request" | "error" | "noAnswer";
+
+/** The one operation of this program. */
+export function useFirstAccount(): FirstAccount;
+```
+
+| State | Its moves | What comes next |
+| --- | --- | --- |
+| `asking` | none | `ready`, `over`, `notKnown` |
+| `ready` | `create` | `making` |
+| `making` | `leave` | `key`; `ready`, after a refusal with `refused`; `over` |
+| `key` | `confirm`, `leave` | `confirming`; `ready` with `undone` |
+| `confirming` | none | `signingIn`; `ready` with `undone`; `over`; `notKnown` |
+| `signingIn` | none | `over` |
+| `notKnown` | `askAgain` | `asking`, or `confirming` after a confirmed key |
+| `over` | none | the program ends |
+
+- **The operation belongs to the program, not to a page.** A page that goes away ends nothing. Only `leave` does.
+- **Going back.** A creation is held open only while its key is on the screen. Back from that page is `leave`: the
+  connection closes, the service undoes the creation, and the key is void. So Back there asks first. The answers of a
+  creation are fixed at `create`; to change one, the person leaves and gets another key.
+- **After `confirm` there is no way back and no time limit.** To cut the connection then would itself be what makes
+  the end uncertain.
+- **A move counts once.** The state changes before `create`, `confirm` or `leave` returns, and the moves of a state
+  that has passed do nothing. A second press sends nothing.
+- **A late answer changes nothing.** Each `create` has a connection of its own. Once it is left, nothing that comes on
+  it is read.
+- **Nothing that changes something is sent twice.** Only `state` is asked again by itself, since it is a read: every
+  second, for 30 s, while the service does not answer. After that the person asks.
+
+### A page of the setup
+
+In one block for reading; in the app each component has its file.
+
+```tsx
+export const useAccountSetup = controller(function useAccountSetup(): FirstAccount {
+  return useFirstAccount();
+});
+
+export const AccountStep: FC<AccountStepProps> = props => {
+  const { answers } = props;
+  const account = useAccountSetup();
+
+  switch (account.kind) {
+    case "asking":
+      return <Waiting />;
+    // One page for both, so that its fields keep what was typed when the name is refused.
+    case "ready":
+    case "making":
+      return <PasswordPage account={account} answers={answers} />;
+    case "key":
+      return <KeyPage recoveryKey={account.recoveryKey} onConfirm={account.confirm} onBack={account.leave} />;
+    case "confirming":
+    case "signingIn":
+    case "over":
+      return <SigningIn />;
+    case "notKnown":
+      return <NotKnown isKeyConfirmed={account.isKeyConfirmed} onAskAgain={account.askAgain} />;
+  }
+};
+
+export const PasswordPage: FC<PasswordPageProps> = props => {
+  const { account, answers } = props;
+  // In refs and not in state: what was typed is in no prop, no state and no draft, and goes with this page.
+  const password = useRef("");
+  const repeated = useRef("");
+  const [isRepeated, setIsRepeated] = useState(false);
+  const type = (field: RefObject<string>, text: string) => {
+    field.current = text;
+    setIsRepeated(password.current !== "" && password.current === repeated.current);
+  };
+
+  return (
+    <Layout>
+      {account.kind === "ready" && account.before ? <Before before={account.before} /> : undefined}
+      <TextInput label={t`Password`} isSecure onChange={text => type(password, text)} />
+      <TextInput label={t`Repeat Password`} isSecure onChange={text => type(repeated, text)} />
+      <Button isDisabled={account.kind !== "ready" || !isRepeated}
+        onPress={() => account.kind === "ready" && account.create(answers, password.current)}>
+        <Tr>Continue</Tr>
+      </Button>
+    </Layout>
+  );
+};
+```
+
+`KeyPage` shows the key and the box "I've saved this key", and its button calls `onConfirm`. That press makes the
+account and signs the person in. `SigningIn` is one picture for all three states: a failure of the sign-in is not
+told here, since the system shows the sign-in screen for it.
+
+## Every way it can end
+
+"Asks" is the question `state`, on a new connection.
+
+| When | What came | What is certain | Then |
+| --- | --- | --- | --- |
+| **At the start** | `new` | There is no account | `ready` |
+| | `not-new` | There is one. Not whose | `over` |
+| | `unavailable`, or nothing for 30 s | Nothing | `notKnown`; the person may ask again |
+| **`create`** | `unavailable`: `user`, `name`, `password` | Nothing was made | `refused`. The field is marked; the others keep what they hold |
+| | `unavailable`: `space` | The same: the disk has no room | `refused`. Trying again helps only once there is room |
+| | `unavailable`: `memory`, `error` | The same | `refused`. The person may try again |
+| | `unavailable`: `request` | The same. The fault is ours, or an answer has a form the service does not take | `refused`, shown as `error` |
+| | `busy` | The same: an earlier creation is still being undone | `refused`. The person may try again |
+| | `not-new` | There is an account, not from this visit | `over` |
+| | The connection closed | No account: only `confirm` makes one, and none was sent | `refused`, `noAnswer`. The person may try again |
+| | The person leaves | The same | `ready` |
+| **The key is shown** | The person leaves | No account, and the key opens nothing | `ready`, `undone` |
+| | The connection closed: 30 minutes, or the service ended | The same | The key leaves the screen at once. `ready`, `undone` |
+| **`confirm`** | `done` | The account is there, for good | `signin` is sent at once |
+| | `again` | It is not, and nothing is left of it | `ready`, `undone` |
+| | `unavailable`, a closed connection, or a line we cannot read | Nothing yet | Asks, still in `confirming` |
+| | … and `not-new` | The account was made, and its key is the one confirmed | `over` |
+| | … and `new` | It was not | `ready`, `undone` |
+| | … and no answer for 30 s | Nothing | `notKnown`, `isKeyConfirmed`. The pages say: keep the key. The person may ask again or restart the computer |
+| **`signin`** | `done` | The person's session is in front | `over` |
+| | `wrong`, `early`, `busy`, `failed` with its `at`, `unavailable` with its reason | The account is there. Nobody is signed in | `over`. The sign-in screen comes |
+| | The connection closed, also because 5 minutes passed | The account is there. Not whether the person is signed in | `over` (question 1) |
+| **The program ends and is started again** | It asks, as at the start | A creation that was held is undone, as spec 26 says | `ready`, where the password is typed again. Or `over` |
+
+- **The one false `not-new`** is the one that spec 26 names: a disk that failed in the middle of the publishing and
+  again in the undoing. The program cannot tell it. The next start of the computer puts it right.
+- **The 5 minutes** can only pass if the computer slept or the program stood still between two lines, since no person
+  is waited for there.
+- **A password over 1,024 bytes** is refused here as the service would refuse it, since it does not read that many.
+- **`wrong` and `early` cannot be the person's doing:** the bytes are those the account was made with. The program's
+  log says the word, and the page does not.
+
+## Where the secrets are
+
+| | From | Until | In between |
+| --- | --- | --- | --- |
+| **The password** | the first key typed | `signin` is sent, the person leaves, or the creation ends otherwise | The renderer's field; the event that carries the text to JavaScript at every key; the page's ref; the operation; the bytes written to the socket |
+| **The recovery key** | the service's line | `confirm` is pressed, the person leaves, or the connection closes | The operation; React's props and tree; the renderer's text and its picture |
+
+At those ends our references are dropped. **That wipes nothing.** A JavaScript string cannot be wiped, and one is made
+at every key typed. Copies stay in the program's memory until it is used again or the program ends, which is right
+after. The longest is about half an hour: the time a person may take over the key.
+
+### Two ways
+
+**(a)** JavaScript holds them, as above. **(b)** They never reach JavaScript: the field and the shown key are elements
+that hold a reference, and our Rust side speaks on the socket.
+
+| | (a) | (b) |
+| --- | --- | --- |
+| A mistake in the pages puts a secret in a log, a file or a draft | Possible. Kept out by the rules below and a check | Not possible |
+| Copies in memory | The renderer's and JavaScript's | The renderer's: its field and its text layout hold plain strings that nobody wipes either |
+| A dump of the program's memory | Has them | Has them |
+| Another program of the setup's user reads its memory | Has them. There is only our compositor and our helper | The same |
+| What it costs | One TypeScript file | A store of secrets in the core, two properties and an event of the protocol, a socket client in Rust, and a stand-in on that side. To wipe anything, also a field of our own over locked memory, as the compositor has for the lock |
+
+**Proposed: (a).** At that moment the setup is the only program. There is no other app, no web page and no person's
+file, its code is all ours, and the system ends it right after. What is left to fear is what outlives the program:
+a file on the disk. Both ways need the same care there. What (b) adds is a guard against our own mistakes in a handful
+of pages, and a check finds those for less.
+
+The lock screen chose otherwise ([its design](../../../desktop/compositor/docs/proposals/lock-and-sign-in.md), section 5),
+for reasons that do not hold here. Its drawing program stays for the whole session beside the person's other
+programs, and the password must work when that program is dead.
+
+**Not proposed: a shorter hold.** Signing in with the recovery key in the password's place, which the service would
+take (read in its code, not tried), spares holding the password while the key is read. But the password's copies may
+still be in memory, so it proves little, and a person's keyring is to open with the password
+([spec 04](../../../specs/04-state-model.md)). Asking for the password again is one more page for the same little.
+
+### What else could see them
+
+| Place | The password | The key |
+| --- | --- | --- |
+| React's state and props | Neither: a ref, and an argument of `create` | In both: it has to be drawn |
+| `inspect` | Never in its tree (T984) | In its tree, as any text is. The socket is there only with `KIT_INSPECT`, which the setup's unit does not set |
+| Our traces | `KIT_SHELL_TRACE` prints every key. The unit sets no `KIT_` trace | No |
+| The log | The operation logs a state's name or a reason, never a value. No error has a value in its text | The same |
+| Saved answers, the setup's folder | The operation writes no file. Apps saves neither with the answers | The same |
+| A crash's dump | In the memory that would be dumped: the unit needs `LimitCORE=0`, with which nothing of it is kept ([sealing.md](../../../os/docs/sealing.md), 5.5) | The same |
+| The clipboard | A secure field gives no Copy, no Cut and no step to undo | No Copy button, and its text is not made selectable: there is nothing here to paste it into. Our desktop has no primary selection (T609) |
+| Pictures of the screen | Dots | The compositor lets no program take one. The test image's control socket can |
+| Swap | Compressed memory only, today. Swap on the disk is planned (D165): the unit's memory must stay out of it then | The same |
+| A screen reader | The field's name only | Read out, as it must be |
+
+## Where it lives
+
+- **An entry of its own:** `@rouge-kit/system/first-account`, and `@rouge-kit/system/first-account/testing`. Neither
+  is in the package's main entry, so that nobody finds `create` beside the battery.
+- **That is order, not protection.** What refuses is the socket: it answers the user `rouge-setup` and closes any
+  other connection without a word, which reads here as `notKnown`.
+- `serviceCall.ts` stays as it is. The lines are other lines (JSON and a line's end, not Varlink), and one more way to
+  call in it would serve nobody else.
+
+## The stand-in
+
+```ts
+// @rouge-kit/system/first-account/testing
+const setup = fakeFirstAccount({
+  state: ["new", "not-new"], create: ["busy", "key"], confirm: ["closed"], delayMs: 800,
+});
+<Fakes fakes={[fake(useAccountSetup, setup.useFirstAccount)]}><Setup /></Fakes>
+```
+
+- **It is the real operation over a connection in memory.** The states, the moves and the ends are those of the code
+  that ships, not a copy of them.
+- **The script** gives, for each request, the answers in order; the last one stands for all that follow. An answer is
+  a word of the service's, `closed` (the connection ends with no answer) or `never` (that stage stays, to look at it).
+  `held: "closed"` ends the connection while the key is shown, as the 30 minutes do.
+- **`delayMs`** is the time before each answer, 0 without it. `setup.sent` lists what was sent, by name: a test reads
+  there that `confirm` went out once.
+- **Its keys cannot be taken for real ones:** `example1-example2-…-example8`, then `another1-…` for a second creation.
+  They have a real key's length and groups. A real one has only the letters `bcdefghijklnrtuv`, and these have others,
+  and digits. The numbers show a page that puts the groups in a wrong order.
+- **On the canvas** the app's own controller is faked, as anywhere (D209). A single page takes `sampleRecoveryKey`.
+
+## The checks
+
+In `packages/system/test/firstAccount.test.mjs`, in Node, over a real socket. Each is seen to fail with its fault first.
+
+| Name | What it holds | The fault put back |
+| --- | --- | --- |
+| `every_row_of_the_table` | Each answer leads to the state that this page says | One row's state changed |
+| `a_move_counts_once` | Two presses, or a move of a passed state, send one line | The moves not bound to their state |
+| `nothing_is_cut_after_confirm` | An old `leave` and a long silence leave the connection open | A time limit on `confirm` |
+| `a_lost_confirm_only_asks` | After it, only `state` is sent | `confirm` sent again |
+| `a_late_answer_changes_nothing` | `key` and `done` of a creation that was left, after the next one began | The left connection still read |
+| `the_sign_in_follows_on_the_same_connection` | Its line and the password's bytes, counted as bytes, in one piece | Its length counted in characters |
+| `a_refusal_before_a_reset_is_read` | The service answers and closes with bytes unread, as it does for a refused name | The connection's error taken first |
+| `lines_cut_anywhere` | An answer in pieces, two in one, one too long, a word not known | Each piece read as a line |
+| `no_secret_is_told` | In every row, neither secret is in the log, an error's text or the folder | The answer's line logged |
+
+**On the image**, with T1757's test:
+
+1. From the first start to the signed-in person. The key that was shown opens the folder at a later sign-in.
+2. The program is killed while the key is shown, and after the start the computer is `new`. The computer is switched
+   off there: the same.
+3. The service is killed during `confirm`, and during `signin`. Each ends at the desktop, the sign-in screen or the
+   first page, never at a picture that stays.
+4. The program is made to crash with the key on the screen. The journal, the kept dumps and the setup's folder are
+   then searched for the password and the key.
+5. The unit's environment has no `KIT_` trace and no `KIT_INSPECT`.
+
+The full 30 minutes are run nowhere: the service's own test has them shortened, and ours closes the connection.
+
+## Questions
+
+**For OS**
+
+1. What ends the setup when no last line comes: the service ended during `signin`, or just after `done`? Proposed: the
+   answer `not-new` on this socket is what ends it, to whoever hears it. After any lost connection past `confirm` the
+   program then asks `state` until it is answered, and needs no way of its own to end.
+2. The setup's unit: `LimitCORE=0`, no `KIT_` trace, no `KIT_INSPECT`. Proposed: yes, all three, and the image's
+   test reads them.
+3. Are `signin`'s lines those of the sign-in screen, `{"step":"checking"}` and then `{"answer":…}`? Proposed: yes. And
+   one file of every line that this socket says, in `os/accounts`, which the service's unit tests and ours both read,
+   so that the stand-in cannot drift from the service.
+
+**For Apps**
+
+4. No page between the key and the desktop: the press on the key's page is the last one. Proposed: yes. A page in
+   between would leave an account made and nobody signed in, for as long as it stands. The third sample has one.
+5. Back on the key's page asks first, since the key becomes void, and the page after it says so. Proposed: yes; the
+   words are yours.
+6. After an undone creation the password is typed again, both times. The name may come back from the saved answers.
+   Proposed: yes.
+7. No Copy button beside the key. Proposed: yes, for the reason above.

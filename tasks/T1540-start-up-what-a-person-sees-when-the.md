@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T00:13Z
+updated: 2026-12-27T00:27Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T054
@@ -121,3 +121,4 @@ Lean: 1
   - The order of the loader's list, the names of the entries and the programs' share of it hold.
   - The list is with the author; no push before the joint branch before it is on main.
 - 2026-12-27T00:13Z review points repaired, committed, not pushed; setup-starts' new head merged in. Local checks pass; the image build and the VM tests have not run.
+- 2026-12-27T00:27Z main merged in and pushed (7a0f73045), with images, integrity and updates tests; waiting for the run.

@@ -25,10 +25,11 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 let send;
 let isRefusing = false;
+let applied = 0;
 const asked = [];
 globalThis.__kitHost = {
   connect(cb) { send = cb; },
-  apply() {},
+  apply() { applied++; },
   request(json) {
     const r = JSON.parse(json);
     if (r.op !== "heldWindows") return "null";
@@ -43,9 +44,12 @@ const { forgottenWindows, onLaunch, render, Window } = await import(pathToFileUR
 const within = { timeout: 10_000 };
 const turn = () => new Promise((r) => setImmediate(r));
 const answer = (windows, req = asked.shift()) => send(JSON.stringify({ t: "heldwindows", req, ...(windows && { windows }) }));
+// Waits until the change is drawn: on a busy machine React may take more than one turn, and the next
+// `show` would then replace windows that never opened.
 const show = async (...ids) => {
+  const before = applied;
   render(ids.map((id) => h(Window, { key: id, id, title: id, onClose: () => {} })));
-  await turn();
+  while (applied === before) await turn();
 };
 render(null);
 await turn();

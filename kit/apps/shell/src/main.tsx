@@ -10,6 +10,7 @@ import { Part, render } from "@rouge-kit/react";
 import { ControlCenter } from "@rouge-kit/shell-controls";
 import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
+import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 
 render(
@@ -17,5 +18,6 @@ render(
     <Part name="menu-bar"><MenuBar /></Part>
     <Part name="launcher" comesBackOn={onLauncherWanted}><Launcher /></Part>
     <Part name="control-center"><ControlCenter /></Part>
+    <Part name="notices"><NoticeBanners /></Part>
   </>,
 );
