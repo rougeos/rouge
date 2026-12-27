@@ -49,7 +49,7 @@ cargo clippy --locked --release --all-targets -- -D warnings
 ```
 
 And the replay into the compositor, from `desktop/compositor` after its own build
-(`cargo build --profile checked --bins --examples`):
+(`cargo build --profile checked --features test-hooks --bins --examples`):
 
 ```sh
 python3 -I test/headless-check.py --only touchpad_replay --target target/checked \
