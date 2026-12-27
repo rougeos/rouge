@@ -14,10 +14,10 @@ import { Column } from "./column.tsx";
 import { List } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { QuickLook, type QuickLookItem } from "./quickLook.tsx";
-import { readLockedSample, readSamplePage } from "./quickLookSamplePages.ts";
+import { drawSamplePage, readLockedSample, readSamplePage } from "./quickLookSamplePages.ts";
 import { LARGEST_PICTURE, type QuickLookLook } from "./quickLookSize.ts";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { usePagesReadBy, useQuickLookPages } from "./useQuickLookPages.ts";
+import { usePagesReadBy, useQuickLookPages, type QuickLookPage, type QuickLookPagesController } from "./useQuickLookPages.ts";
 import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 
 //
@@ -130,6 +130,19 @@ const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
 });
 /** In place of the reading of a PDF. */
 const PAGES = fake(useQuickLookPages, (item, inView) => usePagesReadBy(item, inView, item.name === LOCKED ? readLockedSample : readSamplePage));
+/** A PDF with its first pages there from the first frame, for a still. */
+let drawn: QuickLookPagesController | undefined;
+const drawnPages = () => drawn ??= {
+  count: 12,
+  shape: { width: 600, height: 800 },
+  pages: new Map([1, 2].flatMap((page): [number, QuickLookPage][] => {
+    const made = drawSamplePage(page, 1040, 1387);
+    return made.kind === "decoded" ? [[page, { kind: "picture", pixels: made.image, size: { width: 600, height: 800 } }]] : [];
+  })),
+  failure: undefined,
+};
+const LOCKED_PAGES: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), failure: "locked" };
+const DRAWN_PAGES = fake(useQuickLookPages, item => item.name === LOCKED ? LOCKED_PAGES : drawnPages());
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 
 /** In place of the reading of a file: the sample's result, `delay` ms after the item is shown. */
@@ -255,7 +268,7 @@ const Still: FC<StillProps> = props => {
   return (
     <CommandWindow registry={registry}>
       <Room>
-        <Fakes fakes={[PAGES, fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
+        <Fakes fakes={[DRAWN_PAGES, fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
           <QuickLook item={sampleOf(name)!.item} look={look} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
         </Fakes>
       </Room>

@@ -75,10 +75,10 @@ const All = tiwi.view`
   shrink-0
 `;
 
+// Where it is comes with `style`: the distance from the start and from the top.
 const Place = tiwi.view`
   absolute
-  start-0
-  end-0
+  w-full
   flex
   flex-row
   justify-center
@@ -138,7 +138,7 @@ export const QuickLookPages: FC<QuickLookPagesProps> = props => {
           const read = pages.pages.get(page);
           const label = t.string`${name}, page ${page} of ${count}`;
           return (
-            <Place key={page} role="none" style={{ top: PAGE_GAP + (page - 1) * place }}>
+            <Place key={page} role="none" style={{ abs: [0, PAGE_GAP + (page - 1) * place] }}>
               {read?.kind === "picture" ? (
                 <Picture source={{ pixels: read.pixels }} fit="contain" label={label} style={box} testID={testID && `${testID}-page-${page}`} />
               ) : (

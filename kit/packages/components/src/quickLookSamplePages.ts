@@ -9,7 +9,8 @@ const digits = [
   "74717", "74757", "71111", "75757", "75717",
 ];
 
-function draw(page: number, width: number, height: number) {
+/** The page's pixels, `width` by `height`. */
+export function drawSamplePage(page: number, width: number, height: number) {
   const rgba = new Uint8Array(width * height * 4).fill(255);
   const pixel = (x: number, y: number) => (Math.round(y * height) * width + Math.round(x * width)) * 4;
   const rect = (x: number, y: number, w: number, h: number, color: number[]) => {
@@ -82,7 +83,7 @@ export async function readSamplePage(request: PictureRequest): Promise<PictureRe
   const width = fit === "contain" ? Math.max(1, Math.round(w * scale)) : boxW;
   const height = fit === "contain" ? Math.max(1, Math.round(h * scale)) : boxH;
   if (width > 1600 || height > 1600) return {kind: "tooLarge"};
-  const made = draw(page, width, height);
+  const made = drawSamplePage(page, width, height);
   if (made.kind !== "decoded") return {kind: made.kind === "tooLarge" ? "noRoom" : "failed"};
   return {kind: "picture", image: made.image, ...facts};
 }

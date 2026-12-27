@@ -135,6 +135,8 @@ function shown(item, read = reader().read) {
   return {
     said,
     part,
+    /** How far down its own box is, of a page's place. */
+    placeOf: (id) => { let n = part(id); while (n && !n.props.style?.abs) n = n.parent; return n?.props.style.abs[1]; },
     /** Asserted on in place of the element itself, whose printing in a failure never ends. */
     has: (id) => part(id) !== undefined,
     show: (it) => act(() => r.update(tree(it))),
@@ -688,8 +690,12 @@ test("a PDF: the last item stays until its first page is there, then its pages a
   assert.equal(p.name(), "Report.pdf");
   assert.equal(p.part("page-1").props["aria-label"], "Report.pdf, page 1 of 12");
   assert.match(p.text("size"), /^Page 1 of 12$/);
-  // The view is moved to the middle of the third page.
+  // `abs` is the core's name (crates/core/src/style.rs): one it does not know is ignored without a
+  // word, and the pages then lie on one another.
+  const tops = [1, 2, 3].map((n) => p.placeOf(`page-${n}`));
   const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12);
+  assert.deepEqual(tops, [12, 24 + page.height, 36 + 2 * page.height]);
+  // The view is moved to the middle of the third page.
   act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 12) }));
   await read();
   assert.match(p.text("size"), /^Page 3 of 12$/);
