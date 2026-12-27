@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:05Z
+updated: 2026-12-27T04:45Z
 parent: T1887
 ---
 
@@ -36,3 +36,4 @@ Only the test machines change. What an app of a person's leaves behind when it c
 - 2026-12-27T03:00Z Second round pushed (run 52047717443): cores written to the disk in G7's machine, G7 aborts Files last and checks stack and core, /usr/libexec/rouge-* watched, module's names kept apart (Kit agreed).
 - 2026-12-27T04:03Z Run 52047717443: the cores' folder was wrong (1 MiB), so no core; the start crash of T1887 happened in G7 again. The module in the image grew by 1.8 MB; two builds give the same artifact (52047827671). Both fixes are committed on the branch, not pushed or run.
 - 2026-12-27T04:05Z The report now has the kernel's own fault lines. Pushed without a run; the two-builds check of the module is started, then a merge of main and one image run.
+- 2026-12-27T04:45Z Two builds of the module with the fix give the same artifact (52054458416, 3916 files). Size and names are checked from the image run, which waits for main's image jobs.

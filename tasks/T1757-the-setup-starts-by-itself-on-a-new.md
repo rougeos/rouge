@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:02Z
+updated: 2026-12-27T04:47Z
 blocked: The ninth joint branch on main; its own run is green.
 parent: T863
 ---
@@ -70,3 +70,4 @@ After an installation the new system has no account, and nothing opens a screen 
   - In the test the desktop's word that its first picture is on the screen is still played by the test itself (T1934); until the desktop says it, the last step of the setup makes the account but does not sign the person in.
 - 2026-12-27T04:02Z started
 - 2026-12-27T04:02Z blocked: The ninth joint branch on main; its own run is green.
+- 2026-12-27T04:47Z A sign-in that is given up while the session gets ready is taken back; committed locally, not pushed.

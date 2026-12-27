@@ -5,7 +5,7 @@ status: in-progress
 owner: t1-pin-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:22Z
+updated: 2026-12-27T04:44Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ Our image tests follow: those that press a shortcut, and those that count which 
 
 ## Done when
 
-- [ ] The image holds the desktop at bdbc2b254, with its license texts and its interfaces checked
-- [ ] Image tests that press a shortcut in our own apps press the right key, and one test shows Command at work
-- [ ] One image test signs out with an app open and finds it open again after the sign-in
-- [ ] The Store's own way of telling whose catalogue it reads runs in F14 with the results Apps expects (T1869)
+- [x] The image holds the desktop at bdbc2b254, with its license texts and its interfaces checked
+- [x] Image tests that press a shortcut in our own apps press the right key, and one test shows Command at work
+- [x] One image test signs out with an app open and finds it open again after the sign-in
+- [x] The Store's own way of telling whose catalogue it reads runs in F14 with the results Apps expects (T1869)
 - [ ] A full run is green
 
 ## Log
@@ -40,3 +40,8 @@ Our image tests follow: those that press a shortcut, and those that count which 
 - 2026-12-27T04:19Z Run 52052325735 is green: G7-G15, X1-X3 and G17-G22 pass. G7's new end takes 13 s after the second sign-in; no crash of Tasks in serial-G7. The play group takes 19.5 min now as a job (22.4 in run 52039673601); splitting it is a separate piece. Time written in os/docs/ci.md, committed locally, not pushed.
 - 2026-12-27T04:20Z The thirty-fifth desktop version passes its desktop tests on an image: Command as the shortcut key, and an app that was open opens again at the next sign-in. It is in the ninth joint branch.
 - 2026-12-27T04:22Z The Store's reading in F14 was red in the only run that had it, by our test's fault, and its repair was tried locally only. That part now runs by itself on the image of 52052325735: accounts 52056170030, part FP.
+- 2026-12-27T04:44Z F14 is green with the Store's reading: run 52056170030 (part FP, on the image of 52052325735), 78 checks, none failed; the five Store answers read in the raw results and sent to Apps (T1869).
+- 2026-12-27T04:44Z checked: The image holds the desktop at bdbc2b254, with its license texts and its interfaces checked
+- 2026-12-27T04:44Z checked: Image tests that press a shortcut in our own apps press the right key, and one test shows Command at work
+- 2026-12-27T04:44Z checked: One image test signs out with an app open and finds it open again after the sign-in
+- 2026-12-27T04:44Z checked: The Store's own way of telling whose catalogue it reads runs in F14 with the results Apps expects (T1869)
