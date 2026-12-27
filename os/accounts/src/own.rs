@@ -2279,6 +2279,78 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    // Task T1988: the log's reader goes away in the middle of a change, and the
+    // change is finished. The service itself, built as the image builds it (a
+    // panic ends it), its log a stream socket as the journal's is.
+    #[test]
+    #[ignore = "needs root and the program beside the tests (accounts-root.yml)"]
+    fn a_change_is_finished_with_nobody_reading_the_log() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let program = std::env::current_exe().unwrap().with_file_name("rouge-accounts");
+        assert!(program.is_file(), "{} is not there", program.display());
+        // A mount namespace of its own, with nothing of the machine's in the
+        // service's folders. The change: the wipe of a record that cannot be
+        // read, which the service says in its log before it removes it.
+        let script = "mount -t tmpfs tmpfs /run && mount -t tmpfs tmpfs /var/lib && \
+            mkdir -p /var/lib/rouge/area/accounts/users /var/lib/rouge/homes && \
+            printf x > /var/lib/rouge/area/accounts/users/ghost.json && exec \"$0\" serve";
+        let (log, theirs) = UnixStream::pair().unwrap();
+        let mut service = std::process::Command::new("unshare")
+            .args(["-m", "--propagation", "private", "sh", "-c", script])
+            .arg(&program)
+            .stderr(std::os::fd::OwnedFd::from(theirs))
+            .spawn()
+            .unwrap();
+        // Ended whatever the test finds.
+        struct End<'a>(&'a mut std::process::Child);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let inside = format!("/proc/{}/root", service.id());
+        let mut service = End(&mut service);
+        let mut log = BufReader::new(log);
+        let mut said = String::new();
+        while !said.contains("listening on") {
+            assert!(log.read_line(&mut said).unwrap() > 0, "the service did not start: {said}");
+        }
+        let connect = || {
+            let s = UnixStream::connect(format!("{inside}{}", util::SOCKET)).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+            s
+        };
+        let answer = |mut s: UnixStream| {
+            let mut answer = String::new();
+            s.read_to_string(&mut answer).unwrap();
+            serde_json::from_str::<Value>(&answer).unwrap_or_else(|e| panic!("no answer ({e}): {answer:?}"))
+        };
+        let ask = |request: &str| {
+            let mut s = connect();
+            s.write_all(format!("{request}\n").as_bytes()).unwrap();
+            answer(s)
+        };
+        // It is past what it says as it starts.
+        assert_eq!(ask(r#"{"op":"ping"}"#)["ok"], true);
+        let mut change = connect();
+        change.write_all(br#"{"op":"wipe","user":"ghost"}"#).unwrap();
+        // The reader of the log goes away, with the request on its way.
+        drop(log);
+        change.write_all(b"\n").unwrap();
+        let mut done = String::new();
+        change.read_to_string(&mut done).unwrap();
+        if done.is_empty() {
+            std::thread::sleep(Duration::from_millis(200));
+            panic!("no answer; the service ended: {:?}", service.0.try_wait());
+        }
+        let done: Value = serde_json::from_str(&done).unwrap();
+        assert_eq!(done["ok"], true, "{done}");
+        assert!(!Path::new(&format!("{inside}{AREA}/users/ghost.json")).exists(), "the record is still there");
+        assert_eq!(ask(r#"{"op":"ping"}"#)["ok"], true, "the service is gone");
+        drop(service);
+    }
+
     // Task T2027: what the service's stop waits for, and for how long.
     #[test]
     fn a_stop_waits_for_what_had_begun_and_no_longer_than_its_limit() {
