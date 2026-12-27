@@ -1465,7 +1465,7 @@ export function Table<T>(props: TableProps<T>) {
     content: (
       // The secondary press stops here: a menu around the table is about rows.
       <GroupHeading role="heading" aria-label={t`${title}, ${plural(count, { one: "# item", other: "# items" })}`}
-        testID={`${testID}-group-${id}`} onContextMenu={noMenu} onPress={focusOnTable} focusable={false}>
+        testID={`${testID}-group-${id}`} onContextMenu={noMenu}>
         <GroupTitle role="none">{title}</GroupTitle>
       </GroupHeading>
     ),
