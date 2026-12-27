@@ -32,7 +32,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useMemo, useRef, useState, type FC } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
@@ -72,6 +72,14 @@ export interface SidebarAction {
 
 export type SidebarRowHeight = 24 | 28 | 32;
 
+/** What gives way where a name and a word at the row's end do not both fit (T1974). `a`: the name
+ *  keeps up to 80 pt and the word fades first. `b`: a word that does not fit whole is not drawn.
+ *  `c`: both give way in proportion. */
+export type SidebarBadgeForm = "a" | "b" | "c";
+
+/** The name's cell: `floor` keeps up to 80 pt of the name beside a word. */
+type NameFit = "plain" | "floor";
+
 type Depth = (typeof DEPTHS)[number];
 type Tone = "rest" | "selected" | "focused" | "tint" | "disabled";
 
@@ -83,7 +91,13 @@ interface Rec {
   label: string;
   glyph: IconData | null;
   badge: string;
-  hasBadge: boolean;
+  /** A badge that is a number: it never gives way. */
+  hasCount: boolean;
+  /** A badge in words: it gives way to the name. */
+  hasWord: boolean;
+  /** The badge, for a screen reader: the same whatever of it is drawn. */
+  description: string | null;
+  nameFit: NameFit;
   depth: Depth;
   isExpandable: boolean;
   /** Has an icon and does not expand: its icon stays put (`chevron="icon"`). */
@@ -116,6 +130,12 @@ const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
+const NAME_FITS = ["plain", "floor"] as const;
+/** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
+const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
+
+/** Previews only, while the owner chooses (T1974). */
+export const SidebarBadgeFormContext = createContext<SidebarBadgeForm>("a");
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
@@ -333,22 +353,75 @@ const IconCell = tiwi.view`
   }}
 `;
 
+// The name and a word at the row's end share this; the actions and a count are outside it, so
+// that they never leave the row.
+const Middle = tiwi.view`
+  flex
+  flex-row
+  grow
+  min-w-0
+  overflow-hidden
+
+  ${{
+    form: {
+      a: `
+        items-center
+        h-full
+      `,
+      // A word that does not fit beside the whole name wraps to a second line, which is clipped.
+      b: `
+        flex-wrap
+        h-4
+      `,
+      c: `
+        items-center
+        h-full
+      `,
+    },
+  }}
+`;
+
+// `floor`: its own width is 80 pt and it gives way first, but a flex item does not go below what it
+// holds, so it stops at the name's width or 80 pt, whichever is less.
+const NameCell = tiwi.view`
+  flex
+  flex-row
+  grow
+  ps-0.75
+
+  ${{
+    fit: {
+      plain: "min-w-0",
+      floor: `
+        w-[83px]
+        max-w-full
+        shrink-1000
+      `,
+    },
+  }}
+`;
+
 const Label = tiwi.text`
   grow
   min-w-0
-  truncate
-  ms-0.75
+  truncate-fade
 `;
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
 const Badge = tiwi.text`
-  shrink-0
   ms-1.5
   me-1
   text-secondary
   inactive:text-secondary
 
   ${{
+    give: {
+      never: "shrink-0",
+      shrinks: `
+        min-w-0
+        truncate-fade
+      `,
+    },
     material: `
       text-secondary-material
       inactive:text-secondary-material
@@ -430,6 +503,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isFocused = isFocusedOwn || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "sidebar");
   const isOnMaterial = useOnMaterial();
+  const badgeForm = useContext(SidebarBadgeFormContext);
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
@@ -441,9 +515,14 @@ export const Sidebar: FC<SidebarProps> = props => {
     // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
     const name = String(it?.label ?? "");
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
+    const badge = it?.badge != null ? String(it.badge) : "";
+    const isCount = typeof it?.badge === "number" || COUNT.test(badge);
+    const hasWord = badge !== "" && !isCount;
     return {
       key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
-      badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
+      badge, hasCount: badge !== "" && isCount, hasWord, description: badge || null,
+      // The chevron after the name takes room that the floor does not allow for.
+      nameFit: badgeForm === "a" && hasWord && !it?.children?.length ? "floor" : "plain",
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
@@ -452,7 +531,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
       hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
     };
-  }), [flat, sel, open, actions, actionsShown, look, isFocused]);
+  }), [flat, sel, open, actions, actionsShown, look, isFocused, badgeForm]);
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -580,6 +659,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
                   aria-label={r.label}
+                  aria-description={r.description}
                   aria-selected={r.isSelected}
                   aria-expanded={r.isExpanded}
                   focusable={false}
@@ -595,11 +675,16 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Label>{r.label}</Label>
-                  {/* After the label, before the count and the actions, so their columns line up on
-                      every row; at the row's end when it has neither. */}
-                  {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  <Middle role="none" $form={badgeForm}>
+                    <NameCell role="none" $fit={r.nameFit.is(...NAME_FITS)}>
+                      <Label>{r.label}</Label>
+                    </NameCell>
+                    {/* After the label, before the count and the actions, so their columns line up
+                        on every row; at the row's end when it has neither. */}
+                    {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
+                    {when(r.hasWord, <Badge role="none" $give={badgeForm === "b" ? "never" : "shrinks"} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  </Middle>
+                  {when(r.hasCount, <Badge role="none" $give="never" $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>

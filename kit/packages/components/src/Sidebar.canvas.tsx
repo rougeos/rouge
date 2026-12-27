@@ -3,9 +3,12 @@
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import {
-  archive, clock, cloud, download, ellipsis, fileText, folder, hardDrive, house, inbox, plus, send, star, trash,
+  archive, clock, cloud, download, ellipsis, fileText, folder, folderX, hardDrive, house, inbox, minusCircle, plus, send, star, trash,
 } from "@rouge-kit/icons";
-import { Sidebar, type SidebarAction, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
+import { Sidebar, SidebarBadgeFormContext, type SidebarAction, type SidebarBadgeForm, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
+import { Row } from "./row.tsx";
+import { WindowContent } from "./windowContent.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
 import { Preview } from "./preview.tsx";
 
 
@@ -54,9 +57,55 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
   items: Array.from({ length: 100 }, (_, i) => ({ id: `s${s}-${i}`, label: `Notebook ${s + 1}.${i + 1}`, icon: fileText, badge: i % 9 === 0 ? i : undefined })),
 }));
 
+// A favorite whose folder is away, as Files draws it (T1972): a word at the row's end and the
+// action that removes it (T1974).
+const REMOVE: SidebarAction[] = [{ id: "remove", label: "Remove", icon: minusCircle }];
+const BADGE_WORDS = [
+  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable" },
+  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar" },
+  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음" },
+] as const;
+const BADGE_WIDTHS = [160, 200, 240] as const;
+const BADGE_FORMS: [SidebarBadgeForm, string][] = [
+  ["a", "A: the name keeps up to 80 pt, the word fades first"],
+  ["b", "B: a word that does not fit whole is left out"],
+  ["c", "C: name and word share the room"],
+];
+
+function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
+  return [{ id: "fav", title: words.title, items: [
+    { id: "home", label: words.home, icon: house, actions: [] },
+    { id: "vault", label: "Vault", icon: folderX, badge: words.away },
+    { id: "long", label: words.long, icon: folderX, badge: words.away },
+    { id: "photos", label: words.photos, icon: folder, badge: words.away, actions: [] },
+    { id: "downloads", label: words.downloads, icon: download, badge: 12 },
+  ] }];
+}
+
 //
 // Style.
 //
+
+const Sheet = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  p-6
+`;
+
+const Line = tiwi(Row)`
+  gap-4
+`;
+
+const Split = tiwi(Row)`
+  h-full
+`;
+
+const SidePane = tiwi.view`
+  flex
+  flex-col
+  h-full
+`;
 
 const Note = tiwi.text`
   text-xs
@@ -201,3 +250,48 @@ export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>
 ), { group: "Components/Sidebar", size: [260, 460] });
+
+export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
+  <Preview>
+    <Sheet>
+      {BADGE_FORMS.map(([form, title]) => (
+        <SidebarBadgeFormContext.Provider key={form} value={form}>
+          <Labeled>
+            <Caption>{title}</Caption>
+            <Line>
+              {BADGE_WORDS.flatMap(words => BADGE_WIDTHS.map(width => (
+                <Labeled key={`${words.language}-${width}`}>
+                  <Caption>{`${words.language}, ${width} pt`}</Caption>
+                  <WindowFrame title="Vault" layout="unified" width={width + 24} height={214}>
+                    <Split>
+                      <SidePane style={{ w: width }}>
+                        <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${form}-${words.language}-${width}`} />
+                      </SidePane>
+                      <WindowContent />
+                    </Split>
+                  </WindowFrame>
+                </Labeled>
+              )))}
+            </Line>
+          </Labeled>
+        </SidebarBadgeFormContext.Provider>
+      ))}
+      {/* The selected row with a count beside its action. */}
+      <Labeled>
+        <Caption>A count on the selected row, 160 pt</Caption>
+        <Line>
+          {BADGE_WORDS.map(words => (
+            <WindowFrame key={words.language} title={words.downloads} layout="unified" width={184} height={214}>
+              <Split>
+                <SidePane style={{ w: 160 }}>
+                  <Sidebar label={words.title} sections={awaySections(words)} selected="downloads" actions={REMOVE} actionsShown="always" testID={`badge-count-${words.language}`} />
+                </SidePane>
+                <WindowContent />
+              </Split>
+            </WindowFrame>
+          ))}
+        </Line>
+      </Labeled>
+    </Sheet>
+  </Preview>
+), { group: "Components/Sidebar", size: [2500, 1100] });
