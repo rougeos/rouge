@@ -19,7 +19,7 @@ use kit_core::surface::Layer;
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
 use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
-use crate::line::{LENT, Line, NUMBER, PAGES, WAITING, WAITING_BYTES};
+use crate::line::{End, LENT, Line, NUMBER, PAGES, WAITING, WAITING_BYTES};
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
@@ -62,10 +62,14 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
     // program that is started; in its place there is nothing to read.
     let socket = unsafe {
         let copy = libc::fcntl(0, libc::F_DUPFD_CLOEXEC, 3);
-        if copy < 0 || libc::dup2(File::open("/dev/null")?.as_raw_fd(), 0) < 0 {
+        if copy < 0 {
             return Err(io::Error::last_os_error());
         }
-        OwnedFd::from_raw_fd(copy)
+        let copy = OwnedFd::from_raw_fd(copy);
+        if libc::dup2(File::open("/dev/null")?.as_raw_fd(), 0) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        copy
     };
     let served = Arc::new(Served::new(Line::new(socket)?));
     served.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).ok();
@@ -81,9 +85,12 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
         wake();
         sleep(GRACE);
         drop(again);
-        // SAFETY: a signal to the group that this program leads; without one there is no such group.
-        unsafe { libc::kill(-(std::process::id() as libc::pid_t), libc::SIGKILL) };
-        std::process::abort();
+        // SAFETY: a signal to the group that this program leads; without one there is no such group. Then the
+        // program ends as it is: an abort may leave a file with all that a person's pages held.
+        unsafe {
+            libc::kill(-(std::process::id() as libc::pid_t), libc::SIGKILL);
+            libc::_exit(1);
+        }
     })?;
     Ok((served, folder))
 }
@@ -117,6 +124,7 @@ impl Served {
         while let Ok((message, _)) = self.line.next(&mut buffer) {
             // The app's own limit, for an engine whose thread is busy: no more than this is done late.
             if !self.keep(message) {
+                self.line.end(End::Broken("too many messages wait"));
                 return;
             }
             wake();
@@ -129,7 +137,10 @@ impl Served {
         if heard.back_mut().is_some_and(|last| last.merge(&message)) {
             return true;
         }
-        heard.retain(|older| !message.replaces(older));
+        let older = heard.iter().position(|older| message.replaces(older));
+        if let Some(at) = older {
+            heard.remove(at);
+        }
         // A person goes on while a page holds the engine's thread. What they do so far ahead is lost, and
         // the line is not ended for it.
         if heard.len() >= WAITING / 2 && matches!(&message, ToEngine::Input { input, .. } if !lets_go(input)) {
@@ -137,7 +148,8 @@ impl Served {
         }
         let has_room = heard.len() < WAITING || message == ToEngine::End;
         if has_room {
-            heard.push_back(message);
+            let at = older.filter(|_| ToEngine::KEEPS_PLACE).unwrap_or(heard.len());
+            heard.insert(at, message);
         }
         has_room
     }

@@ -10,8 +10,9 @@
 //! - A message is at most [`MESSAGE_BYTES`] long and carries at most [`HANDLES`] descriptors, and
 //!   exactly as many as it says it does.
 //! - Every text, number and list in it has a limit, checked as it is read ([`message::read`]).
-//! - At most [`WAITING`] messages wait to be sent, of [`WAITING_BYTES`] together. The one after that
-//!   ends the line.
+//! - The app holds at most [`WAITING`] messages for an engine that does not read, of [`WAITING_BYTES`]
+//!   together, and the engine what its pages may have to say ([`Message::WAITING`](message::Message)).
+//!   The one after that ends the line.
 //! - **No page gets so far by itself.** The engine's side stops each page earlier (`serve::Served::say`),
 //!   or one page would take all the others along.
 //! - What was not asked for is not taken: a page nobody opened, an answer to no question, a picture

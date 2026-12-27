@@ -10,9 +10,14 @@ use std::io::{self, ErrorKind};
 use std::marker::PhantomData;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::message::{self, Message};
-use super::{End, HANDLES, MESSAGE_BYTES, WAITING, WAITING_BYTES};
+use super::{End, HANDLES, MESSAGE_BYTES};
+use crate::engine::GRACE;
+
+/// How long the system is left alone when it had no memory for a message, or too many files under way.
+const AGAIN: Duration = Duration::from_millis(20);
 
 /// Room for the descriptors of one message and no more: the kernel closes what does not fit, and says so.
 // SAFETY: arithmetic only.
@@ -32,8 +37,19 @@ struct Outbox<Out> {
     waiting: VecDeque<(Out, Vec<OwnedFd>, usize)>,
     /// Nothing goes out yet ([`Line::held`]).
     is_held: bool,
+    /// Since when the system takes nothing, though the other side has room.
+    refused: Option<Instant>,
     /// Why nothing more is said.
     ended: Option<End>,
+}
+
+/// What became of a message.
+enum Put {
+    Sent,
+    /// The other side has to read first.
+    Full,
+    /// The system has no room for it. That passes, and nothing says when.
+    Refused,
 }
 
 /// Two joined ends, neither passed on to a program that is started.
@@ -59,7 +75,7 @@ impl<Out: Message, In: Message> Line<Out, In> {
         let wake = check(unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) })?;
         // SAFETY: just made, and nothing else holds it.
         let wake = unsafe { OwnedFd::from_raw_fd(wake) };
-        Ok(Line { socket, wake, out: Mutex::new(Outbox { waiting: VecDeque::new(), is_held: true, ended: None }), heard: PhantomData })
+        Ok(Line { socket, wake, out: Mutex::new(Outbox { waiting: VecDeque::new(), is_held: true, refused: None, ended: None }), heard: PhantomData })
     }
 
     /// Says the first word of a line that was held, and lets go of the rest.
@@ -80,17 +96,25 @@ impl<Out: Message, In: Message> Line<Out, In> {
         if let Some(end) = out.ended {
             return Err(end);
         }
-        if !out.is_held && out.waiting.is_empty() && self.put(&bytes, &files).map_err(|e| self.close(&mut out, e))? {
+        if !out.is_held && out.waiting.is_empty() && matches!(self.put(&bytes, &files).map_err(|e| self.close(&mut out, e))?, Put::Sent) {
             return Ok(());
         }
-        if files.is_empty() && out.waiting.back_mut().is_some_and(|(last, ..)| last.merge(&message)) {
+        if let Some((last, _, length)) = out.waiting.back_mut()
+            && files.is_empty()
+            && last.merge(&message)
+        {
+            *length = message::write(last, 0)?.len();
             return Ok(());
         }
-        out.waiting.retain(|(older, ..)| !message.replaces(older));
-        if out.waiting.len() == WAITING || out.waiting.iter().map(|w| w.2).sum::<usize>() + bytes.len() > WAITING_BYTES {
+        let older = out.waiting.iter().position(|(older, ..)| message.replaces(older));
+        if let Some(at) = older {
+            out.waiting.remove(at);
+        }
+        if out.waiting.len() == Out::WAITING.0 || out.waiting.iter().map(|w| w.2).sum::<usize>() + bytes.len() > Out::WAITING.1 {
             return Err(self.close(&mut out, End::Broken("too many messages wait")));
         }
-        out.waiting.push_back((message, files, bytes.len()));
+        let at = older.filter(|_| Out::KEEPS_PLACE).unwrap_or(out.waiting.len());
+        out.waiting.insert(at, (message, files, bytes.len()));
         if out.waiting.len() == 1 {
             self.wake();
         }
@@ -101,9 +125,13 @@ impl<Out: Message, In: Message> Line<Out, In> {
     /// waits here. One thread only. `buffer` is kept from message to message.
     pub fn next(&self, buffer: &mut Vec<u8>) -> Result<(In, Vec<OwnedFd>), End> {
         loop {
-            let has_waiting = self.flush()?;
-            match self.receive(buffer, has_waiting) {
+            let left = self.flush()?;
+            match self.receive(buffer, left) {
                 Ok(Some((bytes, files))) => {
+                    // It may have ended here while this thread waited, and then nothing more is heard.
+                    if let Some(end) = self.ended() {
+                        return Err(end);
+                    }
                     let message: In = message::read(&buffer[..bytes], files.len()).map_err(|e| self.end(e))?;
                     if message.handles().is_some() {
                         return Ok((message, files));
@@ -151,27 +179,35 @@ impl<Out: Message, In: Message> Line<Out, In> {
         *out.ended.get_or_insert(why)
     }
 
-    /// Sends what waits, as far as there is room. Whether something is left.
-    fn flush(&self) -> Result<bool, End> {
+    /// Sends what waits, as far as there is room. Says why something is left.
+    fn flush(&self) -> Result<Put, End> {
         let mut out = self.outbox();
         if let Some(end) = out.ended {
             return Err(end);
         }
         if out.is_held {
-            return Ok(false);
+            return Ok(Put::Sent);
         }
         while let Some((message, files, _)) = out.waiting.front() {
             let put = message::write(message, files.len()).and_then(|bytes| self.put(&bytes, files));
-            if !put.map_err(|e| self.close(&mut out, e))? {
-                return Ok(true);
+            match put.map_err(|e| self.close(&mut out, e))? {
+                Put::Sent => {}
+                Put::Full => {
+                    out.refused = None;
+                    return Ok(Put::Full);
+                }
+                Put::Refused if out.refused.get_or_insert_with(Instant::now).elapsed() > GRACE => {
+                    return Err(self.close(&mut out, End::Broken("the system does not send it")));
+                }
+                Put::Refused => return Ok(Put::Refused),
             }
+            out.refused = None;
             out.waiting.pop_front();
         }
-        Ok(false)
+        Ok(Put::Sent)
     }
 
-    /// Whether the message went; false when there is no room now.
-    fn put(&self, message: &[u8], files: &[OwnedFd]) -> Result<bool, End> {
+    fn put(&self, message: &[u8], files: &[OwnedFd]) -> Result<Put, End> {
         let mut part = libc::iovec { iov_base: message.as_ptr().cast_mut().cast(), iov_len: message.len() };
         let mut control = [0u64; CONTROL.div_ceil(8)];
         // SAFETY: all zeros is a value of this type.
@@ -196,27 +232,35 @@ impl<Out: Message, In: Message> Line<Out, In> {
         loop {
             // SAFETY: `head` points at `message`, which is only read, and `control`; both live through the call.
             if unsafe { libc::sendmsg(self.socket.as_raw_fd(), &raw const head, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) } >= 0 {
-                return Ok(true);
+                return Ok(Put::Sent);
             }
-            match io::Error::last_os_error().kind() {
+            let error = io::Error::last_os_error();
+            match error.kind() {
                 ErrorKind::Interrupted => {}
-                ErrorKind::WouldBlock => return Ok(false),
+                ErrorKind::WouldBlock => return Ok(Put::Full),
                 ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::NotConnected => return Err(End::Closed),
+                // A person's programs may have only so many files under way together, all of them.
+                _ if matches!(error.raw_os_error(), Some(libc::ETOOMANYREFS | libc::ENOBUFS | libc::ENOMEM)) => return Ok(Put::Refused),
                 _ => return Err(End::Broken("the system does not send it")),
             }
         }
     }
 
-    /// Waits until there is a message, or room for what waits here, and takes one message. `None`
+    /// Waits until there is a message, or room for what is left here, and takes one message. `None`
     /// when it woke for something else.
-    fn receive(&self, buffer: &mut Vec<u8>, has_waiting: bool) -> Result<Option<(usize, Vec<OwnedFd>)>, End> {
-        let events = libc::POLLIN | if has_waiting { libc::POLLOUT } else { 0 };
+    fn receive(&self, buffer: &mut Vec<u8>, left: Put) -> Result<Option<(usize, Vec<OwnedFd>)>, End> {
+        // What the system refused has room at the other side, so asking for that would never wait.
+        let (events, most) = match left {
+            Put::Sent => (libc::POLLIN, -1),
+            Put::Full => (libc::POLLIN | libc::POLLOUT, -1),
+            Put::Refused => (libc::POLLIN, AGAIN.as_millis() as libc::c_int),
+        };
         let mut both = [
             libc::pollfd { fd: self.socket.as_raw_fd(), events, revents: 0 },
             libc::pollfd { fd: self.wake.as_raw_fd(), events: libc::POLLIN, revents: 0 },
         ];
         // SAFETY: two entries, as said.
-        if unsafe { libc::poll(both.as_mut_ptr(), 2, -1) } < 0 {
+        if unsafe { libc::poll(both.as_mut_ptr(), 2, most) } < 0 {
             return if io::Error::last_os_error().kind() == ErrorKind::Interrupted { Ok(None) } else { Err(End::Broken("the system does not wait")) };
         }
         if both[1].revents != 0 {

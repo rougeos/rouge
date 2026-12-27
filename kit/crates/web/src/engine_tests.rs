@@ -9,7 +9,7 @@ use kit_core::surface::{Cursor, Lent};
 
 use super::*;
 use crate::line::message::Want;
-use crate::line::message::tests::Chance;
+use crate::line::message::tests::{Chance, alone};
 use crate::serve::{Served, UNHEARD as SAID};
 
 /// A surface that shows nothing.
@@ -476,9 +476,7 @@ fn each_start_asks_for_its_folder_and_holds_up_nobody() {
 /// before, as both use the same folder.
 #[test]
 fn a_start_without_its_threads_changes_nothing() {
-    let out = Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", "engine::tests::an_app_without_threads", "--nocapture"]).output().unwrap();
-    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success() && said.contains("1 passed"), "{said}");
+    alone("engine::tests::an_app_without_threads");
 }
 
 /// In a process of its own, as it takes the room for threads from all of it.

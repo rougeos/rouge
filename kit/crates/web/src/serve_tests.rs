@@ -101,3 +101,34 @@ fn a_page_that_waits_for_anothers_room_gets_it() {
     assert!(pages.say(ToApp::Closed { page: 3 }, vec![], &line));
     assert_eq!(of(&pages), (2, 0));
 }
+
+/// What the engine cannot take in ends the line at once: the app has to know, and not when the program goes.
+#[test]
+fn an_engine_too_far_behind_says_so() {
+    let (ours, theirs) = crate::line::pair().unwrap();
+    let app: Line<ToEngine, ToApp> = Line::new(ours).unwrap();
+    let served = Arc::new(Served::new(Line::new(theirs).unwrap()));
+    let reads = std::thread::spawn({
+        let served = served.clone();
+        move || served.read(&|| {})
+    });
+    for page in 0..=WAITING as u32 {
+        // Until the end comes, which may be before the last one.
+        let _ = app.send(ToEngine::Close { page }, vec![]);
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tell.send(app.next(&mut Vec::new()).err()));
+    assert_eq!(told.recv_timeout(GRACE * 3), Ok(Some(End::Closed)));
+    reads.join().unwrap();
+    assert_eq!(served.hear().len(), WAITING);
+}
+
+#[test]
+fn a_size_is_done_where_the_older_one_stood() {
+    let served = Served::new(Line::new(crate::line::pair().unwrap().0).unwrap());
+    let size = |width: f32| ToEngine::Resize { page: 1, size: kit_core::surface::SurfaceSize { width, height: 1.0, scale: 1.0 } };
+    for m in [size(1.0), ToEngine::Close { page: 3 }, size(2.0)] {
+        assert!(served.keep(m));
+    }
+    assert_eq!(served.hear(), [size(2.0), ToEngine::Close { page: 3 }]);
+}

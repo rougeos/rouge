@@ -248,6 +248,14 @@ fn only_what_the_newer_one_replaces_is_merged() {
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
 }
 
+/// Runs a test that is ignored, in a process of its own.
+#[cfg(target_os = "linux")]
+pub fn alone(test: &str) {
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", test, "--nocapture"]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
+}
+
 /// A small generator, so that a run that fails fails again (xorshift64*).
 pub struct Chance(pub u64);
 

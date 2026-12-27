@@ -10,7 +10,7 @@ use kit_core::surface::{Cursor, Input, Key, SurfaceSize, WheelPhase};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{End, MESSAGE_BYTES, Picture};
+use super::{End, MESSAGE_BYTES, PAGES, Picture, WAITING, WAITING_BYTES};
 
 // Every text's limit counts it as the line writes it ([`written`]).
 
@@ -193,6 +193,10 @@ pub enum Want {
 
 /// One direction's messages.
 pub trait Message: Serialize + DeserializeOwned {
+    /// How many of them may wait to be sent, and how long they may be together.
+    const WAITING: (usize, usize);
+    /// Whether one takes the place of the older one that it [replaces](Message::replaces), or its own.
+    const KEEPS_PLACE: bool;
     /// The limits of what it holds, or the one it breaks.
     fn check(&self) -> Result<(), End>;
     /// How many descriptors come with it; `None` for a message this side does not know.
@@ -322,6 +326,10 @@ fn input(i: &Input) -> Result<(), End> {
 }
 
 impl Message for ToEngine {
+    const WAITING: (usize, usize) = (WAITING, WAITING_BYTES);
+    // What a person did after the older size was for the newest one, as far as the engine can still know.
+    const KEEPS_PLACE: bool = true;
+
     fn check(&self) -> Result<(), End> {
         match self {
             ToEngine::Hello { can, folder, .. } => hello(can).and(text(folder, ADDRESS)),
@@ -366,6 +374,13 @@ impl Message for ToEngine {
 }
 
 impl Message for ToApp {
+    // An engine waits for its own app only, and holds its own words. So this is room for all that the rules
+    // let it say of as many pages as there are: how each is now, with the longest address, and as much again
+    // for what its pages did. Less would end the engine, with every page, for an app that is slow for a moment.
+    const WAITING: (usize, usize) = (PAGES * 64, PAGES * MESSAGE_BYTES * 2);
+    // How a page is comes after what led to it.
+    const KEEPS_PLACE: bool = false;
+
     fn check(&self) -> Result<(), End> {
         match self {
             ToApp::Hello { can, .. } => hello(can),
