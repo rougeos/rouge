@@ -28,6 +28,9 @@
                                                 instead of compiling it. Does nothing when main has the
                                                 same Rust as OLD, main before the landing (its first
                                                 parent if not given), or when the module is kept already
+    kit/tests/tools/ci module --branch kit/NAME after a push that changes Rust: has the macOS module of
+                                                the branch's pushed head made, so that its preview takes
+                                                it and compiles nothing on the Mac. Says the run
 
 BRANCH defaults to the current branch. The runs' states are read from one answer that every agent
 shares and that is at most a minute old (github_runs.py, T918), so `status` straight after a push
@@ -269,6 +272,32 @@ def module(old):
     return 0
 
 
+def branch_module(branch):
+    if not branch.startswith("kit/"):
+        sys.exit("ci: module --branch is for kit/ branches (`ci module` makes main's)")
+    ref = f"refs/remotes/origin/{branch}"
+    if subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}"]).returncode:
+        print(f"ci: not known: origin's {branch} could not be fetched (is it pushed?)", file=sys.stderr)
+        return UNKNOWN
+    def git(*args):
+        return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout.strip()
+    head = git("rev-parse", ref)
+    # GitHub runs the branch's own copy of the workflow, and one from before T2087 skips a branch.
+    if "refs/heads/kit/" not in git("show", f"{head}:.github/workflows/kit-mac-module.yml"):
+        sys.exit(f"ci: {branch} has the workflow from before it could build a branch's module: merge main into it and push")
+    p = subprocess.run([os.path.join(ROOT, "kit/apps/canvas/dev/addon-prebuilt"), "exists", ROOT, "--commit", head, "--branch", branch],
+                       capture_output=True, text=True)
+    if p.returncode == 0:
+        print(f"module: kept already: {p.stdout.strip()}")
+        return 0
+    if p.returncode != 1:
+        print(f"ci: not known: {p.stderr.strip()}", file=sys.stderr)
+        return UNKNOWN
+    said = gh("workflow", "run", "kit-mac-module.yml", "--ref", branch).strip()
+    print(f"module: started kit-mac-module.yml on {branch} at {head[:9]}: {said or 'gh gave no address for the run'}")
+    return 0
+
+
 def main():
     a = sys.argv[1:]
     if not a or "-h" in a or "--help" in a:
@@ -325,6 +354,8 @@ def main():
         return 0
     if cmd == "painter":
         sys.exit("ci: every run of kit's jobs builds our compositor now (T437); `ci painter` is gone")
+    if cmd == "module" and len(rest) == 2 and rest[0] == "--branch":
+        return branch_module(rest[1])
     if cmd == "module" and len(rest) <= 1:
         return module(rest[0] if rest else None)
     kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}

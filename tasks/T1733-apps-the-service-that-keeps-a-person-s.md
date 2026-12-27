@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:36Z
+updated: 2026-12-27T15:03Z
 parent: T277
 ---
 
@@ -175,3 +175,8 @@ Lean: 1
 - 2026-12-27T14:36Z The TEST image will confirm the tests' own apps itself, in a file that no product image may have. So only tests about the question, or whose app asks for files or notifications, save an answer.
   - rouge-permissions passes its 19 tests, rouge-apps its 120.
   - Waiting for the shared build lock for the machine's trial of our Flatpak; writing the pages meanwhile.
+- 2026-12-27T14:59Z First run of our Flatpak, rouge-answers, rouge-permissions and rouge-apps together, in the local machine: 44 of 48 checks of the new part RP pass.
+  - Two of the other four were the test's own (the way it links rouge-apps on the build machine, a service file that Flatpak rewrites).
+  - One was real, from today's change to the variable: a copy that a running app makes of itself after an update did not start. The portal now says so with an option of its own; the variable has only the value 1.
+  - The fourth check (permissions of an app the person said no to, by rouge-apps) waits for the corrected build.
+- 2026-12-27T15:03Z Correction to the entry before: the part has 44 checks and 40 passed, not 44 of 48.

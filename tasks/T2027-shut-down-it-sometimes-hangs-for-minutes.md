@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:28Z
+updated: 2026-12-27T15:08Z
 ---
 
 ## Goal
@@ -67,3 +67,7 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - With the repair (the folder is not let go by itself any more) the same two shut-downs take 2.0 s and 5.5 s.
   - The repair and a test that stays go on base/stop-answers now, and into the twelfth joint branch.
 - 2026-12-27T14:28Z The base run of the repair (52120153332) is at 8 of 10 with nothing red.
+- 2026-12-27T15:08Z The price of keeping the EFI partition mounted, measured in O36 (run 52120153332):
+  - after a power cut the partition is now marked as in use; the check at the next start clears the mark (0.09 s) and the partition is usable;
+  - fsck.fat also notes a boot sector difference it does not fix (offset 65, 01 against 00): that is the same in-use mark, which Linux writes to the first boot sector only. Noise: not from the installer, and it is one byte that does not grow.
+  - The two red runs' RT-O failures are only the request left without an answer by the missing piece (sign-out in one, sign-in in the other).
