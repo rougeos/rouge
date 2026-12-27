@@ -5,9 +5,7 @@ status: in-progress
 owner: t1609-spinner
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T11:18Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T02:43Z
 parent: T662
 preview: canvas kit/t1609-spinner: Spinner: designs (compare)
 ---
@@ -36,6 +34,10 @@ Which spinner should be the standard one? I would take A: it reads as 'working' 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T02:33Z option 4: D Ring; I like with D that it can also be used as a progress bar that fills over time. Visually I like comet the best, but I think D is the most practical for now. I'll see how it feels in use. Let's keep the comet code somewhere just in case.
+
 ## Thread
 
 - 2026-12-26T11:18Z agent, iteration 1: Four spinners beside the two we have now, all moving, in every place they are needed: a button, an empty panel, beside text, a row, the menu bar, a stuck window.
@@ -44,6 +46,7 @@ Lean: 1
   - At the bottom, two buttons show the wait of 0.3 seconds before a spinner appears, so that something quick shows none.
   - With Reduce Motion it fades slowly in place.
   - your turn: which one, and what would you change?
+- 2026-12-27T02:33Z agent: D, the Ring, it is. Nothing is in the library yet: that is the next step, with its checks. The comet's code stays at hand (it is on the branch, at f4269da57). Filling the ring to show progress is noted for the coordinator, as its own task.
 
 ## Done when
 
@@ -68,3 +71,14 @@ Lean: 1
   - With the coordinator before the owner sees it.
 - 2026-12-26T11:18Z preview: canvas kit/t1609-spinner: Spinner: designs (compare)
 - 2026-12-26T11:18Z asked: Which spinner should be the standard one? I would take A: it reads as 'working' at every size; its tail is faint at 16 points in the accent color, and I would make it a little stronger there. (1: A Comet; 2: B Breath; 3: C Dots; 4: D Ring)
+- 2026-12-27T02:33Z answered: option 4 (D Ring); I like with D that it can also be used as a progress bar that fills over time. Visually I like comet the best, but I think D is the most practical for now. I'll see how it feels in use. Let's keep the comet code somewhere just in case.
+- 2026-12-27T02:33Z Design declared, by the owner, 2026-12-27T02:33Z: option 4, D Ring. In their words:
+  - "I like with D that it can also be used as a progress bar that fills over time. Visually I like comet the best, but I think D is the most practical for now. I'll see how it feels in use. Let's keep the comet code somewhere just in case."
+  - The entry: 'Spinner: designs (compare)', kit/t1609-spinner at f4269da57; the comet is COMET_LAYERS in kit/apps/canvas/entries/spinnerMark.tsx.
+  - D's values: a 24 unit grid, radius 9; a whole track in the same color at 20%; an arc of 115 degrees with round ends; one turn in 0.96 s, even speed.
+  - Line width in grid units at 12, 16, 20, 32 pt: 2.4, 2.1, 2, 1.9. It shows after 0.3 s; with Reduce Motion it fades slowly.
+- 2026-12-27T02:39Z The kit coordinator said go. Places that change: the framework's busy layer (busy.rs), the compositor's spinner over a stuck window, the canvas's motion specimen. The pointer stays.
+  - The comet is not going to main: it stays on kit/t1609-spinner, commit f4269da57.
+- 2026-12-27T02:43Z Built on kit/t1609-spinner (9b6f85a7e): the Spinner component and its canvas entry, a loop that fades with reduced motion, the framework's busy layer and the compositor's stuck window drawing D, the pointer unchanged.
+  - The compare entry and the comet are off the branch's head; they are at f4269da57.
+  - Types and the source checks pass on the Mac. Rust and Linux checks: hosted job gh-52046064167, running.

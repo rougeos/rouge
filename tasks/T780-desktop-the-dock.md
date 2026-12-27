@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:06Z
+updated: 2026-12-27T02:28Z
 waiting: the owner
 preview: canvas kit/t780-dock: Dock: choose; Dock: over every wallpaper; Dock: what an icon can say
 ---
@@ -172,3 +172,5 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - The folder icon is T1907 now, with the icons agent and Astra. They have what the dock needs from it.
   - Not seen: motion at full speed, and the canvas window itself.
   - Waiting for the owner: the room inside the folder, and a lighter edge on Browser and Terminal in dark.
+- 2026-12-27T02:28Z From the icons agent (T1907): four folders are drawn, in three ideas, and wait for the coordinator's look. They come into the dock when the agent says so.
+  - Their folder ends higher than my stand-in, so the bar of a download moves with them: from 0.74 of the tile down to 0.84, which is 5 points at 48 and 4 at 40. In the third idea that room is about half as high, and the bar would have to be thinner.

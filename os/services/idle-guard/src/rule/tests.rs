@@ -103,10 +103,10 @@ fn the_times() {
 #[test]
 fn the_compositors_line() {
     let t = Times { battery: Some(600), plugged: None };
-    assert_eq!(t.wait(true, 120_000_000), "480\n");
-    assert_eq!(t.wait(false, 120_000_000), "never\n");
-    assert_eq!(t.wait(true, NO_SLEEP), "never\n", "whatever the times are");
-    assert_eq!(Times { battery: Some(60), plugged: Some(60) }.wait(true, 120_000_000), "1\n");
+    assert_eq!(line(t.in_force(true), 120_000_000), "480\n");
+    assert_eq!(line(t.in_force(false), 120_000_000), "1680\n", "never: still a time");
+    assert_eq!(line(t.in_force(true), NO_SLEEP), "1680\n", "no sleep, whatever the times are");
+    assert_eq!(line(Some(60), 120_000_000), "1\n");
 }
 
 #[test]

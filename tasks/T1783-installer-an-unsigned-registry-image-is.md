@@ -5,7 +5,7 @@ status: in-progress
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T02:20Z
+updated: 2026-12-27T03:25Z
 blocked: the eighth joint branch on main: the branch is read and accepted, and pushes after it
 parent: T1558
 ---
@@ -32,3 +32,5 @@ The installation from the stick copies its own system and does not go through th
   - The unit test with a refused image passes. The check of the proxy against the real skopeo needs Linux and runs in the lint job after the push.
 - 2026-12-27T00:40Z Read and accepted: the image's policy is asked before the question and before any write. It goes in together with T1571.
 - 2026-12-27T02:20Z blocked: the eighth joint branch on main: the branch is read and accepted, and pushes after it
+- 2026-12-27T03:25Z The lint check of the image proxy was red on Ubuntu 24.04's skopeo 1.13: its proxy asks the system's policy and ignores the test's own (skopeo changed that in 1.14). The unit test now asks it only from 1.14 and prints a skip line otherwise.
+  - The proof on an image is new in the update tests' I1: with a policy asking a signature of the test registry, rouge-install refuses the unsigned image before the erase, and the targets' disk hashes stay unchanged. It has not run yet. Committed on base/zstd-layers, not pushed.

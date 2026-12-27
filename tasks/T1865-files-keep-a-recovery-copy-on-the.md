@@ -5,7 +5,7 @@ status: in-progress
 owner: t1865-copy-open-file
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:28Z
+updated: 2026-12-27T02:18Z
 parent: T1155
 ---
 
@@ -50,3 +50,7 @@ Identify how Files and Kit can tie admission to the checked file, in coordinatio
 - 2026-12-27T01:11Z Plan: read the open source by position (the copy moves no shared reading position), refuse pipes, folders and write-only descriptors up front, a removed name is left to the ordinary copy where sharing refuses it; tests in the core and in the package, then hosted jobs and a kit run.
 - 2026-12-27T01:14Z Code, tests and page pushed on kit/t1865-copy-open (ceb98d1c3). Hosted job gh-52036567894 runs the clean checks and then the faults.
 - 2026-12-27T01:28Z Hosted: gh-52036567894 clean tests green (copy 25, interface 8, fs package 78 of 78, typecheck), gh-52037600896 clippy green. Faults seen red: shared position, lookup by name, no access check, no type check, item not compared, taken name, duplicate taken late, cancel lost. A kit run with x86_64 and macOS is going; T1858 begins meanwhile.
+- 2026-12-27T02:18Z Kit run 52038112826 on ceb98d1c3 passed, x86_64, macOS 15 and macOS 27 included.
+  - A removed source is taken by both ways of sharing: FICLONE on btrfs, fclonefileat on APFS. ext4 copies it.
+  - fs volumes: 122 of 122 core checks on btrfs and on ext4; macOS package tests 67 passed, 0 failed, 11 skipped.
+  - Ready for the coordinator to read.

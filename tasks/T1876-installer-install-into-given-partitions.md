@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:23Z
+updated: 2026-12-27T03:44Z
 parent: T1619
 ---
 
@@ -52,3 +52,15 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T01:26Z checked: Disks with 4096-byte sectors work, whole and into given partitions
 - 2026-12-27T02:23Z I15's first steps passed in an emulated machine: set up, the question, and a power cut inside bootc install (the machine killed) that left every byte outside the two given partitions as before.
   - A whole installation takes over 20 minutes emulated, so for the rest of the test's checks the installations are done beside the machine, by the same engine and bootc on the same disk. Each start waits until the memory of the computer it runs on is fine.
+- 2026-12-27T03:06Z Done on the branch, for review: the engine, its unit tests, the page, and test I15 in a part of its own (IG), in signed commits, not pushed.
+  - Every check of I15 has passed once, in two runs on emulated aarch64 machines without Secure Boot, not yet in the workflow: a disk with 4096-byte sectors beside another system's partitions, installed after a cut, started, updated, taken back, and every byte outside the two given partitions the same at the end.
+  - Not shown: a cut at every step (it was cut inside bootc and between the two last writes), Secure Boot, x86_64, a real disk. The last two items stay open until the workflow has run it.
+- 2026-12-27T03:11Z Read by the coordinator and accepted; two small changes follow, then main is merged and the workflow runs I15 (part IG) on this branch's own images.
+  - Our folder on the start-up partition does not prove that nobody uses it: another system made with the same tools leaves the same one. The question now says so when the root partition does not hold an unfinished installation of ours.
+- 2026-12-27T03:13Z Main merged and the branch pushed for its x86_64 images; then test I15 (part IG) is started by hand on them.
+  - Four slow elements (bootc, the module, the compositor, xwayland-satellite) build anew here, since the branch stands on license texts that main does not have yet: about an hour instead of 14 minutes.
+- 2026-12-27T03:20Z Both outside readers have read the installer's change. Their points, as judged by the coordinator, are one more round for the author; it does not merge before that and another look by the coordinator.
+- 2026-12-27T03:39Z Review points repaired in the engine, its unit tests, I15 and install.md; committed on the work branch, not pushed yet.
+  - Unit suites pass on macOS and Linux. The looks at given partitions and the first writes there were tried with the real tools on small file-backed disks, 512 and 4096-byte sectors.
+  - Next: I15 on the images of run 52049081658, then the push and I15 again on its own images.
+- 2026-12-27T03:44Z A power cut before every early command was tried on small file-backed disks (512 and 4096-byte sectors): the next run takes each state, and the start-up partition's other files are the same. Waiting for the TEST image of run 52049081658, then I15 on it.

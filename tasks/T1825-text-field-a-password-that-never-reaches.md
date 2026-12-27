@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:12Z
+updated: 2026-12-27T02:42Z
 parent: T1813
 ---
 
@@ -99,3 +99,12 @@ It is needed before Settings can change a password. The base builds other parts 
   - the checks of Return in a disabled field, of focus() and of 'said once' look closer.
   - The workflow on 3974308a4: all green but the launches part, which stood still at the place that T1633 names.
   - Jobs: gh-52042700495 (arm64), gh-52042717970 (x86_64), gh-52042738151 (the faults).
+- 2026-12-27T02:30Z The repairs at e273796cc are checked: 83 Rust tests, clippy and 34 of 34 lines of the password check, on arm64 and x86_64.
+  - Seven faults put back one at a time, each red on the line named beforehand.
+  - Three small commits for the renderer's fork are with the coordinator for the next pin; what they change was measured once by hand.
+  - Waiting for the coordinator's reading, then the whole runs.
+- 2026-12-27T02:40Z The coordinator has accepted e273796cc and the three commits for the renderer's fork; they are in its next version.
+  - The page now says that a paste was measured on Wayland, and not on X11 or macOS.
+  - Next: merge the commit of T1592 that moves the pin, then the thirty-sixth build once it is on main, and run this task's own parts on that.
+- 2026-12-27T02:42Z Merged the commit that moves the renderer to its next version, with this task's three commits in it (774ca2db8).
+  - Waiting for the thirty-sixth build on main; then this task's own parts run on that.
