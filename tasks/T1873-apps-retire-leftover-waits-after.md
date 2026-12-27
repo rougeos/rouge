@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T07:22Z
+updated: 2026-12-27T07:30Z
 parent: T118
 ---
 
@@ -63,6 +63,8 @@ Check which background jobs still serve current work when memory pressure delays
   - At 07:19 the host was at normal pressure. The file event service was still using a core. The count of new clients without a bundle identifier fell from 1,079 in five minutes to zero during a later 45 seconds. This does not establish a cause. I asked OS and Kit about file watches.
 - 2026-12-27T07:22Z Kit identified a short round of local tests that follow file changes. These had finished before the file event service settled. OS reported no local file subscriptions from its tests. Kit will avoid overlapping its checks with heavy jobs.
   - Spotlight returned over 105,000 Rust files under the build folder. Excluding that folder is a possibility. No setting changed and the effect is unknown. By 07:22 UTC the file event service was down to 1.3 percent CPU with a footprint of about 4.3 GiB. Pressure was normal and the swap-out count had held steady for nine minutes.
+- 2026-12-27T07:30Z Between 07:23:00 and 07:27:51 UTC the host wrote 489,023 more 16 KiB pages to swap, about 7.46 GiB. Swap in use rose by 2,389 MiB. Pressure was normal again at the second reading.
+  - OS confirmed T1759 unpacked two images without a threshold while a 6 GiB test VM started. Mac reported no local image work. OS is limiting the T1759 work to one unpack at a time under a 6 GiB soft threshold. Its effect remains unmeasured.
 
 ## Result
 
