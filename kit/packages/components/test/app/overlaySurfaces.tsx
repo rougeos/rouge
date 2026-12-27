@@ -11,12 +11,14 @@
 // Cut takes away the space the context menu is on, and so the menu with it.
 // With APP_STRIPES set it is instead the window behind (test/popup_blur.py): narrow stripes of red
 // and blue, sharp where nothing blurs them. With APP_SCROLL set, the button at the bottom right opens a popover with a
-// list that scrolls instead (a menu cannot scroll yet).
+// list that scrolls instead (a menu cannot scroll yet). With APP_FIELD set, it opens a popover with
+// text fields: one there at once, a secure one that arrives a moment later, and some in the rows
+// of what scrolls (T2043).
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, Popover, Select, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, Popover, Select, TextInput, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -39,6 +41,10 @@ const WIDER_AFTER_MS = 4500;
 const STRIPES = Array.from({ length: 100 }, (_, i) => i);
 // The popover's list: more than it shows, so that a flick glides.
 const ROWS = Array.from({ length: 200 }, (_, i) => i);
+// The second field of APP_FIELD's popover is there this long after the press that opens it.
+const LATE_AFTER_MS = 1000;
+const FIELD_ROWS = [0, 1, 2];
+const SECRET = "bbb";
 // Tick counts TICKS times, one every TICK_MS.
 const TICK_MS = 50;
 const TICKS = 80;
@@ -183,6 +189,9 @@ const App: FC = () => {
   const [isCut, setIsCut] = useState(false);
   const [ticks, setTicks] = useState(0);
   const [isScrollOpen, setIsScrollOpen] = useState(false);
+  const [isFieldOpen, setIsFieldOpen] = useState(false);
+  const [isLate, setIsLate] = useState(false);
+  const [typed, setTyped] = useState("");
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
     clearInterval(timer.current);
@@ -201,6 +210,10 @@ const App: FC = () => {
     setPicked(value);
     setIsCut(value === "cut");
   };
+  const openFields = (): void => {
+    setIsFieldOpen(true);
+    setTimeout(() => setIsLate(true), LATE_AFTER_MS);
+  };
   return (
     <Page>
       <Top>
@@ -213,6 +226,7 @@ const App: FC = () => {
         <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
+        {process.env.APP_FIELD && <Out id="out-typed" v={typed} />}
       </Top>
       {!isCut && (
         <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
@@ -225,7 +239,25 @@ const App: FC = () => {
         <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Button testID="tick" onPress={tick}>Tick</Button>
         <Out id="out-ticks" v={ticks} />
-        {process.env.APP_SCROLL ? <Button testID="edge" onPress={() => setIsScrollOpen(true)}>Edge</Button> : <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />}
+        {process.env.APP_FIELD ? (
+          <Button testID="edge" onPress={openFields}>Edge</Button>
+        ) : process.env.APP_SCROLL ? (
+          <Button testID="edge" onPress={() => setIsScrollOpen(true)}>Edge</Button>
+        ) : (
+          <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />
+        )}
+        {isFieldOpen && (
+          <Popover label="Fields" anchor="edge" onClose={() => setIsFieldOpen(false)}>
+            <TextInput label="Name" testID="field-first" shouldAutoFocus spelling="off" onChange={setTyped} />
+            {/* What is typed here is never shown: only whether it is what the check types. */}
+            {isLate && <TextInput label="Secret" isSecure testID="field-late" onChange={(v) => setTyped(`secret:${v.length}:${v === SECRET}`)} />}
+            <Scroller>
+              <Rows>
+                {FIELD_ROWS.map((i) => <TextInput key={i} label={`Row ${i}`} testID={`field-row-${i}`} spelling="off" onChange={setTyped} />)}
+              </Rows>
+            </Scroller>
+          </Popover>
+        )}
         {isScrollOpen && (
           <Popover label="Rows" anchor="edge" onClose={() => setIsScrollOpen(false)}>
             <Scroller>

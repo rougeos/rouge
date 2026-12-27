@@ -235,6 +235,12 @@ changes for a component or an app.
   path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
   section 16.
+- **What a popup can hold.** A popup's content runs in a runtime of its own, which reaches the
+  window's state only while the popups are stepped: in an event, a frame of the popup, and not in
+  the layout that measures it before it opens. Every handler of an event is safe there. What the
+  renderer may call in a layout must decline rather than ask for the state: a text field's edit
+  access (view.rs) does, so a popover holds fields, secure ones too, whether they are there as it
+  opens or arrive later (T2043). A new accessor of that kind is written the same way.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):

@@ -348,7 +348,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
-            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
+            // A popup's runtime has a state of its own, with the window's lent while the popups are
+            // stepped and not while one is laid out to be opened: the field then has no text to edit,
+            // rather than asking for a state that is not there (T2043).
+            e = e.on_edit_handler(rune::EditLens::from_erased_opt(move |s| s.cast::<Host>().and_then(|h| h.editors.get_mut(&id)))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.password.is_some() {
                 e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::admits(h, id, content.text()));
             }

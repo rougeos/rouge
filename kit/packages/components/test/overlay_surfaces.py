@@ -41,6 +41,11 @@ What it reports, for each path:
   trigger, which moved;
 - `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
   made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
+- `os.<path>.field.*`: a popover with text fields opens and the app goes on (T2043). Its first
+  field takes a letter typed as soon as it is shown (`first-letter`), every letter typed while a
+  second field arrives (`steady`) and a dead key with its letter (`composed`). That second field, a
+  secure one, takes what is typed (`secret`) and shows it to no reader or log (`secret-kept`); so
+  does a field in a row of what scrolls (`row`);
 - `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
   and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
@@ -98,6 +103,8 @@ PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
 ESC, ENTER, LEFT, RIGHT, DOWN, KEY_C = 1, 28, 105, 106, 108, 46
+# A press of this key is one letter of the field check's secret.
+SECRET_KEYS = "bbb"
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 FOCUSED = 12  # AT-SPI's state of that name
@@ -136,13 +143,13 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None):
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None, extra=None, keyboard=None):
     """Our compositor, and the app in it with the menu's path chosen. `sandbox`: the app comes through
     a socket of its own, as from a sandbox (headless-check.py, `Sandbox`)."""
     path = ("sandboxed" if sandbox else "surface" if surfaces else "window") + purpose
     rt = os.path.join(work, path)
     os.mkdir(rt, 0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", **(keyboard or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(rt, "compositor.log")
@@ -153,7 +160,7 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
     box = sandbox and sandbox(rt, "app", os.path.join(rt, path), engine="org.example.Sandbox", app="org.example.App", instance="1")
-    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0", **(extra or {})}
     a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
     a.surfaces, a.box = surfaces, box
     a.wait_first_frame(30)
@@ -1021,6 +1028,73 @@ def read(work, surfaces):
         end(comp, log, log_path, a, path + "-read")
 
 
+def popover_fields(work, surfaces):
+    """A popover with text fields (APP_FIELD), on a layout with dead keys: each field takes what is
+    typed into it, from its first letter, through a change of the content, and composed."""
+    path = "surface" if surfaces else "window"
+    comp, log, log_path, ctl, a = session(work, surfaces, purpose="-field", extra={"APP_FIELD": "1"},
+                                          keyboard={"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl"})
+    try:
+        w = window(ctl)
+
+        def bounds(node):
+            return (find(a.tree(), node) or {}).get("bounds") if a.p.poll() is None else None
+
+        def press(node):
+            at = wait_for(lambda: bounds(node), 5, 0.05)
+            if at:
+                settle(a)
+                at = bounds(node)
+                click(ctl, w["x"] + at[0] + at[2] / 2, w["y"] + at[1] + at[3] / 2)
+                settle(a)
+            return at
+
+        def heard(want):
+            wait_for(lambda: a.p.poll() is None and readout(a, "out-typed") == want, 3)
+            return readout(a, "out-typed") if a.p.poll() is None else None
+
+        def said(name, want, **seen):
+            got = heard(want)
+            check(f"os.{path}.field.{name}", got == want, {"heard": got, "want": want, "app-ended": a.p.poll(), **seen})
+            return got == want
+
+        # The first letter, as soon as the popover's first frame is out: nothing is pressed in it,
+        # and nothing is waited for.
+        b = bounds("edge")
+        n = len(lines(a, "overlay-first-frame"))
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        shown = bool(wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 5, 0.005))
+        key(ctl, 30)
+        said("first-letter", "a", shown=shown)
+        if a.p.poll() is not None:
+            return
+        # Typed without a pause while the second field arrives and the content is laid out again.
+        before = bounds("field-late")
+        typed = readout(a, "out-typed")
+        for _ in range(30):
+            key(ctl, 30)
+            typed += "a"
+            time.sleep(0.05)
+        after = wait_for(lambda: bounds("field-late"), 5, 0.05)
+        said("steady", typed, late_before=before, late_after=after)
+        # A dead key and a letter: one composed character.
+        key(ctl, 40)
+        key(ctl, 18)
+        said("composed", typed + "\u00e9")
+        at = press("field-late")
+        for _ in SECRET_KEYS:
+            key(ctl, 48)
+        if said("secret", "secret:3:true", bounds=at):
+            node = json.dumps(find(a.tree(), "field-late"))
+            traced = [l for l in open(a.err_path, errors="replace") if "bbb" in l]
+            check(f"os.{path}.field.secret-kept", "bbb" not in node and not traced, {"in-tree": "bbb" in node, "lines": len(traced)})
+        at = press("field-row-1")
+        key(ctl, KEY_C)
+        said("row", "c", bounds=at)
+    finally:
+        end(comp, log, log_path, a, path + "-field")
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED os: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
@@ -1033,6 +1107,11 @@ def main():
                 results.append(run(work, surfaces, offsets))
             except Exception as e:  # one path failing still reports the other
                 check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+        for surfaces in (False, True):
+            try:
+                popover_fields(work, surfaces)
+            except Exception as e:
+                check(f"os.{'surface' if surfaces else 'window'}.field.run", False, {"error": str(e)[:600]})
         if any(r["path"] == "surface" and "window" in r and r.get("press_to_frame_ms") for r in results):
             try:
                 sandboxed(work)
