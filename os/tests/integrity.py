@@ -4957,14 +4957,17 @@ def cores_drive():
                   "-device", "virtio-blk-pci,drive=cores,serial=cores"]
 
 
+# systemd-coredump may still be at work on the last one.
+CORES_WRITTEN = ("for i in $(seq 60); do systemctl list-units -q --plain --state=activating,active "
+                 "'systemd-coredump@*' | grep -q . || break; sleep 1; done")
+
+
 def crashes(v, drive, asked, checks):
     """What the people's programs that crashed in this boot leave (task
     T1888): the text for the report, "none" with no crash, the cores of ours
     in OUT/cores (os/tests/crash-guest.py, which says which), and the check
     that none of ours crashed but those a test `asked` for, by process ID."""
-    # systemd-coredump may still be at work on the last one.
-    _, out = v.run("for i in $(seq 60); do systemctl list-units -q --plain --state=activating,active "
-                   "'systemd-coredump@*' | grep -q . || break; sleep 1; done; journalctl -b -q -o cat "
+    _, out = v.run(f"{CORES_WRITTEN}; journalctl -b -q -o cat "
                    "--output-fields=COREDUMP_PID MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 | head -1", timeout=90)
     if not out.strip():
         checks["none of our programs crashed"] = True
@@ -5018,8 +5021,9 @@ def t_play():
     not here."""
     import random
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
-    crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but the one G14 "
-            "ends itself (os/tests/crash-guest.py). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
+    crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
+            "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
+            "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
             "one of com.rougeos.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
@@ -5359,7 +5363,7 @@ def t_play():
         main_was = f"not fetched: {type(e).__name__}: {e}"
     d = overlay("G7")
     cores, cores_args = cores_drive()
-    asked_to_crash = set()      # by process ID: G14 ends the artwork's program with SIGABRT
+    asked_to_crash = set()      # by process ID: G14's artwork program and, last, Files, both with SIGABRT
     v = vm(d, "G7", extra_args=[*cores_args, "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                                 "-qmp", f"unix:{qsock},server=on,wait=off", *main_disk])
@@ -5481,6 +5485,12 @@ def t_play():
             record("G22", title22, crit22, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
+        # A core is written unpacked before it is read and compressed, and /var here is a small one in memory:
+        # a folder of the disk takes its place, before there is a session (T1888).
+        _, o = v.run("install -d -m 755 /home/.test-cores && mount --bind /home/.test-cores /var/lib/systemd/coredump && "
+                     "echo free=$(df -BM --output=avail /var/lib/systemd/coredump | tail -1 | tr -dc 0-9)", check=True)
+        checks["cores are written to the disk, with 2 GB free"] = int(vmtest.Facts(o).get("free")) >= 2048
+        ev.append(f"--- MiB free where cores are written: {vmtest.Facts(o).get('free')}")
 
         # G8: Files' installed files, before the session (as root).
         with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
@@ -7034,13 +7044,26 @@ def t_play():
             # Only the last line: this log is public.
             ev22.append("no result from the guest (its output is in /run/g7/locks)")
         ev22.append(f"--- G22 took {round(time.time() - t22)} s")
+        # The way a crash is read, proven in every full run (T1888): Files ended
+        # with SIGABRT, and its core written before the sign-out, which is timed.
+        t = time.time()
+        _, o = v.run(f"{mgr} systemctl --user start {files_unit}; p=$({mgr} systemctl --user show -P MainPID {files_unit}); "
+                     f"echo pid=$p; [ \"${{p:-0}}\" != 0 ] && kill -ABRT $p; sleep 2; {CORES_WRITTEN}", timeout=120)
+        aborted = vmtest.Facts(o).get("pid")
+        asked_to_crash.add(aborted)
+        ev.append(f"--- Files ({aborted}) ended with SIGABRT, its core written: {round(time.time() - t, 1)} s")
         # The sign-out with the session running, as a person does it (T1136).
         rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
                                                 person_times.SIGNOUT)
         _, so = v.run("tail -3 /run/g7/so | cut -c1-300")
         checks["sign-out"] = rc2 == 0
         ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
-        ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores, asked_to_crash, checks)}")
+        report = crashes(v, cores, asked_to_crash, checks)
+        ev.append(f"--- programs of a person's that crashed:\n{report}")
+        its = next((p for p in report.split("=== ") if p.startswith(f"process {aborted} ")), "")
+        checks["a crash made on purpose leaves its stack, through node and our module, and its core"] = (
+            "(node + 0x" in its and "(kit_node_host.node + 0x" in its
+            and os.path.exists(os.path.join(A.out, "cores", f"core-{aborted}.zst")))
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())

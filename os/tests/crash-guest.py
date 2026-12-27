@@ -1,8 +1,8 @@
 """In the test's machine, as root, once something has crashed (integrity.py,
 `crashes`, task T1888): every crash of a person's program in this boot, with
-its stack as systemd-coredump made it and the build id, or with none the
-file's SHA-256, of each module of ours it had mapped; and what
-systemd-coredump itself said, which is why a stack or a core is missing. The cores of our apps and shell pieces go to the drive given,
+its last journal lines, its stack as systemd-coredump made it and the build id,
+or with none the file's SHA-256, of each module of ours it had mapped; and what
+systemd-coredump itself said, which is why a stack or a core is missing. The cores of our programs that hold no key go to the drive given,
 as a tar: the machine's data is made up, and the results are public.
 
     crash-guest.py DRIVE
@@ -88,9 +88,12 @@ for n, e in enumerate(crashed):
     print(f"=== process {pid} ({text(e.get('COREDUMP_COMM'))}), {text(e.get('COREDUMP_SIGNAL_NAME'))}, "
           f"{text(e.get('COREDUMP_USER_UNIT'))}: {command[:240]}")
     print(*re.findall(r"^Max core file size.*$", text(e.get("COREDUMP_PROC_LIMITS")), re.M))
-    # Ours, and of them those that hold no key: not the compositor, which holds the lock's password.
-    keyless = exe.startswith("/usr/lib/rouge/") or exe == "/usr/bin/node" and " /usr/lib/rouge/" in command
-    if keyless or exe == "/usr/libexec/rouge-compositor":
+    # Ours, and of them those that hold no key: not the compositor, which holds the lock's password, nor the
+    # secrets service. The account service and the machine area's keeper are root's, so not here at all.
+    ours = exe.startswith(("/usr/lib/rouge/", "/usr/libexec/rouge-")) or (
+        exe == "/usr/bin/node" and " /usr/lib/rouge/" in command)
+    keyless = ours and exe != "/usr/libexec/rouge-compositor" and not exe.startswith("/usr/libexec/rouge-secrets/")
+    if ours:
         print(f"ours: {pid}")
     core = text(e.get("COREDUMP_FILENAME"))
     if keyless and os.path.isfile(core):
@@ -102,6 +105,10 @@ for n, e in enumerate(crashed):
             print(f"its core is left out: {os.path.getsize(core)} bytes, over the limit for all")
     if n >= REPORTS:
         continue
+    # A panic's own words are here and in no stack.
+    last = subprocess.run(["journalctl", "-b", "-q", "-o", "cat", "-n", "8", f"_PID={pid}"],
+                          capture_output=True, text=True).stdout
+    print(*[line[:240] for line in last.splitlines()], sep="\n")
     print(*stacks(text(e.get("MESSAGE"))), sep="\n")
     paths = {fields[5] for fields in (line.split(None, 5) for line in text(e.get("COREDUMP_PROC_MAPS")).splitlines())
              if len(fields) == 6}
