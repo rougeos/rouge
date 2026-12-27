@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:46Z
+updated: 2026-12-27T13:55Z
 waiting: the owner
 parent: T277
 ---
@@ -85,6 +85,8 @@ Lean: 1
   - So there is no word of theirs that we could use today. The sound server is what everybody waits for, and that is the part we do ourselves: we own both sides on our system.
   - In our own spec: that the microphone must be separate (D143), and that an app may give its reason (D204). The spec names three ways to separate it. The design for this task picks one of them, the rule in the sound server. The words in the package, as I wrote them above, are in that design and not yet in the spec. They go in with the next step, after Kit and Apps have read them.
   - If Flatpak agrees on words later, we read theirs beside ours. If you like, we can also offer them our way once it runs here. That is your call, and not needed for us.
+- 2026-12-27T13:49Z owner: Ok. Present me a new task with the choice of approach then.
+- 2026-12-27T13:54Z agent: The choice is in your inbox: T2079. One correction to what I wrote above: Flathub's own check refuses extra sections in a package today. So our words work for apps in our registry, and apps from Flathub come from the list.
 
 ## Done when
 
@@ -152,3 +154,9 @@ Lean: 1
   - The dialog warns when nobody has confirmed the publisher. Switches start on for a confirmed one, except the microphone, the camera and the location. An app that asks for nothing opens without a dialog.
   - Next: the start of an app that waits for its answer (the second step).
 - 2026-12-27T13:43Z Begun on D443: the design is brought in line with it, then a first list of apps that record or film, then a draft of what the dialog is given and gives back. No code before Kit has read the draft.
+- 2026-12-27T13:54Z The design follows D443 now, and the draft for the dialog (T1734) is with the coordinator, who brings it to Kit. No code yet.
+  - A first list of apps that record or film: 35 of the 200 most used on Flathub, judged from what each app is. A line can only add a question, and its switch starts off.
+  - Counted with it: 141 of the 200 would show a dialog with switches, 10 one that only tells a risk, 49 none. One switch in the middle, five at most.
+  - A start waits only for a question that is on the screen in front of the person. At sign-in, for an agent, behind the lock or with no desktop it goes on or ends within 10 seconds.
+  - Next, once Kit has read the draft: the change to Flatpak.
+- 2026-12-27T13:55Z The second step is begun on a branch of its own: Flatpak asks for the person's answers at each start and waits when a question is open, up to the point where the question would be shown. Only files and notifications for now.

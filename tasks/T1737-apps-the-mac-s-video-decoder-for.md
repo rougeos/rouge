@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:45Z
+updated: 2026-12-27T13:54Z
 waiting: the owner
 parent: T603
 ---
@@ -71,6 +71,17 @@ Lean: 1
   - The existing one plays most HEVC test films on an M1 already, but only about half of the H.264 ones. It would have reached VLC and mpv sooner.
   - Neither of the two gets browsers working sooner.
   - I still stand by our own: we can ship it with every app, closed ones too, and we need no one's permission to change it. If the time matters more to you, say so here; nothing is written yet.
+- 2026-12-27T13:47Z owner: Ok. Sounds like a good plan. We'll do a custom Chromium build in our flatpak to support this, and try to upstream it.
+  - Let's have agents start work now to implement the component. If it's a lot of work, better start early. And goal should be full HEVC + Full H264. Is this all or are there other formats that the M1 can decode natively? ProRes maybe?
+- 2026-12-27T13:54Z agent: Started. An agent is on the translator now, with full H.264 and full HEVC as the goal: every film the chip can decode is decoded by it, and what it cannot do goes to the processor with nothing lost on the screen. We measure that with the public test films for each format.
+  - What the M1 decodes in hardware:
+  - H.264, HEVC and VP9. VP9 is what much of YouTube uses, so it comes third.
+  - ProRes: not the plain M1. Apple added it with the M1 Pro and M1 Max.
+  - AV1: not the M1 either. It came with the M3.
+  - ProRes needs another way in: the language that players speak for hardware decoding has no word for it. It matters for video editors on the Pro and Max, not for browsers. I note it for later and we do not build it now.
+  - On Chromium: noted as your decision, both the build of ours and offering the change to the Chromium project. You see the text before anything is sent.
+  - The build is the engine that our browser and every web view use, so it is Kit's work and one build, not two.
+  - It cannot be built on this Mac or on GitHub's free machines. Kit brings you the question of renting one, with its price, before that step.
 
 ## Done when
 
@@ -88,3 +99,4 @@ Lean: 1
   - What is left here: the decoder is given with the graphics card, by a patch of ours to Flatpak and a rule that marks the decoder's files; it opens once the decoder's driver is ready for apps (T603).
 - 2026-12-27T13:33Z Read D442 and the hardware notes. Sent the coordinator a short design: which files are marked, how Flatpak learns them, and who may open them. No code yet.
 - 2026-12-27T13:35Z Design agreed by the coordinator. GStreamer pairs the two files with what a sandbox already has (read-only /sys); nothing more is needed, as read in its source. Building on base/video-decoder.
+- 2026-12-27T13:49Z Built on base/video-decoder (7a60f8097): the Apple variant's rule, Flatpak patch 0013, test F27, the docs. Pushed for one run with [image] [accounts]. In a local trial with files made by hand, an app with the graphics card saw nothing without the patch and only the two linked files with it.

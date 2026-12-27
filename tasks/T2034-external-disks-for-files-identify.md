@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:23Z
+updated: 2026-12-27T13:51Z
 parent: T2031
 ---
 
@@ -63,3 +63,6 @@ Please assess the existing disk service and session permissions with Kit. Provid
   - After a sleep, the disk that was open is a new attachment, whether it was exchanged or not. In the virtual machine the ports lose their power; real computers have to be looked at.
   - One case of the test did not try what it should (a disk inside the computer). Corrected and pushed; its run is under way.
 - 2026-12-27T13:23Z One more case pushed, in place of the run that had just begun: whether renewing an app's grant makes the portal let go of a volume, so that a refused eject ends nothing.
+- 2026-12-27T13:51Z The trial's last open question is answered: renewing an app's grant makes the portal let go of the volume, and the app keeps its file. So a refused eject ends nothing.
+  - The page is complete and ready to be read once more.
+  - One case of the test itself is corrected again (the disk inside the computer had no file system the disk service could see); its run is under way.

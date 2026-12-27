@@ -1,11 +1,11 @@
 ---
 id: T2078
 title: Video: a translator of our own between apps and a Mac's decoder
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:45Z
+updated: 2026-12-27T13:52Z
 parent: T2071
 ---
 
@@ -26,3 +26,12 @@ Whoever writes it has not read the source of the existing one, and does not read
 - [ ] Every app gets it through one piece that the system supplies; no app is changed
 - [ ] VLC and mpv from Flathub play a film with the decoder on the M1
 - [ ] Read by both outside readers: it reads untrusted video inside apps
+
+## Log
+
+- 2026-12-27T13:49Z started
+- 2026-12-27T13:49Z Design round started: reading the VA-API headers, the kernel's headers and documentation; no source of the existing library is opened.
+- 2026-12-27T13:52Z Change of plan, from the coordinator: the goal is every H.264 and HEVC film the chip can decode; the rest is refused at the start.
+  - The design names the border between the common part and the formats, so that a second agent can take one format.
+  - Read so far: the kernel's and VA-API's headers and the kernel's documentation, side by side.
+  - Next: a small recording driver, to see which calls and fields the players really send.
