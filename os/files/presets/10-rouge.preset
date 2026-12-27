@@ -120,6 +120,9 @@ enable rouge-boot-deadline.timer
 enable rouge-boot-fallback.service
 # Removes what a failed start wrote down, after the next good one (T1540).
 enable rouge-boot-clear.service
+# Withdraws an older signing key (T1937); it runs only on an image that carries
+# a notice.
+enable rouge-update-keys.service
 # The rest of an update that takes more than one restart (task T1489); it does
 # nothing unless one is under way.
 enable rouge-update-then.service

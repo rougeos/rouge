@@ -127,6 +127,21 @@ if [ -f "${stop}" ] && grep -qa 'example\.invalid' "${stop}" \
   exit 1
 fi
 
+# The notices that withdraw a signing key (D440). One that computers could not
+# use would have every one of them wait, or refuse everything: each is checked
+# whole here (signed by the key-exchange key in the form firmware takes, a
+# date, no certificate this image or the firmware's db holds: the key folder
+# holds both, db.crt and the offline ones), before anything is signed.
+dbx="${root}/usr/lib/rouge/update/dbx"
+if [ -d "${dbx}" ] && [ -n "$(ls -A "${dbx}")" ]; then
+  [ -f "${keys}/KEK.crt" ] || { echo "seal-image: the image carries a notice that cannot be used: no KEK.crt to check it with" >&2; exit 1; }
+  certs=("${keys}/db.crt")
+  for c in "${keys}"/offline-*.crt; do [ ! -f "${c}" ] || certs+=("${c}"); done
+  [ "${#certs[@]}" -gt 1 ] || { echo "seal-image: the image carries a notice that cannot be used: no offline-*.crt in the key folder to hold it against" >&2; exit 1; }
+  python3 -I "${here}/../files/update/rouge_signer.py" notice "${keys}/KEK.crt" "${certs[@]}" -- "${dbx}"/* >&2 \
+    || { echo "seal-image: the image carries a notice that cannot be used" >&2; exit 1; }
+fi
+
 # Keep directory times as they were, so that the result depends only on
 # its inputs.
 keep_mtime() { touch -h -r "${work}/mtime-ref" "$1"; }
@@ -391,6 +406,12 @@ rm -rf "${work}/in"
 #     manifest only; step 6 checks the digest of the image as imported.
 labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
 [ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+# The generation of the key the image's programs are signed with (D440), read
+# from the signed start file itself: the updater refuses to stage one that the
+# computer's firmware lists as withdrawn.
+signer=$(python3 -I "${here}/../files/update/rouge_signer.py" signer "${work}/out/${kver}.efi") \
+  || { echo "seal-image: the signer of the signed start file cannot be read" >&2; exit 1; }
+labels+=("org.rouge.boot.signer=${signer}")
 # list:begin
 steps="${SEAL_STEPS:-${root}/usr/lib/rouge/update/steps}"
 if [ -n "${version}" ]; then

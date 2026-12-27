@@ -71,6 +71,10 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                architectures: taken, LEFT set aside until LATER runs, then the
                record closed, WORKS kept and LEFT dropped; B6 the updater's own
                rollback, noticed by the next --auto, which skips LATER.
+  K (keys)     with --signers (task T1937, D440): a signing key withdrawn
+               through dbx once both versions are of the new generation, what
+               it then refuses, falling and going back, and power cuts at each
+               write.
   TS (signatures) with --signature GOOD (task T1546), on three machines:
               what is not signed by a key the images accept for their
               repository is staged neither by rouge-update (exit 4, one
@@ -1545,6 +1549,272 @@ def t_between(between, newest, later):
             ("ST3", "A computer that is new enough goes straight",
              f"with a later version listing the same {version}, and no tag for it: staged directly, and {version} is "
              f"never asked for")):
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
+
+
+# -- a withdrawn signing key (task T1937, D440) --------------------------------
+
+# What the programs on the EFI partition are signed with, by the image's own
+# reader; "-" where there is none.
+SIGNERS = ("e=$(bootctl --print-esp-path); for f in $e/EFI/systemd/systemd-boot*.efi $e/EFI/BOOT/BOOT*.EFI "
+           "$e/EFI/Linux/*.efi $e/EFI/Linux/bootc/*.efi; do echo \"SIGNER ${f#$e/} "
+           "$(python3 -I /usr/lib/rouge/update/rouge_signer.py signer $f 2>/dev/null || echo -)\"; done")
+LISTED = ("python3 -I -c 'import sys; sys.path.insert(0, \"/usr/lib/rouge/update\"); import rouge_signer as r; "
+          "print(\"LISTED\", *[h.hex() for h in r.revoked(\"/sys/firmware/efi/efivars\")])'")
+WITHDRAWAL = "cat /var/lib/rouge/machine/update/withdrawal.json 2>/dev/null; echo"
+# What a cut is made of: rouge-update's own step, stopped at the AT-th of its
+# writes (before and after each), so that the power can be cut there.
+CUT_KEYS = """import importlib.machinery, importlib.util, sys, time
+sys.path.insert(0, "/usr/lib/rouge/update")
+import rouge_signer
+loader = importlib.machinery.SourceFileLoader("u", "/usr/bin/rouge-update")
+u = importlib.util.module_from_spec(importlib.util.spec_from_loader("u", loader))
+loader.exec_module(u)
+at, seen = int(sys.argv[1]), [0]
+def here():
+    seen[0] += 1
+    if seen[0] == at:
+        print("CUT-" + "HERE", flush=True)
+        time.sleep(600)
+def around(real):
+    def f(*a):
+        here()
+        r = real(*a)
+        here()
+        return r
+    return f
+rouge_signer.replace = around(rouge_signer.replace)
+u.make_writable = around(u.make_writable)
+rouge_signer.note = around(rouge_signer.note)
+# Inside a replacement too: after the new file is written, and after it has
+# the name (and the same round what is noted beside the record).
+rouge_signer.os.rename = around(rouge_signer.os.rename)
+u.run_keys()
+print("RAN-" + "THROUGH", seen[0], flush=True)
+"""
+
+
+def signer_of(tag):
+    _, man = layout_blobs(tag)
+    cfg = json.load(open(os.path.join(A.layout, "blobs", "sha256", man["config"]["digest"].split(":")[1])))
+    return cfg["config"]["Labels"]["org.rouge.boot.signer"]
+
+
+def signers_on(v):
+    _, out = v.run(SIGNERS)
+    return dict(re.findall(r"SIGNER (\S+) (\S+)", out))
+
+
+def listed(v):
+    _, out = v.run(LISTED)
+    m = re.search(r"^LISTED(.*)$", out, re.M)
+    return None if m is None else m[1].split()
+
+
+def withdrawal(v, state, timeout=900):
+    """The unit's last word, waited for until it is `state`."""
+    return wait_for(v, WITHDRAWAL, rf'"state": "{state}"', timeout)
+
+
+def t_signers():
+    """K1 to K5: the machine runs A, signed by generation 1. two, three and
+    panic are generation 2 and carry the notice that withdraws generation 1;
+    old is a later release of generation 1, and liar is old under a label that
+    names generation 2."""
+    from integrity import Verdicts
+    V = Verdicts({"K1": ["falls back", "waits", "status", "loader", "not listed", "not its own"],
+                  "K2": ["given", "listed", "kept", "second", "status"],
+                  "K3": ["refused by the updater", "refused by the firmware", "starts again", "unstaged"],
+                  "K4": ["falls back", "back"],
+                  "K5": ["cuts before the notice", "cuts around the notice", "given after the cuts"]})
+    first, second = signer_of("a"), signer_of("two")
+    loaders = ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI")
+    marks = "cat /home/dev/user/k-mark /var/lib/rouge/machine/k-mark 2>&1 | tr '\\n' ' '"
+    ev = V.ev["K1"]
+    m = dev_machine("K")
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        # The person's folder is open once dev is signed in.
+        signed_in(v, ev)
+        v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'echo person > /home/dev/user/k-mark' && "
+              "echo area > /var/lib/rouge/machine/k-mark")
+        a = image_digest(v)
+        # An update of the new generation that does not start: A runs on.
+        ok = follow_to(v, "panic", ev)
+        mk = v.mark()
+        # Not a restart a person waits for: three failing starts are in it.
+        person_times.cut(v, "the version that starts panics")
+        v.send("\nsystemctl reboot\n")
+        V.note("K1", "falls back", ok and went_back(v, a, mk, 900) and image_digest(v) == a,
+               f"an update to panic (generation 2) from A: runs {image_digest(v)}, A is {a}")
+        first_version(v, ev)
+        ok, out = withdrawal(v, "waits")
+        V.note("K1", "waits", ok and "kept to go back" in out, f"with A kept: {out}")
+        said = update_status(v).get("withdrawal") or {}
+        V.note("K1", "status", said.get("state") == "waits" and "kept to go back" in str(said.get("why")),
+               f"status --json: {said}")
+        who = signers_on(v)
+        V.note("K1", "loader", all(who.get(p) == second for p in loaders), f"signers on the partition: {who}")
+        V.note("K1", "not listed", listed(v) == [], f"dbx lists {listed(v)}")
+        # The kept version's start file replaced by the running one's: of the
+        # newer key, and not its own.
+        _, out = v.run("e=$(bootctl --print-esp-path); read r k < <(bootc status --json | python3 -c 'import json,sys; "
+                       "s=json.load(sys.stdin)[\"status\"]; print(*[s[x][\"composefs\"][\"verity\"] for x in "
+                       "(\"booted\", \"rollback\")])'); f=$e/EFI/Linux/bootc/bootc_composefs-$k.efi; "
+                       "cp $e/EFI/Linux/bootc/bootc_composefs-$r.efi $f; sync $f; a=$(sha256sum <$f); "
+                       "rouge-update keys; [ \"$a\" = \"$(sha256sum <$f)\" ] && echo UNTOUCHED")
+        _, noted_ = v.run(WITHDRAWAL)
+        V.note("K1", "not its own", "UNTOUCHED" in out and "is not its own" in noted_ and listed(v) == [],
+               f"the kept version's file replaced: {out}\n{noted_}")
+
+        ev = V.ev["K2"]
+        ok = follow_to(v, "three", ev) and reboot_until_login(v)[0]
+        good, names = uncounted(v)
+        # Two notices: one a start, the older first.
+        ok2, out = wait_for(v, WITHDRAWAL, "one notice was given", 900)
+        V.note("K2", "given", ok and good and ok2, f"after three is good ({names}): {out}")
+        V.note("K2", "listed", listed(v) == [first], f"dbx lists {listed(v)}; A's generation is {first}")
+        ok = restart(v, ev, "after the notice", settled=True) and signed_in(v, ev)
+        _, out = v.run(marks)
+        V.note("K2", "kept", ok and "person" in out and "area" in out,
+               f"after a restart: a person's folder and the machine area hold: {out}")
+        ok2, out = withdrawal(v, "given")
+        both = listed(v) or []
+        V.note("K2", "second", ok2 and len(both) == 2 and first in both, f"the second notice: {out}; dbx lists {both}")
+        _, st = v.run("rouge-update status")
+        V.note("K2", "status", "Older signing key" not in st, f"status:\n{st}")
+
+        ev = V.ev["K3"]
+        three = image_digest(v)
+        retag("old", "follow")
+        rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:follow 2>&1 | tail -4; exit ${{PIPESTATUS[0]}})",
+                        timeout=3600)
+        V.note("K3", "refused by the updater", rc == 1 and "no longer accepts" in out and not staged_image(v),
+               f"rouge-update to a later release of generation 1: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
+        # Past the updater: the updater's own command writes its start file,
+        # which is then asked of the loader once.
+        # Under another name than the one followed: bootc does nothing for that.
+        rc, out = v.run(f"bootc switch {REGISTRY}/rouge-test:old >/run/k.log 2>&1; r=$?; tail -3 /run/k.log; "
+                        "(exit $r)", timeout=3600)
+        v.run("e=$(bootctl --print-esp-path); k=$(bootc status --json | python3 -c 'import json,sys; "
+              "print(json.load(sys.stdin)[\"status\"][\"staged\"][\"composefs\"][\"verity\"])'); "
+              "cp $e/EFI/Linux/bootc/bootc_composefs-$k.efi $e/EFI/Linux/rouge-old-test.efi; "
+              "rm -f /run/composefs/staged-deployment; "
+              "rm -rf $e/loader/entries.staged; sync $e/EFI/Linux/rouge-old-test.efi; "
+              "bootctl set-oneshot rouge-old-test.efi")
+        who = signers_on(v)
+        mk = v.mark()
+        # This restart ends at the firmware's refusal, and a power cut.
+        person_times.cut(v, "the firmware is asked to refuse a start file")
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([r"Access [Dd]enied|Security Violation", vmtest.LOGIN], 300, since=mk)
+        said = " ".join(v.text()[mk:][-400:].split())
+        V.note("K3", "refused by the firmware",
+               who.get("EFI/Linux/rouge-old-test.efi") == first and p is not None and p != vmtest.LOGIN,
+               f"by hand (bootc switch: {rc}): {who.get('EFI/Linux/rouge-old-test.efi')} of generation 1 asked once: {said}")
+        m.power_cycle()
+        v, note = started(m, m.vm)
+        V.note("K3", "starts again", v is not None and image_digest(v) == three, f"after the power cycle: {note}")
+        v.run(INSECURE)
+        v.run("rm -f $(bootctl --print-esp-path)/EFI/Linux/rouge-old-test.efi")
+        # A label that says the newer generation over a start file of the
+        # older: caught once it is written, and unstaged. K4's update then
+        # shows that the next one goes through.
+        retag("liar", "follow")
+        rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:follow 2>&1 | tail -4; exit ${{PIPESTATUS[0]}})",
+                        timeout=3600)
+        V.note("K3", "unstaged", rc == 1 and "no longer accepts" in out and not staged_image(v),
+               f"rouge-update to a release whose label lies: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
+
+        ev = V.ev["K4"]
+        ok = follow_to(v, "panic", ev)
+        mk = v.mark()
+        person_times.cut(v, "the version that starts panics")
+        v.send("\nsystemctl reboot\n")
+        V.note("K4", "falls back", ok and went_back(v, three, mk, 900) and image_digest(v) == three,
+               f"an update that does not start, after the notice: runs {image_digest(v)}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("K1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+
+    # K4's `back`, and the power cuts: a machine whose own unit is off, so
+    # that the test makes each write itself.
+    off = base64.b64encode(b"[Unit]\nConditionPathExists=/nonexistent\n").decode()
+    m = dev_machine("K5")
+    m.extra_args += ["-smbios", "type=11,value=io.systemd.credential.binary:systemd.unit-dropin."
+                     "rouge-update-keys.service=" + off]
+    ev = V.ev["K5"]
+
+    def cuts(v, last, what, again=""):
+        """Run the step, cut at each write in turn until it runs through;
+        `again` puts back before each what the run before wrote."""
+        for at in range(1, last + 1):
+            v.run(again or ":")
+            v.run("echo " + base64.b64encode(CUT_KEYS.encode()).decode() + " | base64 -d > /run/cut-keys.py")
+            mk = v.mark()
+            v.send(f"\npython3 -I /run/cut-keys.py {at}\n")
+            p, _ = v.wait(["CUT-HERE", r"RAN-THROUGH \d+"], 1000, since=mk)
+            if p != "CUT-HERE":
+                ev.append(f"{what}: ran through at write {at}")
+                return at > 1 and p is not None, v
+            m.power_cycle()
+            v, note = started(m, m.vm)
+            ev.append(f"{what}: cut at {at}: {note or 'starts'}")
+            if v is None:
+                return False, None
+        return False, v
+
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        old_loader = ("e=$(bootctl --print-esp-path); k=/var/lib/rouge/machine/k-loader; ")
+        v.run(old_loader + "cp $e/EFI/BOOT/BOOT*.EFI $k")
+        two = first_version(v, ev)
+        good, v = cuts(v, 16, "with A kept", again=old_loader + "for f in $e/EFI/systemd/systemd-boot*.efi "
+                       "$e/EFI/BOOT/BOOT*.EFI; do cp $k $f; done; sync $e/EFI/BOOT/BOOT*.EFI")
+        V.note("K5", "cuts before the notice", good and v and all(signers_on(v).get(p) == second for p in loaders)
+               and listed(v) == [], f"loader signers {signers_on(v) if v else None}, dbx {listed(v) if v else None}")
+        v.run(INSECURE)
+        ok = follow_to(v, "three", ev) and reboot_until_login(v)[0] and uncounted(v)[0]
+        three = image_digest(v)
+        good, v = cuts(v, 12, "with two kept")
+        V.note("K5", "cuts around the notice", ok and good and v is not None, f"three runs: {ok}")
+        v.run("rouge-update keys", timeout=900)
+        both = listed(v) or []
+        V.note("K5", "given after the cuts", len(both) == 2 and first in both and three != two, f"dbx lists {both}")
+        v.run(INSECURE)
+        rc, out = v.run("rouge-update back 2>&1", timeout=600)
+        ok = rc == 0 and restart(v, ev, "back")
+        V.note("K4", "back", ok and image_digest(v) == two, f"rouge-update back after the notice: status {rc}, runs "
+               f"{image_digest(v)}\n{out}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("K5", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    for t, title, crit in (
+            ("K1", "The notice waits while an older version is kept",
+             "An update of the new generation that does not start falls back; after one that does, the boot loader in "
+             "both places is of the new generation, dbx lists nothing and `status` says why; with the kept version's "
+             "start file replaced by another's, it waits and touches nothing"),
+            ("K2", "The notice is handed to the firmware once both versions are new",
+             "dbx then lists the older generation; after a restart a person's folder and the machine area hold, and the "
+             "second notice is given"),
+            ("K3", "An older release does not come back",
+             "The updater does not stage a later release of the older generation; its start file, asked of the loader "
+             "by hand, is refused by the firmware; the machine starts again; one whose label names the newer "
+             "generation is unstaged once written"),
+            ("K4", "Going back and falling back work after the notice",
+             "An update that does not start falls back; `rouge-update back` starts the version before"),
+            ("K5", "A power cut at any write",
+             "Cut before and after each write of the loader, inside it, and around the append: the computer starts each "
+             "time, and "
+             "the step ends with the notice given")):
         record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
 
 
@@ -3841,6 +4111,9 @@ def main():
     ap.add_argument("--signature", default="", metavar="GOOD",
                     help="TS1 to TS4: signatures (task T1546). GOOD: a tag signed with key one whose files differ from "
                          "what runs; needs the tags sig-* that os/tests/signing.py makes of it")
+    ap.add_argument("--signers", action="store_true",
+                    help="K1 to K5: a withdrawn signing key (task T1937). Needs the tags a, two, three, panic, old and liar; "
+                         "a is of generation 1, two, three and panic of generation 2 with the notice, old of 1")
     ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
     A = ap.parse_args()
     person_times.install(vmtest)
@@ -3896,6 +4169,8 @@ def main():
             t_signature(A.signature)
         if A.between:
             t_between(*A.between.split(","))
+        if A.signers:
+            t_signers()
         if A.back:
             t_back(*A.back.split(","), order_tags=tuple(t for t in A.order.split(",") if t))
     finally:
@@ -3903,7 +4178,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IG" if A.install_beside else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
+    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IG" if A.install_beside else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "K" if A.signers else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
