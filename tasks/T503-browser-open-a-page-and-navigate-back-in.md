@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:40Z
+updated: 2026-12-27T17:49Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -63,3 +63,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - The draft mounted one page. Returning to a tab reopened its article with a new page ID. A single shared page gave no indication of switching profiles at the same site. The host was simulated.
 - 2026-12-27T17:40Z I reviewed Kit run 52144797093 at 4d4f4026f. All eight checks on the new engine passed, including long addresses and titles. Reload while the next page was silent requested the article a third time and left that next page at two requests.
   - The newer source at 66bc0e08f checks the tab still exists before restarting a silent engine. Its separate half-delivered page test is newer than this run. A real Cosmos window and the half-delivered result remain open.
+- 2026-12-27T17:49Z I read both engine traces in x86_64 job 52146320556 at 66bc0e08f. When the new site had yet to answer, Reload requested the article. When the title of the next page had arrived and the rest hung, Stop left the address on the new site. Reload requested that page a second time. The article stayed at four requests.
+  - The new engine passed all nine state checks. The earlier implementation agreed on navigation and failed the separate long title and address checks. This is an engine result, separate from the sample window.

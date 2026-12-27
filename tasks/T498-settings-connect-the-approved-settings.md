@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:40Z
+updated: 2026-12-27T17:48Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -116,3 +116,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Use Apps.Access for requested permissions and keep first start unknown until OS supplies a current installation reading. Do not show the first start explanation on that evidence alone.
 - 2026-12-27T17:40Z OS proposed first_start in Apps.Access for the current installation, including reinstalls that kept data. It can be false when the service is switched off. Treat first_start_missing, neither field and a failed request as unknown.
   - Requested asks from the same service. A present empty list means no permission is declared. Until the list exists, avoid promising a dialog or duplicating the mapping from Flatpak. Both fields await delivery.
+- 2026-12-27T17:48Z T2152 confirmed a successful change only describes the setting. Files learned of it later in a separate process. Do not claim all editing has stopped in other windows when an off request succeeds. A delayed earlier success did not displace a later on reading.
