@@ -9,7 +9,9 @@ RequiresMountsFor=/var/lib/rouge/machine
 [Service]
 Type=oneshot
 # --auto (T265, D185): a version this machine went back from is skipped,
-# and nothing only a person may decide is done.
+# and nothing only a person may decide is done. Exit 4 (an image the
+# signature policy refuses) leaves this unit failed; the timer counts from
+# that all the same and runs it again.
 ExecStart=/usr/bin/rouge-update --auto
 # One more group of calls is refused (os/docs/service.md, task T1228).
 SystemCallFilter=~@aio

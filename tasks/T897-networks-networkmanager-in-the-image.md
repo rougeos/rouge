@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:49Z
-blocked: The owner's answer to Q400: which network software we ship. The work is ready on base/network-manager and rests until then.
+updated: 2026-12-27T01:59Z
 parent: T197
 ---
 
@@ -81,3 +80,11 @@ The lab machine and every dev image are reached over the network, so a start wit
   - Before it lands: the owner's answer to Q400; main merged in; U3's memory readings and the branch's entry in base.yml taken out; a full run, which has not been made. A correction to os/docs/sealing.md is in local commit 900059780, not pushed.
 - 2026-12-24T02:49Z blocked: The owner's answer to Q400: which network software we ship. The work is ready on base/network-manager and rests until then.
 - 2026-12-24T02:49Z The second narrowed run is read by the coordinator: green, the two tests of the machine area among them. It rests until the owner's answer on the network software; then main is merged in and one full run goes, since there has been none on the final head.
+- 2026-12-27T01:46Z unblocked
+- 2026-12-27T01:46Z Taken up again: the owner has answered Q400 (D411). The branch lands after base/joint-8, which is merged in first. No push before the coordinator's word.
+- 2026-12-27T01:59Z Merged base/joint-8 into the branch, both sides kept; not pushed (27f3bb40d).
+  - What was for the branch's own runs only is out: its entry in base.yml and U3's memory readings.
+  - Main had moved in five places that this touches, now followed: a size limit for the saved networks' folder (1 MiB), the start after the computer's name is checked, S1's list of what listens, the tests that close the machine area by hand, and the word on license texts.
+- 2026-12-27T01:59Z Local checks pass: the elements' list and graph (no networkd element left), the units, the test groups, the installer's and the locks check's own tests, the harness, and the computer's answers on Linux.
+  - G16 also asks wpa_supplicant as the person, and G22 compares the locks of both network services with their processes.
+  - Not run on an image yet: the full run waits for the coordinator's word.

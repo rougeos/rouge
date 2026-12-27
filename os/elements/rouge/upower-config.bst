@@ -4,6 +4,7 @@
 #
 # And its folders in the machine area, so that battery history and the charge
 # limit survive a restart (task T1537): files/upower/50-rouge-upower-area.conf.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

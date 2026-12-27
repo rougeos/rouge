@@ -36,6 +36,8 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 # /run/user is hidden with the homes; the person's own folder there, which the
 # login service mounted, is given back.
 ProtectHome=tmpfs

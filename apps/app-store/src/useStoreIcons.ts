@@ -34,7 +34,7 @@ function retire(job: Job) {
 export const useStoreIcons = controller(function useStoreIcons(
   store: StoreInventoryController,
   visible: readonly Listing[],
-  catalog: ReturnType<typeof prepareListings> | undefined,
+  catalog: Pick<ReturnType<typeof prepareListings>, "offeredFor"> | undefined,
   read: ReadIcon,
 ): StoreIconsController {
   const queue = useRef({ jobs: new Map<Key, Job>(), active: 0 });

@@ -5,8 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
-waiting: the owner
+updated: 2026-12-27T02:13Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -33,6 +32,25 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - How wide is the gap between two desktops? (my pick: 24 points, as it opens)
   - Small dots in the bar for the desktops? (my pick: yes, only when there is more than one)
   - How far do the fingers go for one desktop? (my pick: 400 points, as it opens)
+- 2026-12-26T10:24Z owner: Since we're doing rounded corners UNDER the menu bar, it should be the whole desktop "card" that moves.
+  - I like the dot indicators in the menu bar.
+  - The swiping is very sensitive here. I often swipe right away to the 3rd. Two questions: 1. Is paginated scrolling a standard property of the core scrollview that we offer? If not, it should. 2. Is it properly tuned? It looks too sensitive here.
+- 2026-12-26T10:24Z agent, state: seen
+- 2026-12-26T10:24Z agent, state: working on it: the whole card moves, and one swipe goes one desktop at most
+- 2026-12-26T10:28Z agent, iteration 2: The whole desktop now moves as one card, round corners included, and one swipe goes one desktop at most.
+  - The bar stays black and still over the cards, with the dots in it. The wallpaper goes with its card, so the switch for it is gone.
+  - Is paging a property of our scroll view? No, not today. The renderer under it can already stop on pages, so it has to be offered, tuned and checked. I am asking the Kit coordinator for that task.
+  - Was it tuned? No. A fast swipe could count for two desktops, and 200 points were enough for one.
+  - Now a swipe stops at the next desktop, however hard it is. The card moves about as far as your fingers scroll, where it went more than twice as far before. A weak flick no longer counts.
+  - Two quick swipes still go two desktops along.
+  - I tried the rule with made-up strokes only, not with fingers.
+  - your turn: Does the swipe feel right now? If not, move "One desktop takes" and "A flick's speed counts for" until it does, and tell me the two numbers.
+  - Does the dock stay (A), or go with the card (B)? The second entry shows both. (my pick: A, as it is the same dock on every desktop)
+  - Is a gap of 24 points between two cards right? (my pick: yes)
+- 2026-12-27T02:00Z owner: Yeah that's much better.
+  - We can try with the dock remaining on top for now. I'll see how it feels in real use.
+- 2026-12-27T02:00Z agent, state: seen
+- 2026-12-27T02:00Z agent: Good. The dock stays on top, and the swipe keeps the numbers it has now. Both go into the design, and both can still change once you have used it for real.
 
 ## Done when
 
@@ -121,3 +139,25 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - The thread says that two fingers stand in for three here, and that the first swipe after opening may catch once.
   - No real fingers have tried it yet. The five questions of the design stay held.
 - 2026-12-23T22:44Z The page is on main in 87a9dcfa8.
+- 2026-12-26T10:28Z The owner answered iteration 1 in the thread, 2026-12-26T10:24Z, in their words:
+  - "Since we're doing rounded corners UNDER the menu bar, it should be the whole desktop "card" that moves."
+  - "I like the dot indicators in the menu bar."
+  - "The swiping is very sensitive here. I often swipe right away to the 3rd. Two questions: 1. Is paginated scrolling a standard property of the core scrollview that we offer? If not, it should. 2. Is it properly tuned? It looks too sensitive here."
+  - Settled by it: each desktop moves with its wallpaper and its round corners, and the bar shows the dots.
+- 2026-12-26T10:28Z Iteration 2 is on `kit/t629-desktops`, aef9231b9.
+  - The look: a black bar that stays, and under it a row of cards with corners of 16 pt. A switch tries the dock both ways: over the cards, or moving with them.
+  - Why it went to the third: the lift was limited to one desktop past the nearest, not past the one where the stroke began. 400 pt was one desktop, so a stroke of 700 pt could go two or three along.
+  - Now a stroke reaches the desktop next to the one it began at, and resists past it. One desktop takes 900 pt, about the screen's width, so the card moves as far as the fingers scroll. The speed at the lift counts for 0.25 s (0.15 before). A second quick stroke counts from where the first was going.
+  - Tried with 12 made-up strokes on the hook alone, all as wanted: slow, flicks, hard flicks up to 1,500 pt, two and three quick ones, there and back. Types are clean and both entries draw in light and dark. Not tried: real fingers, and strokes through a compositor.
+  - The scroll view offers no paging today. The renderer has snap points that its touchpad path settles on, so it is a property to offer. Told to the coordinator as a task to make.
+- 2026-12-27T02:00Z Owner, in the thread on iteration 2: "Yeah that's much better. We can try with the dock remaining on top for now. I'll see how it feels in real use."
+  - Settled by it: the whole card moves under the bar, one swipe goes one desktop at most, and the dock stays where it is (A), to be judged again in real use.
+  - The swipe's numbers stay as the preview opens: 900 points for one desktop, and the speed at the lift counts for 0.25 seconds.
+  - Not answered: the gap. It stays at 24 points, which was my pick.
+  - Next: the design page takes these values, and T1605 gets the shape of its change in the renderer.
+- 2026-12-27T02:09Z The page has what was settled, and the building in ten pieces (desktop/compositor/docs/proposals/several-desktops.md, 253a6208c on kit/t1605-paged-scroll).
+  - The values are in section 5 with the owner's words; the dock's place and the swipe's numbers can both change after real use.
+  - Section 9 has the pieces in order, each landing by itself, and the files that T1639 and T985 share with them.
+  - From reading only: nothing is built. The order is with the coordinator.
+- 2026-12-27T02:13Z The coordinator agreed with the ten pieces and their order. Piece 1 has begun on kit/t629-two-names, from main: each function that reads the window list asks for all windows or for those in sight.
+  - My picks hold for the first build: a new empty desktop past the last one, empty ones at the end go; three and four fingers do the same. The first is a question for the owner after real use.

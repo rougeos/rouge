@@ -160,3 +160,15 @@ fn borders_and_corners_take_start_and_end() {
         assert_eq!(style(&format!("rounded-{name}-[4px]"))["corners"], json!(want), "{name}");
     }
 }
+
+/// T1596: the standard entrance and exit, without a blur and with one. No spring among them: the
+/// times are the core's own (crates/core/tests/motion.rs).
+#[test]
+fn the_standard_entrance_and_exit() {
+    assert_eq!(style("enter-standard exit-standard"), json!({"enter": "scale", "exit": "scale"}));
+    assert_eq!(style("enter-standard-blur exit-standard-blur"), json!({"enter": "scale", "exit": "scale", "blur_fade": "auto"}));
+    assert_eq!(style("exit-standard-blur"), json!({"exit": "scale", "blur_fade": "auto"}));
+    for wrong in ["enter-standard-95", "exit-standard-blur-8"] {
+        assert_eq!(resolved(wrong).1.len(), 1, "{wrong}");
+    }
+}

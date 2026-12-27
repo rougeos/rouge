@@ -11,17 +11,19 @@
 //!
 //! Nothing is polled. The helper subscribes to every signal the service sends (a device's
 //! properties changed, a device added or removed) and to the service's name coming or going, and
-//! reads the whole state again after each. So a service that restarts is read again when its name
-//! comes back, and a change made while it was away is not missed.
+//! reads the whole state again after that. What is said while it reads is taken as it comes, and
+//! means one more read, however much it was. The service is followed by its connection. So one that
+//! restarts is read again when its name comes back, and a change made while it was away is not
+//! missed.
 //!
-//! The one wait on a clock is at the start: a connection or a subscription that fails, or gets no
-//! answer, is tried again after a pause, 1 second doubled at each failure to 60, as the sound
+//! The one wait on a clock is after a failure: a connection, a subscription or a read that gets no
+//! answer is tried again after a pause, 1 second doubled at each failure to 60, as the sound
 //! family does. So an app started before the system bus, or while it is restarted, finds the
-//! battery by itself; once subscribed there is no clock any more.
+//! battery by itself; once it is read there is no clock any more.
 use std::collections::HashMap;
+use std::pin::pin;
 
-use futures_lite::StreamExt;
-use futures_lite::stream::Or;
+use futures_lite::{StreamExt, future};
 use serde_json::{Value as Json, json};
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -30,6 +32,7 @@ use zbus::{Connection, MatchRule, MessageStream};
 use crate::bus::{self, Failure, Tries};
 use crate::lines;
 
+const BUS: &str = "org.freedesktop.DBus";
 const SERVICE: &str = "org.freedesktop.UPower";
 const ROOT: &str = "/org/freedesktop/UPower";
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
@@ -39,13 +42,21 @@ const SOURCE: &str = "power.battery";
 /// UPower's device type for a battery (its documentation, `Device.Type`).
 const TYPE_BATTERY: u32 = 2;
 
-type Events = Or<MessageStream, MessageStream>;
+/// Why the state is read again; the last of these counts before the others.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Next {
+    /// The service said something, or the pause after a failure is over.
+    Read,
+    /// Another connection has the service's name, or none.
+    Owner,
+    BusEnded,
+}
 
 /// Writes the source's state, and again at each change, for as long as the bus is there.
 pub async fn run() {
     let mut last = String::new();
     let mut tries = Tries::new("power");
-    let (conn, mut events) = loop {
+    let (conn, owners) = loop {
         match connect().await {
             Ok(connected) => break connected,
             Err(failure) => {
@@ -54,13 +65,84 @@ pub async fn run() {
             }
         }
     };
+    let mut heard = Heard { owners, signals: None };
+    let mut is_followed = false;
     loop {
-        send(&mut last, &read(&conn).await);
-        // The next signal from the service, or of its name. The bus going ends the stream: the
-        // helper ends, and the package starts it again.
-        match events.next().await {
-            Some(_) => {}
-            None => return,
+        let (got, came) = now(&conn, &mut heard, &mut is_followed).await;
+        let next = match got {
+            Ok(line) => {
+                send(&mut last, &line);
+                tries.worked();
+                match came {
+                    Some(next) => next,
+                    None => heard.next().await,
+                }
+            }
+            Err(failure) => {
+                send(&mut last, &json!({ "source": SOURCE, "state": failure.state }));
+                let pause = tokio::time::sleep(tries.failed(failure));
+                match came {
+                    Some(next) => next,
+                    None => future::or(heard.next(), async { pause.await; Next::Read }).await,
+                }
+            }
+        };
+        match next {
+            Next::Read => {}
+            Next::Owner => is_followed = false,
+            // The helper ends, and the package starts it again.
+            Next::BusEnded => return,
+        }
+    }
+}
+
+/// The source's line now, and why it is to be read again already.
+async fn now(conn: &Connection, heard: &mut Heard, is_followed: &mut bool) -> (Result<Json, Failure>, Option<Next>) {
+    let mut before = None;
+    // (Before the read, so that a change between the two is not lost.)
+    if !*is_followed {
+        heard.signals = None;
+        let (signals, came) = heard.during(bus::step("follow the service", signals_now(conn))).await;
+        match signals {
+            Ok(signals) => heard.signals = signals,
+            Err(failure) => return (Err(failure), came),
+        }
+        (*is_followed, before) = (true, came);
+    }
+    let (line, came) = heard.during(read(conn)).await;
+    (line, before.max(came))
+}
+
+struct Heard {
+    /// The changes of who has the service's name.
+    owners: MessageStream,
+    /// What the connection that has it says; none without one.
+    signals: Option<MessageStream>,
+}
+
+impl Heard {
+    async fn next(&mut self) -> Next {
+        let owner = async { self.owners.next().await.map_or(Next::BusEnded, |_| Next::Owner) };
+        let said = async {
+            match &mut self.signals {
+                Some(signals) => signals.next().await.map_or(Next::BusEnded, |_| Next::Read),
+                None => future::pending().await,
+            }
+        };
+        future::or(owner, said).await
+    }
+
+    /// What `work` gives, and what came meanwhile. That is taken as it comes: the connection reads
+    /// an answer only once it has room for what was said before it.
+    async fn during<T>(&mut self, work: impl Future<Output = T>) -> (T, Option<Next>) {
+        let mut work = pin!(work);
+        let mut came = None;
+        loop {
+            match future::or(async { Ok(work.as_mut().await) }, async { Err(self.next().await) }).await {
+                Ok(got) => return (got, came),
+                Err(Next::BusEnded) => return (work.await, Some(Next::BusEnded)),
+                Err(next) => came = came.max(Some(next)),
+            }
         }
     }
 }
@@ -76,33 +158,32 @@ fn send(last: &mut String, line: &Json) {
 
 /// One try: the system bus (where DBUS_SYSTEM_BUS_ADDRESS says, a private bus in the checks, else
 /// the system's), then the subscription on it.
-async fn connect() -> Result<(Connection, Events), Failure> {
+async fn connect() -> Result<(Connection, MessageStream), Failure> {
     let conn = bus::connection("system bus", Connection::system()).await?;
-    let events = bus::step("subscribe", subscribe(&conn)).await?;
-    Ok((conn, events))
+    let owners = async {
+        let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+        MessageStream::for_match_rule(rule.arg(0, SERVICE)?.build(), &conn, Some(8)).await
+    };
+    let owners = bus::step("subscribe", owners).await?;
+    Ok((conn, owners))
 }
 
-/// Every signal under the service's objects, and its name's changes of owner, in one stream.
-/// Subscribed before the first read, so that a change between the two is not lost. (By the
-/// objects' path, not the sender's name: a well-known name is not the sender of a message, and
-/// the connection could not match it by itself.)
-async fn subscribe(conn: &Connection) -> zbus::Result<Events> {
-    let from_service = MatchRule::builder().msg_type(MessageType::Signal).path_namespace(ROOT)?.build();
-    let owner = MatchRule::builder()
-        .msg_type(MessageType::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .arg(0, SERVICE)?
-        .build();
-    let a = MessageStream::for_match_rule(from_service, conn, Some(64)).await?;
-    let b = MessageStream::for_match_rule(owner, conn, Some(8)).await?;
-    Ok(a.or(b))
+/// Every signal under the service's objects, of the connection that has its name now.
+async fn signals_now(conn: &Connection) -> zbus::Result<Option<MessageStream>> {
+    let owner: String = match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(SERVICE,)).await {
+        Ok(reply) => reply.body().deserialize()?,
+        Err(e) if is_no_service(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(owner)?.path_namespace(ROOT)?.build();
+    MessageStream::for_match_rule(rule, conn, Some(64)).await.map(Some)
 }
 
-/// The source's line now.
-async fn read(conn: &Connection) -> Json {
-    match reading(conn).await {
+/// The source's line now. An error: there was no answer. (With nobody at the name the bus may start
+/// the service for it, which is a change of owner then.)
+async fn read(conn: &Connection) -> Result<Json, Failure> {
+    let got = bus::step("read the battery", async { Ok(reading(conn).await) }).await?;
+    Ok(match got {
         Ok(r) => match battery_value(&r) {
             Some(value) => json!({ "source": SOURCE, "state": "value", "value": value }),
             None => {
@@ -115,7 +196,7 @@ async fn read(conn: &Connection) -> Json {
             eprintln!("kit-system: power: {e}");
             json!({ "source": SOURCE, "state": "unknown" })
         }
-    }
+    })
 }
 
 fn is_no_service(e: &zbus::Error) -> bool {
@@ -162,6 +243,7 @@ async fn reading(conn: &Connection) -> zbus::Result<Reading> {
         time_to_full: number(&display, "TimeToFull"),
         capacity: battery.as_ref().and_then(|b| number(b, "Capacity")),
         charge_cycles: battery.as_ref().and_then(|b| number(b, "ChargeCycles")),
+        warning: number(&display, "WarningLevel"),
     })
 }
 
@@ -197,6 +279,7 @@ pub struct Reading {
     pub time_to_full: Option<f64>,
     pub capacity: Option<f64>,
     pub charge_cycles: Option<f64>,
+    pub warning: Option<f64>,
 }
 
 /// The value the app is given; none where the service did not say whether there is a battery, which
@@ -207,7 +290,7 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
     if !r.is_present? {
         return Some(json!({
             "isPresent": false, "percentage": null, "state": null, "timeToEmpty": null,
-            "timeToFull": null, "health": null, "chargeCycles": null,
+            "timeToFull": null, "health": null, "chargeCycles": null, "warning": null,
         }));
     }
     let positive = |v: Option<f64>| v.filter(|x| *x > 0.0);
@@ -220,6 +303,15 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
         Some(5) => json!("notCharging"),
         _ => Json::Null,
     };
+    // UPower's own judgement of how low it is, by its settings: 1 none, 2 discharging (of a UPS),
+    // 3 low, 4 critical, 5 the action it takes. 0 is "not known".
+    let warning = match r.warning.map(|w| w as u32) {
+        Some(1 | 2) => json!("none"),
+        Some(3) => json!("low"),
+        Some(4) => json!("critical"),
+        Some(5) => json!("action"),
+        _ => Json::Null,
+    };
     Some(json!({
         "isPresent": true,
         "percentage": r.percentage.filter(|p| (0.0..=100.0).contains(p)),
@@ -228,6 +320,7 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
         "timeToFull": positive(r.time_to_full),
         "health": positive(r.capacity).map(|c| (c * 10.0).round() / 10.0),
         "chargeCycles": positive(r.charge_cycles),
+        "warning": warning,
     }))
 }
 
@@ -244,6 +337,7 @@ mod tests {
             time_to_full: Some(0.0),
             capacity: Some(91.26),
             charge_cycles: Some(212.0),
+            warning: Some(1.0),
         }
     }
 
@@ -256,7 +350,7 @@ mod tests {
         assert_eq!(
             value(&on_battery()),
             json!({ "isPresent": true, "percentage": 57.0, "state": "discharging", "timeToEmpty": 5400.0,
-                    "timeToFull": null, "health": 91.3, "chargeCycles": 212.0 })
+                    "timeToFull": null, "health": 91.3, "chargeCycles": 212.0, "warning": "none" })
         );
     }
 
@@ -282,6 +376,14 @@ mod tests {
     fn a_battery_not_said_to_be_absent_is_not_known() {
         assert_eq!(battery_value(&Reading::default()), None);
         assert_eq!(battery_value(&Reading { is_present: None, ..on_battery() }), None);
+    }
+
+    #[test]
+    fn the_services_warning_is_passed_on() {
+        for (level, word) in [(1.0, json!("none")), (2.0, json!("none")), (3.0, json!("low")), (4.0, json!("critical")), (5.0, json!("action")), (0.0, Json::Null), (9.0, Json::Null)] {
+            let v = value(&Reading { warning: Some(level), ..on_battery() });
+            assert_eq!(v["warning"], word, "{level}");
+        }
     }
 
     #[test]

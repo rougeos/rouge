@@ -1,14 +1,25 @@
 // Finding entry files (`*.canvas.tsx`) under the folders the canvas is pointed at, and the
 // module that lists them for the canvas app. Plain Node; unit-tested in test/discover.test.mjs.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 
 export const ENTRY_FILE = /\.canvas\.tsx$/;
 /** Folders never searched: build output, dependencies, and hidden folders. */
 const SKIP = new Set(["node_modules", "dist", "target", "build"]);
 
-/** Every entry file under these folders (or these files), sorted, as absolute paths. */
+/** Whether a folder's package keeps its entries out of a search from above ("isListedInCanvas":
+ *  false in its package.json's "kit" block). A package.json that cannot be read says nothing. */
+function isLeftOut(dir) {
+  try { return JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).kit?.isListedInCanvas === false; } catch { return false; }
+}
+
+/**
+ * Every entry file under these folders (or these files), sorted, as absolute paths. A package
+ * that keeps out of the list is found when its folder, or one inside it, is named; and in a
+ * focused preview, which shows only the entries asked for by title.
+ */
 export function findEntryFiles(folders) {
+  const isFocused = process.env.KIT_CANVAS_MODE === "focus";
   const out = new Set();
   const walk = (dir) => {
     let names;
@@ -16,7 +27,7 @@ export function findEntryFiles(folders) {
     for (const d of names) {
       if (d.name.startsWith(".") || SKIP.has(d.name)) continue;
       const p = join(dir, d.name);
-      if (d.isDirectory()) walk(p);
+      if (d.isDirectory()) { if (isFocused || !isLeftOut(p)) walk(p); }
       else if (d.isFile() && ENTRY_FILE.test(d.name)) out.add(p);
     }
   };

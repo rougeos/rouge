@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import native from "node:fs";
 import fs, { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -22,14 +23,14 @@ async function fixture(t, identify, moveWithoutReplacing) {
   return { root, cache };
 }
 
-async function eventually(check) {
+async function eventually(check, reason = "a folder change") {
   for (let i = 0; i < 200; i++) {
     if (check()) {
       return;
     }
     await delay(25);
   }
-  assert.fail("Timed out waiting for a folder change");
+  assert.fail("Timed out waiting for " + reason);
 }
 
 test("Home and a likely child stay warm with no readers, including dot names", async t => {
@@ -616,18 +617,61 @@ test("entry details follow edits on the same listing and discard an earlier read
     await started.promise;
     leave();
     left.length = 0;
-    seen.length = 0;
+    // The watcher can already have invalidated the pending read before
+    // started resolves. Keep that signal and require the edited value below.
     await writeFile(path, "edited");
-    await eventually(() => seen.length && !seen.at(-1) && cache.get("") === shown);
+    await eventually(() => seen.length && !seen.at(-1) && cache.get("") === shown,
+      "detail invalidation on the same listing while the old read is pending");
   } finally {
     gate.resolve();
   }
-  await eventually(() => seen.at(-1)?.size === 6n);
+  await eventually(() => seen.at(-1)?.size === 6n, "the edited size after releasing the old read");
   assert.ok(!seen.some(value => value?.size === 3n));
   assert.deepEqual(left, []);
   await fs.utimes(path, 5, 5);
-  await eventually(() => seen.at(-1)?.mtimeNs === 5_000_000_000n);
+  await eventually(() => seen.at(-1)?.mtimeNs === 5_000_000_000n, "the new modification time after utimes");
   assert.equal(cache.get(""), shown);
+});
+
+test("an edit queued on the current watch survives a sibling refresh", async t => {
+  const { root, cache } = await fixture(t);
+  const path = join(root, "note.txt");
+  await writeFile(path, "old");
+  await writeFile(join(root, "other"), "");
+  let watcher;
+  t.mock.method(native, "watch", (_path, _options, notify) => {
+    const events = new EventEmitter().on("change", notify);
+    events.close = () => events.removeAllListeners();
+    watcher = events;
+    return events;
+  });
+  const { gate, started } = holdDetailRead(t);
+  await cache.preload("");
+  const shown = cache.get("");
+  const seen = [];
+  cache.observeDetails("", shown, shown.entries.find(row => row.name === "note.txt"), info => seen.push(info));
+  try {
+    await started.promise;
+    const original = watcher;
+    original.emit("change", "change", "other");
+    // The edit happens during refresh, but the notification arrives after
+    // enumeration. A closed watcher loses the queued event.
+    native.writeFileSync(path, "edited");
+    await cache.preload("");
+    original.emit("change", "change", "note.txt");
+    assert.deepEqual(seen, [undefined]);
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => seen.at(-1)?.size === 6n, "the edited size after a sibling refresh");
+  assert.ok(!seen.some(value => value?.size === 3n));
+
+  // No name could mean the watched directory itself moved.
+  const previous = watcher;
+  previous.emit("change", "rename", null);
+  await cache.preload("");
+  assert.notEqual(watcher, previous);
+  assert.equal(previous.listenerCount("change"), 0);
 });
 
 for (const delivery of ["real watch", "fresh visit before the watch"]) {

@@ -171,7 +171,7 @@ try:
     while out.next(0.3) is not None:
         pass
 
-    # A tool that does not answer: ended and reaped past its bound, answered unavailable in those
+    # A tool that does not answer: ended and reaped past its bound, answered unknown in those
     # words, and the write behind it goes on. Twice: a tool that keeps its error output open, and
     # one that has closed it (only its process then says it has not ended).
     for kind, first_id in (("hang", 50), ("hang-closed", 52)):
@@ -194,7 +194,7 @@ try:
         # Ended and reaped: no such process left, not even a zombie.
         is_gone = hung is not None and not os.path.exists(f"/proc/{hung}")
         first = results.get(first_id, ({}, None))
-        report(first[0].get("result") == "unavailable" and "did not answer" in first[0].get("detail", "")
+        report(first[0].get("result") == "unknown" and "did not answer" in first[0].get("detail", "")
                and 1.9 <= (first[1] or 0) <= 3.0 and results.get(first_id + 1, ({},))[0].get("result") == "done" and is_gone,
                f"a-tool-that-does-not-answer{'-with-its-output-closed' if kind == 'hang-closed' else ''}",
                f"{results}, the hung tool gone: {is_gone}")
@@ -255,12 +255,14 @@ try:
     v = output(out.next(4.0))
     report(v and v["name"] == "Speakers" and v["volume"] == 1.0, "server-back", json.dumps(v))
 
-    # The input closed: the helper and its monitor end.
-    monitors = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    # The input closed: the helper and its monitor end. (Its own: levels.py, beside this one, has a
+    # monitor from the same stand-in.)
+    monitors = subprocess.run(["pgrep", "-P", str(helper.pid), "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
     helper.stdin.close()
     code = helper.wait(3)
     time.sleep(0.3)
-    left = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    running = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    left = [pid for pid in monitors if pid in running]
     report(code == 0 and monitors and not left, "ends-with-its-monitor", f"exit {code}, monitors {monitors} then {left}")
 
     # No tool at all: no service, never started again, and a write is unavailable.

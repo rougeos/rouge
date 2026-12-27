@@ -68,7 +68,7 @@ HOLES = ("win-controls", "win-new", "win-search")
 SEARCH_WIDTH = 180
 
 
-def start(scale, work, name):
+def start(scale, work, name, shell_folder=None):
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -78,7 +78,8 @@ def start(scale, work, name):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
-         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"],
+         "--renderer", "pixman", "--socket", name, "--control", "--wallpaper", "none",
+         *(["--shell-folders", shell_folder] if shell_folder else ["--no-shell-folders"])],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):

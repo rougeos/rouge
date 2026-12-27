@@ -14,6 +14,7 @@
 #
 # This element fails when the package changes in a way it does not know: a
 # second line, another file, or no such line any more (then it can go).
+# License texts: none. steam-devices' rules: its texts are in the image, under freedesktop-sdk/steam-devices.
 kind: manual
 
 build-depends:

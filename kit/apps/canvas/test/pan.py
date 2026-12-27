@@ -52,13 +52,15 @@ def walk(n):
 
 
 class Canvas:
-    def __init__(self):
-        self.work = tempfile.mkdtemp(prefix="kit-canvas-pan-")
+    def __init__(self, work=None, **more):
+        """`work`: the folder of an earlier start, whose settings are kept. `more`: its environment's."""
+        self.work = work or tempfile.mkdtemp(prefix="kit-canvas-pan-")
         self.sock = os.path.join(self.work, "inspect.sock")
         env = dict(os.environ, KIT_CANVAS_RUN=os.path.join(self.work, "run"), KIT_CANVAS_STATE=os.path.join(self.work, "state.json"),
                    KIT_INSPECT=self.sock, KIT_CANVAS_DARK="0")
         for k in ("KIT_CANVAS_MODE", "KIT_CANVAS_CONTROL", "KIT_CANVAS_SESSION", "KIT_CANVAS_SESSION_NAME"):
             env.pop(k, None)
+        env.update(more)
         self.log = os.path.join(self.work, "canvas.log")
         self.p = subprocess.Popen([NODE, CANVAS, "dev", KIT, "--size", f"{WINDOW[0]}x{WINDOW[1]}"], cwd=KIT, env=env,
                                   stdout=open(self.log, "w"), stderr=subprocess.STDOUT, start_new_session=True)

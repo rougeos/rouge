@@ -64,7 +64,7 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 | `blocked` | no | Why it cannot move, in a few words; removed when it can |
 | `waiting` | no | `the owner`, while the task waits for the owner's answer in the inbox; removed by the answer |
 | `parent` | no | The id of the task this one is part of |
-| `preview` | no | What the app's button opens for a design round: `canvas <branch>: <entry title>[; <entry title>...]` or `page <short name>` (see "Previews and the thread") |
+| `preview` | no | What the app's button opens for a design round: `canvas <branch>: <entry title>[; <entry title>...]`, `web <branch>: <route>` or `page <short name>` (see "Previews and the thread") |
 
 The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated entry per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
 
@@ -102,9 +102,10 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 | Kind | In the task file | What the button does |
 | --- | --- | --- |
 | `canvas` | `preview: canvas kit/t232-scene: Lock screen; Liquid pill`: a branch and one or more entry titles (or `Group/Title`) | "Open Preview": the focused canvas (`kit/apps/canvas/dev/preview-mac --task ID`), a window of its own run from the branch's worktree on this machine, showing only those entries, with hot reload and the thread at its right. While it is open, pressing again does not yet bring it forward (macOS refuses that from another process). |
+| `web` | `preview: web branding/t1645-home: /`: a branch and a route. The route begins with one `/`, then letters, digits and `. _ ~ / -` only; no `..`, no `//`, no query, no fragment | "Open Preview": the website of the branch (`web/dev/preview-mac --task ID`), its state read from `build/preview/<ID>/status.json` with the canvas preview's fields and rules. Where the program is not there, the button says that it could not open. |
 | `page` | `preview: page App icons: the first set`: a short name | "Open Page": the page in the default browser (`open` with one https address). The address is not in the task file: it is kept in `build/preview/targets.json` of the main checkout (gitignored), by task id, since a private page's address must not be published. On a machine without it, the button is disabled and says so. |
 
-`tools/task preview ID --branch kit/<name> --entry "<title>" [--entry ...]`, `tools/task preview ID --page "<name>" --url https://…` and `tools/task preview ID --clear` set and remove it, with a log line (the page's name, never its address).
+`tools/task preview ID --branch kit/<name> --entry "<title>" [--entry ...]`, `tools/task preview ID --branch <branch> --route /<path>`, `tools/task preview ID --page "<name>" --url https://…` and `tools/task preview ID --clear` set and remove it, with a log line (the page's name, never its address).
 
 **The thread** is the back and forth of one design round, in the task's `## Thread` section: the owner writes, the agent answers, about that change only. One entry a line, newest last, further lines as items under it, as in the Log:
 
