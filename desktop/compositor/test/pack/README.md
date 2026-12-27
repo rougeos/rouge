@@ -7,7 +7,9 @@ as apps do (T1753). Unpack the pack that `job.sh` makes, then:
 
     ./run.sh --sharing
 
-Under ten minutes the first, about five the second. No root, nothing installed, no screen, session or setting touched: each run is
+    ./run.sh --row
+
+Under ten minutes the first, about five the second, under six the third. No root, nothing installed, no screen, session or setting touched: each run is
 a compositor of the pack's own that draws with this machine's card into a picture at 120 Hz. Close
 what else is heavy, keep the machine on mains power, and leave it alone while it runs.
 
@@ -39,4 +41,10 @@ it.
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
 how often goes by the number of hand-overs.
 
-The last scene reads what the trial's own telling of the fence costs, with and without.
+`./run.sh --row` reads a screen's row of desktops (T629, `row.txt`), each desktop with three windows and
+the dock's blur: one desktop with no other, as today; two, at rest; two with the row held half way, both
+halves drawn each picture; and the keys that go from one to the other every 0.8 s. The first picture of
+each movement is told apart from those after it. In one half of the scenes one window of three draws, in
+the other all do. A window on a desktop out of sight draws once a second.
+
+The last scene of the first way reads what the trial's own telling of the fence costs, with and without.

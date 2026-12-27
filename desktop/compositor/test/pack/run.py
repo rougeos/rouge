@@ -4,6 +4,7 @@ its own, drawing with this machine's card; no screen, session or setting is touc
 
     python3 -I run.py [--seconds 8] [--windows card|shm] [--only TEXT]
     python3 -I run.py --sharing        the blurs' shared steps against each blur on its own
+    python3 -I run.py --row            a row of desktops at rest, half way and moving, against one desktop
 
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
@@ -43,6 +44,12 @@ FENCES = ("6w-1blur-2560", 6, 0, 1, SMALL)
 # `--sharing`: one window that draws every picture, and this many translucent blurred strips over
 # it, side by side.
 SHARING = [(f"sharing-{n}blur-{size[0]}", 1, 0, 0, size, n) for size in (SMALL, LARGE) for n in (1, 3, 8)]
+# `--row`: windows on each of two desktops that draw every picture, and that never change; the row
+# rests, is held half way, and goes from one to the other by the keys.
+ROW = [(f"row-{n}w-{still}still-{size[0]}", n, still, 1, size) for size in (SMALL, LARGE) for n, still in ((1, 2), (3, 0))]
+# In seconds: how often the row is sent on, how long it moves at most (compositor/src/row.rs), and how
+# long the card's timer runs for each turn.
+ROW_EVERY, ROW_TAKES, ROW_TIMED = 0.8, 0.45, 3
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -138,36 +145,47 @@ class Desktop:
             shell = self.shell = hc.ShellProbe(self.listener)
             layer(shell, "bar", points[0], 28, "cc222222", "anchor=tlr exclusive=28", False)
             layer(shell, "dock", points[0] // 2, 64, "cc333333", "anchor=b margin=8", blur)
-            w, h = points[0] * 25 // 32, points[1] * 7 // 8
-            for k in range(still + self.drawing):
-                before = {x["id"] for x in asked(self.ctl, cmd="windows")["windows"]}
-                app = hc.Probe(TARGET, cenv)
-                self.apps.append(app)
-                self.logs.append(os.path.join(rt, f"app{k}.log"))
-                said(app(f"toplevel {w} {h} {COLORS[k]}"), "a window")
-                app("shape radius 18")
-                app("shape commit")
-                if not hc.wait_for(lambda: [x for x in asked(self.ctl, cmd="windows")["windows"] if x["id"] not in before and x["mapped"]], 10):
-                    raise RuntimeError("a window did not open")
-                if kind == "card":
-                    answer = app("card")
-                    if not answer.startswith("ok"):
-                        raise RuntimeError(f"THE CARD'S WAY COULD NOT BE HAD: {answer}")
-                    self.told = answer[3:]
-                    if k < still:
-                        answer = app(f"draws 1 {self.logs[k]}")
-                        said(answer, "THE CARD'S WAY COULD NOT BE HAD")
-                        self.told += f"; window buffers {answer.split()[1]} at {' '.join(answer.split()[2:4])}"
-            for k in range(still, still + self.drawing):
-                self.apps[k].p.stdin.write(f"draws 1000000 {self.logs[k]}\n" if kind == "card" else "damages 1 8192 32 1000000\n")
-                self.apps[k].p.stdin.flush()
-            time.sleep(1.5)
-            for k in range(still, still + self.drawing):
-                if self.apps[k].p.poll() is not None or (kind == "card" and not os.path.exists(self.logs[k])):
-                    raise RuntimeError("THE CARD'S WAY COULD NOT BE HAD: a window drew nothing (see the errors above)")
+            self.open(TARGET, cenv, still)
         except BaseException:
             self.close()
             raise
+
+    def open(self, target, cenv, still):
+        """The scene's windows, on the desktop in sight: `still` that draw once, then those that go on."""
+        self.cenv, first = cenv, len(self.apps)
+        points = (hc.SIZE[0] // 2, hc.SIZE[1] // 2)
+        w, h = points[0] * 25 // 32, points[1] * 7 // 8
+        for k in range(first, first + still + self.drawing):
+            before = {x["id"] for x in asked(self.ctl, cmd="windows")["windows"]}
+            app = hc.Probe(target, cenv)
+            self.apps.append(app)
+            self.logs.append(os.path.join(self.rt, f"app{k}.log"))
+            said(app(f"toplevel {w} {h} {COLORS[k % len(COLORS)]}"), "a window")
+            app("shape radius 18")
+            app("shape commit")
+            if not hc.wait_for(lambda: [x for x in asked(self.ctl, cmd="windows")["windows"] if x["id"] not in before and x["mapped"]], 10):
+                raise RuntimeError("a window did not open")
+            if self.kind == "card":
+                answer = app("card")
+                if not answer.startswith("ok"):
+                    raise RuntimeError(f"THE CARD'S WAY COULD NOT BE HAD: {answer}")
+                self.told = answer[3:]
+                if k < first + still:
+                    answer = app(f"draws 1 {self.logs[k]}")
+                    said(answer, "THE CARD'S WAY COULD NOT BE HAD")
+                    self.told += f"; window buffers {answer.split()[1]} at {' '.join(answer.split()[2:4])}"
+        for k in range(first + still, first + still + self.drawing):
+            self.apps[k].p.stdin.write(f"draws 1000000 {self.logs[k]}\n" if self.kind == "card" else "damages 1 8192 32 1000000\n")
+            self.apps[k].p.stdin.flush()
+        time.sleep(1.5)
+        for k in range(first + still, first + still + self.drawing):
+            if self.apps[k].p.poll() is not None or (self.kind == "card" and not os.path.exists(self.logs[k])):
+                raise RuntimeError("THE CARD'S WAY COULD NOT BE HAD: a window drew nothing (see the errors above)")
+
+    def key(self, code):
+        """With Super and Control."""
+        for k, state in ((29, "press"), (125, "press"), (code, None), (125, "release"), (29, "release")):
+            asked(self.ctl, cmd="test_key", code=k, **({"state": state} if state else {}))
 
     def blurred(self, count):
         """`count` translucent blurred strips over the first window, four to a row. None reads
@@ -233,9 +251,9 @@ class Desktop:
         self.tmp.cleanup()
 
 
-def watch(d, seconds):
+def watch(d, seconds, each=None):
     """Every pass of `seconds`: from the compositor's own log of the last 64, and what it says of
-    when the card was done."""
+    when the card was done. `each`: done at every look at it, five times a second."""
     first = asked(d.ctl, cmd="frames")
     offset = time.monotonic() * 1000 - first["uptime_ms"]
     f = first["frames"]
@@ -245,6 +263,8 @@ def watch(d, seconds):
     cpu, end = cpu_s(d.comp.pid), time.monotonic() + seconds
     while time.monotonic() < end:
         time.sleep(0.2)
+        if each:
+            each()
         f = asked(d.ctl, cmd="frames")["frames"]
         fresh = [(t, us) for t, us in f["recent"] if t > last]
         # All 64 new: some may have gone unread between.
@@ -390,6 +410,88 @@ def sharing(scene, kind, seconds, clocks):
     return {"scene": scene[0], "runs": runs}
 
 
+def row(scene, kind, seconds, clocks):
+    """The scene's windows on one desktop with no other; then the same on a second one too: at rest,
+    with the row held half way, and with the row going from one to the other and back."""
+    d = Desktop(scene, kind)
+    turns = {}
+
+    def turn(name, seconds, each=lambda: None):
+        run = watch(d, seconds, each)
+        run["commits"] = d.commits(run["offset"])
+        # Apart from it: the card's timer adds hand-overs.
+        asked(d.ctl, cmd="card_times", mode="one")
+        end = time.monotonic() + ROW_TIMED
+        while time.monotonic() < end:
+            each()
+            time.sleep(0.2)
+        times = asked(d.ctl, cmd="card_times")["times"]
+        asked(d.ctl, cmd="card_times", mode="off")
+        run["card"], run["why"] = times["card"]["one"], times["why"]
+        if len(run["passes"]) < 20:
+            raise RuntimeError(f"{name}: only {len(run['passes'])} passes: not measured")
+        turns[name] = run
+        return run
+
+    sent, way = [], [105, 106]
+
+    def on():
+        if not sent or time.monotonic() * 1000 - sent[-1] >= ROW_EVERY * 1000:
+            way.reverse()
+            sent.append(time.monotonic() * 1000)
+            d.key(way[1])
+
+    try:
+        turn("one desktop", seconds)
+        d.key(106)
+        time.sleep(1)
+        d.open(TARGET, d.cenv, scene[2])
+        turn("two, at rest", seconds)
+        output = asked(d.ctl, cmd="desktops")["rows"][0]["output"]
+        asked(d.ctl, cmd="test_row", output=output, at=0.5)
+        time.sleep(0.3)
+        turn("half way", seconds)
+        with open(os.path.join(OUT, f"{scene[0]}.png"), "wb") as f:
+            f.write(hc.ask(d.ctl, {"cmd": "picture"}, timeout=60)["png"])
+        asked(d.ctl, cmd="test_row", output=output, at=None)
+        time.sleep(0.5)
+        run = turn("moving", 2 * seconds, on)
+        rows = asked(d.ctl, cmd="desktops")["rows"]
+        run["told"] = f"{d.told}; {d.layouts()}"
+    finally:
+        d.close()
+    if [len(r["desktops"]) for r in rows] != [2]:
+        raise RuntimeError(f"the row is not as meant: {rows}")
+    first, then = [], []
+    for t in (t - run["offset"] for t in sent):
+        its = [p for p in run["passes"] if t <= p["start"] < t + ROW_TAKES * 1000]
+        first += its[:1]
+        then += its[1:]
+    if len(first) < 5 or len(then) < 20:
+        raise RuntimeError(f"only {len(first)} movements and {len(then)} passes in them: not measured")
+    run["first"], run["then"] = first, then
+    say(f"\n== {scene[0]}: {scene[1]} window(s) that draw and {scene[2]} still, on each desktop; ms, the 50th, 95th, 99th of 100 and the longest")
+    for name in ("one desktop", "two, at rest", "half way"):
+        r = turns[name]
+        spread(name, r["passes"], r["seconds"])
+        on_card(r)
+    spread("as the row begins to move", first)
+    spread("while it moves", then, len(first) * ROW_TAKES)
+    on_card(run, " (rests between the movements counted too)")
+    return {"scene": scene[0], "runs": [turns[n] for n in turns], "turns": list(turns)}
+
+
+def spread(name, passes, seconds=None):
+    say(f"  {name}: {len(passes)} passes" + (f", {len(passes) / seconds:.0f} a second" if seconds else ""))
+    say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}")
+    say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+
+
+def on_card(run, more=""):
+    c = run["card"]
+    say("    the desktop's work on the card  " + ("  ".join(f"{c[k]:6.2f}" for k in ("median", "p95", "p99", "max")) + more if c else f"not told ({run['why']})"))
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -433,6 +535,7 @@ def main():
     ap.add_argument("--windows", choices=("card", "shm"), default="card", help="how the windows' pictures are made")
     ap.add_argument("--only", default="", help="only the scenes whose name holds this")
     ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
+    ap.add_argument("--row", action="store_true", help="a row of desktops at rest, half way and moving, against one desktop")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -449,6 +552,9 @@ def main():
         say("each blur on its own is today's compositor with the sharing off, not the build from before it")
         wanted = [(sharing, s) for s in SHARING]
         a.seconds = min(a.seconds, 4.0)
+    elif a.row:
+        wanted = [(row, s) for s in ROW]
+        a.seconds = min(a.seconds, 6.0)
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
     wanted = [(f, s) for f, s in wanted if a.only in (s[0] if f is not fences else "fences")]
@@ -466,17 +572,17 @@ def main():
             continue
         if len(everything) == 1:
             say(f"    the compositor's {Desktop.renderer}")
-            told = everything[0]["runs"][0].get("told")
+            told = everything[0]["runs"][-1].get("told")
             if told:
                 say(f"    the windows': {told}")
             if any(s in Desktop.renderer for s in ("llvmpipe", "softpipe")):
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "report"
+    name = "sharing" if a.sharing else "row" if a.row else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
-    with open(os.path.join(OUT, f"{name if a.sharing else 'all'}.json"), "w") as f:
+    with open(os.path.join(OUT, f"{name if a.sharing or a.row else 'all'}.json"), "w") as f:
         json.dump(everything, f)
     return 1 if failed or not wanted else 0
 

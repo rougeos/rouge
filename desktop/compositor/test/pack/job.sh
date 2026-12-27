@@ -47,6 +47,13 @@ grep -q '^THE END' "$W/sharing.log" && ! grep -qE 'NOT AS MEANT|sharing-1blur-25
   ! grep 'NOT MEASURED' "$W/sharing.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
   grep -q 'steps shared .*(blurs in shared steps: 3)' "$W/sharing.log" &&
   grep -q 'each on its own (blurs in shared steps: 0)' "$W/sharing.log" || { tail -30 "$W/sharing.log"; bad=1; }
+echo "== the row of desktops: every turn is there (at 5K a runner may draw too few pictures)"
+(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --row --windows shm --seconds 3) >"$W/row.log" 2>&1 || true
+cut -c1-200 "$W/row.log"
+grep -q '^THE END' "$W/row.log" && ! grep -q '^== row-.*-2560: NOT MEASURED' "$W/row.log" &&
+  ! grep '^== .*NOT MEASURED' "$W/row.log" | grep -qvE 'only [0-9]+ (passes|movements)' &&
+  [ "$(grep -cE '^  (one desktop|two, at rest|half way|as the row begins to move|while it moves): ' "$W/row.log")" -ge 10 ] || bad=1
+cp /var/tmp/try/speed/out/row-*.png "$KIT_JOB_FILES/" || bad=1
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }
