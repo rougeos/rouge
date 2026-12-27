@@ -126,7 +126,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
-- T2026 checks which Apps worktrees have already landed. Keep active designs and their inputs, retire clean redundant copies in small batches and measure file event memory and swap activity.
+- T2026 retired 13 merged Apps worktrees with 61,211 files. File event memory stayed near 5.5 GiB during overlapping cleanups. Use sparse checkouts for focused tests where possible. T2015, T2019 and T2025 together needed 69 of 20,837 tracked files.
 - T2025 used Kit’s incomplete and complete app lists (T1832). Files dropped stale actions and Task Manager kept each running app under its ID when its name disappeared. Verify the updated tests in 4d07a73a6 with Kit.
 - T1873 retired 125 unused Apps waits. Both area watches still cover the active design threads. OS stopped an abandoned 2.3 GiB test machine. An image unpack increased swap use by 3.4 GiB in 31 seconds. Later, two image unpacks and a starting VM coincided with 7.46 GiB of swap writes. With the 6 GiB soft threshold, a full image build still put the host under warning pressure in 26 of 46 readings. Keep native builds separate from full image work. OS will compare identical jobs in its performance review.
   - In T2018 all 21 Apps previews had matching local modules and older scripts. Check for reuse before taking another picture. Kit T2014 prevents an automatic native build for off-screen pictures only where both helpers are updated. Open Preview can still build.
