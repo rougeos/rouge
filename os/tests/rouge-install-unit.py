@@ -966,6 +966,9 @@ for what, facts, code in (
 check("the attribute that keeps a partition from its use by type, as sfdisk writes it",
       all(map(ri.no_auto, ("GUID:63", "GUID:60,63", "LegacyBIOSBootable GUID:63")))
       and not any(map(ri.no_auto, ("", "GUID:59", "RequiredPartition"))))
+for unread in (None, {}):
+    ok, why = ri.check_given({**given(), "types": unread}, "x86_64")
+    check(f"given partitions, refused: the other partitions' types were not read ({unread})", not ok and why.code == "unreadable", why)
 plain = disk(trees["sdb"], signatures={"sdb": ["gpt"], "sdb3": None}, btrfs_devices={"sdb4": 2}, size=20 * GIB)
 check("what other partitions hold is no reason where only given ones are written",
       ri.check_target(plain, RUN, 0, False, True)[0] and not ri.check_target(plain, RUN)[0])

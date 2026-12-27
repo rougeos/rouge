@@ -591,7 +591,9 @@ def check_given(t, arch):
         if p["holds"] is None:
             return False, Why("unreadable", f"{p['name']} cannot be read: check the disk's connection")
     ours = {p["number"] for p in given.values()}
-    for number, kind in sorted((t["types"] or {}).items()):
+    if not ours <= set(t["types"] or ()):
+        return False, Why("unreadable", f"the partition table of {t['name']} cannot be read: check the disk's connection")
+    for number, kind in sorted(t["types"].items()):
         what = {**FOUND_BY_TYPE, ROOT_TYPES[arch]: "another system's root partition"}.get(kind)
         if number not in ours and what:
             return False, Why("found_by_type", f"{t['name']} has {what} (partition {number}), which this system would take "
