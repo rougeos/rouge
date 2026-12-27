@@ -233,9 +233,10 @@ the person's window in the same app, and in another.
 - **The system's own questions** (an app wants the camera) **and file dialogs** would land over the agent's window, unseen
   by the person and open to the agent. A choice in a file dialog gives the app that file (D239), so it is a permission
   too. The compositor holds both back and tells the service that one waits. It shows when the person comes, or presses it
-  in the agent's app. It knows the questions by their connection, as it started the pieces that ask them [OS], and the
-  dialogs as another app's over that window (R, `is_of_another_app`; Files, D509). Later the service can answer a file
-  dialog itself, from the folders that the agent has anyway [OS].
+  in the agent's app. It knows the questions by their connection, which holds as long as each is drawn by a piece that it
+  started itself (a rule for T1734, whose dialog is not built), and the dialogs as another app's over that window (R,
+  `is_of_another_app`; Files, D509). Later the service can answer a file dialog itself, from the folders that the agent
+  has anyway [OS].
 
 ## 7. Pictures, and what the desktop costs
 
