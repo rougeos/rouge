@@ -2186,7 +2186,7 @@ def t_greeter():
     start shows, it comes back, a session's end and a sign-out bring it back, and its
     helper signs in and undoes what does not come to a frame. The image's
     compositor has no sign-in words yet, so os/tests/greeter-guest.py plays it
-    for the helper's checks. Then a VM with only the firmware's framebuffer."""
+    for the helper's checks, and a person's session with it, `shown N` included. Then a VM with only the firmware's framebuffer."""
     title = "The sign-in screen: what the start shows, how it comes back, and its helper (TEST image)"
     crit = ("Where the credential rouge.test.greeter asks for it, the sign-in screen is on terminal 1, "
             "in a greeter's session of a user with no capability, with no text login; it comes back after six kills "
@@ -2247,6 +2247,8 @@ def t_greeter():
         checks["the screen shows it"] = cover("G20-start", 10)
         for name in ("kills", "leaving", "failing", "helper"):
             phase(v, name)
+        ev.append("--- the word `shown N` of the helper's checks is played: the session there is a stand-in "
+                  "(greeter-guest.py), no compositor runs it")
         checks["the screen shows it at the end"] = cover("G20-end", 10)
         v.poweroff()
 
@@ -2270,20 +2272,10 @@ def t_greeter():
     record("G20", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
-def shown_word(user):
-    """A drop-in that says `shown 1` for `user`'s session once it is in front.
-    PLAYED BY THE TEST: the account service waits for that word, and no desktop
-    says it yet (task T1934). Where the desktop says it itself, nothing is said
-    here, and the journal says which it was."""
-    unit = f"rouge-session@{user}.service"
-    front = ('"$$(loginctl show-session "$$(loginctl show-seat seat0 -p ActiveSession --value)" -p Name --value '
-             '2>/dev/null)" = ' + user)
-    script = (f"( for i in $$(seq 900); do if [ {front} ]; then sleep 0.5; "
-              f'case "$$(systemctl show -P StatusText {unit})" in '
-              'shown*) echo "g26: the desktop says shown itself" ;; '
-              '*) systemd-notify --status="shown 1"; echo "g26: shown 1 played by the test (T1934)" ;; '
-              "esac; break; fi; sleep 0.1; done ) &")
-    return f"[Service]\nNotifyAccess=all\nExecStartPost=+-/bin/sh -c '{script}'\n"
+# A session of G26's that is ready and never says a frame is on the screen: the
+# unit's own lines around it, a stand-in in the compositor's place.
+NO_FRAME = ("[Service]\nNotifyAccess=all\nExecStart=\n"
+            "ExecStart=/bin/sh -c 'systemd-notify --ready && exec sleep infinity'\n")
 
 
 def t_setup():
@@ -2299,9 +2291,10 @@ def t_setup():
             "the recovery key on the screen brings the setup again, as do the program's death, the compositor's and a "
             "restart of the account service. Once confirmed it signs the person in, and ends only once their session "
             "runs; nothing of it is left (no progress, no stick's file, no process or session of its user) and the "
-            "next start shows the sign-in screen. The word `shown` that the sign-in waits for is played by the test "
-            "(task T1934). Where no session says it, the try ends as failed at `frame`, the account stays and the "
-            "person signs in at the sign-in screen. A sign-in that fails ends on the sign-in screen.")
+            "next start shows the sign-in screen. The word `shown` that the sign-in waits for is said by the desktop's "
+            "compositor itself (T1934). Where a stand-in session does not say it, the try ends as failed at `frame`, "
+            "the account stays and the person signs in at the sign-in screen, again on the compositor's own word. "
+            "A sign-in that fails ends on the sign-in screen.")
     unit = "rouge-setup-first.service"
     progress = "/var/lib/rouge/area/services/rouge-setup"
     esp_file = "loader/rouge/setup.json"
@@ -2442,8 +2435,6 @@ def t_setup():
         v.power_cut()
 
         v.extra_args = base + smbios_cred("rouge.test.setup", json.dumps(said))
-        v.extra_args += smbios_cred(f"systemd.unit-dropin.rouge-session@{said['user']}.service~90-g26",
-                                    shown_word(said["user"]))
         mark = v.mark()
         v.start()
         if not relogin(v, mark):
@@ -2468,7 +2459,8 @@ def t_setup():
         order = says(v, "journalctl -b -o cat --no-pager _PID=1 | grep -a -e '^Started Graphical session of' "
                         "-e '^Stopped First setup of a new computer'").split("\n")
         status = says(v, f"systemctl show -P StatusText {session}")
-        ev.append(f"--- the session's start and the setup's end: {order}; the session says: {status!r}")
+        ev.append(f"--- the session's start and the setup's end: {order}; the session says: {status!r}, the desktop's "
+                  "own word: this boot has no drop-in that plays it")
         checks["the setup ended only after the person's session had begun and shown a frame"] = \
             [line.split()[0] for line in order if line] == ["Started", "Stopped"] and status.startswith("shown ")
         checks["no process of the setup's user is left"] = wait(v, "! pgrep -u rouge-setup >/dev/null", 60)
@@ -2492,10 +2484,13 @@ def t_setup():
         log(v)
         v.poweroff()
 
-        # Another new computer, on which no session says `shown`: the try ends,
-        # and the person signs in at the sign-in screen, which a stand-in of
-        # G20's plays (os/tests/greeter-guest.py).
-        v = vm(overlay("G26-noword"), "G26-noword", extra_args=base + smbios_cred("rouge.test.setup", json.dumps(said)))
+        # Another new computer, on which a stand-in session never says `shown`:
+        # the try ends, and the person signs in at the sign-in screen, which a
+        # stand-in of G20's plays (os/tests/greeter-guest.py), into the desktop's
+        # own session.
+        stand_in = smbios_cred(f"systemd.unit-dropin.{session}~90-g26", NO_FRAME)
+        v = vm(overlay("G26-noword"), "G26-noword",
+               extra_args=base + smbios_cred("rouge.test.setup", json.dumps(said)) + stand_in)
         v.start()
         v.login(300)
         checks["with no word of a frame the sign-in screen comes"] = wait(
@@ -2514,13 +2509,16 @@ def t_setup():
         guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
         v.run("mkdir -p /run/g20 && chmod 777 /run/g20", check=True)
         push_file(v, guest, "/run/g20/greeter-guest.py")
-        word = base64.b64encode(shown_word(said["user"]).encode()).decode()
         stand = base64.b64encode(("[Service]\nExecStart=\nExecStart=/usr/bin/python3 /run/g20/greeter-guest.py greeter\n")
                                  .encode()).decode()
         again = base64.b64encode(json.dumps({"op": "signin", "user": said["user"], "password": said["password"]}).encode()).decode()
+        # A drop-in later by its name than the boot's gives the session the unit's
+        # own lines again: the desktop's compositor.
         v.run(f"chmod 644 /run/g20/greeter-guest.py && mkdir -p /run/systemd/system/{session}.d "
               "/run/systemd/system/rouge-greeter.service.d && "
-              f"echo {word} | base64 -d > /run/systemd/system/{session}.d/90-g26.conf && "
+              "{ printf '[Service]\\nNotifyAccess=main\\nExecStart=\\n'; "
+              "grep '^ExecStart=' /usr/lib/systemd/system/rouge-session@.service; } "
+              f"> /run/systemd/system/{session}.d/95-g26.conf && "
               f"echo {stand} | base64 -d > /run/systemd/system/rouge-greeter.service.d/90-g26.conf && "
               "systemctl daemon-reload && systemctl restart rouge-greeter.service", check=True)
         wait(v, "systemctl -q is-active rouge-greeter.service", 30)
@@ -2528,7 +2526,12 @@ def t_setup():
         v.run(f"echo {again} | base64 -d > /run/g20/cmd.new && chmod 666 /run/g20/cmd.new && mv /run/g20/cmd.new /run/g20/cmd", check=True)
         checks["a second try at the sign-in screen signs the person in"] = wait(
             v, f"grep -qF '\"done\"' /run/g20/out && systemctl -q is-active {session}", 60)
-        ev.append(f"--- the second try: {says(v, 'cat /run/g20/out')}")
+        runs = says(v, f"systemctl show -P ExecStart {session}")
+        status = says(v, f"systemctl show -P StatusText {session}")
+        checks["and ends on the word of the desktop's own compositor"] = \
+            "path=/usr/libexec/rouge-compositor " in runs and status.startswith("shown ")
+        ev.append(f"--- the second try: {says(v, 'cat /run/g20/out')}; the session says: {status!r}, the desktop's "
+                  "own word, no drop-in playing it")
         v.poweroff()
 
         # Another new computer, on which the sign-in after confirm fails.

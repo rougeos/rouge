@@ -6,8 +6,9 @@ as root, the sign-in screen on the screen. Each check is a line
 
 The service answers the sign-in screen's compositor alone there, so for those
 checks this file plays that compositor (`greeter`) and a person's (`session`),
-by drop-ins: the image's compositor has no sign-in words and says no `shown N`
-yet. `ask` is one request by whoever runs it.
+by drop-ins: the image's compositor has no sign-in words yet. The stand-in
+session says `shown N` as the compositor itself does on a screen (T1934).
+`ask` is one request by whoever runs it.
 """
 
 import glob
