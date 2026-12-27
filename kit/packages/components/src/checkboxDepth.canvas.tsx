@@ -11,7 +11,7 @@ import { Icon } from "./icon.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
 import { Row } from "./row.tsx";
-import { useMetrics, type ControlSize } from "./scale.ts";
+import { useMetrics, wrappingLabelStyle, type ControlSize } from "./scale.ts";
 import { Switch } from "./switch.tsx";
 import { Text } from "./text.tsx";
 import { usePressable } from "./usePressable.ts";
@@ -32,7 +32,7 @@ type Value = "off" | "on" | "mixed";
 const LOOKS: readonly { readonly look: Look; readonly name: string; readonly note: string }[] = [
   { look: "today", name: "Today", note: "Flat, with a gray edge." },
   { look: "raised", name: "A · Raised", note: "The toolbar buttons' short shadow, off and on alike. An off box keeps a faint line: on white the shadow alone loses it." },
-  { look: "lit", name: "B · Lit", note: "Raised, and light from above: the accent runs a little darker toward the bottom." },
+  { look: "lit", name: "B · Lit", note: "Raised, and light from above: the accent is a little lighter at the top, darker at the bottom." },
   { look: "well", name: "C · Well and key", note: "Off is an empty well, sunk; on stands up. A press sinks it." },
   { look: "keycap", name: "D · Keycap", note: "A crisp 1 pt lip along the bottom, no blur; a press loses it. The far end: close to the drawn edge turned down for the toolbar." },
 ];
@@ -129,7 +129,7 @@ const Note = tiwi.text`
 const Key = tiwi.text`
   text-xs
   text-secondary
-  w-16
+  w-20
   shrink-0
 `;
 
@@ -192,13 +192,13 @@ const Face = tiwi.view`
       raisedOff: `
         bg-white
         dark:bg-[rgb(255_255_255/0.2)]
-        shadow-[0_0_0_0.5px_rgb(0_0_0/0.16),0_0.5px_1.5px_rgb(0_0_0/0.28)]
+        shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12),0_0.5px_1.5px_rgb(0_0_0/0.28)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_0.5px_1px_rgb(0_0_0/0.4)]
       `,
       raisedOffHeld: `
         bg-[#e6e6e6]
         dark:bg-[rgb(255_255_255/0.32)]
-        shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),0_0.5px_1.5px_rgb(0_0_0/0.28)]
+        shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12),0_0.5px_1.5px_rgb(0_0_0/0.28)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_0.5px_1px_rgb(0_0_0/0.4)]
       `,
       raisedOn: `
@@ -215,45 +215,45 @@ const Face = tiwi.view`
         bg-linear-to-b
         from-white
         to-[#eeeeee]
-        dark:from-[#4a4a4a]
-        dark:to-[#383838]
-        shadow-[0_0_0_0.5px_rgb(0_0_0/0.16),0_0.5px_1.5px_rgb(0_0_0/0.22)]
+        dark:from-[rgb(255_255_255/0.23)]
+        dark:to-[rgb(255_255_255/0.15)]
+        shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12),0_0.5px_1.5px_rgb(0_0_0/0.22)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.18),0_0.5px_1px_rgb(0_0_0/0.4)]
       `,
       litOffHeld: `
         bg-linear-to-b
         from-[#e2e2e2]
         to-[#e9e9e9]
-        dark:from-[#525252]
-        dark:to-[#585858]
-        shadow-[0_0_0_0.5px_rgb(0_0_0/0.18)]
+        dark:from-[rgb(255_255_255/0.28)]
+        dark:to-[rgb(255_255_255/0.32)]
+        shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.18)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.12)]
       `,
       litOn: `
         bg-accent
         bg-linear-to-b
-        from-[rgb(0_0_0/0.004)]
-        to-[rgb(0_0_0/0.12)]
-        shadow-[0_0_0_0.5px_rgb(120_80_0/0.2),0_0.5px_1.5px_rgb(0_0_0/0.25)]
+        from-[rgb(255_255_255/0.08)]
+        to-[rgb(0_0_0/0.06)]
+        shadow-[inset_0_0_0_0.5px_rgb(120_80_0/0.2),0_0.5px_1.5px_rgb(0_0_0/0.25)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.3),0_0.5px_1px_rgb(0_0_0/0.4)]
       `,
       litOnHeld: `
         bg-accent-active
         bg-linear-to-b
-        from-[rgb(0_0_0/0.004)]
-        to-[rgb(0_0_0/0.12)]
-        shadow-[0_0_0_0.5px_rgb(120_80_0/0.2)]
+        from-[rgb(255_255_255/0.08)]
+        to-[rgb(0_0_0/0.06)]
+        shadow-[inset_0_0_0_0.5px_rgb(120_80_0/0.2)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.12)]
       `,
       wellOff: `
         bg-[#e9e9e9]
-        dark:bg-[rgb(0_0_0/0.45)]
+        dark:bg-[rgb(255_255_255/0.08)]
         shadow-[inset_0_1px_2px_rgb(0_0_0/0.28),inset_0_0_0_0.5px_rgb(0_0_0/0.18)]
         dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.7),inset_0_0_0_0.5px_rgb(255_255_255/0.3)]
       `,
       wellOffHeld: `
         bg-[#d6d6d6]
-        dark:bg-[rgb(0_0_0/0.7)]
+        dark:bg-[rgb(255_255_255/0.16)]
         shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),inset_0_0_0_0.5px_rgb(0_0_0/0.22)]
         dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.8),inset_0_0_0_0.5px_rgb(255_255_255/0.22)]
       `,
@@ -269,13 +269,13 @@ const Face = tiwi.view`
       keycapOff: `
         pb-px
         bg-white
-        dark:bg-[#454545]
+        dark:bg-[rgb(255_255_255/0.22)]
         shadow-[inset_0_-1px_0_rgb(0_0_0/0.24),inset_0_0_0_0.5px_rgb(0_0_0/0.22)]
         dark:shadow-[inset_0_-1px_0_rgb(0_0_0/0.65),inset_0_0.5px_0_rgb(255_255_255/0.22)]
       `,
       keycapOffHeld: `
         bg-[#e0e0e0]
-        dark:bg-[#585858]
+        dark:bg-[rgb(255_255_255/0.32)]
         shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.24)]
         dark:shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.3)]
       `,
@@ -322,19 +322,19 @@ const Track = tiwi.view`
         bg-linear-to-b
         from-[#d4d4d4]
         to-[#e0e0e0]
-        dark:from-[#333333]
-        dark:to-[#3f3f3f]
+        dark:from-[rgb(255_255_255/0.14)]
+        dark:to-[rgb(255_255_255/0.2)]
       `,
       litOn: `
         bg-accent
         bg-linear-to-b
-        from-[rgb(0_0_0/0.004)]
-        to-[rgb(0_0_0/0.12)]
-        shadow-[0_0_0_0.5px_rgb(120_80_0/0.3)]
+        from-[rgb(255_255_255/0.08)]
+        to-[rgb(0_0_0/0.06)]
+        shadow-[inset_0_0_0_0.5px_rgb(120_80_0/0.3)]
       `,
       wellOff: `
         bg-[#dedede]
-        dark:bg-[rgb(0_0_0/0.45)]
+        dark:bg-[rgb(255_255_255/0.08)]
         shadow-[inset_0_1px_2px_rgb(0_0_0/0.28),inset_0_0_0_0.5px_rgb(0_0_0/0.14)]
         dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.7),inset_0_0_0_0.5px_rgb(255_255_255/0.2)]
       `,
@@ -430,7 +430,6 @@ const Modal = tiwi(Column)`
 `;
 
 const TableRow = tiwi(Row)`
-  w-60
   px-2
   gap-3
   items-center
@@ -529,7 +528,7 @@ const DepthControl: FC<DepthControlProps> = props => {
           </Face>
         )}
       </Middle>
-      {label ? <Label style={{ mt: (m.height - m.line) / 2 }}>{label}</Label> : undefined}
+      {label ? <Label style={wrappingLabelStyle(m)}>{label}</Label> : undefined}
     </Button>
   );
 };
