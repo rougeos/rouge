@@ -513,6 +513,7 @@ fn bring_slot(slot: Slot) {
     if let Some(app) = windows::of_slot(slot) {
         let again = app.clone();
         app.update_if(move |h: &mut Host, _| {
+            crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{}"#, h.window_in_use));
             if !h.window_in_use {
                 show(&again);
             }
