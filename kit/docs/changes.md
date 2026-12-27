@@ -35,6 +35,9 @@ Each entry says what changed, and one of:
   tests). Each is what is in force and what is kept on the disk. A write is done only once it is on the disk.
   `useSystemWrite`'s `refusal` has two more kinds for these, `notKept` and `unknown`: a `switch` over every
   kind needs them.
+- **New. `copyWithoutReplacing` of `@rouge-kit/fs` takes a file that is already open as its source**
+  (T1865; [README](../packages/fs/README.md#copying-a-file-that-is-already-open)). Open with
+  `openRegularFile`, ask what you have to ask, then copy the open file: no name is looked up again.
 - **New. `power.battery` says how low the battery is by the power service's own word: `warning`**
   (`none`, `low`, `critical`, `action`; T1781). Code that makes a whole `Battery` by hand (a canvas
   entry's fake) gives it too: `warning: "none"`.

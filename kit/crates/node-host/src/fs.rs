@@ -6,14 +6,14 @@ use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
-use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    CopyControl, CopyError, CopyPhase, CreateFolderError, Identities, IdentityError, LinkTarget, MoveError, OpenError, RecordError, RenameError, Side,
+    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Identities, IdentityError, LinkTarget, MoveError, OpenError, RecordError, RenameError, Side,
     TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
@@ -701,22 +701,47 @@ pub fn copy_without_replacing<'a>(
     to: Uint8Array,
     control: &NativeCopyControl,
 ) -> Result<Object<'a>> {
-    let (deferred, promise) = env.create_deferred::<CopyAnswer, _>()?;
-    let (source, destination) = (duplicate(from_directory), duplicate(to_directory));
+    let source = duplicate(from_directory);
     let (from, item, to) = (from.to_vec(), item.map(|i| i.to_vec()), to.to_vec());
+    start_copy(env, source, to_directory, control, move |source, destination, control| {
+        kit_core::fs::copy_without_replacing(source.as_fd(), OsStr::from_bytes(&from), item.as_deref(), destination, OsStr::from_bytes(&to), control)
+    })
+}
+
+/// JavaScript thread: as [`copy_without_replacing`], of the file open as the descriptor `file`, which
+/// is duplicated here: the caller may close it as soon as this returns.
+#[napi(ts_return_type = "Promise<CopyAnswer>")]
+pub fn copy_open_file_without_replacing<'a>(
+    env: &'a Env,
+    file: i32,
+    item: Option<Uint8Array>,
+    to_directory: i32,
+    to: Uint8Array,
+    control: &NativeCopyControl,
+) -> Result<Object<'a>> {
+    let source = duplicate(file);
+    let (item, to) = (item.map(|i| i.to_vec()), to.to_vec());
+    start_copy(env, source, to_directory, control, move |source, destination, control| {
+        kit_core::fs::copy_open_without_replacing(File::from(source), item.as_deref(), destination, OsStr::from_bytes(&to), control)
+    })
+}
+
+/// Runs `copy` on a thread of its own, with the source's descriptor and the destination's.
+fn start_copy<'a>(
+    env: &'a Env,
+    source: io::Result<OwnedFd>,
+    to_directory: i32,
+    control: &NativeCopyControl,
+    copy: impl FnOnce(OwnedFd, BorrowedFd<'_>, &CopyControl) -> std::result::Result<Copied, CopyError> + Send + 'static,
+) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<CopyAnswer, _>()?;
+    let destination = duplicate(to_directory);
     let control = control.control.clone();
     std::thread::Builder::new()
         .name("kit-copy".into())
         .spawn(move || {
             let result = match (source, destination) {
-                (Ok(source), Ok(destination)) => kit_core::fs::copy_without_replacing(
-                    source.as_fd(),
-                    OsStr::from_bytes(&from),
-                    item.as_deref(),
-                    destination.as_fd(),
-                    OsStr::from_bytes(&to),
-                    &control,
-                ),
+                (Ok(source), Ok(destination)) => copy(source, destination.as_fd(), &control),
                 (Err(e), _) => Err(CopyError::Other(Side::Source, e)),
                 (_, Err(e)) => Err(CopyError::Other(Side::Destination, e)),
             };
