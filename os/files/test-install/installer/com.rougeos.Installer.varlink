@@ -147,8 +147,10 @@ method Plan(disk: int) -> (plan: InstallPlan)
 # it a plan that has any is refused (WindowsNotConfirmed) and stays good.
 method Start(plan: string, answers: ?Answers, windows_confirmed: ?bool) -> ()
 
-# With "more": one reply at once with the state as it is, then one at each
-# change, until it ends. Anyone who joins late gets the same first reply.
+# With "more": one reply at once with the state as it is, then another whenever
+# it has changed, until it ends. Each is the newest state: who reads slowly may
+# miss a percentage or a short step, never the end. Anyone who joins late gets
+# the same first reply.
 method Watch() -> (
   state: (idle, running, installed, failed),
   plan: ?InstallPlan,

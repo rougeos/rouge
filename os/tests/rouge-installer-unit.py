@@ -616,11 +616,12 @@ before = checks()
 start()
 w = watcher()
 stick("100")
-eventually(lambda: service.percent == 100)
+seen = [reply(w)["parameters"]]
+while seen[-1]["percent"] != 100:
+    seen.append(reply(w)["parameters"])
 time.sleep(0.2)
 check("a stick read to its end and not yet judged: no installation yet", not os.path.exists(tmp + "/job"))
 stick("whole")
-seen = [reply(w)["parameters"]]
 while seen[-1]["step"] == "checking":
     seen.append(reply(w)["parameters"])
 go("ok")
@@ -1077,10 +1078,18 @@ for ending, state, untouched, code, *more in (
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
               and seen[-1]["state"] == state and seen[-1]["start_windows"] is (windows_is == "paused") and seen[-1]["disk_untouched"] is untouched
               and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
-        percents = [x["percent"] for x in seen if x["percent"] is not None]
-        check(f"stand-in {ending}: a percentage in checking alone{', where Start waits for the stick' if waits else ''}",
-              percents == sorted(percents) and all(x["step"] == "checking" for x in seen if x["percent"] is not None)
-              and (not waits or percents[-1] == (70 if code else 100)), percents)
+        # Watch sends the newest state: a watcher that wakes late misses the
+        # percentages in between, the last one too.
+        percents, last = [x["percent"] for x in seen if x["percent"] is not None], 70 if waits and code else 100
+        check(f"stand-in {ending}: a percentage in checking alone, that only grows",
+              percents == sorted(percents) and max(percents, default=0) <= last
+              and all(x["step"] == "checking" for x in seen if x["percent"] is not None), percents)
+        if waits:
+            # What its reading says, from the reading itself.
+            said = subprocess.run([sys.executable, STANDIN, at, ending, "--seconds", "0.1", *more, "--check"],
+                                  capture_output=True, text=True, timeout=60).stdout.splitlines()
+            check(f"stand-in {ending}: where Start waits for the stick, each percentage is said", [json.loads(x) for x in said]
+                  == [*({"percent": n} for n in range(last + 1)), {"stick": "damaged" if code else "whole"}], said[-3:])
     finally:
         standin.kill()
         standin.wait()
