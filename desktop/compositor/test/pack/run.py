@@ -138,8 +138,7 @@ class Desktop:
                "ROUGE_COMPOSITOR_LOG": "warn,smithay::backend::renderer::gles=info"}
         if fences:
             env["ROUGE_COMPOSITOR_TEST_FENCES"] = "1"
-        if os.environ.get("ROUGE_ROW_STAMPS"):
-            env["ROUGE_STAMPS"] = "1"
+        env["ROUGE_STAMPS"] = "1"
         self.apps, self.logs, self.told = [], [], ""
         self.comp, self.ctl, cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
                                                        ("--no-shell-folders", "--scale", "2", "--shell", f"{probe} --connect {path}"))
@@ -458,7 +457,10 @@ def row(scene, kind, seconds, clocks):
         asked(d.ctl, cmd="test_row", output=output, at=None)
         time.sleep(0.5)
         asked(d.ctl, cmd="stamps")
+        made = lambda: asked(d.ctl, cmd="frames", output=output)["frames"]["shadows_made"]
+        before = made()
         run = turn("moving", 2 * seconds, on)
+        run["shadows_made"] = f"{made() - before} while it moved, {before} before"
         stamps = asked(d.ctl, cmd="stamps")
         rows = asked(d.ctl, cmd="desktops")["rows"]
         run["told"] = f"{d.told}; {d.layouts()}"
@@ -474,9 +476,11 @@ def row(scene, kind, seconds, clocks):
     if len(first) < 5 or len(then) < 20:
         raise RuntimeError(f"only {len(first)} movements and {len(then)} passes in them: not measured")
     run["first"], run["then"] = first, then
-    if stamps["rows"]:
-        run["stamps"] = stamps
-        by_part(stamps, sent)
+    if not stamps["rows"]:
+        raise RuntimeError("no stamps: not measured")
+    run["stamps"] = stamps
+    by_part(stamps, sent)
+    say(f"  shadows made: {run['shadows_made']}")
     say(f"\n== {scene[0]}: {scene[1]} window(s) that draw and {scene[2]} still, on each desktop; ms, the 50th, 95th, 99th of 100 and the longest")
     for name in ("one desktop", "two, at rest", "half way"):
         r = turns[name]

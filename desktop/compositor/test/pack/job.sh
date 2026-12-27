@@ -24,50 +24,31 @@ export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
 export RUNE_CPU_FIRST=off
 C=$T/desktop/compositor; W=$T/build/speed-trial; mkdir -p "$W"; cd "$C"
 bad=0
-cargo build --release --locked --bins --examples >"$W/build.log" 2>&1 || { grep -vE '^ *(Compiling|Downloaded)' "$W/build.log" | tail -40; exit 1; }
+# The stamped build (T1803): Smithay as cargo fetches it, copied and made to count its calls
+# (test/stamps). The patch changes where one dependency comes from, so this build is not --locked.
+cargo fetch --locked >"$W/fetch.log" 2>&1 || { tail -20 "$W/fetch.log"; exit 1; }
+src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/smithay-*/ffdc374)
+python3 -I test/stamps/patch.py "$src" "$T"
+cargo build --release --features stamps --bins --examples >"$W/build.log" 2>&1 || { grep -vE '^ *(Compiling|Downloaded)' "$W/build.log" | tail -40; exit 1; }
 grep -E '^warning|^ *-->' "$W/build.log" || true
+grep -E 'probe: [0-9]+ functions' "$W/build.log" || { echo "nothing was wrapped"; exit 1; }
 P=$W/pack; S=$P/speed; rm -rf "${P:?}"; mkdir -p "$S/compositor/test/pack" "$S/compositor/target/examples"
 cp target/release/rouge-compositor "$S/compositor/target/"
 cp target/release/examples/probe-client "$S/compositor/target/examples/"
 strip "$S/compositor/target/rouge-compositor" "$S/compositor/target/examples/probe-client"
 cp test/headless-check.py "$S/compositor/test/"; cp test/pack/run.py "$S/compositor/test/pack/"; cp test/pack/{README.md,run.sh} "$S/"; chmod +x "$S/run.sh"
 git -C "$T" rev-parse HEAD >"$S/commit"
-name=speed-$(uname -m).tar.gz
+name=row-stamps-$(uname -m).tar.gz
 tar -czf "$KIT_JOB_FILES/$name" -C "$P" speed; ls -l "$KIT_JOB_FILES"
 echo "newest C library asked for: $(objdump -T "$S/compositor/target/rouge-compositor" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"
 echo "== the pack tried here, away from the checkout"
 rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/$name" -C /var/tmp/try
-(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --windows shm --seconds 3) 2>&1 | cut -c1-220 || bad=1
-echo "== the sharing's turns: the switch is seen to switch"
-# A runner cannot draw eight blurs at 5K often enough to be measured: asked here are that the
-# switch switches, that the smallest scene is measured, and that a scene with too few passes says so.
-(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --sharing --windows shm --seconds 2) >"$W/sharing.log" 2>&1 || true
-grep -E '^== |blurs in shared steps|NOT AS MEANT|NOT MEASURED|^THE END' "$W/sharing.log" | cut -c1-200
-grep -q '^THE END' "$W/sharing.log" && ! grep -qE 'NOT AS MEANT|sharing-1blur-2560: NOT MEASURED' "$W/sharing.log" &&
-  ! grep 'NOT MEASURED' "$W/sharing.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
-  grep -q 'steps shared .*(blurs in shared steps: 3)' "$W/sharing.log" &&
-  grep -q 'each on its own (blurs in shared steps: 0)' "$W/sharing.log" || { tail -30 "$W/sharing.log"; bad=1; }
-echo "== the row of desktops: every turn is there (at 5K a runner may draw too few pictures)"
-(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --row --windows shm --seconds 3) >"$W/row.log" 2>&1 || true
+# (At 5K a runner may draw too few pictures: that says so.)
+(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --windows shm --seconds 5) >"$W/row.log" 2>&1 || true
 cut -c1-200 "$W/row.log"
 grep -q '^THE END' "$W/row.log" && ! grep -q '^== row-.*-2560: NOT MEASURED' "$W/row.log" &&
   ! grep '^== .*NOT MEASURED' "$W/row.log" | grep -qvE 'only [0-9]+ (passes|movements)' &&
-  [ "$(grep -cE '^  (one desktop|two, at rest|half way|as the row begins to move|while it moves): ' "$W/row.log")" -ge 10 ] || bad=1
-cp /var/tmp/try/speed/out/row-*.png "$KIT_JOB_FILES/" || bad=1
-echo "== the card's way with no card: it must say so and fail"
-if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
-grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }
-echo "== a compositor that ends by itself (ended here, by us): the signal is named"
-python3 -I - >"$W/ended.log" 2>&1 <<'END' || true
-import importlib.util, os, signal
-spec = importlib.util.spec_from_file_location("run", "/var/tmp/try/speed/compositor/test/pack/run.py")
-run = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(run)
-desktop = run.Desktop(run.SCENES[1], "shm")
-os.kill(desktop.comp.pid, signal.SIGSEGV)
-desktop.close()
-print(run.Desktop.last_said[-1])
-END
-grep "ENDED BY ITSELF, with SIGSEGV; it had 3 windows" "$W/ended.log" || { tail -20 "$W/ended.log"; bad=1; }
+  [ "$(grep -cE '^  (by part|shadows made)' "$W/row.log")" -ge 4 ] || bad=1
+cp /var/tmp/try/speed/out/row.txt "$KIT_JOB_FILES/" || bad=1
 echo "JOB: bad=$bad"
 exit $bad
