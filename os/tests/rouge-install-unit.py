@@ -553,15 +553,30 @@ check("nothing is derived while the machine area's lock is held", waiting.is_ali
 os.close(held)
 waiting.join(30)
 check("and it is once the lock is free", not waiting.is_alive() and os.path.exists(ASKED))
-# A variant's keeper that is half made is refused, never passed over.
+# A variant's keeper that is half made is refused, never passed over; a whole
+# one is found, with its folder made (on the stick nothing of its path is there).
 half = os.path.join(chip, "variants", "somemac")
 os.makedirs(half)
 with open(os.path.join(half, "machine-secret"), "w") as f:
     f.write("#!/bin/sh\n")
-with open(ri.MACHINE_SECRET) as f, open(os.path.join(chip, "machine-secret"), "w") as g:
-    g.write(f.read().replace('VARIANTS_EXEC = "/usr/libexec/rouge/variants"', f'VARIANTS_EXEC = "{chip}/variants"'))
+os.chmod(f"{half}/machine-secret", 0o755)
+with open(ri.MACHINE_SECRET) as f:
+    rule = f.read()
+for was, now in (('VARIANTS_EXEC = "/usr/libexec/rouge/variants"', f'VARIANTS_EXEC = "{chip}/variants"'),
+                 ('VARIANTS_CONF = "/usr/lib/rouge/variants"', f'VARIANTS_CONF = "{chip}/variants"'),
+                 ('STATE_ROOT = "/var/lib/rouge/machine/keeper"', f'STATE_ROOT = "{chip}/area/machine/keeper"'),
+                 ("st.st_uid != 0", f"st.st_uid != {os.getuid()}")):
+    assert was in rule, was
+    rule = rule.replace(was, now)
 ri.MACHINE_SECRET = os.path.join(chip, "machine-secret")
+with open(ri.MACHINE_SECRET, "w") as f:
+    f.write(rule)
 refused("a variant's keeper that nothing names", kept_rule, ri.BAD_KEEPER)
+with open(f"{half}/machine-secret.conf", "w") as f:
+    f.write(f"{half}/machine-secret\n")
+found = kept_rule()
+check("a variant's keeper that is whole is found, with a folder of its own",
+      found == (f"{half}/machine-secret", f"{chip}/area/machine/keeper/somemac") and os.path.isdir(found[1]), found)
 
 # -- signatures blkid does not name ---------------------------------------------
 def signed(blkid, wipefs):

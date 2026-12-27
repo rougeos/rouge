@@ -1626,6 +1626,8 @@ def variant_keeper():
     loader.exec_module(ms)
     try:
         for name, path in ms.variant_keepers(ms.VARIANTS_CONF, ms.VARIANTS_EXEC, ()):
+            # On the stick the machine's own area is not there: in memory then.
+            os.makedirs(os.path.dirname(ms.STATE_ROOT), exist_ok=True)
             return path, ms.state_dir(name, ms.STATE_ROOT)
     except (ms.Refused, OSError) as e:
         raise Refuse(BAD_KEEPER, detail=f"the variant's keeper: {e}")
