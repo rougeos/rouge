@@ -71,6 +71,7 @@
     "KindAnswer": {
       "group": "readonly group: \"file\" | \"web\" | \"mail\"",
       "name": "readonly name?: string",
+      "nameLanguage": "readonly nameLanguage?: string",
       "extensions": "readonly extensions: readonly string[]",
       "found": "readonly found: AppsAnswer"
     },

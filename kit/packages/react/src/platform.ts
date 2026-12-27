@@ -51,6 +51,8 @@ export interface KindsAnswer {
 export interface KindAnswer {
   readonly group: "file" | "web" | "mail";
   readonly name?: string;
+  /** Absent from older modules. */
+  readonly nameLanguage?: string;
   readonly extensions: readonly string[];
   /** As for a file of the kind. */
   readonly found: AppsAnswer;
