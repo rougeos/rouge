@@ -5,7 +5,8 @@ status: in-progress
 owner: Files cache reviewer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:23Z
+updated: 2026-12-27T06:28Z
+blocked: Waiting for Kit to review the trace and include the diagnostic in a combined run.
 parent: T1648
 ---
 
@@ -17,10 +18,21 @@ Trace whether the edit was observed, the callback was delivered and the listing 
 
 ## Done when
 
-- [ ] Compare the test and current cache with T1648. Reproduce or narrow the failing sequence in a bounded trial without creating machine pressure.
+- [x] Compare the test and current cache with T1648. Reproduce or narrow the failing sequence in a bounded trial without creating machine pressure.
 - [ ] Review the trace with Kit. Identify any justified repair, or record the missing evidence if the cause remains uncertain.
 
 ## Log
 
 - 2026-12-27T06:23Z started: Comparing the T1648 watcher and pending-read check with the reported and current commits. I will trace generated files under the existing wait budget.
 - 2026-12-27T06:23Z The cache and test files match byte for byte between 5bf396b51 and main at 02d3b2065. The pending-read test is unchanged since T1648 at 1e56a9efd. Its first wait combines a reader callback and a public lookup returning the original listing.
+- 2026-12-27T06:24Z Both focused Mac checks passed. With a real watch the first remaining reader cleared about 10 ms after editing, a public lookup returned the same listing, and the reader got 6 bytes and then the new modification time. An injected signal before the first read returned and a separate 200 ms delay both passed.
+- 2026-12-27T06:25Z The same timeout occurred with three controlled conditions. Suppressing delivery gave no reader notification. Holding enumeration gave a clear followed by 200 unavailable listings. Changing the directory stamp gave a clear and a replacement listing.
+  - These controls do not identify the reported failure. A private test-only diagnostic records the failed poll without a second lookup or watch.
+- 2026-12-27T06:26Z The private diagnostic passed with real delivery. The three controls now fail distinctly with no reader notification, listing unavailable, or listing replaced. Each captures the same failed poll, with all existing deadlines and stale-read checks intact. Recommend including that detail on the next combined run. The original failure remains unexplained.
+- 2026-12-27T06:26Z I repeated both focused checks and the real watcher trace with the diagnostic. I read the test and cache. The first read remains suspended until the wait ends. No new detail value can replace an early notification during that wait.
+  - The initial failure had no trace. I sent Kit the three distinct outcomes and offered the diagnostic for the next combined run. The cache, number of lookups and wait budget stay unchanged.
+- 2026-12-27T06:26Z checked: Compare the test and current cache with T1648. Reproduce or narrow the failing sequence in a bounded trial without creating machine pressure.
+- 2026-12-27T06:26Z The full folder cache file with the proposed diagnostic passed on this Mac in 9.2 seconds. There were 36 passes and 17 skips. I checked the three failing controls against the trace. They report distinct reasons after zero, 200 and 200 lookups respectively. No additional watcher is needed.
+- 2026-12-27T06:27Z The timeouts have recurred in combined Mac tests. I will prepare the reviewed test diagnostic as a local commit for Kit. Preserve the existing wait and stale read assertions.
+- 2026-12-27T06:28Z Signed test-only change 0f6073938 on kit/t1978-detail-trace. Verified the signature and compared the file with the tested copy. I offered it to Kit for the next combined run. No change to the cache or the timeout.
+- 2026-12-27T06:28Z blocked: Waiting for Kit to review the trace and include the diagnostic in a combined run.
