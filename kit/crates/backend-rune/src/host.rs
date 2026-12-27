@@ -278,7 +278,8 @@ pub struct Host {
     pub root: NodeId,
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
-    /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys.
+    /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys,
+    /// and their speeds.
     pub(crate) flinging: HashMap<String, f32>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
