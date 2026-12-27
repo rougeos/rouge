@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:54Z
+updated: 2026-12-27T21:19Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Who meets it today: nobody that we know. In the apps' windows popovers are drawn
 - 2026-12-27T20:09Z The TypeScript/Rust repair of the focus going back does not work (gh-52162727449, gh-52162737828: secret, row, from-leaving still fail, 84 pass 3 fail). Taken back. It needs a change in the renderer (focus of a popup read from the runtime, not from the popup's static element); proposed to kit-coordinator (#14152), waiting for the answer.
 - 2026-12-27T20:12Z kit-coordinator agreed to repair it in the renderer (#14156). Trial running: gh-52165030183 (arm64), gh-52165040900 (x86_64), the check at d797f450f with new cases (one focus told at opening, no autofocus, Tx::focus, the window's own field), first with the renderer as pinned, then patched.
 - 2026-12-27T20:54Z Traced the last loss of focus at opening (gh-52168011696): the measuring layout takes the focus, and the popup's content, at another path, loses it once (+-+, which closes a popover that closes as focus leaves). Repaired in the kit (e7e50e091). Trial on both arches: gh-52170014001, gh-52170024477. Found apart from this: what the app asks of a popup in its own surface (Tx::focus, Password.focus) does not reach it; not repaired here.
+- 2026-12-27T21:19Z Trials gh-52170014001 and gh-52170024477: with the renderer patched the app is told the first field's focus once; 95 pass, 2 fail, both from the check's own assumption that a popover in its own surface loses focus as another opens (it does not, as a window does not). The coordinator's three points are in f742c20e2 and the check is corrected (05678ff7e). On trial: gh-52173053214, gh-52173063599.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T20:39Z
+updated: 2026-12-27T21:21Z
 parent: T1733
 ---
 
@@ -86,3 +86,7 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
   - Not run: the other Kit check parts; Apps' trial; the trial on a built system (waits for the base's change signal, with OS).
   - Trial bundle for OS: build/t1744/answers-trial-follow.mjs in the agent's worktree, sha256 e758d65c781340a3b4d1882b75299bd469d15a3e352f62b9e67cadafc8ea0998.
 - 2026-12-27T20:39Z f10a34c7a read and joined to the forty-fifth's tree. Its package's tests are green on both types (gh-52167305918, gh-52167313493): 313 pass, 1 skipped. What is left is a trial against the installed service, on an image with the base's branch for the first dialog.
+- 2026-12-27T21:21Z On main with 95865a3af: Settings can follow the saved answers as they change (`answers.list`), and asks again at "Try Again" and when its window comes to the front. The whole run 52170767696 was read job by job on both processor types and macOS.
+  - Open: the trial against the installed service, on an image with the base's branch for the first dialog.
+- 2026-12-27T21:21Z On main in the forty-fifth build (95865a3af).
+  - Left: the trial on a built system, once the base's answers service and its change signal are in an image.
