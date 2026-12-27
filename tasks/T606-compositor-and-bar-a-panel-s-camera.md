@@ -5,9 +5,10 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:46Z
+updated: 2026-12-27T03:06Z
 blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
-preview: canvas kit/t606-bar-height: Menu bar: with a camera housing (try)
+waiting: the owner
+preview: canvas kit/t606-bar: Menu bar: many menus (try); Menu bar: many menus
 ---
 
 ## Goal
@@ -40,6 +41,16 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - For the "many" menus. If we still don't have enough space enough when overflowing on the other side, let's have an overflow menu.
   - We also need to design the "many" menus case when there's no notch, and its interaction with Now Playing.
 - 2026-12-27T02:37Z agent, state: seen
+- 2026-12-27T03:06Z agent, iteration 3: Many menus are drawn now, with a camera housing and without one, and there is an overflow menu.
+  - Open "Menu bar: many menus" to see each case at once. In "Menu bar: many menus (try)", drag the slider to make the screen narrower.
+  - No menu ever moves because of a song. Without a housing, the song keeps the middle while there is room. Then it sits beside the status icons, and then only its artwork and level are left.
+  - If that is still too long, Wi-Fi goes first, then sound, then the battery. Then the song goes, and the last menus move into one menu at the end, under a double arrow. The clock always stays.
+  - While a song is paused, it gives way before the icons do.
+  - With a housing it is the same, but the menus go on after the housing and the song stays on its two sides.
+  - Question 1: while a song plays, should its artwork stay longer than Wi-Fi, sound and the battery? My pick is yes, because the Control Center still has all three.
+  - Question 2: is the double arrow right for the last menu? My pick is yes.
+  - What this screen cannot show: how the bar looks beside a real housing. We look at that again on such a machine, as you said.
+  - Your turn: the two questions, and anything to change.
 
 ## Done when
 
@@ -102,3 +113,15 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - Two entries: "Menu bar: many menus" shows each case at once; "Menu bar: many menus (try)" is one screen with a slider for its width.
   - Type check passes; the pictures are looked at in light and dark, the open last menu and the song's panel among them.
   - A press check of the live entry is started on a hosted machine; the iteration is posted after it.
+- 2026-12-27T03:01Z The live entry was pressed on a hosted machine (gh-52046720998, 68ba3a312): every step passed, and its readings showed two faults no step asked about. Both are corrected in db1c57bbd
+  - At some widths the song came back beside the last menu, and the battery came back where the song had gone. Now what has given way stays away as the bar gets narrower.
+  - The room was sometimes worked out from the bar as it stood a moment before, and then too many menus went into the last one. The clock is now measured itself. Provoked on purpose, the old code was wrong in 9 of 12 pictures, the new one in none of 12.
+  - The 164 pictures of the 82 older desktop entries are the same bytes as before.
+  - The press check runs again on the new head (gh-52047835959); the iteration is posted when it is read.
+- 2026-12-27T03:06Z preview: canvas kit/t606-bar: Menu bar: many menus (try); Menu bar: many menus
+- 2026-12-27T03:06Z Posted to the owner as iteration 3 (kit/t606-bar, db1c57bbd): the overflow menu, and many menus without a housing while a song plays
+  - The preview opens "Menu bar: many menus (try)" and "Menu bar: many menus" on this branch.
+  - The press check on this head passes, 28 of 28 (gh-52047835959): the last menu and a menu in it, the song's panel among the titles, the slider down and back, and what is shown at seven widths.
+  - Pressed without a housing only; with one, the pictures were looked at. The preview's window was not opened.
+  - Two questions wait for the owner: whether a playing song's artwork stays longer than the status icons, and the double arrow.
+- 2026-12-27T03:06Z Correction to the entry above: the press check has 32 steps, not 28; all 32 pass.

@@ -1,0 +1,54 @@
+commit 4edb758cc504f55ea9c38d4af68e83ead39b4f9a
+Date:   Sat Dec 26 18:23:59 2026 -0800
+
+    runtime: a secure field's paste reads the text alone
+    
+    A field with an on_input_paste hook is handed every form the clipboard offers. A secure field takes
+    only the text, so for one with a hook the other forms were read for nothing: a password copied from
+    a web page came a second time, as HTML. The way that reads every form also frees text that is not
+    UTF-8 as it is, where the way that reads the text alone wipes it.
+    
+    paste_forms now asks for the text alone when the field is secure, with a hook or without. The hook
+    still runs, and hears the text.
+
+diff --git a/changelog/unreleased/2026-12-26-secure-paste-text-alone.md b/changelog/unreleased/2026-12-26-secure-paste-text-alone.md
+new file mode 100644
+index 000000000..70ddfd10d
+--- /dev/null
++++ b/changelog/unreleased/2026-12-26-secure-paste-text-alone.md
+@@ -0,0 +1 @@
++- **A paste into a secure field reads the clipboard's text alone, also with an `on_input_paste` hook.** The hook made the paste read every form the clipboard offers, so a password copied from a web page was read a second time, as HTML, though the field takes only its text.
+diff --git a/crates/rune-el/src/el/input.rs b/crates/rune-el/src/el/input.rs
+index 573c34177..9f5d4705b 100644
+--- a/crates/rune-el/src/el/input.rs
++++ b/crates/rune-el/src/el/input.rs
+@@ -347,7 +347,8 @@ impl El {
+         /// Handle a paste into this focused text field before the editor, with every form the
+         /// clipboard held ([`ClipboardContent`](crate::ClipboardContent): plain text, and sanitised
+         /// HTML and RTF when the source offered them). Return true when the app took it; false lets
+-        /// the editor paste the plain text as usual. Without it a field pastes plain text only.
++        /// the editor paste the plain text as usual. Without it a field pastes plain text only. A
++        /// secure field's hook hears the plain text alone.
+         ///
+         /// ```
+         /// # use rune::{TextEdit, TextStyle, text_input};
+diff --git a/crates/rune-runtime/src/runtime/input/keys/focused.rs b/crates/rune-runtime/src/runtime/input/keys/focused.rs
+index 769166bb0..1a9316e45 100644
+--- a/crates/rune-runtime/src/runtime/input/keys/focused.rs
++++ b/crates/rune-runtime/src/runtime/input/keys/focused.rs
+@@ -427,12 +427,13 @@ impl RuntimeCore {
+     /// What the paste target hears: every form, images too, for a field with
+     /// `on_input_paste` or a root `on_paste_content` handler; text, HTML and RTF for a rich
+     /// [`TextEdit`](crate::TextEdit); only the clipboard's text for anything else (including a
+-    /// plain field or a plain `on_paste`).
++    /// plain field or a plain `on_paste`), and for a secure field whatever hook it has: a password
++    /// is not read in more forms than the one it is pasted from.
+     #[doc(hidden)] pub fn paste_forms(&self, target: Option<&str>) -> crate::clipboard::Forms {
+         use crate::clipboard::Forms;
+         match target {
+             Some(path) => match self.input_at(path) {
+-                Some(input) if input.paste.is_some() => Forms::All,
++                Some(input) if input.paste.is_some() && !input.edit.is_secure() => Forms::All,
+                 Some(input) if input.edit.is_rich() && !input.edit.is_secure() => Forms::Rich,
+                 _ => Forms::Text,
+             },
