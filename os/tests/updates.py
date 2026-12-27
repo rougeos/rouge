@@ -2906,7 +2906,10 @@ def t_install_beside():
         v.login(300)
         v.run("echo " + base64.b64encode(STOP_PY.encode()).decode() + " | base64 -d > /run/stop.py; mkdir -p /run/look")
         _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial)\" ${d##*/}; done")
+        # The kernel can give the two disks each other's names at another start.
+        dev.clear()
         dev.update(re.findall(r"ig-(\w+)\s+(nvme\w+)", out))
+        dev["root"] = f"{dev['b']}p5"
         return v
 
     def look(v, part, cmd, options="ro"):
@@ -2917,10 +2920,8 @@ def t_install_beside():
     try:
         v = up()
         state["digest"] = booted_digest(v)
-        b, n = dev["b"], dev["w"]
-        root = f"{b}p5"
-        _, out = v.run(f"printf '{table}' | sfdisk -q /dev/{b} && udevadm settle && mkfs.vfat -F 32 /dev/{b}p1 >/dev/null && "
-                       f"mkfs.ext4 -q /dev/{b}p4 && cat /sys/block/{b}/queue/logical_block_size && echo MADE".replace("\n", "\\n"),
+        _, out = v.run(f"printf '{table}' | sfdisk -q /dev/{dev['b']} && udevadm settle && mkfs.vfat -F 32 /dev/{dev['b']}p1 >/dev/null && "
+                       f"mkfs.ext4 -q /dev/{dev['b']}p4 && cat /sys/block/{dev['b']}/queue/logical_block_size && echo MADE".replace("\n", "\\n"),
                        timeout=300)
         files = look(v, 1, "mkdir -p vendorfw m1n1 EFI/Other && head -c 9000000 /dev/urandom > vendorfw/firmware.cpio && "
                      f"head -c 3000000 /dev/urandom > m1n1/boot.bin && echo kept > EFI/Other/kept.txt && sha256sum {THEIRS}", "rw")
@@ -2928,10 +2929,10 @@ def t_install_beside():
         before, all_of_it = rest(), content_hash(beside)
         note("set up", "4096" in out and "MADE" in out and files.count("\n") == 2, f"{out.strip()[-300:]}\n{files}")
 
-        rc, out = typed(v, f"rouge-install {INTO} /dev/{b}", b, timeout=300)
+        rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["b"], timeout=300)
         same = content_hash(beside) == all_of_it
         note("the question", rc == 1 and "not confirmed" in out and "its files stay" in out and "STAYS as it is" in out
-             and f"/dev/{root}, 23.0 GiB" in out and same,
+             and f"/dev/{dev['root']}, 23.0 GiB" in out and same,
              f"answered with the disk's name, not the partition's: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-2200:]}")
 
         def cut(v, place, after=None):
@@ -2939,9 +2940,9 @@ def t_install_beside():
             seconds if given, and the power cut -> (the machine started again,
             what the command printed)."""
             mark = v.mark()
-            v.send(f"python3 /run/stop.py {place} {INTO} /dev/{b}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
+            v.send(f"python3 /run/stop.py {place} {INTO} /dev/{dev['b']}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
             # An end before its place is told at once, never waited out.
-            for want, answer, limit in ((r"Type the root partition's name", root + "\n", 300),
+            for want, answer, limit in ((r"Type the root partition's name", dev["root"] + "\n", 300),
                                         (f"STOPPED-AT {place.upper()}", "\n" if after else "", 1800)):
                 if v.wait([want, r"ENDED \d+"], limit, since=mark)[0] != want:
                     raise RuntimeError(f"did not get to '{want}': {v.text()[-1500:]}")
@@ -2960,10 +2961,10 @@ def t_install_beside():
                                            f"partition's other files too: {now == files}")
 
         def installs(v, key, *words):
-            rc, out = typed(v, f"rouge-install {INTO} /dev/{b}", root)
+            rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["root"])
             tops = look(v, 5, "ls -A; btrfs filesystem label .").split()
             good, told = left(v)
-            note(key, rc == 0 and all(w in out for w in words) and f"Installed on /dev/{root}" in out and good
+            note(key, rc == 0 and all(w in out for w in words) and f"Installed on /dev/{dev['root']}" in out and good
                  and {"@homes", "@machine", "@os"} <= set(tops) and not {"@os-unfinished", ".start-up-partition"} & set(tops)
                  and tops[-1] == "root",
                  f"status {rc}; on the root: {tops}; {told}\n{out.strip()[-2500:]}")
@@ -2979,7 +2980,7 @@ def t_install_beside():
 
         # The root made anew by hand. What is ours on the start-up partition is
         # then known by its boot image, also when the rest is half gone.
-        v.run(f"wipefs --all --quiet /dev/{root} && sync")
+        v.run(f"wipefs --all --quiet /dev/{dev['root']} && sync")
         v, out = cut(v, "clearing")
         good, told = left(v)
         half = look(v, 1, "ls -d loader EFI/Linux/bootc/*.efi 2>&1")
@@ -2994,17 +2995,17 @@ def t_install_beside():
         look(v, 5, "btrfs filesystem label . rouge-incomplete && btrfs subvolume set-default @homes", "rw,subvolid=5")
         v.run("sync")
         h = content_hash(beside)
-        _, out = v.run(f"blkid -p -o value -s LABEL /dev/{root}; mount -o ro /dev/{root} /run/look && ls -d /run/look/@os; umount /run/look; "
-                       f"rouge-install {INTO} /dev/{b} </dev/null 2>&1; echo RC=$?", timeout=300)
+        _, out = v.run(f"blkid -p -o value -s LABEL /dev/{dev['root']}; mount -o ro /dev/{dev['root']} /run/look && ls -d /run/look/@os; umount /run/look; "
+                       f"rouge-install {INTO} /dev/{dev['b']} </dev/null 2>&1; echo RC=$?", timeout=300)
         same = content_hash(beside) == h
         note("an installed system", "rouge-incomplete" in out and "cannot access" in out and "holds an installed system" in out
              and "RC=1" in out and same, "the old label beside an @os, and another subvolume mounted by itself: refused, the "
              f"disk's hash unchanged: {same}\n{out.strip()[-800:]}")
 
-        rc, out = typed(v, f"rouge-install {F} /dev/{n}", n)
-        _, t = v.run(f"sfdisk --json /dev/{n}")
-        _, fs = v.run(f"fsck.vfat -n /dev/{n}p1 && mount -o ro /dev/{n}p2 /run/look && ls /run/look && umount /run/look; "
-                      f"blkid -p -o value -s TYPE /dev/{n}p1; blkid -p -o value -s TYPE /dev/{n}p2; echo RC=$?", timeout=300)
+        rc, out = typed(v, f"rouge-install {F} /dev/{dev['w']}", dev["w"])
+        _, t = v.run(f"sfdisk --json /dev/{dev['w']}")
+        _, fs = v.run(f"fsck.vfat -n /dev/{dev['w']}p1 && mount -o ro /dev/{dev['w']}p2 /run/look && ls /run/look && umount /run/look; "
+                      f"blkid -p -o value -s TYPE /dev/{dev['w']}p1; blkid -p -o value -s TYPE /dev/{dev['w']}p2; echo RC=$?", timeout=300)
         try:
             t = json.loads(t)["partitiontable"]
             parts = [(p["name"], p["start"], p["type"]) for p in t["partitions"]]
@@ -3012,7 +3013,7 @@ def t_install_beside():
             fills = 0 <= t["lastlba"] - (last["start"] + last["size"] - 1) < 512
         except (ValueError, KeyError, IndexError):
             parts, fills = t, False
-        note("a whole disk", rc == 0 and fills and t["sectorsize"] == 4096 and [p[0] for p in parts] == ["EFI-SYSTEM", "root"]
+        note("a whole disk", rc == 0 and "(serial ig-w)" in out and fills and t["sectorsize"] == 4096 and [p[0] for p in parts] == ["EFI-SYSTEM", "root"]
              and parts[0][1] == 256 and parts[1][2] == root_type and "@os" in fs and "vfat" in fs and "btrfs" in fs,
              f"status {rc}; the table: {parts}; the root fills the disk: {fills}\n{fs.strip()[-500:]}\n{out.strip()[-600:]}")
         v.poweroff()
