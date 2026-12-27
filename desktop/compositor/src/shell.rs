@@ -51,7 +51,10 @@ use smithay::reexports::{
 
 use smithay::wayland::shell::wlr_layer::ExclusiveZone;
 
-use crate::state::{ClientState, Comp};
+use crate::{
+    backend::Backend,
+    state::{ClientState, Comp},
+};
 
 /// How long after its first end a shell process is started again: a menu bar
 /// killed once is back in under a second.
@@ -757,7 +760,11 @@ fn send_ready(state: &mut Comp, why: &str) {
         state.handle.remove(t);
     }
     // (Not taken yet, it is told again; one that cannot be told at all ends us: session.rs.)
-    if state.unit_says(&[("READY", "1"), ("STATUS", &w.status)]) {
+    // A frame that was on the screen before this has been said as `STATUS=shown N` (udev.rs),
+    // which the account service reads: it is not written over.
+    let is_shown = matches!(&state.backend, Backend::Udev(u) if u.has_shown());
+    let words: &[_] = if is_shown { &[("READY", "1")] } else { &[("READY", "1"), ("STATUS", &w.status)] };
+    if state.unit_says(words) {
         let u = state.usable_rect(state.main_screen());
         tracing::info!(
             "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
