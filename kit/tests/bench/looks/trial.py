@@ -145,6 +145,9 @@ class Trial(run.Machine):
 
 
 class Tried(run.Run):
+    def heard(self, lines):
+        print("the app's last lines:", *lines[-30:], sep="\n  ", flush=True)
+
     def pictured(self, name, png):
         os.makedirs(OUT, exist_ok=True)
         with open(os.path.join(OUT, f"{name}.png"), "wb") as f:
@@ -232,7 +235,15 @@ def whole(work):
     machine = Trial(work)
     kept = marked(machine)
     r = Tried(machine)
-    status = run_it(r)
+    try:
+        status = run_it(r)
+    finally:
+        # Also when it broke off: a session left running would be taken for the next one's.
+        with contextlib.suppress(Exception):
+            if r.apps_running:
+                r.end_app()
+        if sys.exc_info()[0] and machine.d:
+            machine.d.p.kill()
     with open(os.path.join(machine.out, "result.txt")) as f:
         text = f.read()
     os.makedirs(OUT, exist_ok=True)

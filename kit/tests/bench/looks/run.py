@@ -261,20 +261,33 @@ class Run:
                 return
             with open(self.journal) as f:
                 data = json.load(f)
-        self.m.trace_remove()
-        self.m.session_stop()
-        self.place(data, False, "last")
-        for p in data["places"]:
-            if p not in data["present"] and os.path.lexists(p):
-                os.rename(p, p + ".looks-made-new")
-            for made in glob.glob(glob.escape(p) + ".looks-made-*"):
-                shutil.rmtree(made)
+        failed = []
+
+        def attempt(what, step):
+            try:
+                step()
+            except Exception as e:
+                failed.append(f"{what}: {type(e).__name__}: {e}")
+
+        def caches():
+            self.place(data, False, "last")
+            for p in data["places"]:
+                if p not in data["present"] and os.path.lexists(p):
+                    os.rename(p, p + ".looks-made-new")
+                for made in glob.glob(glob.escape(p) + ".looks-made-*"):
+                    shutil.rmtree(made)
+
+        # Each step whatever became of the one before: the kept programs go back also under a session that
+        # would not end.
+        attempt("the trace", self.m.trace_remove)
+        attempt("ending the session", self.m.session_stop)
+        attempt("the kept programs", caches)
+        # The session before the unmasking: its start is to open no window that was not there.
+        attempt("starting the session", self.m.session_start)
         if not data["was_masked"]:
-            # The session first: its start is to open no window that was not there.
-            self.m.session_start()
-            self.m.mask_dev_apps(False)
-        else:
-            self.m.session_start()
+            attempt("unmasking the dev image's windows", lambda: self.m.mask_dev_apps(False))
+        if failed:
+            raise Stop("; ".join(failed))
         with self.m.root():
             os.remove(self.journal)
 
@@ -298,6 +311,7 @@ class Run:
         if not data["present"]:
             self.say("   NOT AS MEANT: nothing was kept at the start, so the starts 'with' are not with kept programs.")
         got = {True: [], False: []}
+        tell = lambda v: "none seen" if v is None else f"{v:.0f}"
         for turn in range(2 * TURNS):
             is_aside = turn % 2 == 0
             self.m.session_stop()
@@ -314,13 +328,12 @@ class Run:
             time.sleep(0.3)
             at_letter = stretches(self.m.trace_stop(), pid)
             launcher.leave()
-            got[is_aside].append((opened, letter, at_key, at_letter))
-            tell = lambda v: "none seen" if v is None else f"{v:.0f}"
+            got[is_aside].append((opened, letter, at_key or None, at_letter or None))
             self.say(f"   start {turn + 1:2}, programs {'removed' if is_aside else 'kept   '}: key {tell(opened)} ms, letter {tell(letter)} ms;"
                      f" thread {tell(at_key or None)} and {tell(at_letter or None)} ms")
         for is_aside, turns in got.items():
-            mid = [statistics.median(v for v in column if v is not None) if any(v is not None for v in column) else float("nan") for column in zip(*turns)]
-            self.say(f"   middle of 5, {'removed' if is_aside else 'kept'}: key {mid[0]:.0f}, letter {mid[1]:.0f}, thread {mid[2]:.0f} and {mid[3]:.0f} ms")
+            mid = [tell(statistics.median(v for v in column if v is not None)) if any(v is not None for v in column) else tell(None) for column in zip(*turns)]
+            self.say(f"   middle of 5, {'removed' if is_aside else 'kept'}: key {mid[0]}, letter {mid[1]}, thread {mid[2]} and {mid[3]} ms")
         self.place(data, False, "end")
 
     # --- T590 ----------------------------------------------------------------
@@ -338,6 +351,7 @@ class Run:
             self.apps_running = None
             times = {r["what"]: r["ms"] for r in (json.loads(l) for l in found if l.startswith('{"event":"trace-launch"'))}
             if "first-frame" not in times:
+                self.heard(found)
                 raise Stop(f"start {n + 1} said no first frame in 15 s")
             content.append(times.get("first-commit", float("nan")))
             frames.append(times["first-frame"])
@@ -396,7 +410,7 @@ class Run:
             raise Stop("the app recorded no frame")
         hz = statistics.median(r["hz"] for r in enc if r.get("hz"))
         start = enc[0]["t"] + SCROLL_SKIP_S
-        shown = sorted(r["t"] for r in rows if r["k"] == "pr" and start <= r["t"] <= start + SCROLL_S)
+        shown = sorted(r["t"] for r in rows if r["k"] == "pr" and r["t"] is not None and start <= r["t"] <= start + SCROLL_S)
         moved = len({r["y"].get("looks-list") for r in rows if r["k"] == "fr" and r["t"] >= start})
         if len(shown) < 2 or moved < 10:
             raise Stop(f"the rows did not scroll on the screen ({len(shown)} frames presented, {moved} places)")
@@ -422,7 +436,7 @@ class Run:
                     rows, _, picture, _ = self.scrolled(mode, folder)
                     self.pictured(mode, picture)
                     self.say(f"   {name}: {self.pacing(rows)}")
-                except (lab.Stop, OSError, ValueError, subprocess.SubprocessError) as e:
+                except Exception as e:
                     self.failed = True
                     self.say(f"   {name}: NOT MEASURED: {e}")
                     self.end_app()
@@ -444,6 +458,9 @@ class Run:
 
     def pictured(self, name, png):
         """For trial.py alone."""
+
+    def heard(self, lines):
+        """An app's lines when it failed, for trial.py alone: they may name the machine's hardware."""
 
     def end_app(self):
         if self.apps_running:
@@ -494,7 +511,7 @@ class Run:
     def section(self, what):
         try:
             what()
-        except (lab.Stop, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        except Exception as e:
             self.failed = True
             self.say(f"   NOT MEASURED from here on: {type(e).__name__}: {e}")
             self.end_app()
