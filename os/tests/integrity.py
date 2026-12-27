@@ -5399,7 +5399,7 @@ def t_play():
             "and sign-out exit 0. Before that sign-out the tests' Flatpak app is started beside Files and Files pressed; after it the person "
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
-            "Files' window (T1796). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -7420,6 +7420,27 @@ def t_play():
         ev.append(f"--- after the logo key and W: {json.dumps(shut)[:2000]} {error}")
         ev.append(f"--- from the second sign-in to here: {round(time.time() - t_again)} s")
 
+        # T131: the system's emoji font. A sandboxed app is given ours too, and a picture
+        # to look at: a line with an emoji and one without, in Files and in a GTK window.
+        for name in ("emoji-sandbox.sh", "emoji-lines.sh"):
+            push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), name), f"/run/g7/{name}")
+        v.run("chmod 644 /run/g7/emoji-sandbox.sh /run/g7/emoji-lines.sh", check=True)
+        rc_e, o_e = rcrun(f'{mgr} flatpak run --command=bash com.rougeos.test.Wayland -c "$(cat /run/g7/emoji-sandbox.sh)"',
+                          timeout=120, lines=3)
+        checks["a sandboxed app is given our emoji font for emoji"] = (
+            rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
+        ev.append(f"--- the sandbox's emoji font (rc {rc_e})\n{o_e}")
+        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/emoji", timeout=120, lines=3)
+
+        def is_gtk(w):
+            return "zenity" in str(w.get("app_id", "")).lower() and w.get("mapped")
+        _, ws = wait_windows({"Files": is_files, "GTK": is_gtk}, seconds=60)
+        time.sleep(5)
+        screendump(qsock, "G7-emoji")
+        checks["Files and a GTK window stand for the picture of emoji (G7-emoji.png)"] = (
+            rc_l == 0 and any(is_files(w) for w in ws) and any(is_gtk(w) for w in ws))
+        ev.append(f"--- Files and GTK with the two lines (rc {rc_l}) {o_l}; windows: {json.dumps(ws)[:2000]}")
+
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
         # with SIGABRT, its core written. The report is of the whole boot, so of
@@ -8763,7 +8784,8 @@ def t_fonts():
             "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
             "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
             "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
-            "and Korean in system-ui with the desktop's own files, by their sha256; for a Han character with "
+            "and Korean in system-ui with the desktop's own files, by their sha256; the file fc-match gives for emoji "
+            "is our emoji font, at version 3.054 and with the sha256 its element checks (T131); for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
             "serif or monospace, the Noto CJK variant of that language (Simplified for bare zh); for an Arabic, Hebrew, "
             "Thai or Devanagari letter with its language, Noto Sans <script> with no family or sans-serif and the "
@@ -8798,6 +8820,19 @@ def t_fonts():
     ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
            "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
+
+
+# The system's emoji font (task T131; os/docs/fonts.md): freedesktop-sdk's file
+# name, our font, whose version 3.054 fontconfig writes as this number.
+EMOJI_FILE = "/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf"
+EMOJI_VERSION = "200147"
+
+
+def emoji_sum():
+    """The font's sha256, as its element checks what it made."""
+    element = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "elements", "rouge", "emoji-font.bst")
+    with open(element) as f:
+        return re.search(r"echo '([0-9a-f]{64})  made[.]ttf'", f.read()).group(1)
 
 
 def f1_verdict(out, cases, families):
@@ -8839,6 +8874,10 @@ def f1_verdict(out, cases, families):
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    emoji = next((tuple(r[1:]) for r in rows if r[0] == "emoji"), ())
+    good = emoji == (EMOJI_FILE, EMOJI_VERSION, emoji_sum())
+    ok &= good
+    ev.append(f"{'ok ' if good else 'BAD'} emoji is our font, by its file, version and sha256: {emoji}")
     ev.append(f"drawn by pango-view: {drawn}; the desktop's files: {files}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
