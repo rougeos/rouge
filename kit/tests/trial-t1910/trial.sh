@@ -1,0 +1,26 @@
+#!/bin/bash
+# T1910's trial, never to land: what store apps do when their Home is in memory, refuses to be written, or is a folder of
+# their own. Free apps only, as they are published, nothing pressed or typed in them.
+#   trial.sh GROUP...   the groups' apps, from the file `groups` beside this one (as ci, in the job's container)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd); W=/tmp/t1910
+if [ "$1" = prepare ]; then
+  dnf -q -y install --setopt=install_weak_deps=False flatpak dbus-daemon dbus-tools sway xorg-x11-server-Xwayland grim ImageMagick >/dev/null 2>&1 || echo "dnf: exit $?"
+  rpm -q flatpak bubblewrap sway xorg-x11-server-Xwayland grim
+  dbus-uuidgen --ensure; dbus-uuidgen --ensure=/etc/machine-id
+  install -d -m 1777 /tmp/.X11-unix; install -d -o ci $W /var/lib/t1910; chown ci /home; df -h /var/lib/t1910 | tail -1
+  exit
+fi
+sudo bash "$0" prepare
+export FLATPAK_USER_DIR=/var/lib/t1910/flatpak LANG=C.UTF-8
+unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME
+flatpak --user config --set languages en
+flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# A codec that is not free comes with the runtimes by itself: not here.
+flatpak --user mask org.freedesktop.Platform.openh264 >/dev/null
+# No folder of the person's but ~/user, whatever the app asks for.
+flatpak --user override --nofilesystem=host:reset --filesystem='~/user'
+cat $FLATPAK_USER_DIR/overrides/global
+# shellcheck disable=SC2046 # one word an app
+python3 -B "$here/trial.py" $(for g in "$@"; do sed -n "s/^$g: //p" "$here/groups"; done)
+df -h /var/lib/t1910 | tail -1

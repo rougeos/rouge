@@ -1,0 +1,34 @@
+#!/usr/bin/python3 -IS
+"""T1910's trial, never to land. Stands in for bwrap (FLATPAK_BWRAP) and changes what an app gets as its Home:
+  today    nothing is changed: the Home is a folder in memory, gone when the app ends
+  ro       the Home's own level refuses to be written; what is mounted in it stays as it is
+  seventh  the Home is a folder of the app's own on the disk
+What the app declares as persistent stays with all three. A sub-sandbox without the app's data gets none of it."""
+import os, sys
+# trial.py writes a copy for each trial, with these filled in.
+MODE, HOME, APP, OWN, OUT = "", "", "", "", ""
+
+real, args = "/usr/bin/bwrap", sys.argv[1:]
+mode, home, app = MODE, HOME, APP
+if len(args) < 3 or args[0] != "--args":
+    os.execv(real, [real, *args])
+fd, rest = int(args[1]), args[2:]
+command = os.path.basename((rest[1:] if rest[0] == "--" else rest)[0])
+if command in ("xdg-dbus-proxy", "ldconfig"):
+    os.execv(real, [real, *args])
+at, given = os.lseek(fd, 0, os.SEEK_CUR), b""
+while piece := os.pread(fd, 1 << 20, at + len(given)):
+    given += piece
+words = given.decode(errors="replace").split("\0")
+# What is mounted at the Home or in it: the names that are no writing of the app's.
+mounts = [words[i + 2] for i, w in enumerate(words[:-2]) if w in ("--bind", "--ro-bind", "--bind-data", "--ro-bind-data", "--file", "--symlink", "--bind-try", "--ro-bind-try", "--dev-bind") and (words[i + 2] + "/").startswith(home + "/")]
+mounts += [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("--dir", "--tmpfs") and (words[i + 1] + "/").startswith(home + "/")]
+has_data = f"{home}/.var/app/{app}" in mounts
+is_kept_whole = any(w in ("--bind", "--bind-try") and words[i + 2] == home for i, w in enumerate(words[:-2]))
+with open(f"{OUT}/mounts", "a") as out:
+    out.write(f"{mode} {'app' if has_data else 'sub-sandbox without data'}{' (declares its whole Home as persistent)' if is_kept_whole else ''}: {' '.join(sorted(set(mounts)))}\n")
+if mode != "today" and has_data and not is_kept_whole:
+    if mode == "ro":
+        os.execv(real, [real, "--tmpfs", home, "--args", str(fd), "--remount-ro", home, *rest])
+    os.execv(real, [real, "--bind", OWN, home, "--args", str(fd), *rest])
+os.execv(real, [real, *args])
