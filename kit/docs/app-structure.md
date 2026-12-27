@@ -414,6 +414,34 @@ write throws "database or disk is full", which the app shows as it shows any wri
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
 
+## The app's small state
+
+`await LiveDb.openState("windows.sqlite")` opens the database of what has to be saved even when the
+disk is full: windows, open folders, panel sizes (T2063, D554). It answers, and does not throw for
+either of these:
+
+```ts
+const state = await LiveDb.openState("windows.sqlite");
+if (state.db === undefined) return; // state.reason: "noFolder", "noRoom" or "inUse": keep it in memory
+if (state.isNew) createTables(state.db);
+```
+
+- **What goes there** is what may be lost with the machine: the folder is in no history and no backup,
+  and has no checksums. Settings, drafts and the record of work stay in `data/`.
+- **The room** is about 1 MB: 512 KB of free pages in the file for new rows, and a log of 512 KB that
+  stays when the database closes. Past it a write needs free disk. Without, it throws as any write does
+  and the rows stay as they were.
+- **One question** for every database of the framework's: `isDiskFull(error)`.
+- **`isNew`** is true while it holds no table: the first start, or one that was damaged or gone and was
+  made anew. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next
+  start; until then the app keeps its state in memory and says nothing was remembered.
+- **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
+  from starting over, and it then grows into the disk. Live queries read and let go.
+- **Two connections** (`openState` twice, one on a worker) see each other's rows. One that writes while
+  the other does is told "database is locked" at once, full disk or not.
+- **A power cut** may lose the last writes, never the file.
+- A Mac has no such folder: the database is in `data/`, with no promise about room.
+
 ## Work under way
 
 An app says that it is doing something a quit would cut short, and the person is asked before the

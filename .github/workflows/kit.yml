@@ -628,6 +628,16 @@ jobs:
         cat "$KIT_CI_LOGS/fs-volumes.log"
         printf 'fs-volumes\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
         exit "$code"
+    - name: An app's small state on a full volume
+      # On the runner itself, as the step above: it mounts.
+      if: ${{ !cancelled() && matrix.suite == 'unit' }}
+      timeout-minutes: 8
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/state-room.sh >"$KIT_CI_LOGS/state-room.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/state-room.log"
+        printf 'state-room\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
     - name: Summary
       if: ${{ !cancelled() }}
       run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "${{ matrix.suite }} ($RUNNER_ARCH)"

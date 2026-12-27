@@ -1,0 +1,155 @@
+// The database of an app's small state (`LiveDb.openState`, T2063) and `isDiskFull`, on a disk with
+// room. What it does on a full one is shown by trial/full-volume.mjs, which mounts a volume. The cases
+// that open one need the native module (KIT_ADDON, or a built target/addon) and are skipped without.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+
+const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../target/addon/kit_node_host.node", import.meta.url));
+const hasAddon = existsSync(addon);
+process.env.KIT_ADDON = addon;
+const needsAddon = { skip: !hasAddon && "no native module here" };
+
+mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
+const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
+const homes = mkdtempSync(join(tmpdir(), "kit-state-test-"));
+process.on("exit", () => {
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(homes, { recursive: true, force: true });
+});
+const bundle = join(dir, "live.mjs");
+await build({
+  stdin: { contents: 'export * from "./src/index.ts";', resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "ts" },
+  outfile: bundle,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "bun:sqlite", "bun:jsc", "node:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  logLevel: "error",
+});
+const { LiveDb, isDiskFull } = await import(pathToFileURL(bundle).href);
+
+const ID = "com.example.Notes";
+let made = 0;
+/** This process is the app from now on, with a new folder `reserved` of its own. */
+function be() {
+  const home = join(homes, `${++made}`, ID);
+  const reserved = join(home, "reserved");
+  mkdirSync(reserved, { recursive: true, mode: 0o700 });
+  Object.assign(process.env, { KIT_APP_ID: ID, ROUGE_RESERVED_DIR: reserved });
+  delete process.env.XDG_DATA_HOME;
+  return reserved;
+}
+
+const rows = (db) => db.get("SELECT count(*) AS n FROM win").n;
+/** Opens the state, with one row in a table. */
+async function withRow() {
+  const opened = await LiveDb.openState("windows.sqlite");
+  opened.db.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
+  opened.db.run("INSERT OR IGNORE INTO win VALUES (1)", [], ["win"]);
+  return opened;
+}
+
+test("isDiskFull is true of a database that is full, and of nothing else", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE t (b BLOB); PRAGMA max_page_count = 3");
+  const thrown = (run) => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+    assert.fail("nothing was thrown");
+  };
+  assert.equal(isDiskFull(thrown(() => db.exec("INSERT INTO t VALUES (zeroblob(100000))"))), true);
+  assert.equal(isDiskFull(thrown(() => db.exec("INSERT INTO nowhere VALUES (1)"))), false);
+  assert.equal(isDiskFull(Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL", errno: 13 })), true, "Bun's");
+  assert.equal(isDiskFull(Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY", errno: 5 })), false, "Bun's");
+  for (const other of [undefined, null, "disk is full", new Error("database or disk is full"), Object.assign(new Error(), { code: "ENOSPC", errno: -28 })]) {
+    assert.equal(isDiskFull(other), false, String(other));
+  }
+});
+
+test("an app with no folder is told so, and nothing is made", async () => {
+  const reserved = be();
+  delete process.env.ROUGE_RESERVED_DIR;
+  assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "noFolder" });
+  assert.deepEqual(readdirSync(reserved), []);
+});
+
+test("it opens new, with its room in the file and in the log, and both stay when it closes", needsAddon, async () => {
+  const reserved = be();
+  const first = await withRow();
+  assert.equal(first.isNew, true);
+  assert.equal(first.path, join(reserved, "windows.sqlite"));
+  first.db.raw.close();
+  for (const file of ["windows.sqlite", "windows.sqlite-wal"]) assert.ok(statSync(join(reserved, file)).size >= 512 * 1024, file);
+  const again = await LiveDb.openState("windows.sqlite");
+  assert.equal(again.isNew, false);
+  assert.equal(rows(again.db), 1);
+  assert.equal(again.db.get("SELECT count(*) AS n FROM sqlite_schema").n, 1, "nothing of the room's own is left");
+  again.db.raw.close();
+});
+
+test("a second connection of the same app opens and writes", needsAddon, async () => {
+  be();
+  const first = await withRow();
+  const second = await LiveDb.openState("windows.sqlite");
+  second.db.run("INSERT INTO win VALUES (2)", [], ["win"]);
+  assert.equal(rows(first.db), 2);
+  second.db.raw.close();
+  first.db.raw.close();
+});
+
+test("an app cannot load an extension into it", needsAddon, async () => {
+  be();
+  const { db } = await withRow();
+  assert.throws(() => db.raw.get("SELECT load_extension(?)", [addon]), /not authorized/);
+  db.raw.close();
+});
+
+test("a damaged one, or one that is gone, is made anew and said to be new", needsAddon, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const reserved = be();
+  const path = join(reserved, "windows.sqlite");
+  (await withRow()).db.raw.close();
+  // Not a database at all, then one whose pages are broken behind a sound first one.
+  for (const damage of [() => writeFileSync(path, "x".repeat(8192)), () => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(8192, 0x5a)]))]) {
+    // The log holds the pages too: without it the file is what is read.
+    rmSync(`${path}-wal`, { force: true });
+    damage();
+    const opened = await LiveDb.openState("windows.sqlite");
+    assert.equal(opened.isNew, true);
+    opened.db.raw.close();
+    (await withRow()).db.raw.close();
+  }
+  rmSync(path);
+  const gone = await LiveDb.openState("windows.sqlite");
+  assert.equal(gone.isNew, true);
+  gone.db.raw.close();
+});
+
+test("one that another process has open is in use, and is left as it is", needsAddon, async () => {
+  const reserved = be();
+  (await withRow()).db.raw.close();
+  const path = join(reserved, "windows.sqlite");
+  const holder = spawn(process.execPath, ["-e", `const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(${JSON.stringify(`${pathToFileURL(path).href}?vfs=unix-excl`)});
+    db.exec("INSERT INTO win VALUES (7)"); console.log("held"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((resolve) => holder.stdout.once("data", resolve));
+  try {
+    assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "inUse" });
+  } finally {
+    await new Promise((resolve) => holder.once("exit", resolve).kill("SIGKILL"));
+  }
+  const after = await LiveDb.openState("windows.sqlite");
+  assert.equal(rows(after.db), 2);
+  after.db.raw.close();
+});
