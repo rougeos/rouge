@@ -151,7 +151,7 @@ test("a name edited in its row reads no row again, and sends none", async () => 
   assert.deepEqual(await sent({ ...given, edit: edit() }), []);
   // Another object at each render, as an app gives it; then a refused name.
   assert.deepEqual(await sent({ ...given, edit: edit() }), []);
-  assert.deepEqual(await sent({ ...given, edit: edit({ isInvalid: true }) }), []);
+  assert.deepEqual(await sent({ ...given, edit: edit({ error: "Name already in use." }) }), []);
   assert.deepEqual(await sent(given), []);
   assert.equal(count.reads, 0);
 });
