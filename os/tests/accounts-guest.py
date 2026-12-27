@@ -35,6 +35,7 @@ import collections
 import contextlib
 import ctypes
 import errno
+import glob
 import hashlib
 import json
 import os
@@ -2911,12 +2912,12 @@ def cmd_stopanswers(user):
     request that is never let go."""
     res = {}
 
-    def held(op, *args):
+    def held(op, *args, at_step=f"answer {user} 1"):
         for p in (PAUSE, PAUSED):
             if os.path.exists(p):
                 os.unlink(p)
         with open(PAUSE, "w") as f:
-            f.write(f"answer {user} 1\n")
+            f.write(at_step + "\n")
         got = {}
         th = threading.Thread(target=lambda: got.update(r=fe(op, *args)))
         th.start()
@@ -2972,6 +2973,37 @@ def cmd_stopanswers(user):
             os.unlink(p)
     res["unanswered"] = not got.get("r", (True,))[0]
     res["stop_bounded"] = took
+    start()
+
+    # A sign-in that waits for the account's lock behind a sign-out held under
+    # it, then everyone signed out, then the hold let go.
+    def begun(op, at):
+        end = time.time() + 60
+        while time.time() < end:
+            if any(isinstance(e, dict) and e.get("event") == "start" and e.get("op") == op
+                   for e in log_entries(ops_log(at).decode("utf-8", "replace"))):
+                return True
+            time.sleep(0.05)
+        return False
+
+    cmd_prep(user, "in")
+    at = len(ops_log())
+    req, got, res["held_under_lock"] = held("signout", user, at_step=f"signout-space {user} 1")
+    queued = {}
+    second = threading.Thread(target=lambda: queued.update(r=fe("signin", user, env={"PASSWORD": S["users"][user]["pw"]})))
+    second.start()
+    res["queued"] = begun("signin", at)
+    stopping, took = stop()
+    res["all_out"] = begun("signout-all", at)
+    time.sleep(0.5)
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    req.join(120)
+    second.join(120)
+    stopping.join(330)
+    res["queued_answer"] = queued.get("r", (False, {}, 0))[:2]
+    res["open_after_the_stop"] = [_mounted(f"/home/{user}"), sorted(glob.glob(f"/dev/mapper/home-{user}*"))]
+    res["stop_queued"] = took
     start()
     cmd_prep(user, "out")
     return res

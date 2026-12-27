@@ -252,10 +252,12 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             }
             Err(None) => return,
         };
-        // A stop of the service waits for this answer (own.rs, `Requests`).
-        let _answering = crate::own::under_way();
         let (raw, out) = block.parts();
+        let mut answering = None;
         let answer = read_by(&mut s, &mut raw[..length], end).map(|()| {
+            // A stop of the service waits for this answer (own.rs, `Requests`),
+            // from when its bytes are here: not for a caller that sends none.
+            answering = Some(crate::own::under_way());
             match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, out)) {
                 Some(n) => check(&s, &out[..n]),
                 None => Answer::Unavailable("request"),
@@ -267,6 +269,7 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         if ended(leader) || s.write_all(answer.line().as_bytes()).is_err() {
             return;
         }
+        drop(answering);
     }
 }
 

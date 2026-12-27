@@ -1614,6 +1614,11 @@ static ALL_OUT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 /// to end it. The sign-in is answered `Busy`.
 pub struct SigningAllOut;
 
+/// Whether everyone is being signed out.
+pub fn signing_all_out() -> bool {
+    ALL_OUT.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
 impl SigningAllOut {
     pub fn begin() -> SigningAllOut {
         ALL_OUT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -2999,7 +3004,7 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
 /// refusal for room is `NoDiskSpace`: a person told that deletes files, which
 /// does nothing for a disk that fails or a resize that was killed.
 fn resize_at_sign_in(user: &str, dir: &File, to: u64, budget: Duration, what: &str) -> Res<()> {
-    let all_out = || (ALL_OUT.load(std::sync::atomic::Ordering::SeqCst) > 0).then_some(Stop::Closing);
+    let all_out = || signing_all_out().then_some(Stop::Closing);
     match resize_for(user, dir, to, budget, None, &all_out) {
         Resized::Done => Ok(()),
         Resized::NoRoom(e) => Err(format!("NoDiskSpace: the folder of {user} could not be {what}: {e}")),

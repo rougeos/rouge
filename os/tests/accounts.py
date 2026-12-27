@@ -583,6 +583,16 @@ def part_o():
            "a sign-out held where its lock is dropped, let go 1 s into the stop: the stop is still waiting then, the "
            "sign-out is answered and has its end line in ops.log; a request never let go holds the stop 2 s and "
            "not more (the stop is over within 10 s)",
+           ok, json.dumps({k: v for k, v in r.items() if "queued" not in k and k not in ("held_under_lock", "all_out",
+                           "open_after_the_stop")}, indent=1))
+
+    ok = (r["held_under_lock"] and r["queued"] and r["all_out"] and r["stop_queued"].get("rc") == 0
+          and r["queued_answer"][0] is False and "was not opened" in r["queued_answer"][1].get("error", "")
+          and refused_by_the_stop(r["queued_answer"][1]) and r["open_after_the_stop"] == [False, []])
+    record("O35", "A sign-in that waits its turn while everyone is signed out opens nothing (T2027)",
+           "a sign-in that waits for the account's lock behind a sign-out held under it, then the service's stop, then "
+           "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
+           "account is mounted and no mapping of it is left",
            ok, json.dumps(r, indent=1))
 
     b.poweroff()
@@ -1140,6 +1150,13 @@ def power_calibrate(b, users):
     return seen
 
 
+def refused_by_the_stop(reply):
+    """The one refusal that a clean stop is expected to give a request (T2027):
+    `Busy`, because everyone is being signed out."""
+    error = (reply or {}).get("error", "")
+    return error.startswith("Busy: ") and error.endswith("stopped: the folder is being closed")
+
+
 def part_b(kind):
     n = B_SHORT_SPLIT[kind] if A.short else COUNTS["B"]
     b = new_box(f"B-{kind}")
@@ -1149,7 +1166,7 @@ def part_b(kind):
     pcal = {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
-    inflight = {"completed": 0, "failed": 0}
+    inflight = {"completed": 0, "failed": 0, "refused": 0}
     t0 = time.time()
     attempts = 0
     plan = ops_plan(n)
@@ -1213,8 +1230,12 @@ def part_b(kind):
                 # error, not a miss.
                 if r.get("ok"):
                     inflight["completed"] += 1
+                elif refused_by_the_stop(r.get("reply")):
+                    inflight["refused"] += 1
                 else:
                     inflight["failed"] += 1
+                    # The guest's state is this one's copy at its next command.
+                    b.guest_fresh = False
                     b.state["events"].append({"t": time.time(), "kind": "restart-request-failed", "op": opid,
                                               "request": op, "reply": r.get("reply")})
         if was_landed:
@@ -1261,6 +1282,7 @@ def part_b(kind):
     if kind == "restart":
         counts["inflight_completed"] = inflight["completed"]
         counts["inflight_failed"] = inflight["failed"]
+        counts["inflight_refused"] = inflight["refused"]
     need_passwd = -(-n // 3)
     note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
     note += "\n/home free (MiB) at start and every 10 attempts: " + ", ".join(
@@ -1268,7 +1290,7 @@ def part_b(kind):
     note += "\nspace at the end: " + json.dumps(spaces[-1][1])[:3000]
     if kind == "restart":
         failed = [e for e in b.state["events"] if e.get("kind") == "restart-request-failed"]
-        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed"
+        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed, {inflight['refused']} refused because everyone was being signed out"
         note += "".join(f"\n  failed: {json.dumps(e)[:400]}" for e in failed)
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 

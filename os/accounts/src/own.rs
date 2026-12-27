@@ -714,6 +714,12 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, false, true);
             return Ok(json!({"already": true, "signins": signins, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
+        // Nothing is opened for a person who would be put out at once. Looked at
+        // under the account's lock: a sign-in that looked before everyone was
+        // being signed out holds it, and is signed out after.
+        if space::signing_all_out() {
+            return Err(format!("Busy: the folder of {name} was not opened: stopped: the folder is being closed"));
+        }
         let cleared = folder::clear_stale(name)?;
         // The full check before anything is opened, mounted or any user ID
         // used; then the volume is opened with the key it gave. Then, under
@@ -1517,7 +1523,6 @@ fn op_signout_all(_req: &Value) -> R {
         }
     }
     let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
-    let _all = space::SigningAllOut::begin();
     let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
@@ -2080,6 +2085,8 @@ fn serve_one(mut stream: UnixStream) {
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
     let mut answering = None;
+    // Raised by `signout-all`, until its own answer is written.
+    let mut all_out = None;
     util::zero_bytes(&mut line);
     serving(&stream);
     let (mut resp, op, user) = match parsed {
@@ -2088,6 +2095,7 @@ fn serve_one(mut stream: UnixStream) {
             let user = s(&req, "user").unwrap_or("").to_string();
             // The stop's own request is not one that a stop waits for.
             answering = (op != "signout-all").then(under_way);
+            all_out = (op == "signout-all").then(space::SigningAllOut::begin);
             log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
@@ -2140,6 +2148,7 @@ fn serve_one(mut stream: UnixStream) {
     util::scrub(&mut resp);
     // Answered: what is left is a hold that lasts as long as its caller.
     drop(answering);
+    drop(all_out);
     // A floor held for an update lasts as long as the caller's connection,
     // and `HOLD_CEILING` from its start at most.
     if let Some(h) = hold {
