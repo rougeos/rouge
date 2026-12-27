@@ -16,6 +16,7 @@ import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
+import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
 import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -35,6 +36,8 @@ export class HostNode {
   seq = 0;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
+  /** The password it asks for, the first it was given, and what that one's handle has it do (password.ts). */
+  passwordField: PasswordField | undefined;
   /** The children it was made with, until it is sent (`send`). */
   firstChildren: Instance[] = [];
   isSent = false;
@@ -846,6 +849,10 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (type === "input") {
     if (p.placeholder != null) w.placeholder = String(p.placeholder);
     if (p.secure) w.secure = true;
+    if (p.password) {
+      w.password = wirePassword(p.password);
+      w.secure = true;
+    }
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
@@ -962,11 +969,23 @@ function isTextContent(c: unknown) {
 const pendingInputs = new Set<HostNode>();
 
 function syncInput(node: HostNode, value: unknown) {
-  if (value === undefined) return;
+  if (value === undefined || node.passwordField) return;
   const v = value == null ? "" : String(value);
   if (v === node.nativeValue) return;
   node.nativeValue = v;
   ops.push(["v", node.id, v, node.seq]);
+}
+
+/** An input keeps the first password it is given, for good: what comes from the host is that one's. */
+function syncPassword(node: HostNode, password: Password | undefined) {
+  if (!password || node.passwordField) return;
+  node.passwordField = {
+    password,
+    clear: () => { ops.push(["cp", node.id]); scheduleFlush(); },
+    focus: () => native.focus(node),
+    isMounted: () => isMounted(node),
+  };
+  setPasswordField(node.passwordField);
 }
 
 // ------------------------------------------------------------------ events
@@ -1317,6 +1336,7 @@ function handle(m: any, traced = false) {
           }
         }
         break;
+      case "password": if (node.passwordField) hearPassword(node.passwordField, m); break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
@@ -1474,7 +1494,8 @@ function send(n: Instance) {
   n.wire = withAskedSize(n, wire);
   ops.push(["c", id, KINDS[type], n.wire]);
   if (type === "input") {
-    n.nativeValue = props.value ?? props.defaultValue ?? "";
+    syncPassword(n, props.password);
+    n.nativeValue = n.passwordField ? "" : (props.value ?? props.defaultValue ?? "");
     if (n.nativeValue) ops.push(["v", id, n.nativeValue, 0]);
   }
   if (type === "tlist") syncRecords(n, [], props.items ?? []);
@@ -1685,6 +1706,7 @@ export const hostConfig: any = {
     node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
+    if (node.passwordField) leavePasswordField(node.passwordField);
     // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
     if (!flushQueued) dropBytes();
   },
@@ -1704,7 +1726,10 @@ export const hostConfig: any = {
     if (next.draggable && !handles.has(node)) handles.set(node, undefined);
     if (patch) ops.push(["u", node.id, patch]);
     if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
-    if (type === "input") syncInput(node, next.value);
+    if (type === "input") {
+      syncPassword(node, next.password);
+      syncInput(node, next.value);
+    }
     if (type === "image") releaseBytes(bytesOf({ image: prevImage }));
   },
   hideInstance(node: HostNode) {

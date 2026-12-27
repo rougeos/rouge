@@ -156,6 +156,23 @@ const _: fn(BindTarget) = |t| match t {
     BindTarget::Opacity | BindTarget::X | BindTarget::Y | BindTarget::Scale | BindTarget::Rotate | BindTarget::Blur | BindTarget::W | BindTarget::H | BindTarget::Unknown => {}
 };
 
+/// A text input that asks for a password (D248): its text stays in the backend, which tells the
+/// interface what [`crate::protocol::Event::Password`] has and no more. Always a secure input of one
+/// line, whatever else the element says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct Password {
+    /// The interface's number for it, by which another input repeats it.
+    pub key: u64,
+    /// The password this one has to be the same as.
+    #[serde(default)]
+    pub repeats: Option<u64>,
+}
+
+impl Password {
+    /// The most bytes it takes: the most the accounts service reads of a password as typed.
+    pub const MAX_BYTES: usize = 1024;
+}
+
 /// A binding from a named shared value (a scroll offset or a drag) to one property, evaluated
 /// on the drawing thread every frame the source moves: no rebuild and no event to the interface.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -571,6 +588,8 @@ pub struct Rare {
     /// T639). Spent at that first focus, however it comes: focus by code, Tab or `autofocus`
     /// shows it; a click places its own caret.
     pub initial_selection: Option<InitialSelection>,
+    /// The input asks for a password, whose text the interface is never told ([`Password`]).
+    pub password: Option<Password>,
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
     /// Shared-element transition id: an element leaving and one arriving with the same id

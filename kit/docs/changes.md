@@ -58,6 +58,14 @@ Each entry says what changed, and one of:
 - **Note. The notifications of apps come to the desktop** (T1832): `takeAppNotices` of `@rouge-kit/system`
   is for the desktop's program alone. An app sends its own through the portal; a call for it in the framework
   comes later.
+- **New. An app asks for a password and never has it: `PasswordInput`, with `usePassword()` of
+  `@rouge-kit/react`** (D248, T1825; [protocol.md](protocol.md), "Passwords"). The handle says whether
+  something was typed (`isEmpty`) and whether two fields hold the same (`usePassword({ repeats })`,
+  `isSame`); `clear()` empties the field and `focus()` gives it the keyboard. Of the keys pressed in it
+  the app hears Return, Escape, Tab and those with Command or Control. It is emptied when it leaves and
+  after five minutes without a key (`onExpire`: empty what belongs with it). One field for one handle, and
+  for good: a field for another is another element, with a `key`. Sending one to a service of
+  ours comes next; until then a page has nothing to do with what is typed.
 - **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
   pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
   go. `onPress` runs when it did. A `Pressable` that shows its click another way takes
