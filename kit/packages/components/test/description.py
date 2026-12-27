@@ -16,6 +16,12 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   outside nor in the inspect tree.
 - `description.password-typed`: Linux, with real keys: the app says each letter typed as one dot
   come, and one taken away as one dot gone; neither are the letters in anything it says then.
+- `description.menu-rows`: in a menu we draw, each row under a heading is described by it, so that two
+  rows of the same name are told apart; one after a separator is under none (T1912).
+- `description.menu-press`: each of those two rows, pressed as assistive technology does, is the one
+  chosen.
+- `description.menu-system`: macOS, the system's own menu with the same entries: each heading is told
+  in its place above its rows, as an item that cannot be chosen.
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration. On Linux so does the application that holds the window (T981). On macOS that
@@ -52,6 +58,9 @@ APPLICATION = "AXApplication" if IS_MAC else "75"
 PASSWORD = "AXSecureTextField" if IS_MAC else "40"
 # What a field that can be typed in says: AT-SPI's editable, enabled and focusable.
 TYPED_IN = ["enabled"] if IS_MAC else [7, 8, 11]
+ROW = "AXMenuItem" if IS_MAC else "35"
+# app/description.tsx's menu: each row, and the heading it is under.
+ROWS = [("Force Quit", "Messages is not answering"), ("Force Quit", "Photos is not answering"), ("Settings", None)]
 SECRET = "Kumquat7"  # what app/description.tsx's Fill puts in the password field
 REFUSED = "this system does not let the check read other apps (the Accessibility permission)"
 
@@ -107,6 +116,17 @@ def mac_reader(pid):
                         n.get("help"), n.get("value"), ["enabled"] if n.get("enabled") else []) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
+
+
+def press_row(pid, heading):
+    """The menu's row under that heading, pressed from outside; the answer."""
+    if IS_MAC:
+        r = subprocess.run([os.path.join(macax().name, "macax"), str(pid), "press", heading], capture_output=True, text=True, timeout=30)
+        return r.stdout.strip() or f"exit {r.returncode}"
+    from atspi import Client
+    client = Client(pid)
+    under = [n for n in client.walk() if str(n["role"]) == ROW and heading in client.prop(n["path"], "Accessible", "Description")]
+    return client.call(under[0]["path"], "org.a11y.atspi.Action.DoAction", "0") if under else "no such row"
 
 
 def described(seen):
@@ -191,6 +211,38 @@ def password(a, read):
            "changes": [l.split(" ", 1)[1] for l in ev.lines if "TextChanged" in l][:8]})
 
 
+def menu(a, read):
+    """The menu we draw, read from outside and in the inspect tree, and its rows pressed from outside."""
+    walk = lambda n: [n, *(m for c in n.get("children") or [] for m in walk(c))]
+    rows = lambda seen: [(e.name, e.description) for e in seen if e.role == ROW]
+    a.action("apps")
+    a.inspect.idle(5)
+    got = rows(until(read, lambda s: len(rows(s)) == len(ROWS)))
+    inside = [(n.get("label"), n.get("description")) for n in walk(a.tree()) if n.get("role") == "menuitem"]
+    check("description.menu-rows", got == inside == ROWS, {"read": got, "inspect": inside})
+    chosen = []
+    for name, (_, heading) in zip(("photos", "messages"), reversed(ROWS[:2])):
+        if not any(n.get("role") == "menuitem" for n in walk(a.tree())):
+            a.action("apps")
+            a.inspect.idle(5)
+            until(read, lambda s: len(rows(s)) == len(ROWS))
+        answer = press_row(a.p.pid, heading)
+        said = until(lambda: (find(a.tree(), "chosen") or {}).get("label"), lambda label: label == f"Chosen: {name}")
+        chosen.append((name, answer, said))
+        until(lambda: [n for n in walk(a.tree()) if n.get("role") == "menuitem"], lambda left: not left)
+    check("description.menu-press", all(label == f"Chosen: {name}" for name, _, label in chosen), {"row, answer, the app": chosen})
+
+
+def system_menu(a):
+    """The same menu as macOS shows it. The app ends with it open."""
+    read = mac_reader(a.p.pid)
+    items = lambda seen: [(e.name, bool(e.states)) for e in seen if e.role == ROW and e.name]
+    a.action("apps")
+    got = items(until(read, lambda s: items(s)))
+    want = [item for name, heading in ROWS for item in ([(heading, False)] if heading else []) + [(name, True)]]
+    check("description.menu-system", got == want, {"read": got})
+
+
 def run(a):
     tree = a.tree()
     inside = {id: (find(tree, id) or {}).get("description") for id in ("empty", "save", "plain", "long-status")}
@@ -215,6 +267,7 @@ def run(a):
     after = described(until(read, lambda s: described(s).get("Save") == "Saved"))
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
     password(a, read)
+    menu(a, read)
 
 
 def main():
@@ -223,7 +276,7 @@ def main():
     names = {}
     try:
         with tempfile.TemporaryDirectory(prefix="kit-declared-") as work:
-            for n, (name, env) in enumerate([("Descriptions", None), ("Another App", None), ("Titles", {"WINDOW_TITLE": "Documents"})]):
+            for n, (name, env) in enumerate([("Descriptions", {"KIT_SYSTEM_MENUS": "0"}), ("Another App", None), ("Titles", {"WINDOW_TITLE": "Documents"})]):
                 # As scroll_into_view.py: on macOS the renderer chooses what draws.
                 a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", n=n,
                         cwd=declared(os.path.join(work, str(n)), name), painter="shipped" if IS_MAC else "cpu", env=env)
@@ -233,10 +286,12 @@ def main():
                     a.inspect.idle(5)
                     if n == 0:
                         run(a)
-                    if env:
+                    if name == "Titles":
                         titles, told = window_titles(a)
                     else:
                         names[name] = window_names(a)
+                    if IS_MAC and n == 1:
+                        system_menu(a)
                 finally:
                     a.stop()
         check("description.window-name", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == [name]) for name, got in names.items()), names)

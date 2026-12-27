@@ -5,7 +5,8 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:34Z
+updated: 2026-12-27T05:14Z
+blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).
 parent: T1642
 ---
 
@@ -30,3 +31,4 @@ It needs an app that stays open over a step back and a new update, so nobody mee
 - 2026-12-27T03:23Z assigned: t1138-app-names
 - 2026-12-27T03:26Z started
 - 2026-12-27T03:34Z Patch 0011 written and pushed (007959921). Reproduced with the unpatched Flatpak (second removal under a running app: Directory not empty); with the patch three rounds end well. Image check F25 is in the same run.
+- 2026-12-27T05:14Z blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).

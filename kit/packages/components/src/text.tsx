@@ -7,7 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 
 /**
  * Text: 13 / 18 primary ink by default, not selectable. `$size` walks the ladder (tokens.md),
- * `$tone` the ink roles, `$truncate` keeps it to one line with an ellipsis. There is no optical
+ * `$tone` the ink roles, `$truncate` keeps it to one line that fades where it is cut. There is no optical
  * nudge: Inter's capitals centre in the line box already (kit/design/tokens.md).
  */
 export const Text = tiwi.text`
@@ -29,7 +29,7 @@ export const Text = tiwi.text`
     },
     weight: { normal: "font-normal", medium: "font-medium", semibold: "font-semibold" },
     mono: "font-mono",
-    truncate: "truncate",
+    truncate: "truncate-fade",
     $defaultVariants: { size: "xs", tone: "primary" },
   }}
 `;

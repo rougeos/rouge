@@ -293,9 +293,15 @@ export async function startFiles(
             stop = browser.subscribeVisit(cancelShow);
             return true;
           },
-          onPresented(state) {
-            resolve(state && valid() && state === browser.get() && state.path === path
-              && state.selected.length === 1 && state.selected[0] === name ? { kind: "shown" } : noAnswer);
+          async onPresented(state) {
+            if (!state || signal.aborted || state !== browser.get() || state.path !== path
+              || state.selected.length !== 1 || state.selected[0] !== name) {
+              resolve(noAnswer);
+              return;
+            }
+            const reading = cache.pendingMountRead(path, listing, signal);
+            const same = !reading || await reading;
+            resolve(same && valid() && state === browser.get() ? { kind: "shown" } : noAnswer);
           },
         }));
         return await promise;

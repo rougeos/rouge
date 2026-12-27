@@ -55,6 +55,7 @@ mod paint;
 #[cfg(target_os = "linux")]
 mod painter;
 mod paragraph;
+mod password;
 mod picture;
 #[cfg(target_os = "linux")]
 mod ping;
@@ -75,6 +76,12 @@ mod scroll_record;
 pub mod surface;
 mod system_menus;
 mod resized;
+#[cfg(test)]
+mod renderer_faults;
+#[cfg(test)]
+mod renderer_limits;
+#[cfg(all(test, target_os = "linux"))]
+mod renderer_signals;
 mod restore;
 mod rows;
 mod scene;
@@ -514,8 +521,8 @@ fn run_loop(w: WindowSpec) {
         code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
     ));
     script_fonts::set(&w.fonts.scripts);
-    // Square selection highlights (paint::selection_look), set before the first frame.
-    paint::selection_look();
+    // Square selection highlights and the size of emoji, set before the first frame.
+    paint::text_look();
     window::start(w.title_bar, w.shell);
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
     first_content::set_opening_size((w.width, w.height));

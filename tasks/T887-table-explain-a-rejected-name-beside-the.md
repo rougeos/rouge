@@ -1,11 +1,11 @@
 ---
 id: T887
 title: Table — Explain a rejected name beside the inline editor
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:13Z
+updated: 2026-12-27T03:55Z
 parent: T634
 preview: canvas kit/t887-edit-error: Table: why a name is refused
 ---
@@ -38,7 +38,7 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
 ## Done when
 
 - [x] Keep the duplicate name visible beside the field at 680 × 360. Preserve focus, the draft, keyboard actions and the positions of other rows.
-- [ ] Check the top and bottom rows as the table scrolls. Clear the warning on correction, cancel or end of editing. Tell Apps how to use it in T634.
+- [x] Check the top and bottom rows as the table scrolls. Clear the warning on correction, cancel or end of editing. Tell Apps how to use it in T634.
 
 ## Log
 
@@ -88,3 +88,22 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
   - Not verified: x86_64, a try by hand in a window on the Mac, right to left.
 - 2026-12-27T02:09Z checked: Keep the duplicate name visible beside the field at 680 × 360. Preserve focus, the draft, keyboard actions and the positions of other rows.
 - 2026-12-27T02:13Z The coordinator has read it and taken 58055e9ee into the thirty-sixth build. Apps is told how to use it when it is on main.
+- 2026-12-27T03:53Z It is on main as de771b416, part of the thirty-sixth build, and compared with this branch's head: the field and its check are the same, and the table differs only by the text colors of T862.
+  - Apps is told how to use it when the coordinator says so; that question is sent.
+- 2026-12-27T03:53Z blocked: the coordinator's word that Apps can be told
+- 2026-12-27T03:54Z checked: Check the top and bottom rows as the table scrolls. Clear the warning on correction, cancel or end of editing. Tell Apps how to use it in T634.
+- 2026-12-27T03:54Z Apps is told how to use it, on the coordinator's word: the shape of the error field, when to give it and take it away, and that Files' own message goes.
+  - The last item is ticked on the check in job gh-52040056819 (Linux, arm64), where all 14 of its readings pass:
+  - On the last row, with no room below, the reason is above the field. While the list glides it keeps its place at the field.
+  - It hides when its row leaves the view at the top or the bottom, and is back with the row and its draft.
+  - It goes when the draft changes and at Escape. The table does not clear it by itself: the app takes it away, and Apps is told so.
+  - Not verified: x86_64 by me, a try by hand in a window on the Mac, right to left.
+- 2026-12-27T03:55Z done
+
+## Result
+
+On main in de771b416 (the thirty-sixth). A name that a table refuses has its reason in a small bubble under the field, with a red border and a red ring round it.
+
+- No row moves. On the last rows the bubble is above the field, it goes with the row while the list scrolls, and it hides when the row leaves the view.
+- An app gives the reason in edit.error and takes it away in onChange and onCancel. Apps knows.
+- Not tried by hand in a window on a Mac, nor in a right to left layout.

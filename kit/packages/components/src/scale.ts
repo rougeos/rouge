@@ -36,14 +36,14 @@ export interface ControlMetrics {
   box: number;
   /**
    * Lowers a control's label by this much (pt; raises it, below zero), so that its glyphs sit on
-   * whole device pixels at scales 1 and 2. A line of an odd number of points (15, 17) centred in
+   * whole device pixels at scales 1 and 2. A line of an odd number of points (15) centred in
    * a control of even height starts on a half point, and the renderer rounds twice: the text's
    * box to the device pixel (half up), then the baseline within the line; the control itself may
    * sit on a half point too (a copy button in a code view's header). Each size's value is the
    * middle of the range that draws its glyphs on the device pixels they had on the earlier, taller
    * lines in all four cases (scale 1 and 2, the control on a whole or a half point), measured
-   * pixel for pixel in the canvas (T212): small 0.25 to 0.44, regular 0 to 0.19, large -0.25 to
-   * -0.06. Applied to the label only (`labelStyle`), so icons and boxes beside it stay centred,
+   * pixel for pixel in the canvas (T212): small 0.25 to 0.44, regular 0 to 0.19; large's line
+   * starts on a whole point as regular's does, and takes its value. Applied to the label only (`labelStyle`), so icons and boxes beside it stay centred,
    * and to a field's text (`fieldInset`). test/cap-centring.mjs holds every label's cap height
    * on the control's centre.
    */
@@ -63,8 +63,12 @@ export interface Scale {
  *
  * Checkbox and radio boxes follow the text, not the platform: macOS 27 draws them at 14, 16 and
  * 18 pt (small, regular, large), which the owner found too big at regular and large. Here a box
- * is 12 pt beside 12 pt text, 14 beside 13 and 16 beside 14. The check mark is the box less 2 pt;
- * the radio's dot is 3/7 of it.
+ * is 12 pt at small, 14 at regular and 16 at large. The check mark is the box less 2 pt; the
+ * radio's dot is 3/7 of it.
+ *
+ * Large text is 13 pt, as regular's, and as the sidebar's rows and the table's beside a toolbar
+ * (the owner, 2026-12-27, T1601: "Go for 13 everywhere then."); large differs by its height,
+ * sides, icon and box.
  */
 export const SCALE: Scale = {
   name: "20 / 24 / 28",
@@ -74,7 +78,7 @@ export const SCALE: Scale = {
     // line is macOS's for its text (D98: 15, 16 and 17 pt), and each label is moved by `lower`.
     small: { height: 20, radius: 7, text: 12, line: 15, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.375 },
     regular: { height: 24, radius: 9, text: 13, line: 16, pad: 8, icon: 14, gap: 6, box: 14, lower: 0.125 },
-    large: { height: 28, radius: 10, text: 14, line: 17, pad: 10, icon: 16, gap: 6, box: 16, lower: -0.125 },
+    large: { height: 28, radius: 10, text: 13, line: 16, pad: 10, icon: 16, gap: 6, box: 16, lower: 0.125 },
   },
 };
 
@@ -123,7 +127,8 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
  * one line), inside its 1 pt border: its line centred in the control and moved by `lower`, the
  * same rule as a label's (`labelStyle`), so a field's text sits on the device pixels a button's
  * does; the caret and the highlight, the line box, move with it. (T207 first raised a field's
- * 17 pt line an eighth of a point where it started on a half point; `lower` now carries that.)
+ * line of an odd height an eighth of a point where it started on a half point; `lower` carries
+ * that.)
  */
 export function fieldInset(m: ControlMetrics): { pt: number; pb: number } {
   const pad = (m.height - 2 - m.line) / 2;

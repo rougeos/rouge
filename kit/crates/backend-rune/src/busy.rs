@@ -1,20 +1,20 @@
 //! The window's busy state (docs/threads.md, "Busy state"): when the app has not answered for a
 //! set time (`KIT_BUSY_MS`, default 1000 ms), the window shows its last frame dimmed with a
-//! loader over it and takes no input until the app answers. Never empty slots, and never stale
+//! spinner over it and takes no input until the app answers. Never empty slots, and never stale
 //! content presented as live.
 //!
 //! Two ways the app can fail to answer, one per threading model:
 //!
 //! - **JavaScript on the interface thread** (an option): a script that runs long holds the
-//!   thread that draws, so nothing in this process can draw the loader; the window keeps its
+//!   thread that draws, so nothing in this process can draw the spinner; the window keeps its
 //!   last frame on screen (the compositor holds its buffer) and input waits in the queue. The
 //!   watchdog here only notices and reports it (the log, and the inspect request `busy`, which is
-//!   answered off the interface thread). Drawing the loader over the held frame is the
+//!   answered off the interface thread). Drawing the spinner over the held frame is the
 //!   compositor's part on our OS, and the system's on macOS (docs/threads.md).
 //! - **JavaScript in a worker** (the default): the interface thread is free, so it draws the busy
 //!   state itself. A list that waited for rows past the limit stops waiting, or events have waited
 //!   for the app past the limit (a ping the app answers tells when it has reached them), and the
-//!   whole window is drawn with a dimmed layer and a loader over it, which takes every pointer
+//!   whole window is drawn with a dimmed layer and a spinner over it, which takes every pointer
 //!   event, until the app answers. A worker that has ended (`app_gone`) leaves the window busy for
 //!   good, and says so in the log; with no window on screen, the process ends
 //!   ([`end_without_app`]).
@@ -30,6 +30,7 @@ use std::sync::{Mutex, OnceLock};
 use std::thread::Thread;
 use std::time::Duration;
 
+use kit_core::props::Glyph;
 use serde_json::{Value, json};
 
 use crate::now_ms;
@@ -371,6 +372,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::KeyDown { .. }
         | Event::Navigate { .. }
         | Event::Input { .. }
+        | Event::Password { .. }
         | Event::Submit { .. }
         | Event::Focus { .. }
         | Event::FocusWithin { .. }
@@ -820,12 +822,18 @@ pub fn shown() -> bool {
     SHOWN.load(Ordering::Acquire) || GONE.load(Ordering::Acquire)
 }
 
-/// The busy layer: the window's content dimmed, a loader in the middle, every pointer event
+/// The busy layer: the window's content dimmed, the spinner in the middle, every pointer event
 /// taken.
-pub fn layer(dark: bool) -> rune::El {
-    use rune::{LoopSpec, Spring, col, el};
-    let dim = if dark { rune::Color::srgba_u8(0, 0, 0, 90) } else { rune::Color::srgba_u8(255, 255, 255, 140) };
-    let ring = if dark { rune::Color::srgba_u8(255, 255, 255, 220) } else { rune::Color::srgba_u8(0, 0, 0, 150) };
+pub fn layer() -> rune::El {
+    use rune::{Spring, col, el, icon};
+    // Dimmed and marked as the compositor marks any window that does not answer, in both
+    // appearances: black at 35%, and the library's spinner (spinner.tsx) at 32 points in white.
+    // Drawn here: the app's code is not running.
+    let dim = rune::Color::srgba_u8(0, 0, 0, 90);
+    let part = |path: &str, color: rune::Color| {
+        let glyph = Glyph { v: 24, o: path.to_string(), f: None, faint: None };
+        icon(crate::icons::drawing(&glyph, 1.9, false), 32.0).color(color).pin(Some(0.0), Some(0.0), None, None)
+    };
     col()
         .key("kit-busy")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -834,7 +842,12 @@ pub fn layer(dark: bool) -> rune::El {
         .justify_center()
         .motion(Spring::NONE)
         .on_press(|_: &mut crate::view::Host, _: &mut rune::Tx| {})
-        .child(el().w(28.0).h(28.0).radius(14.0).border_sides([3.0, 3.0, 0.0, 0.0], ring).looping(LoopSpec::rotation(1.0)))
+        .child(
+            el().w(32.0)
+                .h(32.0)
+                .child(part("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0 -18", rune::Color::srgba_u8(255, 255, 255, 51)))
+                .child(part("M12 3A9 9 0 0 1 20.157 15.804", rune::Color::srgba_u8(255, 255, 255, 255)).looping(crate::paint::turn(0.96))),
+        )
 }
 
 /// The inspect request `busy`, answered off the interface thread: whether the app is answering,

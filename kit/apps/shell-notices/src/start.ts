@@ -1,6 +1,6 @@
-// The notices of the running desktop: the table opened and the four sources watched, once for the
-// process, from the first part that asks. The rules are rules.ts's and the file store.ts's; here
-// they are given what they need.
+// The notices of the running desktop: the table opened, the four sources of its own watched and the
+// apps' fetched, once for the process, from the first part that asks. The rules are rules.ts's and the
+// file store.ts's; here they are given what they need.
 //
 // Each source is watched from the start and none polls: a helper that wakes for a change, and the
 // compositor's feed. What is said to a session is read once, then no longer watched, so that its
@@ -10,7 +10,8 @@ import { dirname, join } from "node:path";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { log, openSqliteSync } from "@rouge-kit/react/platform";
 import { watchDesktopArea, watchLocked } from "@rouge-kit/shell-feed";
-import { apps, current, notices as said, power, storage, watch, type Source } from "@rouge-kit/system";
+import { apps, current, notices as said, power, storage, takeAppNotices, watch, type Source } from "@rouge-kit/system";
+import { followApps } from "./appNotices.ts";
 import { createNotices, type Notices } from "./rules.ts";
 import { openStore } from "./store.ts";
 
@@ -33,6 +34,12 @@ function follow<T>(source: Source<T>, use: (value: T) => void): () => void {
   return stop;
 }
 
+/** As `setTimeout`; gives what calls it off. */
+function later(run: () => void, ms: number): () => void {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+}
+
 async function start(): Promise<Notices> {
   const shown = new LiveDb(openSqliteSync(":memory:"));
   // The live queries have one database a process, and in the desktop's one program this is it: a
@@ -51,13 +58,11 @@ async function start(): Promise<Notices> {
       all: (sql, params) => shown.raw.all(sql, params),
       run: (sql, params, tables) => shown.run(sql, params, tables),
       exec: sql => shown.raw.exec(sql),
+      together: change => shown.transaction(change),
     },
     path,
     open: async at => (await LiveDb.open(at)).raw,
-    later: (run, ms) => {
-      const timer = setTimeout(run, ms);
-      return () => clearTimeout(timer);
-    },
+    later,
     log,
   });
   const notices = createNotices(store, Date.now);
@@ -77,6 +82,18 @@ async function start(): Promise<Notices> {
   watch(apps.runs, ends);
   watch(apps.names, ends);
   ends();
+
+  followApps({
+    notices,
+    installed: () => {
+      const names = current(apps.names);
+      return names.kind === "value" && names.value.isWhole ? names.value.apps : undefined;
+    },
+    watchInstalled: read => void watch(apps.names, read),
+    take: takeAppNotices,
+    later,
+    log,
+  });
   follow(storage.report, notices.storage);
   follow(power.battery, notices.battery);
   // Read once. `watch` may call before it has returned, so the helper is let go from both places.
