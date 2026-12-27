@@ -259,7 +259,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
   });
   const icons = useMemo(() => new Map([["files", picture(FILES_ICON)], ["store", picture(STORE_ICON)]]), []);
   // The key into the bar. The real one is the compositor's; here the letter has the keyboard, and
-  // gets it back when the menu closes.
+  // gets it back when the menu closes. A field takes Escape itself, so the letter hands the key on.
   const [menuRequest, setMenuRequest] = useState(0);
   const letter = useRef<HostNode>(null);
   useEffect(() => addKeyListener((k) => {
@@ -328,7 +328,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
                   <Paragraph>Dear Ms. Okafor,</Paragraph>
                   <Paragraph>The kitchen window has not closed properly since the start of the month. The lower hinge is loose, and rain comes in when the wind is from the west.</Paragraph>
                   <Paragraph>Could someone look at it before the weather turns? I am at home on Tuesdays and Friday mornings.</Paragraph>
-                  <Signature ref={letter} testID="letter" aria-label="Letter" defaultValue="With thanks, " autoFocus />
+                  <Signature ref={letter} testID="letter" aria-label="Letter" defaultValue="With thanks, " autoFocus keys={["Escape"]} onKeyDown={(e) => e.ctrl && setMenuRequest((n) => n + 1)} />
                   {kind === "unsaved" && stage.waiting ? (
                     <Dialog
                       title="Save Changes?"
