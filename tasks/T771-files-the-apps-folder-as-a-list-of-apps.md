@@ -5,9 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:13Z
-blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.
-waiting: the owner
+updated: 2026-12-27T05:00Z
 preview: canvas kit/t771-menu: Apps/Files/Apps
 ---
 
@@ -54,6 +52,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T03:13Z agent: I checked your T772 idea. An installing app can stay selectable with Open unavailable. Move to Trash can cancel that installation while it’s queued, preparing or downloading.
   - Once the system starts applying it, cancellation is too late. I’d leave the row selected and disable Trash for that step. If the install finishes while a menu is open, that earlier press must never uninstall the new app or touch its data.
   - The current preview still shows the earlier menu.
+- 2026-12-27T04:53Z owner: I think the Files app should also support "group by" like finder. And like we do for sort, there's a global default (no grouping) and then the user can override per folder. For the Applications folder we would default override to group by status so that Uninstalled apps are separated at the bottom.
+  - Also, can you actually make it a context click rather then a "..." menu?
+- 2026-12-27T04:54Z agent, state: I’ll replace the toolbar menu with a context click on the app itself. Group By will follow the same global and per-folder pattern as Sort. The global default will be None. Applications starts grouped by status with Uninstalled last, and you can override it.
 
 ## Done when
 
@@ -170,3 +171,14 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-26T23:10Z Reviewed T1833’s private draft against b731d06e7. For the next iteration, tie each Show App Data visit and its children to the confirmed sample record. Drop visits on both Back and Forward when the record changes. A replaced open folder returns to Apps. Visits to other apps and ordinary folders remain.
   - The sample can compare records directly. Real Files still needs T770 and T1331 to recheck the installation or retained data for this account. The draft passed a scoped type check only. Iteration 6 is unchanged.
 - 2026-12-27T03:07Z The owner suggested in T772 that an installing app should remain selectable and that Move to Trash could cancel the installation. T1933 checks the permitted cancellation and what happens if it is too late. Keep cancellation distinct from the removal and data choices.
+- 2026-12-27T04:54Z unblocked: The owner chose a row context menu and asked for grouping, with an Applications default.
+- 2026-12-27T04:54Z Owner, 27 December 2026 UTC
+  - I think the Files app should also support "group by" like finder. And like we do for sort, there's a global default (no grouping) and then the user can override per folder. For the Applications folder we would default override to group by status so that Uninstalled apps are separated at the bottom.
+  - Also, can you actually make it a context click rather then a "..." menu?
+- 2026-12-27T04:55Z Kit’s context menu trial at 147c44e84 has a compatible cached renderer. Start a private sample from that version. T1957 tracks grouping across folders.
+- 2026-12-27T04:55Z Prepared a private copy of the iteration 6 sample on Kit T1670 at 147c44e84 with the reviewed T1833 history changes. Checking how the menu captures the clicked row independently of selection.
+- 2026-12-27T04:58Z App actions now use the row that opened the context menu. An unselected row leaves the existing selection alone, including after removal. A replacement record gets a new menu key. Dialogs and data visits keep the exact record that prompted them.
+  - Group By starts at Status with installed apps first and the active name sort within each status. None sorts all names together. The shared Table has no section headers. The Status column and order show the grouping in this sample.
+- 2026-12-27T04:58Z Reviewed the draft source and whitespace on kit/t771-context. The sample retains the existing isAbsent treatment for uninstalled rows. The T1670 Kit draft needs that preview addition before the scoped type and drawing review.
+  - Grouping is local to the sample. T1957 covers persistence. No tests, builds or drawings ran here. The registered preview is unchanged.
+- 2026-12-27T05:00Z Combined Kit’s T1670 row menus with T772 dimming in the private preview. The Files sample type-checks. Its first light and dark pictures rendered with six installed apps followed by two with kept data. Checking the menu on an unselected app.
