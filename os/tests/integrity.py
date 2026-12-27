@@ -1686,6 +1686,30 @@ def t_network_quiet():
                    "all a network is joined, and the reply and the file say that it is not saved", checks, said, "room")
 
 
+def t_network_setup():
+    """NW18: the setup of a new computer saves a network, which is there from
+    the next start on (T898)."""
+    qsock = os.path.join(tempfile.mkdtemp(prefix="nw18-"), "qmp.sock")
+    screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    t0 = time.time()
+    with vm(overlay("NW18"), "NW18", extra_args=screen + smbios_cred("rouge.test.greeter", "1")) as v:
+        v.login(300)
+        checks, first = network_parts(v, "setup")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        second = f"no login after the restart\n{tail(v)}"
+        if relogin(v, mark):
+            more, second = network_parts(v, "after-setup")
+            checks.update(more)
+            v.poweroff()
+    network_record("NW18", "The setup of a new computer saves a network, and the computer joins it from its next start on",
+                   "On a computer with no account, a program of the setup's user in the setup's own session at the screen lists the networks near by, "
+                   "joins one with a password, and it is kept. Every call is refused, and changes nothing, from the setup's user without that session, "
+                   "and from the sign-in screen's user, also in its own session. After the first account, made as the setup makes it, and a restart, the network "
+                   "is there and joined before anybody signs in; the account's person sees it as saved. Neither the setup nor the person can read its password",
+                   checks, f"NW18 took {time.time() - t0:.0f} s\n{first}\n[after the restart]\n{second}", "setup", "after-setup")
+
+
 def t_tpm_tries():
     """TT1: losing power adds nothing to the TPM's count of failed tries, which
     closes the chip to anything with a PIN when it is too high (task T1548)."""
@@ -10015,6 +10039,7 @@ TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined
 TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
+TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 

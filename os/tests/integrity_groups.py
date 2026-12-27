@@ -221,6 +221,9 @@ GROUPS = {
         # The network service: its file, each end of a join, who may call, and
         # passwords (records NW4 to NW7): one start.
         "NW4",
+        # A network saved by the setup of a new computer, before there is an
+        # account: two starts, 97 s in run 52134773152.
+        "NW18",
     ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special
