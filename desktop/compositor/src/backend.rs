@@ -750,6 +750,7 @@ impl Comp {
         // Its windows in sight are so still, on the main screen's desktop; its other desktops are
         // that screen's, whole.
         self.screens[to].row.join(gone.row);
+        self.tidy_desktops();
         // The layer surfaces that named no output were on the main one: with it gone they are on
         // the next, and so is the room held for a shell process that is away. One that named this
         // output is closed.

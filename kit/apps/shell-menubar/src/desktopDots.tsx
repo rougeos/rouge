@@ -1,0 +1,65 @@
+// The desktops of the screen in the bar (T629), as in the prototype the owner tried
+// (apps/prototypes/several-desktops): a dot for each, the one shown brighter. With one desktop there
+// is nothing. A press on a dot goes there; the keyboard has its own keys for it.
+import type { FC } from "react";
+import { Pressable, Row } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { useDesktops } from "./useDesktops.ts";
+
+//
+// Style.
+//
+
+const Layout = tiwi(Row)`
+  items-center
+  shrink-0
+  px-1
+`;
+
+const DotPress = tiwi(Pressable)`
+  flex
+  items-center
+  justify-center
+  w-3
+  h-6
+`;
+
+const Dot = tiwi.view`
+  size-1.5
+  rounded-full
+  bg-white/30
+  motion-state
+
+  ${{
+    inSight: "bg-white",
+  }}
+`;
+
+//
+// Component.
+//
+
+export const DesktopDots: FC = () => {
+  const { row, go } = useDesktops();
+
+  return row === undefined || row.all.length < 2 ? undefined : (
+    <Layout role="group" aria-label={t`Desktops`} testID="menu-bar-desktops">
+      {row.all.map((desktop, i) => {
+        const number = i + 1;
+        return (
+          <DotPress
+            key={desktop}
+            label={t`Desktop ${number}`}
+            isSelected={desktop === row.inSight}
+            isFocusable={false}
+            testID={`menu-bar-desktop-${number}`}
+            onPress={() => go(desktop)}
+          >
+            <Dot role="none" $inSight={desktop === row.inSight} />
+          </DotPress>
+        );
+      })}
+    </Layout>
+  );
+};
