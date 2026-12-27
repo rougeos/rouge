@@ -595,9 +595,9 @@ sent, unknown = {}, []
 for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "note")):
     with open(source) as f:
         tree = ast.parse(f.read())
-        # check_given's are the command's alone: the service gives no
-        # partitions (its options have no "into", so plan_for never asks it).
-        tree.body = [n for n in tree.body if getattr(n, "name", None) != "check_given"]
+        # What these say is the command's alone: the service gives no
+        # partitions (its options have no "into", so plan_for never asks them).
+        tree.body = [n for n in tree.body if getattr(n, "name", None) not in ("table_fault", "check_given", "check_inside")]
         for n in ast.walk(tree):
             if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == maker):
                 continue

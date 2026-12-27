@@ -237,7 +237,7 @@ def hangs(*a, **k):
 
 
 ri.sh = hangs
-check("a table that sfdisk does not answer about is one that cannot be read", ri.partition_types("/dev/x") is None)
+check("a table that sfdisk does not answer about is one that cannot be read", ri.read_table("/dev/x") is None)
 ri.sh = kept_sh
 check("exactly 24 GiB may be erased", ri.check_target(disk(SDB, size=24 << 30), RUN)[0])
 for name, t, running, want in (
@@ -548,6 +548,20 @@ ri.TOOL["keeper"] = fake("keeper", keeper())
 os.unlink(ASKED)
 held = os.open(ri.AREA_LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
 fcntl.flock(held, fcntl.LOCK_EX)
+try:
+    TOOL_ = dict(ri.TOOL)
+    kept_own, ri.variant_keeper = ri.variant_keeper, lambda: None
+    kept_sh, ri.sh = ri.sh, lambda *a, **kw: ri.Ran(2, "", "")
+    said = []
+    for beside in (False, True):
+        try:
+            ri.check_chip(False, beside)
+        except ri.Refuse as e:
+            said.append(str(e))
+finally:
+    ri.sh, ri.variant_keeper = kept_sh, kept_own
+check("beside another system, clearing the chip is not advised without its price",
+      said[0] == ri.BAD_CHIP and said[1].startswith(ri.BAD_CHIP) and "recovery key first" in said[1], said)
 waiting = threading.Thread(target=ri.check_chip, args=(False,))
 waiting.start()
 waiting.join(1.5)
@@ -673,6 +687,7 @@ class FakeInstall:
 
 
 ri.Install = FakeInstall
+ri.INSTALL_LOCK = os.path.join(tempfile.mkdtemp(prefix="ri-lock-"), "lock")
 
 
 def ran(fail=None, phase="nothing written"):
@@ -724,8 +739,8 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         # real ones of the machine that runs the test.
         if name == "umount" and args[-1].startswith(box + "/") and os.path.isdir(args[-1]):
             # What was on the file system is not in the folder once it is gone.
-            for entry in os.listdir(args[-1]):
-                shutil.rmtree(f"{args[-1]}/{entry}")
+            for entry in os.scandir(args[-1]):
+                shutil.rmtree(entry.path) if entry.is_dir() else os.unlink(entry.path)
         if name == "sfdisk" and "--json" in args:
             out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
         tool(name, args)
@@ -752,7 +767,8 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
     os.makedirs = lambda p, *a, **kw: None if p == "/var/lib/containers/storage" else real["makedirs"](p, *a, **kw)
     kept = {n: getattr(ri, n) for n in ("sh", "describe", "same_description", "take_lock", "finished_script",
                                         "table_script", "check_image_info", "REPORT", "journal", "TOOL",
-                                        "describe_given", "mounted_at")}
+                                        "take_given", "mounted_at", "only_one", "can_start")}
+    patched = {n: getattr(ri.Install, n) for n, _ in patches}
     methods = {n: getattr(ri.Install, n, None) for n in ("same", "table", "part", "discard", "wipe_signatures",
                                                           "written_back", "kernel_reads", "node")}
     ri.sh, ri.describe, ri.REPORT, ri.journal = sh, described, Heard(), lambda msg: None
@@ -767,7 +783,9 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         setattr(ri.Install, n, lambda self, *a: None)
     ri.Install.part = lambda self, n: f"{box}/part{n}"
     ri.Install.node = lambda self, n, devnum: f"{box}/part{n}"
-    ri.describe_given = lambda t, into: {}
+    ri.take_given = lambda t, into, arch: (True, None)
+    ri.only_one = lambda: seen.append(("alone", ())) or real["open"](os.devnull, os.O_RDONLY)
+    ri.can_start = lambda esp, arch: True
     ri.mounted_at = lambda node, fstype, options, see: (seen.append(("look", (node, options))), see(esp))[1]
     for n, f in patches:
         setattr(ri.Install, n, f)
@@ -787,7 +805,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
             setattr(os, n, f)
         for n, f in kept.items():
             setattr(ri, n, f)
-        for n, f in methods.items():
+        for n, f in {**patched, **methods}.items():
             if f is None:
                 delattr(ri.Install, n)
             else:
@@ -812,6 +830,7 @@ def told(r, **want):
 r, seen = drive()
 check("the run with stand-ins ends well", told(r, failed=False), r)
 at = [n for n, _ in seen]
+check("no other installation runs beside it", at[0] == "alone", at[:5])
 check("the lock is taken before the disk is described", "lock" in at and at.index("lock") < at.index("describe"), at[:5])
 
 mkfs = (lambda n, a: n == "mkfs.btrfs", ri.ToolFailed("mkfs.btrfs failed"))
@@ -904,24 +923,44 @@ for what, args, want in (("only the root", INTO[:2] + INTO[4:], "given together"
     refused(f"given partitions: {what}", lambda args=args: ri.parse_args(args), want)
 
 
-def given(esp=None, root=None, swap=None, types=None, arch="x86_64"):
-    """check_given over a disk that holds another system beside the given
-    partitions 1 (start-up), 6 (root) and 7 (swap), as the facts differ."""
-    t = {"name": "sdb", "given": {
+def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512):
+    """A disk that holds another system beside the given partitions 1
+    (start-up), 6 (root) and 7 (swap), as the facts differ, looked into."""
+    t = {"name": "sdb", "sector": sector, "partitions": {}, "btrfs_devices": {"sdb6": 1}, "given": {
         "esp": {"id": E_ID, "name": "sdb1", "number": 1, "size": ri.ESP_BYTES, "type": ri.ESP_TYPE, "holds": ["vfat"],
-                "no_auto": False, "label": None, "version": "FAT32", "there": [], "room": 900 << 20, **(esp or {})},
+                "held_back": False, "label": None, "version": "FAT32", "blank": None, "damage": None, "ours": False,
+                "there": [], "room": 900 << 20, **(esp or {})},
         "root": {"id": R_ID, "name": "sdb6", "number": 6, "size": 23 * GIB, "type": ri.ROOT_TYPES[arch], "holds": [],
-                 "no_auto": False, "label": None, "version": None, "has_os": None, **(root or {})}},
-         "types": {1: ri.ESP_TYPE, 2: "E3C9E316-0B5C-4DB8-817D-F92DF00215AE", 3: "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
-                   6: ri.ROOT_TYPES[arch], **(types or {})}}
+                 "held_back": False, "label": None, "version": None, "blank": True, "has_os": None, "note": None,
+                 **(root or {})}}}
+    types = {1: ri.ESP_TYPE, 2: "E3C9E316-0B5C-4DB8-817D-F92DF00215AE", 3: "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+             6: ri.ROOT_TYPES[arch], **(types or {})}
     if swap is not None:
-        t["types"][7] = ri.SWAP_TYPE
+        types[7] = ri.SWAP_TYPE
         t["given"]["swap"] = {"id": S_ID, "name": "sdb7", "number": 7, "size": 4 * GIB, "type": ri.SWAP_TYPE,
-                              "holds": [], "no_auto": False, "label": None, "version": None, **swap}
+                              "holds": [], "held_back": False, "label": None, "version": None, **swap}
+    # Out of order and with gaps, as a disk that was divided again can be.
+    at, rows = 1 << 20, []
+    for n in sorted(types, reverse=True):
+        size = {1: ri.ESP_BYTES, 6: 23 * GIB, 7: 4 * GIB}.get(n, 16 << 20)
+        ident = {1: E_ID, 6: R_ID, 7: S_ID}.get(n, f"{n:08}-0000-0000-0000-000000000000")
+        rows.append({"number": n, "start": at // sector, "size": size // sector, "type": types[n], "uuid": ident, "attrs": ""})
+        t["partitions"][f"sdb{n}"] = {"number": n, "start": at // 512, "size": size // 512}
+        at += size + (1 << 20)
+    if t["given"]["esp"]["holds"] == []:
+        t["given"]["esp"].update({"blank": True, **(esp or {})})
+    for p in t["given"].values():
+        p.setdefault("start", next(r["start"] * sector for r in rows if r["number"] == p["number"]))
+    t["table"] = {"label": "gpt", "sectorsize": sector, "partitions": rows}
     return t
 
 
-LEFT = {"holds": ["btrfs"], "label": ri.UNFINISHED, "has_os": False}
+def allowed(t, arch="x86_64"):
+    ok, why = ri.check_given(t, arch)
+    return ri.check_inside(t["given"]) if ok else (ok, why)
+
+
+LEFT = {"holds": ["btrfs"], "label": ri.UNFINISHED, "has_os": False, "note": E_ID}
 WHOLE = {"holds": ["btrfs"], "label": "root", "has_os": True}
 OURS = list(ri.ESP_PLACES)
 for what, facts in (("an empty root beside another system's files", {}),
@@ -933,8 +972,12 @@ for what, facts in (("an empty root beside another system's files", {}),
                     ("another architecture's root on the disk", {"types": {4: ri.ROOT_TYPES["aarch64"]}}),
                     ("a root whose installation did not finish", {"root": LEFT}),
                     ("the same with our loader there", {"root": LEFT, "esp": {"there": OURS[:3]}}),
-                    ("an empty root, and our own leftovers", {"esp": {"there": OURS}})):
-    ok, why = ri.check_given(given(**facts), facts.get("arch", "x86_64"))
+                    ("an unfinished root that names no start-up partition yet", {"root": {**LEFT, "note": None}}),
+                    ("a disk with 4096-byte sectors", {"sector": 4096}),
+                    ("empty partitions that are not blank", {"root": {"blank": False}, "esp": {"holds": [], "version": None,
+                                                                                               "blank": False}}),
+                    ("an empty root, and what says that it is ours", {"esp": {"there": OURS, "ours": True}})):
+    ok, why = allowed(given(**facts), facts.get("arch", "x86_64"))
     check(f"given partitions: {what}", ok, why)
 for what, facts, code in (
         ("no such partition", {"root": {"name": None}}, "no_partition"),
@@ -946,36 +989,106 @@ for what, facts, code in (
         ("a second root", {"types": {4: ri.ROOT_TYPES["x86_64"]}}, "found_by_type"),
         *((f"on the disk, {name}", {"types": {4: kind}}, "found_by_type") for kind, name in ri.FOUND_BY_TYPE.items()),
         ("a small root", {"root": {"size": 23 * GIB - 512}}, "too_small"),
-        ("a root that no start would find", {"root": {"no_auto": True}}, "no_auto"),
+        ("a root that no start would find", {"root": {"held_back": True}}, "no_auto"),
+        ("a start-up partition like that", {"esp": {"held_back": True}}, "no_auto"),
         ("an installed system", {"root": WHOLE}, "installed"),
         ("the state between the two last writes: a whole system", {"root": {**LEFT, "has_os": True}}, "installed"),
         ("another btrfs", {"root": {"holds": ["btrfs"], "label": "fedora"}}, "not_empty"),
         ("another file system", {"root": {"holds": ["ntfs"]}}, "not_empty"),
-        ("a second signature beside ours", {"root": {**LEFT, "holds": ["btrfs", "ext4"]}}, "not_empty"),
+        ("a second signature beside ours", {"root": {**LEFT, "holds": ["btrfs", "ext4"], "has_os": None}}, "not_empty"),
+        ("another file system by our unfinished name", {"root": {**LEFT, "holds": ["ext4"], "has_os": None}}, "not_empty"),
+        ("a root that says nothing and cannot be read", {"root": {"blank": None}}, "unreadable"),
         ("an unfinished root that cannot be read", {"root": {**LEFT, "has_os": None}}, "unreadable"),
         ("a swap partition in use as one", {"swap": {"holds": ["swap"]}}, "not_empty"),
         ("a start-up partition in FAT16", {"esp": {"version": "FAT16"}}, "not_fat32"),
         ("one that is not FAT", {"esp": {"holds": ["ext4"], "version": "1.0"}}, "not_fat32"),
-        ("one that cannot be mounted", {"esp": {"room": None}}, "not_fat32"),
+        ("one that cannot be mounted", {"esp": {"room": None}}, "unreadable"),
+        ("one that is damaged", {"esp": {"damage": "/vendorfw/firmware.tar"}}, "damaged"),
         ("one with little room", {"esp": {"room": ri.ESP_ROOM - 1}}, "esp_room"),
         ("another system's loader", {"esp": {"there": ["EFI/BOOT/BOOTX64.EFI"]}}, "other_loader"),
+        ("another system's, made with the same tools", {"esp": {"there": OURS}}, "other_loader"),
+        ("an unfinished root that names another start-up partition", {"root": {**LEFT, "note": S_ID}, "esp": {"there": OURS}},
+         "other_loader"),
+        ("one that names none", {"root": {**LEFT, "note": None}, "esp": {"there": OURS}}, "other_loader"),
         ("another system's loader, beside a system of ours", {"root": WHOLE, "esp": {"there": OURS}}, "installed")):
     t = given(**facts)
-    ok, why = ri.check_given(t, "x86_64")
+    ok, why = allowed(t)
     check(f"given partitions, refused: {what}", not ok and why.code == code, why)
     if code == "installed":
         check("  and no command is given for it", "wipefs" not in why and "anew" in why, why)
-check("the attribute that keeps a partition from its use by type, as sfdisk writes it",
-      all(map(ri.no_auto, ("GUID:63", "GUID:60,63", "LegacyBIOSBootable GUID:63")))
-      and not any(map(ri.no_auto, ("", "GUID:59", "RequiredPartition"))))
-for unread in (None, {}):
-    ok, why = ri.check_given({**given(), "types": unread}, "x86_64")
-    check(f"given partitions, refused: the other partitions' types were not read ({unread})", not ok and why.code == "unreadable", why)
+check("the attributes that keep a partition from its use, as sfdisk writes them",
+      all(map(ri.held_back, ("GUID:63", "GUID:60", "GUID:60,63", "LegacyBIOSBootable GUID:63")))
+      and not any(map(ri.held_back, ("", "GUID:59", "RequiredPartition"))))
+
+# The table on the disk is the one that the kernel's partitions come from.
+for sector in (512, 4096):
+    def changed(what, code, change, sector=sector):
+        t = given(sector=sector)
+        rows = {p["number"]: p for p in t["table"]["partitions"]}
+        change(t, rows)
+        ok, why = ri.check_given(t, "x86_64")
+        check(f"given partitions, refused ({sector}-byte sectors): {what}", not ok and why.code == code, why)
+
+    changed("the root starts elsewhere in the table", "table_differs", lambda t, r: r[6].update(start=r[6]["start"] + 8))
+    changed("it has another size there", "table_differs", lambda t, r: r[6].update(size=r[6]["size"] - 8))
+    changed("two partitions have changed numbers", "table_differs", lambda t, r: (r[6].update(number=3), r[3].update(number=6)))
+    changed("another partition starts elsewhere", "table_differs", lambda t, r: r[2].update(start=r[2]["start"] + 1))
+    changed("one more in the table", "table_differs", lambda t, r: t["partitions"].pop("sdb2"))
+    changed("one more in the kernel", "table_differs", lambda t, r: t["table"]["partitions"].remove(r[2]))
+    changed("one number twice", "table_differs", lambda t, r: r[3].update(number=2))
+    changed("sectors of another size", "table_differs", lambda t, r: t["table"].update(sectorsize=4608 - sector))
+    changed("an id twice", "id_twice", lambda t, r: r[2].update(uuid=R_ID))
+    changed("no table that can be read", "unreadable", lambda t, r: t.update(table=None))
+    changed("a table that is not GPT", "not_gpt", lambda t, r: t["table"].update(label="dos"))
+
+    def overlap(t, r):
+        # The kernel has it so too: every partition of a pair is where the table says.
+        r[3]["start"] = r[2]["start"] + 1
+        t["partitions"]["sdb3"]["start"] = r[3]["start"] * sector // 512
+    changed("two that overlap", "overlap", overlap)
+
+t = given()
+t["table"]["partitions"][-1]["uuid"] = t["table"]["partitions"][-2]["uuid"] = ""
+check("partitions without an id are not one id twice", ri.table_fault(t) is None, ri.table_fault(t))
+for count in (2, None):
+    t = given(root=LEFT)
+    t["btrfs_devices"] = {"sdb6": count}
+    ok, why = ri.check_given(t, "x86_64")
+    check(f"given partitions, refused before any mount: a btrfs of {count} devices", not ok and why.code == "member", why)
+
+# The table as sfdisk writes it: no word of partitions where there are none,
+# and nothing for what a partition does not have.
+SFDISK = {"label": "gpt", "sectorsize": 4096, "partitions": [
+    {"node": "/dev/disk/by-diskseq/9-part12", "start": 256, "size": 512, "type": ri.ESP_TYPE.lower(), "uuid": None, "attrs": None},
+    {"node": "/dev/disk/by-diskseq/9-part3", "start": 768, "size": 512, "type": ri.SWAP_TYPE, "uuid": S_ID.lower(),
+     "attrs": "GUID:63"}]}
+kept_sh = ri.sh
+try:
+    ri.sh = lambda *a, **kw: ri.Ran(0, json.dumps({"partitiontable": SFDISK}), "")
+    got = ri.read_table("/dev/x")
+    ri.sh = lambda *a, **kw: ri.Ran(0, '{"partitiontable": {"label": "gpt", "sectorsize": 512}}', "")
+    empty = ri.read_table("/dev/x")
+finally:
+    ri.sh = kept_sh
+check("a table as sfdisk writes it, nulls too", [(p["number"], p["type"], p["uuid"], p["attrs"]) for p in got["partitions"]] == [
+    (12, ri.ESP_TYPE, "", ""), (3, ri.SWAP_TYPE, S_ID.upper(), "GUID:63")], got)
+check("a table with no partitions is one that was read", empty == {"label": "gpt", "sectorsize": 512, "partitions": []}, empty)
+
+before = given()
+now = {**before, "partitions": {n: dict(p) for n, p in before["partitions"].items()}}
+check("the same partitions in the same places: the same disk", ri.same_disk(before, now)[0], ri.same_disk(before, now))
+now["partitions"]["sdb6"]["start"] += 8
+check("a given partition elsewhere: another disk", not ri.same_disk(before, now)[0])
+del now["partitions"]["sdb6"]
+check("and one that is gone", not ri.same_disk(before, now)[0])
 plain = disk(trees["sdb"], signatures={"sdb": ["gpt"], "sdb3": None}, btrfs_devices={"sdb4": 2}, size=20 * GIB)
 check("what other partitions hold is no reason where only given ones are written",
       ri.check_target(plain, RUN, 0, False, True)[0] and not ri.check_target(plain, RUN)[0])
+for sig, code in ((["isw_raid_member"], "member"), (["LVM2_member"], "member"), (None, "unreadable")):
+    ok, why = ri.check_target({**plain, "signatures": {"sdb": sig}}, RUN, 0, False, True)
+    check(f"but what the disk itself is part of is ({sig})", not ok and why.code == code, why)
 plain["mounted"] = {"sdb3 on /mnt"}
-check("but one of them in use is", not ri.check_target(plain, RUN, 0, False, True)[0])
+check("and one of them in use", not ri.check_target(plain, RUN, 0, False, True)[0])
 
 # What is on a start-up partition, and what an installation of ours leaves of
 # it. FAT tells no upper case from lower.
@@ -990,17 +1103,212 @@ def on_esp(*names):
             f.write(name.encode() * 1000)
 
 
-THEIRS = ("vendorfw/firmware.tar", "EFI/Other/boot.efi", "loaders.txt", "EFI/Linux/other.efi")
-on_esp(*THEIRS, "loader/loader.conf", "EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI",
-       "EFI/Linux/bootc/one/vmlinuz.efi")
+def boot_image(ident, more=b""):
+    """The head of a PE file with an .osrel section of a system called ident."""
+    text = f'NAME="x"\nID={ident}\nVERSION_ID=1\n'.encode()
+    head = bytearray(b"MZ" + bytes(0x3a) + (0x80).to_bytes(4, "little") + bytes(0x40))
+    head += b"PE\0\0" + bytes(2) + (2).to_bytes(2, "little") + bytes(12) + (0xf0).to_bytes(2, "little") + bytes(2 + 0xf0)
+    for name, size, at in ((b".text", 9, 0x400), (b".osrel", len(text), 0x600)):
+        head += name.ljust(8, b"\0") + size.to_bytes(4, "little") + bytes(8) + at.to_bytes(4, "little") + bytes(16)
+    return bytes(head.ljust(0x600, b"\0")) + text + more
+
+
+THEIRS = ("vendorfw/firmware.tar", "EFI/Other/boot.efi", "loaders.txt")
+IMAGE = "EFI/Linux/bootc/bootc_composefs-0a.efi"
+# What an installation of ours leaves: file -> what is in it.
+LEAVES = {"loader/loader.conf": b"timeout 0\n", "loader/entries/bootc_x-1.conf": f"title x\nuki /{IMAGE}\n".encode(),
+          "loader/entries.srel": b"type1\n", "EFI/systemd/systemd-bootx64.efi": b"loader", "EFI/BOOT/BOOTX64.EFI": b"loader",
+          IMAGE: boot_image("rouge")}
+
+
+def on_card(files):
+    on_esp(*THEIRS)
+    for name, data in files.items():
+        os.makedirs(os.path.dirname(f"{card}/{name}"), exist_ok=True)
+        with open(f"{card}/{name}", "wb") as f:
+            f.write(data)
+
+
+ri.OS_RELEASE = os.path.join(tempfile.mkdtemp(prefix="ri-os-"), "os-release")
+with open(ri.OS_RELEASE, "w") as f:
+    f.write('NAME="Rouge"\nID=rouge\n')
+on_card(LEAVES)
 at, rest = ri.under(card, ri.ESP_PLACES)
-check("our places on a start-up partition, and the rest", len(at) == 4
+check("our places on a start-up partition, and the rest", len(at) == len(LEAVES)
       and sorted(os.path.relpath(f, card) for f in rest) == sorted(THEIRS), (at, rest))
-check("in any case of letters", len(ri.under(card, [p.upper() for p in ri.ESP_PLACES])[0]) == 4)
+check("in any case of letters", len(ri.under(card, [p.upper() for p in ri.ESP_PLACES])[0]) == len(LEAVES))
 seen_ = ri.see_esp(card)
 s_ = os.statvfs(card)
 check("the room counts what is ours as gone", seen_["room"] > s_.f_bavail * s_.f_frsize - (64 << 20)
-      and seen_["there"] == ["loader", "EFI/systemd", "EFI/BOOT/BOOTX64.EFI", ri.ESP_OURS], seen_)
+      and seen_["there"] == ["loader", "EFI/BOOT/BOOTX64.EFI", "EFI/systemd", ri.ESP_OURS], seen_)
+check("a boot image says whose it is", ri.boot_image_id(f"{card}/{IMAGE}") == "rouge", ri.boot_image_id(f"{card}/{IMAGE}"))
+check("another file says nothing", ri.boot_image_id(f"{card}/loaders.txt") is None)
+for what, files, want in (
+        ("what an installation of ours left", LEAVES, True),
+        ("its boot images alone, as a cut in the clearing leaves them", {IMAGE: LEAVES[IMAGE]}, True),
+        ("another system's, in the same folders", {**LEAVES, IMAGE: boot_image("other")}, False),
+        ("a second image there of another system", {**LEAVES, "EFI/Linux/bootc/b.efi": boot_image("other")}, False),
+        ("another file among our boot images", {**LEAVES, "EFI/Linux/bootc/note.txt": b"x"}, False),
+        ("another system's image beside our folder", {**LEAVES, "EFI/Linux/other.efi": boot_image("rouge")}, False),
+        ("an entry of another system", {**LEAVES, "loader/entries/other.conf": b"linux /vmlinuz\n"}, False),
+        ("an entry for no image", {**LEAVES, "loader/entries/other.conf": b"title x\n"}, False),
+        ("another loader where the firmware looks", {**LEAVES, "EFI/BOOT/BOOTX64.EFI": b"another"}, False),
+        ("no boot image", {n: d for n, d in LEAVES.items() if n != IMAGE}, False),
+        ("our folder with nothing that can be read in it", {"EFI/Linux/bootc/x.efi": b""}, False)):
+    on_card(files)
+    check(f"ours by what it says: {what}: {want}", ri.see_esp(card)["ours"] is want)
+on_card(LEAVES)
+check("a start-up partition that a start goes through", ri.can_start(card, "x86_64"))
+check("not on another architecture", not ri.can_start(card, "aarch64"))
+for gone in ("EFI/BOOT/BOOTX64.EFI", "loader/entries/bootc_x-1.conf", IMAGE):
+    on_card({n: d for n, d in LEAVES.items() if n != gone})
+    check(f"nor without {gone}, whatever else is there", not ri.can_start(card, "x86_64"))
+if os.geteuid():
+    os.chmod(f"{card}/vendorfw", 0)
+    for what, ask in (("the files that stay", lambda: ri.under(card, ())), ("the boot files", lambda: ri.boot_files(card))):
+        try:
+            ask()
+            raised = False
+        except OSError:
+            raised = True
+        check(f"a folder that cannot be read is an error: {what}", raised)
+    os.chmod(f"{card}/vendorfw", 0o755)
+
+# What fsck.vfat says: a mark, and damage.
+DIRTY = """fsck.fat 4.2 (2021-01-31)
+There are differences between boot sector and its backup.
+This is mostly harmless. Differences: (offset:original/backup)
+  65:01/00
+  Not automatically fixing this.
+Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.
+ Automatically removing dirty bit.
+%s
+Leaving filesystem unchanged.
+/dev/disk/by-diskseq/7-part1: 6 files, 1029/130811 clusters
+"""
+SHARED_ = "%s  and\n%s\n  share clusters.\n  Truncating second to 0 bytes.\n"
+for what, status, said, want in (
+        ("a clean one", 0, "", None), ("one that was not unmounted", 1, DIRTY % "", None),
+        ("one whose own summary is old", 1, DIRTY % "Free cluster summary wrong (1 vs. really 2)\n  Auto-correcting.", None),
+        ("a cut file of ours", 1, DIRTY % f"/{IMAGE}\n  File size is 9 bytes, cluster chain length is 0 bytes.\n"
+                                           "  Truncating file to 0 bytes.", None),
+        ("a file that stays", 1, DIRTY % "/m1n1/boot.bin\n  File size is 9 bytes, cluster chain length is 0 bytes.", "/m1n1/boot.bin"),
+        ("one of ours that shares its place with one that stays", 1, DIRTY % (SHARED_ % ("/loader/a", "/m1n1/boot.bin")),
+         "/m1n1/boot.bin"),
+        ("the same the other way round", 1, DIRTY % (SHARED_ % ("/m1n1/boot.bin", "/loader/a")), "/m1n1/boot.bin  and"),
+        ("two of ours", 1, DIRTY % (SHARED_ % ("/loader/a", "/loader/b")), None),
+        ("words that are not known", 1, DIRTY % "Cluster 9 out of range (9 > 8). Setting to EOF.",
+         "Cluster 9 out of range (9 > 8). Setting to EOF."),
+        ("both tables broken", 1, DIRTY % "FATs differ and both appear to be corrupt.", "FATs differ and both appear to be corrupt."),
+        ("no end", 1, "fsck.fat 4.2 (2021-01-31)\n", "its check did not end"), ("a check that fails", 8, "", "its check did not end")):
+    got = ri.fat_damage(status, said)
+    check(f"the start-up partition's file system: {what}", got == want, got)
+
+# A root, from its top.
+top = tempfile.mkdtemp(prefix="ri-top-")
+check("no system in a root", ri.see_root(top) == {"has_os": False, "note": None}, ri.see_root(top))
+os.mkdir(f"{top}/{ri.OS_SUBVOL}")
+with open(f"{top}/{ri.ESP_NOTE}", "w") as f:
+    f.write(E_ID + "\n")
+check("a system, and the start-up partition named", ri.see_root(top) == {"has_os": True, "note": E_ID}, ri.see_root(top))
+
+
+def looked(answer=None, mounts=None, holds=("btrfs",)):
+    """The root's facts after look_into, with a lookup that answers so."""
+    kept = ri.sh, ri.journal, ri.mounted_at, ri.zeros, os.lstat
+    asked = []
+
+    def mounted(node, fstype, options, see):
+        asked.append((node, fstype, options))
+        if mounts:
+            raise mounts
+        return see(top)
+
+    def lstat(p, *a, **kw):
+        if answer and str(p).endswith(ri.OS_SUBVOL):
+            raise answer
+        return kept[4](p, *a, **kw)
+    ri.sh, ri.journal, ri.mounted_at, ri.zeros, os.lstat = (lambda *a, **kw: ri.Ran(0, "", "")), (lambda m: None), mounted, (
+        lambda *a, **kw: True), lstat
+    try:
+        t = {**given(root={"holds": list(holds), "label": ri.UNFINISHED}, esp={"holds": []}), "diskseq": 7}
+        ri.look_into(t)
+        return t, asked
+    finally:
+        ri.sh, ri.journal, ri.mounted_at, ri.zeros, os.lstat = kept
+
+
+t, asked = looked()
+check("a root is looked into from its own top, without its log", asked == [
+    ("/dev/disk/by-diskseq/7-part6", "btrfs", "ro,subvolid=5,rescue=nologreplay")], asked)
+check("a system there is seen", t["given"]["root"]["has_os"] is True, t["given"]["root"])
+t, _ = looked(FileNotFoundError(2, "x"))
+check("no such file: there is none", t["given"]["root"]["has_os"] is False)
+for what, error in (("a lookup that fails", {"answer": OSError(5, "Input/output error")}),
+                    ("a mount that fails", {"mounts": ri.ToolFailed("mount failed")})):
+    t, _ = looked(**error)
+    ok, why = ri.check_inside(t["given"])
+    check(f"{what} never says that there is none", t["given"]["root"]["has_os"] is None and not ok and why.code == "unreadable", why)
+t, _ = looked(holds=())
+check("an empty start-up partition has room for its own file system taken off",
+      t["given"]["esp"]["room"] == ri.ESP_BYTES - ri.FAT_ITSELF and t["given"]["esp"]["blank"] is True, t["given"]["esp"])
+t["given"]["esp"]["room"] = ri.ESP_ROOM - ri.FAT_ITSELF
+check("so one of 512 MiB is refused at once, not after a cut", ri.check_inside(t["given"])[1].code == "esp_room")
+shutil.rmtree(top)
+
+
+# A mount for a look: the first error is told, and nothing is lost.
+def mounting(see=lambda f: "seen", **fails):
+    """mounted_at() with programs that fail as told -> (result or error, journal, folder left)."""
+    folder, lines = tempfile.mkdtemp(prefix="ri-mount-"), []
+    kept = ri.sh, ri.journal, tempfile.mkdtemp
+
+    def sh(name, *args, check=True, **kw):
+        if name in fails:
+            if name == "umount":
+                open(f"{folder}/busy", "w").close()
+            if check:
+                raise fails[name]
+        return ri.Ran(1 if name in fails else 0, "", "")
+    ri.sh, ri.journal, tempfile.mkdtemp = sh, lines.append, lambda **kw: folder
+    try:
+        r = ri.mounted_at("/dev/x", "vfat", "ro", see)
+    except BaseException as e:  # noqa: BLE001
+        r = e
+    finally:
+        ri.sh, ri.journal, tempfile.mkdtemp = kept
+    left = os.path.isdir(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+    return r, lines, left
+
+
+def broken(folder):
+    raise OSError(5, "Input/output error")
+
+
+r, lines, left = mounting()
+check("a look at a mounted file system", r == "seen" and not lines and not left, (r, lines, left))
+r, lines, left = mounting(broken)
+check("its error is told, and nothing stays", isinstance(r, OSError) and r.errno == 5 and not left, (r, lines, left))
+r, lines, left = mounting(broken, umount=ri.ToolFailed("busy"))
+check("the first error is told, and what stays mounted noted", isinstance(r, OSError) and r.errno == 5 and lines and left, (r, lines))
+r, lines, left = mounting(umount=ri.ToolFailed("busy"))
+check("one that stays mounted after a good look is an error", isinstance(r, ri.ToolFailed) and lines, (r, lines))
+r, lines, left = mounting(mount=ri.ToolFailed("mount failed"))
+check("a mount that fails leaves no folder", isinstance(r, ri.ToolFailed) and not left and not lines, (r, lines, left))
+two_ = kept_install.__new__(kept_install)
+two_.mounts, kept_sh = ["/a", "/b", "/c"], ri.sh
+ri.sh = lambda name, *a, **kw: ri.Ran(1 if a[-1] == "/b" else 0, "", "busy")
+errors = two_.unmount_all()
+check("a mount that stays is kept, to be tried again", len(errors) == 1 and two_.mounts == ["/b"], (errors, two_.mounts))
+ri.sh = kept_sh
+
+# One installation at a time.
+one = ri.only_one()
+refused("a second installation on this computer", ri.only_one, "another installation is running")
+os.close(one)
+one = ri.only_one()
+os.close(one)
 
 # The question.
 import contextlib
@@ -1030,27 +1338,36 @@ check("the question names each partition, by name and id", all(w in text for w i
 check("and lists the disk's others as what stays", re.search(r"STAYS as it is:\n +NAME.*\n +sdb2 .*\n  the image", text), text)
 check("or says that there is none", "(no other partition)" in question(LISTED.replace("sdb2 16M part\n", ""), swap={})[1])
 check("and takes the root partition's name for a yes", ri.target_name(t) == "sdb6" and ri.target_name({"name": "sdb"}) == "sdb")
+check("nothing recognised, and nothing there", "recognised in it, and whatever" in text and "not empty" not in text, text)
+check("nothing recognised, but not empty", "recognised in it, but it is not empty, and whatever it holds is erased"
+      in question(root={"blank": False})[1])
+check("where the partition is", "from 0.0 GiB on" in text and re.search(r"sdb6, 23.0 GiB, from \d+\.\d GiB on", text), text)
 t, text = question(root=LEFT, esp={"there": ["loader", ri.ESP_OURS]})
 check("the question names what is replaced on the start-up partition",
       "but for loader, EFI/Linux/bootc" in text and "did not finish" in text, text)
-_, text = question(esp={"there": ["loader", ri.ESP_OURS]})
+_, text = question(esp={"there": ["loader", ri.ESP_OURS], "ours": True})
 check("beside an empty root, it says that a system may still start from there",
       "a system that starts from loader, EFI/Linux/bootc is replaced; if one still in use starts from this partition, stop here\n"
       in text and "earlier installation" not in text and "did not finish" not in text, text)
 check("and nothing of it where our places are free", "stop here" not in question()[1])
+check("the same beside a root whose installation had another start-up partition",
+      "stop here" in question(root={**LEFT, "note": S_ID}, esp={"there": ["loader"], "ours": True})[1])
 
 # The run.
 two = given()["given"]
-on_esp(*THEIRS, *("loader/loader.conf", "EFI/Linux/bootc/one/vmlinuz.efi"))
-order, tops = [], {}
+on_card(LEAVES)
+steps = []
 
 
 def watch(name, args):
     if name == "btrfs" and args[:2] in (("filesystem", "sync"), ("filesystem", "label")):
-        tops[args[1]] = sorted(os.listdir(args[2]))
+        steps.append((args[1], sorted(os.listdir(args[2]))))
+    elif name in ("wipefs", "blkdiscard", "mkfs.btrfs", "unshare"):
+        steps.append((name, []))
 
 
-r, seen = drive(watch, given=two, esp=card)
+r, seen = drive(watch, given=two, esp=card, flush=lambda named: steps.append(("flush", [])),
+                patches=[("discard", lambda self, parts: steps.append(("discard", [])))])
 check("the run into given partitions ends well", told(r, failed=False), r)
 check("it never writes a table, nor signatures or a discard on the disk", not [
     a for n, a in seen if n == "sfdisk" or a and n in ("wipefs", "blkdiscard", "mkfs.btrfs", "mkfs.vfat")
@@ -1060,18 +1377,80 @@ check("only what is ours is gone from it", sorted(os.path.relpath(os.path.join(d
                                                   for d, _, fs in os.walk(card) for f in fs) == sorted(THEIRS))
 args = next(a for n, a in seen if n == "mkfs.btrfs")
 check("the root says from its first write that it is unfinished", args[args.index("-L") + 1] == ri.UNFINISHED, args)
-last = [(n, a) for n, a in seen if n != "umount"][-2:]
-check("the system gets its name, and then the label changes", [a[:2] for _, a in last] == [
-    ("filesystem", "sync"), ("filesystem", "label")] and last[1][1][-1] == "root"
-      and ri.OS_SUBVOL in tops["sync"] and ri.UNFINISHED_SUBVOL not in tops["sync"], (last, tops))
-check("nothing before that has the name", not [a for n, a in seen if n == "btrfs" and a[-1].endswith("/" + ri.OS_SUBVOL)])
+names = [n for n, _ in steps]
+at = names.index("wipefs")
+check("the root's mark goes first, is flushed, and then the disk is told", names[at:at + 4] == ["wipefs", "flush", "discard", "mkfs.btrfs"], names)
+check("then it names its start-up partition, before anything is installed",
+      steps[at + 4] == ("sync", [ri.ESP_NOTE]) and names[at + 5] == "flush" and at + 5 < names.index("unshare"), steps)
+check("the system gets its name, then the label changes, then a flush", names[-4:] == ["sync", "label", "sync", "flush"]
+      and ri.OS_SUBVOL in steps[-4][1] and ri.UNFINISHED_SUBVOL not in steps[-4][1] and ri.ESP_NOTE in steps[-3][1]
+      and ri.ESP_NOTE not in steps[-2][1], steps[-5:])
+check("nothing before that has the name", not [t for n, t in steps[:-4] if ri.OS_SUBVOL in t])
 esp_gone = next(i for i, (n, a) in enumerate(seen) if n == "look")
 check("the start-up partition is cleared before the root is erased",
       esp_gone < next(i for i, (n, a) in enumerate(seen) if n == "wipefs"))
-r, seen = drive(failing((lambda n, a: n == "btrfs" and a[1] == "label", ri.ToolFailed("btrfs failed"))), given=two, esp=card)
+
+inst = ri.Install({"name": "sdb", "diskseq": 7}, {}, [], "x86_64", {})
+inst.flush, kept_sh, ri.sh = (lambda: None), ri.sh, lambda *a, **kw: ri.Ran(0, "", "")
+on_card(LEAVES)
+inst.clear_esp(card)
+ri.sh = kept_sh
+check("what stays is noted before anything goes", sorted(inst.kept) == sorted(THEIRS), inst.kept)
+
+label = (lambda n, a: n == "btrfs" and a[1] == "label", ri.ToolFailed("btrfs failed"))
+r, seen = drive(failing(label), given=two, esp=card)
 check("a label that does not change is no failed installation", told(r, failed=False), r)
+
+
+def sync_fails(name, args):
+    # The sync after the rename, not the ones before it.
+    if name == "btrfs" and args[:2] == ("filesystem", "sync") and os.path.isdir(f"{args[2]}/{ri.OS_SUBVOL}"):
+        raise ri.ToolFailed("btrfs failed")
+
+
+def disk_says(answer):
+    def named(self, p2):
+        self.unmount_all()
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    return [("named_os", named)]
+
+
+r, seen = drive(sync_fails, given=two, esp=card, patches=disk_says(True))
+check("a last sync that fails: whole, where the disk has the name", told(r, failed=False), r)
+r, seen = drive(sync_fails, given=two, esp=card, patches=disk_says(False))
+check("  not installed, where it has not", told(r, failed=True, code=None, why="it could not finish the installation"), r)
+r, seen = drive(sync_fails, given=two, esp=card, patches=disk_says(ri.NotKnown("x")))
+check("  not known, where the disk does not say", told(r, failed=True, code="not_known", why=ri.NotKnown.sentence), r)
+r, seen = drive(sync_fails, given=two, esp=card)
+check("  and the disk is asked for the name itself, with nothing of it mounted", told(r, failed=True, code=None)
+      and [n for n, _ in seen if n in ("umount", "blockdev", "look")][-3:] == ["umount", "blockdev", "look"]
+      and [a[1] for n, a in seen if n == "look"][-1] == ri.FROM_TOP, (r, seen[-6:]))
+check("the screens are told no word that they have not", "not_known" not in ri.TOLD)
+kept_rmdir = os.rmdir
+
+
+def busy(p, *a, **kw):
+    if str(p).endswith("/target"):
+        raise OSError(16, "Device or resource busy", p)
+    return kept_rmdir(p, *a, **kw)
+
+
+try:
+    os.rmdir = busy
+    r, seen = drive(given=two, esp=card)
+finally:
+    os.rmdir = kept_rmdir
+check("a folder that cannot be removed at the end is no failed installation", told(r, failed=False), r)
 r, seen = drive(failing(mkfs), given=two, esp=card)
 check("a failure in given partitions is not told as nothing written", told(r, failed=True, nothing_written=False), r)
+r, seen = drive(given=two, esp=card, patches=[("make_ready", lambda self: broken(None))])
+check("nor does anything say that the disk is erased", told(r, failed=True, why="it could not make the partitions ready"), r)
+ri.SIGNALS.update(writing=True, held=[15])
+r, seen = drive(given=two, esp=card, patches=[("same", lambda self: broken(None))])
+check("what an earlier run in this process left is forgotten", told(r, failed=True, nothing_written=True)
+      and ri.SIGNALS["held"] == [], (r, ri.SIGNALS))
 two["esp"].update(holds=[], version=None)
 r, seen = drive(given=two)
 check("an empty start-up partition gets its file system", told(r, failed=False)
@@ -1159,6 +1538,7 @@ check("where a table lives is not read", ends_asked["/dev/disk/by-diskseq/7"] is
 says("a table with no partition whose types could not be read", disk({"sdb": ["gpt"]}, types=None),
      "not_offered", [], code="unreadable")
 says("a write-protected disk", disk({"sdb": []}, ro=True), "not_offered", [], code="read_only")
+says("a table that has never had one", disk({"sdb": ["gpt"]}, types={}), "erase", [])
 written = {"/7"}
 says("no signature, but something written", disk({"sdb": []}), "erase_named", ["unknown"])
 says("a table with no partition, but something written", disk({"sdb": ["gpt"]}), "erase_named", ["unknown"])
