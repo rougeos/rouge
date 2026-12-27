@@ -82,7 +82,8 @@ gtk-4.0
 Every GTK app gets the larger text, by the file. Only the apps that the compositor recognizes are shown smaller. **One that it does not recognize has text a third too large.**
 
 - The compositor goes by the libraries that an app has loaded at its first window (`desktop/compositor/src/toolkit.rs`). An app that also loads SDL or libdecor is left out, because those draw windows of their own.
-- Apps built on wxWidgets load SDL to play sounds, and were left out by that rule until T1844.
+- Apps built on wxWidgets load SDL to play sounds, and were left out by that rule until T1844. GIMP's image library, GEGL, loads plugins that need SDL, and GIMP was left out until T2091.
+- Eleven more apps from Flathub were looked at on 2026-12-27, ten of them on GTK 3 and one on GTK 4: all are recognized. Darktable loads SDL as well, but only after its first window.
 - The file cannot wait for the compositor: GTK 3 reads it once, as it starts, before the app has a window (read in `settings_init_style` of [3.24.51](https://gitlab.gnome.org/GNOME/gtk/-/blob/3.24.51/gtk/gtksettings.c)).
 
 ## Checks
