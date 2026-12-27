@@ -71,6 +71,8 @@ interface SegmentContentProps {
 
 interface PillRowProps {
   readonly options: SegmentOption<string>[];
+  readonly form: SegmentedMotionForm;
+  readonly index: number;
   readonly duration: number;
   /** The first and last segment the pill lies over. */
   readonly from: number;
@@ -169,7 +171,7 @@ const Unseen = tiwi.view`
   opacity-0
 `;
 
-// "fade": every segment has its own pill, seen on the chosen one alone.
+// "fade": every place has its own pill, seen under the chosen segment alone.
 const FadePill = tiwi.view`
   absolute
   inset-0
@@ -260,7 +262,7 @@ export const SegmentedMotion: FC<SegmentedMotionProps> = props => {
         disabled={isDisabled}
         testID={testID}
       >
-        {form !== "fade" && index >= 0 ? <PillRow key={shape} options={options} duration={duration} from={Math.min(index, other)} to={Math.max(index, other)} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}
+        {index >= 0 ? <PillRow key={shape} form={form} index={index} options={options} duration={duration} from={Math.min(index, other)} to={Math.max(index, other)} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}
         <PressableContext.Provider value={undefined}>
           {options.map((o) => (
             <SegmentItem key={o.value} option={o} form={form} duration={duration} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
@@ -272,7 +274,7 @@ export const SegmentedMotion: FC<SegmentedMotionProps> = props => {
 };
 
 const PillRow: FC<PillRowProps> = props => {
-  const { options, duration, from, to, hasEqualSegments, size, testID } = props;
+  const { options, form, index, duration, from, to, hasEqualSegments, size, testID } = props;
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
   const place = { ...controlStyle(m), h: undefined, radius: m.radius - 2 };
@@ -283,7 +285,14 @@ const PillRow: FC<PillRowProps> = props => {
   );
   const cells: ReactNode[] = [];
   options.forEach((o, i) => {
-    if (i === from) {
+    if (form === "fade") {
+      cells.push(
+        <Place key={o.value} $equal={hasEqualSegments}>
+          <FadePill spring={[duration, 0]} style={{ radius: m.radius - 2 }} $shown={i === index} $material={isOnMaterial} />
+          {unseen(o)}
+        </Place>,
+      );
+    } else if (i === from) {
       cells.push(
         <Pill key="pill" spring={[duration, 0]} style={{ radius: m.radius - 2 }} $equal={hasEqualSegments} $material={isOnMaterial} testID={testID && `${testID}-pill`}>
           {options.slice(from, to + 1).map(unseen)}
@@ -327,7 +336,6 @@ const SegmentItem: FC<SegmentItemProps> = props => {
 
   return (
     <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} {...host} aria-checked={isSelected} aria-selected={isSelected}>
-      {form === "fade" ? <FadePill spring={[duration, 0]} style={{ radius: m.radius - 2 }} $shown={isSelected} $material={isOnMaterial} /> : undefined}
       <SegmentContent option={option} size={size} ink={ink} />
     </Segment>
   );
