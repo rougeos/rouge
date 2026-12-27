@@ -21,14 +21,14 @@ before)
     for _ in $(seq 100); do systemctl -q is-active "user@$(id -u $u).service" && break; sleep 0.2; done
     cat > /run/stubborn <<'E2'
 #!/bin/bash
-trap 'date +%s%3N >> "$1/stubborn.told"' TERM HUP INT
-# The time is bash's own: the order to end goes to every process of the unit, and
-# a `date` ended by it leaves a line without its time.
+# The times are bash's own: the order to end goes to every process of the unit, and
+# a `date` ended by it leaves a line without its time, or none.
+trap 'e=${EPOCHREALTIME/[.,]/}; echo "${e%???}" >> "$1/stubborn.told"' TERM HUP INT
 n=0; while :; do n=$((n + 1)); t=${EPOCHREALTIME/[.,]/}; echo "$n ${t%???}" >> "$1/stubborn"; sleep 0.05; done
 E2
     cat > /run/saver <<'E2'
 #!/bin/bash
-trap 'date +%s%3N > "$1/saver.told"; sleep 3; seq 1 200000 > "$1/saved.new" && mv "$1/saved.new" "$1/saved"; exit 0' TERM
+trap 'e=${EPOCHREALTIME/[.,]/}; echo "${e%???}" > "$1/saver.told"; sleep 3; seq 1 200000 > "$1/saved.new" && mv "$1/saved.new" "$1/saved"; exit 0' TERM
 while :; do sleep 0.1; done
 E2
     chmod 755 /run/stubborn /run/saver

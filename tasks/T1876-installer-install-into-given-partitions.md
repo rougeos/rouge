@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:20Z
+updated: 2026-12-27T04:17Z
 parent: T1619
 ---
 
@@ -60,3 +60,9 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T03:13Z Main merged and the branch pushed for its x86_64 images; then test I15 (part IG) is started by hand on them.
   - Four slow elements (bootc, the module, the compositor, xwayland-satellite) build anew here, since the branch stands on license texts that main does not have yet: about an hour instead of 14 minutes.
 - 2026-12-27T03:20Z Both outside readers have read the installer's change. Their points, as judged by the coordinator, are one more round for the author; it does not merge before that and another look by the coordinator.
+- 2026-12-27T03:39Z Review points repaired in the engine, its unit tests, I15 and install.md; committed on the work branch, not pushed yet.
+  - Unit suites pass on macOS and Linux. The looks at given partitions and the first writes there were tried with the real tools on small file-backed disks, 512 and 4096-byte sectors.
+  - Next: I15 on the images of run 52049081658, then the push and I15 again on its own images.
+- 2026-12-27T03:44Z A power cut before every early command was tried on small file-backed disks (512 and 4096-byte sectors): the next run takes each state, and the start-up partition's other files are the same. Waiting for the TEST image of run 52049081658, then I15 on it.
+- 2026-12-27T04:12Z The review round was read whole and accepted. A new wait for the TEST image of run 52049081658 is set, with an end after 90 minutes; then part IG on it.
+- 2026-12-27T04:17Z Part IG is started by hand on the TEST image of run 52049081658: run 52055678115, with the test as pushed. The new cuts come with the next push.

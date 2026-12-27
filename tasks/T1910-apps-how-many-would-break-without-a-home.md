@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:19Z
+updated: 2026-12-27T04:12Z
 parent: T1071
 ---
 
@@ -56,3 +56,5 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - Two stay out as not measurable: Zed ends by itself, and Hidamari wants the system's login service, which a hosted machine does not have.
   - Thunderbird ESR shows "Profile Missing" a second time with a Home that refuses, so it counts.
   - All 17 groups run now, six at a time.
+- 2026-12-27T04:12Z All 17 groups were started before the session restarted; none is missing. Twelve have ended and their results are here (120 apps). The last five run on their hosted machines: gh-52054721251, gh-52054728481, gh-52054738846, gh-52054749487, gh-52054758646.
+  - The results of the twelve are read meanwhile.

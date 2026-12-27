@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T00:03Z
-blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
-waiting: the owner
+updated: 2026-12-27T04:04Z
+blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.
 parent: T118
 preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
 ---
@@ -35,6 +34,10 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-26T12:01Z agent, state: I’ll trace why Quit moves focus to Search. T1148 also covers expanding an app to see its individual launches.
 - 2026-12-26T13:23Z agent, iteration 4: Select one of the two times under Splice Room and press Quit. That copy should disappear and focus should return to the table. Please check whether Search still takes focus.
   - Double-click Horizon or press Right to see each copy. Select the app row for the group action. The expansion arrow and indentation are still coming from Kit. Only sample apps can quit here.
+- 2026-12-27T04:03Z owner: The doubleclick to expand is not obvious at all. Let's instead take inspiration from the finder list view where an item can both be selected, and also expanded collapsed when clicking specifically on the chevron.
+  - 2 copies text is not really obvious. Maybe 2 processes?
+  - Let's indent the subprocesses so that it's clear they're under the parent.
+- 2026-12-27T04:04Z agent, state: I’ll make the chevron the click target for expansion, leave a click on the row for selection, and indent each child. I’ll try “2 processes” in the sample. Kit’s shared table needs the chevron first (T1661).
 
 ## Done when
 
@@ -135,3 +138,9 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Only a deliberate new choice may include a later copy. Kit T1151 still needs to verify each original launch and T662 handles delivery and unsaved work. Partial groups remain open.
 - 2026-12-26T23:58Z Kit T1809 will return unknown for a lost reply after handoff. Check the latest launch list without repeating the action. Unavailable before handoff or a refusal can allow a fresh press on a still valid choice. T1854 checks the one-start function with a fake helper. T1151 still owns groups.
 - 2026-12-27T00:03Z T1854 found no automatic retry after a lost Force Quit reply, even if a replacement appeared. Keep the original outcome when a stale selection fails validation. A new reading can show which copies remain, but cannot establish why one disappeared. The comparison used an in-memory helper.
+- 2026-12-27T04:04Z unblocked: The owner clarified how expansion should work.
+- 2026-12-27T04:04Z Owner, 2026-12-27 UTC
+  - “The doubleclick to expand is not obvious at all. Let's instead take inspiration from the finder list view where an item can both be selected, and also expanded collapsed when clicking specifically on the chevron.
+  - 2 copies text is not really obvious. Maybe 2 processes?
+  - Let's indent the subprocesses so that it's clear they're under the parent.”
+- 2026-12-27T04:04Z blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.

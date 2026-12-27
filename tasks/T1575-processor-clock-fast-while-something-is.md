@@ -1,12 +1,11 @@
 ---
 id: T1575
 title: Processor clock: fast while something is drawn
-status: in-progress
+status: done
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:41Z
-blocked: Its answer came with T1620: the lean to speed is in our own power modes, on main. It is read on the test PC with the image that main builds now.
+updated: 2026-12-27T03:40Z
 parent: T274
 ---
 
@@ -26,9 +25,9 @@ Three ways to compare:
 ## Done when
 
 - [x] The three ways are compared on the test PC: frame times, power at rest and in use
-- [ ] One is chosen, with what it does on battery and on processors of other makers
-- [ ] It is in the image, and a check fails if a drawing thread's request is not heard
-- [ ] The power mode a person picks still means what it says
+- [x] One is chosen, with what it does on battery and on processors of other makers
+- [x] It is in the image, and a check fails if a drawing thread's request is not heard
+- [x] The power mode a person picks still means what it says
 
 ## Log
 
@@ -83,3 +82,14 @@ Three ways to compare:
   - The project's own tests pass with it, 165 of 165.
   - Nothing is pushed. After a yes in T1186: the fork, the element's pin, the page and spec 22, one full run.
 - 2026-12-26T20:41Z blocked: Its answer came with T1620: the lean to speed is in our own power modes, on main. It is read on the test PC with the image that main builds now.
+- 2026-12-27T03:40Z Read on the test PC with main's image: in the balanced mode every processor has the lean to speed that was chosen. The energy saving and the performance mode each set their own, balanced brings the lean back, and it is there again after a restart of the service.
+  - The third item was written before the way was chosen. No thread asks for speed in the chosen way, so there is no request that could go unheard. The program's own tests check the lean at every build, and G15 checks the modes on the image.
+  - On battery there is no lean. A processor of AMD's has it by the same rule, not measured on a real one: os/docs/power-modes.md says so.
+- 2026-12-27T03:40Z checked: One is chosen, with what it does on battery and on processors of other makers
+- 2026-12-27T03:40Z checked: It is in the image, and a check fails if a drawing thread's request is not heard
+- 2026-12-27T03:40Z checked: The power mode a person picks still means what it says
+- 2026-12-27T03:40Z done
+
+## Result
+
+On a computer that is plugged in, the balanced mode leans to speed, halfway between the old balanced setting and none at all. An app's slowest frames get shorter, and at rest the computer draws what it drew before. It is part of our own power modes (T1620, D431), on main since 2026-12-26 and read on the test PC. On battery nothing changes. Not measured yet: a processor of AMD's.
