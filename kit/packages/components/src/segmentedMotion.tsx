@@ -29,7 +29,7 @@ export type SegmentedMotionForm = "slide" | "stretch" | "fade";
 //
 
 /** How long "stretch" holds the pill reaching over both places, as a share of the spring's time. */
-const REACH = 0.15;
+const REACH = 0.1;
 
 //
 // Props.
@@ -65,6 +65,8 @@ interface SegmentItemProps {
 interface SegmentContentProps {
   readonly option: SegmentOption<string>;
   readonly size: ControlSize;
+  /** The text's and the icon's color and the motion it moves on; none in the unseen row. */
+  readonly ink?: string;
 }
 
 interface PillRowProps {
@@ -189,20 +191,15 @@ const FadePill = tiwi.view`
   }}
 `;
 
-// The ink moves on the pill's own spring, so it is never ahead of the pill. The chosen segment
-// shows no fill of its own: the pill under it does.
+// The chosen segment shows no fill of its own: the pill under it does.
 const Segment = tiwi.view`
   flex
   flex-row
   items-center
   justify-center
   corner-continuous
-  motion-resize
 
-  text-secondary
   active:bg-fill-2
-
-  selected:text-primary
   selected:active:bg-transparent
 
   focus-visible:ring-2
@@ -214,17 +211,21 @@ const Segment = tiwi.view`
       flex-1
       min-w-0
     `,
-    dim: `
-      inactive:text-tertiary
-      selected:inactive:text-tertiary
-    `,
-    off: `text-tertiary`,
   }}
 `;
 
 const Label = tiwi.text`
   truncate
 `;
+
+// The ink's colors. They are on the text and the icon themselves, with the motion: a color
+// that a child only inherits lands at once.
+const INK = {
+  on: "text-primary",
+  rest: "text-secondary",
+  off: "text-tertiary",
+  dim: "inactive:text-tertiary",
+};
 
 //
 // Component.
@@ -301,13 +302,13 @@ const PillRow: FC<PillRowProps> = props => {
 };
 
 const SegmentContent: FC<SegmentContentProps> = props => {
-  const { option, size } = props;
+  const { option, size, ink } = props;
   const m = useMetrics(size);
 
   return (
     <>
-      {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
-      {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
+      {option.icon ? <Icon icon={option.icon} size={m.icon} className={ink} /> : undefined}
+      {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)} className={ink}>{option.label}</Label>}
     </>
   );
 };
@@ -318,11 +319,16 @@ const SegmentItem: FC<SegmentItemProps> = props => {
   const host = usePressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID });
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
+  // On the pill's own spring (0.3 s is `motion-resize`, 0.2 s `motion-state`), so that the ink
+  // is never ahead of the pill.
+  const motion = form !== "fade" && duration > 0.2 ? "motion-resize" : "motion-state";
+  const color = isOff ? INK.off : isSelected ? INK.on : INK.rest;
+  const ink = `${motion} ${color}${isInToolbar ? ` ${INK.dim}` : ""}`;
 
   return (
-    <Segment spring={[form === "fade" ? 0.2 : duration, 0]} style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {form === "fade" ? <FadePill spring={[duration, 0]} style={{ radius: m.radius - 2 }} $shown={isSelected} $material={isOnMaterial} /> : undefined}
-      <SegmentContent option={option} size={size} />
+      <SegmentContent option={option} size={size} ink={ink} />
     </Segment>
   );
 };

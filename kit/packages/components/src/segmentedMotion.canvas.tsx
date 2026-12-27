@@ -5,7 +5,7 @@
 // Knobs (for agents and checks; the controls set the same ones): length, the spring's time;
 // chooser, a press or the app; pick, the place the app chooses (-1: the app's own round).
 import { useEffect, useState, type FC } from "react";
-import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { layoutGrid, layoutList, galleryVertical, folder, share, trash } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
@@ -211,7 +211,7 @@ export const SegmentedSelectionMoves = entry("Segmented control: the selection m
   const [step, setStep] = useState(0);
   const isApp = chooser === "app";
   useEffect(() => {
-    if (!isApp || pick >= 0 || isSnapshot()) return;
+    if (!isApp || pick >= 0) return;
     const timer = setInterval(() => setStep((s) => s + 1), 1200);
     return () => clearInterval(timer);
   }, [isApp, pick]);
