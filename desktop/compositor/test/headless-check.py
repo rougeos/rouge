@@ -15703,6 +15703,9 @@ def shadow_reach(renderer, target, work):
     - with no painter, the shadow made in code; it reaches no further than
       its own reach.
 
+    T629: windows share their shadows' pictures: a click on another window makes none, once each state
+    was drawn, and every window has its own shadow all the same.
+
     T1021: the shadow made in code is not seen through a see-through window:
     beside each side and in each corner, inside, it is as light as its body.
     T1048: nor is a painter's, which is painted under the window too.
@@ -15823,6 +15826,49 @@ def shadow_reach(renderer, target, work):
             pr.close()
             stop(comp, log)
 
+    def clicks(scale, painted):
+        # Three windows side by side, one after the other clicked: a picture for each state is made
+        # once, and with each window in front the desktop looks as it did the first time.
+        shell = ("--shell", f"{tp} --set s --design-shadow") if painted else ()
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-clicks-{scale}{'-painted' if painted else ''}", env,
+                                     ("--no-shell-folders",) + shell + (("--scale", str(scale)) if scale != 1 else ()))
+        probes = [Probe(target, cenv) for _ in range(3)]
+        try:
+            lw, ids = SIZE[0] // scale, []
+            for k, pr in enumerate(probes):
+                for c in ("toplevel 100 80 f0f0f0", f"shape radius {R}", "shape commit"):
+                    pr(c)
+                w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in ids)
+                ids.append(w["id"])
+                for code in (29, 125):
+                    ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+                ask(ctl, {"cmd": "test_drag", "x": w["x"] + 50, "y": w["y"] + 40, "to_x": lw // 2 - 120 + 120 * k, "to_y": 100})
+                for code in (125, 29):
+                    ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            at = [(w["x"] + 50, w["y"] + 40) for i in ids for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i]
+            made = lambda: ask(ctl, {"cmd": "frames"})["frames"]["shadows_made"]
+
+            def turn():
+                for x, y in at:
+                    ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+                    ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+                    time.sleep(0.1)
+                    yield png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            # (Until the painter has answered they have the ones made in code.)
+            wait_for(lambda: list(turn()) and (n := made()) and list(turn()) and made() == n, 5)
+            first, n = list(turn()), made()
+            again = list(turn())
+            check(made() == n <= (4 if painted else 2) and again == first and len({str(p) for p in first}) == 3,
+                  f"{renderer} at {scale}x, {'painted' if painted else 'made in code'}: three windows clicked in turn: {n} shadows made at first, {made() - n} after, "
+                  f"and each looks as it did: {[a == b for a, b in zip(first, again)]} (T629)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    for scale in (1, 2):
+        clicks(scale, False)
+        clicks(scale, True)
     for scale in (1, 1.5, 2):
         under(scale, False)
         under(scale, True)
