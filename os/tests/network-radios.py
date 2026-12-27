@@ -6,12 +6,14 @@ machine (T898). Run as root:
         One radio for the computer and COUNT for base stations, by the kernel's
         mac80211_hwsim: they hear each other and nothing else. Prints the name
         of the computer's; asked again, only that.
-    network-radios.py station N NAME KIND [PASSWORD] [no-addresses] [full] [hidden]
+    network-radios.py station N NAME KIND [PASSWORD] [no-addresses] [full] [hidden] [hotel]
         Base station N (from 1) with the network NAME, or hex:BYTES for one
         that is not text. KIND is wpa2, wpa3, both, open or owe (open, and
         encrypted). It gives the address 10.77.N.2, unless told not to. One
         that is full lets nobody in, whatever the password. One that is hidden
-        answers only to who calls its name. One that runs already is replaced.
+        answers only to who calls its name. One with the word hotel also names
+        itself for names, and a page to sign in at (RFC 8910); what answers
+        there is network-online-guest.py's. One that runs already is replaced.
     network-radios.py stop N
     network-radios.py heard N
         The addresses of the radios that are joined to base station N.
@@ -160,7 +162,7 @@ def station(n, name, kind, password=None, words=()):
     until(f"base station {n}", lambda: "wpa_state=COMPLETED" in say(n, "status").splitlines())
     if "no-addresses" not in words:
         must(["systemd-run", "--quiet", "--collect", f"--unit=rouge-test-addresses-{n}", *IN_AIR,
-              sys.executable, "-I", os.path.abspath(__file__), "addresses", card, str(n)])
+              sys.executable, "-I", os.path.abspath(__file__), "addresses", card, str(n), *(["hotel"] if "hotel" in words else [])])
 
 
 def say(n, command):
@@ -172,8 +174,10 @@ def heard(n):
     return [w for w in say(n, "all_sta").split() if len(w) == 17 and w.count(":") == 5]
 
 
-def addresses(card, n):
-    """A DHCP server for one computer (RFC 2131): 10.77.N.2, for an hour."""
+def addresses(card, n, is_hotel=False):
+    """A DHCP server for one computer (RFC 2131): 10.77.N.2, for an hour. That
+    of a hotel also says which options the computer asked for."""
+    page = b"https://login.hotel.test/api"
     ours, theirs = bytes([10, 77, n, 1]), bytes([10, 77, n, 2])
     offer, ack, nak = 2, 5, 6
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -194,6 +198,8 @@ def addresses(card, n):
         kind = options.get(53, b"\0")[0]
         if kind == 1:
             answer = offer
+            if is_hotel:
+                print("asked for the options", list(options.get(55, b"")), flush=True)
         elif kind == 3 and options.get(54, ours) == ours:
             wanted = options.get(50) or m[12:16]
             answer = ack if wanted == theirs else nak
@@ -203,6 +209,8 @@ def addresses(card, n):
                  + b"\0" * 8 + m[28:44] + b"\0" * 192 + m[236:240] + bytes([53, 1, answer, 54, 4]) + ours)
         if answer != nak:
             reply += (b"\x33\x04" + struct.pack("!I", 3600) + b"\x01\x04\xff\xff\xff\0" + b"\x03\x04" + ours)
+            if is_hotel:
+                reply += b"\x06\x04" + ours + bytes([114, len(page)]) + page
         s.sendto(reply + b"\xff", ("255.255.255.255", 68))
         print({offer: "offered", ack: "given", nak: "refused"}[answer], ".".join(map(str, theirs)), flush=True)
 
@@ -211,15 +219,15 @@ def main(args):
     if args[:1] == ["up"] and len(args) == 2:
         up(int(args[1]))
     elif args[:1] == ["station"] and len(args) >= 4 and args[3] in KINDS:
-        # A password is none of the three words.
-        words = [a for a in args[4:] if a in ("no-addresses", "full", "hidden")]
+        # A password is none of these words.
+        words = [a for a in args[4:] if a in ("no-addresses", "full", "hidden", "hotel")]
         station(int(args[1]), args[2], args[3], *(a for a in args[4:] if a not in words), words=words)
     elif args[:1] == ["stop"] and len(args) == 2:
         stop(int(args[1]))
     elif args[:1] == ["heard"] and len(args) == 2:
         print("\n".join(heard(int(args[1]))))
-    elif args[:1] == ["addresses"] and len(args) == 3:
-        addresses(args[1], int(args[2]))
+    elif args[:1] == ["addresses"] and len(args) in (3, 4):
+        addresses(args[1], int(args[2]), args[3:] == ["hotel"])
     else:
         print(__doc__, file=sys.stderr)
         return 2

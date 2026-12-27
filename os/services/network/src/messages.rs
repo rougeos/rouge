@@ -138,7 +138,7 @@ pub enum Security {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::enum_variant_names)] // the interface's words
-#[cfg_attr(not(test), allow(dead_code))] // the last three are of stage 3
+#[cfg_attr(not(test), allow(dead_code))] // the last two take a server of ours
 pub enum Internet {
     Offline,
     Unknown,
@@ -169,6 +169,8 @@ pub struct State {
     pub kept: bool,
     pub saved: u64,
     pub internet: Internet,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub internet_checked: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sign_in_page: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -241,6 +243,7 @@ pub enum Wish {
     JoinSaved { network: String, password: Option<Secret> },
     Leave,
     SetWifi(bool),
+    CheckInternet,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,6 +252,8 @@ pub enum Reply {
     Joined { network: Option<String>, password_saved: bool },
     /// Of `JoinSaved`.
     JoinedSaved { password_saved: bool },
+    /// Of `CheckInternet`.
+    Internet(Internet),
     Done,
     End(End),
 }
@@ -400,6 +405,10 @@ pub fn parse(message: &[u8]) -> Result<Call, End> {
             let p: SetWifiParameters = read(parameters)?;
             Call::Do(Wish::SetWifi(p.on))
         }
+        "CheckInternet" => {
+            let Nothing {} = read(parameters)?;
+            Call::Do(Wish::CheckInternet)
+        }
         _ => return Err(End::BadRequest),
     })
 }
@@ -437,10 +446,13 @@ impl Reply {
             network: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             password_saved: Option<bool>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            internet: Option<Internet>,
         }
         let parameters = match self {
-            Reply::Joined { network, password_saved } => Parameters { network: network.as_deref(), password_saved: Some(*password_saved) },
-            Reply::JoinedSaved { password_saved } => Parameters { network: None, password_saved: Some(*password_saved) },
+            Reply::Joined { network, password_saved } => Parameters { network: network.as_deref(), password_saved: Some(*password_saved), ..Parameters::default() },
+            Reply::JoinedSaved { password_saved } => Parameters { password_saved: Some(*password_saved), ..Parameters::default() },
+            Reply::Internet(internet) => Parameters { internet: Some(*internet), ..Parameters::default() },
             Reply::Done => Parameters::default(),
             Reply::End(end) => return end.text(),
         };

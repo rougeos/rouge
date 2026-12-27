@@ -220,6 +220,11 @@ GROUPS = {
         # passwords (records NW4 to NW7): one start.
         "NW4",
     ],
+    "network-online": [
+        # Whether a network wants a sign-in page (T751), against a network of
+        # the test's own (records NW19 to NW23): one start.
+        "NW19",
+    ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special
         # names (records NW8 and NW9): one start.

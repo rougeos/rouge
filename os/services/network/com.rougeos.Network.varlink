@@ -14,11 +14,13 @@
 #     has gone to by itself
 #   SetWifi: `on` is what was asked
 #   ListSaved, Change, Forget: `saved` has reached that revision
+#   CheckInternet: `internet` is that word, or what is so since
 #
 # Every call has an end. A join: within 75 seconds; wait 90. Leave and SetWifi:
 # within 15 seconds; wait 20. When one of these two is not done by then, the end
 # is Unavailable `failed` if it is known that nothing changed, and otherwise
-# NotKnown. The file tells the truth in both cases.
+# NotKnown. The file tells the truth in both cases. CheckInternet: within 15
+# seconds too, and no other call waits for it.
 #
 # Who may call: the person at the screen, and the setup of a new computer,
 # outside a sandbox; and root. The kernel says who calls.
@@ -77,8 +79,17 @@ type State (
   # Of the whole computer, by cable or Wi-Fi.
   internet: Internet,
 
-  # Only with internet sign_in: the page to open (stage 3). From a stranger's
-  # network: open it in the sign-in window alone.
+  # When that was last checked, in seconds since the computer's start
+  # (CLOCK_BOOTTIME). Absent: not since this join, so call CheckInternet once.
+  internet_checked: ?int,
+
+  # Only with internet sign_in: the page to open. It is a stranger's text: open
+  # it in the sign-in window alone, and give it to no program and no log. Always
+  # http:// or https:// and at most 2048 bytes of printable ASCII, without
+  # spaces, quotes and brackets < > { }. Never an address that is written as
+  # this computer's own; a name in it has not been looked up. Absent: the
+  # network has given none that can be used. Open http://192.0.2.1/ then, and
+  # the network answers with its page.
   sign_in_page: ?string,
 
   # true: data costs money or is counted, as on a phone's hotspot. Absent: not
@@ -92,10 +103,11 @@ type State (
 )
 
 #   offline: joined to nothing
-#   unknown: joined, and nobody has checked further. Always so before stage 3.
+#   unknown: joined, and nobody has checked further, or the check has found
+#     nothing that says more
 #   sign_in: the network wants a sign-in page first
-#   no_internet: joined, and the internet does not answer
-#   online: the internet answers
+#   no_internet: joined, and the internet does not answer (later, see below)
+#   online: the internet answers (later, see below)
 type Internet (offline, unknown, sign_in, no_internet, online)
 
 #   none: no port. unplugged. joining: plugged in, no address yet. joined.
@@ -252,9 +264,24 @@ method Change(network: string, revision: int, join_by_itself: ?bool) -> (revisio
 method Forget(network: string, revision: int) -> ()
 
 
-# ---- The sign-in page (stage 3) ----
+# ---- The sign-in page ----
 
-# Checks now whether the internet answers, and says so in the file as well.
+# Asks the network now whether it wants a sign-in page, and says so in the file
+# as well. The service never asks by itself. So call it
+#   - once after each join: when the file has no `internet_checked`
+#   - every 5 seconds while the sign-in window is open
+#   - when somebody opens the list of networks and the last check is over a
+#     minute old
+# and never by the clock otherwise.
+#
+# It is asked at most once in 3 seconds, whoever calls: sooner, the reply is
+# what is known already. Several calls at once are one check. On no network the
+# reply is offline, at once. After Unavailable `failed` the file still says what
+# was found before.
+#
+# For now it says sign_in or unknown and never more: `online` and `no_internet`
+# take a server that we know. Nobody can call it at the sign-in screen, and the
+# setup of a new computer is told not_allowed for now.
 method CheckInternet() -> (internet: Internet)
 
 

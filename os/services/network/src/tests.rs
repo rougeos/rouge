@@ -49,8 +49,9 @@ fn every_example() {
     let joined = |s: Seen| Some(Joined { name: s.name, security: s.security, bars: s.bars, network: s.network });
     let joining = |s: Seen, asked| Some(Joining { name: s.name, security: s.security, network: s.network, asked });
     let wifi = |on, joined, joining| Some(Wifi { on, held_off_by: None, joined, joining });
-    let state = |internet, cable, wifi| State { version: 1, kept: true, saved: 41, internet, sign_in_page: None, metered: None, cable, wifi };
+    let state = |internet, cable, wifi| State { version: 1, kept: true, saved: 41, internet, internet_checked: None, sign_in_page: None, metered: None, cable, wifi };
     let on = |internet, joined| state(internet, Cable::Unplugged, wifi(true, joined, None));
+    let checked = |internet, network| State { internet_checked: Some(5025), ..on(internet, joined(network)) };
     let phone = seen("Ann's phone", Security::Password, 3, Some("02be55a1"));
     let odd = Joined { name: Name::new(b"Caf\xe9"), security: Security::Open, bars: 1, network: Some("90ab12cd".into()) };
     let held = Some(Wifi { on: false, held_off_by: Some(HeldBy::Switch), joined: None, joining: None });
@@ -73,9 +74,11 @@ fn every_example() {
         ("not-metered", State { metered: Some(false), ..on(Unknown, joined(home())) }),
         ("not-kept", State { kept: false, saved: 3, ..on(Unknown, joined(home())) }),
         ("name-not-text", on(Unknown, Some(odd))),
-        ("sign-in", State { sign_in_page: Some("http://sign-in.example/".into()), ..on(SignIn, joined(cafe())) }),
-        ("no-internet", on(NoInternet, joined(home()))),
-        ("online", on(Online, joined(home()))),
+        ("checked-unknown", checked(Unknown, home())),
+        ("sign-in", State { sign_in_page: Some("http://sign-in.example/".into()), ..checked(SignIn, cafe()) }),
+        ("sign-in-no-page", checked(SignIn, cafe())),
+        ("no-internet", checked(NoInternet, home())),
+        ("online", checked(Online, home())),
     ];
     let near = |networks, is_looking, is_complete| Near { networks, is_looking, is_complete };
     let all = vec![
@@ -102,6 +105,7 @@ fn every_example() {
         ("leave", Call::Do(Wish::Leave)),
         ("set-wifi-on", Call::Do(Wish::SetWifi(true))),
         ("set-wifi-off", Call::Do(Wish::SetWifi(false))),
+        ("check-internet", Call::Do(Wish::CheckInternet)),
     ];
     let saved = |password_saved| Reply::Joined { network: Some("7f3a90c2".into()), password_saved };
     let mut replies = vec![
@@ -113,6 +117,10 @@ fn every_example() {
         ("join-saved-done-password-not-saved", Reply::JoinedSaved { password_saved: false }),
         ("leave-done", Reply::Done),
         ("set-wifi-done", Reply::Done),
+        ("check-internet-done", Reply::Internet(Online)),
+        ("check-internet-sign-in", Reply::Internet(SignIn)),
+        ("check-internet-unknown", Reply::Internet(Unknown)),
+        ("check-internet-offline", Reply::Internet(Offline)),
     ];
     let ends = [
         ("refused-not-allowed", End::Refused(Refused::NotAllowed)),
@@ -154,10 +162,10 @@ fn every_example() {
         assert_eq!(value(reply.text()), take(name, "answer"), "{name}");
     }
     // Of the later stages: their calls are not built yet.
-    for name in ["list-saved", "change", "forget", "check-internet"] {
+    for name in ["list-saved", "change", "forget"] {
         assert_eq!(parse(take(name, "request").to_string().as_bytes()), Err(End::BadRequest), "{name}");
     }
-    for name in ["list-saved-done", "list-saved-none", "change-done", "forget-done", "check-internet-done"] {
+    for name in ["list-saved-done", "list-saved-none", "change-done", "forget-done"] {
         take(name, "answer");
     }
     assert!(left.is_empty(), "lines that no code says or reads: {:?}", left.keys());
@@ -393,6 +401,25 @@ fn a_wish_and_its_end() {
     assert_eq!(hear(&mut s), line("bad-request"));
 }
 
+/// Which is the owner's to say (T751): it changes with screen::may_check alone.
+#[test]
+fn the_setup_has_no_network_asked() {
+    let bed = bed();
+    *bed.at.lock().unwrap() = Some(AtScreen { uid: 855, class: "greeter".into() });
+    let setup = Who::Program(855);
+    assert_eq!(hear(&mut bed.call(setup, &request("check-internet"))), line("refused-not-allowed"));
+    assert!(!bed.hub.has_orders());
+    let mut s = bed.call(setup, &request("leave"));
+    bed.order().tell.try_send(Reply::Done).unwrap();
+    assert_eq!(hear(&mut s), line("leave-done"));
+    for (who, uid, class) in [(Who::Root, 855, "greeter"), (ANN, 1000, "user")] {
+        *bed.at.lock().unwrap() = Some(AtScreen { uid, class: class.into() });
+        let mut s = bed.call(who, &request("check-internet"));
+        bed.order().tell.try_send(Reply::Internet(Internet::SignIn)).unwrap();
+        assert_eq!(hear(&mut s), line("check-internet-sign-in"), "{who:?}");
+    }
+}
+
 #[test]
 fn an_order_goes_with_its_caller_until_it_begins() {
     let bed = bed();
@@ -488,6 +515,7 @@ fn the_file_is_replaced_whole() {
         kept: true,
         saved: 41,
         internet: Internet::Offline,
+        internet_checked: None,
         sign_in_page: None,
         metered: None,
         cable: Cable::Unplugged,
