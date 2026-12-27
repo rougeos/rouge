@@ -15,8 +15,9 @@
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `hangs`: a press keeps the engine's thread for good.
 //! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `far`
-//!   sixty that are as long as they may be, `flips-20000` its cursor and its title so many times, and
-//!   `long`: an address of 1 MB, a title of 4 KB, and a download whose name is a way.
+//!   sixty that are as long as they may be, `flips`
+//!   its cursor and its title 20,000 times, and `long`: an address of 1 MB, a title of 4 KB, and a download
+//!   whose name is a way.
 //! - What no engine may do: `visits-unheard`, `far-unheard`, `a-fourth-picture`, `a-large-picture`.
 //!
 //! Under another name the program speaks by itself (`by_hand`).
@@ -156,7 +157,7 @@ mod linux {
             let has = |word: &str| p.has(word);
             let (dies, animates, is_itself, is_folder, fourth, large) = (has("dies"), has("animates"), has("itself"), has("folder"), has("a-fourth-picture"), has("a-large-picture"));
             let (far, far_unheard) = (has("far"), has("far-unheard"));
-            let (visits, unheard, long, asks, flips) = (has("visits"), has("visits-unheard"), has("long"), p.times("asks"), p.times("flips"));
+            let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
             self.state(page, None, Life::Live, true);
             if dies {
                 std::process::abort();
@@ -184,7 +185,7 @@ mod linux {
             if unheard {
                 (0..300).for_each(|_| _ = self.served.line.send(ToApp::Visit { page, address: address.clone() }, vec![]));
             }
-            for n in 0..flips {
+            for n in 0..if flips { 20_000 } else { 0 } {
                 self.say(ToApp::Cursor { page, cursor: if n % 2 == 0 { Cursor::Text } else { Cursor::Default } });
                 self.state(page, Some(format!("{} {n}", std::process::id())), Life::Live, false);
             }

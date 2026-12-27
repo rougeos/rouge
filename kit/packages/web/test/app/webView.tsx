@@ -68,7 +68,7 @@ const App: FC = () => {
       <Line>
         <Button testID="count" onPress={() => setCount((n) => n + 1)}>Count</Button>
         <Button testID="other" onPress={() => setHasOther((has) => !has)}>Other</Button>
-        <Button testID="flood" onPress={() => setSrc("stand-in:flips-20000")}>Flood</Button>
+        <Button testID="flood" onPress={() => setSrc("stand-in:flips")}>Flood</Button>
         <Button testID="quit" onPress={() => quit()}>Quit</Button>
       </Line>
       <TextInput testID="field" label="Field" value={text} onChange={setText} />
