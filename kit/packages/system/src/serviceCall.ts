@@ -44,7 +44,8 @@ export interface ServiceMethod<P extends object, R> {
   /** The answer's parameters as `R`. It throws at what is not one, and passes over a field it
    *  does not know: a service may say more than it used to. */
   readonly read: (parameters: unknown) => R;
-  /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). */
+  /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). `Infinity`:
+   *  no limit, for a call that its service may work on for as long as it takes. */
   readonly timeoutMs?: number;
   /** Some of its parameters are passwords, each given as the `Password` of its field: `passwordCalls`, of
    *  `@rouge-kit/react/password-call`, which sends it. It is on the native part's list of such calls
@@ -201,7 +202,8 @@ function exchange<P extends object, R>(
     // Without an answer, a call that was never taken is not one that may have been acted on.
     const lose = (reason: UnknownReason) => finish(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason });
     const stop = () => (isSent ? lose("stopped") : finish({ kind: "notSent", reason: "stopped" }));
-    const wait = timeoutMs === undefined
+    // (A timer given Infinity fires at once.)
+    const wait = timeoutMs === undefined || timeoutMs === Infinity
       ? undefined
       : setTimeout(() => (isSent ? lose("timeout") : finish({ kind: "notSent", reason: "busy" })), timeoutMs);
     signal?.addEventListener("abort", stop);

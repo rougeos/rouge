@@ -1,0 +1,234 @@
+// What lies between the accounts' calls and a page (src/accountsService.ts, the stand-in in src/testing.ts):
+// each call over a real socket, and its end only once the list has been read again. No password is here:
+// the handles are stand-ins, and no native part. Run with Node's type stripping.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import fsp from "node:fs/promises";
+import { current, watch } from "../src/family.ts";
+import { startFakeAccounts } from "../src/testing.ts";
+import { readInterface } from "./interfaceFile.mjs";
+
+const INTERFACE = new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url);
+const LISTS = Object.fromEntries(readFileSync(new URL("accounts-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
+  .map((line) => JSON.parse(line)).filter((line) => line.list).map((line) => [line.name, line.list]));
+const ADMINISTRATOR = LISTS["list-administrator"];
+const [, BEN] = ADMINISTRATOR.accounts;
+const password = {}, other = {};
+
+async function until(isSo, what) {
+  const end = performance.now() + 5000;
+  while (!isSo()) {
+    assert.ok(performance.now() < end, `waited for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+/** Long enough for a call to end that waits for nothing more. Only where the right code does nothing. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+/** A promise, and whether it has ended. */
+function track(promise) {
+  const it = { isOver: false, end: undefined };
+  it.done = promise.then((end) => {
+    it.isOver = true;
+    it.end = end;
+  });
+  return it;
+}
+
+/** Holds every reading of `file` back from `arm` until `release`. Call it before the watch. */
+function holdReads(t, file) {
+  const open = fsp.open;
+  let release, isArmed = false, held = 0;
+  const gate = new Promise((resolve) => { release = resolve; });
+  t.mock.method(fsp, "open", async (path, ...rest) => {
+    const handle = await open(path, ...rest);
+    if (path === file && isArmed) {
+      held++;
+      await gate;
+    }
+    return handle;
+  });
+  return { release, arm: () => { isArmed = true; }, held: () => held };
+}
+
+async function start(t, list = ADMINISTRATOR, onCall) {
+  const fake = await startFakeAccounts(list, onCall);
+  t.after(fake.stop);
+  return fake;
+}
+
+/** A page that shows the list. */
+async function show(t, fake) {
+  const { list } = fake.accounts;
+  t.after(watch(list, () => {}));
+  await until(() => current(list).kind === "value", "the list");
+  const value = () => current(list).value;
+  return { value, kind: () => current(list).kind };
+}
+
+const EVERY = (service) => ({
+  Change: () => service.change({ revision: 7, displayName: "Ann M", language: "computer", keyboard: "computer" }),
+  SetPassword: () => service.setPassword({ revision: 7, password, newPassword: other }),
+  RemoveOwn: () => service.removeOwn({ revision: 7, password }),
+  Remove: () => service.remove({ password, id: BEN.account, revision: 3, isSignedIn: false }),
+  SetAdministrator: () => service.setAdministrator({ password, id: BEN.account, revision: 3, isAdministrator: true }),
+  Add: () => service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false }),
+});
+
+test("each call names the parameters of the base's interface", { skip: !existsSync(INTERFACE) }, async (t) => {
+  const { methods } = readInterface(readFileSync(INTERFACE, "utf8"));
+  const sent = [];
+  const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+    sent.push(call);
+    void serve();
+  });
+  for (const [name, call] of Object.entries(EVERY(fake.service))) {
+    await fake.setList(ADMINISTRATOR);
+    assert.equal((await call()).kind, "done", name);
+    const given = sent.at(-1);
+    assert.equal(given.method, name);
+    assert.deepEqual(Object.keys(given.parameters).sort(), Object.keys(methods[name].parameters.fields).sort(), name);
+  }
+});
+
+test("when a call ends, the list shows what it did", async (t) => {
+  const fake = await start(t);
+  const page = await show(t, fake);
+  assert.deepEqual(await fake.service.change({ revision: 7, displayName: "Ann M", keyboard: { layout: "ch", variant: "" } }), { kind: "done", revision: 8 });
+  assert.equal(page.value().own.displayName, "Ann M");
+  assert.deepEqual(page.value().own.keyboard, { layout: "ch", variant: "" });
+  assert.equal(page.value().own.language, "fr_CH.UTF-8");
+  await fake.service.change({ revision: 8, language: "computer", keyboard: "computer" });
+  assert.equal(page.value().own.language, undefined);
+  assert.equal(page.value().own.keyboard, undefined);
+  assert.deepEqual(await fake.service.setAdministrator({ password, id: BEN.account, revision: 3, isAdministrator: true }), { kind: "done", revision: 4 });
+  assert.equal(page.value().others[0].isAdministrator, true);
+  const added = await fake.service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false });
+  assert.equal(page.value().others.at(-1).id, added.id);
+  assert.deepEqual(await fake.service.remove({ password, id: BEN.account, revision: 4, isSignedIn: false }), { kind: "done" });
+  assert.equal(page.value().others.some((one) => one.id === BEN.account), false);
+});
+
+test("a change with nothing named is a mistake, and is not sent", async (t) => {
+  const fake = await start(t);
+  await assert.rejects(fake.service.change({ revision: 7 }), /nothing is named/);
+  assert.deepEqual(fake.calls, []);
+});
+
+test("every end waits for a reading that began after it, changed or not", async (t) => {
+  const ends = {
+    "a lost reply": [(call) => call.close(), { kind: "notKnown" }],
+    "changed": [(call) => call.fail("Refused", { reason: "changed" }), { kind: "refused", reason: "changed" }],
+    "taken": [(call) => call.fail("Refused", { reason: "taken", field: "name" }), { kind: "refused", reason: "taken", field: "signInName" }],
+    "busy": [(call) => call.fail("Refused", { reason: "busy" }), { kind: "refused", reason: "busy" }],
+    "a later stage": [(call) => call.fail("NotYet"), { kind: "refused", reason: "notYet" }],
+    "not known": [(call) => call.fail("NotKnown"), { kind: "notKnown" }],
+    "done": [(call) => call.answer({ revision: 8 }), { kind: "done", revision: 8 }],
+  };
+  for (const [name, [answer, expected]] of Object.entries(ends)) {
+    await t.test(name, async (t) => {
+      let held;
+      // The reading is held from the moment the call has come, so that none that ends the wait began before.
+      const fake = await start(t, ADMINISTRATOR, (call) => {
+        held.arm();
+        answer(call);
+      });
+      held = holdReads(t, fake.file);
+      const page = await show(t, fake);
+      await settle();
+      const call = track(fake.service.change({ revision: 7, displayName: "Ann M" }));
+      await until(() => held.held() === 1, "a reading");
+      await settle();
+      assert.equal(call.isOver, false);
+      held.release();
+      await call.done;
+      assert.deepEqual(call.end, expected);
+      assert.equal(page.value().own.revision, 7);
+      assert.deepEqual(fake.calls, ["Change"]);
+    });
+  }
+});
+
+test("a change that was done and whose reply is lost is in the list when the call ends", async (t) => {
+  const fake = await start(t, ADMINISTRATOR, (_, serve) => void serve({ isLost: true }));
+  const page = await show(t, fake);
+  assert.deepEqual(await fake.service.change({ revision: 7, displayName: "Ann M" }), { kind: "notKnown" });
+  assert.equal(page.value().own.displayName, "Ann M");
+  // The person presses again at what the page showed before.
+  assert.deepEqual(await fake.service.change({ revision: 7, displayName: "Ann N" }), { kind: "refused", reason: "changed" });
+  assert.equal(page.value().own.displayName, "Ann M");
+});
+
+test("a reading that fails is told by the list, and the call keeps its own end", async (t) => {
+  let fake;
+  fake = await start(t, ADMINISTRATOR, async (call) => {
+    await fake.setList("{");
+    call.answer({ revision: 8 });
+  });
+  const page = await show(t, fake);
+  assert.deepEqual(await fake.service.change({ revision: 7, displayName: "Ann M" }), { kind: "done", revision: 8 });
+  assert.equal(page.kind(), "unknown");
+});
+
+test("with nothing that watches the list, a call ends as it is answered, and reads nothing", async (t) => {
+  const fake = await start(t);
+  const reads = t.mock.method(fsp, "open");
+  assert.equal((await fake.service.change({ revision: 7, displayName: "Ann M" })).kind, "done");
+  assert.equal(reads.mock.callCount(), 0);
+});
+
+test("removing one's own account ends as it begins, without a reading; refused, it waits for one", async (t) => {
+  let held, reason;
+  const fake = await start(t, ADMINISTRATOR, (call) => {
+    held.arm();
+    if (reason) call.fail("Refused", { reason });
+    else call.answer({});
+  });
+  held = holdReads(t, fake.file);
+  await show(t, fake);
+  await settle();
+  const done = track(fake.service.removeOwn({ revision: 7, password }));
+  await until(() => done.isOver, "the end");
+  assert.deepEqual(done.end, { kind: "done" });
+  assert.equal(held.held(), 0);
+  reason = "wrong";
+  const refused = track(fake.service.removeOwn({ revision: 7, password }));
+  await until(() => held.held() === 1, "a reading");
+  await settle();
+  assert.equal(refused.isOver, false);
+  held.release();
+  await refused.done;
+});
+
+test("a list that is not read for two seconds does not hold the call, and is told later", async (t) => {
+  let held;
+  const fake = await start(t, ADMINISTRATOR, (_, serve) => {
+    held.arm();
+    void serve();
+  });
+  held = holdReads(t, fake.file);
+  const page = await show(t, fake);
+  await settle();
+  const call = track(fake.service.change({ revision: 7, displayName: "Ann M" }));
+  await until(() => call.isOver, "the end");
+  assert.deepEqual(call.end, { kind: "done", revision: 8 });
+  assert.equal(page.value().own.revision, 7);
+  held.release();
+  await until(() => page.value().own.revision === 8, "the list");
+});
+
+test("an end that never comes is waited for, with no limit of ours", async (t) => {
+  const fake = await start(t, ADMINISTRATOR, () => {});
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const call = track(fake.service.change({ revision: 7, displayName: "Ann M" }));
+  for (let n = 0; n < 1000 && fake.calls.length === 0; n++) await new Promise(setImmediate);
+  t.mock.timers.tick(24 * 60 * 60 * 1000);
+  for (let n = 0; n < 100; n++) await new Promise(setImmediate);
+  assert.equal(call.isOver, false);
+  t.mock.timers.reset();
+  await fake.stop();
+  await call.done;
+  assert.deepEqual(call.end, { kind: "notKnown" });
+});

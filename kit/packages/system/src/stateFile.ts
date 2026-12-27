@@ -177,3 +177,18 @@ export function followStateFile<T>(
     }),
   };
 }
+
+/** A call's end does not wait longer for the file: what became of it, a password's included, must not
+ *  hang on one. */
+const REREAD_MS = 2000;
+
+/** Resolves once each of `followed` has told a reading that began after this call, or after two
+ *  seconds: what is read later is told all the same. At once where nothing follows the file. */
+export async function reread(followed: Iterable<FollowedState>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all([...followed].map((one) => one.refresh())),
+    new Promise((resolve) => { timer = setTimeout(resolve, REREAD_MS); }),
+  ]);
+  clearTimeout(timer);
+}

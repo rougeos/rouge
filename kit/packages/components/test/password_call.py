@@ -183,7 +183,8 @@ def expected(answer):
     ours = {"NotYet": "notYet", "BadRequest": "other"}
     end = {"kind": "refused", "reason": ours.get(kind) or first + "".join(word.capitalize() for word in rest)}
     if "field" in said:
-        end["field"] = {"new_password": "newPassword"}.get(said["field"], said["field"])
+        names = {"display_name": "displayName", "new_password": "newPassword", "first_password": "firstPassword", "name": "signInName"}
+        end["field"] = names.get(said["field"], said["field"])
     return end | ({"seconds": said["seconds"]} if "seconds" in said else {})
 
 

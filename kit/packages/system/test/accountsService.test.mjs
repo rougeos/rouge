@@ -11,7 +11,7 @@ import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Password, leavePasswordField, setPasswordField, wirePassword } from "../../react/src/password.ts";
 import { passwordCalls } from "../../react/src/passwordCall.ts";
-import { accountsService } from "../src/accountsService.ts";
+import { accountsService, accountsServiceOver } from "../src/accountsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
@@ -226,4 +226,33 @@ test("a mistake in the app's code is a rejection, in the native part's words", a
   const method = { service: { interface: "a.B", socket: { path: "/nowhere" } }, method: "C", passwords: passwordCalls, read: (o) => o };
   await assert.rejects(callService(method, { password }), /takes no password/);
   await assert.rejects(followService(method, { password }, { onProgress: () => {} }), /ask with callService/);
+});
+
+test("an administrator's calls: the own password, and a new account's, apart from the rest", async () => {
+  const calls = native({ reason: "noPassword" });
+  const id = "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c";
+  await accountsService.remove({ password, id, revision: 3, isSignedIn: true });
+  await accountsService.setAdministrator({ password, id, revision: 3, isAdministrator: true });
+  await accountsService.add({ password, signInName: "cat", displayName: "Cat", firstPassword: newPassword, isAdministrator: false });
+  const own = [{ id: 2, key: wirePassword(password).key }];
+  const first = [{ id: 3, key: wirePassword(newPassword).key }, { id: 4, key: wirePassword(again).key }];
+  assert.deepEqual(calls, [
+    ["com.rougeos.Accounts.Remove", { account: id, revision: 3, signed_in: true }, { password: own }],
+    ["com.rougeos.Accounts.SetAdministrator", { account: id, revision: 3, administrator: true }, { password: own }],
+    ["com.rougeos.Accounts.Add", { name: "cat", display_name: "Cat", administrator: false }, { password: own, first_password: first }],
+  ]);
+});
+
+test("the fields are emptied as a call is done, not after the list is read again", async (t) => {
+  native((await service(t, says({ parameters: { revision: 8 } }))).connect);
+  let read;
+  const calls = accountsServiceOver({ path: "/nowhere" }, passwordCalls, () => new Promise((resolve) => { read = resolve; }));
+  let isOver = false;
+  const end = calls.setPassword(change).then((it) => { isOver = true; return it; });
+  await until(() => read);
+  assert.deepEqual(emptied, [2, 3, 4]);
+  await turn();
+  assert.equal(isOver, false);
+  read();
+  assert.deepEqual(await end, { kind: "done", revision: 8 });
 });

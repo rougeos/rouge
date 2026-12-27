@@ -704,6 +704,32 @@ Nothing tells of a change made elsewhere yet: read again when the window becomes
 save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
 a no.
 
+### Changing an account
+
+`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
+own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
+`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
+here: its calls come with the native part that shows the key (stage 4 of the service).
+
+- **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
+  or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is
+  so, or after two seconds of a slow disk will once it has been read: draw that, and nothing that was guessed
+  from the fields. `removeOwn` that is `done` ends at once: see below.
+- **`removeOwn` that is `done` has only begun.** The sign-in screen comes and the session ends after it. Say
+  "Removing your account…" and leave the window open until then. The reader's own `may` has no `remove` for
+  the last administrator; asked all the same, it is `lastAdministrator`.
+- **`wrong` and `early` give `seconds` until the next try.** These passwords have a count of their own: three
+  free, then 1 minute, 5, 15 and on. `memory` can end any call, `change` too.
+- **Nothing is asked again by itself,** and the service has no time limit to answer in.
+- **With `value` and `taken`, `field` is the parameter's name here,** such as `displayName` or `signInName`.
+- **`isSignedIn` of `remove` is what the page showed as the person pressed,** not what the list says by then.
+- `may` decides what a page offers. A call that it does not have still goes out, and ends as `notYet` or
+  `notAllowed`.
+
+In a test, `startFakeAccounts` (`@rouge-kit/system/testing`) is the file and the socket together: its
+`service` and `accounts` are the app's two, and `onCall` can lose a reply, refuse, or never answer.
+
 ### A call that takes a password
 
 The app has no password, only the handle of its field (`usePassword`, D248;
@@ -716,7 +742,7 @@ const change = async () => {
   const end = await accountsService.setPassword({ revision, password: current, newPassword: next });
   setIsPending(false);
   if (end.kind === "done") return close(); // The fields are empty by now, the repeated one too.
-  if (end.kind === "notKnown") return readAgain(); // It may have been done. The person may press again.
+  if (end.kind === "notKnown") return showUnsure(); // It may have been done: the list says what is so.
   setRefusal(end); // `reason`, with `field` or `seconds` where it has one. What was typed stays.
 };
 ```
