@@ -2,7 +2,11 @@
 # Trial (T1796), from kit/: the fork's popup-release-grab with the proposed patch, the trial app,
 # then the same with the renderer's runtimes pinned to the keys they were made with.
 set -uo pipefail
+mkdir -p ../build
 section() { echo; echo "######## $*"; }
+../os/tools/ci-apt-update > ../build/apt.log 2>&1
+"$PWD/../os/tools/ci-apt-install" --no-install-recommends pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+  libxkbcommon-dev libpixman-1-dev libwayland-dev libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri seatd >> ../build/apt.log 2>&1 || { tail -20 ../build/apt.log; exit 1; }
 if [ -f target/compositor/rouge-compositor ]; then
   export KIT_COMPOSITOR=$PWD/target/compositor/rouge-compositor; chmod +x "$KIT_COMPOSITOR"
 else
