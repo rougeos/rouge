@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T15:11Z
+updated: 2026-12-27T16:27Z
 parent: T603
 ---
 
@@ -87,7 +87,7 @@ Lean: 1
 ## Done when
 
 - [x] The owner has ruled
-- [ ] On a yes: an app gets the decoder and never the camera, by our patch to Flatpak and a rule that marks the decoder's files; a test holds it to that
+- [x] On a yes: an app gets the decoder and never the camera, by our patch to Flatpak and a rule that marks the decoder's files; a test holds it to that
 - [ ] A video app from Flathub plays a film with the decoder on the M1
 
 ## Log
@@ -105,3 +105,5 @@ Lean: 1
 - 2026-12-27T14:29Z Image run 52118113607: 26 of 27. An app with the graphics card gets the decoder's nodes, one without it does not. The three cases of a program that an app starts beside itself did not run, because the test's runtime has no sleep; the test is being repaired.
 - 2026-12-27T14:47Z Run 52118113607: 26 of 27 jobs passed; F27 red from two faults in the test (a program the test runtime lacks, and a folder the portal needs that was not made). Repaired in 07c93218f, tests only. By hand with the portal all three sub-sandbox cases pass, and each went red with its protection removed. Running short-1 again: run 52125106890.
 - 2026-12-27T15:11Z Run 52125106890 (short-1 on 07c93218f, against the image of run 52118113607): green, F27 passed with all seven cases. base/video-decoder is ready for the joint branch. Still to show: a film with the decoder on the M1.
+- 2026-12-27T16:27Z The base's half is on `main` with the twelfth joint branch: an app that may use the graphics card also gets the video decoder, and a test holds it to that. On Macs it opens once the decoder's driver is made ready for apps.
+- 2026-12-27T16:27Z checked: On a yes: an app gets the decoder and never the camera, by our patch to Flatpak and a rule that marks the decoder's files; a test holds it to that

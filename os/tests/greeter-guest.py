@@ -204,6 +204,17 @@ def failing():
     # an empty terminal, so that only its answers hold the screen back.
     screen = "/usr/libexec/rouge-test/session/rouge-screen"
     os.makedirs(f"{RUN}/bin", exist_ok=True)
+    # The part before ends with marks of ended sessions, which its start of
+    # rouge-screen-ended.path takes up by itself: that run brings the sign-in
+    # screen forward, also over a terminal chosen here. Waited out first.
+    def marks():
+        return glob.glob("/run/rouge-screen.ended/*")
+
+    def ends():
+        return out("systemctl is-active rouge-screen-ended.service")
+
+    check("what the ends of sessions started is over before the next part",
+          wait(lambda: not marks() and ends() == "inactive", 60), f"marks={marks()} service={ends()} {state()}")
     # A question that fails, and one answered with nothing and no error.
     for what, cls, who in (("class", "exit 1", "exit 1"), ("name", "echo user-early", "exit 0")):
         with open(f"{RUN}/bin/loginctl", "w") as f:

@@ -18,7 +18,6 @@ import shutil
 import signal
 import socket
 import subprocess
-import tempfile
 import threading
 import time
 
@@ -83,9 +82,9 @@ class VM:
         # More QEMU arguments, appended last: for example a display device
         # and a QMP socket for screenshots (integrity test G1).
         self.extra_args = list(extra_args)
-        # A USB controller and the machine's monitor (QMP), for disks that are
-        # plugged in and pulled out while it runs: plug() and unplug().
-        self.usb, self.monitor_path = usb, None
+        # A USB controller, for disks that are plugged in and pulled out while
+        # it runs: plug() and unplug().
+        self.usb = usb
         # The CPU model; by default the host's, or QEMU's "max" when emulated.
         self.cpu = cpu
         self.buf = b""
@@ -150,10 +149,14 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
+        # QEMU's own control socket, for what_waits(), which works when the
+        # guest's shell is gone, and for qmp().
+        self.monitor = os.path.join(work, f".qmp-{os.getpid()}-{id(self)}.sock")
+        if os.path.exists(self.monitor):
+            os.unlink(self.monitor)
+        args += ["-qmp", f"unix:{self.monitor},server=on,wait=off"]
         if self.usb:
-            # A folder of its own: a socket's path has a length limit.
-            self.monitor_path = os.path.join(tempfile.mkdtemp(prefix="qmp-"), "s")
-            args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8", "-qmp", f"unix:{self.monitor_path},server=on,wait=off"]
+            args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
@@ -204,8 +207,37 @@ class VM:
             self.sock.close()
         if hasattr(self, "logf"):
             self.logf.close()
-        if self.monitor_path:
-            shutil.rmtree(os.path.dirname(self.monitor_path), ignore_errors=True)
+
+    def what_waits(self):
+        """Have the guest's kernel print what its tasks wait for on the serial
+        console (and so in the log): the blocked ones, then every task with
+        its stack. Asked from outside, as SysRq over the serial line (a break,
+        then the letter), which login() allows in the guest."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10)
+            s.connect(self.monitor)
+            f = s.makefile("rw")
+
+            def ask(command, **arguments):
+                f.write(json.dumps({"execute": command, **({"arguments": arguments} if arguments else {})}) + "\n")
+                f.flush()
+                while line := f.readline():
+                    answer = json.loads(line)
+                    if "error" in answer:
+                        raise RuntimeError(f"QEMU, {command}: {answer['error']}")
+                    if "return" in answer:
+                        return
+                raise RuntimeError(f"QEMU, {command}: no answer")
+
+            f.readline()
+            ask("qmp_capabilities")
+            # "9": login() keeps the kernel's lines off the console, and
+            # only the heading of a dump gets through that. "1": as it was.
+            for letter in ("9", "w", "t", "1"):
+                ask("chardev-send-break", id="ser0")
+                time.sleep(0.2)
+                self.send(letter)
+                time.sleep(3)
 
     def power_cut(self):
         """Kill QEMU at once, as pulling the power would, and the software TPM
@@ -233,7 +265,7 @@ class VM:
         error of QEMU's is a RuntimeError with its text."""
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(30)
-            s.connect(self.monitor_path)
+            s.connect(self.monitor)
             with s.makefile("rw") as f:
                 f.readline()  # the greeting
                 for name, args in (("qmp_capabilities", {}), (command, arguments)):
@@ -328,7 +360,9 @@ class VM:
         time.sleep(2)
         for _ in range(20):
             m = self.mark()
-            self.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            # kernel.sysrq: the image ships 16; the 8 and the 2 more are the
+            # dumps and the log level of what_waits(), in this test guest alone.
+            self.send("\nstty -echo; dmesg -n 1; sysctl -qw kernel.sysrq=26; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
                 return self.boot_seconds
