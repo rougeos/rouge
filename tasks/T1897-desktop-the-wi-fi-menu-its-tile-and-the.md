@@ -1,11 +1,11 @@
 ---
 id: T1897
 title: Desktop: the Wi-Fi menu, its tile and the data for Settings, over the base's network service
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:43Z
+updated: 2026-12-27T02:30Z
 parent: T193
 ---
 
@@ -35,3 +35,6 @@ It begins when the base's interface is written down.
   - Joined and on the internet are two facts, and so are a missing device and a missing service. Refused, unavailable and unknown stay apart.
   - Settings: saved networks also when they are out of range, each with an identifier that does not change and its own "join by itself"; a change by another window is seen; a join under way is kept apart from the connection there is.
   - Setup: joining or going on offline is offered in every case, the state is read again after a restart, and the connection stays for the first account.
+- 2026-12-27T02:29Z assigned: t1897-network
+- 2026-12-27T02:30Z started
+- 2026-12-27T02:30Z Read the interface and the package. Branch kit/t1897-network from main. Plan of piece 1 sent to kit-coordinator; waiting for a yes before code.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T11:55Z
+updated: 2026-12-27T02:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -58,6 +58,8 @@ Lean: 1
   - A scroll by the keys keeps the panel's margin above or under the selected row, and at the first row you see the titles again.
   - To look at: type "new" or "do"; then press the button, and go down the list with the arrows. The button above the screen opens the launcher again, since Command-Space is the Mac's own.
   - your turn: is it right now, or what to change? If the look is right, one question is in your inbox too.
+- 2026-12-27T02:49Z owner: Ok. That all looks good. Let's make sure we can still go from launcher to shortcuts through the shortcut key even after the launcher is open, and same in the other direction (launcher shortcut when keys are open).
+- 2026-12-27T02:50Z agent, state: Working on it: each of the two keys from the other panel. A few minutes.
 
 ## Done when
 
@@ -96,3 +98,4 @@ Lean: 1
 - 2026-12-26T11:46Z asked: If the look is right, one question: may our apps and our desktop use a small protocol of our own to hand an app's commands to the launcher? For a launcher to list an app's commands, the app has to tell the desktop what they are. You had decided our apps would use the protocol proposed for all Linux desktops. It is still not agreed, and with it any program you run could run an app's commands. (1: Yes: only our desktop can ask. We maintain it ourselves, and the menus of other makers' apps would be read separately, later.; 2: No: we follow the proposed standard, which may still change under us, and any program of yours could run an app's commands.)
 - 2026-12-26T11:46Z Iteration 2 posted with the preview on kit/t741-round-2, and the protocol question (D151) asked. The launcher's own check (launcher.py) has not run on this yet; a hosted job runs it now.
 - 2026-12-26T11:55Z The launcher's own check (launcher.py) passed on kit/t741-round-2 at 500bc17c1: hosted job gh-51943631034, 39 PASS lines, no FAIL or UNJUDGED, exit 0. Two earlier tries ran no check: the job script lacked a folder, then a test bundle.
+- 2026-12-27T02:49Z Owner, in the thread, on iteration 2: "Ok. That all looks good. Let's make sure we can still go from launcher to shortcuts through the shortcut key even after the launcher is open, and same in the other direction (launcher shortcut when keys are open)."
