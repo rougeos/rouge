@@ -5915,6 +5915,11 @@ def t_play():
               "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
               "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
               "any, cannotConfine and no pixels. "
+              "A PDF's decoder finds an ordinary file as /document, which it cannot write to, and nothing of its own name or folder; a sealed memory file, "
+              "a file with no name left and one that cannot be mounted come as a stream; a file changed for another at its path after the caller opened it is "
+              "not read. --sizes gives the size of each page as it is seen, the first 10,000 of 12,000, in page order, and its errors, outOfTime and no list when stopped by --max-seconds; a decoder of sizes that lies is not believed. "
+              "A page of a PDF of 500 MB takes at most 0.35 s and 64 MiB more than one of 10 MB; a reading of it canceled leaves no process; a file cut to 1,000 "
+              "bytes while it is read ends in a picture or damaged or failed. "
               "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
               "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
@@ -6422,7 +6427,7 @@ def t_play():
 
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
-        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
+        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=600)
         try:
             r = json.loads(o.strip().splitlines()[-1])
             checks11 = {str(k): x is True for k, x in r["checks"].items()}
