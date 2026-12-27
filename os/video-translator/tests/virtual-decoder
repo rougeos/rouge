@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 out=$1
 mkdir -p "$out"
 tracing=/sys/kernel/tracing
+status=0
 
 echo "== build"
 cargo build --release --locked
@@ -62,35 +63,32 @@ echo "pictures: $(grep -vc '^#' "$out/copied.md5" || true), different ones: $(gr
 run gstreamer "${through_gstreamer[@]}"
 head -5 "$out/gstreamer.log"
 
-# traced NAME EVENT COMMAND...: the same, keeping one kind of what the decoder was given.
+# traced NAME COMMAND...: the same, keeping what the decoder was given.
 traced() {
-    local name=$1 event=$2
-    shift 2
+    local name=$1 event
+    shift
     echo 0 | sudo tee $tracing/events/enable >/dev/null
     echo | sudo tee $tracing/trace >/dev/null
-    echo 1 | sudo tee "$tracing/events/visl_hevc_controls/$event/enable" >/dev/null
-    run "$name-$event" "$@"
-    sudo cat $tracing/trace | grep -v '^#' >"$out/$name-$event.trace" || true
-    echo "   lines traced: $(wc -l <"$out/$name-$event.trace")"
+    for event in $(sudo ls $tracing/events/visl_hevc_controls); do
+        case $event in
+        # A request need not have these two, and the virtual decoder's own trace of one that is not
+        # there faults in the kernel (Linux 7.0): the program hangs, and the decoder with it.
+        *ext_sps_*_rps | enable | filter) ;;
+        *) echo 1 | sudo tee "$tracing/events/visl_hevc_controls/$event/enable" >/dev/null ;;
+        esac
+    done
+    run "$name-traced" "$@"
+    sudo cat $tracing/trace | grep -v '^#' >"$out/$name.trace" || true
 }
 
-echo "== one kind of trace after the other"
-echo 20000 | sudo tee $tracing/buffer_size_kb >/dev/null
-for event in $(sudo ls $tracing/events/visl_hevc_controls | grep -v 'enable\|filter'); do
-    traced translator "$event" "${through_translator[@]}"
-    if [ "$(faults)" != 0 ]; then
-        echo "the kernel faulted with $event"
-        break
-    fi
-    traced gstreamer "$event" "${through_gstreamer[@]}"
-    # The timestamps are each program's own.
-    clean() { sed 's/^ *[^ ]*-[0-9]* .*: \(v4l2[a-z_]*\):/\1/; s/timestamp [0-9]*/timestamp/' "$1"; }
-    if diff <(clean "$out/translator-$event.trace") <(clean "$out/gstreamer-$event.trace") >"$out/$event.diff"; then
-        echo "   the same as GStreamer's"
-    else
-        echo "   different from GStreamer's in $(grep -c '^<' "$out/$event.diff" || true) lines:"
-        grep '^[<>]' "$out/$event.diff" | sort | uniq -c | sort -rn | head -24 | cut -c1-240
-    fi
+echo "== the controls, against GStreamer's"
+echo 40000 | sudo tee $tracing/buffer_size_kb >/dev/null
+traced translator "${through_translator[@]}"
+traced gstreamer "${through_gstreamer[@]}"
+for event in slice_params pred_weight dpb_entry entry_point; do
+    grep -m1 -A6 "$event" "$out/translator.trace" | cut -c1-200 || true
 done
-sudo dmesg | grep -A45 -m1 'BUG:\|Oops\|Unable to handle\|general protection' | cut -c1-160 || true
+tests/compare-traces "$out/translator.trace" "$out/gstreamer.trace" || status=1
+sudo dmesg | grep -A25 -m1 'BUG:\|Oops\|Unable to handle\|general protection' | cut -c1-160 || true
 sudo chown -R "$(id -u)" "$out"
+exit $status
