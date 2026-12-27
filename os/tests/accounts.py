@@ -961,7 +961,24 @@ def part_c_ended(cr):
             and p.get("kernel_log_read") is True)
 
 
+def part_repeat(variant):
+    """REPEAT ONLY, not for merge."""
+    b = new_box("CDE")
+    if variant == "stops":
+        res = b.ag("repeat-stops", "8", timeout=3600)["result"]
+        bad = [s for s in res.get("stops", []) if s["kernel"] or s["read_only"] or not s["signin_after"] or not s["known_kept"] or not s["written_after"]] or res.get("kernel") or res.get("error")
+    else:
+        res = b.ag("repeat-rounds", {"b10": "10", "b1": "1", "b2": "2"}[variant], os.environ.get("ROUGE_REPEAT_MINUTES", "10"), timeout=3600)["result"]
+        bad = res.get("bad") or res.get("kernel") or res.get("error")
+    with open(os.path.join(A.out, "repeat.json"), "w") as f:
+        json.dump(res, f, indent=1)
+    print("REPEAT", json.dumps(res)[:3000], flush=True)
+    record("S-C", "Repeat", "repeat only", not bad, json.dumps(bad)[:3000])
+
+
 def part_cde():
+    if os.environ.get("ROUGE_REPEAT"):
+        return part_repeat(os.environ["ROUGE_REPEAT"])
     b = new_box("CDE")
     t0 = time.time()
     c = b.ag("partC", str(COUNTS["C_meta"]), timeout=3600 + COUNTS["C_meta"] * 900)

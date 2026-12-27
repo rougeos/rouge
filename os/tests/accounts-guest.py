@@ -3640,6 +3640,145 @@ def part_c_space(meta_rounds):
     return out
 
 
+# --- REPEAT ONLY (branch base/room-ro-repeat), not for merge ------------------
+
+def sh_out(cmd):
+    return subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=600).stdout
+
+
+def c1_resize():
+    """The pid and target of a resize under way of c1's folder, or None."""
+    out = sh_out("ps -eo pid,args | grep '[b]trfs filesystem resize 1:'")
+    return out.split()[:1] and out.strip().splitlines()[0] or None
+
+
+def bad_kernel(t):
+    return klog_since(t)
+
+
+def cmd_repeat_rounds(budget, minutes):
+    """Part C's metadata rounds, over and over, with a shrink's budget of
+    `budget` seconds."""
+    if budget != "10":
+        os.makedirs("/run/systemd/system/rouge-accounts.service.d", exist_ok=True)
+        with open("/run/systemd/system/rouge-accounts.service.d/99-repeat.conf", "w") as f:
+            f.write(f"[Service]\nEnvironment=ROUGE_ACCOUNTS_SHRINK_SECONDS={budget}\n")
+        subprocess.run(["systemctl", "daemon-reload"], check=True)
+        subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=True)
+        time.sleep(3)
+    start = time.time()
+    end = start + 60 * float(minutes)
+    for name in ("c1", "c2"):
+        if name not in S["users"] and not new_space_user(name):
+            return {"error": f"could not create {name}"}
+    fillp = f"{IMAGES}/.ag-fill"
+    rounds, cycle, bad = 0, 0, None
+    while not bad and time.time() < end:
+        cycle += 1
+        signin("c1", passwords_of("c1"))
+        # A second folder open every third cycle: shrinks for someone else,
+        # and resizes that give way to a request.
+        if cycle % 3 == 0:
+            signin("c2", passwords_of("c2"))
+        for i in range(3):
+            t0 = time.time()
+            fill(fillp)
+            fill_meta(f"{fillp}/meta", 120)
+            ch = churn("c1", i)
+            sync = syncfs("/home/c1/user")
+            ro = bool(os.statvfs("/home/c1/user").f_flag & os.ST_RDONLY)
+            k = klog_since(t0)
+            rounds += 1
+            if ch.get("failed") or sync != 0 or ro or k:
+                bad = {"cycle": cycle, "round": i + 1, "churn": ch, "syncfs": sync, "read_only": ro, "kernel": k,
+                       "all": kernel_lines(t0)[-60:]}
+                unfill(fillp)
+                break
+            unfill(fillp)
+            if cycle % 3 == 0:
+                signin("c2", passwords_of("c2"))
+        if not bad:
+            as_user("c1", lambda: (shutil.rmtree("/home/c1/user/churn", ignore_errors=True), True)[1])
+        for u in ("c2", "c1"):
+            if is_open(u):
+                ok, reply, _ = signout(u)
+                if reply.get("outcome") != "closed":
+                    bad = bad or {"signout": u, "reply": reply}
+    return {"budget": budget, "rounds": rounds, "cycles": cycle, "bad": bad, "kernel": klog_since(start)}
+
+
+def cmd_repeat_stops(count):
+    """The service stopped while a resize of c1's folder is under way."""
+    start = time.time()
+    if "c1" not in S["users"] and not new_space_user("c1"):
+        return {"error": "could not create c1"}
+    fillp = f"{IMAGES}/.ag-fill"
+    ways = {"restart": "systemctl restart rouge-accounts.service",
+            "sigterm": "systemctl kill --kill-whom=main -s TERM rouge-accounts.service",
+            "stop": "systemctl stop rouge-accounts.service",
+            "die": "systemctl kill --kill-whom=main -s KILL rouge-accounts.service"}
+    order = ["restart", "sigterm", "stop", "die"]
+    out = []
+    signin("c1", passwords_of("c1"))
+    uid = S["users"]["c1"]["uid"]
+    write_file("c1", "known-stops", 64 << 20)
+    want = S["users"]["c1"]["files"]["user/ag/known-stops"]
+    i = tries = 0
+    while i < int(count) and tries < 3 * int(count):
+        tries += 1
+        way = order[i % len(order)]
+        if not is_open("c1"):
+            signin("c1", passwords_of("c1"))
+        unfill(fillp)
+        time.sleep(8)
+        t0 = time.time()
+        # The person writes all along.
+        w = subprocess.Popen(["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "sh", "-c",
+                              "cd /home/c1/user && i=0; while [ $i -lt 4000 ]; do head -c 1M /dev/urandom > w$((i%600)) 2>/dev/null; i=$((i+1)); done"])
+        time.sleep(3)
+        filler = threading.Thread(target=lambda: (fill(fillp), fill_meta(f"{fillp}/meta", 60)))
+        filler.start()
+        seen = None
+        until = time.time() + 45
+        while time.time() < until and not seen:
+            seen = c1_resize()
+            if not seen:
+                time.sleep(0.02)
+        if not seen:
+            filler.join(); w.kill(); w.wait()
+            continue
+        t1 = time.time()
+        r = subprocess.run(ways[way], shell=True, capture_output=True, text=True, timeout=600)
+        t2 = time.time()
+        # Until the resize is over and, after a stop, the service answers.
+        while c1_resize() and time.time() - t1 < 400:
+            time.sleep(0.05)
+        t3 = time.time()
+        time.sleep(3)
+        state = sh_out("systemctl is-active rouge-accounts.service").strip()
+        if state != "active":
+            subprocess.run(["systemctl", "start", "rouge-accounts.service"], timeout=600)
+        filler.join()
+        w.kill(); w.wait()
+        unfill(fillp)
+        time.sleep(3)
+        was_open = is_open("c1")
+        ro = was_open and bool(os.statvfs("/home/c1/user").f_flag & os.ST_RDONLY)
+        ok, _, reply = signin("c1", passwords_of("c1"))
+        writable = write_file("c1", f"after-{i}", 4 << 20)
+        kept_known = sh_out("sha256sum /home/c1/user/ag/known-stops").startswith(want)
+        rec = {"way": way, "resize": seen, "command_seconds": round(t2 - t1, 3), "resize_over_seconds": round(t3 - t1, 3),
+               "rc": r.returncode, "state_after": state, "open_after": was_open, "read_only": ro, "signin_after": ok, "written_after": writable["ok"],
+               "known_kept": kept_known, "kernel": klog_since(t0)}
+        out.append(rec)
+        i += 1
+        if rec["kernel"] or ro or not ok or not kept_known or not writable["ok"]:
+            rec["all"] = kernel_lines(t0)[-60:]
+            break
+    signout("c1")
+    return {"stops": out, "tries": tries, "kernel": klog_since(start)}
+
+
 def churn(user, seed):
     """Inside the folder, as its owner: rewrite a 256 MiB file in place,
     make 2,000 small files, delete half, then write until ENOSPC. Every
@@ -5824,6 +5963,10 @@ def main():
         res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
                "gb-wipe": cmd_gb_wipe, "gb-told": cmd_gb_told,
                "gb-waits": cmd_gb_waits}[cmd](*args)
+    elif cmd == "repeat-rounds":
+        res = cmd_repeat_rounds(*args)
+    elif cmd == "repeat-stops":
+        res = cmd_repeat_stops(*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "lock":
