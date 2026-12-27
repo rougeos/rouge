@@ -318,7 +318,8 @@ export interface TableProps<T> {
   /** The rows under a row, in the order to show them. `undefined`: the row cannot open and has no
    *  chevron. `[]`: it has one, and nothing to show yet (rows the app reads once it is open). Every
    *  row, at any depth, is asked, and has its own key among them all. Given at the first render or
-   *  never. */
+   *  never. A disabled row's chevron is disabled with it: the row stays open or shut as the app
+   *  has it. */
   readonly childRows?: (row: T) => readonly T[] | undefined;
   /** The keys of the open rows (controlled). */
   readonly expanded?: readonly string[];
