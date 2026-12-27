@@ -29,15 +29,17 @@ LINES = []
 LOADS = [("little", 1, 2, 0), ("much", 6, 0, 1)]
 # Name, what is asked for. The first round (10c5a1168) read every kind. This one asks two things: whether a pass now and then takes
 # longer because a window is shown, or because the memory of the turn before is given back; and what the way through memory costs
-# when the rules count the copying.
+# when a thread of its own copies.
 TURNS = [
     ("none", None),
     ("window, by the rules", dict(what="window", rules=True)),
-    ("copy, written out and copied here", dict(what="copy", memory="here")),
+    ("copy, memory, copied on the loop", dict(what="copy", memory="here")),
     ("none, after that", None),
     ("window, by the rules, once more", dict(what="window", rules=True)),
-    ("window, memory, by the rules", dict(what="window", memory="here", rules=True)),
-    ("copy, memory, by the rules", dict(what="copy", memory="here", rules=True)),
+    ("copy, memory, by a thread", dict(what="copy", memory="elsewhere")),
+    ("copy, memory, by a thread, half", dict(what="copy", memory="elsewhere", half=True)),
+    ("copy, memory, thread, the rules", dict(what="copy", memory="elsewhere", rules=True)),
+    ("window, memory, thread, the rules", dict(what="window", memory="elsewhere", rules=True)),
     ("none, after", None),
 ]
 
@@ -114,13 +116,14 @@ def tell(load, name, rounds, seconds):
         return
     each = [p for got in pictures for p in got["pictures"]]
     copies = [c for got in pictures for c in got["copies"]]
+    mapped = [c for got in pictures for c in got["mapped"]]
     failed = {got["failed"] for got in pictures if got["failed"]}
     size = "x".join(map(str, pictures[-1]["size"]))
     text = (f"card {pair([p[2] for p in each])}, till done {pair([p[3] for p in each])}, thread {pair([p[1] for p in each])}, "
             f"{len(each) / seconds / len(rounds):.0f}/s at {size}, left out {sum(got['no_time'] for got in pictures)} no time {sum(got['no_buffer'] for got in pictures)} no buffer, "
             f"begun without room {sum(got['no_room'] for got in pictures)}")
     if copies:
-        text += f", copying {pair(copies)}" + (" (COULD NOT)" if min(copies) < 0 else "")
+        text += f", copying {pair(copies)}, of that on the compositor's thread {pair(mapped)}"
     if failed:
         text += f", FAILED: {'; '.join(sorted(failed))}"
     say(f"{load:6} {name:34} {screen} | {text}")

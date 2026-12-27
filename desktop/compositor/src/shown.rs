@@ -21,6 +21,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     os::unix::process::CommandExt,
     process::{Child, Command, Stdio},
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
@@ -29,7 +30,7 @@ use smithay::{
     backend::{
         allocator::{
             Buffer as _, Fourcc, Modifier,
-            dmabuf::{AsDmabuf, Dmabuf, DmabufMappingMode, DmabufSyncFlags},
+            dmabuf::{AsDmabuf, Dmabuf},
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
         },
         egl::fence::EGLFence,
@@ -102,7 +103,7 @@ pub enum Memory {
     Card,
     /// The card writes it out, and we copy that, on this thread.
     Here,
-    /// The buffer is laid out in lines, and another thread copies it as another process would.
+    /// The same, but a thread of its own copies: this one only maps what the card wrote, and lets it go.
     Elsewhere,
 }
 
@@ -140,11 +141,24 @@ impl Plain {
         }
     }
 
-    fn fill(&mut self, from: &[u8]) {
-        // SAFETY: `at` is ours for `len` bytes, and `from` lies elsewhere.
+    fn fill(&self, from: &[u8]) {
+        // SAFETY: `at` is ours for `len` bytes, and `from` lies elsewhere. Written while the buffer is no reader's.
         unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), self.at, from.len().min(self.len)) };
     }
 }
+
+/// What the card wrote, on its way into a reader's memory by another thread.
+struct Copying {
+    buffer: usize,
+    from: *const [u8],
+    into: Arc<Plain>,
+    /// Keeps `from` mapped. It comes back to this thread, which lets it go.
+    _written: GlesMapping,
+}
+
+// SAFETY: the other thread reads `from`, which is mapped as long as `_written` lives, and writes what `into` maps. It
+// touches `_written` not at all.
+unsafe impl Send for Copying {}
 
 impl Drop for Plain {
     fn drop(&mut self) {
@@ -156,7 +170,7 @@ impl Drop for Plain {
 enum Store {
     Card(Dmabuf),
     /// Drawn into the card's own buffer, then written out into memory.
-    Plain(GlesRenderbuffer, Plain),
+    Plain(GlesRenderbuffer, Arc<Plain>),
 }
 
 struct Buffer {
@@ -206,7 +220,8 @@ pub struct Shown {
     own: VecDeque<Duration>,
     /// When the card was done with the last work we know of.
     card_done: Option<Instant>,
-    copier: Option<Sender<(u32, usize, f64)>>,
+    /// The thread that copies: it ends with this.
+    copier: mpsc::Sender<Copying>,
     line: Option<Line>,
     log: Log,
 }
@@ -217,6 +232,8 @@ struct Log {
     pictures: Vec<[f64; 5]>,
     /// ms on this thread for a picture written out into memory, or on another for one copied there.
     copies: Vec<f64>,
+    /// ms on this thread for one written out: what it takes to map it, and the copy where that is ours.
+    mapped: Vec<f64>,
     /// Begun without room, because it was owed too long.
     no_room: u32,
     /// Left out: no time before the next pass, no buffer.
@@ -283,15 +300,11 @@ impl Shown {
         self.buffers.clear();
         self.set += 1;
         let (w, h) = (self.size.w, self.size.h);
-        let layouts = match self.memory {
-            Memory::Elsewhere => vec![Modifier::Linear],
-            _ => self.layouts.clone(),
-        };
         for _ in 0..BUFFERS {
             let store = match (self.memory, &mut self.gbm) {
-                (Memory::Here, _) => {
+                (Memory::Here | Memory::Elsewhere, _) => {
                     let into = r.create_buffer(Fourcc::Abgr8888, (w, h).into()).map_err(|e| format!("a buffer of the card's own: {e}"))?;
-                    Store::Plain(into, Plain::new(w as usize * h as usize * 4).map_err(|e| format!("memory: {e}"))?)
+                    Store::Plain(into, Arc::new(Plain::new(w as usize * h as usize * 4).map_err(|e| format!("memory: {e}"))?))
                 }
                 (_, None) => return Err("no card to make a buffer on".into()),
                 // The check's: a card that makes none (test/shown/card-check.py, `--none-made`).
@@ -300,7 +313,7 @@ impl Shown {
                     // The first is the test, for all three: made, handed out, and drawn into.
                     let of = self.buffers.first().and_then(|b: &Buffer| if let Store::Card(d) = &b.store { Some(vec![d.format().modifier]) } else { None });
                     let made = gbm
-                        .create_buffer_with_flags(w as u32, h as u32, FORMAT, of.as_ref().unwrap_or(&layouts), GbmBufferFlags::RENDERING)
+                        .create_buffer_with_flags(w as u32, h as u32, FORMAT, of.as_ref().unwrap_or(&self.layouts), GbmBufferFlags::RENDERING)
                         .map_err(|e| format!("a buffer of {w} x {h}: {e}"))?;
                     let mut dmabuf = made.export().map_err(|e| format!("handing out a buffer: {e}"))?;
                     r.bind(&mut dmabuf).map_err(|e| format!("drawing into it: {e}"))?;
@@ -344,7 +357,7 @@ impl Shown {
             let mut whole = OutputDamageTracker::new(size, scale, Transform::Normal);
             whole.render_output(r, &mut target, 0, &elems, BG).map_err(|e| format!("{e:?}"))?.sync
         };
-        if self.memory != Memory::Here {
+        if self.memory == Memory::Card {
             let fence = sync.export();
             if fence.is_none() {
                 // Nothing to wait for beside everything else, which is not to say that it is done: here, then.
@@ -381,10 +394,33 @@ impl Comp {
         };
         let layouts: Vec<Modifier> = renderer.egl_context().dmabuf_render_formats().iter().filter(|f| f.code == FORMAT).map(|f| f.modifier).collect();
         let start = if is_half || has_rules { half(full) } else { full };
+        let (copier, work) = mpsc::channel::<Copying>();
+        let (tell, told) = channel::<(f64, Copying)>();
+        let added = self.handle.insert_source(told, |event, _, state| {
+            if let (Event::Msg((took, copy)), Some(s)) = (event, &mut state.shown)
+                // (Other buffers may have been made meanwhile.)
+                && s.buffers.get(copy.buffer).is_some_and(|b| matches!(&b.store, Store::Plain(_, p) if Arc::ptr_eq(p, &copy.into)))
+            {
+                s.log.copies.push(took);
+                state.show_ready(copy.buffer);
+            }
+        });
+        added.map_err(|e| e.to_string())?;
+        let copy_all = move || {
+            for c in work {
+                let from = Instant::now();
+                // SAFETY: mapped as long as `c` lives (`Copying`).
+                c.into.fill(unsafe { &*c.from });
+                if tell.send((ms(from.elapsed()), c)).is_err() {
+                    return;
+                }
+            }
+        };
+        std::thread::Builder::new().name("shown-copy".into()).spawn(copy_all).map_err(|e| e.to_string())?;
         let mut shown = Shown {
             screen,
             what,
-            memory: if gbm.is_none() { Memory::Here } else { memory },
+            memory: if gbm.is_none() && memory == Memory::Card { Memory::Elsewhere } else { memory },
             has_rules,
             hold: Duration::from_millis(hold_ms),
             gbm,
@@ -403,7 +439,7 @@ impl Comp {
             recent: VecDeque::new(),
             own: VecDeque::new(),
             card_done: None,
-            copier: None,
+            copier,
             line: None,
             log: Log::default(),
         };
@@ -411,15 +447,6 @@ impl Comp {
             shown.line = Some(Line::new(self, picture, &path).map_err(|e| format!("{path}: {e}"))?);
         } else {
             shown.make(renderer)?;
-            let (tell, told) = channel::<(u32, usize, f64)>();
-            let added = self.handle.insert_source(told, |event, _, state| {
-                if let (Event::Msg((set, i, took)), Some(s)) = (event, &mut state.shown) {
-                    s.log.copies.push(took);
-                    state.show_free(set, i);
-                }
-            });
-            added.map_err(|e| e.to_string())?;
-            shown.copier = Some(tell);
         }
         let told = json!({"size": [shown.size.w, shown.size.h], "buffers": shown.told_as()});
         self.shown = Some(shown);
@@ -456,7 +483,7 @@ impl Comp {
         let picture = self.shown.as_mut().map(|s| {
             let log = std::mem::take(&mut s.log);
             json!({
-                "size": [s.size.w, s.size.h], "buffers": s.told_as(), "pictures": log.pictures, "copies": log.copies, "no_room": log.no_room,
+                "size": [s.size.w, s.size.h], "buffers": s.told_as(), "pictures": log.pictures, "copies": log.copies, "mapped": log.mapped, "no_room": log.no_room,
                 "no_time": log.no_time, "no_buffer": log.no_buffer, "failed": log.failed, "is_read": s.line.as_ref().is_none_or(|l| l.is_read),
             })
         });
@@ -637,22 +664,26 @@ impl Comp {
         s.log.pictures.push([after(begun.at, start), ms(begun.hand_in), ms(own), ms(until), s.size.w as f64]);
         let i = begun.buffer;
         s.buffers[i].whose = Whose::Reader;
-        let mut copying = Duration::ZERO;
-        if let (Some(written), Store::Plain(_, plain)) = (&begun.written_out, &mut s.buffers[i].store) {
+        let (mut busy, mut copy) = (Duration::ZERO, None);
+        if let (Some(written), Store::Plain(_, plain)) = (begun.written_out, &s.buffers[i].store) {
             let from = Instant::now();
             let Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) = &mut self.backend else { return };
-            match renderer.map_texture(written) {
-                Ok(bytes) => plain.fill(bytes),
+            match renderer.map_texture(&written).map(std::ptr::from_ref) {
+                Ok(bytes) if s.memory == Memory::Elsewhere => copy = Some(Copying { buffer: i, from: bytes, into: plain.clone(), _written: written }),
+                // SAFETY: `written` lives, so it is mapped.
+                Ok(bytes) => plain.fill(unsafe { &*bytes }),
                 Err(e) => s.log.failed = Some(format!("reading back: {e}")),
             }
-            copying = from.elapsed();
-            s.log.copies.push(ms(copying));
+            busy = from.elapsed();
+            if copy.is_none() {
+                s.log.copies.push(ms(busy));
+            }
+            s.log.mapped.push(ms(busy));
         }
-        // The copying is on this thread: the screen's next frame waits for it as it does for the card.
+        // What this thread does with it counts: the screen's next frame waits for that as it does for the card.
         s.recent.retain(|(at, _)| begun.at.saturating_duration_since(*at) < RECENT);
-        s.recent.push_back((begun.at, until + copying));
-        s.own.push_back(own + copying);
-        let set = s.set;
+        s.recent.push_back((begun.at, until + busy));
+        s.own.push_back(own + busy);
         if s.own.len() > 30 {
             s.own.pop_front();
         }
@@ -673,23 +704,23 @@ impl Comp {
                 return self.show_made_again();
             }
         }
-        match (&s.line, &s.buffers[i].store, &s.copier) {
-            (Some(line), ..) => line.tell(&[READY, i as u32, 0], &[]),
-            (None, Store::Card(d), Some(tell)) if s.memory == Memory::Elsewhere => {
-                let (d, tell) = (d.clone(), tell.clone());
-                std::thread::spawn(move || {
-                    let took = copied(&d).unwrap_or(-1.0);
-                    let _ = tell.send((set, i, took));
-                });
-            }
-            _ => {
-                let hold = Timer::from_duration(s.hold);
-                let _ = self.handle.insert_source(hold, move |_, _, state| {
-                    state.show_free(set, i);
-                    TimeoutAction::Drop
-                });
-            }
+        match copy {
+            Some(copy) => _ = s.copier.send(copy), // it comes back to `show_ready`
+            None => self.show_ready(i),
         }
+    }
+
+    /// Buffer `i` holds a finished picture: it is the reader's.
+    fn show_ready(&mut self, i: usize) {
+        let Some(s) = &self.shown else { return };
+        if let Some(line) = &s.line {
+            return line.tell(&[READY, i as u32, 0], &[]);
+        }
+        let set = s.set;
+        let _ = self.handle.insert_source(Timer::from_duration(s.hold), move |_, _, state| {
+            state.show_free(set, i);
+            TimeoutAction::Drop
+        });
     }
 
     /// The reader has given buffer `i` back.
@@ -725,19 +756,6 @@ impl Comp {
 
 fn half(size: Size<i32, Physical>) -> Size<i32, Physical> {
     (size.w / 2, size.h / 2).into()
-}
-
-/// As another process would copy a picture out of a buffer laid out in lines: its ms.
-fn copied(from: &Dmabuf) -> Option<f64> {
-    let at = Instant::now();
-    let map = from.map_plane(0, DmabufMappingMode::READ).ok()?;
-    let mut into = vec![0u8; map.length()];
-    from.sync_plane(0, DmabufSyncFlags::START | DmabufSyncFlags::READ).ok()?;
-    // SAFETY: the mapping is `length` bytes, and `into` as long.
-    unsafe { std::ptr::copy_nonoverlapping(map.ptr().cast::<u8>(), into.as_mut_ptr(), into.len()) };
-    from.sync_plane(0, DmabufSyncFlags::END | DmabufSyncFlags::READ).ok()?;
-    std::hint::black_box(&into);
-    Some(ms(at.elapsed()))
 }
 
 // ---------------------------------------------------------------------------
@@ -982,12 +1000,12 @@ impl Comp {
     fn picture_agreed(&mut self, layouts: Vec<Modifier>) {
         let Some(s) = &mut self.shown else { return };
         let Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) = &mut self.backend else { return };
-        s.memory = if layouts.is_empty() || s.gbm.is_none() { Memory::Here } else { Memory::Card };
+        s.memory = if layouts.is_empty() || s.gbm.is_none() { Memory::Elsewhere } else { Memory::Card };
         let all = std::mem::replace(&mut s.layouts, layouts);
         let mut made = s.make(renderer);
         if let (Err(e), Memory::Card) = (&made, s.memory) {
             tracing::warn!("a picture in plain memory: {e}");
-            s.memory = Memory::Here;
+            s.memory = Memory::Elsewhere;
             made = s.make(renderer);
         }
         s.layouts = all;
