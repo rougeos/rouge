@@ -43,7 +43,7 @@ use smithay::{
     desktop::Window,
     reexports::calloop::{
         Interest, Mode, PostAction, RegistrationToken,
-        channel::{Event, Sender, channel},
+        channel::{Event, channel},
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },

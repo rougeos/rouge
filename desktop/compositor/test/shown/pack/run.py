@@ -123,7 +123,8 @@ def tell(load, name, rounds, seconds):
             f"{len(each) / seconds / len(rounds):.0f}/s at {size}, left out {sum(got['no_time'] for got in pictures)} no time {sum(got['no_buffer'] for got in pictures)} no buffer, "
             f"begun without room {sum(got['no_room'] for got in pictures)}")
     if copies:
-        text += f", copying {pair(copies)}, of that on the compositor's thread {pair(mapped)}"
+        # (Where the compositor's own thread copies, both figures are the same: mapping and copying together.)
+        text += f", copying {pair(copies)}; the compositor's own thread for it {pair(mapped)}"
     if failed:
         text += f", FAILED: {'; '.join(sorted(failed))}"
     say(f"{load:6} {name:34} {screen} | {text}")
