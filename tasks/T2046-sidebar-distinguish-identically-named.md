@@ -1,11 +1,11 @@
 ---
 id: T2046
 title: Sidebar — Distinguish identically named rows and their disclosure buttons by ear
-status: queued
+status: in-progress
 owner: t2038-action-names
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:12Z
+updated: 2026-12-27T12:15Z
 parent: T2031
 ---
 
@@ -23,3 +23,6 @@ For a minimal example use two expanded SidebarItem rows with the same label, dis
 ## Log
 
 - 2026-12-27T12:12Z assigned: t2038-action-names
+- 2026-12-27T12:13Z started
+- 2026-12-27T12:13Z Built at ea10cb913 (badgeLabel on SidebarItem, as List's). Hosted jobs gh-52106808491 (arm64) and gh-52106814594 (x86_64), with faults put back.
+- 2026-12-27T12:15Z First runs: every record was sent again at each render with a new actions array (the plain test saw it, as on main's code), and the test pane widened jc. Both fixed at 72ec283a4; jobs gh-52106969062 (arm64), gh-52106977720 (x86_64).

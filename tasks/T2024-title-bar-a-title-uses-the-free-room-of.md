@@ -5,7 +5,7 @@ status: in-progress
 owner: t2024-narrow-title
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T11:48Z
+updated: 2026-12-27T12:14Z
 parent: T828
 ---
 
@@ -22,7 +22,7 @@ Seen by the base team on the image with the thirty-ninth version.
 ## Done when
 
 - [x] In a narrow window a title that does not fit centered stands right after the window's buttons and uses the room up to the edge; it is cut only when that is too little
-- [ ] The same in the compositor's title bar for other makers' windows and in the library's own window frame
+- [x] The same in the compositor's title bar for other makers' windows and in the library's own window frame
 - [x] A check at a width where the old rule cuts and the new one does not, seen red first
 
 ## Log
@@ -35,3 +35,7 @@ Seen by the base team on the image with the thirty-ninth version.
 - 2026-12-27T11:45Z checked: In a narrow window a title that does not fit centered stands right after the window's buttons and uses the room up to the edge; it is cut only when that is too little
 - 2026-12-27T11:45Z checked: A check at a width where the old rule cuts and the new one does not, seen red first
 - 2026-12-27T11:48Z Frame repair committed (c83ea026f): one rule in WindowTitleRow, used by the frame and the painter, with a new behaviour part title-room. Checking it in a hosted job with the old layout and other faults put back.
+- 2026-12-27T12:08Z Frame checks done: title-room 16/0 at both scales; the old frame, a shrinking title and a 52-point balance each seen red; wide frames unchanged in 24 pictures. One more job renders the painter's canvas page.
+- 2026-12-27T12:13Z Frame half handed in at ae29ae4fc: title-room 16/0, faults seen red, wide frames unchanged, canvas looked at. Waiting for kit-coordinator's full workflow and landing.
+- 2026-12-27T12:13Z checked: The same in the compositor's title bar for other makers' windows and in the library's own window frame
+- 2026-12-27T12:14Z Both halves are read and joined into the forty-first version. The picture of a window 160 wide shows the whole "Emoji" where "En" stood, in light and dark.
