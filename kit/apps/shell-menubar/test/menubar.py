@@ -435,7 +435,8 @@ def main():
         send(ours, row([1, 7, 9], 7))
         third = label_once(bar, "menu-bar-desktop-3", "Desktop 3")
         chosen = ["selected" in (find(bar.tree(), f"menu-bar-desktop-{n}").get("states") or []) for n in (1, 2, 3)]
-        x0, y0 = centre(bar, "menu-bar-desktop-3")
+        at = find(bar.tree(), "menu-bar-desktop-3")["bounds"]  # the bar is at the screen's corner
+        x0, y0 = at[0] + at[2] / 2, at[1] + at[3] / 2
         pointer("move", int(x0), int(y0))
         time.sleep(0.2)
         pointer("click")
