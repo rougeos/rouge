@@ -74,7 +74,7 @@ const StatusLine = tiwi(Row)`
 
   ${{
     mark: {
-      queued: "text-tertiary",
+      queued: "text-secondary",
       "in-progress": "text-accent",
       done: "text-positive",
       blocked: "text-warning",
@@ -135,7 +135,7 @@ const Label = tiwi.text`
   w-20
   shrink-0
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Value = tiwi.text`

@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:45Z
+updated: 2026-12-27T03:13Z
 parent: T118
 ---
 
@@ -27,6 +27,7 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T00:45Z checked: Identify repeated work and distinguish active watches from finished assignments. Measure the cost and the change after retiring unneeded Apps waits.
 - 2026-12-27T00:45Z checked: Verify the two area subscriptions and the current task listeners. Report larger opportunities privately with their effects.
 - 2026-12-27T00:45Z done
+- 2026-12-27T03:13Z In a later check I found three more old mailbox waits inside restarting shells for T496, T497 and T797. The design agents had stopped and all three threads were covered by the primary and backup watches. I verified the jobs had empty queues and retired those three pairs. They held 8.6 MiB resident in total. Both coordinator subscriptions remained active.
 
 ## Result
 

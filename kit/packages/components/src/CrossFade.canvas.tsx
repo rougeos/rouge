@@ -123,7 +123,7 @@ const RadiusKnob = tiwi(Column)`
 
 const Caption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Demos = tiwi(Column)`
@@ -142,7 +142,7 @@ const Demo = tiwi(Column)`
 
 const DemoCaption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -164,12 +164,12 @@ const StatusLine = tiwi(Row)`
 
 const StatusLabel = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const StatusMore = tiwi.text`
   text-sm
-  text-accent
+  text-primary
 `;
 
 const IconLine = tiwi(Row)`
@@ -192,7 +192,7 @@ const Beside = tiwi(Row)`
 
 const Neighbor = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Pill = tiwi(Row)`
@@ -240,7 +240,7 @@ const Counter = tiwi(Row)`
 
 const Latest = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Boxes = tiwi(Column)`
@@ -254,7 +254,7 @@ const Box = tiwi(Row)`
 
 const BoxName = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   w-12
 `;
 
@@ -311,7 +311,7 @@ const Field = tiwi(Row)`
 
 const FieldText = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const SignedIn = tiwi.text`

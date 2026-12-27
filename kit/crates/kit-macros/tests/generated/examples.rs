@@ -497,7 +497,7 @@ pub mod setting_row {
         text-xs
         text-primary
     " {
-        disabled: "text-tertiary",
+        disabled: "text-disabled",
     }
 
     Detail = text "

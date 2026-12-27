@@ -22,7 +22,6 @@ export const Text = tiwi.text`
     tone: {
       primary: "text-primary",
       secondary: "text-secondary",
-      tertiary: "text-tertiary",
       "primary-solid": "text-primary-solid",
       "secondary-solid": "text-secondary-solid",
       danger: "text-danger",
