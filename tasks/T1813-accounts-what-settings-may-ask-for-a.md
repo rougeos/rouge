@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T11:34Z
+updated: 2026-12-27T11:37Z
 parent: T863
 ---
 
@@ -156,3 +156,6 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - An older test of what a secret leaves behind took minutes in a build that is not optimized. It takes seconds now.
   - The root tests run once on the merged code. Then the branch is pushed for its run.
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T11:37Z The complete eleventh joint branch is in stage 3's branch, and the branch is pushed with no build.
+  - The root tests run on GitHub from now on: run 52102661759, on 5022e294d.
+  - The local run was stopped in the middle, and its mounts, devices and files are removed.
