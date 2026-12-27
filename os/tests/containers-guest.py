@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Guest side of the container tests CT1 to CT8 (task T215): rootless Podman
+"""Guest side of the container tests CT1 to CT11 (task T215): rootless Podman
 as a signed-in account, with the account's subordinate user and group IDs.
 Runs as root inside the booted TEST image, standard library only; driven by
 os/tests/accounts.py, part CT. The machine has no network to the outside:
 the image is made here, from the image's own programs, and every container
 runs with --network=none.
 
-    cg.py before U1 PW1 U2 PW2 U3 PW3   CT1, CT2, CT3, CT5, CT6, CT7
+    cg.py before U1 PW1 U2 PW2 U3 PW3   CT1, CT2, CT3, CT5, CT6, CT7, CT9, CT10, CT11
     cg.py after U1 PW1 U3 CARRY.json    CT4, CT8 (after a restart)
 
 Prints one JSON object on its last line: {"results": [[id, passed,
@@ -14,6 +14,7 @@ evidence], ...], "carry": {...}}. Every result passes only if all of its
 checks ran and held. Every command run as an account goes through that
 account's systemd manager (systemd-run --user), as a sign-in gives it.
 """
+import glob
 import json
 import os
 import pwd
@@ -31,7 +32,7 @@ WORK = "/run/ct"
 BASE, COUNT, STRIDE, FIRST, LAST = 0x70000000, 65536, 0x40000, 1000, 2022
 # The rootfs of the test image: the image's own programs and their libraries.
 BINS = ["/usr/bin/sh", "/usr/bin/id", "/usr/bin/chown", "/usr/bin/stat", "/usr/bin/sleep", "/usr/bin/cat",
-        "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv"]
+        "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv", "/usr/bin/dmesg", "/usr/bin/genl"]
 RESULTS = []
 CARRY = {}
 
@@ -234,6 +235,8 @@ def before(u1, pw1, u2, pw2, u3, pw3):
     guard("CT2", lambda: built.update(ct2(u1, ids[u1])))
     guard("CT3", lambda: ct3(u1, u2, ids))
     guard("CT5", lambda: ct5(u1, ids[u1], roots_before[u1], built))
+    guard("CT10", lambda: ct10(u1))
+    guard("CT11", lambda: ct11(u1))
     guard("CT6", lambda: ct6(u1, ids[u1]))
     guard("CT7", lambda: ct7(u2, ids[u2], u3, pw3))
     guard("CT9", ct9)
@@ -397,6 +400,65 @@ def ct5(u1, ids, root_before, built):
     result("CT5", checks, ev)
 
 
+def ct10(u1):
+    """What a container reaches of the kernel (os/files/hardening, task
+    T513): as the container's root, nothing of the kernel's log, and no
+    module loaded by asking for a netlink family that nothing uses."""
+    # genl's own answer for a family that is not there says that the question
+    # reached the kernel. (Where the family is there, this image's genl aborts
+    # while printing it, so its success is no control.)
+    probe = "dmesg >/dev/null 2>&1; echo dmesg=$?; genl ctrl get name nbd 2>&1; echo nbd=$?"
+    checks = {"nbd not loaded before": not os.path.isdir("/sys/module/nbd"),
+              "the kernel has the module": sh("modprobe --show-depends nbd")[1].count("nbd.ko") == 1}
+    rc, out = as_user(u1, f"podman run --rm --network=none --pull=never --user 0 localhost/ct-multi sh -c '{probe}'")
+    got = dict(l.split("=", 1) for l in lines(out) if "=" in l)
+    checks["the kernel's log is refused"] = got.get("dmesg", "0") != "0"
+    checks["the kernel says there is no nbd family"] = got.get("nbd") == "255" and "No such file or directory" in out
+    checks["asking for nbd loads nothing"] = not os.path.isdir("/sys/module/nbd")
+    checks["root on the machine reads the log"] = sh("dmesg | head -1")[1] != ""
+    result("CT10", checks, {"container": out})
+
+
+def ct11(u1):
+    """The graphics card (spec 37, task T1562), here the machine's virtio
+    card: a container that asks opens its render node, one that does not has
+    none. The description is the one the image's own udev rule and unit wrote at this
+    start. It opens the node and does not draw: the image made here holds no
+    graphics libraries."""
+    run = "podman run --rm --network=none --pull=never"
+    ev, checks = {}, {}
+    nodes = sorted(glob.glob("/dev/dri/renderD*"))
+    checks["the machine has a render node"] = bool(nodes)
+    node = nodes[0] if nodes else "/dev/dri/renderD128"
+    ev["host"] = sh("ls -ln /dev/dri /run/cdi; cat /run/cdi/*.json")[1][-1500:]
+    st = os.stat("/run/cdi/rouge-system.json") if os.path.exists("/run/cdi/rouge-system.json") else None
+    ev["unit"] = sh("journalctl -b -u rouge-gpu-cdi -o cat --no-pager")[1][-600:]
+    checks["its unit ran at this start and failed at no time"] = (
+        "Finished" in ev["unit"] and "Failed" not in ev["unit"])
+    # A second run asked for while one is under way, inside the unit's limits.
+    again = "systemctl restart --no-block rouge-gpu-cdi; systemctl restart rouge-gpu-cdi"
+    rc, ev["again"] = sh(f"{again}; {again}; systemctl show -p Result -p NRestarts rouge-gpu-cdi; "
+                         "journalctl -b -u rouge-gpu-cdi -o cat --no-pager | grep -c Failed; ls -A /run/cdi")
+    checks["begun again while it runs: no failure, and the description alone"] = (
+        rc == 0 and lines(ev["again"]) == ["Result=success", "NRestarts=0", "0", "rouge-system.json"])
+    checks["the description is there after a start, root's, 0644"] = bool(st) and st.st_uid == 0 and st.st_mode & 0o7777 == 0o644
+    probe = f"ls /dev/dri; exec 3<>{node} && echo opened"
+    for who, uid in (("root", 0), ("another user", 2000)):
+        rc, ev[who] = as_user(u1, f"{run} --user {uid} --device system/gpu=all localhost/ct-multi sh -c '{probe}'")
+        checks[f"asked for, as the container's {who}: the render node alone, opened"] = (
+            rc == 0 and lines(ev[who]) == [os.path.basename(node), "opened"])
+    rc, ev["not asked"] = as_user(u1, f"{run} --user 0 localhost/ct-multi sh -c 'ls -d /dev/dri /dev/kfd /dev/nvidia*; true'")
+    checks["not asked: no graphics device"] = rc == 0 and not [l for l in lines(ev["not asked"]) if l.startswith("/dev/")]
+    rc, ev["nvidia"] = as_user(u1, f"{run} --device nvidia.com/gpu=all localhost/ct-multi true 2>&1")
+    checks["no Nvidia card: asking for one is refused"] = rc != 0 and "unresolvable" in ev["nvidia"]
+    rc, ev["info"] = as_user(u1, "podman info --format json")
+    checks["podman info lists the name"] = '"system/gpu=all"' in ev["info"]
+    ev["info"] = ev["info"][-300:]
+    rc, ev["write"] = as_user(u1, "touch /run/cdi/mine.json 2>&1")
+    checks["the account cannot write a description"] = rc != 0 and not os.path.exists("/run/cdi/mine.json")
+    result("CT11", checks, ev)
+
+
 def ct6(u1, uid_gid):
     """Sign-out with containers running leaves no process of the account
     or of its range: one whose process 1 runs as a user inside and ignores
@@ -446,6 +508,11 @@ def ct7(u2, uid_gid, u3, pw3):
     # The list of given IDs outlives a restart of the service.
     ev["restart"] = restart_service()
     checks["the service restarted"] = ev["restart"] is True
+    # Its programs have 5 s to end, and a wipe's limit is 3 s: it is slow in
+    # every run, so the service must say so (os/accounts/src/slow.rs).
+    _, said = sh("journalctl --sync && journalctl -b -u rouge-accounts -p warning -o cat --no-pager")
+    ev["the journal"] = [l for l in said.splitlines() if ": slow, " in l]
+    checks["the journal names the slow wipe"] = any(l.startswith(f'"wipe" "{u2}": slow, ') for l in ev["the journal"])
     ok, reply = fe("create", u3, "--size", "1G", env={"NEWPASSWORD": pw3})
     ev["create u3"] = {k: reply.get(k) for k in ("uid", "error")}
     uid3 = reply.get("uid")
@@ -641,8 +708,19 @@ def ct8(u1, pw1, carry):
     result("CT8", checks, ev)
 
 
+def spc7(user, pw):
+    """The account's file of the disk's space is not in a container (T803)."""
+    ok, reply = signin(user, pw)
+    print(json.dumps({"signin": [ok, reply.get("error")], "host": sh(["ls", "/run/rouge/space"])[1],
+                      "file": f"{uid_of(user)}.json",
+                      "container": as_user(user, "podman run --rm --network=none --pull=never localhost/ct-multi "
+                                                 "sh -c 'echo ran; [ -e /run/rouge ] && echo SEEN; true'")}))
+
+
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "spc7":
+        return spc7(*args)
     if cmd == "before":
         before(*args)
     elif cmd == "after":

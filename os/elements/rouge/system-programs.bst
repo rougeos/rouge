@@ -70,4 +70,5 @@ config:
   - install -d "%{install-root}%{unitdir}/sysinit.target.wants"
   - ln -s ../rouge-system-programs.service "%{install-root}%{unitdir}/sysinit.target.wants/"
   - ln -s ../rouge-system-programs-journal.service "%{install-root}%{unitdir}/sysinit.target.wants/"
-  - install -Dm644 LICENSE "%{install-root}%{datadir}/licenses/rouge-system-programs/LICENSE"
+  # MIT for the folder; rule.bpf.c is also offered under the GPL (NOTICE).
+  - install -Dm644 -t "%{install-root}%{datadir}/licenses/rouge-system-programs" LICENSE NOTICE COPYING

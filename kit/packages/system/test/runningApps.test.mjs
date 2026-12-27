@@ -90,26 +90,48 @@ const held = () => readdirSync("/proc/self/fd").filter((fd) => {
   }
 }).length;
 
+// The examples of the two Rust readers of a unit's name, the system helper's (units.rs) and the
+// compositor's (awake.rs). The compositor alone wants a dot in an ASCII id, as what it grants goes by
+// the id, and reads slices, as it asks where a client's process is: so "vlc" and "café" are apps here.
+const NAMED = [
+  ["app-com.rougeos.Files.service", "com.rougeos.Files"],
+  ["app-org.example.Photos.service", "org.example.Photos"],
+  ["app-org.example.Photos@7.service", "org.example.Photos"],
+  ["app-org.example.App@autostart.service", "org.example.App"],
+  ["app-org.example.App@.service", "org.example.App"],
+  ["app-vlc@1.service", "vlc"],
+  [String.raw`app-org.example.An\x2dApp@1.service`, "org.example.An-App"],
+  [String.raw`app-org.example.An\x2DApp.service`, "org.example.An-App"],
+  ["app-org.example.App-1234.scope", "org.example.App"],
+  ["app-org.example.App-a1b2.scope", "org.example.App"],
+  ["app-shell-org.example.App-1234.scope", "org.example.App"],
+  ["app-shell-org.example.App.service", "org.example.App"],
+  ["app-flatpak-org.example.Photos-12.scope", "org.example.Photos"],
+  [String.raw`app-org.example.An\x2dApp-1234.scope`, "org.example.An-App"],
+  [String.raw`app-my\x2dshell-org.example.App@7.service`, "org.example.App"],
+  ["app-gnome-org.example.App-8123.scope", "org.example.App"],
+  [String.raw`app-caf\xc3\xa9@1.service`, "café"],
+];
+
+const UNNAMED = [
+  "dbus.service", "dbus.socket", "org.example.App.service", "run-u12.service", "vte-spawn-1.scope", "app.unrelated",
+  "app-.service", "app-1234.scope", "app-org.example.App.scope", "app-org.example.App", "app-org.example.App.slice",
+  String.raw`app-dbus\x2d:1.6\x2dorg.a11y.atspi.Registry.slice`,
+  // An escape cut short or no number, bytes that are no text, characters no window's id has.
+  String.raw`app-a\x2`, String.raw`app-a\xzz.service`, String.raw`app-a\b\x.service`, String.raw`app-a\xff@1.service`, String.raw`app-\xff.service`,
+  String.raw`app-a\x0a@1.service`, String.raw`app-a\xe2\x80\xae.service`,
+];
+
 test("the app a unit belongs to, by its name", async (t) => {
   const s = slice();
-  // Each app's units, told apart by their memory.
-  const apps = {
-    "com.example.Image": ["app-com.example.Image.service"],
-    "com.example.Opened": ["app-com.example.Opened@a1b2-c3.service"],
-    "com.example.Scope": ["app-com.example.Scope-8123.scope"],
-    "com.example.Sandboxed": ["app-flatpak-com.example.Sandboxed-8123.scope"],
-    "com.example.My-Notes": ["app-flatpak-com.example.My\\x2dNotes-8123.scope", "app-com.example.My\\x2dNotes.service"],
-    "café": ["app-caf\\xc3\\xa9.service"],
-  };
-  for (const unit of Object.values(apps).flat()) s.start(unit, 1, 100);
-  // No app's: another kind of unit, no number, a launcher that is not known, bytes that are no text.
-  for (const unit of [
-    "app-com.example.No.slice", "app-dbus\\x2d:1.6\\x2dorg.a11y.atspi.Registry.slice", "app-com.example.No.scope",
-    "app-gnome-com.example.No-8123.scope", "app-\\xff.service", "app-a\\b.service", "app-.service", "dbus.socket",
-  ]) s.start(unit, 1, 100);
+  // Each unit's own memory, so that an app's sum says which units it has.
+  const units = [...NAMED.map(([unit]) => unit), ...UNNAMED];
+  units.forEach((unit, i) => s.start(unit, 1, 1000 * (i + 1)));
+  const want = new Map();
+  NAMED.forEach(([, id], i) => want.set(id, (want.get(id) ?? 0) + 1000 * (i + 1) + 23));
   const { next } = observing(t, s.root);
   const value = await next("a reading", () => true);
-  assert.deepEqual(value.map((app) => [app.id, app.memory / 123]), Object.entries(apps).map(([id, units]) => [id, units.length]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  assert.deepEqual(value.map((app) => [app.id, app.memory]), [...want].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 });
 
 test("an app of two units is their sum; one left, none, and the same id again", async (t) => {

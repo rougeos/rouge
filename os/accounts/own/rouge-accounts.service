@@ -14,6 +14,9 @@ StartLimitIntervalSec=0
 [Service]
 ExecStart=/usr/bin/rouge-accounts serve
 ExecStop=/usr/bin/rouge-accounts signout-all
+# No file of the disk's space outlives the service (spec 26 section 10): what a
+# stopped service wrote last is not shown as current.
+ExecStopPost=-/usr/bin/rm -rf /run/rouge/space
 Restart=on-failure
 RestartSec=1
 TimeoutStopSec=5min
@@ -41,8 +44,9 @@ NoNewPrivileges=yes
 # read their /proc entries); libcryptsetup's locked memory (IPC_LOCK,
 # SYS_RESOURCE); a thread that takes the user's file identity (setfsuid,
 # setfsgid) to make the subvolumes in the user's config (SETUID, SETGID;
-# src/session.rs).
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID
+# src/session.rs); the kernel's messages of a folder that does not mount
+# (SYSLOG; kernel.dmesg_restrict=1; src/folder.rs, task T1621).
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID CAP_SYSLOG
 # Its own sockets, device-mapper's uevents, the kernel's crypto interface.
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG
 SystemCallArchitectures=native
@@ -53,9 +57,15 @@ RestrictRealtime=yes
 # the service opens everything in a folder with openat2 (spec 26 section 9).
 # userdb's 320 connection threads, the requests and their children.
 TasksMax=1024
-# Each password derivation takes up to 512 MiB (argon2id, spec 26 section
-# 4); the cap leaves room for several at once and bounds a runaway.
+# Each password derivation takes 512 MiB (argon2id, spec 26 section 4; an
+# older slot may take less); the cap leaves room for several at once and
+# bounds a runaway.
 MemoryMax=75%
+# The cap counts swap too, as every other unit of ours (T1508).
+MemorySwapMax=0
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

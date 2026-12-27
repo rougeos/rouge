@@ -4,6 +4,7 @@ import type { FC } from "react";
 import { AppIcon, Icon, Pressable } from "@rouge-kit/components";
 import { appWindow } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
+import { ICON_SIZE } from "./iconSize.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
 
 //
@@ -59,7 +60,7 @@ export const AppTile: FC<AppTileProps> = props => {
 
   return (
     <Cell label={app.name} isSelected={isSelected} isFocusable={false} testID={testID} $selected={isSelected} onPress={() => onOpen(app)}>
-      <AppIcon icon={app.icon} size={48} standIn={<Icon icon={appWindow} size={48} stroke={1} />} />
+      <AppIcon icon={app.icon} size={ICON_SIZE} standIn={<Icon icon={appWindow} size={ICON_SIZE} stroke={1} />} />
       <Name role="none">{app.name}</Name>
     </Cell>
   );

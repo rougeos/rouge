@@ -733,7 +733,7 @@ def built_modules(branch, ref, arch):
     if not m:
         return None
     def key(commit):
-        tree, suite = git("ls-tree", "-r", commit, "--", *m.group(1).split()), git("show", f"{commit}:kit/tests/ci/suite.sh")
+        tree, suite = git("ls-tree", "--full-tree", "-r", commit, "--", *m.group(1).split()), git("show", f"{commit}:kit/tests/ci/suite.sh")
         if tree is None or suite is None:
             return None
         return [l for l in tree.splitlines() if not l.endswith(".md")], re.search(r"^build\).*?;;", suite, re.M | re.S)[0]

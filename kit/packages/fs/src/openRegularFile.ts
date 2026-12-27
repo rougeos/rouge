@@ -1,19 +1,10 @@
 // Opening an entry of an open directory only if it is a regular file (README.md). The operation is
 // the framework's core's (crates/core/src/fs/open.rs), run by the native module on Node's thread
 // pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
-import { loadHost, type NativeOpenedFile } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
-
-/** A file open for reading, which whoever opened it closes. A `FileHandle` is one too. */
-export interface OpenFile {
-  /** Its descriptor, valid until `close`; -1 after it. Keep the object for as long as the number is
-   *  used: a file whose object is dropped is closed. */
-  readonly fd: number;
-  /** Closes it. A second call does nothing. */
-  readonly close: () => Promise<void>;
-}
+import { loadHost } from "@rouge-kit/react/platform";
+import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
+import { openFile, type OpenFile } from "./openFile.ts";
 
 /** What the file was when it was opened, to compare later with `fstat(fd, { bigint: true })`. */
 export interface FileFacts {
@@ -37,12 +28,6 @@ export type OpenResult =
   /** The system refused for another reason: its code, such as `EACCES`. */
   | { readonly kind: "failed"; readonly code: string };
 
-// A forgotten `close` is said in development, as Node says it of its own handles. The native module
-// closes the file by itself.
-const forgotten = process.env.NODE_ENV === "production" ? undefined : new FinalizationRegistry<undefined>(() => {
-  process.emitWarning("openRegularFile: an open file was dropped without close(); close each file it opens");
-});
-
 /**
  * Opens the entry `name` of the open `directory` for reading, only if it is a regular file. What is
  * opened is what had the name at one moment, and a link is never followed.
@@ -51,7 +36,7 @@ const forgotten = process.env.NODE_ENV === "production" ? undefined : new Finali
  * returns its promise. The caller closes the file. Rejects only for a mistake in the caller's code
  * (an argument of another type) or a native module that is missing or older than this package.
  */
-export async function openRegularFile(directory: FileHandle | number, name: EntryName): Promise<OpenResult> {
+export async function openRegularFile(directory: OpenDirectory, name: EntryName): Promise<OpenResult> {
   // No `await` before the native call: it duplicates the descriptor, which the caller may close
   // as soon as it has the promise.
   const fd = directoryDescriptor(directory, "openRegularFile");
@@ -65,20 +50,7 @@ export async function openRegularFile(directory: FileHandle | number, name: Entr
   }
   const answer = await host.openRegularFile(fd, bytes);
   if (!("kind" in answer)) {
-    return { kind: "opened", file: openFile(answer), facts: answer.facts };
+    return { kind: "opened", file: openFile(answer, "openRegularFile"), facts: answer.facts };
   }
   return answer.kind === "failed" ? { kind: answer.kind, code: getSystemErrorName(-answer.errno) } : { kind: answer.kind };
-}
-
-function openFile(native: NativeOpenedFile): OpenFile {
-  forgotten?.register(native, undefined, native);
-  return {
-    get fd() {
-      return native.fd;
-    },
-    close: () => {
-      forgotten?.unregister(native);
-      return native.close();
-    },
-  };
 }

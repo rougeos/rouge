@@ -170,7 +170,9 @@ def t_first_start(t):
     c = t.start(bar)
     seen["first start"] = [brief(x) for x in (a, b, c)]
     checks["two apps, each with its own data, cache and tmp, named to it"] = t.all_there(a, FILES) and t.all_there(b, DEMO)
-    checks["the app's words reach it as they were given"] = a["args"][1:] == ["start", "--app", f"{APPS}/files", "--windowless"]
+    # Node's own option, then the framework's program, then the app's words.
+    checks["an app starts without the debugger's signal"] = all(x["args"][:1] == ["--disable-sigusr1"] for x in (a, b, c))
+    checks["the app's words reach it as they were given"] = a["args"][2:] == ["start", "--app", f"{APPS}/files", "--windowless"]
     checks["a piece of the desktop starts as before, with the session's values and no folder"] = (
         c["rc"] == 0 and all(c["env"].get(k) == v for k, v in t.session.items()) and "HOST_XDG_DATA_HOME" not in c["env"]
         and sorted(os.listdir(t.apps)) == sorted([DEMO, FILES]))
@@ -364,8 +366,8 @@ def launcher(user, home=None):
 # The framework's opener, called as an app's code calls it (kit/packages/apps).
 OPEN = """import { createRequire } from "node:module";
 const host = createRequire(import.meta.url)(process.env.KIT_ADDON);
-if (!host.openFile) { console.log(JSON.stringify({ kind: "this module cannot open files" })); process.exit(0); }
-console.log(JSON.stringify(await host.openFile(Buffer.from(process.argv[2]), undefined, new host.OpenRequest())));
+if (!host.openFiles) { console.log(JSON.stringify({ kind: "this module cannot open files" })); process.exit(0); }
+console.log(JSON.stringify(await host.openFiles([Buffer.from(process.argv[2])], undefined, new host.OpenRequest(1))));
 process.exit(0);
 """
 # A program the person chose for folders, whose default on the system is Files:

@@ -1,11 +1,11 @@
 ---
 id: T1032
 title: Image test: an app without a window follows the session, and survives a compositor that restarts
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T20:41Z
+updated: 2026-12-24T08:24Z
 ---
 
 ## Goal
@@ -23,6 +23,17 @@ Once the base's pin for Files holds T574's change, the image's own drop-in at-si
 
 ## Done when
 
-- [ ] The image's test ends the compositor four times in a minute, and Files comes back each time and shows its window at a launch
-- [ ] Files ends with the session, and the test is seen to fail without the unit's two lines
-- [ ] The image's own drop-in for Files is gone, once the pin holds T574
+- [x] The image's test ends the compositor four times in a minute, and Files comes back each time and shows its window at a launch
+- [x] Files ends with the session, and the test is seen to fail without the unit's two lines
+- [x] The image's own drop-in for Files is gone, once the pin holds T574
+
+## Log
+
+- 2026-12-24T08:24Z checked: The image's test ends the compositor four times in a minute, and Files comes back each time and shows its window at a launch
+- 2026-12-24T08:24Z checked: Files ends with the session, and the test is seen to fail without the unit's two lines
+- 2026-12-24T08:24Z checked: The image's own drop-in for Files is gone, once the pin holds T574
+- 2026-12-24T08:24Z done
+
+## Result
+
+In every full run of main since 2026-12-23, in test G8: the compositor is killed four times, Files comes back each time and shows its window at a launch; a copy of its unit without the two lines fails. The image's own drop-in is gone, the unit has the lines itself.

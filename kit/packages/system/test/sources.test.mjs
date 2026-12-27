@@ -2,19 +2,19 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apps, folders, mediaPositionAt, player, power, sound } from "../src/index.ts";
+import { apps, folders, mediaPositionAt, notices, player, power, sound } from "../src/index.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
-    power.battery.read({ isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: null, health: 91.3, chargeCycles: null }),
-    { isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: undefined, health: 91.3, chargeCycles: undefined },
+    power.battery.read({ isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: null, health: 91.3, chargeCycles: null, warning: "low" }),
+    { isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: undefined, health: 91.3, chargeCycles: undefined, warning: "low" },
   );
 });
 
 test("no battery, and a value it cannot read", () => {
   assert.equal(power.battery.read({ isPresent: false }).isPresent, false);
   assert.deepEqual(power.battery.read({ isPresent: true, state: "sideways", percentage: "57" }), {
-    isPresent: true, percentage: undefined, state: undefined, timeToEmpty: undefined, timeToFull: undefined, health: undefined, chargeCycles: undefined,
+    isPresent: true, percentage: undefined, state: undefined, timeToEmpty: undefined, timeToFull: undefined, health: undefined, chargeCycles: undefined, warning: undefined,
   });
   assert.equal(power.battery.read(null).isPresent, false);
 });
@@ -39,6 +39,18 @@ test("the player shown, read as the helper writes it, and a press on it", () => 
   }
   assert.deepEqual(player.current.write({ action: "next", player: 3 }), { action: "next", player: 3 });
   assert.deepEqual(player.current.write({ action: "seek", player: 3, track: 8, seconds: 90.5 }), { action: "seek", player: 3, track: 8, seconds: 90.5 });
+});
+
+test("how each start of an app goes and ended, read as the helper writes it, and the word that ends one", () => {
+  const json = {
+    runs: [{ id: "org.example.Photos", start: "a1", state: "running" }],
+    ends: [{ id: "org.example.Notes", start: "b2", how: "fault", status: 11 }, { id: "org.example.Office", start: "c3", how: "exited", status: 0 }],
+  };
+  assert.deepEqual(apps.runs.read(json, 0), json);
+  assert.deepEqual(apps.runs.read({ runs: [null, 3, { id: "a", start: "b", state: "sideways" }, { id: 3, start: "b", state: "running" }], ends: [null, { id: "a", start: "b" }] }, 0),
+    { runs: [], ends: [] });
+  assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
+  assert.deepEqual(apps.runs.write("a1"), { end: "a1" });
 });
 
 test("a position advanced at its rate, from when its line came, within the track", () => {
@@ -97,4 +109,9 @@ test("a source read in the app's own process shares its family with no other", (
   for (const source of own) {
     assert.deepEqual(all.filter((other) => other.family === source.family), [source], source.name);
   }
+});
+
+test("what is said to a session", () => {
+  assert.deepEqual(notices.session.read({ lastChangesLost: true, stamp: "1.2" }, 0), { lastChangesLost: true, stamp: "1.2" });
+  assert.deepEqual(notices.session.read({ lastChangesLost: "yes" }, 0), { lastChangesLost: false, stamp: "" });
 });

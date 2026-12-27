@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T10:14Z
+updated: 2026-12-26T10:17Z
+blocked: One item is open: the configuration names the desktop's chooser once the chooser exists. The desktop's side builds it (T625).
 ---
 
 ## Goal
@@ -150,3 +151,4 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - The first try failed on the script's own mistakes: it wrote beside the Home and not in it, and its account was too small for the test runtime
 - 2026-12-23T10:14Z checked: The lint refuses executables, shared libraries and desktop entries as kinds an image app opens
 - 2026-12-23T10:14Z checked: An image-wide defaults list with its two lint lines, when two apps of the image declare one kind
+- 2026-12-26T10:17Z blocked: One item is open: the configuration names the desktop's chooser once the chooser exists. The desktop's side builds it (T625).

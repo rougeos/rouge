@@ -360,7 +360,8 @@ The numbers are a first guess, to be set by a measurement of Files under load.
   refused at once.
 - **A Return meant for the app** could confirm a dialog that has just appeared. No key and no click confirms in its
   first 500 ms, nor in the first 500 ms after it gets the keyboard without a press on it (the kit coordinator,
-  2026-12-23).
+  2026-12-23). Built as `mayConfirm()`, which Files asks first in what confirms, for a double press on a file
+  too ([app-structure.md](../app-structure.md), "A press that confirms", with what it does not see).
 - **What Files answers** is checked before it goes back: one file unless several were asked for, for
   `saveSeveral` as many as there are names, and only `file:` addresses. For Open With, only an app that the portal offered.
 

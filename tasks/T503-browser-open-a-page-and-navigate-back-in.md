@@ -1,11 +1,12 @@
 ---
 id: T503
 title: Browser — Open a page and navigate back in the Kit web view
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T11:30Z
+updated: 2026-12-26T13:26Z
+blocked: Waiting for the initial public component proposal in Kit T1658 before the first window.
 parent: T118
 ---
 
@@ -23,3 +24,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-23T11:03Z The owner in T607 on 2026-12-23, about installing a site as an app
   - “Not for now. Might be part of the browser work at some point.”
 - 2026-12-23T11:30Z OS notified Apps of D408. If the browser exposes playback controls on Linux, declare its specific MPRIS name or family in the package. Check media keys and the actual browser identity on the desktop. OS implementation is still in progress.
+- 2026-12-26T13:12Z started
+- 2026-12-26T13:12Z Kit has started the web view review in T1656. For T1658, check the existing Mac prototype against one tab that can open a page, follow a link and return. The two layouts must be able to share navigation state. No browser window is installed yet.
+- 2026-12-26T13:13Z Sent Kit the first navigation sequence, focus, errors and the need to keep a page alive when switching tab layouts. The existing Mac interface covers commands and history state. A committed page address and late replies need review.
+- 2026-12-26T13:13Z blocked: Waiting for the initial public component proposal in Kit T1658 before the first window.
+- 2026-12-26T13:15Z OS T1662 is studying a separately updated engine. A window would stay on its current version until restarted. Treat that delivery method as a proposal. The Store and browser would need a confirmed restart indication for the running version.
+- 2026-12-26T13:26Z The owner in T1663 on 26 December
+  - “Also: we'll publish some apps standalone. One will be the browser, Cosmos, another will be the Apple ecosystem support.”
+  - The browser name and standalone distribution are settled. The component and update design are still under review.

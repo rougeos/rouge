@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+"""tools/folders: which git worktrees of this repository are finished and can go.
+
+    tools/folders list [--area kit] [--json]     changes nothing
+    tools/folders remove PATH... [--yes-ask PATH]
+
+Every worktree is `can go`, `ask` or `keep`. `keep`: somebody is or may be using it, and the tool
+never removes it. `ask`: something would be lost, or could not be read; removed only when its one
+path is given to --yes-ask. `remove` judges each path again at that moment. It never deletes a
+branch, a ref or a tag.
+
+build/folders-keep.txt in the main checkout lists more folders to keep, one a line:
+`<path or prefix> # <reason>`, relative to the main checkout.
+
+Ignored files are what needs the care: `git worktree remove` deletes them without asking.
+
+Python 3 standard library only.
+"""
+
+import argparse
+import concurrent.futures
+import datetime
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+PARENTS = (".claude/worktrees", "build/worktrees")
+KEPT = (".claude/worktrees/desktop", "build/worktrees/kc-c")
+OUTPUT_NAMES = {"node_modules", "dist", ".bun", ".bun-cache", "bun-cache", "__pycache__", ".DS_Store"}
+# A folder holding one of these is cargo's (or another tool's marked cache).
+OUTPUT_MARKS = ("CACHEDIR.TAG", ".rustc_info.json")
+IN_PROGRESS = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG")
+TASK_IN_NAME = re.compile(r"(?<![a-z0-9])t(\d{2,5})(?!\d)", re.IGNORECASE)
+AREA_OF_PREFIX = (("kit/", "kit"), ("apps", "apps"), ("base/", "os"), ("os/", "os"), ("mac/", "mac"))
+RECENT_HOURS = 3
+# How deep links from one worktree into another are looked for, and what is not entered. A link
+# that is itself named so (a shared node_modules) is still seen.
+LINK_DEPTH = 4
+NOT_ENTERED = {"node_modules", "target", ".git"}
+ORDER = {"can go": 0, "ask": 1, "keep": 2}
+
+ENV = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+
+
+class Unreadable(Exception):
+    pass
+
+
+def run(*command):
+    try:
+        done = subprocess.run(command, capture_output=True, env=ENV, stdin=subprocess.DEVNULL, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Unreadable(f"{command[0]}: {e}")
+    out = done.stdout.decode("utf-8", "surrogateescape")
+    if done.returncode != 0:
+        raise Unreadable(f"{command[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    return out
+
+
+def git(folder, *args, stdin=None):
+    command = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", folder, *args]
+    if stdin is None:
+        return run(*command)
+    done = subprocess.run(command, input=stdin, capture_output=True, text=True, env=ENV)
+    if done.returncode != 0:
+        raise Unreadable(f"git {args[0]} failed: {done.stderr.strip()[:200]}")
+    return done.stdout
+
+
+def within(path, folder):
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def worktrees():
+    """[{path, head, branch, locked}], the main checkout first."""
+    rows = []
+    for field in git(".", "worktree", "list", "--porcelain", "-z").split("\0"):
+        key, _, value = field.partition(" ")
+        if key == "worktree":
+            rows.append({"path": value, "head": None, "branch": None, "locked": None})
+        elif key == "HEAD":
+            rows[-1]["head"] = value
+        elif key == "branch":
+            rows[-1]["branch"] = value.removeprefix("refs/heads/")
+        elif key == "locked":
+            rows[-1]["locked"] = value or "no reason given"
+    if not rows:
+        raise Unreadable("git lists no worktree")
+    return rows
+
+
+# ---------------------------------------------------------------- what is read once for all
+
+
+class Facts:
+    def __init__(self, rows):
+        self.rows = rows
+        self.main = rows[0]["path"]
+        self.blind = []  # what could not be read: every folder is then `ask` at best
+        self.cwds = self.read(self.process_folders, [])
+        self.agents = self.read(self.registered_agents, [])
+        self.tasks = self.read(self.board, {})
+        self.rounds = self.read(self.design_rounds, set())
+        self.kept = self.read(self.keep_file, [])
+        self.unlanded = self.read(self.unlanded_commits, None)
+        self.main_blobs = self.read(self.main_versions, set()) if self.unlanded else set()
+        self.links = self.read(self.links_between, {})
+
+    def read(self, how, otherwise):
+        try:
+            return how()
+        except (Unreadable, OSError, ValueError) as e:
+            self.blind.append(str(e))
+            return otherwise
+
+    def process_folders(self):
+        # lsof exits 1 when it could not look into some process; what it did print still counts.
+        try:
+            done = subprocess.run(["lsof", "-d", "cwd", "-F", "n"], capture_output=True, text=True,
+                                  errors="surrogateescape", timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise Unreadable(f"lsof: {e}")
+        found = [line[1:] for line in done.stdout.splitlines() if line.startswith("n/")]
+        if not found:
+            raise Unreadable("lsof named no process's folder")
+        return found
+
+    def registered_agents(self):
+        return [(a["name"], os.path.realpath(a["cwd"]), a.get("listening"))
+                for a in json.loads(run("agentcom", "--json", "list")) if a.get("cwd")]
+
+    def board(self):
+        folder = os.path.join(self.main, "tasks")
+        tasks = {}
+        for name in os.listdir(folder):
+            m = re.match(r"T(\d+)(-.*)?\.md$", name)
+            if not m:
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                head = f.read().split("\n---", 1)[0]
+            fields = dict(re.findall(r"^([a-z]+): (.*?)\s*$", head, re.MULTILINE))
+            preview = re.match(r"canvas (\S+): ", fields.get("preview", ""))
+            tasks[int(m[1])] = {"id": f"T{m[1]}", "status": fields.get("status"), "area": fields.get("area"),
+                                "preview": preview[1] if preview else None}
+        return tasks
+
+    def design_rounds(self):
+        try:
+            with open(os.path.join(self.main, "build/preview/targets.json"), encoding="utf-8") as f:
+                return {int(key.lstrip("T")) for key in json.load(f)}
+        except FileNotFoundError:
+            return set()
+        except ValueError:
+            # The file holds private addresses: the error must not quote it.
+            raise Unreadable("the design rounds' file is not what was expected")
+
+    def keep_file(self):
+        try:
+            with open(os.path.join(self.main, "build/folders-keep.txt"), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except FileNotFoundError:
+            return []
+        kept = []
+        for line in lines:
+            if not line.strip() or line.startswith("#"):
+                continue
+            path, _, reason = line.partition(" #")
+            kept.append((os.path.normpath(os.path.join(self.main, path.strip())), reason.strip()))
+        return kept
+
+    def links_between(self):
+        """{worktree: the other worktrees that hold a symbolic link into it}."""
+        roots = {r["path"] for r in self.rows}
+        deepest_first = sorted(roots, key=len, reverse=True)
+
+        def targets(folder, depth):
+            try:
+                with os.scandir(folder) as listing:
+                    entries = list(listing)
+            except FileNotFoundError:
+                return
+            for entry in entries:
+                if entry.is_symlink():
+                    yield os.path.realpath(entry.path)
+                elif (depth > 1 and entry.is_dir(follow_symlinks=False) and entry.name not in NOT_ENTERED
+                      and entry.path not in roots):
+                    yield from targets(entry.path, depth - 1)
+
+        found = {}
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            for source, into in pool.map(lambda root: (root, list(targets(root, LINK_DEPTH))), roots):
+                for target in into:
+                    hit = next((r for r in deepest_first if within(target, r)), None)
+                    if hit and hit != source:
+                        found.setdefault(hit, set()).add(source)
+        return found
+
+    def unlanded_commits(self):
+        """{commit: parents} of the worktrees' commits that no branch of origin holds."""
+        git(self.main, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main")
+        heads = "".join(f"{r['head']}\n" for r in self.rows if r["head"] and r["head"].strip("0"))
+        out = git(self.main, "rev-list", "--parents", "--ignore-missing", "--stdin", "--not",
+                  "--remotes=origin", stdin=heads)
+        return {line.split()[0]: line.split()[1:] for line in out.splitlines()}
+
+    def main_versions(self):
+        """Every (file, content) that main has ever had."""
+        out = git(self.main, "log", "--raw", "--no-abbrev", "--no-renames", "-m", "--format=", "origin/main")
+        found = set()
+        for line in out.splitlines():
+            if line.startswith(":"):
+                meta, path = line.split("\t", 1)
+                found.add((path, meta.split()[3]))
+        return found
+
+
+# ---------------------------------------------------------------- one worktree
+
+
+def size_text(n):
+    for unit in ("B", "KB", "MB"):
+        if n < 1024:
+            return f"{n:.0f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
+def not_made_again(path, relative):
+    """(number of files, bytes) at path that no build makes again; relative is its name in the worktree."""
+    info = os.lstat(path)
+    if os.path.basename(path) in OUTPUT_NAMES or relative == "build/hosted-jobs":
+        return 0, 0
+    if not stat.S_ISDIR(info.st_mode):
+        return 1, info.st_blocks * 512
+    with os.scandir(path) as listing:
+        inside = list(listing)
+    if any(entry.name in OUTPUT_MARKS for entry in inside):
+        return 0, 0
+    files = total = 0
+    for entry in inside:
+        n, size = not_made_again(entry.path, f"{relative}/{entry.name}")
+        files += n
+        total += size
+    return files, total
+
+
+def ignored_items(root, entries):
+    """[(name, bytes)]: the ignored files that would be lost, those under build/ by its children."""
+    items = []
+    for entry in entries:
+        entry = entry.rstrip("/")
+        above = entry.split("/")[:-1]
+        if OUTPUT_NAMES.intersection(above) or any(
+                os.path.exists(os.path.join(root, *above[:i + 1], mark))
+                for i in range(len(above)) for mark in OUTPUT_MARKS):
+            continue
+        names = [entry]
+        if entry == "build" and os.path.isdir(os.path.join(root, entry)):
+            names = [f"build/{n}" for n in sorted(os.listdir(os.path.join(root, entry)))]
+        for name in names:
+            files, size = not_made_again(os.path.join(root, name), name)
+            if files:
+                items.append((name, size))
+    return items
+
+
+def some(names):
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def judge(row, facts):
+    path = row["path"]
+    real = os.path.realpath(path)
+    reasons = []  # (verdict, code, text)
+
+    def keep(code, text):
+        reasons.append(("keep", code, text))
+
+    def ask(code, text):
+        reasons.append(("ask", code, text))
+
+    relative = os.path.relpath(path, facts.main)
+    lost = {"changed": [], "untracked": [], "commits": 0, "commits_on_main": None, "ignored": []}
+
+    if path == facts.main:
+        keep("main", "it is the main checkout")
+    else:
+        if relative in KEPT:
+            keep("kept", "it is a folder that stays")
+        if not any(relative.startswith(p + "/") for p in PARENTS):
+            keep("elsewhere", "it is outside the folders this tool removes from")
+    for kept, why in facts.kept:
+        if path.startswith(kept):
+            keep("kept-file", f"listed as kept: {why or 'no reason given'}")
+    for text in facts.blind:
+        ask("unread", f"cannot be read: {text}")
+    if row["locked"]:
+        keep("locked", f"locked in git: {row['locked']}")
+    for name, cwd, listening in facts.agents:
+        if within(cwd, real) and path != facts.main:
+            keep("agent", f"the agent {name} is registered there" + (" and listens" if listening else ""))
+    if any(within(cwd, real) for cwd in facts.cwds) and path != facts.main:
+        keep("process", "a process has its working folder in it")
+    inside = [r["path"] for r in facts.rows if r["path"] != path and r["path"].startswith(path + "/")]
+    if inside and path != facts.main:
+        keep("nested", f"{len(inside)} other worktree(s) lie inside it")
+
+    # The task, by the branch's name, the folder's name, or the board's preview branch.
+    numbers = {int(n) for n in TASK_IN_NAME.findall(f"{row['branch'] or ''} {os.path.basename(path)}")}
+    numbers |= {n for n, t in facts.tasks.items() if row["branch"] and t["preview"] == row["branch"]}
+    tasks = []
+    for n in sorted(numbers):
+        task = facts.tasks.get(n)
+        if n in facts.rounds:
+            keep("round", f"T{n:03d} has a design round")
+        if task is None:
+            ask("no-task", f"T{n:03d} is not on the board")
+            continue
+        tasks.append(task)
+        if task["status"] != "done":
+            keep("task", f"{task['id']} is {task['status']}")
+
+    used = [0]
+    try:
+        if not os.path.isdir(path):
+            raise Unreadable("its folder is gone")
+        if os.path.islink(path) or real != path:
+            raise Unreadable("a link stands where the folder or one above it was")
+        gitdir = git(path, "rev-parse", "--absolute-git-dir").strip()
+        used += [os.path.getmtime(p) for p in (os.path.join(gitdir, n) for n in ("HEAD", "logs/HEAD", "index"))
+                 if os.path.exists(p)]
+        going = [n for n in IN_PROGRESS if os.path.exists(os.path.join(gitdir, n))]
+        if going and path != facts.main:
+            ask("in-progress", f"a merge, rebase or the like is half done ({', '.join(going)})")
+        fields = iter(git(path, "status", "--porcelain", "-z", "--untracked-files=all",
+                          "--ignored=matching").split("\0"))
+        ignored = []
+        for field in fields:
+            if not field:
+                continue
+            state, name = field[:2], field[3:]
+            if "R" in state or "C" in state:
+                next(fields)  # the old name
+            if state == "!!":
+                ignored.append(name)
+            elif state == "??":
+                lost["untracked"].append(name)
+            else:
+                lost["changed"].append(name)
+        if lost["changed"]:
+            ask("changed", f"changed or staged, not committed: {some(lost['changed'])}")
+        if lost["untracked"]:
+            ask("untracked", f"files git does not know: {some(lost['untracked'])}")
+        # Not for a folder that stays anyway: walking what it ignores is the slow part.
+        if not any(verdict == "keep" for verdict, _, _ in reasons):
+            lost["ignored"] = ignored_items(path, ignored)
+            if lost["ignored"]:
+                names = [f"{name} ({size_text(size)})" for name, size in lost["ignored"]]
+                ask("ignored", f"ignored files that no build makes again: {some(names)}")
+
+        if facts.unlanded is not None:
+            todo, mine = [row["head"]], set()
+            while todo:
+                commit = todo.pop()
+                if commit in facts.unlanded and commit not in mine:
+                    mine.add(commit)
+                    todo += facts.unlanded[commit]
+            if mine:
+                base = git(path, "merge-base", "origin/main", row["head"]).strip()
+                changes = git(path, "diff", "--raw", "--no-abbrev", "--no-renames", base, row["head"])
+                on_main = all((name, meta.split()[3]) in facts.main_blobs
+                              for meta, name in (line.split("\t", 1) for line in changes.splitlines()))
+                lost["commits"], lost["commits_on_main"] = len(mine), on_main
+                ask("commits", f"{len(mine)} commit(s) that are nowhere else"
+                    + (", though what they change is on main" if on_main else ""))
+    except (Unreadable, OSError) as e:
+        ask("unread", f"cannot be read: {e}")
+
+    if len(used) == 1 and os.path.isdir(path):
+        used.append(os.path.getmtime(path))
+    idle = round((time.time() - max(used)) / 3600, 1) if max(used) else None
+    # An agent working here with `git -C` shows neither as registered nor to lsof.
+    if idle is not None and idle < RECENT_HOURS and path != facts.main:
+        ask("recent", f"it was used {idle} h ago")
+    linking = sorted(os.path.relpath(source, facts.main) for source in facts.links.get(path, ()))
+    if linking and path != facts.main:
+        ask("linked", f"a link into it is held by {some(linking)}")
+
+    verdict = max((r[0] for r in reasons), key=ORDER.get, default="can go")
+    area = next((t["area"] for t in tasks if t["area"]), None)
+    if area is None:
+        area = next((a for prefix, a in AREA_OF_PREFIX if (row["branch"] or "").startswith(prefix)), "unknown")
+    return {"path": path, "name": relative, "verdict": verdict, "branch": row["branch"], "head": row["head"],
+            "tasks": [{"id": t["id"], "status": t["status"]} for t in tasks], "area": area, "idle_hours": idle,
+            "reasons": [{"verdict": v, "code": c, "text": t} for v, c, t in reasons], "lost": lost}
+
+
+# ---------------------------------------------------------------- list
+
+
+def fetched(main):
+    try:
+        common = git(main, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+        return round((time.time() - os.path.getmtime(os.path.join(common, "FETCH_HEAD"))) / 3600, 1)
+    except (Unreadable, OSError):
+        return None
+
+
+def cmd_list(args):
+    facts = Facts(worktrees())
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        found = list(pool.map(lambda row: judge(row, facts), facts.rows))
+    if args.area:
+        found = [f for f in found if f["area"] == args.area]
+    found.sort(key=lambda f: (ORDER[f["verdict"]], f["name"]))
+    age = fetched(facts.main)
+    if args.json:
+        print(json.dumps({"fetched_hours_ago": age, "folders": found}, indent=1))
+        return 0
+    print("GitHub's branches as last fetched, " + ("when is not known" if age is None else f"{age} h ago") + ".")
+    for f in found:
+        task = ", ".join(f"{t['id']} {t['status']}" for t in f["tasks"]) or "no task"
+        idle = "?" if f["idle_hours"] is None else f"{f['idle_hours']:.0f}"
+        print(f"\n{f['verdict']:6}  {f['name']}  [{f['branch'] or 'no branch'}; {task}; idle {idle} h]")
+        for r in f["reasons"]:
+            print(f"        {r['text']}")
+    counts = {v: sum(f["verdict"] == v for f in found) for v in ORDER}
+    print("\n" + ", ".join(f"{n} {v}" for v, n in counts.items()))
+    return 0
+
+
+# ---------------------------------------------------------------- remove
+
+
+def delete(path):
+    """Delete this one folder; links in it are removed, never followed."""
+    for folder, _, _ in os.walk(path):
+        mode = os.lstat(folder).st_mode
+        if not mode & 0o200:
+            try:
+                os.chmod(folder, mode | 0o200)
+            except OSError:
+                pass  # rmtree then says what is in the way
+    shutil.rmtree(path)
+
+
+def remove_one(given, yes):
+    """Remove one worktree, or raise Unreadable with why not."""
+    facts = Facts(worktrees())
+    given = os.path.abspath(given)
+    if os.path.islink(given):
+        raise Unreadable("it is a link")
+    target = os.path.join(os.path.realpath(os.path.dirname(given)), os.path.basename(given))
+    row = next((r for r in facts.rows if r["path"] == target), None)
+    if row is None:
+        raise Unreadable("it is not a registered worktree")
+    found = judge(row, facts)
+    why = "; ".join(r["text"] for r in found["reasons"])
+    if found["verdict"] == "keep":
+        raise Unreadable(f"keep: {why}")
+    if found["verdict"] == "ask":
+        if not yes:
+            raise Unreadable(f"ask: {why}")
+        lost = found["lost"]
+        print(f"{found['name']}: what is lost or was not read:")
+        for r in found["reasons"]:
+            print(f"  {r['text']}")
+        for name in lost["changed"] + lost["untracked"]:
+            print(f"    {name}")
+        for name, size in lost["ignored"]:
+            print(f"    {name} ({size_text(size)})")
+        sys.stdout.flush()
+
+    failure = None
+    done = subprocess.run(["git", "-C", facts.main, "worktree", "remove", target], capture_output=True,
+                          text=True, errors="replace", env=ENV)
+    if done.returncode != 0:
+        refusal = done.stderr.strip()
+        # "failed to delete": git's own checks passed and it stopped part way. Otherwise it has not
+        # touched anything, and only --yes-ask, which has accepted the loss, goes further.
+        if "failed to delete" not in refusal and not yes:
+            raise Unreadable(f"git refuses: {refusal}")
+        try:
+            if os.path.lexists(target):
+                delete(target)
+            if any(r["path"] == target for r in worktrees()):
+                git(facts.main, "worktree", "remove", target)
+        except (Unreadable, OSError) as e:
+            failure = f"only partly removed: {e}"
+
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    log = os.path.join(facts.main, "build", "folders-removed.txt")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(log, "a", encoding="utf-8", errors="surrogateescape") as f:
+        f.write(f"{target}\t{row['branch'] or '-'}\t{row['head']}\t{stamp}" + ("\tpartly" if failure else "") + "\n")
+    if failure:
+        raise Unreadable(failure)
+    print(f"removed {found['name']} (branch {row['branch'] or 'none'}, head {(row['head'] or '')[:12]})")
+
+
+def cmd_remove(args):
+    yes = args.yes_ask or []
+    if len(yes) > 1:
+        raise Unreadable("--yes-ask is for one path")
+    paths = [(p, False) for p in args.paths] + [(p, True) for p in yes]
+    if not paths:
+        raise Unreadable("name the folders to remove")
+    status = 0
+    for path, accepted in paths:
+        try:
+            remove_one(path, accepted)
+        except Unreadable as e:
+            print(f"not removed: {path}: {e}", file=sys.stderr)
+            status = 1
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="tools/folders", description=__doc__.split("\n")[0], allow_abbrev=False)
+    commands = parser.add_subparsers(dest="command", required=True)
+    listing = commands.add_parser("list", help="every worktree: can go, ask or keep; changes nothing",
+                                  allow_abbrev=False)
+    listing.add_argument("--area")
+    listing.add_argument("--json", action="store_true")
+    listing.set_defaults(how=cmd_list)
+    removing = commands.add_parser("remove", help="remove the worktrees named, each if it can go", allow_abbrev=False)
+    removing.add_argument("paths", nargs="*", metavar="PATH")
+    removing.add_argument("--yes-ask", action="append", metavar="PATH", help="remove this one though it is `ask`")
+    removing.set_defaults(how=cmd_remove)
+    args = parser.parse_args()
+    try:
+        return args.how(args)
+    except Unreadable as e:
+        print(f"tools/folders: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

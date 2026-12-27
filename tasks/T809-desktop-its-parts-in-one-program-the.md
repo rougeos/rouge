@@ -1,12 +1,11 @@
 ---
 id: T809
 title: Desktop: its parts in one program, the menu bar first
-status: in-progress
+status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:54Z
-blocked: Waits for the launcher (T972), the program's second part, to land with the sixth joint tree. Nothing to build here.
+updated: 2026-12-24T06:50Z
 ---
 
 ## Goal
@@ -155,3 +154,32 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Left here: once it is on main, see that adding it was one line and that both parts come back after the program is killed; then the task can close.
 - 2026-12-24T01:54Z blocked: Waits for the launcher (T972), the program's second part, to land with the sixth joint tree. Nothing to build here.
 - 2026-12-24T01:54Z Read in the launcher's branch: its part is one line in the program, with two imports, its package among the dependencies, and a small file of 11 lines (onLauncherWanted.ts) that brings it back when its key is pressed.
+- 2026-12-24T03:47Z The second part is on main: the launcher (75fefd574, landed with b6fe0bf4e), and this task's page with the memory (638ce360f).
+  - Read in the landing's kit run (51486420154, green; the tested tree and what landed are the same in kit and desktop), arm64:
+  - Killed, the program is started again and the bar is back at 469 ms; its thread ended, 534 ms. No window moved.
+  - A launcher that throws each time is left out and the bar stays. Its key has it tried again, the program is ended once for it, and the launcher then opens in the program that was started again.
+  - Adding the part was one line in the program, with its imports, its package, and one small file for its key.
+  - Not read: the shipped program killed and then its launcher opened (the check does that with the test build), and the restart time and the memory on the test PC with two parts. The 428 ms and the 340 MB there are with the bar alone.
+  - Nothing is left to build here. Ready for the kit coordinator to close.
+- 2026-12-24T03:47Z blocked: Finished on this side: waits for the kit coordinator to close it.
+- 2026-12-24T03:53Z done
+- 2026-12-24T06:29Z The reading after some hours, which the page still calls open (OS coordinator, test PC, the bar alone in the program): 345 MB after 4 h 50 min of a quiet session, against 340 at ten minutes.
+  - The program is 119 (114), the compositor 75, the strip 112 and the painter 35, each as before.
+  - So the 82 MB less than before is not because the session was young: after hours it is 77 less.
+  - The page gets this together with the reading of the image that has both parts, which comes next.
+- 2026-12-24T06:39Z The restart with both parts, on the test PC with its card (OS coordinator, the desktop at b6fe0bf4e, once): the shipped program killed, the bar's first picture is back 419 ms after the compositor missed it. Its space was held and no window moved.
+  - Then the launcher opened at its key, with all five apps and their icons. That was the case no check covers.
+  - The 419 counts from when the compositor noticed; the 428 with the bar alone counted from the kill, and noticing took 68 to 88 ms there. So with both parts it is about half a second from the kill, still under one second.
+  - The memory with both parts follows.
+- 2026-12-24T06:39Z Kill on the lab PC with the bar and the launcher in one program (image of f63033f09, second session): the bar's first frame is back after 419 ms (428 with the bar alone), its space held, no window moved; the launcher then opens with all its apps. The memory follows.
+- 2026-12-24T06:48Z The memory with both parts, on the test PC (OS coordinator, the desktop at b6fe0bf4e, nine minutes into a session nobody touched): 339 MB, against 340 with the bar alone and 422 before.
+  - The program is 117 MB with the launcher ready in it, 114 without. On the card it holds 45 in place of 32.
+  - The launcher had not been opened in that session, so what it takes once opened is not read.
+  - The page has all of it now, with the reading after hours and the restart: kit/t809-memory-parts, 050e440c4, text only, no run. It waits to be landed.
+- 2026-12-24T06:50Z The last reading is on the page on main (54fa435e7): 339 MB for the desktop with the bar and the launcher in its program, against 422 before.
+
+## Result
+
+The menu bar and the launcher run as one program on main (sixth tree, b6fe0bf4e). Killed, the program is back with the bar in 469 ms and no window moves; a part that keeps failing is left out and the rest stays.
+
+On the test PC the desktop took 340 MB in place of 422 with the same three apps, with the bar alone in the program. The reading with both parts, and of a restart there, is on the OS coordinator's list.

@@ -19,6 +19,8 @@
 //! - **Its place** is the middle of the output, whatever edges it asks for and
 //!   whatever space the bar keeps: who shows it places it. Its size is what it
 //!   asks for, or the output's where it asks for 0.
+//!   Each size it asks for is answered, also one it may not have: it draws
+//!   nothing until it is.
 //! - **Ready** is: it has a buffer, asks for the keyboard exclusively and is on
 //!   the top or the overlay layer, where that is given. The shell asks for no
 //!   keyboard to have the panel taken away, and for it again once the panel is
@@ -119,6 +121,24 @@ pub struct Waits {
 /// it is starting.
 fn deadline(from: Instant, drew: Option<Instant>, patience: Duration) -> Option<Instant> {
     drew.map(|d| d.max(from) + patience)
+}
+
+/// Whether a layer surface can be shown with the keyboard: it has a buffer, asks
+/// for the keyboard exclusively and is on the top or the overlay layer.
+pub fn takes_the_keyboard(l: &LayerSurface) -> bool {
+    if !l.alive() || !has_buffer(l.wl_surface()) {
+        return false;
+    }
+    let state = l.cached_state();
+    state.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(state.layer, Layer::Top | Layer::Overlay)
+}
+
+/// Whether a layer surface that was made is the one shell process `i` names in
+/// its file, by its `namespace`: Some(false) of a process that ended.
+pub fn is_of(state: &Comp, layer: &LayerSurface, i: usize, namespace: Option<&str>) -> Option<bool> {
+    let client = layer.wl_surface().client()?;
+    let of = client.get_data::<ClientState>().and_then(|d| d.shell);
+    (of == Some(i) && namespace == Some(layer.namespace())).then(|| crate::shell::running(state, &client) == Some(i))
 }
 
 /// A layer surface had its first configure.
@@ -271,14 +291,13 @@ impl Comp {
     /// not put on the screen.
     pub fn launcher_made(&mut self, layer: &LayerSurface) -> bool {
         let Some(i) = self.launcher_piece() else { return false };
-        let client = layer.wl_surface().client();
-        let of = client.as_ref().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell));
-        if of != Some(i) || self.shell[i].launcher.as_deref() != Some(layer.namespace()) {
-            return false;
-        }
-        if client.and_then(|c| crate::shell::running(self, &c)) != Some(i) {
-            tracing::debug!("a launcher's surface of a process that ended: not taken");
-            return true;
+        match is_of(self, layer, i, self.shell[i].launcher.as_deref()) {
+            None => return false,
+            Some(false) => {
+                tracing::debug!("a launcher's surface of a process that ended: not taken");
+                return true;
+            }
+            Some(true) => {}
         }
         if let Some(before) = self.launcher_let_go("another surface takes its place") {
             before.layer_surface().send_close();
@@ -315,10 +334,13 @@ impl Comp {
 
     /// Whether the panel could be shown now, with the keyboard.
     fn launcher_is_ready(&self) -> bool {
-        self.launcher.surface.as_ref().filter(|l| l.alive() && has_buffer(l.wl_surface())).is_some_and(|l| {
-            let state = l.cached_state();
-            state.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(state.layer, Layer::Top | Layer::Overlay)
-        })
+        self.launcher.surface.as_ref().is_some_and(takes_the_keyboard)
+    }
+
+    /// Whether nobody may be given the keyboard but who has it. The surface beside
+    /// the desktop's area (edge.rs) makes way for the panel.
+    fn launcher_is_kept_out(&self) -> bool {
+        self.lock.is_shut() || self.exclusive_over_edge().is_some()
     }
 
     /// A surface committed. True if it is the panel's and kept off the screen:
@@ -348,7 +370,8 @@ impl Comp {
         let is_unmapped = had && !has;
         let first = !is_unmapped && !is_configured(surface);
         if !is_unmapped {
-            self.launcher_tell_size(&l);
+            let answers = self.take_size_asked(l.layer_surface());
+            self.launcher_tell_size(&l, answers);
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
@@ -367,7 +390,7 @@ impl Comp {
             return false;
         }
         let Some(w) = self.launcher_forget() else { return false };
-        if self.exclusive_layer().is_some() {
+        if self.launcher_is_kept_out() {
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -412,14 +435,19 @@ impl Comp {
 
     /// The panel's size on the output as it is now.
     fn launcher_size(&self) -> Size<i32, Logical> {
-        fitted(self.launcher.asked, self.output_rect().size)
+        fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
-    /// The kept panel is told its size, if that is another or it has none yet.
-    fn launcher_tell_size(&self, l: &LayerSurface) {
+    /// The kept panel is told its size, if that is another or it has none yet,
+    /// and in any case where it `answers` a size it asked for.
+    fn launcher_tell_size(&self, l: &LayerSurface, answers: bool) {
         let size = self.launcher_size();
         l.layer_surface().with_pending_state(|s| s.size = Some(size));
-        l.layer_surface().send_pending_configure();
+        if answers {
+            l.layer_surface().send_configure();
+        } else {
+            l.layer_surface().send_pending_configure();
+        }
     }
 
     /// The output changed: the kept panel is told its size on it, once it has
@@ -430,7 +458,7 @@ impl Comp {
         if self.launcher.is_open {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
-            self.launcher_tell_size(&l);
+            self.launcher_tell_size(&l, false);
         }
     }
 
@@ -441,10 +469,11 @@ impl Comp {
     fn launcher_call(&mut self) {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
-        let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration());
+        let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
         let (mut sent, mut owed) = (false, false);
+        let output = self.screens[self.main_screen()].output.clone();
         l.with_surfaces(|s, states| {
-            self.output.enter(s);
+            output.enter(s);
             let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
             feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
             let mut attrs = states.cached_state.get::<SurfaceAttributes>();
@@ -483,7 +512,7 @@ impl Comp {
         }
         // Pressed again while it waits, it is taken back.
         let was_waiting = self.launcher_forget().is_some();
-        if self.exclusive_layer().is_some() {
+        if self.launcher_is_kept_out() {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
         }
@@ -507,7 +536,7 @@ impl Comp {
     fn launcher_open(&mut self, key_us: Option<u64>) {
         let Some(l) = self.launcher.surface.clone() else { return };
         in_the_middle(l.wl_surface(), self.launcher_size());
-        let output = self.output.clone();
+        let output = self.screens[self.main_screen()].output.clone();
         if let Err(e) = layer_map_for_output(&output).map_layer(&l) {
             tracing::warn!("the launcher does not open: {e}");
             return;
@@ -538,7 +567,7 @@ impl Comp {
         for p in &popups {
             let _ = PopupManager::dismiss_popup(l.wl_surface(), p);
         }
-        let output = self.output.clone();
+        let output = self.screens[self.main_screen()].output.clone();
         layer_map_for_output(&output).unmap_layer(l);
         self.feed_launcher();
         self.layers_changed();
@@ -626,7 +655,7 @@ impl Comp {
         }
         // Whatever is done now, that key opens nothing any more.
         self.launcher_forget();
-        if self.exclusive_layer().is_some() {
+        if self.launcher_is_kept_out() {
             return;
         }
         let (name, ms) = (self.shell[i].name().to_string(), patience.as_millis());

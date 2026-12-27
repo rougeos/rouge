@@ -1,0 +1,4 @@
+# A machine with a Bluetooth adapter gets the protocols that headsets, network
+# over Bluetooth and older input devices use. Opening a socket does not load
+# them (60-rouge-no-autoload.conf).
+ACTION=="add", SUBSYSTEM=="bluetooth", ENV{DEVTYPE}=="host", RUN{builtin}+="kmod load rfcomm", RUN{builtin}+="kmod load bnep", RUN{builtin}+="kmod load hidp"

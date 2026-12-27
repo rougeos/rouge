@@ -1,12 +1,11 @@
 ---
 id: T1098
 title: Files — Inspect one of several attachments without deselecting the rest
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -42,3 +41,12 @@ Use the shared picture reader. No new cache, permission, on-disk preference or a
 - 2026-12-23T23:15Z Kit included 7839c48a8 in the sixth tree. Files types and 407 plain checks passed there. Full Linux verification remains ahead.
 - 2026-12-24T02:26Z Kit landed 8cbd71d3f in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
 - 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Quick Look can inspect an individual attachment without disturbing the order or selection of the others. Old replies cannot change the submitted choice. T659 retains live input. Landed at 8cbd71d3f.
+
+Both Linux suites passed. The final item remains unchecked because x86_64 finished after landing.

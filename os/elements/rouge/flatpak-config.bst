@@ -9,9 +9,12 @@
 #   users' installations (D108). What every app may reach of the files
 #   (decisions D24 and D26, specs/03-app-model.md section 5): ~/user,
 #   read-write, and its own folders in apps/<id>, which Flatpak adds
-#   itself; nothing else. `--nofilesystem=host:reset` drops every
-#   filesystem entry of the layers below it (the app's own metadata): home,
-#   host, the xdg-* names, ~ paths and absolute paths alike. Cancelling
+#   itself; and, to read only, the two GTK style files of the person's
+#   settings, never their folders (T761, T1188: gtk-3.0 also holds the
+#   places saved in the file dialog). Nothing else.
+#   `--nofilesystem=host:reset` drops every filesystem entry of the layers
+#   below it (the app's own metadata): home, host, the xdg-* names, ~ paths
+#   and absolute paths alike. Cancelling
 #   entries one by one (`!home;!host`) would leave every other entry an app
 #   asks for. The file is written by this build's own Flatpak, so that its
 #   syntax is the one that Flatpak reads.
@@ -30,6 +33,7 @@
 #   lacks, when their session starts (enabled by rouge/presets.bst). Our own
 #   sources, which carry no key, are added and kept checked by it too
 #   (T245, os/docs/app-delivery.md).
+# License texts: none. Our own files (MIT) and Flathub's repository file, which is configuration and carries no license.
 kind: manual
 
 sources:
@@ -54,16 +58,18 @@ config:
   - |
     t="$(mktemp -d)"
     HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
-      flatpak override --user --nofilesystem=host:reset --filesystem='~/user'
+      flatpak override --user --nofilesystem=host:reset --filesystem='~/user' \
+        --filesystem=xdg-config/gtk-4.0/gtk.css:ro --filesystem=xdg-config/gtk-3.0/gtk.css:ro
     cp "$t/user/overrides/global" global-override
     rm -rf "$t"
     cat global-override
-    # Exactly the reset, the host entry it implies, and ~/user; the reset first.
+    # Exactly the reset, the host entry it implies, ~/user and the two style
+    # files, read only; the reset first.
     test "$(grep -c . global-override)" = 2
     grep -qx '\[Context\]' global-override
     fs="$(sed -n 's/^filesystems=//p' global-override)"
     case "$fs" in '!host:reset;'*) ;; *) echo "the reset is not first: $fs"; exit 1 ;; esac
-    test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | sort | tr '\n' ' ')" = '!host !host:reset ~/user '
+    test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | LC_ALL=C sort | tr '\n' ' ')" = '!host !host:reset xdg-config/gtk-3.0/gtk.css:ro xdg-config/gtk-4.0/gtk.css:ro ~/user '
   - |
     set -eu
     mkdir own-overrides

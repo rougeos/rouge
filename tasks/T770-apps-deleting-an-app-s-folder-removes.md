@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:31Z
+updated: 2026-12-27T00:32Z
 ---
 
 ## Goal
@@ -61,3 +61,14 @@ To settle in the design: which program does it (a small service of the account, 
   - One call for one app answers the same facts, so Files can ask again after the warning and before a copy without reading the whole list.
   - For an app of the image the answer covers its own folder alone, never the session's settings.
   - No older layout of the folders is recognized: no released computer has one.
+- 2026-12-24T08:11Z Apps reproduced a Store reinstall of the same build with identical desktop output in T1327. An old launch press could still reach the host. List at confirmation caught the changed installation.
+  - Please make account record changes observable, including a change that leaves the desktop entry identical. An invalidation with a fresh read is enough if older replies can be retired. T1331 is the Kit reader.
+- 2026-12-24T18:09Z Conditions for its design, from Apps' trials of 2026-12-24 (T1418, T1443, T1444, T1448):
+  - Removing only the app can leave a program of it running, and the list of installed apps no longer has the app then. Files and Settings must be told whether such a program still runs, at the moment the person confirms.
+  - After Remove App Only nothing says that the account still holds the app's data. The kept data must be found by its app id, also when the app is not installed.
+  - The Store needs a sign that the list of open builds has changed, for its Restart label; the frames of the jobs do not change at that moment.
+- 2026-12-26T12:10Z From the owner's answer on T1155 (2026-12-26): a recovery copy out of an app's data that was allowed goes on reading the file it has opened, also after the app is removed with its data or installed again. A new copy asks for permission again. The base opens nothing by path a second time and holds no removal back for it; a test belongs to this task.
+- 2026-12-27T00:32Z Two conditions for its design, from Kit's proposal in T1865 (a recovery copy stays on the source it was allowed for):
+  - A removal with the data takes the program away first and the data after, so that the installation's identifier has ended before anything in the folder changes. With a test.
+  - The entry of an app whose data is kept carries the identifier it had.
+  - What holds already: a new installation has its new identifier before its program can start.

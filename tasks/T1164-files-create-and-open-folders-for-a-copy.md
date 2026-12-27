@@ -1,11 +1,11 @@
 ---
 id: T1164
 title: Files — Create and open folders for a copy without overwriting another item
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:29Z
+updated: 2026-12-24T05:05Z
 parent: T1160
 ---
 
@@ -60,3 +60,9 @@ Today creating a directory and reopening the name are separate calls. Compare th
   - On btrfs, with the program that job built: file checks 115 of 115, the folder's six times in a row; the package's 73, one skipped that needs a place without identities. 10,000 swaps there: another folder refused 21 times, never given.
   - Not run: x86_64, macOS (where the call is only ever 'unsupported'), and the kit run's volumes with a FAT and an exFAT stick.
   - No check covers the look at whose folder it is and at the mount.
+- 2026-12-24T04:09Z blocked: Waits for the kit coordinator: it is in the seventh joint tree (8cb1dd2f5, d2bd2d65c), whose full run has still to show x86_64, macOS and the FAT and exFAT sticks. Nothing is left to do for the agent.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 155b6b962, with the page on copying a folder; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Keeping the copy and clearing up after it are product questions with the owner.

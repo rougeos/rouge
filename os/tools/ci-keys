@@ -87,4 +87,12 @@ if [ "${variant}" != generic ]; then
   # name too: an entry found by its exact name is never saved again.
   mapfile -t vfiles < <(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | grep -vx 'os/files/kernel' | sort -u)
   echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" "${vfiles[@]}")"
+  # Variant-specific build-only tools (e.g. arm-none-eabi cross-GCC for T603),
+  # keyed on their elements, aliases, and freedesktop-sdk hash so kernel or
+  # other variant edits never rebuild them.
+  vtools=()
+  [ -f "os/elements/variants/${variant}/arm-none-eabi-gcc.bst" ] && vtools+=("os/elements/variants/${variant}/arm-none-eabi-gcc.bst")
+  if [ "${#vtools[@]}" -gt 0 ]; then
+    echo "VARIANT_TOOLS_KEY=own-${arch}-vtools-${variant}-$({ git ls-files -s "${vtools[@]}" os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+  fi
 fi

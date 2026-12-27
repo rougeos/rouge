@@ -46,7 +46,7 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::Client,
+    wayland_server::{Client, backend::ClientId},
 };
 
 use smithay::wayland::shell::wlr_layer::ExclusiveZone;
@@ -74,13 +74,15 @@ const MAX_LINE: usize = 4096;
 /// passed: on our image they are not at the defaults (the home is
 /// read-only), and they only name folders the process could write anyway.
 /// The list grows on request.
-const PASSED: [&str; 14] = [
+const PASSED: [&str; 15] = [
     "HOME",
     "USER",
     "LOGNAME",
     "XDG_RUNTIME_DIR",
     "XDG_SESSION_ID",
     "XDG_SEAT",
+    // Tells our framework that the logo key is Command (kit/docs/commands.md).
+    "XDG_CURRENT_DESKTOP",
     "XDG_CONFIG_HOME",
     "XDG_CACHE_HOME",
     "XDG_DATA_HOME",
@@ -147,6 +149,8 @@ pub struct ShellProc {
     /// What to run.
     launch: Launch,
     child: Option<Child>,
+    /// The connection that its last start was given.
+    pub client: Option<ClientId>,
     /// Which start this is: a source of an earlier start does nothing.
     generation: u64,
     /// The pidfd's source (the child ended) and the standard error's.
@@ -176,15 +180,29 @@ pub struct ShellProc {
     /// (`awake = yes` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never is): awake.rs, T868.
     pub awake: bool,
+    /// It is told on its feed how each app is (`apps = yes` in its piece file,
+    /// which needs `feed = yes`; a `--shell` command never is): apps.rs, T662.
+    pub apps: bool,
+    pub restores: bool,
+    /// It may ask on its feed for the screen to be locked (`may_lock = yes` in
+    /// its piece file, which needs `feed = yes`; a `--shell` command never may):
+    /// feed.rs, T1516.
+    pub may_lock: bool,
     /// It keeps space from windows (`reserves = yes` in its piece file,
     /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
     /// holds a non-zero exclusive zone in the layout, not for its first
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
+    /// It makes a surface, so READY=1 waits for it (all but a piece whose
+    /// file says `shows = no`; T1505).
+    pub shows: bool,
     /// The namespace of the layer surface of its that is the launcher's
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never has one): launcher.rs, T972.
     pub launcher: Option<String>,
+    /// The namespace of the layer surface of its that lies beside the desktop's
+    /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
+    pub area: Option<String>,
     /// When a layer surface of its had its first picture, since it started.
     pub drew: Option<Instant>,
 }
@@ -198,7 +216,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -216,10 +234,15 @@ impl ShellProc {
             name,
             launch,
             reserves,
+            shows: true,
             feed,
             keys,
             awake,
+            apps: false,
+            restores: false,
+            may_lock: false,
             child: None,
+            client: None,
             generation: 0,
             watch: None,
             stderr_source: None,
@@ -230,6 +253,7 @@ impl ShellProc {
             ends: 0,
             stopped: false,
             launcher: None,
+            area: None,
             drew: None,
         }
     }
@@ -260,7 +284,8 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // file asks for it only (never a `--shell` command, `feed` is false).
     let feed = match state.shell[i].feed {
         true => {
-            let (ours, theirs) = crate::feed::pair(state.shell[i].awake || state.shell[i].launcher.is_some())?;
+            let p = &state.shell[i];
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some() || p.area.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -350,10 +375,14 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
         }
     };
-    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), shell_run: generation, ..ClientState::default() })) {
-        state.handle.remove(watch);
-        abandon(child);
-        return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
+    let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
+        Ok(client) => state.shell[i].client = Some(client.id()),
+        Err(e) => {
+            state.handle.remove(watch);
+            abandon(child);
+            return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
+        }
     }
 
     // Its standard error goes to our log, a line at a time, and its last
@@ -486,6 +515,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
+    state.edge_died(i);
     let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
@@ -613,21 +643,21 @@ pub const READY_BOUND: Duration = Duration::from_secs(2);
 /// session's first windows) are placed with the shell's exclusive zones
 /// already counted.
 pub struct ReadyWait {
-    notify: String,
     status: String,
     /// By shell process: still waited for.
     waiting: Vec<bool>,
     timer: Option<RegistrationToken>,
 }
 
-/// Under systemd: send READY=1 once every shell process is in (its first
+/// Under systemd: send READY=1 once every shell process that shows something is in (its first
 /// layer surface's first state committed, or the painter's global bound),
 /// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
 /// first. Called before the shell's processes are started.
-pub fn wait_ready(state: &mut Comp, notify: String, status: String, start: Instant) {
-    let waiting = vec![true; state.shell.len()];
-    state.ready_wait = Some(ReadyWait { notify, status, waiting, timer: None });
-    if state.shell.is_empty() {
+pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
+    let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
+    let none = !waiting.contains(&true);
+    state.ready_wait = Some(ReadyWait { status, waiting, timer: None });
+    if none {
         return send_ready(state, "no shell process to wait for");
     }
     let timer = state.handle.insert_source(Timer::from_deadline(start + READY_BOUND), |_, _, state| {
@@ -674,7 +704,7 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     if state.ready_wait.is_none() {
         return;
     }
-    let u = state.usable_rect();
+    let u = state.usable_rect(state.main_screen());
     tracing::info!(
         "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
         state.shell[i].name,
@@ -723,22 +753,17 @@ fn send_ready(state: &mut Comp, why: &str) {
     if let Some(t) = w.timer {
         state.handle.remove(t);
     }
-    match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
-        Ok(()) => {
-            let u = state.usable_rect();
-            tracing::info!(
-                "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
-                state.ms_since_start(),
-                u.loc.x,
-                u.loc.y,
-                u.size.w,
-                u.size.h
-            );
-        }
-        Err(e) => {
-            state.failure = Some(format!("sd_notify: {e}"));
-            state.loop_signal.stop();
-        }
+    // (Not taken yet, it is told again; one that cannot be told at all ends us: session.rs.)
+    if state.unit_says(&[("READY", "1"), ("STATUS", &w.status)]) {
+        let u = state.usable_rect(state.main_screen());
+        tracing::info!(
+            "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
+            state.ms_since_start(),
+            u.loc.x,
+            u.loc.y,
+            u.size.w,
+            u.size.h
+        );
     }
 }
 

@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:53Z
+updated: 2026-12-26T02:46Z
+blocked: Only the reserved ids are left (T527), and that piece waits for its last review point.
 ---
 
 ## Goal
@@ -23,9 +24,9 @@ Not a build of its own: each part rides with the next change that already runs t
 
 ## Done when
 
-- [ ] The account service's user-database name is com.rougeos.Accounts, with the accounts tests green
-- [ ] The image's tests use the desktop's new app ids, in the merge of the pin that renames them
-- [ ] The tests' made-up ids are under com.rougeos.test
+- [x] The account service's user-database name is com.rougeos.Accounts, with the accounts tests green
+- [x] The image's tests use the desktop's new app ids, in the merge of the pin that renames them
+- [x] The tests' made-up ids are outside com.rougeos (org.rouge.Test), so that they are treated as anyone else's
 - [ ] T527's reserved namespace reads com.rougeos from the image
 
 ## Log
@@ -43,3 +44,9 @@ Not a build of its own: each part rides with the next change that already runs t
 - 2026-12-23T23:49Z The App Store's service landed today as io.rouge.Apps, against this task's own form. It becomes com.rougeos.Apps with its next change, and answers the old name until the image's pin holds the framework's move. The account service's user-database name rides with T617's run. The Touch ID service has the right form already.
 - 2026-12-23T23:57Z The account service's user-database name is com.rougeos.Accounts, in a commit of its own on base/full-mark (a1e2f9a7f, not pushed). It runs with T617's accounts tests. Nothing else named it: no unit, tmpfiles line, allow list or name service setting
 - 2026-12-24T02:53Z The App Store's service answers com.rougeos.Apps, and its first name beside it until the framework has moved. Lands on main now.
+- 2026-12-24T18:23Z Read against main: the account service's user-database name is com.rougeos.Accounts, and the pins of the desktop brought its new app ids into the image's tests. The tests' made-up ids stay org.rouge.Test: ids under com.rougeos will be the image's own alone (T527), so a test app must be outside of it.
+- 2026-12-24T18:23Z checked: The account service's user-database name is com.rougeos.Accounts, with the accounts tests green
+- 2026-12-24T18:23Z checked: The image's tests use the desktop's new app ids, in the merge of the pin that renames them
+- 2026-12-24T18:23Z reworded item 3 of 'Done when'; it was: The tests' made-up ids are under com.rougeos.test
+- 2026-12-24T18:23Z checked: The tests' made-up ids are outside com.rougeos (org.rouge.Test), so that they are treated as anyone else's
+- 2026-12-26T02:46Z blocked: Only the reserved ids are left (T527), and that piece waits for its last review point.

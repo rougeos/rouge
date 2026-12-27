@@ -11,18 +11,17 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 | `apps/<name>/README.md`, "on the image" | The app's offline build command, the files it installs, what it needs at run time | The apps coordinator |
 | `os/elements/apps/<name>.bst` | The element: builds the app, installs it and its three session files | The OS coordinator |
 | `os/files/apps/system-apps.list` | The ids of our own system apps, which may run with no window and no status icon | The OS coordinator, on the owner's word |
-| `os/files/apps/at-sign-in.conf` | The drop-in for an app that the session starts at sign-in | The OS coordinator |
 | `os/elements/oci/test/stack.bst`, `os/tools/own-elements`, `os/files/product-absent` | One line each | The OS coordinator |
 
 ## The element
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now seven elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now eight elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
-5. **The three session files**, written by the framework's command from the declaration, into an empty folder:
+5. **The three session files and the icon** (`kit.icon`), written by the framework's command from the declaration, into an empty folder:
 
    ```sh
    cd apps/<name>
@@ -36,9 +35,10 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
    | --- | --- |
    | `/usr/lib/rouge/apps/<name>/package.json`, `dist/app.mjs` | the app; the launcher takes only a folder directly under `/usr/lib/rouge/apps` |
    | `/usr/lib/rouge/apps/<name>/app-id` | the declaration's id, one line, written by the element: with it the launcher gives the app [its own folders](#the-folders-of-an-app). A piece of the desktop's shell has none |
-   | `/usr/share/applications/<id>.desktop` | the command: `DBusActivatable=true`, so a launcher that knows the interface calls the app on the bus |
+   | `/usr/share/applications/<id>.desktop` | the command: `X-Rouge-OnBus=true`, by which our launcher calls the app on the bus. Every other launcher runs `Exec`, since one that ends at once cannot be identified by the app (T1315). An app with `kit.opensWithin` says `DBusActivatable=true` too, so that its caller hears a refusal (D504) |
    | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
-   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless` and restarted after a crash |
+   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless`, restarted after a crash, ordered after `graphical-session.target` and stopped with it |
+   | `/usr/share/icons/hicolor/scalable/apps/<id>.svg` | the command: the app's icon, which its entry names (`Icon=<id>`; T869) |
 
 The bundle holds React, the reconciler, the scheduler and kit's icons; their licences are `kit/launcher.bst`'s, under `/usr/share/licenses/rouge-kit`. An app that bundles anything else installs its licence too.
 
@@ -46,10 +46,11 @@ The framework's own launcher checks, at each start, that the process holding the
 
 ## Started at sign-in
 
-An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets two more files from its element, and no change to the unit:
+An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets one more file from its element, and no change to the unit:
 
-- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts;
-- `/usr/lib/systemd/user/app-<id>.service.d/50-at-sign-in.conf` (`os/files/apps/at-sign-in.conf`): `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units. It starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts.
+- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts.
+
+The unit itself says `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units: the framework's command writes both lines for an app that runs without a window (T574), and the element checks them. So the app starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts. G8 kills the compositor four times and sees it (`os/tests/follows-session-guest.py`, T1032).
 
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
 
@@ -75,6 +76,31 @@ An app that copies, exports or uploads tells the login service so, for as long a
 - One line for all the work of an app, not one for each file. No line while nothing runs.
 
 It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and is ended by force 5 s later (30 s at the very most, for a unit that states a longer limit of its own), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
+
+## Ending an app from outside
+
+A program of the system that ends an app (a task manager, the dialog for a full memory) stops the app's units in the person's service manager: `app-<id>….service` for an app of ours, every `app-flatpak-<id>-*.scope` for a Flatpak. An app can have more than one scope.
+
+Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
+
+## Where its windows were
+
+Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
+
+## What the compositor offers an app in a sandbox
+
+Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
+
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+
+Two checks hold it:
+
+- `os/tools/offered-globals-check`, in the first minute of every run, with no image: names and who is offered each, against the table at the commit `os/elements/rouge/compositor.bst` pins. So a move of the pin that brings a new global changes the list in the same commit. It does not see versions.
+- Integrity G21 (`os/tests/offered-guest.py`), in the running image: what a program, a Flatpak app and a portal's sub-sandbox each find, by name both ways and by version, and that the compositor knows the two sandboxed ones by the app's id.
+
+A new global, or a new version of one, is not added to the list to make a check pass: a new version can bring new requests. It is looked at, and who may have it is ruled first.
+
+The socket `inherit-wayland-socket`, which hands an app a connection its starter already had, is never given: no ceiling may list it (`os/tools/flatpak-ceiling-lint`), and G21 sees that an override and `flatpak run --socket=` do not give it.
 
 ## The folders of an app
 
@@ -102,6 +128,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 ### Both
 
 - **What a Flatpak sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **The app's own secret (D418, T1536).** `~/apps/<id>/secret`, 64 bytes, made by `rouge-secrets` when the app first asks the portal for it (`os/services/secrets/`). The app does not see the file. It goes where the folder goes: deleted with `--delete-data`, back with a restore. An Electron or Chromium app does not yet use it for its own cookies and passwords, which it locks with a key built into it: what protects those is that no other app can read the folder, and the folder's encryption.
 - **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
 - **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
 - **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
@@ -119,10 +146,10 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
 
 ## The checks
 
-- **At build time**, in the element: the commit, the declaration, the three files' names and the lines the session depends on; in `system-apps.bst`, each id against the image's apps. `os/tools/own-elements check` (in lint) fails on an element in no cache list; `os/tools/product-absent` on an app element in a product image.
+- **At build time**, in the element: the commit, the declaration, the four files' names and the lines the session depends on; in `system-apps.bst`, each id against the image's apps. `os/tools/own-elements check` (in lint) fails on an element in no cache list; `os/tools/product-absent` on an app element in a product image.
 - **The desktop entries' MIME cache** (lint, both architectures, `os/tools/desktop-entries-check`; [desktop-entries.md](desktop-entries.md)): the app's entry is in it with no step of its own. An entry that declares `MimeType=` is checked to be found by GIO for each kind, and refused if a kind is an executable, a shared library or a desktop entry (T576); Files declares `inode/directory` (apps T557), and its element checks that the generated entry says `MimeType=inode/directory;` and that its Exec ends with `--files %F`.
 - **In a running session**, integrity G8 (recorded by `t_play`, with G7, in the `graphics` group, x86_64), for Files:
-  - before the session, as root: the image's own copy of the framework's command writes the three files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
+  - before the session, as root: the image's own copy of the framework's command, given the app's declaration and its installed icon, writes the four files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
   - after sign-in: the unit active in `app.slice`, ordered after and part of `graphical-session.target` and wanted by it, its main process started `--windowless`, owning the app's name on the session bus, with no window;
   - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), is refused: `gio` prints "this app opens only what is in Home" and exits 2 (Files declares `kit.opensWithin`, T630, T631), and no window opens for 10 s, the same process still running;
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
@@ -154,10 +181,16 @@ An app that reads a system value (the battery, the sound output: `@rouge-kit/sys
 - Its crates: all of the lock's are vendored (Cargo resolves a lock for every platform, so a folder with only the compiled ones fails an offline build); the build fails if the crates compiled are not exactly the list of record in `kit/system/README.md`, which the framework's coordinator keeps with the lock. Their licence files go to `/usr/share/licenses/rouge-kit-system`.
 - Its check: integrity G9, recorded by `t_play` with G7 and G8: where it is, its mode, owner and capabilities, what it links, the two sound tools; then, as the signed-in user, `kit-system power` and `kit-system sound` each print their protocol line and a line of the exact shape within a second, and end when their input closes.
 
+## The picture of the song that plays
+
+The menu bar gets it through the same helper (`player.artwork`), which asks a second program of the framework's, `/usr/lib/rouge/kit/kit-artwork`: one run for one picture, started by a socket of the person's service manager (task T882). `kit/system.bst` builds both, from the same workspace and at the same commit. The socket, the unit, its limits and the threat list are the service `rouge-now-playing`: [os/services/now-playing/README.md](../services/now-playing/README.md). Its check is integrity G14.
+
+A sandboxed player's picture may be a file in its `/tmp`, its runtime folder, or `data`, `cache` or `tmp` (its `TMPDIR`) of `~/apps/<id>`. A player outside a sandbox, an app of ours included, sends the picture inside its message (`data:`).
+
 ## Pictures and PDF pages an app does not trust
 
 An app gets the pixels of a picture, or of a page of a PDF, from the base's picture helper, `/usr/libexec/rouge/picture-helper` (task T675), through the framework's one call. It decodes in a sandbox made for that one file. [picture-helper.md](picture-helper.md) has the interface, the limits, what an app's unit must allow, and the check, integrity G11.
 
 ## Moving the pin
 
-The seven elements move together (point 1 above), and `delivery/test-app.bst` with them ([app-delivery.md](app-delivery.md)): eight refs. `os/tools/bst source fetch kit/node-host.bst` after moving the refs prints the new digest of the native module's vendored crates if the workspace's lock changed ([cargo-source.md](cargo-source.md)). A fetch that finds the vendored crates already in the cache does not compute the digest again, so a stale one can pass: `os/tools/bst source track` of the three elements with Cargo sources (`kit/node-host.bst`, `kit/system.bst`, `rouge/compositor.bst`) vendors again and writes the digest, and moves their `git_repo` refs to the remote's head, which are then set back to the pin. A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the seven elements (point 1 above), the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.

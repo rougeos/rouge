@@ -13,6 +13,8 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
+import { provisionData } from "./appData.mjs";
+import { chooserWindows, fileRequests, fileRequestServer } from "./chooserInput.mjs";
 
 // Replace only the launch boundary and the view. Use the real Files startup,
 // controller subscriptions, directory reads and SQLite writes.
@@ -25,7 +27,6 @@ const bundle = join(dir, "launch.mjs");
 await build({
   stdin: {
     contents: `
-      export { fileRequests, fileRequestServer } from "./src/fileRequests.ts";
       export { startFiles } from "./src/startFiles.tsx";
       export { useTransferWindow } from "./src/useTransferWindow.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
@@ -44,37 +45,42 @@ await build({
   plugins: [{
     name: "files-launch",
     setup(b) {
-      b.onResolve({ filter: /^node:os$/ }, ({ importer }) =>
+      b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
         importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/files\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          import { useContext, useLayoutEffect } from "react";
+          import { useContext, useLayoutEffect, useRef } from "react";
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
           export const host = { launchMain: () => import("./src/main.tsx"), setUnfinishedWork: () => true, quit: () => {} };
           export const setUnfinishedWork = work => host.setUnfinishedWork(work);
           export const quit = () => host.quit();
+          export const serveShowRequests = () => () => {};
           export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
-          export const log = () => {};
-          export const Window = ({ children, initialSize, onResizeEnd, onClose }) => {
+          export const log = message => host.log?.(message);
+          export const Window = ({ id, children, initialSize, onResizeEnd, onClose, isShown = true }) => {
+            host.isShown = isShown;
+            host.window = useRef(undefined);
+            host.browserId = id;
             host.initialSize = initialSize;
             host.resize = onResizeEnd;
             host.close = onClose;
             return children;
           };
-          export function Files() {
+          export function Files({ onVisit }) {
             const view = useWindowState();
-            const navigation = useNavigation(view);
+            const navigation = useNavigation(view, onVisit);
             const window = useContext(FilesWindowContext);
-            useFolder(view.state.path);
+            const { snapshot } = useFolder(view.state.path);
+            useLayoutEffect(() => { host.onNavigation?.(navigation, onVisit, snapshot); });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
             return null;
           }
@@ -83,7 +89,7 @@ await build({
     },
   }],
 });
-const { fileRequests, fileRequestServer, host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
+const { host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
   await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,7 +107,8 @@ for (const [name, launches, expected] of [
     const home = await mkdtemp(join(dir, "home-"));
     const user = join(home, "user");
     await mkdir(join(user, "Work"), { recursive: true });
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const windows = new FilesWindows(db);
     const key = name.startsWith("restore") ? windows.create("Work") : undefined;
     let renderer;
@@ -111,16 +118,17 @@ for (const [name, launches, expected] of [
       host.render = element => renderer.update(element);
       await startFiles(user, db, key);
     });
-    await act(async () => {
-      for (const event of launches) {
+    // The first launch shows the window, which a close needs.
+    for (const event of launches) {
+      await act(async () => {
         if (event === "close") host.close();
         else if (event === "ended" || event === "quit") {
           host.finish(event);
           ended = true;
         } else if (event === activate) host.launch(event);
         else host.launch({ kind: "open", paths: [event === "outside" ? home : join(user, event)] });
-      }
-    });
+      });
+    }
     if (!ended && expected !== undefined) {
       await act(async () => {
         for (let i = 0; !windows.keys().length && i < 100; i++) {
@@ -130,7 +138,7 @@ for (const [name, launches, expected] of [
     }
     await act(() => renderer.unmount());
     if (!ended) host.finish("ended");
-    const reopened = await openFilesDb(home);
+    const reopened = await openFilesDb();
     try {
       const saved = new FilesWindows(reopened);
       assert.deepEqual(saved.keys().map(id => saved.get(id).path), expected === undefined ? [] : [expected]);
@@ -141,18 +149,21 @@ for (const [name, launches, expected] of [
   });
 }
 
-async function sizeSession(t, { restore = false, windowless = false } = {}) {
+async function sizeSession(t, { restore = false, windowless = false, retired = false } = {}) {
   const home = await mkdtemp(join(dir, "size-"));
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   const key = windows.create();
   const saved = { width: 2700.5, height: 1520.25 };
   windows.resize(key, saved);
+  if (retired) windows.retire(key);
   let renderer;
   let session;
   host.windowless = windowless;
+  delete host.browserId;
   delete host.initialSize;
   delete host.resize;
   t.after(async () => {
@@ -166,24 +177,47 @@ async function sizeSession(t, { restore = false, windowless = false } = {}) {
     session = await startFiles(user, db, restore ? key : undefined);
   });
   const shown = Promise.withResolvers();
-  host.render = element => { renderer.update(element); shown.resolve(); };
+  // A visit on the screen, or the window taken down. Not the empty window of a first launch.
+  host.render = element => {
+    renderer.update(element);
+    if (!element || element.props.children?.props.children) shown.resolve();
+  };
   return { db, windows, key, saved, session, user, shown: shown.promise };
 }
 
-test("a visible restore has its size before launch and keeps a resize while its folder loads", async t => {
+// Keep a first frame under test until its size, placement or close has
+// been delivered. A fast local folder must not win that race by accident.
+function holdRead(t, session, method) {
+  const gate = Promise.withResolvers();
+  const read = session.cache[method].bind(session.cache);
+  t.mock.method(session.cache, method, async (...args) => {
+    const result = await read(...args);
+    await gate.promise;
+    return result;
+  }, { times: 1 });
+  t.after(gate.resolve);
+  return gate.resolve;
+}
+
+test("a visible restore has its size from the first frame and keeps a resize while its folder loads", async t => {
   const { db, windows, key, saved, session, shown } = await sizeSession(t, { restore: true });
   const other = windows.create();
+  const release = holdRead(t, session, "prepareForOpen");
+  // No window before the first launch, which says which one it is.
+  assert.equal(host.browserId, undefined);
+  await act(async () => { host.launch(activate); });
+  assert.equal(host.browserId, key);
   // Kit alone fits this preference to the display.
   assert.deepEqual(host.initialSize, saved);
   const released = { width: 874.75, height: 516.5 };
   await act(async () => {
-    host.launch(activate);
-    assert.deepEqual(host.initialSize, saved);
     host.resize(released);
     assert.deepEqual(windows.size(key), released);
+    release();
     await shown;
   });
   assert.deepEqual(host.initialSize, released);
+  assert.equal(host.browserId, key);
   assert.equal(windows.size(other), undefined);
   db.raw.exec(`CREATE TRIGGER fail_size BEFORE UPDATE OF window_width ON open_windows
     BEGIN SELECT RAISE(ABORT, 'no room'); END;`);
@@ -198,6 +232,9 @@ test("a visible restore has its size before launch and keeps a resize while its 
   await act(() => session.open());
   const fresh = windows.keys().at(-1);
   assert.notEqual(fresh, other);
+  assert.notEqual(fresh, key);
+  assert.equal(host.browserId, key); // The other row has no mounted browser.
+  assert.equal(windows.placement(other), other);
   assert.equal(host.initialSize, undefined);
   staleResize(saved);
   staleClose();
@@ -208,20 +245,28 @@ test("a visible restore has its size before launch and keeps a resize while its 
 });
 
 test("a fresh launch keeps a resize before its first folder without borrowing another window's size", async t => {
-  const { windows, key, saved, shown } = await sizeSession(t);
+  const { windows, key, saved, session, shown } = await sizeSession(t);
+  const release = holdRead(t, session, "prepareForOpen");
+  await act(async () => { host.launch(activate); });
+  const first = host.browserId;
+  assert.ok(first && first !== key);
   assert.equal(host.initialSize, undefined);
   const released = { width: 916, height: 670 };
   host.resize(released);
   assert.deepEqual(windows.keys(), [key]);
-  await act(async () => { host.launch(activate); await shown; });
+  await act(async () => { release(); await shown; });
+  assert.equal(host.browserId, first);
+  assert.deepEqual(windows.keys(), [key, first]);
   assert.deepEqual(windows.size(key), saved);
-  assert.deepEqual(windows.size(windows.keys()[1]), released);
+  assert.deepEqual(windows.size(first), released);
 });
 
 test("a windowless restore gives the first visible window its saved size", async t => {
   const { windows, key, saved, shown } = await sizeSession(t, { restore: true, windowless: true });
+  assert.equal(host.browserId, undefined);
   assert.equal(host.resize, undefined);
   await act(async () => { host.launch(activate); await shown; });
+  assert.equal(host.browserId, key);
   assert.deepEqual(host.initialSize, saved);
   assert.deepEqual(windows.keys(), [key]);
 });
@@ -229,18 +274,406 @@ test("a windowless restore gives the first visible window its saved size", async
 for (const windowless of [false, true]) {
   test(`an external folder instead of activation creates an independent size, windowless ${windowless}`, async t => {
     const { windows, key, saved, user, shown } = await sizeSession(t, { restore: true, windowless });
+    const early = { width: 823, height: 520 };
+    let answer;
+    await act(async () => { answer = host.launch({ kind: "open", paths: [join(user, "Work")] }); });
+    const first = host.window;
+    const resize = host.resize;
+    const close = host.close;
     await act(async () => {
-      host.launch({ kind: "open", paths: [join(user, "Work")] });
+      if (!windowless) resize(early);
       await shown;
     });
     const fresh = windows.keys()[1];
+    assert.notEqual(fresh, key);
+    assert.equal(await answer, fresh);
+    assert.equal(host.browserId, fresh);
     assert.equal(windows.get(fresh).path, "Work");
+    if (!windowless) {
+      assert.notEqual(host.window, first);
+      resize(saved);
+      close();
+      assert.deepEqual(windows.keys(), [key, fresh]);
+    }
     assert.equal(host.initialSize, undefined);
     assert.equal(windows.size(fresh), undefined);
     const released = { width: 1040, height: 800 };
     host.resize(released);
     assert.deepEqual(windows.size(fresh), released);
-    assert.deepEqual(windows.size(key), saved);
+    assert.deepEqual(windows.size(key), windowless ? saved : early);
+  });
+}
+
+for (const retired of [false, true]) {
+  test("the cold Open answer names the visible window through refusal and restart, last closed " + retired,
+    { timeout: 5000 }, async t => {
+      const { windows, key, user, session, shown } = await sizeSession(t, { retired });
+      const release = holdRead(t, session, "prepareRequest");
+      const open = name => host.launch({ kind: "open", paths: [join(user, name)] });
+      let answer;
+      await act(() => { answer = open("Work"); });
+      const initial = host.window;
+      const first = host.browserId;
+      assert.ok(first);
+      assert.equal(first === key, retired);
+      assert.equal(host.initialSize, undefined);
+      assert.deepEqual(windows.keys(), retired ? [] : [key]);
+      const released = { width: 905, height: 592 };
+      host.resize(released);
+      await act(async () => { release(); await shown; });
+      const fresh = windows.keys().find(id => id !== key);
+      assert.ok(fresh);
+      assert.equal(first, retired ? key : fresh);
+      assert.equal(await answer, first);
+      assert.equal(host.browserId, first);
+      assert.equal(host.window, initial);
+      assert.equal(await open("Work"), first);
+      assert.equal(await open("missing"), false);
+      assert.equal(windows.get(fresh).path, "Work");
+      assert.deepEqual(windows.size(fresh), released);
+
+      await act(() => host.render(null));
+      host.finish("ended");
+      const db = await openFilesDb();
+      await act(() => startFiles(user, db));
+      const ready = Promise.withResolvers();
+      const render = host.render;
+      host.render = element => { render(element); if (element?.props.children?.props.children) ready.resolve(); };
+      let restoredAnswer;
+      await act(() => { restoredAnswer = host.launch({ kind: "restore", windows: [first] }); });
+      assert.equal(host.browserId, first);
+      assert.deepEqual(host.initialSize, released);
+      const restored = host.window;
+      await act(() => ready.promise);
+      assert.equal(await restoredAnswer, first);
+      const restarted = new FilesWindows(db);
+      assert.equal(restarted.get(fresh).path, "Work");
+      assert.equal(host.browserId, first);
+      assert.equal(host.window, restored);
+      assert.equal(await open("Work"), first);
+      assert.deepEqual(restarted.keys(), retired ? [fresh] : [key, fresh]);
+    });
+}
+
+// One live browser takes the first offered placement it knows. The other
+// saved rows may be offered later, in a different order.
+for (const windowless of [false, true]) {
+  for (const workFirst of [false, true]) {
+    test(`restore follows placement order, Work first ${workFirst}, windowless ${windowless}`, async t => {
+      const { windows, db, key, saved, session, user, shown } = await sizeSession(t, { windowless });
+      // An older Home row has only its original key.
+      db.raw.exec("UPDATE open_windows SET placement_id = NULL");
+      const closed = windows.open();
+      closed.finish("closed");
+      const work = windows.create("Work");
+      const other = windows.create();
+      const size = { width: 825, height: 565 };
+      windows.resize(work, size);
+      assert.notEqual(work, closed.id);
+      assert.equal(windows.placement(work), closed.id);
+      const front = workFirst ? closed.id : key;
+      const behind = workFirst ? key : closed.id;
+      const release = holdRead(t, session, "prepareForOpen");
+      let answer, next;
+      await act(() => {
+        // The new key alone is not a desktop ID. Repeats cannot create another window.
+        answer = host.launch({ kind: "restore", windows: ["gone", work, front, front, behind] });
+        host.launch(activate);
+        next = host.launch({ kind: "open", paths: [workFirst ? join(user, "Work") : user] });
+      });
+      assert.equal(host.browserId, windowless ? undefined : front);
+      if (!windowless) {
+        assert.deepEqual(host.initialSize, workFirst ? size : saved);
+        host.resize({ width: 800, height: 520 });
+        assert.deepEqual(windows.size(workFirst ? work : key), { width: 800, height: 520 });
+      }
+      await act(async () => { release(); await shown; });
+      assert.equal(await answer, front);
+      assert.equal(await next, front);
+      assert.equal(host.browserId, front);
+      assert.deepEqual(windows.size(workFirst ? key : work), workFirst ? saved : size);
+      assert.throws(() => closed.update({ path: "Work" }), /no longer open/);
+      assert.equal(host.launch({ kind: "restore", windows: [behind] }), undefined);
+      assert.deepEqual(windows.keys(), [key, work, other]);
+      assert.equal(windows.get(work).path, "Work");
+      assert.equal(windows.get(key).path, "");
+    });
+  }
+
+  test(`an empty or unknown restore leaves Files available for another launch, windowless ${windowless}`, async t => {
+    const { windows, key, user } = await sizeSession(t, { windowless });
+    delete host.isShown;
+    await act(() => { host.launch({ kind: "restore", windows: [] }); });
+    assert.equal(host.isShown, windowless ? undefined : false);
+    await act(() => { host.launch({ kind: "restore", windows: ["gone"] }); });
+    assert.equal(host.browserId, undefined);
+    assert.deepEqual(windows.keys(), [key]);
+    await act(async () => {
+      assert.equal(await host.launch({ kind: "open", paths: [join(user, "missing")] }), false);
+    });
+    assert.deepEqual(windows.keys(), [key]);
+    const ready = Promise.withResolvers();
+    const render = host.render;
+    host.render = element => { render(element); ready.resolve(); };
+    await act(async () => { host.launch(activate); await ready.promise; });
+    assert.equal(windows.keys().length, 2);
+    assert.equal(windows.get(windows.keys()[1]).path, "");
+    assert.notEqual(host.browserId, key);
+  });
+}
+
+// An offer from another desktop request can arrive before Open has answered.
+for (const first of ["Work", "missing"]) {
+  test("late restore while opening " + first, { timeout: 5000 }, async t => {
+    const { windows, key, user, session, shown } = await sizeSession(t, { windowless: true, retired: true });
+    await mkdir(join(user, "Saved"));
+    const saved = windows.create("Saved");
+    assert.notEqual(saved, key);
+    assert.equal(windows.placement(saved), key);
+    const release = holdRead(t, session, "prepareRequest");
+    const open = host.launch({ kind: "open", paths: [join(user, first)] });
+    const offer = { kind: "restore", windows: ["gone", key, key] };
+    const restore = host.launch(offer);
+    assert.equal(host.launch(offer), undefined);
+    assert.equal(host.browserId, undefined);
+    await act(async () => {
+      release();
+      await (first === "Work" ? shown : Promise.race([shown, restore]));
+    });
+    if (first === "missing") {
+      assert.equal(await open, false);
+      assert.equal(await restore, key);
+      assert.equal(host.browserId, key);
+      assert.deepEqual(windows.keys(), [saved]);
+    } else {
+      const [original, fresh] = windows.keys();
+      assert.equal(original, saved);
+      assert.ok(fresh);
+      assert.equal(await open, fresh);
+      assert.equal(await restore, undefined);
+      assert.equal(host.browserId, fresh);
+      assert.equal(windows.get(fresh).path, "Work");
+    }
+    assert.equal(windows.get(saved).path, "Saved");
+  });
+}
+
+for (const stop of ["close", "quit", "reuse"]) {
+  test("late restore cannot claim a retired window on " + stop, { timeout: 5000 }, async t => {
+    const { windows, key, user, session } = await sizeSession(t);
+    const release = holdRead(t, session, "prepareRequest");
+    let open, restore;
+    await act(() => {
+      open = host.launch({ kind: "open", paths: [join(user, "missing")] });
+      restore = host.launch({ kind: "restore", windows: [key] });
+    });
+    assert.notEqual(host.browserId, key);
+    let remaining = key;
+    if (stop === "reuse") {
+      windows.retire(key);
+      remaining = windows.create("Work");
+      assert.equal(windows.placement(remaining), key);
+    }
+    await act(async () => {
+      if (stop === "close") host.close();
+      if (stop === "quit") host.finish("quit");
+      release();
+      assert.deepEqual(await Promise.all([open, restore]), [false, false]);
+    });
+    const db = await openFilesDb();
+    try {
+      assert.deepEqual(new FilesWindows(db).keys(), [remaining]);
+    } finally {
+      db.raw.close();
+    }
+  });
+}
+
+test("a provisional Close during a late restore leaves the offered visit intact", { timeout: 5000 }, async t => {
+  const { windows, key, user, session } = await sizeSession(t);
+  const reading = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(release.resolve);
+  const read = session.cache.prepareForOpen.bind(session.cache);
+  t.mock.method(session.cache, "prepareForOpen", async path => {
+    await read(path);
+    if (path === "") {
+      reading.resolve();
+      await release.promise;
+    }
+  });
+  let open, restore;
+  await act(() => {
+    open = host.launch({ kind: "open", paths: [join(user, "missing")] });
+    restore = host.launch({ kind: "restore", windows: [key] });
+  });
+  assert.equal(await open, false);
+  await reading.promise;
+  assert.notEqual(host.browserId, key);
+  await act(() => host.close());
+  release.resolve();
+  assert.equal(await restore, false);
+  assert.deepEqual(windows.keys(), [key]);
+});
+
+test("a refused first Open leaves the last place available and its callbacks expire", async t => {
+  const { windows, key, session, user } = await sizeSession(t, { retired: true });
+  let answer;
+  await act(() => { answer = host.launch({ kind: "open", paths: [join(user, "missing")] }); });
+  assert.equal(host.browserId, key);
+  const resize = host.resize;
+  const close = host.close;
+  await act(async () => { assert.equal(await answer, false); });
+  assert.deepEqual(windows.keys(), []);
+  await act(() => session.open());
+  assert.equal(host.browserId, key);
+  const [next] = windows.keys();
+  assert.notEqual(next, key);
+  resize({ width: 900, height: 600 });
+  close();
+  assert.deepEqual(windows.keys(), [next]);
+  assert.equal(windows.size(next), undefined);
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), []);
+  await act(() => session.open());
+  assert.equal(host.browserId, key);
+  assert.notEqual(windows.keys()[0], next);
+});
+
+test("a close during the first folder read leaves no row or pending Open", async t => {
+  const { windows, key, session, user } = await sizeSession(t, { retired: true });
+  const request = { kind: "open", paths: [join(user, "Work")] };
+  const replies = [];
+  const release = holdRead(t, session, "prepareRequest");
+  await act(() => { replies.push(host.launch(request), host.launch(request)); });
+  await act(() => host.close());
+  release();
+  assert.deepEqual(await Promise.all(replies), [false, false]);
+  assert.deepEqual(windows.keys(), []);
+  await act(() => session.open());
+  assert.equal(host.browserId, key);
+  assert.equal(windows.get(windows.keys()[0]).path, "");
+});
+
+test("an unshown window is discarded without recording a closed place", async t => {
+  const { session, windows, key } = await sizeSession(t);
+  const draw = host.render;
+  host.render = element => {
+    if (!element?.props.children?.props.children) return draw(element);
+    assert.equal(windows.keys().length, 2);
+    throw new Error("first render refused");
+  };
+  let refused;
+  await act(() => { refused = assert.rejects(session.open(), /first render refused/); });
+  await act(() => refused);
+  assert.deepEqual(windows.keys(), [key]);
+  assert.equal(windows.nextPlacement(), undefined);
+});
+
+test("a pending first frame cannot take a place claimed during the read", async t => {
+  const { windows, key, shown, user, session } = await sizeSession(t, { retired: true });
+  const release = holdRead(t, session, "prepareRequest");
+  const request = { kind: "open", paths: [join(user, "Work")] };
+  let reply;
+  await act(() => { reply = host.launch(request); });
+  const initial = host.window;
+  const close = host.close;
+  const resize = host.resize;
+  assert.equal(host.browserId, key);
+  let peer;
+  await act(async () => {
+    resize({ width: 720, height: 600 });
+    peer = windows.create();
+    release();
+    await shown;
+  });
+  const fresh = windows.keys()[1];
+  assert.notEqual(host.window, initial);
+  assert.equal(windows.placement(peer), key);
+  assert.notEqual(fresh, key);
+  assert.equal(host.browserId, fresh);
+  assert.equal(await reply, host.browserId);
+  close();
+  resize({ width: 810, height: 515 });
+  assert.deepEqual(windows.keys(), [peer, fresh]);
+  assert.equal(windows.size(fresh), undefined);
+  assert.equal(windows.size(peer), undefined);
+});
+
+test("a retired key never names a new window on Activate", async t => {
+  const { windows, key, shown } = await sizeSession(t, { restore: true, retired: true });
+  await act(async () => { host.launch(activate); });
+  assert.ok(host.browserId && host.browserId !== key);
+  await act(() => shown);
+  assert.deepEqual(windows.keys(), []);
+});
+
+test("a refused first Open leaves no row and retires the provisional window", async t => {
+  const { windows, key, user, session } = await sizeSession(t);
+  let answer;
+  await act(() => { answer = host.launch({ kind: "open", paths: [join(user, "missing")] }); });
+  const first = host.browserId;
+  const resize = host.resize;
+  const close = host.close;
+  assert.ok(first && first !== key);
+  await act(async () => { assert.equal(await answer, false); });
+  assert.deepEqual(windows.keys(), [key]);
+  await act(() => session.open());
+  const next = host.browserId;
+  assert.notEqual(next, first);
+  resize({ width: 800, height: 600 });
+  close();
+  assert.deepEqual(windows.keys(), [key, next]);
+  assert.equal(windows.size(next), undefined);
+});
+
+for (const stop of ["close", "navigate", "ended"]) {
+  test("Open answers refuse both the held and queued request on " + stop, { timeout: 5000 }, async t => {
+    const { session, user, windows, key } = await sizeSession(t, { restore: true });
+    await mkdir(join(user, "Other"));
+    let navigation;
+    host.onNavigation = current => { navigation = current; };
+    t.after(() => { delete host.onNavigation; });
+    await act(() => session.open(key));
+    const first = host.browserId;
+    const checked = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const prepare = session.cache.prepareRequest.bind(session.cache);
+    const read = t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+      const result = await prepare(paths, signal);
+      checked.resolve();
+      await release.promise;
+      return result;
+    }, { times: 1 });
+    const open = name => host.launch({ kind: "open", paths: [join(user, name)] });
+    const answers = [];
+    const held = open("Work");
+    const queued = open("");
+    for (const reply of [held, queued]) void reply.then(value => answers.push(value));
+    await checked.promise;
+    assert.deepEqual(answers, []);
+    await act(() => {
+      if (stop === "close") host.close();
+      else if (stop === "navigate") navigation.go("Other");
+      else host.finish("ended");
+    });
+    assert.deepEqual(await Promise.all([held, queued]), [false, false]);
+    assert.equal(read.mock.calls[0].arguments[1].aborted, true);
+    if (stop === "close") {
+      const shown = Promise.withResolvers();
+      const render = host.render;
+      host.render = element => { render(element); shown.resolve(); };
+      let next;
+      await act(async () => { next = open("Work"); await shown.promise; });
+      assert.equal(await next, host.browserId);
+      assert.equal(host.browserId, first);
+      assert.equal(windows.keys().length, 1);
+      assert.notEqual(windows.keys()[0], key);
+    }
+    await act(async () => { release.resolve(); await read.mock.calls[0].result; });
+    if (stop !== "ended") {
+      assert.deepEqual(windows.keys().map(id => windows.get(id).path), [stop === "close" ? "Work" : "Other"]);
+    }
   });
 }
 
@@ -249,7 +682,8 @@ test("session ends after opening a folder but before React subscribes", async ()
   const user = join(home, "user");
   const work = join(user, "Work");
   await mkdir(work, { recursive: true });
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let key;
   await act(async () => {
@@ -264,7 +698,7 @@ test("session ends after opening a folder but before React subscribes", async ()
   });
   delete host.onMount;
   await act(() => renderer.unmount());
-  const reopened = await openFilesDb(home);
+  const reopened = await openFilesDb();
   try {
     const saved = new FilesWindows(reopened);
     assert.deepEqual(saved.keys(), [key]);
@@ -281,7 +715,8 @@ for (const search of ["", "one"]) {
     await mkdir(user);
     await writeFile(join(user, "one"), "edited");
     await writeFile(join(user, "two"), "replacement");
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const same = Uint8Array.of(0, 255, 2);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [same, same, same] }));
@@ -338,7 +773,8 @@ for (const choose of [false, true]) {
     const user = join(home, "user");
     await mkdir(user);
     for (const name of ["saved", "new"]) await writeFile(join(user, name), "");
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [Uint8Array.of(2)] }));
     first.update({ selected: ["saved"] });
@@ -407,7 +843,8 @@ for (const choose of [false, true]) {
 // Start a fresh session and drive Kit's launch callback. main.tsx supplies
 // no key. A test can supply one at the existing startFiles boundary.
 async function visit(home, { main, key, identify, paths }, run) {
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let window;
   host.home = home;
@@ -419,7 +856,7 @@ async function visit(home, { main, key, identify, paths }, run) {
       if (main) await host.launchMain();
       else await startFiles(join(home, "user"), db, key, identify);
       const shown = Promise.withResolvers();
-      host.render = element => { renderer.update(element); shown.resolve(); };
+      host.render = element => { renderer.update(element); if (element?.props.children.props.children) shown.resolve(); };
       host.launch(paths ? { kind: "open", paths } : activate);
       await shown.promise;
     });
@@ -472,7 +909,8 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   const user = join(home, "user");
   const names = ["same", "replaced", "gone"];
   for (const name of names) await writeFile(join(user, name), name);
-  const seed = await openFilesDb(home);
+  await provisionData(home);
+  const seed = await openFilesDb();
   const older = new FilesWindows(seed).create();
   seed.raw.close();
   let key;
@@ -653,7 +1091,7 @@ if (process.env.FILES_PROOF_TIMING === "1") {
   });
 }
 
-async function windowlessSession(t, identify) {
+async function windowlessSession(t, identify, serve) {
   // macOS can deliver fixture creation events after selection. Keep the
   // controlled identity reads independent of them. Linux keeps its watches.
   if (identify && process.platform === "darwin") {
@@ -668,7 +1106,8 @@ async function windowlessSession(t, identify) {
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   let renderer;
   let session;
@@ -676,7 +1115,7 @@ async function windowlessSession(t, identify) {
   await act(async () => {
     renderer = create(null);
     host.render = element => renderer.update(element);
-    session = await startFiles(user, db, undefined, identify);
+    session = await startFiles(user, db, undefined, identify, serve);
   });
   t.after(async () => {
     delete host.windowless;
@@ -685,6 +1124,39 @@ async function windowlessSession(t, identify) {
   });
   return { session, windows, user };
 }
+
+test("a windowless Show expires during identification without opening or retrying", { timeout: 5000 }, async t => {
+  const started = Promise.withResolvers(), held = Promise.withResolvers();
+  const identify = t.mock.fn(async () => {
+    started.resolve();
+    return held.promise;
+  });
+  let show;
+  const { session, windows } = await windowlessSession(t, identify, handler => {
+    show = handler;
+    return () => {};
+  });
+  const release = t.mock.fn();
+  const subscribe = session.cache.subscribe.bind(session.cache);
+  t.mock.method(session.cache, "subscribe", (path, listener) => {
+    const end = subscribe(path, listener);
+    return () => { end(); release(); };
+  });
+  const pin = new AbortController();
+  const comeForward = t.mock.fn(() => true);
+  const entry = { kind: "identified", identity: Buffer.of(4) };
+  const work = show({ folder: "", name: "note", was: { folder: entry, item: entry } },
+    { signal: pin.signal, comeForward });
+  await started.promise;
+  pin.abort();
+  assert.deepEqual(await work, { kind: "unconfirmed", reason: "noAnswer" });
+  assert.equal(release.mock.callCount(), 1);
+  held.resolve({ directory: entry, entries: [entry] });
+  await act(async () => { await session.cache.prepareForOpen(""); });
+  assert.deepEqual(windows.keys(), []);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(comeForward.mock.callCount(), 0);
+});
 
 async function listed(request) {
   const { promise, resolve } = Promise.withResolvers();
@@ -735,7 +1207,8 @@ async function transferSession(t, windowless = true) {
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   const key = windows.create();
   let tree;
@@ -780,8 +1253,202 @@ async function transferSession(t, windowless = true) {
     assert.equal(clock.mock.callCount(), 0);
   });
   const show = (...ids) => act(() => { separate = new Set(ids); host.render(root); });
-  return { session, queue, windows, key, calls, commits, start, show };
+  const flush = render => tree.unstable_flushSync(render);
+  return { session, queue, windows, key, calls, commits, start, show, user, flush };
 }
+
+for (const pending of [false, true]) {
+  test("a busy database cannot keep a closed window alive during " + (pending ? "restore" : "browsing"),
+    { timeout: 5000 }, async t => {
+      const { session, windows, key, calls, start, show } = await transferSession(t, false);
+      await show();
+      const release = pending && holdRead(t, session, "prepareForOpen");
+      await act(async () => {
+        if (pending) host.launch({ kind: "restore", windows: [key] });
+        else await session.open(key);
+      });
+      const close = host.close;
+      const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
+      await listed(save);
+      await act(() => { start("note"); });
+
+      const peer = await openFilesDb();
+      const logs = [];
+      host.log = message => logs.push(message);
+      t.after(() => { delete host.log; peer.raw.close(); });
+      const retire = t.mock.method(FilesWindows.prototype, "retire");
+      const render = t.mock.method(host, "render");
+      peer.raw.exec("BEGIN IMMEDIATE");
+      try {
+        await act(() => close());
+        if (pending) release();
+      } finally {
+        peer.raw.exec("ROLLBACK");
+      }
+      assert.equal(retire.mock.calls[0].error.errcode, 5); // SQLITE_BUSY
+      assert.deepEqual(logs, ["[Files] Unable to remove the saved window"]);
+      assert.deepEqual(render.mock.calls.map(call => call.arguments[0]), [null]);
+      assert.deepEqual(windows.keys(), [key]);
+      assert.equal(calls[0].signal.aborted, false);
+      assert.equal(save.get().name, "Draft.txt");
+
+      const next = Promise.withResolvers();
+      const draw = host.render;
+      host.render = element => { draw(element); next.resolve(); };
+      await act(async () => { host.launch(activate); await next.promise; });
+      const fresh = windows.keys().find(id => id !== key);
+      assert.ok(fresh);
+      await act(() => close());
+      assert.deepEqual(new Set(windows.keys()), new Set([key, fresh]));
+      await act(() => host.close());
+      assert.deepEqual(windows.keys(), [key]);
+      assert.deepEqual(retire.mock.calls.map(call => call.arguments[0]), [key, fresh]);
+      await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+      await save.confirm(save.get());
+      assert.deepEqual(await save.result, { kind: "confirmed", target: "Draft.txt" });
+
+      await act(() => session.open());
+      const live = windows.keys();
+      assert.equal(live.length, 2);
+      await act(() => host.finish("ended"));
+      assert.equal(retire.mock.callCount(), 2);
+      assert.deepEqual(new FilesWindows(peer).keys(), live);
+    });
+}
+
+for (const sync of [false, true]) {
+  test("a failed external visit keeps the browser and queued work alive, synchronous render " + sync,
+    { timeout: 5000 }, async t => {
+      const { session, windows, key, calls, start, show, user, flush } = await transferSession(t);
+      const peer = await openFilesDb();
+      const logs = [];
+      let nav;
+      let visit;
+      let listing;
+      host.onNavigation = (current, callback, snapshot) => {
+        nav = current;
+        visit = callback;
+        listing = snapshot;
+      };
+      // Back restores the path immediately. The highlight can wait for a
+      // refresh of Home to reach the browser, even with synchronous rendering.
+      const waitForHome = async () => {
+        assert.equal(windows.get(key).path, "");
+        const current = () => listing && session.cache.get("") === listing;
+        for (let i = 0; i < 100 && !current(); i++) await act(() => delay(10));
+        assert.ok(current(), "Home listing did not reach the browser");
+        assert.equal(listing.error, undefined);
+      };
+      host.log = message => logs.push(message);
+      t.after(() => { delete host.log; delete host.onNavigation; peer.raw.close(); });
+      await mkdir(join(user, "Later"));
+      await show();
+      await act(() => session.open(key));
+      await act(() => nav.setSearch("not"));
+      await waitForHome();
+      await act(() => nav.select(["note"]));
+      await act(() => nav.go("Work"));
+      await act(() => nav.step(-1));
+      await waitForHome();
+      const before = windows.get(key);
+      assert.deepEqual(before.selected, ["note"]);
+      const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
+      await listed(save);
+      await act(() => { start("note"); });
+
+      let shown = Promise.withResolvers();
+      const render = host.render;
+      host.render = element => {
+        if (sync) flush(() => render(element));
+        else render(element);
+        shown.resolve();
+      };
+      const later = Promise.withResolvers();
+      const ready = Promise.withResolvers();
+      const prepare = session.cache.prepareRequest.bind(session.cache);
+      const reads = t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+        if (paths[0] === join(user, "Later")) {
+          ready.resolve();
+          await later.promise;
+        }
+        return prepare(paths, signal);
+      });
+      const browser = host.browserId;
+      let refused;
+      let accepted;
+      const saved = () => peer.raw.all("SELECT * FROM open_windows");
+      peer.raw.exec("BEGIN IMMEDIATE");
+      const row = saved();
+      try {
+        await act(async () => {
+          refused = host.launch({ kind: "open", paths: [join(user, "Work")] });
+          accepted = host.launch({ kind: "open", paths: [join(user, "Later")] });
+          await shown.promise;
+        });
+        assert.equal(await refused, false);
+        assert.deepEqual(logs, ["[Files] Unable to save a folder visit"]);
+        assert.deepEqual(saved(), row);
+        assert.deepEqual(windows.get(key), before);
+        assert.equal(nav.search, "not");
+        assert.equal(nav.canGoBack, false);
+        assert.equal(nav.canGoForward, true);
+        assert.equal(save.get().name, "Draft.txt");
+        assert.equal(calls[0].signal.aborted, false);
+      } finally {
+        peer.raw.exec("ROLLBACK");
+      }
+      await ready.promise;
+      assert.equal(reads.mock.calls[0].arguments[1].aborted, true);
+      const stale = visit;
+      const unexpected = () => assert.fail("stale visit");
+      stale(unexpected);
+      assert.equal(reads.mock.calls[1].arguments[1].aborted, false);
+      shown = Promise.withResolvers();
+      await act(async () => { later.resolve(); await shown.promise; });
+      assert.equal(await accepted, browser);
+      assert.equal(windows.get(key).path, "Later");
+      assert.equal(reads.mock.callCount(), 2);
+      assert.equal(reads.mock.calls[1].arguments[1].aborted, true);
+      await act(() => nav.step(-1));
+      await waitForHome();
+      assert.deepEqual(windows.get(key), before);
+      assert.equal(nav.search, "not");
+      await act(() => host.close());
+      stale(unexpected);
+      assert.deepEqual(windows.keys(), []);
+      await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+      await save.confirm(save.get());
+      assert.deepEqual(await save.result, { kind: "confirmed", target: "Draft.txt" });
+      await act(() => host.finish("ended"));
+      stale(unexpected);
+    });
+}
+
+test("a busy database during window cleanup preserves the original Open error", async t => {
+  const { session, windows } = await sizeSession(t);
+  const peer = await openFilesDb();
+  t.after(() => peer.raw.close());
+  const failure = new Error("first render failed");
+  // At the visit's own render, past the empty window that shows first.
+  const draw = host.render;
+  host.render = element => {
+    if (!element?.props.children.props.children) return draw(element);
+    host.render = draw;
+    peer.raw.exec("BEGIN IMMEDIATE");
+    throw failure;
+  };
+  // In two acts: a refusal waits for the first window to have mounted.
+  let refused;
+  await act(async () => { refused = assert.rejects(session.open(), error => error === failure); });
+  await act(() => refused);
+  peer.raw.exec("ROLLBACK");
+  const retained = windows.keys();
+  assert.equal(retained.length, 2);
+  await act(() => session.open());
+  assert.equal(windows.keys().length, 3);
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), retained);
+});
 
 for (const choice of ["finish", "stop"]) {
   test("session transfers keep Quit answerable after browser close and Cancel, then " + choice, async t => {
@@ -833,7 +1500,9 @@ test("one session reader follows live browsers and separate transfers through a 
   const first = start("note");
   await show();
   assert.deepEqual(commits, ["work"]);
-  await act(() => session.open(undefined, ["outside"]));
+  let refused;
+  await act(async () => { refused = session.open(undefined, ["outside"]); });
+  await act(() => refused);
   assert.deepEqual(windows.keys(), [key]);
   assert.equal(commits.at(-1), "work");
   await show(first);
@@ -907,7 +1576,7 @@ test("a rapid failure stays reachable across browser and separate views until a 
   await act(() => queue.retry(failed));
   assert.equal(commits.at(-1), "work");
   assert.equal(calls[1].request.id, id);
-  await act(() => calls[1].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+  await act(async () => { calls[1].finish({ kind: "copied", isShared: false, completedBytes: 8 }); });
   assert.equal(commits.at(-1), undefined);
   assert.equal(calls.length, 2);
 });
@@ -1003,6 +1672,11 @@ test("only ending the Files session stops transfers and closes admission before 
   assert.equal(rows()[0].phase, "conflict");
   assert.equal(rows()[3].isQueued, true);
   assert.equal(calls.length, 3);
+  // The last browser retired only its own row. All four transfers
+  // still belong to the same live Files database and session.
+  assert.deepEqual(queue.requests.read().map(row => [row.request.name, row.state]), [
+    ["conflict", "answered"], ["published", "claimed"], ["copying", "claimed"], ["queued", "pending"],
+  ]);
 
   const dialog = session.requestDialog({ kind: "open" }, new AbortController().signal);
   dialog.subscribe(() => {
@@ -1582,16 +2256,17 @@ test("Kit routes two choosers independently through matching, Replace and delive
   assert.equal(b.parent, undefined);
   assert.equal(b.isModal, false);
   assert.deepEqual(active(), [["a", false], ["b", false]]);
-  a.presented();
+  const [open, save] = await chooserWindows(a, b);
+  open.shown();
   const [files, draft] = await Promise.all([listed(a.dialog), listed(b.dialog)]);
   assert.equal(files.isMatching, true);
   assert.deepEqual(active(), [["a", true], ["b", false]]);
-  b.presented();
-  assert.equal(await b.dialog.confirm(draft), "askReplace");
+  save.shown();
+  assert.equal(await save.confirm(draft), "askReplace");
   assert.equal(pins.length, 0);
   const handoff = [];
   b.dialog.subscribe(() => { if (!b.dialog.get()) handoff.push(active()); });
-  await b.dialog.confirm(draft, "replace");
+  await save.confirm(draft, "replace");
   await settled.get("b").promise;
   assert.deepEqual(handoff, [[["a", true], ["b", false]]]);
   assert.deepEqual(active(), [["a", true]]);
@@ -1603,9 +2278,9 @@ test("Kit routes two choosers independently through matching, Replace and delive
   a.dialog.subscribe(() => { if (!a.dialog.get()?.isMatching) ready.resolve(); });
   await ready.promise;
   a.dialog.update(a.dialog.get(), { selected: ["\0ff", "\\xFF"] });
-  await a.dialog.confirm(a.dialog.get());
+  await open.confirm(a.dialog.get());
   await settled.get("a").promise;
-  assert.deepEqual(replies, [["b", "chosen", 1, undefined], ["a", "chosen", 2, 0]]);
+  assert.deepEqual(replies, [["b", "chosen", 1, undefined, undefined], ["a", "chosen", 2, 0, undefined]]);
   assert.deepEqual(Buffer.from(pins[1].picked.folder), folder);
   assert.deepEqual(pins[1].picked.names, names);
   assert.deepEqual(pins[1].picked.folderShown.identity, proof.directory.identity);
@@ -1647,6 +2322,83 @@ function chooserTurn() {
   return { caller, pins, released, turn, next: () => next.promise };
 }
 
+test("desktop confirmation needs its own shown chooser, a fresh input and the original state", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  const a = chooserTurn();
+  const b = chooserTurn();
+  const opening = server.choose({ kind: "open", picks: "files", allowsSeveral: false, id: "a", filters: [] }, a.turn);
+  const saving = server.choose({ kind: "save", name: "note", id: "b", filters: [] }, b.turn);
+  const [open, save] = get();
+  const [first, second] = await chooserWindows(open, save);
+  const shown = await listed(open.dialog);
+  const selected = open.dialog.update(shown, { selected: ["note"] });
+  const draft = await listed(save.dialog);
+  first.shown();
+  assert.deepEqual(server.active().map(r => r.isWaitingForPerson), [true, false]);
+  assert.equal(await second.confirm(draft), undefined);
+  second.shown();
+  assert.equal(await save.dialog.confirm(draft), undefined);
+  const submit = () => save.dialog.confirm(draft);
+  for (const [event, early] of [["press", "pointer"], ["dpress", "shown"], ["submit", "focus"],
+    ["keydown", "repeat"], ["action", "shown"]]) {
+    assert.equal(await second.input(submit, event, early), undefined);
+  }
+  assert.equal(await second.input(() => Promise.resolve().then(submit)), undefined);
+  assert.equal(await second.input(submit, "submit"), "askReplace");
+  const replace = () => save.dialog.confirm(draft, "replace");
+  await second.input(replace, "keydown", "repeat");
+  save.dialog.update(draft, { name: "other" });
+  const same = save.dialog.update(save.dialog.get(), { name: "note" });
+  await second.input(replace);
+  await second.confirm(same, "replace");
+  assert.equal(b.pins.length, 0);
+  assert.equal(await second.confirm(same), "askReplace");
+
+  const pin = a.next();
+  const pending = first.input(() => open.dialog.confirm(selected), "dpress");
+  const finish = await pin;
+  await first.input(() => open.dialog.confirm(selected), "keydown", "repeat");
+  assert.equal(a.pins.length, 1);
+  assert.equal(b.pins.length, 0);
+  second.escape();
+  assert.equal(save.dialog.get(), undefined);
+  assert.equal((await saving).kind, "canceled");
+  assert.equal(open.dialog.get(), selected);
+  finish({ kind: "pinned", choice: {} });
+  await pending;
+  assert.equal((await opening).kind, "chosen");
+});
+
+test("desktop confirmation rejects a previous window's frame after immediate id reuse", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  const request = { kind: "save", name: "note", id: "same", filters: [] };
+  const a = chooserTurn();
+  const first = server.choose(request, a.turn);
+  const [old] = get();
+  const [before] = await chooserWindows(old);
+  const prior = await listed(old.dialog);
+  a.caller.abort();
+  const b = chooserTurn();
+  const second = server.choose(request, b.turn);
+  const [next] = get();
+  const [after] = await chooserWindows(next);
+  assert.notEqual(next.windowKey, old.windowKey);
+  assert.notEqual(before.root, after.root);
+  before.shown();
+  assert.equal(server.active()[0].isWaitingForPerson, false);
+  const draft = await listed(next.dialog);
+  assert.equal(await after.confirm(draft), undefined);
+  after.shown();
+  assert.equal(await after.confirm(prior), undefined);
+  assert.equal(await after.input(() => next.dialog.confirm(draft), "action"), "askReplace");
+  after.input(next.dialog.cancel, "press", "shown");
+  assert.equal(next.dialog.get(), undefined);
+  assert.deepEqual(await Promise.all([first, second]), [{ kind: "canceled" }, { kind: "canceled" }]);
+  assert.deepEqual([a.pins.length, b.pins.length], [0, 0]);
+});
+
 test("only the current pin of a draft can win, and a slow check keeps Cancel available", { timeout: 5000 }, async t => {
   const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [{ kind: "missing" }] }));
   const { server, get } = fileRequestServer(session);
@@ -1654,26 +2406,28 @@ test("only the current pin of a draft can win, and a slow check keeps Cancel ava
   const result = server.choose({ kind: "save", name: "draft", id: "a", filters: [] }, turn);
   const [view] = get();
   const { dialog } = view;
-  view.presented();
+  const [input] = await chooserWindows(view);
+  input.shown();
   const draft = await listed(dialog);
   const old = next();
-  const checking = dialog.confirm(draft);
+  const checking = input.confirm(draft);
   const finishOld = await old;
   assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: true }]);
   dialog.update(draft, { name: "another" });
   dialog.update(dialog.get(), { name: "draft" });
   assert.deepEqual(released, [1]);
   const retry = next();
-  const second = dialog.confirm(dialog.get());
+  const second = input.confirm(dialog.get());
   (await retry)({ kind: "noAnswer" });
   await second;
   const failed = get()[0];
   assert.equal(failed.dialog, view.dialog);
   assert.equal(failed.presented, view.presented);
+  assert.equal(failed.windowKey, view.windowKey);
   assert.deepEqual(failed.check, { kind: "noAnswer" });
   assert.equal(view.check, undefined);
   const winner = next();
-  const confirmed = dialog.confirm(dialog.get());
+  const confirmed = input.confirm(dialog.get());
   const finish = await winner;
   const waiting = get();
   assert.equal(waiting[0].check.kind, "checking");
@@ -1700,10 +2454,12 @@ test("a Save timeout keeps the original evidence available for a deliberate retr
   const { pins, turn, next } = chooserTurn();
   const result = server.choose({ kind: "save", name: "note", id: "a", filters: [] }, turn);
   const { dialog } = get()[0];
+  const [input] = await chooserWindows(get()[0]);
+  input.shown();
   const shown = await listed(dialog);
-  assert.equal(await dialog.confirm(shown), "askReplace");
+  assert.equal(await input.confirm(shown), "askReplace");
   const started = next();
-  const pending = dialog.confirm(shown, "replace");
+  const pending = input.confirm(shown, "replace");
   (await started)({ kind: "noAnswer" });
   await pending;
   assert.equal(get()[0].check.kind, "noAnswer");
@@ -1711,7 +2467,7 @@ test("a Save timeout keeps the original evidence available for a deliberate retr
   assert.equal(dialog.reviewFor(shown), undefined);
   assert.equal(pins.length, 1);
   const second = next();
-  const retry = dialog.confirm(shown, "replace");
+  const retry = input.confirm(shown, "replace");
   (await second)({ kind: "pinned", choice: {} });
   await retry;
   assert.equal((await result).kind, "chosen");
@@ -1726,10 +2482,12 @@ test("a changed Save retires Replace before reload and respects an edit or calle
     const { caller, turn, next, pins, released } = chooserTurn();
     const result = server.choose({ id, kind: "save", name: "note", filters: [] }, turn);
     const { dialog } = get()[0];
+    const [input] = await chooserWindows(get()[0]);
+    input.shown();
     const shown = await listed(dialog);
-    assert.equal(await dialog.confirm(shown), "askReplace");
+    assert.equal(await input.confirm(shown), "askReplace");
     const started = next();
-    const pending = dialog.confirm(shown, "replace");
+    const pending = input.confirm(shown, "replace");
     const pin = await started;
     const entered = Promise.withResolvers();
     const gate = Promise.withResolvers();
@@ -1737,7 +2495,7 @@ test("a changed Save retires Replace before reload and respects an edit or calle
     pin({ kind: "changed", items: [0] });
     await entered.promise;
     refresh.mock.restore();
-    await dialog.confirm(shown, "replace");
+    await input.confirm(shown, "replace");
     assert.equal(pins.length, 1);
     if (id === "edit") dialog.update(dialog.get(), { name: "other" });
     else caller.abort();
@@ -1769,12 +2527,13 @@ test("caller loss, local Cancel and shutdown retire pins without confusing the n
     const [view] = get();
     previous?.presented();
     assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: false }]);
-    view.presented();
+    const [input] = await chooserWindows(view);
+    input.shown();
     previous = view;
     const { dialog } = view;
     dialog.update(await listed(dialog), { selected: ["note"] });
     const started = next();
-    const checking = dialog.confirm(dialog.get());
+    const checking = input.confirm(dialog.get());
     const finish = await started;
     if (reason === "lost") caller.abort();
     else if (reason === "cancel") dialog.cancel();
@@ -1798,10 +2557,11 @@ test("a held Open choice is released once on Cancel during refresh or caller los
     const result = server.choose({ id, kind: "open", picks: "files", allowsSeveral: false, filters: [] }, turn);
     const [view] = get();
     const { dialog } = view;
-    view.presented();
+    const [input] = await chooserWindows(view);
+    input.shown();
     dialog.update(await listed(dialog), { selected: ["note"] });
     const started = next();
-    const checking = dialog.confirm(dialog.get());
+    const checking = input.confirm(dialog.get());
     const pin = await started;
     const entered = Promise.withResolvers();
     const gate = Promise.withResolvers();
@@ -1853,11 +2613,13 @@ test("a changed draft retires the exact failed check and superseded replies stay
   const { turn, next, released } = chooserTurn();
   const result = server.choose({ kind: "save", name: "draft", id: "a", filters: [] }, turn);
   const { dialog } = get()[0];
+  const [input] = await chooserWindows(get()[0]);
+  input.shown();
   await listed(dialog);
   for (const reply of [{ kind: "changed", items: [0] }, { kind: "notAllowed", items: [0] },
     { kind: "folderUnavailable" }, { kind: "superseded" }]) {
     const started = next();
-    const pending = dialog.confirm(dialog.get());
+    const pending = input.confirm(dialog.get());
     (await started)(reply);
     await pending;
     assert.deepEqual(get()[0].check, reply.kind === "superseded" ? undefined : reply);

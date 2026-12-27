@@ -1,11 +1,11 @@
 ---
 id: T566
 title: Core: a node's props cost 3.4 KB each; rare groups behind a pointer
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:13Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -68,3 +68,9 @@ What is asked: the props a node rarely has (found by counting, over our own apps
 - 2026-12-24T00:28Z A word on the third item, ticked: the times are from a bench of this task's own (a list, a plain tree, starts), with the coordinator's three cases. The conformance timings themselves were not run by turns, nor the canvas's switches. The tree's full run has them once, against their budgets.
 - 2026-12-24T00:33Z Read whole and accepted: it is in the seventh tree. Types and plain tests pass there; its full run comes with that tree.
 - 2026-12-24T02:13Z No work left here: the change is in the seventh joint tree and waits for its run and landing. Compared again with the tree's head: every line it adds is there.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 26752c39c: an element is 272 bytes and not 3,640; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

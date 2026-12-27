@@ -28,6 +28,7 @@ NoNewPrivileges=yes
 # to a temporary sibling, fsynced, and atomically replaced without touching
 # files staged by rouge-apple-fwextract.service.
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge-apple-firmware
 RuntimeDirectory=rouge-apple-firmware
 RuntimeDirectoryMode=0755
@@ -66,7 +67,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@mount @swap @reboot @module @raw-io @debug @privileged @resources
+SystemCallFilter=~@mount @swap @reboot @module @raw-io @debug @privileged @resources @aio
 SystemCallErrorNumber=EPERM
 UMask=0077
 LimitCORE=0

@@ -1,8 +1,8 @@
 # Only the system's programs outside a sandbox
 
-Decision [D413](../../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md): a program that is not the system's runs in a sandbox or not at all. A downloaded AppImage or executable file does not start. Task T276. This page says what the rule promises, what it does not, and how to read and change it.
+Decision [D413](../../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md): a program that is not the system's runs in a sandbox or not at all. A downloaded AppImage or executable file does not start. How it is kept is [D438](../../decisions/D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md): a small rule of ours that the unchanged kernel loads. Task T276. This page says what the rule promises, what it does not, and how to read and change it.
 
-**Every image is in the state "log": nothing is refused yet.** It writes what it would refuse. Only the OS coordinator turns on "refuse", after readings on real computers. The reason is graphics drivers: a driver that makes code at run time through a file or a memfd would be refused in the desktop's own programs.
+**The first version only writes down, on every image: nothing is refused yet.** It writes what it would refuse (the state "log"). Refusing comes back to the owner first (D438), after readings on real computers. The reason is graphics drivers: a driver that makes code at run time through a file or a memfd would be refused in the desktop's own programs.
 
 ## The rule
 
@@ -48,7 +48,7 @@ A program cannot yet ask why something did not start. Files or the desktop telli
 
 | Part | What |
 | --- | --- |
-| `os/system-programs/rule.bpf.c` | The rule: a BPF security module on `bprm_check_security`, `mmap_file` and `file_mprotect`. Declared "Dual MIT/GPL", which the kernel requires of such a module; the file is MIT |
+| `os/system-programs/rule.bpf.c` | The rule: a BPF security module on `bprm_check_security`, `mmap_file` and `file_mprotect`. Declared "Dual MIT/GPL", which the kernel requires of such a module: this one file is offered under MIT or GPL-2.0 (`NOTICE`, `COPYING`) |
 | `rouge-system-programs.service` | Loads it early in the start, before anyone can sign in (`systemd-user-sessions.service`), pins it under `/sys/fs/bpf/rouge-system-programs/`, ends. About 100 ms (aarch64 VM), most of it processor time |
 | A stop of that unit, a restart, a shut-down | Unpins: the rule is gone. A start loads it again, in the unit's state |
 | `rouge-system-programs-journal.service` | Writes its lines. The rule does not depend on it. About 1.2 MiB |
@@ -60,4 +60,4 @@ If loading fails (a kernel without `BPF_LSM` or BTF, for example one swapped in 
 
 One value the rule takes from the kernel is not in those types: `FMODE_BACKING`, a macro. A kernel update could move it with no build error, and the rule would then judge the wrong file under an overlay. After a kernel update, tests SP2 and SP3 are what checks it.
 
-The kernel's types (`vmlinux.h`) are made in the build from the image's own kernel; the program is relocated at load (CO-RE).
+The kernel's types (`vmlinux.h`) are not in the repository. The element makes them in the build from the `vmlinux` of the kernel element it builds against, the same choice by `kernel` and `variant` as `rouge/system.bst`'s, so a new kernel builds the program again from its own types; the program is also relocated at load (CO-RE).

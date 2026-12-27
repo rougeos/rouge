@@ -83,9 +83,9 @@ pub enum Layer {
 }
 
 /// The pointer shape a producer asks for while the pointer is over its surface, or an element
-/// shows while the pointer is over it or pressing it (the `cursor` prop). Names follow CSS's
-/// `cursor` values (`col-resize`); a name not known here is the default arrow.
-#[derive(serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+/// shows while the pointer is over it or pressing it (the `cursor-*` classes, `Style::cursor`).
+/// Names follow CSS's `cursor` values (`col-resize`); a name not known here is the default arrow.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
 pub enum Cursor {
     Pointer,

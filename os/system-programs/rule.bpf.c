@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR GPL-2.0-only
 //
 // Outside a sandbox only files of the verified system run, as programs or as
 // mapped code (decision D413; task T276; os/docs/system-programs.md).
@@ -8,9 +8,12 @@
 // over the image's own /etc, written by root only). "Outside a sandbox" is
 // pid 1's mount namespace: in any other one, everything runs.
 //
-// The licence string below is what the kernel asks of a security module in
-// BPF (license_is_gpl_compatible, checked by bpf_lsm_verify_prog). This file
-// is MIT, as the repository is.
+// This one file is offered under either of two licences, the MIT licence
+// (LICENSE) or the GNU General Public License, version 2 (COPYING), at the
+// choice of whoever takes it (D438; NOTICE). The rest of the repository is
+// MIT only. The licence string below is what the kernel asks of a security
+// module in BPF (license_is_gpl_compatible, checked by bpf_lsm_verify_prog).
+// The three headers from libbpf are under LGPL-2.1 or BSD-2-Clause.
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>

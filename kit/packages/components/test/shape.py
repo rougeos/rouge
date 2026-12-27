@@ -68,7 +68,7 @@ HOLES = ("win-controls", "win-new", "win-search")
 SEARCH_WIDTH = 180
 
 
-def start(scale, work, name):
+def start(scale, work, name, shell_folder=None):
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -78,7 +78,8 @@ def start(scale, work, name):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
-         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"],
+         "--renderer", "pixman", "--socket", name, "--control", "--wallpaper", "none",
+         *(["--shell-folders", shell_folder] if shell_folder else ["--no-shell-folders"])],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):
@@ -123,7 +124,7 @@ OBJECT = re.compile(r"(\w+)[@#](\d+)")
 
 def outlived(log):
     """What an app told our compositor for its windows, from its own requests (WAYLAND_DEBUG=client):
-    how many shape and material objects it made, those it still had as their window was destroyed,
+    how many shape and material objects it made, those it still had (and names' objects, T1522) as their window was destroyed,
     and what it asked of a surface that was gone. The last two are empty in an app that is right."""
     made, of, gone, kept, late = {"rouge_window_shape_v1": 0, "rouge_material_v1": 0}, {}, set(), [], []
     for line in open(log, errors="replace"):
@@ -135,6 +136,8 @@ def outlived(log):
         if what in ("get_window_shape", "get_material") and len(named) == 2:
             of[named[0]] = named[1]
             made[named[0][0]] += 1
+        elif what == "restore_toplevel" and len(named) == 2:
+            of[named[0]] = named[1]
         elif what == "create_surface" and named:
             gone.discard(named[0])
         elif (kind, id_) in gone:

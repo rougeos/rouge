@@ -1,11 +1,11 @@
 ---
 id: T1169
 title: Fonts: apps on an older platform crash on the image's font cache (Firefox on aarch64)
-status: in-progress
+status: done
 owner: t576-default-apps
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:59Z
+updated: 2026-12-24T03:01Z
 parent: T1147
 ---
 
@@ -50,3 +50,5 @@ It goes with T1147: that repair makes apps leave their own old caches, and more 
 - 2026-12-24T02:58Z checked: An app with an older font library makes its own cache once, in its own folder, and finds every font
 - 2026-12-24T02:58Z checked: Firefox and Zen stay up in ten starts of ten on an aarch64 image with the repair
 - 2026-12-24T02:59Z Lands on main now with T1147. Firefox and Zen were tried in a VM on aarch64, with the repaired folders laid over an image; the same on an image built with the repair comes with main's next one.
+- 2026-12-24T03:00Z Run 51487610730, with T1147: green. F1 and lint read one cache version's name, 12, in every image. Details are in T1147's log.
+- 2026-12-24T03:01Z done

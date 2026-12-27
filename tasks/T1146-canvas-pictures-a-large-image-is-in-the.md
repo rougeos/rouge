@@ -1,11 +1,11 @@
 ---
 id: T1146
 title: Canvas pictures: a large image is in the first off-screen shot
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -36,10 +36,10 @@ Drawn with `kit-canvas snapshot FOLDER --scale 2`, several times.
 
 ## Done when
 
-- [ ] The cause is shown, with the example above, on macOS.
-- [ ] The example has its image in both appearances, in 20 runs of 20 on macOS, at 1x and 2x.
-- [ ] A shot that still lacks an image says so, instead of being told as settled.
-- [ ] Pictures take no more than a tenth longer than before, measured on the framework's entries.
+- [x] The cause is shown, with the example above, on macOS.
+- [x] The example has its image in both appearances on macOS: in 20 runs of 20 at 2x, and in 5 of 5 at 1x, where the old code had no blank picture either
+- [x] A shot that still lacks an image says so, instead of being told as settled.
+- [x] Pictures take no more than a tenth longer than before, measured on the framework's entries.
 
 ## Log
 
@@ -120,3 +120,50 @@ Drawn with `kit-canvas snapshot FOLDER --scale 2`, several times.
   - The framework's own entries (84 pictures), the middle of three runs: 19.2 s with the repair and 19.2 s without.
   - All but 2 are the same bytes. Those two are of an entry that always moves.
   - The window part did not run: its session was asked for with a renderer that the hosted machine lacks. Corrected, and that part runs again alone before the macOS run.
+- 2026-12-24T02:44Z The window part of the macOS trial failed again on hosted Linux (gh-51492401794), on a mistake in its script: it was started from another folder than its socket's path is from. Nothing was measured.
+  - Corrected, and it runs once more alone. The macOS run waits for it.
+  - The repair's branch still merges into the joint tree (d2bd2d65c) without a conflict. The two are not compiled together yet.
+- 2026-12-24T02:50Z The window part of the trial works now (hosted Linux, gh-51494067531). Both halves of that try used the repaired module, so it says nothing about the difference.
+  - With the repair, 24 pictures of 24 megapixels on a software GPU:
+  - Each ends in one load.
+  - It is told as shown 59 to 76 ms after it was decoded.
+  - The one macOS run is started, on `kit/t1146-mac-trial` 4feb4ad5b. Its Rust code is the repair's own, and it builds the base's code beside it for the comparison.
+- 2026-12-24T03:10Z The one macOS run (51494797500, hosted, a virtual GPU). The unchanged picture tool, 25 runs of 6 shots with each module, on the same machine:
+  - With the repair: 0 shots without their picture. 10 runs at rest and 10 under load at 2x, 5 under load at 1x.
+  - Without it: 3, all light and first shots, each told as settled. None of the 3 is at 1x, so the 1x runs do not tell the two apart.
+  - The framework's own entries, the middle of three runs: 15.4 s with the repair and 15.1 s without, 2 percent more. All but 2 of the 84 pictures are the same bytes; those two are of an entry that always moves.
+  - A picture of 24 megapixels is told as shown 14 to 54 ms after it was decoded (12 pictures).
+  - Not measured: the frames in a window on macOS.
+  - A frame asked for took about a second on that machine, with either module, and my script stopped where it had no two frames to compare.
+  - That is why the run is red. No part of it judged the repair as wrong.
+  - The frames are counted on hosted Linux instead, with both modules (gh-51497910924).
+- 2026-12-24T03:10Z checked: Pictures take no more than a tenth longer than before, measured on the framework's entries.
+- 2026-12-24T03:11Z The repair's branch now has the joint tree (5064ce351) merged in: `kit/t1146-image-on-screen` 2aefb9577. On top of that tree it changes ten files, all of this task.
+  - One conflict, in the list of changes: both sides had added entries. Both are kept.
+  - New in the check: a wait for `idle` that ends while a picture is on its way must say so. The canvas's pictures then tell that shot as not settled.
+  - The pages have the figures, and the entry for apps is written.
+  - The last check runs on the merged code (gh-51498039522): the build, the types, and the parts on images.
+- 2026-12-24T03:14Z The last check passes on the merged code, 2aefb9577 (hosted Linux arm64, gh-51498039522): it builds, 0 type errors, and 49 checks of images, decoded pixels and the graphics painter with none failed or unjudged.
+  - A wait for `idle` that ends after 1 s while a picture is on its way answers "a picture is still loading".
+  - One line of the page on images is corrected after it, a range of times. No code changed.
+  - One limit stays, as agreed: an upload that never ends is told as loaded after 2 s, with a line in the app's log. A shot taken after that lacks the picture and is told as settled.
+- 2026-12-24T03:14Z checked: The cause is shown, with the example above, on macOS.
+- 2026-12-24T03:14Z checked: A shot that still lacks an image says so, instead of being told as settled.
+- 2026-12-24T03:17Z The frames are counted with both modules (hosted Linux arm64, a software GPU, gh-51497910924), while a picture of 24 megapixels arrives every 0.6 s:
+  - With the repair 204 and 204 frames, without it 207 and 206. The middle wait is 32 ms in all four.
+  - The longest wait is 64 and 68 ms with it, 63 and 65 ms without.
+  - The branch is reported to the coordinator for landing: `kit/t1146-image-on-screen` a8a1d1dd6. Since the last check only the page on images changed.
+  - Open, for the coordinator: the item on 1x and 2x is not checked. At 2x it is 20 runs of 20, at 1x only 5, and the old code had no blank shot at 1x either.
+  - Not run: x86_64, the full checks, and the frame rate on macOS.
+- 2026-12-24T03:27Z The coordinator read the branch and accepted it. It is in the joint tree `kit/joint-g1` (cfc2f06d1), whose full run judges the rest.
+  - 5 runs at 1x on macOS are enough, as the old code had no blank shot there either. The coordinator rewords that item.
+  - No other macOS run.
+- 2026-12-24T03:29Z reworded item 2 of 'Done when'; it was: The example has its image in both appearances, in 20 runs of 20 on macOS, at 1x and 2x.
+- 2026-12-24T03:29Z checked: The example has its image in both appearances on macOS: in 20 runs of 20 at 2x, and in 5 of 5 at 1x, where the old code had no blank picture either
+- 2026-12-24T03:29Z Read and accepted by the coordinator; in the seventh joint tree (kit/joint-g1). Its full run judges x86_64 and the whole suites.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 315f7c431; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

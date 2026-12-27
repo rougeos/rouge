@@ -49,7 +49,10 @@ const imageApps = Object.freeze({ kind: "apps", apps: [imageApp], defaultId: ima
 
 async function openController(t, apps = kitApps, selection = image, path = "") {
   const result = {};
-  const useOpen = Array.isArray(selection) ? useOpenSelection : useOpenItem;
+  const useOpen = Array.isArray(selection) ? (home, path, entries) => {
+    const visit = { path, selected: entries.map(row => row.name), direction: "ascending" };
+    return useOpenSelection(home, visit, { entries }, entries);
+  } : useOpenItem;
   const Read = ({ folder, entry }) => {
     result.current = useOpen(dir + "/", folder, entry, apps);
     return undefined;
@@ -763,8 +766,22 @@ async function rowBrowser(t) {
   };
   const sent = [];
   const writes = [];
+  const taken = [];
+  const lookups = [];
   globalThis.__kitHost = {
+    async appsForFiles(paths) {
+      lookups.push(paths);
+      return [{ ...imageApps, defaultFrom: "onlyApp" }];
+    },
+    takePress() {
+      taken.push(browser.press);
+      return browser.press;
+    },
     OpenRequest: class {
+      press(value) {
+        assert.equal(this.kept, undefined);
+        this.kept = value;
+      }
       giveUp() {
         this.gaveUp = true;
         return [canceled];
@@ -772,7 +789,7 @@ async function rowBrowser(t) {
     },
     openFiles(paths, id, request) {
       const answer = Promise.withResolvers();
-      sent.push({ paths, id, request, answer });
+      sent.push({ paths, id, request, answer, atCall: browser.press });
       return answer.promise;
     },
     saveDefaultApp(kind, id) {
@@ -783,14 +800,20 @@ async function rowBrowser(t) {
   };
   let tree;
   const browser = {
-    sent,
-    writes,
-    view,
+    press: {}, taken, sent,
+    writes, lookups,
+    view, db,
     replace(next) {
       snapshot = next;
       for (const notify of listeners) notify();
     },
     close() { tree?.unmount(); tree = undefined; },
+    render(window) {
+      const child = createElement(FilesWindowContext.Provider, { value: window },
+        createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read)));
+      if (tree) tree.update(child);
+      else tree = create(child);
+    },
   };
   function Read() {
     const window = useWindowState();
@@ -799,7 +822,8 @@ async function rowBrowser(t) {
     const { snapshot } = useFolder(path);
     const { byName } = folderRows(snapshot, direction, search);
     browser.current = useOpenRow("/sample", window, snapshot, byName, go, kitApps);
-    browser.group = useOpenSelection("/sample", path, selected.map(name => byName.get(name)).filter(Boolean));
+    const items = selected.map(name => byName.get(name)).filter(Boolean);
+    browser.group = useOpenSelection("/sample", window.state, snapshot, items);
     return undefined;
   }
   t.after(async () => {
@@ -808,11 +832,70 @@ async function rowBrowser(t) {
     db.raw.close();
     globalThis.__kitHost = {};
   });
-  await act(() => {
-    tree = create(createElement(FilesWindowContext.Provider, { value: view },
-      createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read))));
-  });
+  await act(() => browser.render(view));
   return browser;
+}
+
+test("closing retires document callbacks before the browser unmounts or reads its deleted row", async t => {
+  const b = await rowBrowser(t);
+  const { invoke, opening } = b.current;
+  b.view.finish("closed");
+  invoke([literal.name]);
+  await opening.listApps();
+  await opening.open();
+  assert.deepEqual([b.taken, b.lookups, b.sent], [[], [], []]);
+});
+
+test("a failed window deletion cannot leave a live viewer choice", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.current.opening.listApps());
+  const choice = b.current.opening;
+  assert.equal(choice.state.kind, "apps");
+  b.db.raw.exec("CREATE TRIGGER refuse BEFORE DELETE ON open_windows BEGIN SELECT RAISE(ABORT, 'refused'); END");
+  assert.throws(() => b.view.finish("closed"), /refused/);
+  void choice.setDefaultAndOpen(imageApp.id);
+  void choice.openWith(imageApp.id);
+  assert.deepEqual(b.lookups, [[literalPath]]);
+  assert.deepEqual([b.sent, b.writes], [[], []]);
+});
+
+test("a closed browser cannot submit an already selected group", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [bytes.name, literal.name] }));
+  assert.equal(b.group.canOpen, true);
+  b.view.finish("closed");
+  void b.group.open();
+  assert.deepEqual(b.sent, []);
+});
+
+for (const group of [false, true]) {
+  test(`closing retires Cancel and late replies for ${group ? "a group" : "one file"} at the same paths`, async t => {
+    const b = await rowBrowser(t);
+    const selected = group ? [bytes.name, literal.name] : [literal.name];
+    if (group) await act(() => b.view.update({ selected }));
+    const current = () => group ? b.group : b.current.opening;
+    const paths = group ? [bytePath, literalPath] : [literalPath];
+    await act(() => { void current().open(); });
+    const old = current();
+    b.view.finish("closed");
+    old.cancel();
+    assert.equal(b.sent[0].request.gaveUp, undefined);
+    const next = new FilesWindows(b.db).open();
+    next.update({ path: folder, selected });
+    await act(() => b.render(next));
+    assert.equal(current().state, undefined);
+    await act(() => { void current().open(); });
+    await act(() => {
+      old.cancel();
+      b.sent[0].answer.resolve(paths.map(() => delivered));
+    });
+    assert.equal(current().state.kind, "opening");
+    assert.deepEqual(b.sent.map(job => job.paths), [paths, paths]);
+    assert.equal(b.sent[1].request.gaveUp, undefined);
+    await act(() => b.sent[1].answer.resolve(paths.map(() => delivered)));
+    assert.equal(current().state.kind, group ? "answers" : "delivered");
+    next.finish("quit");
+  });
 }
 
 test("Open selects and invokes an exact byte name in one turn and does not repeat a slow handoff", async t => {
@@ -910,6 +993,7 @@ for (const [reason, retire] of [
   ["deselection", b => b.view.update({ selected: [] })],
   ["change and return", b => { b.view.update({ selected: [] }); b.view.update({ selected: [bytes.name] }); }],
   ["unmount", b => b.close()],
+  ["Quit before unmount", b => b.view.finish("quit")],
 ]) {
   test(`Open before a commit drops its request on ${reason}`, async t => {
     const b = await rowBrowser(t);
@@ -937,6 +1021,7 @@ test("only the latest invoked row survives rapid changes, and a folder goes thro
   });
   assert.equal(b.view.get().path, folder + "/" + child.name);
   assert.equal(b.sent.length, 1);
+  assert.equal(b.taken.length, 3);
 });
 
 test("only the explicit group command submits a multiple selection in T921 order", async t => {
@@ -950,6 +1035,42 @@ test("only the explicit group command submits a multiple selection in T921 order
   assert.equal(b.sent.length, 0);
   await act(() => { void b.group.open(); void b.group.open(); });
   assert.deepEqual(b.sent.map(job => job.paths), [[literalPath, bytePath]]);
+  assert.deepEqual(b.taken, []);
+  assert.equal(b.sent[0].request.kept, undefined);
+});
+
+test("group Open uses the refreshed listing and keeps a pending reply across an unrelated change", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [bytes.name, literal.name] }));
+  const old = b.group;
+  b.refreshing = true;
+  await act(() => { void old.open(); });
+  assert.equal(b.sent.length, 0);
+  b.refreshing = false;
+  await act(() => b.replace({ entries: [literal, bytes] }));
+  await act(() => { void old.open(); });
+  assert.equal(b.sent.length, 0);
+  await act(() => { void b.group.open(); void b.group.open(); });
+  await act(() => b.replace({ entries: [literal, bytes, image] }));
+  assert.equal(b.group.state.kind, "opening");
+  await act(() => b.sent[0].answer.resolve([delivered, { kind: "noAnswer", app: imageApp }]));
+  assert.equal(b.group.state.kind, "answers");
+  assert.equal(b.group.canOpen, false);
+  await act(() => { void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[bytePath, literalPath]]);
+  assert.equal(b.sent[0].request.gaveUp, undefined);
+});
+
+test("group Open retires late answers after replacement without withdrawing the request", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [literal.name, bytes.name] }));
+  await act(() => { void b.group.open(); });
+  await act(() => b.replace({ entries: [{ ...literal }, { ...bytes }] }));
+  await act(() => b.sent[0].answer.resolve([delivered, delivered]));
+  assert.equal(b.group.state, undefined);
+  assert.equal(b.sent[0].request.gaveUp, undefined);
+  await act(() => { void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath, bytePath], [literalPath, bytePath]]);
 });
 
 test("a fresh listing can reuse the same row object for a different file with the same name", async t => {
@@ -1002,3 +1123,71 @@ test("an invocation while busy cannot repeat the handoff if the reply reaches th
   });
   assert.deepEqual(b.sent.map(job => job.paths), [[literalPath]]);
 });
+
+test("Open keeps the file press across layout, then the viewer choice uses its own press", async t => {
+  const b = await rowBrowser(t);
+  const first = b.press;
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+    assert.equal(b.sent.length, 0);
+    b.press = {};
+    b.current.invoke([bytes.name]);
+  });
+  assert.equal(b.taken.length, 1);
+  assert.equal(b.sent.length, 1);
+  assert.equal(b.sent[0].request.kept, first);
+  assert.equal(b.sent[0].atCall, b.press);
+  assert.deepEqual(b.sent[0].paths, [bytePath]);
+  const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+  await act(() => b.sent[0].answer.resolve([choice]));
+  b.press = {};
+  await act(() => {
+    void b.current.opening.openWith(imageApp.id);
+    assert.equal(b.sent.length, 2);
+    assert.equal(b.sent[1].id, imageApp.id);
+    assert.equal(b.sent[1].atCall, b.press);
+    assert.equal(b.sent[1].request.kept, undefined);
+  });
+  assert.equal(b.taken.length, 1);
+});
+
+for (const [change, invalidate] of [
+  ["selection", b => b.view.update({ selected: [bytes.name] })],
+  ["listing with the very same rows", b => b.replace({ entries: [literal, bytes, child, image] })],
+  ["held refresh", b => { b.refreshing = true; }],
+]) {
+  test("group Open refuses a changed " + change + " before render", async t => {
+    const b = await rowBrowser(t);
+    await act(() => b.view.update({ selected: [literal.name, bytes.name] }));
+    const old = b.group;
+    assert.equal(old.canOpen, true);
+    await act(() => {
+      invalidate(b);
+      void old.open();
+    });
+    assert.deepEqual(b.sent, []);
+    assert.equal(b.group.state, undefined);
+  });
+
+  test("an old viewer choice cannot launch or write before render after a changed " + change, async t => {
+    const b = await rowBrowser(t);
+    await act(() => {
+      void b.current.opening.open();
+      assert.equal(b.sent.length, 1);
+      assert.equal(b.sent[0].request.kept, undefined);
+    });
+    const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+    await act(() => b.sent[0].answer.resolve([choice]));
+    const old = b.current.opening;
+    await act(() => {
+      invalidate(b);
+      void old.setDefaultAndOpen(imageApp.id);
+      void old.openWith(imageApp.id);
+    });
+    await act(() => { void b.current.opening.openWith(imageApp.id); });
+    assert.equal(b.sent.length, 1);
+    assert.deepEqual(b.writes, []);
+    assert.deepEqual(b.taken, []);
+  });
+}

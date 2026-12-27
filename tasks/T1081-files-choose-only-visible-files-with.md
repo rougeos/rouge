@@ -1,12 +1,11 @@
 ---
 id: T1081
 title: Files — Choose only visible files with Select All in Attach
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Keep navigation and deliberate mixed selections separate. Do not drop files sile
 
 - [x] Reproduce in an Open request for several files with a folder, regular files, a folder link and an unavailable row. Select All chooses only eligible visible files in displayed order, including after search, filter or sort changes.
 - [x] Check the exact ordered answer and the 1,000-file limit. No silent truncation, submission of a mixed selection or stale action. Retain folder navigation, single-file and Save behavior. Run focused controller checks and types.
-- [ ] Review the controller, verify both Linux targets and land with Kit. Real keyboard and menu wiring stays in T659.
+- [x] Review the controller, verify both Linux targets and land with Kit. Real keyboard and menu wiring stays in T659.
 
 ## Log
 
@@ -43,3 +42,13 @@ Keep navigation and deliberate mixed selections separate. Do not drop files sile
 - 2026-12-23T22:29Z Kit confirmed that c02cc60c3 follows T1078 in the next combined run. The current run covers T1072 and earlier changes.
 - 2026-12-24T02:26Z Kit landed 1b9969df1 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
 - 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z checked: Review the controller, verify both Linux targets and land with Kit. Real keyboard and menu wiring stays in T659.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Select All in Attach uses the visible eligible files in display order and preserves the 1,000-file limit. Keyboard and menu wiring remain in T659. Landed at 1b9969df1.
+
+Both Linux suites passed. Kit landed the change before the x86_64 result.

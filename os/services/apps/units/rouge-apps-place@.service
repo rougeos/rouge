@@ -1,0 +1,45 @@
+# The second half of an install or an update, for rouge-apps: it puts in place
+# what the first half got. It removes an app, too, and cleans up. One task on
+# its standard input.
+#
+# What is not here, and why:
+# - None of the mounts, for the reason that rouge-apps-rules@.service gives.
+# - No Landlock. Some apps bring a script of their maker's that unpacks what
+#   the source may not pass on itself. Flatpak runs it in a sandbox without
+#   the person's files and without a network, and a process under Landlock
+#   cannot make that sandbox.
+# So the person's files are open to Flatpak's own code here, as they are to a
+# `flatpak install` in a terminal. In return it has no way out: no network, and
+# no connection to any service of the session or of the machine.
+[Unit]
+Description=Apps are put in place
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-apps/rouge-apps --place
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+# The sandbox's own: it brings up its loopback, and is given a socket.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictRealtime=yes
+LockPersonality=yes
+# A maker's script may be a 32-bit program on x86_64. Elsewhere the second word
+# changes nothing.
+SystemCallArchitectures=native x86
+SystemCallFilter=@system-service @mount
+# No connection. A 32-bit program has a second way to ask for one, socketcall,
+# whose filter cannot tell what is asked. With io_uring there is a third.
+SystemCallFilter=~connect socketcall io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+MemoryMax=2G
+MemorySwapMax=0
+TasksMax=256
+# A script that never ends. A cut is safe: the old build or the new one is
+# there.
+RuntimeMaxSec=1h

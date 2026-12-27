@@ -272,8 +272,9 @@ What was built otherwise than written above:
   never answers stops its own folder and nothing else.
 - **Every folder is read again every five minutes.** No watch sees all that can change what a folder
   says, a folder above it replaced among them. It is the one thing done by the clock.
-- **Flatpak's folders are found by the helper itself.** The compositor starts the bar without
-  `XDG_DATA_DIRS`, so the list the session has never reaches it.
+- **Flatpak's folders are found with no variable.** The compositor starts the bar without
+  `XDG_DATA_DIRS`, so the list the session has never reaches it. What starts an app has the same rule,
+  from the same file (`crates/core/src/app_folders.rs`, T1284), so a listed app can be started.
 - **`/usr/lib/rouge/apps` is not watched.** The image does not change while it runs.
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.

@@ -97,4 +97,4 @@ The test requests answer only on the headless backend started with
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |
 | Probe at the protocol level on our desktop (the compositor's probe client, `log FILE`) | yes, used by the replay's check |
-| Probe app on our desktop as a kit app (framework level) | not yet |
+| Probe app on our desktop as a kit app (`kit/apps/demo`, `npm run touchpad-probe`), and the framework's log | yes, checked by the kit part `probe-log` |

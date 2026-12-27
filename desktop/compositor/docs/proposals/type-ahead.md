@@ -49,8 +49,10 @@ after its request ends the token, as today.
 
 It starts when the token is made. The launcher asks for it in its handler of Return, before it closes.
 A key typed between the token and the closing counts already as typed for the app, though the panel is
-still there. One typed between Return and the token goes to the launcher, and ends the press: nothing is
-held then. That gap is an app's answer to one key, under 10 ms on an idle machine
+still there. One typed between Return and the token goes to the launcher, and is lost.
+If the launcher has read it by the time it asks, the token names that key: the hold begins, and counts as
+typed for already. If it is still on its way, the token names a press that is over: nothing is held then, and
+what follows goes to the window behind. That gap is an app's answer to one key, under 10 ms on an idle machine
 ([held-input.md](../../../../kit/docs/proposals/held-input.md)), and a person's next key comes later
 **(E)**.
 

@@ -25,7 +25,7 @@ case we see space around)."
   of the display (the owner, section 3). Preview gives the picture's own width and height.
 - **Two things differ from what was expected.** A picture too big for the screen should keep its
   shape, or nearly every camera photo opens with bands at its sides (section 2). And a window for
-  each document needs several windows in one app, which the framework does not have (section 5).
+  each document needs several windows in one app, which came later, with T820 (section 5).
 
 ## 1. What an app writes
 
@@ -181,16 +181,13 @@ What T565 has to hold for this to work (P):
 | The app runs with no window, and a document is opened from the dock or the launcher | the app renders a `<Window>`: the same |
 | The document in an open window is replaced | the window keeps its size |
 | The app removes its `<Window>`, and renders another later | a new window, sized by its own prop |
-| The app replaces its `<Window>` in one commit (another `key`) | the same window, which keeps its size: it is not closed and opened again (R) |
-| A window for each document, side by side | **not possible yet** |
+| The app replaces its `<Window>` in one commit (another `key`, the same `id` or none) | the same window, which keeps its size: it is not closed and opened again (R) |
+| A window for each document, side by side | each `<Window>` with an `id` of its own is sized by its own prop (T820) |
 | macOS | the same prop and the same result; each start is its own process there today (R) |
 
-**The gap.** The apps side leans to a new window for each document, and asks the owner (T685). An app
-has one window for now: a second `<Window>` is not drawn, and a line says so (R). Several windows
-are step 5 of [app-lifetime.md](app-lifetime.md) (its section 3), which is designed there and not
-built. If the owner chooses that, Preview waits for it; this prop does not change. Until then
-Preview does not replace an open document without saying so, as a way around the missing windows
-(the apps side, 2026-12-23).
+**A window for each document.** The apps side leans to that, and asks the owner (T685). Since T820 an app
+may render several `<Window>`s ([several-windows.md](several-windows.md)), so nothing stands in its way
+here; this prop did not change for it.
 
 A new window never takes the size of the one before it in the same process. The renderer keeps the
 last size asked when it makes a window again (R), so the backend gives a window without the prop

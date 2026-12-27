@@ -187,10 +187,16 @@ class VM:
             self.logf.close()
 
     def power_cut(self):
-        """Kill QEMU at once, as pulling the power would. The software TPM is
-        stopped too and keeps its state for the next boot."""
+        """Kill QEMU at once, as pulling the power would, and the software TPM
+        with it: asked to stop (SIGTERM), swtpm would not be a chip that lost
+        power. It keeps its state, written as each command completes, for the
+        next boot."""
         if self.proc and self.proc.poll() is None:
             self.proc.kill()
+        if self.swtpm and self.swtpm.poll() is None:
+            self.swtpm.kill()
+            self.swtpm.wait()
+        if self.proc:
             self.proc.wait()
         self.stop()
 

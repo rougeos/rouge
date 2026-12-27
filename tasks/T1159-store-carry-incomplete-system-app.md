@@ -1,11 +1,11 @@
 ---
 id: T1159
 title: Store — Carry incomplete system app readings through the Kit apps reader
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:48Z
+updated: 2026-12-24T05:05Z
 parent: T1156
 ---
 
@@ -38,3 +38,14 @@ Agree with OS on the answer for List and Look. Carry the difference between a co
 - 2026-12-24T01:48Z Both architectures pass at 27948c9c3 (gh-51485401714 arm64, gh-51485450332 x86_64): types, the system package 91, the App Store 40, Files' removal 9, no failure.
   - Not seen yet: the service's answer from a real image whose apps cannot be read. That comes with T1158's run.
   - Ready for the coordinator.
+- 2026-12-24T02:58Z The service's interface file is on main (T1158): the test's stand-in lines are gone, on kit/t1159-service-file.
+  - The test now reads the file by its settled name only, with no stand-in for the two new fields.
+  - New: every answer recorded from the service (os/tests/apps-service-answers) is read, and nothing in it is lost as not known.
+  - 13 tests pass on the Mac, none skipped; three faults put in the reader are each seen by both tests.
+  - Only a test changed, so no hosted run was made.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 381dab0ba and 2b7ac522e; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

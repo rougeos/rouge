@@ -1,11 +1,11 @@
 ---
 id: T810
 title: Compositor: the wallpaper as a picture, with no program of its own
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:33Z
+updated: 2026-12-25T07:13Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
 
 ## Done when
 
-- [ ] The compositor draws the wallpaper from a picture on every screen and scale, with the rounded areas as today; checked on both renderers
-- [ ] The blur behind windows and the wallpaper's tint (T612) read the same picture
-- [ ] No background program runs in the session; memory before and after measured on the test PC
+- [x] The compositor draws the wallpaper from a picture on every screen and scale, with the rounded areas as today; checked on both renderers
+- [x] The blur behind windows and the wallpaper's tint (T612) read the same picture
+- [x] No background program runs in the session; memory before and after measured on the test PC
 
 ## Log
 
@@ -97,3 +97,21 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - Part 2, a chosen picture: it waits for a setting that chooses one; the coordinator places it with the Settings work (message 6423).
 - 2026-12-23T14:33Z Part 1 is on main as 9eb77bb1: a gradient drawn by the compositor, no program for it. The six breaks on purpose were each seen to fail (job 8e30). The pictures were looked at by the coordinator in light and dark at scale 2.
   - Part 2, a picture the person chooses, waits for the setting that chooses it. The memory on the test PC is measured with the image that carries this pin.
+- 2026-12-25T07:03Z The image's part is done: the background program left the image with the desktop's pin (01cdc0a66, on main), and the image test G3 checks that none is installed or runs while the gradient is on the screen. The branch kit/t810-image (b49f9aa40) is no longer needed for it.
+  - Two things are left, and no work is under way:
+  - Memory before and after on the test PC, which needs whoever has that machine.
+  - Part 2, a picture the person chooses. No setting for it exists yet; the plan keeps it with the Settings work.
+  - Proposed: part 2 becomes a task of its own with the setting, so that this one can close.
+- 2026-12-25T07:13Z checked: The compositor draws the wallpaper from a picture on every screen and scale, with the rounded areas as today; checked on both renderers
+- 2026-12-25T07:13Z checked: The blur behind windows and the wallpaper's tint (T612) read the same picture
+- 2026-12-25T07:13Z checked: No background program runs in the session; memory before and after measured on the test PC
+- 2026-12-25T07:13Z done
+
+## Result
+
+The compositor draws the wallpaper itself, and no program of its own runs for it any more.
+
+- On main since 9eb77bb10, in the image since 01cdc0a66. The step `wallpaper` passes on both renderers in every desktop run, at scales 1 and 1.75 and the shrinking way; six breaks on purpose were each seen to fail.
+- The blur behind windows and the wallpaper's tint (T816, T815) read the same picture.
+- Memory, read on the test PC: the desktop took 422 MB with the background program and 339 MB without it, the bar and the launcher in one program by then (T809).
+- Only one screen is built today (T985). The picture a person chooses is T1528.

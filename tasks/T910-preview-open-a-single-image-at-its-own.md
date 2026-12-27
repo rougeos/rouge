@@ -1,12 +1,11 @@
 ---
 id: T910
 title: Preview — Open a single image at its own size in a real window
-status: in-progress
+status: done
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:50Z
-blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing. T1120 covers the zoom interaction separately.
+updated: 2026-12-24T05:06Z
 parent: T643
 ---
 
@@ -128,3 +127,13 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-24T00:06Z Apps verified the signed two-file change, compared the two sources with the hosted run and sent c5cc982f3 to Kit. Keep this first-image window separate from the motion design in T1120.
 - 2026-12-24T00:12Z Kit included the approved opening change as 1e84cfb22 in its seventh integration tree. The Mac passed types and 25 plain tests with two skips. Both Linux results are pending.
 - 2026-12-24T02:50Z Verified that 1e84cfb22 in kit/joint-g0 carries the reviewed c5cc982f3 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as d8c3c17a4 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Preview sizes the first window from the image dimensions and shares its title with the desktop. One image pixel maps to one point at Actual Size. A late answer leaves an already visible window alone.
+
+The development image launch, window choices and gesture review remain separate in T844, T685 and T1120.

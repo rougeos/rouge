@@ -13,7 +13,7 @@ struct Fake {
 }
 
 impl Inspector for Fake {
-    fn tree(&self) -> Result<InspectNode, String> {
+    fn tree(&self, _surface: Option<&str>) -> Result<InspectNode, String> {
         Ok(InspectNode {
             id: Some("root".into()),
             role: "group".into(),
@@ -39,7 +39,7 @@ impl Inspector for Fake {
     fn wait_idle(&self, _timeout_s: f64, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
-    fn frames(&self) -> Result<u64, String> {
+    fn frames(&self, _surface: Option<&str>) -> Result<u64, String> {
         Ok(42)
     }
 }
@@ -78,7 +78,7 @@ fn answers_each_op() {
     // Reduced motion, the same: refused by the default, and a value that is not a boolean.
     assert!(handle(&f, r#"{"op":"reduced_motion","on":true}"#)["error"].is_string());
     assert!(handle(&f, r#"{"op":"reduced_motion","on":"yes"}"#)["error"].as_str().unwrap().contains("true, false or null"));
-    let t = f.tree().unwrap();
+    let t = f.tree(None).unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
     // This stand-in reports no drawing: the default refuses.
     assert!(handle(&f, r#"{"op":"drawn","id":"inc"}"#)["error"].is_string());
@@ -103,7 +103,7 @@ fn serves_on_a_socket() {
 struct Moving;
 
 impl Inspector for Moving {
-    fn tree(&self) -> Result<InspectNode, String> {
+    fn tree(&self, _surface: Option<&str>) -> Result<InspectNode, String> {
         Ok(InspectNode::default())
     }
     fn act(&self, _id: &str, _action: Action, _surface: Option<&str>) -> Result<(), String> {
@@ -115,7 +115,7 @@ impl Inspector for Moving {
     fn wait_idle(&self, _timeout_s: f64, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
-    fn frames(&self) -> Result<u64, String> {
+    fn frames(&self, _surface: Option<&str>) -> Result<u64, String> {
         Ok(0)
     }
     fn drawn(&self, ids: &[String], _surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {

@@ -73,10 +73,11 @@ export const useDialogRows = controller(function useDialogRows(
     if (current.current !== createFolder || following.current) return "inactive";
     const operation = following.current = {};
     try {
-      if (!await request.createFolder(state, name)) return "inactive";
+      const created = await request.createFolder(state, name);
+      if (!created) return "inactive";
       const next = request.get();
       if (following.current !== operation || !next || next.selected !== state.selected
-        || !next.snapshot || next.snapshot.error || cache.get(next.path) !== next.snapshot) return "created";
+        || !created.confirmed || next.snapshot !== created.confirmed || cache.get(next.path) !== next.snapshot) return "created";
       const row = folderRows(next.visible, next.direction, navigation.search).byName.get(name);
       if (row?.kind !== "directory") return "created";
       request.update(next, { selected: [name] });

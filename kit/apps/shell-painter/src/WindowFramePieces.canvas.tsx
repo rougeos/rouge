@@ -30,6 +30,10 @@ const CONTROL = 20;
 const CONTROL_START = 9;
 const TITLE_INSET = 81;
 
+/** The shadow's size as the compositor asks it, in points: the largest reach, and for the active
+ *  window how much of the window is inside each corner and the room for its blur's end. */
+const SHADOW = { reach: 59, inside: 60, fade: 8 };
+
 /** The entries' place in the canvas: beside the desktop's other pieces. */
 const OPTIONS = { group: "Desktop/Window frame", size: "content" as const };
 
@@ -169,13 +173,13 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   const titleWidth = WINDOW.width - 2 * TITLE_INSET;
   const titlePiece = await ask("Title", { piece: "title", width: titleWidth, height: BAR, isActive, title });
   const mask = await ask("Corner mask", { piece: "cornerMask", width: RADIUS, height: RADIUS, radius: RADIUS });
-  // The shadow at the size its token needs (the compositor on main asks for a smaller one, and
-  // the painter refuses it): twice its reach and its corner's whole curve, plus one. A continuous
-  // corner runs 1.25 times its radius, here with the line one point outside the window.
-  const probe = paint({ piece: "shadow", width: 1, height: 1, pixelWidth: 1, pixelHeight: 1, scale, appearance, isActive, radius: RADIUS });
-  const reach = "reach" in probe ? probe.reach ?? 0 : 0;
-  const side = (2 * px(reach + Math.ceil(1.25 * (RADIUS + 1) - 1)) + 1) / scale;
-  const shadow = await ask(`Shadow (reach ${reach})`, { piece: "shadow", width: side, height: side, isActive, radius: RADIUS });
+  // The shadow at the size the compositor asks it at (`shadow_key`, desktop/compositor/src/frames.rs):
+  // twice the largest reach and the corner's whole curve, plus one. A continuous corner runs 1.25
+  // times its radius, here with the line one point outside the window. The active window's holds
+  // more of the window, and room for its wide blur to end (T832).
+  const inside = isActive ? SHADOW.inside + SHADOW.fade : Math.ceil(1.25 * (RADIUS + 1) - 1);
+  const side = (2 * px(SHADOW.reach + inside) + 1) / scale;
+  const shadow = await ask("Shadow", { piece: "shadow", width: side, height: side, isActive, radius: RADIUS });
 
   const w = px(WINDOW.width);
   const h = px(WINDOW.height);

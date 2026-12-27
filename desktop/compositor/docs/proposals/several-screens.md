@@ -1,7 +1,8 @@
 # Several screens
 
-Design for task T985, accepted by the coordinator on 2026-12-23. Nothing here is built. It is the
-base that T121 (screens do not flash) and T122 (layouts remembered for each monitor) stand on.
+Design for task T985, accepted by the coordinator on 2026-12-23. Step 1 of section 10 is built;
+nothing else here is. It is the base that T121 (screens do not flash) and T122 (layouts remembered for
+each monitor) stand on.
 
 The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much as possible like
 macOS, where the connected monitors don't flash when plugging in a new one."
@@ -25,29 +26,45 @@ from use and not read or measured, **(E)** a judgement or an estimate.
 
 ## 2. What of today's code says "the output"
 
-Counted in `src/` at the base of this branch, tests left out: reads of the one output, of its area,
-its scale or its refresh interval.
+Counted on 2026-12-25 in `src/` of main at `1111db40b`, before step 1. Counted: `self.`, `state.`,
+`comp.`, `c.` and the scene macro's `$c.`, each followed by `output`, `scale()`, `draw_scale()`,
+`scale_way()`, `scale_way_note()` or `frame_duration()`; and every call of `output_rect()` or
+`usable_rect()`. Left out: comments, the definitions, and each file's test module.
 
 | File | Reads | Functions | What they need |
 | --- | --- | --- | --- |
-| `render.rs` | 26 | 17 | the screen being drawn |
-| `state.rs` | 25 | 21 | a window's or a layer surface's screen; the pointer's |
-| `scale.rs` | 25 | 15 | one screen's scale, and its windows only |
-| `control.rs` | 21 | 2 | a list of screens, and a name in each command |
-| `udev.rs` | 16 | 8 | the screen a page flip is for; the pointer's bounds |
-| `mode.rs` | 15 | 9 | the window's screen |
-| `backend.rs` | 8 | 4 | the screen being drawn |
-| twelve others | 31 | 19 | mostly the window's screen |
-| **all: 19 files** | **167** | **95** | |
+| `scale.rs` | 28 | 15 | one screen's scale, and its windows only |
+| `state.rs` | 24 | 19 | a window's or a layer surface's screen; the pointer's |
+| `control.rs` | 23 | 2 | a list of screens, and a name in each command |
+| `render.rs` | 16 | 11 | the screen being drawn |
+| `mode.rs` | 13 | 10 | the window's screen |
+| `backend.rs` | 4 | 4 | the screen being drawn |
+| `udev.rs` | 3 | 2 | the screen a page flip is for; the pointer's bounds |
+| fifteen others | 39 | 27 | mostly the window's screen |
+| **all: 22 files** | **150** | **90** | |
 
-Besides these, state that belongs to one screen is kept once (R):
+(The count of 2026-12-23 said 167 reads in 95 functions of 19 files. It was made another way, so the
+two do not compare.)
 
-- 14 fields of `Comp`: whether a frame is wanted and queued, failed frames, the last empty pass, the
-  start of the pass, the overdue callbacks' timer, the last refresh, the frame log, the apps' share
-  of the damage, the space kept for the shell (two), the last usable area, the rounded corners, the
-  arrow's picture.
-- 5 of `Udev`: the flip in flight, its watchdog, the connector, the mode's size, and the blur's and
-  the shrunk picture's cache. The headless backend has the same.
+Besides these, state that belongs to one screen was kept once (R). Since part 1 of step 1 these 18
+fields of `Comp` are in `screens::ScreenState`: whether a frame is wanted and queued, failed frames, the
+last empty pass, the start of the pass, the overdue callbacks' timer, when a pass draws and its timer,
+the blur's timer, the last refresh, the frame log, the space kept for the shell (two), the last usable
+area, the rounded corners, the arrow's picture, the apps' share of the damage and the grips' tints.
+
+- **The backend's own** stay in the backend, together in one struct, each backend's `Head`: in
+  `Udev` the output of the card, the connector, the mode's size, the flip in flight, its watchdog, and
+  the blur's and the shrunk picture's cache. The headless backend has the same kind of thing. There is
+  one `head` today.
+- **Three hold what the last frame showed,** and a second screen drawn in turn must not overwrite
+  them. Since part A of step 2 how each window's corners were cut (`round_shown`) and the pieces
+  wanted of the painter are kept for each screen. The popups shown (leaving.rs) each kept their screen
+  already.
+- **The rounded corners' setting** moved with their pictures. It is the desktop's, so step 2 gives it
+  to every screen.
+- **`schedule_redraw()`** asks every screen for a frame. A caller that knows its screen is to say so
+  in step 2: at 120 frames a second a pass on a second screen that finds nothing to draw still takes
+  time from the first one's, on the same thread.
 
 What already takes several (R): the library's `Space` holds any number of outputs at places in one
 plane of points, and sends each surface its enter and leave. Layer surfaces are kept by output.
@@ -208,7 +225,8 @@ do badly with no screen at all (K). The compositor keeps its place and size, dra
 them to the next screen that comes.
 
 **The lid.** With a monitor connected, a closed lid takes the laptop's panel away like any screen,
-and the monitor becomes the main one. Whether the machine then stays awake is question 3.
+and the monitor becomes the main one. The machine then stays awake while the charger is connected
+too, as on a Mac (D427).
 
 The owner's D172 asks for the principles of window placement to be agreed before they are built. So
 the return in this section waits for question 2 (section 11). The first half does not: without it a
@@ -277,12 +295,171 @@ Each lands alone. Steps 1 to 3 give a person nothing to choose.
 | 5 | The return, the lid. After the answers of section 11. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
 | 6 | The person's part: arrangement and main screen in Settings, a scale kept for each monitor, the bar on every screen. | With the Settings and shell tasks. |
 
-The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
-is chosen in one function.
+**Part 2** told every reader of the screen, its scale, its room and its refresh which screen it is
+asked of. Where a function knows what it means, it asks by that name: `main_screen`, `window_screen`,
+`surface_screen`, `pointer_screen`, all of them the one screen today.
 
-Step 1 is large and dull, and it touches files that others work in. It is done in one go right after
-tree E has landed, at an hour the coordinator gives, with the other compositor branches held. Until
-then nothing of it is written.
+**Measured after part 1** (2026-12-25, one hosted runner, five runs of each build by turns): frame
+times are those of before it, but for one. Rounded windows on the card's painter took 5.76 ms where
+they took 5.72, slower in all five runs, so a real difference on that runner.
+
+**Looked at in part 3** (2026-12-25): the code before part 1 and four of part 1's builds, the last with
+all of its code, ten runs of each by turns on one runner, that picture alone. The median was 5.89 ms
+before part 1 and 5.84 to 5.85 ms with its commits. So no commit of part 1 makes it slower there, and
+nothing was changed for it.
+
+**Measured after part 3** (2026-12-25, five runs of each by turns, the code before it and after):
+every picture's median is within 0.04 ms of what it was on both painters, and rounded windows on the
+card's painter took 5.74 ms both times.
+
+**Part 3** finished step 1. `Comp::output` is gone, and a screen's frames are told which screen from
+the event that starts them to the last callback. `ScreenId::ONLY` is left where a screen is made or
+asked for by name (screens.rs), and where the card's backend makes its one head.
+
+**Step 2 is built in four parts:** (A) what was right only with one screen; (B) screens come; (C)
+screens go; (D) the pacing of two screens and what the second one costs.
+
+**Part A** is built. Each surface and client is told its own screen's scale, a change of scale closes
+the popups and moves the windows of that screen alone, and a popup whose screen is gone leaves no
+picture. A client has one factor for its points (app_scale.rs): one with windows on two screens takes
+that of one of them, which is step 4's question.
+
+**Part B** is built: headless screens are added by the control socket, each right of the last
+(`test_screen_add`), and their size, rate and scale are changed with windows open (`test_screen_set`,
+`set_scale`): those to the right move with their windows. Each screen keeps its own of the lock's
+cover, and locked is said once every screen has it. A commit asks for a frame of the screens that show
+its surface, and of no other. The check's `screens` and `screens_own` steps hold it.
+
+**Part C** is built: screens go (`test_screen_remove`). The windows of one that goes are on the main
+screen, at the same place in proportion and in the same order, and the pointer is on the nearest point
+left. A layer surface that named the screen is closed; one that named none moves with its room to the
+next main screen. A move, a resize or a menu there ends, a drag of something goes on, and nothing is
+left counted as the gone screen's: the lock's bits, what a surface was shown through, and the output
+it was told of frames by. Apps are told the output is withdrawn and can still ask about it for 5 s.
+The last screen is not withdrawn: it stays dark, windows hear at the slow pace that they may draw, a
+locked session counts as covered, and the next screen takes over its name with its own size and
+scale. Each window that moved keeps the name of its screen and its place on it, for step 5. The
+check's `screens_go` step holds it.
+
+**Part D** is built: a pass goes through the windows that reach its screen, by their surfaces,
+popups, bar, shadow and leaving pictures; of two passes that are due, the one whose refresh is nearest
+is drawn first; and what happens on one screen asks no frame of another. The check's `screens_pace`
+step holds it.
+
+**Measured after part D** (2026-12-25, a hosted arm64 runner with no graphics card, medians of five):
+our processor time for a pass of a first screen with 3 windows, with more windows on a second screen.
+
+| Windows on the second screen | CPU painter, before | after | card's painter (in software), before | after |
+| --- | --- | --- | --- | --- |
+| no second screen | 79 us | 81 us | 245 us | 253 us |
+| 0 | 80 us | 89 us | 254 us | 256 us |
+| 5 | 105 us | 93 us | 274 us | 257 us |
+| 20 | 176 us | 135 us | 348 us | 329 us |
+| 60 | 390 us | 261 us | 634 us | 463 us |
+
+The time **still grows** with the other screen's windows, by about 3 us a window where it grew by
+about 5. What is left, and what could be cut of it, is in [frame-cost.md](frame-cost.md), cuts 8
+and 9.
+
+**One thread for both.** A 120 Hz screen beside a busy 60 Hz one missed none of its 481 refreshes in
+4 s when the second's pass took 0, 1 or 3 ms. At 6 ms it missed none or half of them, by how the two
+screens' refreshes happen to fall: a pass of 6 ms that begins just before the first's refresh takes
+most of its 8.3 ms. What would cure it, none of them built:
+
+- **Both passes in one go,** the two screens composed before either is waited on. It saves a turn of
+  the loop, not the second pass's time, so it asks little and cures little.
+- **A split pass:** the second screen's drawing stops when the first is due and goes on after it. It
+  asks for a scene that stays as it was in between, and for drawing that can be stopped.
+- **A thread for each screen,** each with its own painter. It asks for the windows' state to be read
+  by two threads, or copied for each pass, and for the card's buffers to be shared between them. It is
+  the only one that also helps when both screens are slow.
+
+**Not yet, with several screens:**
+
+- A window that changes screen is told the new scale at its next commit; the order of section 4 is
+  step 4's.
+- A client has one scale factor for its points (app_scale.rs): step 4.
+- Full screen does not use the screen an app names, and a new window does not look for the screen of
+  the press that started it (section 3).
+- The launcher and the shell's layer surfaces that name no output are on the main screen, until
+  step 6.
+
+**Step 3, part A** is built, behind `ROUGE_COMPOSITOR_SCREENS=all`, off: every connector with a
+monitor at the start is a screen, the built-in panel first, then the others after its first frame.
+With the switch on, every screen has a `DrmCompositor` of its own in place of the output
+manager's output, whose making ends with a commit that waits for the screen's next refresh. On a
+virtual card, taking up a screen that a thread had lit held our thread 1.3 to 1.5 ms that way and
+19.7 ms with the manager. Apps are told the monitor's maker and model. No app's own picture is
+shown on a plane with two screens.
+
+**Part B** is built behind the same switch: at each of the kernel's notices the connectors are read
+again and the screens made to match, so only the latest state counts, however many notices there
+were. A screen whose monitor is gone lets its planes and CRTC go; a CRTC with a frame still in
+flight is given to no other until that frame's end has been heard, or given up. The last screen
+stays for apps, dark, until a monitor comes. A new screen is set up on our own thread, which holds
+it for as long as that takes.
+
+**Part C1:** after a notice a thread of its own asks the monitors, and our loop only reads what the
+kernel then holds. Whether that is enough turns on the kernel's locks (read in its source, the
+`drivers/gpu/drm` folder of its main line, 2026-12-26):
+
+- A probe holds the card's `mode_config.mutex` (`drm_mode_getconnector`, `drm_connector.c`) and,
+  for as long as it asks the monitor, `connection_mutex`
+  (`drm_helper_probe_single_connector_modes`, `drm_probe_helper.c`).
+- Our ordinary page flip names planes and the CRTC's `ACTIVE` and `VRR_ENABLED` (the library's
+  `page_flip`, `src/backend/drm/surface/atomic.rs`), no connector and no mode. The kernel takes
+  `connection_mutex` for a commit that adds a connector (`drm_atomic_get_connector_state`,
+  `drm_atomic_add_affected_connectors`, `drm_atomic.c`), and adds them on its own only where a
+  CRTC needs a mode set (`drm_atomic_helper_check_modeset`, `drm_atomic_helper.c`). So a flip
+  does not wait for a probe in the kernel's common code. A driver's own check may take that lock;
+  none was read.
+- Reading any object's properties takes every modeset lock (`drm_mode_obj_get_properties_ioctl`,
+  `drm_mode_object.c`), and reading a connector without asking it takes `mode_config.mutex`. So
+  while the thread lives, our loop reads neither.
+- A virtual card answers a probe at once: that our flips run on beside a slow one is to be seen
+  on real monitors.
+
+**Part C2:** the same thread lights each new screen, one at a time. Our thread makes the screen's
+compositor first (test commits only) and a black picture in the format and layout its frames will
+have; the worker sets the mode with it (an atomic commit that names that screen's connector, CRTC
+and primary plane alone); our thread then takes it up, and its first frame is a page flip. A screen
+that is then not as it was set up stays dark with a warning until the next notice: a mode is never
+set on the drawing thread. A page flip refused while a mode is being set counts as no failure and is
+asked for again. A screen lit while the session went behind is dropped, and set up anew at the
+return.
+
+**Part C3:** a screen the card refuses, at the library's test commits or at the thread's commit, is
+tried again once every screen has shown a frame with no plane but its first, then in each smaller
+size of its own, the largest first; the other screens keep their planes off until it is in. If
+nothing is taken it stays dark, with one line, until the next notice. A thread that has not ended in
+ten seconds is given up: what it was lighting stays dark, it is never joined, and no other starts
+while it lives; one that died with no word is found so then, and the screens are followed again.
+
+**Part D:** another session in front, and sleep, are one way back: the card is activated, then the
+connectors are read again before a frame is handed to any screen. The main monitor gone meanwhile
+leaves its screen dark until a monitor is there, where the manager's one screen is tried again and at
+last ends us. The new screen's black picture is made by the renderer, not zeroed by the processor,
+and the thread switches off a cursor or an overlay left on the CRTC it lights (nothing else does:
+the card is opened, and taken back, without a reset). A screen that goes is switched off by the
+thread too, before another is lit; its surface ends once that is done. (On a virtual card the
+drawing thread was held a whole refresh when it did this itself.)
+
+Not built: a check of sleep and other sessions, which the harness cannot do (its seat daemon opens no
+card to a session that is behind): the rules are unit tests. Seen on virtual cards only, which set a
+mode at once and never refuse a flip or a screen (the refusals are planted). To be seen on real
+monitors:
+
+- a return from another session, and from sleep, with two screens;
+- a monitor pulled, and one plugged in, while behind or asleep, the main one included;
+- a monitor unplugged and plugged in again within a second (its old screen still being switched
+  off while the new one waits);
+- a monitor unplugged while the lid's screen is asleep;
+- how long the drawing thread is held when a screen is set up and when it is let go (both are
+  logged).
+
+Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
+screen's state moved into its struct; then the readers in the files nobody else is changing; then the
+rest.
 
 **On real hardware** the test machine has one screen (D171's record). A second needs a monitor or a
 dummy plug. The kernel can also be told that a connector is in use, which may be enough to measure
@@ -290,9 +467,8 @@ the wait of section 5 on HDMI (E).
 
 ## 11. Questions for the owner
 
-**All three are held** (the coordinator, 2026-12-23). Questions 1 and 2 are asked when step 2 works and
-there is something to see. Question 3 is about sleep, which is the base system's: its coordinator is
-asked first. None of them blocks steps 1 to 4.
+**Questions 1 and 2 are held** (the coordinator, 2026-12-23): they are asked when there is something to
+see. Neither blocks steps 1 to 4. Question 3 is answered.
 
 1. **Is the menu bar on every screen, or only on the main one?** My pick: on every screen, in step 6.
    On macOS it is, unless changed (K). Until then only on the main one. The dock stays on one screen.
@@ -302,9 +478,8 @@ asked first. None of them blocks steps 1 to 4.
 2. **When a monitor is unplugged, its windows move to the screen that is left. When it is back, do
    they return by themselves?** My pick: yes, each to its old place, but not one that you have moved
    meanwhile. This is a first principle of D172.
-3. **A laptop with a monitor connected: does closing the lid put it to sleep?** You said "Always
-   sleep" (D135), and the case of a monitor was not named. My pick: it goes on, on the monitor, and
-   sleeps when the monitor is unplugged. macOS goes on too (K).
+3. **A laptop with a monitor connected: does closing the lid put it to sleep?** Answered on 2026-12-26
+   (D427): "As on a Mac: it stays on while both the monitor and the charger are connected."
 
 Left to later tasks: several desktops, and whether each screen has its own (T629); the same picture on
 two screens; a variable refresh rate; color for each screen.

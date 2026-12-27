@@ -123,7 +123,7 @@ impl Comp {
         self.opening.press = press;
         let panel = self.launcher.opening();
         let until = self.activation.presses.made(press).map(|at| at + self.opening.life).filter(|u| *u > Instant::now());
-        let Some(until) = until.filter(|_| panel.is_some() || self.exclusive_layer().is_none()) else { return };
+        let Some(until) = until.filter(|_| panel.is_some() || !self.keyboard_is_kept()) else { return };
         self.opening_over("another app opens");
         let timer = self.handle.insert_source(Timer::from_deadline(until), |_, _, state| {
             if let Some(w) = &mut state.opening.wait {
@@ -157,7 +157,7 @@ impl Comp {
     /// that takes it exclusively nor a menu has it.
     pub fn opening_take(&mut self) {
         let kb = self.seat.get_keyboard().unwrap();
-        let is_held = self.exclusive_layer().is_some() || kb.is_grabbed();
+        let is_held = self.keyboard_is_kept() || kb.is_grabbed();
         let Some(w) = self.opening.wait.as_mut().filter(|_| !is_held) else { return };
         if !std::mem::replace(&mut w.is_taken, true) || kb.current_focus().is_some() {
             self.windows_inactive();

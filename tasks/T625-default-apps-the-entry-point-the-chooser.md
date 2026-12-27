@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:22Z
+updated: 2026-12-24T09:46Z
 blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
 ---
 
@@ -307,3 +307,4 @@ Lean: 1
   - Not tried: Settings or Files showing them on the image itself.
 - 2026-12-24T01:12Z blocked: the owner's answer on the chooser's look, in T644's thread (iteration 4); the portal's chooser backend waits for the kit coordinator's word. Nothing else of T625 is open
 - 2026-12-24T01:22Z On the lab PC (image 1.20261223.4324, desktop 829a6291): Files selects a web page's file, and Open does nothing. That version of Files does not have the opening of files in it yet. Tried again after the next pin.
+- 2026-12-24T09:46Z On the test PC (image 1.20261224.4875, the seventh desktop build): a file selected in Files does not open with Control-O. The controller for it (useOpenSelection) is in the app, on main too, but the window does not use it yet. Tried again once it does.

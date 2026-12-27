@@ -9,6 +9,7 @@
 
 use smithay::backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer};
 use smithay::input::pointer::CursorIcon;
+use crate::screens::ScreenId;
 use smithay::utils::{Physical, Point, Transform};
 
 /// One of our cursors: its name in the set, its box in points (the
@@ -274,16 +275,16 @@ impl crate::state::Comp {
         });
     }
 
-    pub(crate) fn cursor_prepare(&mut self, scale: f64, s120: u32) -> bool {
+    pub(crate) fn cursor_prepare(&mut self, screen: ScreenId, scale: f64, s120: u32) -> bool {
         self.cursor_draw = Draw::default();
         self.cursor_mark.shown = None;
         // Off the output nothing of the pointer is drawn, nor asked.
-        if self.scene_pointer().is_none() {
+        if self.scene_pointer(screen).is_none() {
             return false;
         }
         let (look, source) = self.cursor_shown();
         let turning = match look {
-            Some(l) => self.cursor_build(l, scale, s120),
+            Some(l) => self.cursor_build(screen, l, scale, s120),
             None => false,
         };
         // Recognized, but ours not drawn yet (the painter's piece not
@@ -304,7 +305,7 @@ impl crate::state::Comp {
     }
 
     /// Our drawing of `l` into `cursor_draw`; true if its cell turns.
-    fn cursor_build(&mut self, l: Look, scale: f64, s120: u32) -> bool {
+    fn cursor_build(&mut self, screen: ScreenId, l: Look, scale: f64, s120: u32) -> bool {
         let px = |pt: f64| (pt * scale).round() as i32;
         // Built here and published whole at the end: a cursor of two parts
         // (the progress arrow and its spinner) is never shown with one
@@ -328,7 +329,7 @@ impl crate::state::Comp {
             return false;
         };
         let side = px(spin.side as f64).clamp(1, crate::painter::SPINNER_CELL_MAX as i32) as u32;
-        let Some((buf, sheet)) = self.spinner_cell(true, side, s120) else { return false };
+        let Some((buf, sheet)) = self.spinner_cell(screen, true, side, s120) else { return false };
         let (cx, cy) = (px(spin.centre.0), px(spin.centre.1));
         let (hx, hy) = hot.unwrap_or((cx, cy));
         let corner = Point::from((cx - side as i32 / 2 - hx, cy - side as i32 / 2 - hy));

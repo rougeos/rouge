@@ -1,9 +1,10 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APPS, KIT } from "../node/create.mjs";
 import { opensReadOnly, serviceFiles, systemdEscape, unitName, writeServiceFiles } from "../node/service-files.mjs";
 import { endedWell } from "../node/did-not-start.mjs";
 
@@ -29,7 +30,16 @@ test("an app that runs without a window starts with none, and comes back after a
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
   assert.match(bus, /^SystemdService=app-com\.rougeos\.Files\.service$/m);
-  assert.match(f["applications/com.rougeos.Files.desktop"], /^DBusActivatable=true$/m);
+  // Standard launchers run the Exec (T1315); ours reads our own line and calls the bus.
+  assert.match(f["applications/com.rougeos.Files.desktop"], /^X-Rouge-OnBus=true$/m);
+  assert.doesNotMatch(f["applications/com.rougeos.Files.desktop"], /DBusActivatable/);
+});
+
+test("an app that opens in one place only is called on the bus by everyone, so its caller hears a refusal (D504)", () => {
+  const entry = serviceFiles({ id: "com.rougeos.Files", name: "Files", opens: ["inode/directory"], opensWithin: "home" }, { installed: "/usr/lib/rouge/apps/files" })["applications/com.rougeos.Files.desktop"];
+  assert.match(entry, /^DBusActivatable=true$/m);
+  assert.match(entry, /^X-Rouge-OnBus=true$/m);
+  assert.match(entry, /^Exec=.* --files %F$/m);
 });
 
 test("an app without the field starts with its window, and is not restarted", () => {
@@ -107,7 +117,7 @@ test("an app that only shows files says so in its desktop entry, and changes not
   const [viewer, editor] = [made({ opensReadOnly: true }), made({})];
   const entry = "applications/com.rougeos.Preview.desktop";
   assert.match(viewer[entry], /^MimeType=image\/png;\nX-Rouge-OpensReadOnly=true$/m);
-  assert.doesNotMatch(editor[entry], /X-Rouge/);
+  assert.doesNotMatch(editor[entry], /X-Rouge-OpensReadOnly/);
   assert.deepEqual({ ...viewer, [entry]: viewer[entry].replace("X-Rouge-OpensReadOnly=true\n", "") }, editor);
 });
 
@@ -136,11 +146,65 @@ test("a field that is none of the declaration's is refused, as a package refuses
   }
 });
 
-test("the links an app takes are in its desktop entry's MimeType, and in its Exec there is no place for one (T646)", () => {
+test("an app's icon is written where a desktop looks for it, and its entry names it; an app with none has neither (T869)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kit-files-"));
+  const made = (out, icon, drawing) => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "notes", kit: { id: "com.rougeos.Notes", name: "Notes", icon } }));
+    rmSync(join(dir, "art"), { recursive: true, force: true });
+    mkdirSync(join(dir, "art"));
+    if (drawing !== undefined) writeFileSync(join(dir, "art", "notes.svg"), drawing);
+    return writeServiceFiles(dir, join(dir, out), { installed: "/usr/lib/rouge/apps/notes" });
+  };
+  const entry = "applications/com.rougeos.Notes.desktop";
+  const at = "icons/hicolor/scalable/apps/com.rougeos.Notes.svg";
+  const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><!-- é --></svg>\r\n';
+  try {
+    const plain = made("plain");
+    assert.equal(plain.length, 3);
+    assert.doesNotMatch(readFileSync(join(dir, "plain", entry), "utf8"), /^Icon=/m);
+    assert.ok(!existsSync(join(dir, "plain", "icons")));
+
+    assert.deepEqual(made("drawn", "art/notes.svg", square), [...plain, at]);
+    assert.equal(readFileSync(join(dir, "drawn", at), "utf8"), square);
+    // The entry names it by the app's id, and nothing else in the three files is another.
+    assert.equal(readFileSync(join(dir, "drawn", entry), "utf8").replace("Name=Notes\nIcon=com.rougeos.Notes\n", "Name=Notes\n"), readFileSync(join(dir, "plain", entry), "utf8"));
+    for (const path of plain.slice(1)) assert.deepEqual(readFileSync(join(dir, "drawn", path)), readFileSync(join(dir, "plain", path)), path);
+
+    for (const [drawing, why] of [
+      [undefined, /kit\.icon: art\/notes\.svg is not there$/],
+      ["<html></html>", /kit\.icon: art\/notes\.svg is not an SVG drawing$/],
+      ['<svg viewBox="0 0 8 9"></svg>', /kit\.icon: art\/notes\.svg is not square/],
+    ]) {
+      assert.throws(() => made("refused", "art/notes.svg", drawing), why);
+      assert.ok(!existsSync(join(dir, "refused")), String(why));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("each of our apps has the drawing of its icon that kit/design/app-icons holds (T224)", () => {
+  // The set is where an icon is drawn and judged beside the others. An app needs the file in its own
+  // folder, so it has a copy: this is what keeps the two the same.
+  const compared = [];
+  for (const folder of readdirSync(APPS)) {
+    const file = join(APPS, folder, "package.json");
+    const { id, icon } = (existsSync(file) && JSON.parse(readFileSync(file, "utf8")).kit) || {};
+    const drawn = join(KIT, "design", "app-icons", `${id}.svg`);
+    if (!icon || !existsSync(drawn)) continue;
+    compared.push(id);
+    assert.ok(readFileSync(join(APPS, folder, icon)).equals(readFileSync(drawn)), `apps/${folder}/${icon} is not kit/design/app-icons/${id}.svg: change the drawing there, and copy it over the app's`);
+  }
+  assert.ok(compared.includes("com.rougeos.Files"), String(compared));
+});
+
+test("the links an app takes are in its desktop entry's MimeType, and its Exec takes addresses (T646, T1315)", () => {
   const entry = (more) => serviceFiles({ id: "com.rougeos.Settings", name: "Settings", links: ["rouge-settings"], ...more }, { installed: "/a" })["applications/com.rougeos.Settings.desktop"];
   assert.match(entry(), /^MimeType=x-scheme-handler\/rouge-settings;$/m);
-  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs$/m);
-  assert.match(entry({ opens: ["inode/directory"] }), /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs --uris %U$/m);
+  const both = entry({ opens: ["inode/directory"] });
+  assert.match(both, /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.match(both, /^Exec=.* --uris %U$/m);
   assert.doesNotMatch(entry({ links: [] }), /MimeType/);
 });
 

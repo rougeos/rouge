@@ -5,7 +5,7 @@ status: done
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:01Z
+updated: 2026-12-24T04:40Z
 parent: T117
 ---
 
@@ -33,6 +33,8 @@ Read the app, Kit, and test timing boundaries. Compare Kit T766 and T1061 before
 - 2026-12-23T22:58Z blocked: Waiting for Apps review and coordination of the proposed comparison with OS T704 and Kit T1061.
 - 2026-12-23T22:59Z done
 - 2026-12-23T23:01Z Kit already compared material on and off in T1061. The next useful check is G8 with the sixth Kit tree, including its faster blur. T704 records this follow-up.
+- 2026-12-24T04:40Z OS measured the first frame again in T704. On the PC with its graphics card the median across 40 alternating starts per image was 95.0 ms versus 89.9 ms, a 6% increase. The earlier 26% result used a machine without a graphics card.
+  - Two later image comparisons in T1110 measured 142.1 versus 138.8 ms and 155.5 versus 150.4 ms. Both are within the 10% limit. These are first frames, with no isolated app delay or first usable listing measurement.
 
 ## Result
 

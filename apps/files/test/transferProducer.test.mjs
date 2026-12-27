@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fstatSync, statSync } from "node:fs";
+import { fstatSync, statSync, writeFileSync } from "node:fs";
 import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
-import { transferProducer } from "../src/transferProducer.ts";
+import { sourceMoves, transferProducer } from "../src/transferProducer.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
 import { TransferQueue } from "../src/transferQueue.ts";
@@ -84,6 +84,8 @@ async function controlled(t, refresh, now) {
   };
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = host;
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
   const queue = new TransferQueue(transferProducer(async path => {
     const handle = await open(join(home, path), "r");
     pins.push(handle);
@@ -91,7 +93,7 @@ async function controlled(t, refresh, now) {
   }, async (...edit) => {
     changed.push(edit);
     return refresh?.();
-  }), now);
+  }, sourceMoves(), cache.currentStamp.bind(cache)), now);
   t.after(() => {
     globalThis.__kitHost = previous;
     for (const call of calls) call.finish(canceled);
@@ -171,6 +173,37 @@ for (const action of [request, move]) {
   });
 }
 
+test("a submitted Move reserves the exact source through Cancel, then allows Retry", async t => {
+  const { queue, binding, calls } = await controlled(t);
+  const raw = { ...move, name: "\0ff" };
+  queue.enqueue(raw, binding);
+  const held = await until(() => calls[0]);
+  queue.cancel(row(queue));
+  queue.enqueue(raw, { ...binding, item: Buffer.of(9) });
+  const refused = await until(() => row(queue, 1).result);
+  assert.deepEqual(refused, { kind: "failed", code: "EBUSY" });
+  assert.equal(calls.length, 1);
+
+  // A literal escape and another name for the same item stay independent.
+  queue.enqueue({ ...move, name: "\\xFF" }, binding);
+  const literal = await until(() => calls[1]);
+  assert.equal(literal.name.toString(), "\\xFF");
+  literal.finish({ kind: "missing" });
+  queue.enqueue({ ...request, name: raw.name }, binding);
+  const copy = await until(() => calls[2]);
+  assert.ok(copy.control);
+  copy.finish(copied);
+  held.finish({ kind: "exists" });
+  await until(() => queue.snapshot().transfers.every(entry => entry.result));
+  assert.deepEqual(row(queue).result, canceled);
+  assert.deepEqual(row(queue, 3).result, copied);
+
+  queue.retry(row(queue, 1));
+  assert.deepEqual(await until(() => row(queue, 1).result), { kind: "otherItem" });
+  assert.deepEqual([...calls[3].name], [255]);
+  assert.deepEqual([...calls[3].item], [9]);
+});
+
 test("Kit's first poll can give zero and a count together, without a measured interval", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   let now = 0;
@@ -231,6 +264,42 @@ test("exact byte names, progress, cancellation and late publication", async t =>
   assert.deepEqual(await until(() => row(queue).result), copied);
   assert.deepEqual(changed, [["Archive", undefined, "Archive", "\\xFF"]]);
 });
+
+for (const change of ["renamed", "replaced", "unreadable"]) {
+  test("a published copy stays complete and visible when its folder is " + change, async t => {
+    const { queue, binding, calls, pins, from, to } = await controlled(t);
+    queue.enqueue(request, binding);
+    const call = await until(() => calls[0]);
+    await writeFile(join(to, "note"), "text", { flag: "wx" });
+    if (change === "unreadable") {
+      t.mock.method(pins[1], "stat", async () => { throw new Error("lost access"); });
+    } else {
+      await rename(to, to + "-old");
+      if (change === "replaced") {
+        await mkdir(to);
+        await writeFile(join(to, "note"), "other");
+      }
+    }
+
+    // Stop came too late, even when the disk shared all the data.
+    queue.cancel(row(queue));
+    const answer = change === "renamed" ? { kind: "copied", completedBytes: 0, isShared: true } : copied;
+    call.finish(answer);
+    const result = await until(() => row(queue).result);
+    assert.equal(row(queue).phase, "completed");
+    assert.equal(row(queue).completedBytes, answer.completedBytes);
+    assert.equal(queue.windowReason(new Set()), "result");
+    assert.equal(queue.windowReason(new Set([row(queue).id])), undefined);
+    assert.deepEqual(result, { ...answer, isFolderUnverified: true });
+    queue.retry(row(queue));
+    assert.equal(row(queue).attempt, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(await readFile(join(from, "note"), "utf8"), "text");
+    if (change === "replaced") assert.equal(await readFile(join(to, "note"), "utf8"), "other");
+    queue.dismiss(row(queue));
+    assert.equal(queue.windowReason(new Set()), undefined);
+  });
+}
 
 test("a refresh error does not turn a completed copy into a failure", async t => {
   const { queue, binding, calls, changed } = await controlled(t);
@@ -340,6 +409,48 @@ for (const [after, destinationStatus] of [
     assert.equal(row(queue).completedBytes, 0);
     assert.equal(row(queue).fraction, undefined);
     assert.equal(queue.snapshot().bytesPerSecond, undefined);
+  });
+}
+
+for (const change of ["renamed", "replaced", "unreadable", "unrelated"]) {
+  test("Move rechecks the chosen location after the item (" + change + ")", async t => {
+    const { queue, binding, calls, changed, host, pins, from, to } = await controlled(t);
+    const identify = host.identifyEntries;
+    host.identifyEntries = async (fd, bytes) => {
+      const answer = identify(fd, bytes);
+      if (bytes.length) {
+        if (change === "unreadable") {
+          t.mock.method(pins[1], "stat", async () => { throw new Error("lost access"); });
+        } else if (change === "unrelated") {
+          await writeFile(join(to, "sibling"), "other");
+        } else {
+          await rename(to, to + "-old");
+          if (change === "replaced") {
+            await mkdir(to);
+            await writeFile(join(to, "note"), "different");
+          }
+        }
+      }
+      return answer;
+    };
+    queue.enqueue(move, binding);
+    const call = await until(() => calls[0]);
+    await rename(join(from, "note"), join(to, "note"));
+    call.finish({ kind: "moved" });
+    const isHere = change === "unrelated";
+    const result = await until(() => row(queue).result);
+    assert.deepEqual(result, { kind: "moved", destinationStatus: isHere ? "confirmed" : "unverified" });
+    assert.equal(queue.windowReason(new Set()), isHere ? undefined : "result");
+    assert.deepEqual(changed, [["Work", "note", "Archive", "note"]]);
+    queue.retry(row(queue));
+    assert.equal(calls.length, 1);
+    assert.equal(row(queue).phase, "completed");
+    if (isHere) {
+      await rename(to, to + "-old");
+      assert.equal(row(queue).result, result);
+    }
+    if (change === "replaced") assert.equal(await readFile(join(to, "note"), "utf8"), "different");
+    assert.equal(await readFile(join(change === "unreadable" ? to : to + "-old", "note"), "utf8"), "text");
   });
 }
 
@@ -495,6 +606,18 @@ function startSelection(cache, operation, source, entries, target, signal) {
     : cache.startMoves(selection, target, signal);
 }
 
+function identifySelection(host, path) {
+  const identify = host.identifyEntries;
+  host.itemAt = name => Buffer.from(String(statSync(path(name)).ino));
+  host.identifyEntries = (fd, bytes, lengths) => {
+    if (!bytes.length) return identify(fd);
+    let offset = 0;
+    const items = Array.from(lengths, length => host.itemAt(bytes.subarray(offset, offset += length)));
+    const ids = [Buffer.from(String(fstatSync(fd).ino)), ...items];
+    return { kinds: ids.map(() => 0), values: ids.map(id => id.length), identities: Buffer.concat(ids) };
+  };
+}
+
 async function transferSelection(t, operation) {
   const { home, from, to, host, calls } = await controlled(t);
   const path = name => Buffer.concat([Buffer.from(from + "/"), name]);
@@ -507,19 +630,69 @@ async function transferSelection(t, operation) {
   const { source, target } = await displayed(cache, request.name);
   const { byName } = folderRows(source.listing, "ascending", "");
   const entries = ["\0ff", "\\xFF", request.name, "last"].map(name => byName.get(name));
-  const identify = host.identifyEntries;
-  host.itemAt = name => Buffer.from(String(statSync(path(name)).ino));
-  host.identifyEntries = (fd, bytes, lengths) => {
-    if (!bytes.length) return identify(fd);
-    let offset = 0;
-    const items = Array.from(lengths, length => host.itemAt(bytes.subarray(offset, offset += length)));
-    const ids = [Buffer.from(String(fstatSync(fd).ino)), ...items];
-    return { kinds: ids.map(() => 0), values: ids.map(id => id.length), identities: Buffer.concat(ids) };
-  };
+  identifySelection(host, path);
   const lifetime = new AbortController();
   const start = (selected = entries) => startSelection(cache, operation, source, selected, target, lifetime.signal);
   return { start, entries, byName, host, calls, from, to, lifetime, cache, source, target, queue: cache.transfers };
 }
+
+test("large batches check every original row and parent before publishing an ordered selection", linux, async t => {
+  const { home, from, host, calls, binding } = await controlled(t);
+  for (let i = 0; i < 4200; i++) writeFileSync(join(from, String(i)), "");
+  identifySelection(host, name => Buffer.concat([Buffer.from(from + "/"), name]));
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  await Promise.all([cache.preload(request.source), cache.preload(request.destination)]);
+  const source = { path: request.source, listing: cache.get(request.source) };
+  const target = { path: request.destination, listing: cache.get(request.destination),
+    chosenIdentity: Buffer.from(binding.destinationParent) };
+  const entries = source.listing.entries.slice().reverse();
+  const queue = cache.transfers;
+  const sizes = [];
+  queue.subscribe(() => sizes.push(queue.snapshot().transfers.length));
+  const start = (rows, signal = new AbortController().signal) =>
+    startSelection(cache, "copy", source, rows, target, signal);
+
+  // A cold lookup must yield before touching the entries at the end.
+  const outside = [...entries.slice(0, -1), { ...entries.at(-1) }];
+  const lifetime = new AbortController();
+  const pending = start(outside, lifetime.signal);
+  lifetime.abort();
+  assert.deepEqual(await pending, canceled);
+  assert.deepEqual(await start(outside), { kind: "staleListing" });
+  folderRows(source.listing, "ascending", "");
+  assert.deepEqual(await start(outside), { kind: "staleListing" });
+
+  const identify = host.identifyEntries;
+  let batches = 0;
+  let replace = true;
+  host.identifyEntries = (fd, bytes, lengths) => {
+    const answer = identify(fd, bytes, lengths);
+    if (bytes.length && ++batches === 2 && replace) answer.identities[0] ^= 1;
+    return answer;
+  };
+  assert.deepEqual(await start(entries), { kind: "staleListing" });
+  assert.deepEqual(sizes, []);
+  assert.deepEqual(calls, []);
+
+  batches = 0;
+  replace = false;
+  const selected = entries.slice();
+  const ready = start(selected);
+  selected.reverse();
+  target.chosenIdentity.fill(0);
+  const result = await ready;
+  assert.ok(batches > 1);
+  const rows = queue.snapshot().transfers;
+  assert.deepEqual(result, { kind: "queued", ids: rows.map(job => job.id) });
+  assert.deepEqual(rows.map(job => job.name), entries.map(entry => entry.name));
+  assert.ok(sizes.length > 0 && sizes.every(size => size === entries.length));
+  await until(() => calls.length === 2);
+  queue.end();
+  calls.forEach(call => call.finish(canceled));
+  await until(() => queue.snapshot().transfers.every(job => job.result));
+  assert.equal(calls.length, 2);
+});
 
 test("a delayed selection admits every job before a fast copy changes the listing", linux, async t => {
   const { start, entries, host, calls, to, queue, lifetime } = await transferSelection(t, "copy");
@@ -565,6 +738,21 @@ test("a delayed selection admits every job before a fast copy changes the listin
 });
 
 for (const operation of ["copy", "move"]) {
+  test("a fresh listing of a replacement destination cannot admit a chosen " + operation, linux, async t => {
+    const { cache, source, entries, to, target, lifetime, calls, queue } = await transferSelection(t, operation);
+    const chosenIdentity = Buffer.from(String(statSync(to).ino));
+    await rename(to, to + "-old");
+    await mkdir(to);
+    await cache.prepareForOpen(target.path);
+    const replacement = { path: target.path, listing: cache.get(target.path), chosenIdentity };
+    assert.ok(replacement.listing && !replacement.listing.error);
+    assert.notEqual(String(statSync(to).ino), chosenIdentity.toString());
+    assert.deepEqual(await startSelection(cache, operation, source, entries, replacement, lifetime.signal),
+      { kind: "staleListing" });
+    assert.deepEqual(queue.snapshot().transfers, []);
+    assert.deepEqual(calls, []);
+  });
+
   test("an empty, repeated, invalid or unlisted row never submits part of a " + operation, linux, async t => {
     const { start, entries, host, queue, byName } = await transferSelection(t, operation);
     host.identifyEntries = assert.fail;

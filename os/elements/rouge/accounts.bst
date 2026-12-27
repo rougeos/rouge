@@ -6,6 +6,7 @@
 #
 # The earlier front end over systemd-homed (spec 23, D114) is
 # rouge/accounts-homed.bst, chosen with the project option accounts=homed.
+# License texts for: test/accounts-test-hook.bst
 kind: manual
 
 (@):
@@ -13,6 +14,8 @@ kind: manual
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+# For the unit tests of a folder's real LUKS2 header (below).
+- freedesktop-sdk.bst:components/cryptsetup.bst
 
 # libcryptsetup (loaded at run time), btrfs-progs, util-linux and
 # linux-pam come with rouge/system.bst, which lists this element.
@@ -21,6 +24,7 @@ depends:
 
 variables:
   unitdir: '%{indep-libdir}/systemd/system'
+  licensedir: '%{datadir}/licenses/rouge-accounts'
 
 config:
   build-commands:
@@ -28,11 +32,12 @@ config:
   # The crate's unit tests (the crash and recovery ones spec 26 leans on),
   # here only: test/accounts-test-hook.bst builds the same crate with a
   # feature and does not run them again. Those that need root, dm-crypt or
-  # btrfs are ignored by the tests themselves.
-  - cargo test --release --frozen --jobs "${MAXJOBS}"
+  # btrfs are ignored by the tests themselves. Those that need only
+  # libcryptsetup fail here if it cannot be loaded, instead of being skipped.
+  - ROUGE_NEED_CRYPTSETUP=1 cargo test --release --frozen --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-accounts "%{install-root}%{bindir}/rouge-accounts"
-  - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service own/rouge-accounts-ending@.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-accounts.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-accounts.service"
   - install -Dm644 own/rouge-signin "%{install-root}%{sysconfdir}/pam.d/rouge-signin"
@@ -66,6 +71,25 @@ config:
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
+    done
+  # License texts (T1730): ours, and every vendored crate's, as
+  # services/apps/apps.bst has them.
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - |
+    for d in ../.vendored-crates/*/; do
+      c=$(basename "$d")
+      texts=0
+      for f in "$d"*; do
+        [ -f "$f" ] || continue
+        b=$(basename "$f")
+        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
+          license*|licence*|copying*) texts=$((texts + 1)) ;;
+          notice*) ;;
+          *) continue ;;
+        esac
+        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
+      done
+      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
     done
 
 # homed's PAM module out of the common PAM stack (spec 24 section 12, spec 26

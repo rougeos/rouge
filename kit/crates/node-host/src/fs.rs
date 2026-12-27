@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    CopyControl, CopyError, CopyPhase, Identities, IdentityError, LinkTarget, MoveError, OpenError, RecordError, RenameError, Side, TrashError, TrashRecord,
-    Unavailable, Which,
+    CopyControl, CopyError, CopyPhase, CreateFolderError, Identities, IdentityError, LinkTarget, MoveError, OpenError, RecordError, RenameError, Side,
+    TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
@@ -179,7 +179,7 @@ pub struct FileFacts {
     pub ctime_ns: BigInt,
 }
 
-/// A file open for reading, closed by `close` or, if that was forgotten, when the object is
+/// A file or a folder open for reading, closed by `close` or, if that was forgotten, when the object is
 /// collected or its thread ends. Closed here and not by Node's `fs.close`, which warns in a worker
 /// (where an app runs) about a descriptor that Node did not open itself.
 #[napi]
@@ -273,6 +273,58 @@ impl Task for Open {
 #[napi]
 pub fn open_regular_file(directory: i32, name: Uint8Array) -> AsyncTask<Open> {
     AsyncTask::new(Open { directory: duplicate(directory), name: name.to_vec() })
+}
+
+/// Why there is no folder, as the package reads it: `kind` is `exists`, `unsupported`, `invalidName`,
+/// `noSpace`, `failed` (with the system's `errno`), or `unproven`, where the folder was made: without
+/// `errno` another item has its name, or none.
+#[napi(object)]
+pub struct FolderRefusal {
+    pub kind: String,
+    pub errno: Option<i32>,
+}
+
+pub struct CreateFolder {
+    directory: io::Result<OwnedFd>,
+    name: Vec<u8>,
+    mode: u32,
+}
+
+impl Task for CreateFolder {
+    type Output = std::result::Result<OpenedFile, CreateFolderError>;
+    type JsValue = Either<OpenedFile, FolderRefusal>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let made = match &self.directory {
+            Ok(fd) => kit_core::fs::create_folder(fd.as_fd(), OsStr::from_bytes(&self.name), self.mode),
+            Err(e) => Err(CreateFolderError::Other(again(e))),
+        };
+        Ok(made.and_then(|folder| match folder.metadata() {
+            Ok(facts) => Ok(OpenedFile { file: RefCell::new(Some(folder)), facts }),
+            Err(e) => Err(CreateFolderError::Unproven(Unproven::Other(e))),
+        }))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let refusal = |kind: &str, errno| Either::B(FolderRefusal { kind: kind.into(), errno });
+        Ok(match output {
+            Ok(folder) => Either::A(folder),
+            Err(CreateFolderError::Exists) => refusal("exists", None),
+            Err(CreateFolderError::Unsupported) => refusal("unsupported", None),
+            Err(CreateFolderError::InvalidName) => refusal("invalidName", None),
+            Err(CreateFolderError::NoSpace) => refusal("noSpace", None),
+            Err(CreateFolderError::Other(e)) => refusal("failed", Some(errno(&e))),
+            Err(CreateFolderError::Unproven(Unproven::OtherItem)) => refusal("unproven", None),
+            Err(CreateFolderError::Unproven(Unproven::Other(e))) => refusal("unproven", Some(errno(&e))),
+        })
+    }
+}
+
+/// JavaScript thread: makes the folder `name` in the open directory `directory` (a descriptor), only
+/// if no entry has the name, with the permissions `mode`, and opens it (kit_core::fs).
+#[napi]
+pub fn create_folder(directory: i32, name: Uint8Array, mode: u32) -> AsyncTask<CreateFolder> {
+    AsyncTask::new(CreateFolder { directory: duplicate(directory), name: name.to_vec(), mode })
 }
 
 /// The answers for the directory and then for each name, in three arrays rather than an object an

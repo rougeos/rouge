@@ -143,6 +143,8 @@ pub struct Held {
     window: u64,
     part: u32,
     pub button: u32,
+    /// Its window showed by itself at the press that its app does not answer.
+    was_marked: bool,
 }
 
 /// The last press on a bar, for the double press.
@@ -253,16 +255,35 @@ impl smithay::wayland::shell::kde::decoration::KdeDecorationHandler for Comp {
     }
 }
 
+/// After a commit that hid a window: the library has put its role back to its start, with the mode
+/// that its client was given. The client's own word stands until it says another.
+pub fn asked_still(w: &Window) {
+    if w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().wants_frame)
+        && let Some(tl) = w.toplevel()
+    {
+        tl.with_pending_state(|s| s.decoration_mode = Some(Mode::ServerSide));
+    }
+}
+
 type KdeDecoration = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
 type KdeMode = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode;
 
 impl Comp {
+    /// Its client says whether it wants a server frame, through either protocol: what it said last
+    /// counts.
+    pub fn frame_wanted(&self, surface: &WlSurface, is_wanted: bool) {
+        if let Some(d) = self.window_for_surface(surface).as_ref().and_then(|w| w.user_data().get::<RefCell<WinData>>()) {
+            d.borrow_mut().wants_frame = is_wanted;
+        }
+    }
+
     fn kde_set(&mut self, surface: &WlSurface, server: bool) {
         with_states(surface, |s| {
             s.data_map.insert_if_missing(|| KdeWish(std::cell::Cell::new(false)));
             s.data_map.get::<KdeWish>().unwrap().0.set(server);
         });
         let Some(tl) = self.window_for_surface(surface).and_then(|w| w.toplevel().cloned()) else { return };
+        self.frame_wanted(surface, server);
         let mode = if server { Mode::ServerSide } else { Mode::ClientSide };
         if tl.with_pending_state(|s| s.decoration_mode) == Some(mode) {
             return;
@@ -292,7 +313,8 @@ impl Comp {
     /// Where a maximized window's content goes: the usable area, less the
     /// bar if it has one.
     pub fn zoomed_rect(&self, tl: &ToplevelSurface) -> Rectangle<i32, Logical> {
-        let mut r = self.usable_rect();
+        let screen = self.surface_screen(tl.wl_surface());
+        let mut r = self.usable_rect(screen);
         if frame_asked(tl) {
             r.loc.y += BAR;
             r.size.h = (r.size.h - BAR).max(1);
@@ -363,7 +385,12 @@ impl Comp {
     /// A window that a modal dialog holds (dialogs.rs) is hit as one whose app
     /// does not answer: its content and popups are no client's, and its frame
     /// comes before them. Its drag region stays the compositor's, as a bar is.
+    ///
+    /// No window is hit beside the desktop's area (edge.rs).
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
+        if self.edge_strip().is_some_and(|s| s.contains(pos)) {
+            return WinHit::Nothing;
+        }
         self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))
     }
 
@@ -380,7 +407,11 @@ impl Comp {
             }
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
             let off = self.mode_offset(w);
-            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
+            // Its surfaces are looked through in its app's points
+            // (app_scale.rs): a point of ours from there, over its factor.
+            let k = crate::app_scale::of_window(w);
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 * k + off.x as f64, loc.y as f64 - g.y as f64 * k + off.y as f64));
+            let local = (pos - render_loc).downscale(k);
             // A window whose app is not answering: its content and popups
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
@@ -388,10 +419,10 @@ impl Comp {
             let kept = || if !self.answering(w) { Some(Part::Stuck) } else { self.holder(w).map(|_| Part::Held) };
             let part = self.frame_part(w, pos);
             // A popup of the window is above everything of it.
-            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
+            if let Some((s, p)) = w.surface_under(local, WindowSurfaceType::POPUP) {
                 return match kept() {
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
                 };
             }
             // The compositor's buttons are hit before the client's surface
@@ -408,12 +439,12 @@ impl Comp {
             // them (mode.rs: a too-large buffer is cropped).
             let clip = self.mode_clip(w);
             if clip.is_none_or(|c| inside(c, pos))
-                && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
+                && let Some((s, p)) = w.surface_under(local, WindowSurfaceType::ALL)
             {
                 return match kept() {
                     Some(Part::Held) if self.in_drag_region(w, pos) => WinHit::Frame(w.clone(), Part::Bar),
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
                 };
             }
             if let Some(part) = part {
@@ -442,7 +473,9 @@ impl Comp {
             x >= -around && y >= -around && x <= size.w as f64 + around && y <= size.h as f64 + around
         };
         // Its surfaces, where they are drawn.
-        let surfaces = w.bbox();
+        let scaled = crate::app_scale::of_window(w) != 1.0;
+        // (An app's drawn smaller, in our points: app_scale.rs.)
+        let (surfaces, geometry) = if scaled { (crate::shape::bbox(w), crate::shape::own(w).loc) } else { (w.bbox(), geometry) };
         let from = |surface: i32, geometry: i32| surface as i64 - geometry as i64;
         if has(from(surfaces.loc.x, geometry.x), from(surfaces.loc.y, geometry.y), surfaces.size, 0.0) {
             return true;
@@ -463,7 +496,7 @@ impl Comp {
     pub fn lookup_check(&self, step: usize) -> LookupCheck {
         let mut check = LookupCheck { misplaced: self.space.misplaced(self.unmapped.iter()), ..Default::default() };
         let passed = std::cell::Cell::new(0);
-        let size = self.output_rect().size;
+        let size = self.output_rect(self.main_screen()).size;
         for y in (0..size.h).step_by(step) {
             for x in (0..size.w).step_by(step) {
                 let pos = Point::from((x as f64 + 0.5, y as f64 + 0.5));
@@ -530,7 +563,7 @@ impl Comp {
                 tracing::info!("close: window {} is held by a dialog: not closed", win_id(w));
             }
             Part::Button(i) => {
-                self.bar_held = Some(Held { window: win_id(w), part: i, button });
+                self.bar_held = Some(Held { window: win_id(w), part: i, button, was_marked: self.shows_not_answering(w) });
                 self.schedule_redraw();
             }
         }
@@ -548,7 +581,9 @@ impl Comp {
         }
         let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
-            CLOSE if !self.answering(&w) => {
+            // What draws a window that shows it by itself can still close it (T662), also if it takes the
+            // word back while the button is held.
+            CLOSE if !self.answering(&w) && !self.shows_not_answering(&w) && !held.was_marked => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
             }
             // Held since the press.
@@ -557,6 +592,7 @@ impl Comp {
             }
             CLOSE => {
                 self.ping_window(&w);
+                self.closed_by_person(&w);
                 tl.send_close();
             }
             ZOOM => self.mode_zoom(&w),
@@ -569,6 +605,7 @@ impl Comp {
     /// the usable area again, and a bar is kept on the output.
     /// True if a configure went to `tl` for it.
     pub fn decoration_changed(&mut self, tl: &ToplevelSurface) -> bool {
+        let screen = self.surface_screen(tl.wl_surface());
         let Some(w) = self.window_for_surface(tl.wl_surface()) else { return false };
         // A window in another mode is the mode's to fit (mode.rs), shown or
         // not yet (Astra 10): a maximized one's area loses or gains the
@@ -585,8 +622,8 @@ impl Comp {
                     self.space.relocate_element(&w, at);
                     self.dialogs_again(&w);
                 }
-            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
-                let y = self.usable_rect().loc.y + BAR;
+            } else if frame_asked(tl) && loc.y < self.usable_rect(screen).loc.y + BAR {
+                let y = self.usable_rect(screen).loc.y + BAR;
                 self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
             }
         }
@@ -611,7 +648,7 @@ impl Comp {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
-        let scale = self.draw_scale();
+        let scale = self.draw_scale(self.window_screen(w));
         let s120 = (scale * 120.0).round() as u32;
         // A piece is asked at its size in points times the scale, rounded
         // up, and read one for one: its place covers the pixels the

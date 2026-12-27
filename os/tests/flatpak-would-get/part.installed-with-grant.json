@@ -3,6 +3,8 @@
     {"what": {"kind": "share", "name": "network"}, "from": "app", "asked": true},
     {"what": {"kind": "socket", "name": "wayland"}, "from": "app", "asked": true},
     {"what": {"kind": "device", "name": "all"}, "from": "app", "asked": true},
+    {"what": {"kind": "folder", "name": "xdg-config/gtk-3.0/gtk.css", "level": "read"}, "from": "image", "asked": false},
+    {"what": {"kind": "folder", "name": "xdg-config/gtk-4.0/gtk.css", "level": "read"}, "from": "image", "asked": false},
     {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": false}
   ],
   "refused": []

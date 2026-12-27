@@ -56,7 +56,7 @@ export const Card = tiwi.view\`
   \${{ isUrgent: "shadow-red-200", size: { small: "p-1", large: "p-4 h-auto" }, $defaultVariants: { size: "small" } }}
 \`;
 export const Bad = tiwi.text\`text-sm
-    cursor-pointer\`;
+    cursor-hand\`;
 export function Use() { return <Card $isUrgent className="mt-2" />; }
 `;
 
@@ -79,7 +79,7 @@ test("styled templates: tokens in place, styles in context, one registration", (
 test("styled templates: an undrawable class is an error at its own line and column", () => {
   const out = transformSource(STYLED, "/app/src/Card.tsx", r);
   const errs = out.diagnostics.filter((d) => d.level === "error");
-  assert.deepEqual(errs.map((d) => [d.cls, d.line, d.column]), [["cursor-pointer", 7, 5]]);
+  assert.deepEqual(errs.map((d) => [d.cls, d.line, d.column]), [["cursor-hand", 7, 5]]);
 });
 
 test("styled templates: a class whose other half is in another variant of the component is an error", () => {

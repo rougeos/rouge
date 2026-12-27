@@ -1,6 +1,7 @@
 # The initramfs, generated with dracut from the system itself, including
 # bootc's 51bootc module so the composefs root can be mounted.
 # Output: /usr/lib/modules/<version>/initramfs.img, where bootc expects it.
+# License texts: none. It holds copies of the image's own files, whose texts the image has.
 kind: script
 
 build-depends:

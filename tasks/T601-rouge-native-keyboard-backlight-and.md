@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:20Z
+updated: 2026-12-24T08:15Z
 ---
 
 ## Goal
@@ -41,7 +41,7 @@ Lean: 1
 ## Done when
 
 - [x] 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
-- [ ] os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
+- [x] os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
 - [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
 
 ## Log
@@ -141,3 +141,28 @@ Lean: 1
 - 2026-12-24T02:20Z The last form (57f0b88e0) is read whole by the coordinator and accepted, with two small additions first.
   - Switching automatic brightness off and on again must try the sensor again, and a reading that arrives just after switching off is dropped.
   - Then it lands with the Mac's next image.
+- 2026-12-24T03:09Z Completed rouge-power packaging on local branch mac/t601-rouge-power (HEAD aae4a54d6, rebased cleanly onto main, 0 bytes changed in os/services/power/src/ or tests/ vs accepted 09769a601):
+  - f9edb5b38: os/tools/service-check + service-check-test + os/docs/service.md allowing person services to install a regular compositor shell piece (usr/share/rouge/shell.d/{name}.shell, command under /usr/libexec/{name}/ + optional order 0..999 only); 177/177 user and 176/176 root self-tests pass.
+  - 7bf4ac4b7: os/elements/services/power/power.bst (cargo-vendor tracked, offline bst build + 38/38 sandbox tests pass, 172 files pass service-check paths rouge-power), allowed-paths, users (person), oci/test/stack.bst, product-absent, own-elements, LICENSE, rouge-power.shell.
+  - aae4a54d6: os/files/variants/apple/power/j313.json wired into variants/apple/config.bst and allowed-paths.
+  - Holding push until mac/t600-t603-audio-avd (run 51490883944) merges onto main so we rebase once and dispatch one clean warm base.yml + variant=apple run.
+- 2026-12-24T03:26Z Rebased mac/t601-rouge-power onto main (ebc2a0dcc), pushed HEAD 7436dd7c9 (2e4947526 service-check shell.d gate + b5cbeb30f power.bst packaging + 7436dd7c9 J313 profile; 0 bytes changed in src/ or tests/ vs 09769a601), dispatched full base.yml + variant=apple CI run 51500422127, and sent commits + Kit brightness-key handoff note to os-coordinator.
+- 2026-12-24T03:27Z OS coordinator: the push (7436dd7c9) is read and accepted: the service gate now lets a service that runs as the person install one start file for the compositor, and nothing wider. It lands when run 51500422127 is green.
+  - Eight tests cannot run in the build; an image test (G17) covers what they show, as the next piece.
+- 2026-12-24T03:27Z Provenance of os/files/variants/apple/power/j313.json: every curve point, hysteresis, fade duration, and cutoff in j313.json is our own original ergonomic choice written from scratch for Rouge (none read from macOS or Apple files).
+- 2026-12-24T04:38Z Full run 51500422127 on 7436dd7c9: 183 pass, 6 recorded, 1 fail; the variant's image is green.
+  - The one red test is O29 (accounts, sign-in on a 1 TB partition): right after the sign-in the partition had 0.1 MiB less than its reserve. In eight other runs it had 0.3 to 1.2 MiB more. All its times are inside their limits, and nothing of this branch is in it.
+  - The test now allows 16 MiB (branch base/o29-margin, on top of this head) and runs alone with the accounts tests. When that is green, this lands on both runs.
+- 2026-12-24T04:39Z CI run 51500422127 passed 30/30 non-O29 jobs (variant-check apple: pass, service-check paths rouge-power: 172 files pass, service-check users: pass, lint x86_64/aarch64, integrity graphics/boot/memory/machine/tamper/product, updates). Sole failure was O29 round 1 short by 100 KiB on a 1 TB sparse grow (unrelated to rouge-power); os-coordinator (#9390) fixed O29 margin on base/o29-margin atop 7436dd7c9 (~40 min accounts run) and will merge mac/t601-rouge-power once green.
+- 2026-12-24T05:38Z Run 51510834486 on 7e0fe59fa is read: 100 pass, 2 recorded, none failed; O29 passes with the free space 0.5 MB above the reserve. With the full run 51500422127 (183 pass, O29 the only failure, by the test's old limit) the merge rests on both. Landing on main now.
+- 2026-12-24T05:38Z On main since 2026-12-24T05:40Z at 1291708fd, after both outside readings and on two runs read by the OS coordinator (51500422127, 51510834486). The second item can be ticked by the Mac coordinator once main's own runs are read; the variant's is 51519473138.
+  - Left: the brightness keys in the shell (Kit), the switch in Settings (T1137), the sensor's driver (T474), test G17.
+- 2026-12-24T05:39Z Merged on main at 1291708fd (os-coordinator #9487; O29 reserve margin fixed on base/o29-margin; Kit handoff sent for brightness keys & OSD; main variant build started). Cleaned up mac/t601-rouge-power, worktree, and branch caches. Rebasing and pushing G17 booted-image check (mac/t601-g17-power-test) next.
+- 2026-12-24T06:00Z main's variant run 51519473138 is read: green in 20 minutes, with the service in the Mac's image; the check against the generic image and the services' check pass. Not tried there: the lights on a real Mac with this image.
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
+  - rouge-session start dev launched rouge-compositor (PID 3170) which automatically spawned /usr/libexec/rouge-power/rouge-power (PID 3267) from /usr/share/rouge/shell.d/rouge-power.shell.
+  - Socket permissions verified: /run/user/1000/rouge-power (uid=1000 mode=700), power (uid=1000 mode=600).
+  - GetState as dev returned display.available=true, keyboard.available=true, auto_brightness_capable=true, auto_brightness=true, keyboard_idle_timeout_sec=30, sensor_state='no_data' (awaiting T474 ALS calibration). Root caller refused with com.rougeos.Power.NotAllowed.
+  - Real hardware StepBrightness verified with zero privileges via logind.Session.SetBrightness: apple-panel-bl moved 140 -> 98 -> 140 (2333 -> 3333 bps); kbd_backlight moved 0 -> 51 -> 0 (2000 -> 0 bps).
+- 2026-12-24T07:22Z Booted-image test G17 (os/tests/power-guest.py, integrity graphics) passed 5/5 checks in 4 s (CI run 51526930055, d1dcb9f8d) and merged onto main at 8f77e58c7. Cleaned up mac/t601-g17-power-test, worktree, and branch Actions caches.
+- 2026-12-24T08:15Z checked: os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI

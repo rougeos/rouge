@@ -55,8 +55,12 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   second, but it can take about 45 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 22 for its answer. Do not send the same open twice meanwhile.
 - **Call it first thing in the press's handler.** The app that opens the file then comes in front with the
-  keyboard, for that press. Today this holds for a press in a piece of the shell (`<ShellSurface>`). From an
-  ordinary window the app opens all the same, maybe behind yours.
+  keyboard, for that press. Where a check must come first, take the press in the handler
+  (`const press = takePress()`) and hand it on (`openFile(path, { press })`): the app comes in front only if
+  the person has pressed and typed nothing since, within 10 seconds; else it opens without taking the
+  keyboard. The same `press` goes to `openFileWith`, `openFiles`, `startApp` and `openSettings`, once. One
+  taken in a piece of the shell names no app, so no app is shown as opening: the shell opens at once and
+  does not need it.
 - **Several files go in one call,** never in one `openFile` each: an app of ours takes at most 10 calls a
   second from one caller and refuses more (`refused`, `byApp`). The section below has the rest.
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
@@ -88,7 +92,9 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 ## Starting an app
 
 `startApp(appId)` takes an id of `apps.names` ([@rouge-kit/system](../system/README.md)): the list is there. It is
-for the desktop's parts and the apps we ship.
+for the desktop's parts and the apps we ship. You may quit or close the app's last window right after: the process
+ends once the request has, 3 s at most (not when a signal ends it). Wait for the answer only to know it. So too
+for `openFile` and the rest that start an app.
 
 | `kind` | With | |
 | --- | --- | --- |
@@ -229,13 +235,13 @@ A sandboxed app does not draw its own Open and Save dialogs: it asks the desktop
 
 ```ts
 const stop = serveFileRequests({
-  serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+  serves: ["openFiles", "openSeveralFiles", "openFolders", "save", "filters", "access"],
   choose: async (request, turn) => {
     const picked = await dialogs.open(request, turn.signal);
     if (!picked) return { kind: "canceled" };
     const result = await turn.pinChoice(picked);
     // …say what `changed`, and let the person go on
-    return { kind: "chosen", choice: result.choice, filter: picked.filter };
+    return { kind: "chosen", choice: result.choice, filter: picked.filter, access: picked.access };
   },
   active: () => dialogs.all.map(({ id, isShown }) => ({ id, isWaitingForPerson: isShown })),
 });
@@ -250,6 +256,13 @@ const stop = serveFileRequests({
 - **What another app wrote is shown as text and nothing more.** `app.name` alone is safe as a name: it is that of
   the installed app. `title` and `acceptLabel` are the app's own words, `parent` is for the dialog's window alone, and
   `folder` and `file` may not exist.
+- **`request.access`: the person chooses whether the app may save, or only read.** The choice begins with what it says,
+  each time. Return what the person left it at as `access`; if you leave it out, the app can only read. Without
+  `request.access` there is no choice: show none, and say nothing of reading only. Name `access` in `serves` only once you
+  draw it: until then the app gets what the choice begins with.
+- **Folders:** `request.picks` is `folders`. The folder that is shown is the item with the name `""` and the folder's own
+  identity. An app gets a folder with all that is in it, so not every one can be given: `pinChoice` answers `notAllowed`
+  for Home as a whole, a hidden folder in it, and what is neither in Home nor on a disk that was put in.
 - **Confirm with `pinChoice`.** Pass the folder and each item as `identifyEntries` of `@rouge-kit/fs` saw them when
   the person chose. It looks at them once more and holds them. Only what it `pinned` can be sent.
 
@@ -257,7 +270,7 @@ const stop = serveFileRequests({
 | --- | --- | --- |
 | `pinned` | `choice` | Everything is as it was shown. Return it as `chosen`, or let it go with `releaseChoice`. |
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
-| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, or a folder where files are chosen. |
+| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, a folder where files are chosen, or a folder as above. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
 | `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
 | `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
@@ -273,6 +286,51 @@ const stop = serveFileRequests({
   no time limit. What you do before and after has one: about 10 seconds from the close to the answer.
 - **When Files quits,** a request that `choose` was called for has failed. One that it was not called for goes to the
   next Files.
+
+## Show in Files
+
+An app that measured an item (a large file, in Settings' Storage) asks Files to show it, selected, and hears
+whether it did ([the design](../../docs/proposals/show-in-files.md)). Opening its folder (`openFile`) says only
+that the launch was handed over.
+
+```ts
+const result = await showInFiles({ folder, name, was: { folder: folderIdentity, item: itemIdentity } });
+```
+
+- `folder` is the path from Home ("" for Home itself) and `name` the entry's name, as exact bytes where they are
+  not text. Never make them from what is shown.
+- `was` is what `identifyEntries` ([@rouge-kit/fs](../fs)) said of both, each `identified`. Take them before and
+  after reading the size. Without both, do not offer the action.
+- Call it in the press's handler. Disable the button until it answers.
+
+| `kind` | `reason` | What to say |
+| --- | --- | --- |
+| `shown` | | Nothing: Files shows it |
+| `changed` | | The file is no longer there |
+| `refused` | `notInHome`, `notAllowed`, `notSupported` | Files cannot show it |
+| `refused` | `busy` | Nothing: the first request goes on |
+| `unconfirmed` | `noProof`, `noAnswer` | Not known. Never ask again by itself |
+
+**Files' side** is `serveShowRequests`, called once before the first render; no other app is ever asked.
+`turn.comeForward()` raises a window only with that request's own press, while the request lives, and returns
+`false` once nobody waits: move nothing then.
+
+```ts
+serveShowRequests(async (request, turn) => {
+  // Compare folder and item with request.was, by identifyEntries. Nothing of a window has changed yet.
+  // Differ: return { kind: "changed" }, or { kind: "unconfirmed", reason: "noProof" }.
+  turn.comeForward(windowId); // then the one visit, with the row selected and in view
+  const { isShown } = await presentedIn(windowId, { signal: turn.signal });
+  if (!isShown) throw new Error("the window went before it showed the item");
+  return { kind: "shown" };
+});
+```
+
+It has 5 seconds. After them, or once the app quits, `turn.signal` is aborted and `comeForward` does nothing.
+`comeForward` brings the `<Window>` of that `id`, or with none the one used last, or else the next that opens.
+`presentedIn` (`@rouge-kit/react`) is answered by that window alone, not by another that changed too.
+Say `shown` only if the frame shows the folder and the item that were compared: if the person has gone elsewhere
+meanwhile, throw, which answers `noAnswer`. Kit logs a failure's name and code only; log no path yourself.
 
 ## What a request came to
 

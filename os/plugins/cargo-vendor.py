@@ -40,6 +40,12 @@ Configuration:
     #     CARGO_HOME: '%{build-root}/.cargo-home'
     home: .cargo-home           # default
 
+A tree kept under a digest says what that digest's crates are, not that the
+workspace in front of it still vendors to them: the lock file may have moved
+since. So a source counts as cached only once this process has vendored its
+workspace and met the ref, and BuildStream then fetches, and so checks, every
+combination of sources that it has not staged before (task T585).
+
 The ref is a sha256 over the vendored tree (sorted paths, file contents,
 the executable bit only, link targets) and the source replacement table.
 `bst source track` vendors and writes it; `bst source fetch` vendors again
@@ -193,6 +199,8 @@ class CargoVendorSource(Source):
 
     def preflight(self):
         self.host_cargo = utils.get_host_tool("cargo")
+        # The digest the previous sources have vendored to in this process.
+        self.checked = None
 
     def get_unique_key(self):
         return [FORMAT, self.ref, self.home]
@@ -206,8 +214,11 @@ class CargoVendorSource(Source):
     def set_ref(self, ref, node):
         self.ref = node["ref"] = ref
 
+    # Not "the mirror holds the ref's tree": that would skip the check above.
+    # BuildStream does not ask again for sources it has staged before, whose
+    # key has the workspace's ref and this one in it.
     def is_cached(self):
-        return os.path.isdir(self._tree(self.ref))
+        return self.checked is not None and self.checked == self.ref and os.path.isdir(self._tree(self.ref))
 
     def track(self, *, previous_sources_dir):
         with self.tempdir() as tmp:
@@ -229,6 +240,7 @@ class CargoVendorSource(Source):
                     reason="cargo-vendor-mismatch",
                 )
             self._keep(tmp, digest)
+        self.checked = digest
 
     def stage(self, directory):
         tree = self._tree(self.ref)

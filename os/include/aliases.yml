@@ -11,9 +11,14 @@ aliases:
   # Nvidia's driver releases (the userspace files and GSP firmware of the
   # lab's Nvidia proof; spec 28).
   nvidia: https://download.nvidia.com/
+  # Same alias name and URL as freedesktop-sdk: libglnx and gvdb, as parts of
+  # rouge/xdg-desktop-portal-files.bst.
+  gnome: https://gitlab.gnome.org/GNOME/
   # Node's release source tarballs (rouge/nodejs.bst).
   nodejs: https://nodejs.org/dist/
   # Go's own modules (golang.org/x/...), whose repositories live here.
   golang: https://go.googlesource.com/
   # npm's registry: JavaScript tarballs only, checked as text (D179).
   npm: https://registry.npmjs.org/
+  # Official GNU release tarballs (build-only arm-none-eabi cross-toolchain, T603).
+  gnu: https://ftp.gnu.org/gnu/

@@ -135,6 +135,36 @@ serve the bundle it ends with status 1 and one line:
 
 Development mode has no bundle and no check.
 
+## Before the download
+
+The line is inside the bundle, so it can only be read once the app is there. A package says the same
+in its Flatpak metadata, which comes with the source's index, so the base system's apps service (T807)
+can refuse an app before it downloads anything. The group is ours, `[Rouge Framework]`, and Flatpak
+gives it no meaning.
+
+| Whose metadata | Key | Written by |
+| --- | --- | --- |
+| The app's | `needs=1.4` | `kit-react package`, from the first line of the bundle it has just built. Its check refuses a folder where the two differ |
+| The framework's extension's | `serves=1.0-1.7`, both ends included | The base system's element, with what `node kit/packages/cli/interface/serves.mjs` prints on the commit the extension is built from |
+
+How the two are compared:
+
+- Number and step are whole numbers: `1.10` is later than `1.9`. Both ends of `serves` have one number.
+- Missing, or in another form, is refused, on either side. An app that does not declare the framework's
+  extension is not asked.
+- The framework that counts is the one that will be there afterwards, of the branch that the app itself
+  declares. Another one that is installed too does not help.
+- A transaction that changes the framework holds every installed app of that branch to its new `serves`.
+- An update that is refused leaves the installed app as it is. The answer says which of the two is too old.
+
+**Until the first publication this protects nothing**: the version is `1.0` whatever changes, so both
+sides say `1.0`. The line at start is the net then, and stays it later: a plain `flatpak update` in a
+terminal does not ask the service.
+
+Seen by the service's agent in a virtual machine with two small packages (Flatpak 1.18.6, arm64): the
+group is there before the first download, and a refused plan downloaded nothing. Not seen yet: a package
+that went through the base system's elements.
+
 ## An app's update brings the framework's
 
 An app that was updated must never end with "update the framework". The line at start is the last

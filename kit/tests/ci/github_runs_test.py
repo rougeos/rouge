@@ -243,9 +243,9 @@ class Shared(unittest.TestCase):
         at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T0 + s))
         self.gives(dict(run(105, branch="main"), run_started_at=at(0), created_at=at(0), event="push", html_url=""))
         def jobs(done):
-            names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit-pictures (arm64)"]
+            names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit (arm64)", "pictures (arm64)"]
             state = lambda ended: {"status": "completed" if ended else "in_progress", "conclusion": "success" if ended else None}
-            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 7, "jobs": [
+            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 8, "jobs": [
                 {"id": 1, "name": n, "started_at": at(0), "completed_at": at(9), **state(done)} for n in names]
                 + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, **state(False)},
                    # Red, and it decides nothing (T1034).
@@ -277,7 +277,7 @@ class Shared(unittest.TestCase):
             going = {"status": "in_progress", "conclusion": None}
             state = lambda n: done(n) if n.startswith("build (arm64") or n in red.get("red", ()) or red.get("all") else going
             # The shards' own check is listed only once they have ended.
-            names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour-1 (arm64)", "unit-pictures (arm64)"] + (["behaviour (arm64)"] if red.get("all") else [])
+            names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour-1 (arm64)", "unit (arm64)", "pictures (arm64)"] + (["behaviour (arm64)"] if red.get("all") else [])
             listed = [{"id": i, "name": n, "started_at": at(0), "completed_at": at(9), **state(n)} for i, n in enumerate(names)]
             listed += [{"id": 9, "name": "build (x86_64)", "started_at": at(0), "completed_at": at(9), "status": "completed", "conclusion": "failure"}]
             self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": len(listed), "jobs": listed}))
@@ -293,23 +293,23 @@ class Shared(unittest.TestCase):
                 said[args] = text.getvalue()
                 return code
             return one
-        first, both = ("conformance (arm64)",), ("conformance (arm64)", "unit-pictures (arm64)")
+        first, both = ("conformance (arm64)",), ("conformance (arm64)", "pictures (arm64)")
         events = [(300, lambda: jobs(red=first)), (800, lambda: jobs(red=both)), (1000, lambda: jobs(red=both, all=True))]
         (code, when), = self.together([wait()], events)
         self.assertEqual(code, 1)
         self.assertTrue(300 <= when <= 300 + 140, when)
         self.assertIn("FAIL of job 2", said[()])
-        self.assertIn("Still running or to come: macos (arm64), behaviour-1 (arm64), unit-pictures (arm64), behaviour (arm64).", said[()])
+        self.assertIn("Still running or to come: macos (arm64), behaviour-1 (arm64), unit (arm64), pictures (arm64), behaviour (arm64).", said[()])
         self.assertIn("ci wait --rest", said[()])
 
     def test_ci_wait_rest_goes_on_past_a_red_job(self):
         ci = the_ci_tool()
         at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T0 + s))
         self.gives(dict(run(105, branch="main"), run_started_at=at(0), created_at=at(0), event="push", html_url=""))
-        names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit-pictures (arm64)"]
+        names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit (arm64)", "pictures (arm64)"]
         def jobs(ended):
             of = lambda n: {"status": "completed", "conclusion": "failure" if n.startswith("conf") else "success"} if ended or n.startswith("conf") else {"status": "in_progress", "conclusion": None}
-            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 6, "jobs": [
+            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 7, "jobs": [
                 {"id": 1, "name": n, "started_at": at(0), "completed_at": at(9), **of(n)} for n in names]
                 + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, "status": "in_progress", "conclusion": None}]}))
         jobs(False)

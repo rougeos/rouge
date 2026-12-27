@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T23:09Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -172,3 +172,8 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The whole part on a new bus: 194 PASS, 0 FAIL. Main has three checks more, which came after this branch began.
   - Two runs before it checked nothing, by faults of the job's script, and count for nothing (51460255901 and 51460473134).
 - 2026-12-24T02:26Z The launch checks judge a whole answer and say where they stand, on main in b80e832b8. Left: a second start on an image.
+- 2026-12-24T22:36Z The silence of 137 s after launches.copies.the-rate-of-all came back, for the second time: main's run 51675901905 at a5749c683, behaviour-5 on arm64. This time the check said where it stood.
+  - It is the check's own process, not the app. The second start had ended (it is there as a zombie), and the open app was stopped, as the step wants it.
+  - Python was still in the start of that program: it waits there until nobody holds the writing end of a small pipe, and somebody did. Who, the list of processes does not say.
+  - Next: when its time is up the check also names who holds the other end of each pipe it waits on. It goes into the next joint tree.
+- 2026-12-24T23:09Z On main in 4380ce657: a launches check that stands still names who holds the other end of each pipe it waits on, before its list of processes. The cause of the two standstills is still not known.

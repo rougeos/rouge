@@ -5,7 +5,8 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:14Z
+updated: 2026-12-24T05:14Z
+blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.
 ---
 
 ## Goal
@@ -101,3 +102,16 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-24T02:14Z The three builds name their tools. Built locally with BuildStream (aarch64): Flatpak, its settings, and the App Store's service, whose 37 tests pass; the built Flatpak has no file of the helper.
   - Not built locally: the delivery repository (it needs the whole framework); its graph has the tool again.
   - Main merged (T1107). Pushed as 4dfeb8131, full run 51489536684.
+- 2026-12-24T03:14Z Full run 51489536684 of 4dfeb8131: every image, lint, accounts and integrity job is green; one test of the updates group failed, R3 (a power cut while room is taken back for an update).
+  - Green among the rest: F1, F2, F12, F14, F15, F17, F18, G3, G5, G12, G15, DL1 to DL4, and on all five images the check that nothing is installed for the whole machine.
+  - R3: the data read back whole, scrub had 0 uncorrectable, no device counter was raised, and the update then went in. It failed because scrub did not say 'no errors found'; the test keeps only scrub's last two lines, so what scrub found is not known.
+  - Likely: the backup copy of btrfs's superblock one commit behind, as a cut between its two writes leaves it. Made by hand in an image file, that gives the same lines (super=1), and the next commit clears it.
+  - R3 passed in nine other runs, three of them with T1107. Nothing of this branch is in what R3 runs.
+  - The failed job alone is started again (second attempt).
+- 2026-12-24T03:33Z Second attempt of the failed job: all nine tests of that part pass, R3 among them, and run 51489536684 is green for 4dfeb8131.
+  - R3 is so an intermittent failure: one in eleven runs read. What scrub found in the first attempt stays unknown.
+- 2026-12-24T03:34Z R3's failure is T1199's, already fixed on main: a check beside a commit, or a copy one commit behind; which of the two it was is not known.
+  - Main merges into the branch without a conflict (tried, not pushed); T1142 has landed, so this branch takes its test changes at that merge.
+- 2026-12-24T03:34Z OS coordinator: run 51489536684 is green on its second attempt, every group. It does not land yet: one point of its review is open and stays with the coordinator.
+  - Once it is settled: main merged in, one push, one full run, since the test changes of T1142 and this branch have not run together.
+- 2026-12-24T05:14Z blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.

@@ -5,7 +5,7 @@ status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T03:02Z
 ---
 
 ## Goal
@@ -94,6 +94,10 @@ To settle first, by measurement: the saving for an ordinary app with its window 
 - 2026-12-24T02:26Z checked: If it holds: set for every app of ours where it costs no start time (the session's environment or the app's unit, agreed with the base system's coordinator), with a memory bound in a check
 - 2026-12-24T02:26Z checked: kit/docs/changes.md says so; read on a run; on main
 - 2026-12-24T02:26Z done
+- 2026-12-24T02:52Z main's run 51491335384, behaviour-4 on arm64, went red on one line: launcher-pools.image.limited counted 3 pools under a limit of 2. The count is wrong, not the limit: under a limit of 5 the same run counted 5 beside the first, and 4 is the most there can be. The check took any memory that begins at a multiple of 64 MB for a pool. It now reads whether the pool's own books are there. Trials on both architectures run (kit/t522-pool-count).
+- 2026-12-24T03:02Z The count is exact and on main in 1bebaac78: a pool is known by its own books, not by the address it begins at.
+  - Ten runs in a row on arm64 and ten on x86_64 count 1, 1 and 4 every time (gh-51495367196, gh-51495374881). With the limit taken out of both scripts it counts 15 and fails on both.
+  - The limit itself was right all along: an installed app holds 34 to 42 MB less on arm64.
 
 ## Result
 

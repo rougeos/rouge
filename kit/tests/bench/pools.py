@@ -75,7 +75,11 @@ def prepare(names, work):
         os.makedirs(os.path.join(home, "user"))
         for i in range(3000):
             open(os.path.join(home, "user", f"Document {i:04}.txt"), "w").close()
-        env["files"] = {"HOME": home}
+        # Its launcher gives it a folder of its own, and it does not start without one (T891).
+        app_id = json.load(open(os.path.join(APPS["files"][0], "package.json")))["kit"]["id"]
+        data = os.path.join(work, app_id, "data")
+        os.makedirs(data, mode=0o700)
+        env["files"] = {"HOME": home, "XDG_DATA_HOME": data}
     if "pictures" in names:
         from PIL import Image
         r, paths = random.Random(1), []

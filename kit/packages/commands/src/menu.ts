@@ -9,12 +9,12 @@ import { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, S
 // Types.
 //
 
-/** What the platform does itself where the app handles nothing: the clipboard and editing in the
- *  focused text field, the app's and the window's own actions. */
+/** What the platform has an item for: the clipboard and editing, which the text field with the focus
+ *  does itself, and the app's and the window's own actions. */
 export type MenuRole = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "settings" | "hide" | "quit" | "close" | "minimize" | "zoom";
 
 export type MenuItem =
-  | { readonly kind: "command"; readonly command: Command; readonly input?: unknown; readonly title?: Text }
+  | { readonly kind: "command"; readonly command: Command; readonly input?: unknown; readonly title?: Text; readonly isDestructive?: boolean }
   | { readonly kind: "role"; readonly role: MenuRole }
   | { readonly kind: "submenu"; readonly title: Text; readonly items: readonly MenuItem[] }
   | { readonly kind: "separator" };
@@ -38,6 +38,8 @@ export type ResolvedMenuItem =
     readonly isChecked: boolean | undefined;
     /** A role's item that nothing handles: the platform's own stands in. */
     readonly isRole: boolean;
+    /** The item destroys something (delete): a menu draws it in the danger color. */
+    readonly isDestructive?: boolean;
   }
   | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly ResolvedMenuItem[] }
   | { readonly kind: "separator" };
@@ -53,14 +55,15 @@ export const ROLE_COMMANDS: Record<MenuRole, Command> = {
 
 /** An item's options: a command that takes an input is put in a menu only with its input. */
 export type ItemOptions<C extends Command> = [InputOf<C>] extends [void]
-  ? [options?: { readonly title?: Text }]
-  : [options: { readonly input: InputOf<C>; readonly title?: Text }];
+  ? [options?: { readonly title?: Text; readonly isDestructive?: boolean }]
+  : [options: { readonly input: InputOf<C>; readonly title?: Text; readonly isDestructive?: boolean }];
 
 /** An item that runs a command; with an input when the command takes one, and a title when the
- *  item says more than the command (Go > Documents for `go.place`). */
+ *  item says more than the command (Go > Documents for `go.place`); `isDestructive` when what it
+ *  does destroys something. */
 export function item<C extends Command>(c: C, ...options: ItemOptions<C>): MenuItem {
-  const o = options[0] as { readonly input?: unknown; readonly title?: Text } | undefined;
-  return { kind: "command", command: c, input: o?.input, title: o?.title };
+  const o = options[0] as { readonly input?: unknown; readonly title?: Text; readonly isDestructive?: boolean } | undefined;
+  return { kind: "command", command: c, input: o?.input, title: o?.title, isDestructive: o?.isDestructive };
 }
 
 export function submenu(title: Text, items: readonly MenuItem[]): MenuItem {

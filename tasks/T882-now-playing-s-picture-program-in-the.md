@@ -1,12 +1,11 @@
 ---
 id: T882
 title: Now playing's picture program in the image: its socket, its unit and the checks
-status: in-progress
-owner: now-playing agent
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:35Z
-blocked: Waits for the desktop's pin (T1110) on main, then one full run
+updated: 2026-12-24T18:17Z
 ---
 
 ## Goal
@@ -19,10 +18,10 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 
 ## Done when
 
-- [ ] The program, its socket and its unit are in the TEST and dev images, held against service-check
-- [ ] Both outside readings of what the image runs, the units included
-- [ ] On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
-- [ ] Seen on the lab PC with two real players
+- [x] The program, its socket and its unit are in the TEST and dev images, held against service-check
+- [x] Both outside readings of what the image runs, the units included
+- [x] On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
+- [x] Seen on the lab PC with two real players
 
 ## Log
 
@@ -77,3 +76,43 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-24T00:35Z blocked: Waits for the desktop's pin (T1110) on main, then one full run
 - 2026-12-24T00:35Z The coordinator read the last changes (112f67cc2) and accepts them. They wait for the desktop's next pin (T1110), then one full run and the landing.
   - The test is not loosened for the largest pictures: if one runs out of its 3 seconds on a hosted runner, that is a finding about the program or the limit, and is looked at as one.
+- 2026-12-24T04:42Z started
+- 2026-12-24T04:42Z The desktop's pin is on main, and the coordinator gave the word: merge main, the local checks, one push, one full run.
+- 2026-12-24T04:44Z Merged main with the desktop's pin (four conflicts, both sides kept), and pushed the work branch once, for one full run of everything.
+  - Before the push: the harness's unit tests, the service check with its own tests, the element lists, the group plan, and the count of crates against the framework's table (58) all pass on the merged tree.
+- 2026-12-24T04:46Z The full run is 51511654341, on the branch's head 54865321b1. Waiting for it with an end: 75 minutes, the usual length plus ten. Then its reports are read, G14's first.
+- 2026-12-24T04:47Z Main is merged (the desktop's pin with it) and the full run is under way: 51511654341. The two units and the page are as both outside readers read them on 2026-12-23, so no new reading is needed.
+- 2026-12-24T06:02Z The run had not ended after 75 minutes, and nothing in it is red. The x86_64 image took 66 minutes: it built every element of the new desktop pin itself, since main's own run for that pin had started 2 minutes earlier and had saved nothing yet.
+  - The image is built on both architectures, and both lint jobs pass. The tests started at 05:50 UTC. Waiting on, 45 minutes at most.
+- 2026-12-24T06:18Z Full run 51511654341: everything green but G14, of which three checks fail. A sandboxed app's picture in its data folder, its cache or its TMPDIR is not shown.
+  - The cause is in the framework's program, not in the service: it refuses a home folder whose top is not the person's, and on the image that top is root's by design. Given to Kit as T1277.
+  - The service lands before that: the test names the three as known, and is red when they begin to work.
+- 2026-12-24T06:20Z The full run is green but for three checks of G14: a sandboxed app's picture in its data folder, its cache or its TMPDIR gives none.
+  - The cause is in the framework's program (T1277): it asks that the top of the home folder be the person's, and in the image it is root's. The try in a container passed because its home folder was made by hand, all of it the person's.
+  - Committed locally: these three are known until T1277 and must answer none; a picture there turns G14 red and says to take the exception out. Not pushed before the full run has ended.
+- 2026-12-24T06:28Z The full run 51511654341 has ended after 100 minutes: only the graphics group is red, by G14's three known checks. The correction is pushed, once, for the image and the graphics group: run 51526553996. Waiting for it, 50 minutes at most.
+- 2026-12-24T07:05Z The graphics run 51526553996 is green on 2279836e7. With the full run 51511654341, which was red by G14's three known checks alone, both rest on the coordinator's reading now.
+  - The work branch is not merged with main again: the coordinator does that at the landing, and takes the branch's name out of the base workflow.
+- 2026-12-24T07:05Z blocked: Waits for the outside readings and the landing, both the coordinator's
+- 2026-12-24T07:08Z checked: The program, its socket and its unit are in the TEST and dev images, held against service-check
+- 2026-12-24T07:08Z checked: Both outside readings of what the image runs, the units included
+- 2026-12-24T07:08Z checked: On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
+- 2026-12-24T07:08Z unblocked
+- 2026-12-24T07:08Z Both runs are read, and the work is merged into main.
+  - The outside readings are the ones of 2026-12-23. Since then the two units lost the socket's second name and changed a comment, nothing else.
+  - Left: the picture seen on the lab PC with two real players, once an image with it is on the machine.
+- 2026-12-24T08:48Z No agent is at work on it: it waits for main's run 51541895231 and then the picture of a song on the test PC with two real players, which is the coordinator's.
+- 2026-12-24T08:48Z assigned: os-coordinator
+- 2026-12-24T09:31Z Seen on the test PC (image 1.20261224.4875) with a real player, mpv from Flathub:
+  - A song with its cover inside: the helper gives the picture (128 by 128, the right colors), the title, the artist and the app's id.
+  - A cover that lies beside the song in Downloads is not shown, as designed: it is in none of the player's own folders.
+  - The menu bar of this image has no item for it yet (T555), so the helper was asked directly.
+  - Left: Firefox, which keeps its picture in its data folder. That works from the desktop's next pin on (T1277, T1321).
+- 2026-12-24T18:16Z The second real player, on the test PC: Chromium from Flathub, a web page with a picture. The helper gives title, artist, app id and the picture in its right colours.
+  - Firefox was not used: at its first start it asks the person to accept its terms, and that is not ours to press.
+- 2026-12-24T18:17Z checked: Seen on the lab PC with two real players
+- 2026-12-24T18:17Z done
+
+## Result
+
+Two real players seen on the test PC, mpv and Chromium: title, artist, app id and the picture in its right colours.

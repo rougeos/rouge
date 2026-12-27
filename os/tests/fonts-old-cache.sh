@@ -3,9 +3,9 @@
 # with a font cache that was made under an older image? It works in a mount
 # namespace of its own and leaves nothing behind.
 #
-#   fonts-old-cache.sh FONT-DATES
+#   fonts-old-cache.sh CONTENT-DATES
 #
-# FONT-DATES is os/files/oci/font-dates.py. The older image is this one with
+# CONTENT-DATES is os/files/oci/content-dates.py. The older image is this one with
 # other fonts: the folder "rouge" is missing, one folder lacks a file it has
 # now, and another has a file that is gone now. Its folders have the dates
 # the image step would give them: by content if this image's own are, else
@@ -30,13 +30,13 @@ dates() { (cd "$1" && find . -type d -printf '%Ts %p\n' | sort -k2); }
 # The older image's folders, their files links to this image's.
 (cd img && find . -type d) | while read -r d; do mkdir -p "old/$d"; done
 (cd img && find . ! -type d) | while read -r f; do ln -s "$t/img/$f" "old/$f"; done
-python3 -I "$rule" old > rule.log || exit 1
+python3 -I "$rule" --folders old > rule.log || exit 1
 if [ "$(dates old)" = "$(dates img)" ]; then kind=content; else kind=fixed; fi
 printf 'dates\t%s\n' $kind
 set -- $(cd img && find . -mindepth 2 -name '*.[to]tf' ! -path './rouge/*' | sort | awk -F/ '!s[$2]++' | head -2)
 [ $# = 2 ] || { echo "no two folders with fonts" >&2; exit 1; }
 rm -rf old/rouge "old/$1"; ln -s "$t/img/$2" "old/${2%/*}/gone.ttf"
-if [ $kind = content ]; then python3 -I "$rule" old > rule.log
+if [ $kind = content ]; then python3 -I "$rule" --folders old > rule.log
 else (cd old && find . -type d -exec sh -c 'for d; do touch -r "$0/$d" "$d"; done' "$t/img" {} +); fi
 
 cat > app.conf <<X

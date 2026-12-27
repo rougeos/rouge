@@ -1,12 +1,11 @@
 ---
 id: T1150
 title: Table: a disabled row's icon dims with its text
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:53Z
-blocked: finished, waits for the landing (185038907 on kit/t1089-last)
+updated: 2026-12-24T05:05Z
 parent: T1141
 ---
 
@@ -37,3 +36,8 @@ The kit coordinator, 2026-12-24: "A disabled table row's icon should dim with it
 - 2026-12-24T01:48Z blocked: finished, waits for the landing (185038907 on kit/t1089-last)
 - 2026-12-24T01:48Z A correction: 15 entries were drawn, not 16. One differs, and the other 14 are the same byte for byte.
 - 2026-12-24T01:53Z Read by the coordinator, goes into the seventh tree (#9065).
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 82d041977; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

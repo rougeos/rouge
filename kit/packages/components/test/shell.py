@@ -265,10 +265,17 @@ def background_wallpaper_check(w):
         log_tail(s)
 
 
+def write_state(path, text):
+    """The file the app under test reads every 100 ms, replaced whole: written in place it can be read
+    empty, and the app ends with a syntax error."""
+    with open(path + ".new", "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
+
+
 def bar_check(w):
     state = os.path.join(RUN, "shell-bar.json")
-    with open(state, "w") as f:
-        f.write('{"barHeight": 28}')
+    write_state(state, '{"barHeight": 28}')
     s = shell("bar", 2, {"SHELL_TEST_STATE": state})
     try:
         shown_surface(s)
@@ -276,19 +283,16 @@ def bar_check(w):
         sway("[pid=%d]" % w.p.pid, "floating", "disable")
         r1 = window_y_once_moved(w, 28)
         print("shell: bar read at %.0f" % (time.time() * 1000), flush=True)
-        with open(state, "w") as f:
-            f.write('{"barHeight": 44}')
+        write_state(state, '{"barHeight": 44}')
         r2 = window_y_once_moved(w, 44, 10)
         surf = s.tree()["children"][0]
         check("shell.bar-reserves-its-height", r1["y"] == 28, {"window": r1})
         check("shell.bar-reserve-follows-thickness", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
         # Content taller than the thickness: clipped, said once, the reservation unchanged.
         taller = "more than its thickness of 44; it is clipped"
-        with open(state, "w") as f:
-            f.write('{"barHeight": 44, "contentHeight": 60}')
+        write_state(state, '{"barHeight": 44, "contentHeight": 60}')
         said = wait_for_line(s, taller, 10)
-        with open(state, "w") as f:
-            f.write('{"barHeight": 44, "contentHeight": 70}')
+        write_state(state, '{"barHeight": 44, "contentHeight": 70}')
         time.sleep(1.0)
         r3 = window_rect(w.p.pid)
         lines = [l for l in open(s.err_path).read().splitlines() if "more than its thickness" in l]
@@ -432,13 +436,11 @@ def thread_end_check(w):
     ended)."""
     for n, ends in ((12, "error"), (13, "exit")):
         state = os.path.join(RUN, f"shell-ends-{ends}.json")
-        with open(state, "w") as f:
-            f.write("{}")
+        write_state(state, "{}")
         s = shell("bar", n, {"SHELL_TEST_STATE": state})
         try:
             shown_surface(s)
-            with open(state, "w") as f:
-                f.write(json.dumps({"ends": ends}))
+            write_state(state, json.dumps({"ends": ends}))
             try:
                 code = s.p.wait(5)
             except subprocess.TimeoutExpired:
@@ -453,8 +455,7 @@ def thread_end_check(w):
 
 def panel_check(w):
     state = os.path.join(RUN, "shell-panel.json")
-    with open(state, "w") as f:
-        f.write('{"panel": true}')
+    write_state(state, '{"panel": true}')
     s = shell("panel", 4, {"SHELL_TEST_STATE": state})
     try:
         shown_surface(s)
@@ -463,8 +464,7 @@ def panel_check(w):
         log = open(s.err_path).read()
         took = "shell-typed: abc" in log
         field_before = find(w.tree(), "sh-field").get("value") or ""
-        with open(state, "w") as f:
-            f.write('{"panel": false}')
+        write_state(state, '{"panel": false}')
         time.sleep(1.0)
         # The window takes the keyboard back when it is focused again (the panel gave it up).
         sway("[pid=%d]" % w.p.pid, "focus")

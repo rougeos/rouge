@@ -39,6 +39,10 @@ What it reports, for each path:
   window, only to the room the window leaves beside its menu);
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
+- `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
+  made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
+- `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
+  and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
   in the window's points, where the pointer finds it;
@@ -66,7 +70,7 @@ target/compositor/rouge-compositor. Each check prints PASS or FAIL with what it 
 status is the number of failures.
 
     python3 packages/components/test/overlay_surfaces.py   # after building test/app/overlaySurfaces.tsx"""
-import json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
+import importlib.util, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -132,9 +136,10 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW):
-    """Our compositor, and the app in it with the menu's path chosen."""
-    path = ("surface" if surfaces else "window") + purpose
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None):
+    """Our compositor, and the app in it with the menu's path chosen. `sandbox`: the app comes through
+    a socket of its own, as from a sandbox (headless-check.py, `Sandbox`)."""
+    path = ("sandboxed" if sandbox else "surface" if surfaces else "window") + purpose
     rt = os.path.join(work, path)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -147,9 +152,10 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW):
     ctl = os.path.join(rt, path + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
-    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    box = sandbox and sandbox(rt, "app", os.path.join(rt, path), engine="org.example.Sandbox", app="org.example.App", instance="1")
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
     a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
-    a.surfaces = surfaces
+    a.surfaces, a.box = surfaces, box
     a.wait_first_frame(30)
     a.wait_sockets()
     a.inspect.idle(5)
@@ -216,6 +222,50 @@ def open_menu(a, ctl, w, again=True):
         return None, None
     f["t0"] = t0
     return float(f["wall"]) - t0, f
+
+
+def held_keys(a, ctl, w, path):
+    """A menu and a select opened by a press that stays held, in surfaces of their own, hear the keys: Escape closes them,
+    Down and Return choose. The release afterwards opens nothing again."""
+    for name, node, trigger, keys in (("menu-escape", MENU, "edge", (ESC,)), ("menu-pick", MENU, "edge", (DOWN, ENTER)),
+                                      ("select-escape", "edge-select-menu", "edge-select", (ESC,))):
+        b = find(a.tree(), trigger)["bounds"]
+        at = (w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "button": 272})
+        shown = bool(wait_for(lambda: len(lines(a, "overlay-first-frame")) > n if a.surfaces else is_open(a, node), 5, 0.005))
+        settle(a)
+        for code in keys:
+            key(ctl, code)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "release", "button": 272})
+        settle(a)
+        stays = not is_open(a, node)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.held.{name}", shown and closed and stays and (ENTER not in keys or picked != before),
+              {"shown": shown, "closed": closed, "stays-closed": stays, "picked": [before, picked]})
+        close_all(a, ctl)
+
+
+def early_keys(a, ctl, w, path):
+    """Keys typed right after the press that opens a menu or a select, with no wait: they reach
+    the window, which has the keyboard until the popup's grab, and are the menu's all the same."""
+    for name, node, trigger, keys, want in (("menu-letter", MENU, "edge", (KEY_C, ENTER), "charlie"), ("menu-pick", MENU, "edge", (DOWN, ENTER), "alpha"),
+                                            ("menu-escape", MENU, "edge", (ESC,), None), ("select-escape", "edge-select-menu", "edge-select", (ESC,), None)):
+        b = find(a.tree(), trigger)["bounds"]
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        for code in keys:
+            key(ctl, code)
+        # Shown, or closed before it was.
+        wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 1, 0.005)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        settle(a)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.early.{name}", closed and not is_open(a, node) and picked == (want or before), {"closed": closed, "picked": [before, picked]})
+        close_all(a, ctl)
 
 
 def steps(a, f):
@@ -298,7 +348,7 @@ def context_open(a, ctl, w, surfaces, offsets, at):
     new = [i for i in opened_ids(a) if i not in before]
     menu = rect_of(a, w, surfaces, new[0] if new else None, CONTEXT)
     if not surfaces and menu:
-        learn(a, CONTEXT, ("transform", "copy"), offsets, "ctx")
+        learn(a, CONTEXT, ("transform", "cut", "copy"), offsets, "ctx")
     seen["menu"] = menu
     return menu, before, seen
 
@@ -766,8 +816,34 @@ def run(work, surfaces, offsets):
         check(f"os.{path}.follows", beside and is_open(a), {"menu": r, "trigger": trig, "open": is_open(a)})
         close_menu(a, ctl)
         w = resize(a, ctl, size0) or w
-        open_menu(a, ctl, w)
 
+        # How it goes (T769). Closed alone, the compositor shows it leaving; gone with what it is
+        # on, it goes at once, as in the window (overlay.rs).
+        if surfaces:
+            made = lambda: ((ask(ctl, {"cmd": "leaving"}).get("leaving") or {}).get("stats") or {}).get("made")  # noqa: E731
+            shows, at = [], (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+            for how in ("escape", "cut"):
+                menu, _, seen = context_open(a, ctl, w, surfaces, offsets, at)
+                m0 = made()
+                if how == "escape":
+                    key(ctl, ESC)
+                elif menu and "ctx-cut" in offsets:
+                    click(ctl, menu[0] + offsets["ctx-cut"][0], menu[1] + offsets["ctx-cut"][1])
+                closed = wait_for(lambda: not is_open(a, CONTEXT), 3)
+                settle(a)
+                time.sleep(0.4)
+                shows.append((how, bool(menu) and bool(closed), None if m0 is None else made() - m0))
+            if shows[0][2] is None:
+                print(f"UNJUDGED os.{path}.exit: the compositor has no exit for a popup", flush=True)
+            else:
+                check(f"os.{path}.exit", shows == [("escape", True, 1), ("cut", True, 0)] and readout(a, "out-picked") == "cut",
+                      {"closed, pictures made": shows, "picked": readout(a, "out-picked"), "compositor": ask(ctl, {"cmd": "leaving"}).get("leaving")})
+        # Keys while the press that opened a menu is still held, in its own surface (T1584).
+        if surfaces:
+            close_menu(a, ctl)
+            held_keys(a, ctl, w, path)
+            early_keys(a, ctl, w, path)
+        open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()
@@ -781,6 +857,36 @@ def run(work, surfaces, offsets):
     finally:
         end(comp, log, log_path, a, path)
     return result
+
+
+def sandboxed(work):
+    """A menu in a popup, in an app that came through a sandbox: our compositor shows it leaving as
+    any other's, once, and the app goes on."""
+    source = os.path.join(KIT, "..", "desktop", "compositor", "test", "headless-check.py")
+    spec = importlib.util.spec_from_file_location("headless_check", source)
+    helpers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helpers)
+    comp, log, log_path, ctl, a = session(work, True, sandbox=helpers.Sandbox)
+    try:
+        w = window(ctl)
+        ms, _ = open_menu(a, ctl, w)
+        key(ctl, ESC)
+        closed = bool(wait_for(lambda: not is_open(a), 3))
+        settle(a)
+        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
+        open_menu(a, ctl, w)
+        key(ctl, DOWN)
+        settle(a)
+        key(ctl, ENTER)
+        picked = bool(wait_for(lambda: readout(a, "out-picked") == "alpha", 3))
+        if not told:
+            print("UNJUDGED os.surface.sandboxed: the compositor has no exit for a popup", flush=True)
+            return
+        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["stats"]["made"] == 1,
+              {"sandbox": w.get("sandbox"), "opened": ms is not None, "closed": closed, "then picked": picked, "compositor": told, "log": lines(a, "kit:")[-3:]})
+    finally:
+        end(comp, log, log_path, a, "sandboxed")
+        a.box.close()
 
 
 def slide(work):
@@ -927,6 +1033,11 @@ def main():
                 results.append(run(work, surfaces, offsets))
             except Exception as e:  # one path failing still reports the other
                 check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+        if any(r["path"] == "surface" and "window" in r and r.get("press_to_frame_ms") for r in results):
+            try:
+                sandboxed(work)
+            except Exception as e:
+                check("os.surface.sandboxed", False, {"error": str(e)[:600]})
         try:
             slide(work)
         except Exception as e:

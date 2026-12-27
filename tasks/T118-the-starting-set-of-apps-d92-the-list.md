@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T12:07Z
+updated: 2026-12-24T05:07Z
 ---
 
 ## Goal
@@ -127,6 +127,7 @@ Lean: 1
   - App installation and management take priority. Start T508, T506, T496, T498 and T497 alongside ongoing Files work.
 - 2026-12-23T11:58Z checked: An order of building and a task per app, agreed with the owner.
 - 2026-12-23T12:07Z done
+- 2026-12-24T05:07Z Checked the seventh combined build after Kit landed it. The Apps and Kit files on main at 3687a4105 matched tested 02425fd8d8. Closed 16 Apps tasks after reading all Linux results. T1239 follows the change to how Files represents an unknown system installation.
 
 ## Result
 

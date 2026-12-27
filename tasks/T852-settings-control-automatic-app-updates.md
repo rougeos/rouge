@@ -5,8 +5,8 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:56Z
-blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
+updated: 2026-12-24T12:49Z
+blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
 parent: T498
 ---
 
@@ -36,3 +36,13 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
 - 2026-12-23T15:51Z blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
 - 2026-12-23T15:51Z Replayed all 12 controlled cases with strict types. Shared the wording and state transitions with Kit for T372. OS confirms the replacement Watch starts with a current snapshot and orders later changes. The trial keeps a lost save unsettled through the separate Settings read and never repeats the write.
 - 2026-12-23T15:56Z Reviewed the states with Kit T372. Off or unreadable pauses automatic app updates, including while away. The service currently supplies only the main switch. Keep the additional scheduling preference a design proposal. Manual updates are separate.
+- 2026-12-24T05:35Z T1254 requests the shared Watch and SetUpdates calls from Kit. T516 at 9b99af1b5 specifies that after an uncertain answer the first snapshot of a new Watch supplies the current setting. Use that instead of the earlier separate trial read.
+- 2026-12-24T05:40Z Replayed T1255 against generated values. Use the saved setting returned by SetUpdates. After an uncertain result start a new Watch and use its initial reading. Never repeat a write on reconnect.
+  - Two readers shared one stream. Removing three separate reads preserved the number of subscriptions and writes. OS confirmed the 30 second allowance for SetUpdates. Kit T1254 has the request.
+- 2026-12-24T05:43Z Kit T1254 now supplies Watch and SetUpdates in 58dc1475c. T1260 prepares the independent controller with these methods. The design and installed checks remain here.
+- 2026-12-24T05:50Z T1260 uses the public Kit methods at 58dc1475c. Two Settings readers shared the one Watch and saw no extra render on job progress. With an uncertain result there was one write and one new stream. All 41 Settings tests passed with a generated service.
+  - Supply one appUpdates(appsService) at the Settings root. Keep generated or unavailable values in previews. Kit has the integration notes for T372.
+- 2026-12-24T08:19Z blocked: T516 is on main. Awaiting T372 design review, the combined Kit build and installed checks on both targets. T1330 covers reads separately.
+- 2026-12-24T08:57Z blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
+- 2026-12-24T09:43Z T1366 compared Settings and Store across closing and reopening during a save. Each deliberate press submitted one request. A save already admitted can complete after the page closes. A new Watch reads the result before a second choice. Keep the checking state on reopen.
+- 2026-12-24T12:49Z T1450 passed with the real service on a disposable arm64 guest. Settings sent one request to turn updates off. Store and a fresh Settings process agreed. A separate client restored the setting, and both readers and a new process saw the change. The owner’s settings were untouched. T372 and x86_64 remain.

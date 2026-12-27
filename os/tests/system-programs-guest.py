@@ -186,14 +186,40 @@ def try_ways(user, state):
 
 # --- the results --------------------------------------------------------------------
 
-def sp1():
+def desktop(user):
+    """A graphical session of USER with every app of the TEST image's set
+    open: (checks, evidence). The rule's lines are read by the caller."""
+    rc, out = sh(f"rouge-session start {user}", timeout=180)
+    time.sleep(30)
+    names = [l.split("\t")[0] for l in open("/usr/lib/rouge/dev/apps.list") if l.strip() and not l.startswith("#")]
+    opened = {n: as_user(user, f"/usr/libexec/rouge-dev/rouge-dev-app {n}")[0] for n in names}
+    time.sleep(30)
+    _, apps = as_user(user, "systemctl --user list-units 'app-*.service' --state=running --no-legend --plain | cut -d' ' -f1")
+    apps = apps.split()
+    sh(f"rouge-session stop {user}", timeout=120)
+    return ({"a graphical session started": rc == 0, "apps of it ran": len(apps) >= 3},
+            {"session": out[-600:], "asked to open": opened, "running": apps})
+
+
+def start_cost():
+    """What the loader takes at this start, and whether sign-in waited."""
+    _, unit = sh(f"systemctl show {LOADER} -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic -p CPUUsageNSec")
+    _, sessions = sh("systemctl show systemd-user-sessions.service -p ExecMainStartTimestampMonotonic")
+    _, blame = sh("systemd-analyze blame --no-pager | grep -E 'rouge-system-programs|systemd-user-sessions'")
+    return {"loader": unit.split(), "sign-in allowed": sessions, "blame": blame}
+
+
+def sp1(user):
+    cost = start_cost()
+    opened, session = desktop(user)
     units = {u: sh(f"systemctl is-active {u}")[1] for u in (LOADER, WRITER)}
     lines = written()
     result("SP1", {
         "both units active": all(v == "active" for v in units.values()),
         "the state is log": mode() == "log",
-        "nothing of the system's own was written since the start": lines == [],
-    }, {"units": units, "lines": lines[:20]})
+        **opened,
+        "nothing of the system's own was written, from the start through a desktop session with apps": lines == [],
+    }, {"cost at this start": cost, "lines written": len(lines), "lines": lines[:60], "desktop": session, "units": units})
 
 
 def sp2(user, home):
@@ -365,7 +391,7 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     os.chmod(WORK, 0o755)
     global HUGE
-    guard("SP1", sp1)
+    guard("SP1", lambda: sp1(user))
     had = open(NR_HUGE).read().strip() if os.path.exists(NR_HUGE) else None
     if had is not None:
         sh(f"echo 8 > {NR_HUGE}")

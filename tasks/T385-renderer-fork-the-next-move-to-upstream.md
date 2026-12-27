@@ -5,9 +5,8 @@ status: in-progress
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-25T07:35Z
+blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.
 ---
 
 ## Goal
@@ -38,6 +37,10 @@ When should we move?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-25T07:35Z option 1: In January as planned, 4 to 18 January; security repairs at once; At some point we'll probably fork and do our own thing, optimized for our own needs. For for now I think it still makes sense to track their work. We'll rebase in Jan then. (Said in the chat with the Kit coordinator, 2026-12-24, who wrote it down here.)
+
 ## Done when
 
 - [x] Upstream's changes since 2026-12-21 read, with the written reading: what moved, what conflicts with our patches or our direction, and whether anything argues for forking for good
@@ -63,3 +66,10 @@ Lean: 1
 - 2026-12-24T01:12Z The reading is on main: kit/docs/renderer-upstream/2026-12-24.md. The coordinator read it whole and agrees with its recommendation. The question is with the owner.
 - 2026-12-24T01:12Z asked: You asked for a check on moving our UI framework to the newest version of the renderer it is built on. An agent read what changed and tried our own changes on it. Nothing was compiled or run yet. What changed: 607 changes in three days, four in five of them for speed. One of them replaced the heart of the renderer, a day and a half before the version we would take. At least five repairs of it followed, one for a crash, the last six hours before that version. What we would gain: probably less work for each key typed in a full window, and close to twenty small repairs, such as copy and paste on our desktop and shortcuts on a French keyboard. None of them repairs a fault we know of. No security repair is missing from ours. What it would cost: 83 of our 102 changes fit untouched, 15 need a few lines, 1 is no longer needed and 3 need real thought. Most of the work is in testing everything again, and it would run into two large updates of ours that are about to land. My recommendation is to wait for the date we had planned, 4 to 18 January. The new heart will have had two weeks of use by then, and our own updates will be in. If a security repair comes before that, we take that one alone, at once. When should we move? (1: In January as planned, 4 to 18 January; security repairs at once; 2: Now, before anything else; 3: In January, but take the small repairs for copy and paste and the French keyboard now)
 - 2026-12-24T01:22Z To be done with the move: build the Metal libraries that match the new shaders and check the first start on a Mac (T465 has the command and the check).
+- 2026-12-25T07:35Z The owner answered in the coordinator's chat, 2026-12-24:
+  - "At some point we'll probably fork and do our own thing, optimized for our own needs. For for now I think it still makes sense to track their work. We'll rebase in Jan then."
+  - So it is the first choice: the move is made between 4 and 18 January 2027, and a security repair is taken at once if one comes before. A fork of our own is expected at some point; when is the owner's to say. Both are written in D215's record.
+- 2026-12-25T07:35Z unblocked
+- 2026-12-25T07:35Z blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.
+- 2026-12-25T07:35Z answered: option 1 (In January as planned, 4 to 18 January; security repairs at once); At some point we'll probably fork and do our own thing, optimized for our own needs. For for now I think it still makes sense to track their work. We'll rebase in Jan then. (Said in the chat with the Kit coordinator, 2026-12-24, who wrote it down here.)
+- 2026-12-25T07:35Z blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.

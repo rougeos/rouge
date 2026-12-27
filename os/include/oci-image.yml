@@ -14,7 +14,9 @@ environment:
 
 variables:
   sysroot-seed: 8a0d1f5e-2c4b-4e7a-9d36-5b1c7e9f0a42
-  image-version: '0.1'
+  # What the firmware check below is not to ask for: a variant that leaves a
+  # directory of linux-firmware out says it here (oci/nvidia/image.bst).
+  firmware-check-options: ''
 
 config:
   commands:
@@ -46,13 +48,20 @@ config:
     install -Dm644 /layer/var/lib/systemd/catalog/database /layer%{indep-libdir}/rouge/journal-catalog.database
     rm -r /layer/var/lib
   # Identity. A placeholder until the product name is final.
+  # No file here names a version (no VERSION_ID, no version in PRETTY_NAME,
+  # no version label). A version is 1.<date>.<N> and changes with every commit
+  # (D194), so a version in a file would make each commit a new image where
+  # nothing else changed, and the updater could no longer tell a later version
+  # with the same files (the composefs digest, label org.rouge.composefs.digest).
+  # os/tools/seal-image names the version where a person reads it: in the
+  # signed boot image's os-release, which titles the boot entry, and in the
+  # image's version label.
   - |
     rm -f /layer/etc/os-release /layer/usr/lib/os-release
     cat > /layer/usr/lib/os-release <<OSRELEASE
     NAME="Rouge"
     ID=rouge
-    PRETTY_NAME="Rouge %{image-version} (%{variant-name})"
-    VERSION_ID=%{image-version}
+    PRETTY_NAME="Rouge (%{variant-name})"
     VARIANT="%{variant-name}"
     VARIANT_ID=%{variant-id}
     DEFAULT_HOSTNAME=rouge
@@ -64,7 +73,7 @@ config:
   # missing at boot systemd's tmpfiles rule (etc.conf, `C! /etc/issue`) copies
   # in its own from /usr/share/factory/etc ("Kernel \r on an \m"), and agetty
   # (util-linux 2.42) reads /etc/issue before /run/issue and /usr/lib/issue.
-  # \S is os-release's PRETTY_NAME (name, version and variant, read when the
+  # \S is os-release's PRETTY_NAME (name and variant, read when the
   # prompt is shown), \n the host name, \l the terminal. issue.net (telnet)
   # goes: nothing here reads it.
   - |
@@ -80,7 +89,7 @@ config:
   # declares, and that linux-firmware has, is in the image (T095;
   # rouge/firmware.bst removes what no driver can ask for). Fails the build
   # otherwise.
-  - python3 %{libexecdir}/rouge/firmware check --root /layer --unfiltered /firmware-notes%{datadir}/rouge/firmware/unfiltered.list
+  - python3 %{libexecdir}/rouge/firmware check --root /layer --unfiltered /firmware-notes%{datadir}/rouge/firmware/unfiltered.list %{firmware-check-options}
   # Identical compiled locales stored once, as hard links (T095): BuildStream
   # keeps no hard links, so each copy would be a file of its own in the layer.
   - python3 %{libexecdir}/rouge/link-identical --expect-some /layer%{indep-libdir}/locale
@@ -92,17 +101,19 @@ config:
   # each start where that folder is in memory). Built again here against the
   # times the image keeps; integration test F1 and the lint job check that a
   # first call builds nothing.
-  # Each folder's time follows from its content (T1147): with one time for
-  # all, a cache made under an older image stayed valid after an update and
-  # hid the new image's fonts. normalize-layers, below, carries these times
-  # into the layer, where build-oci writes one time on everything.
+  # The font folders' times and the GStreamer plugins' follow from their
+  # content (content-dates, T1147 and T1157): with one time for all, what a
+  # person had cached of an older image stayed valid after an update.
+  # normalize-layers, below, carries these times into the layer, where
+  # build-oci writes one time on everything.
   # fc-cache also links each cache to the names that older versions of
   # fontconfig look for. They go (T1169): 2.17.1, in the apps' 25.08
   # platform, reads beyond its table of languages on such a cache and
   # crashes. Without them an app's older fontconfig makes its own, once.
   - |
+    python3 %{libexecdir}/rouge/content-dates --folders /layer%{datadir}/fonts \
+      --plugins /layer%{indep-libdir}/*/gstreamer-1.0 > /content-dates
     if [ -d /layer%{datadir}/fonts ]; then
-      python3 %{libexecdir}/rouge/font-dates /layer%{datadir}/fonts
       fc-cache -rs --sysroot /layer
       find /layer%{indep-libdir}/fontconfig/cache -type l -name '*.cache-*' -delete
     fi
@@ -122,12 +133,11 @@ config:
         Labels:
           'containers.bootc': '1'
           'org.opencontainers.image.title': 'Rouge'
-          'org.opencontainers.image.version': '%{image-version}'
           'org.opencontainers.image.variant': '%{variant-id}'
     OCI
   # build-oci leaves out the tar end-of-archive marker, which bootc's
   # composefs import rejects; rewrite the layer (see the script).
-  - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}" --folder-dates /layer %{datadir}/fonts
+  - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}" --dates /layer /content-dates
   # The one layer cut into layers by the element that installed each file
   # (spec 29). The plan and a report go beside the layout, in layerkeep/;
   # OCI readers ignore them.

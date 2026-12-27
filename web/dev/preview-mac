@@ -1,0 +1,399 @@
+#!/usr/bin/env bash
+# Opens a task's web preview (`preview: web <branch>: <route>`) in a dedicated Electron window
+# with an auto-closing Vite dev server (HMR) and live Task Thread panel on the right.
+#
+#   web/dev/preview-mac --task ID [--background]
+#   web/dev/preview-mac --task ID --close
+#
+# Invoked by the Tasks app (detached, without a shell) from the main checkout. Keeps all runtime
+# dependencies, Electron caches, userData, logs, and status files strictly under <main>/build/.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# Read the full worktree list so awk never closes the pipe early on large worktree counts.
+main=$(git -C "$here" worktree list --porcelain | awk '/^worktree / { if (!n++) print substr($0, 10) }')
+tool=$main/tools/task
+record=$main/kit/apps/canvas/dev/preview-record
+app_src=$here/preview-app
+
+log() { printf '[web-preview] %s\n' "$*" >&2; }
+die() { log "$*"; exit 1; }
+
+tid=
+tasks_dir=${TASKS_DIR:-$main/tasks}
+close=false
+background=()
+extra_electron=()
+
+while (( $# )); do
+  case $1 in
+    --task) tid=${2:-}; shift 2 ;;
+    --tasks-dir) tasks_dir=${2:-}; shift 2 ;;
+    --close) close=true; shift ;;
+    --background) background=(--background); shift ;;
+    --headless-test) extra_electron+=(--headless-test); shift ;;
+    --headless-hold-ms) extra_electron+=(--headless-hold-ms "${2:-0}"); shift 2 ;;
+    -h|--help) sed -n 2,9p "$0"; exit 0 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+
+[[ $tid =~ ^[Tt]?[0-9]+$ ]] || die "--task takes a task id (e.g. T1650)"
+tid=T$(printf '%03d' "$((10#${tid#[Tt]}))")
+
+dir=$main/build/preview/$tid
+status=$dir/status.json
+log_file=$dir/preview.log
+mkdir -p "$dir" "$main/build/tmp"
+
+field() {
+  python3 -c 'import json, os, sys
+s = sys.argv[1]
+try:
+    d = json.load(open(s)) if os.path.isfile(s) else json.loads(s)
+    v = d.get(sys.argv[2], "")
+    print("\n".join(v) if isinstance(v, list) else v)
+except Exception:
+    print("")' "$1" "$2"
+}
+
+put_status() {
+  local state=$1 branch_val=$2 route_val=$3 pid_val=$4
+  shift 4
+  python3 - "$status" "$state" "$branch_val" "$route_val" "$pid_val" "$@" <<'PY'
+import json, os, sys, time
+path, state, branch, route, pid_raw = sys.argv[1:6]
+extra = dict(a.split("=", 1) for a in sys.argv[6:])
+data = {"state": state, "branch": branch, "route": route, "since": int(time.time())}
+if pid_raw and pid_raw.isdigit():
+    data["pid"] = int(pid_raw)
+if "estimate" in extra:
+    data["estimate"] = int(extra["estimate"])
+if "reason" in extra:
+    data["reason"] = extra["reason"]
+os.makedirs(os.path.dirname(path), exist_ok=True)
+tmp = f"{path}.{os.getpid()}.tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(data, f)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+}
+
+alive() { [[ $1 =~ ^[0-9]+$ ]] && (( $1 > 1 )) && kill -0 "$1" 2>/dev/null; }
+
+stop_pid() {
+  local pid=$1
+  alive "$pid" || return 0
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 40); do
+    alive "$pid" || return 0
+    sleep 0.1
+  done
+  kill -9 "$pid" 2>/dev/null || true
+}
+
+activate_pid() {
+  osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($1); a && a.activateWithOptions(\$.NSApplicationActivateAllWindows); ''" >/dev/null 2>&1 || true
+}
+
+record_cmd() {
+  if [[ -x $record ]]; then
+    "$record" "$@"
+    return $?
+  fi
+  # Minimal fallback if preview-record is unavailable.
+  python3 - "$@" <<'PY'
+import calendar, glob, json, os, subprocess, sys, time
+LIVE = ("building", "starting", "open")
+def read(p):
+    try:
+        d = json.load(open(p))
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+def started(pid):
+    env = dict(os.environ, LC_ALL="C", TZ="UTC0")
+    out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
+    return calendar.timegm(time.strptime(out, "%a %b %d %H:%M:%S %Y")) if out else None
+def is_running(rec):
+    if not rec or rec.get("state") not in LIVE: return False
+    pid, since = rec.get("pid"), rec.get("since")
+    if type(pid) is not int or pid <= 1 or type(since) is not int: return False
+    st = started(pid)
+    return st is not None and st <= since + 2
+what, path = sys.argv[1], sys.argv[2]
+if what == "is-running":
+    sys.exit(0 if is_running(read(path)) else 1)
+if what == "sweep":
+    for p in glob.glob(os.path.join(glob.escape(path), "*", "status.json")):
+        rec = read(p)
+        if rec and rec.get("state") in LIVE and not is_running(rec):
+            tmp = f"{p}.{os.getpid()}.tmp"
+            with open(tmp, "w") as f:
+                json.dump({"state": "closed", "branch": rec.get("branch", ""), "since": int(time.time())}, f)
+            os.replace(tmp, p)
+    sys.exit(0)
+PY
+}
+
+# One invocation at a time per task (lockf -t 0 drops duplicate rapid clicks).
+if [[ -z ${WEB_PREVIEW_LOCKED:-} ]]; then
+  export WEB_PREVIEW_LOCKED=1
+  again=(--task "$tid" --tasks-dir "$tasks_dir")
+  $close && again+=(--close)
+  (( ${#background[@]} )) && again+=("${background[@]}")
+  (( ${#extra_electron[@]} )) && again+=("${extra_electron[@]}")
+  exec lockf -s -t 0 "$dir/.lock" "$0" "${again[@]}"
+fi
+
+if $close; then
+  pid=$(field "$status" pid)
+  if record_cmd is-running "$status"; then
+    rm -f "$status"
+    stop_pid "$pid"
+    log "closed the web preview of $tid"
+  else
+    log "the web preview of $tid is not open"
+  fi
+  rm -f "$status"
+  exit 0
+fi
+
+# Clean up any stale preview records left from processes that died earlier.
+record_cmd sweep "$main/build/preview" || true
+
+# Resolve task preview metadata: prefer tools/task preview --print, falling back to direct
+# parsing of `preview: web <branch>: <route>` while T1651 is in flight.
+info=$(node - "$tool" "$tasks_dir" "$tid" "$app_src/lib.mjs" <<'NODE'
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+const [tool, tasksDir, tid, libPath] = process.argv.slice(2);
+const lib = await import(pathToFileURL(libPath).href);
+
+function emitAndValidate(obj) {
+  if (obj.kind !== "web") {
+    process.stderr.write(`${tid}'s preview is not a web preview (kind: ${obj.kind || "unknown"})\n`);
+    process.exit(1);
+  }
+  const route = obj.route ?? obj.path;
+  if (!lib.isValidBranch(obj.branch)) {
+    process.stderr.write(`${tid}: invalid preview branch ${JSON.stringify(obj.branch)}\n`);
+    process.exit(1);
+  }
+  if (!lib.isValidRoute(route)) {
+    process.stderr.write(`${tid}: invalid preview route ${JSON.stringify(route)}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(JSON.stringify({
+    id: obj.id || tid,
+    title: obj.title || tid,
+    kind: "web",
+    branch: obj.branch,
+    route,
+  }));
+}
+
+try {
+  const out = execFileSync("python3", [tool, "--dir", tasksDir, "preview", tid, "--print"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  emitAndValidate(JSON.parse(out));
+} catch (err) {
+  // Fallback: read `preview: web <branch>: <route>` directly from the task file when tools/task
+  // does not yet support the `web` preview kind.
+  const taskFile = lib.findTaskFile(tasksDir, tid);
+  if (!taskFile) {
+    process.stderr.write(`no task ${tid} in ${tasksDir}\n`);
+    process.exit(1);
+  }
+  try {
+    const parsed = lib.parseTaskWebPreviewFile(taskFile);
+    emitAndValidate(parsed);
+  } catch (fallbackErr) {
+    const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+    process.stderr.write(`${tid}: ${msg}\n`);
+    process.exit(1);
+  }
+}
+NODE
+) || die "could not resolve web preview target for $tid"
+
+branch=$(field "$info" branch)
+route=$(field "$info" route)
+title=$(field "$info" title)
+
+put_failed() {
+  trap - ERR
+  put_status failed "$branch" "$route" "" "reason=$1"
+  die "$1"
+}
+trap 'put_failed "web preview launcher stopped unexpectedly"' ERR
+
+# Single preview per task: reuse if already open/starting on the same branch & route, else replace.
+state=$(field "$status" state)
+pid=$(field "$status" pid)
+if record_cmd is-running "$status"; then
+  if [[ $(field "$status" branch) == "$branch" && ( -z $(field "$status" route) || $(field "$status" route) == "$route" ) ]]; then
+    case $state in
+      open)
+        if (( ${#extra_electron[@]} == 0 )); then
+          activate_pid "$pid"
+        fi
+        log "the web preview of $tid is already open (pid $pid)"
+        exit 0
+        ;;
+      building|starting)
+        log "the web preview of $tid is $state"
+        exit 0
+        ;;
+    esac
+  fi
+  rm -f "$status"
+  stop_pid "$pid"
+fi
+
+# Locate the worktree that has <branch> checked out on this machine.
+wt=$(git -C "$main" worktree list --porcelain | python3 -c 'import sys
+want = "branch refs/heads/" + sys.argv[1]
+path = None
+for line in sys.stdin.read().splitlines():
+    if line.startswith("worktree "):
+        path = line[len("worktree "):]
+    elif line == want and path:
+        print(path)
+        break' "$branch")
+
+[[ -n $wt ]] || put_failed "no worktree on this machine has $branch checked out"
+[[ -f $wt/web/package.json ]] || put_failed "$branch has no web/package.json"
+[[ -f $app_src/package.json && -f $app_src/package-lock.json ]] || put_failed "web/dev/preview-app lockfile is missing"
+
+# Ensure the shared Electron preview runtime is installed once inside <main>/build/web-preview-runtime.
+runtime=$main/build/web-preview-runtime
+runtime_lock=$main/build/web-preview-runtime.lock
+electron_cache=$main/build/electron-cache
+npm_cache=$main/build/npm-cache
+tmp_dir=$main/build/tmp
+mkdir -p "$electron_cache" "$npm_cache" "$tmp_dir"
+
+want_runtime_hash=$(cat "$app_src/package.json" "$app_src/package-lock.json" | shasum -a 256 | awk '{print $1}')
+have_runtime_hash=$(cat "$runtime/.lock.sha256" 2>/dev/null || true)
+
+if [[ ! -f $runtime/node_modules/electron/path.txt || ! -x $runtime/node_modules/.bin/electron || $have_runtime_hash != "$want_runtime_hash" ]]; then
+  put_status building "$branch" "$route" "$$" "estimate=45"
+  lockf -s "$runtime_lock" bash -euo pipefail -c '
+    app_src=$1 runtime=$2 want_hash=$3 electron_cache=$4 npm_cache=$5 tmp_dir=$6
+    have_hash=$(cat "$runtime/.lock.sha256" 2>/dev/null || true)
+    if [[ -f $runtime/node_modules/electron/path.txt && -x $runtime/node_modules/.bin/electron && $have_hash == "$want_hash" ]]; then
+      exit 0
+    fi
+    mkdir -p "$runtime"
+    cp "$app_src/package.json" "$runtime/package.json"
+    cp "$app_src/package-lock.json" "$runtime/package-lock.json"
+    cd "$runtime"
+    export ELECTRON_CACHE="$electron_cache"
+    export electron_config_cache="$electron_cache"
+    export npm_config_cache="$npm_cache"
+    export TMPDIR="$tmp_dir"
+    npm ci --no-audit --no-fund
+    # Electron 45+ downloads its binary lazily via install.js rather than npm postinstall.
+    # Run install.js explicitly here with electron_config_cache pointing inside <main>/build/.
+    node "$runtime/node_modules/electron/install.js"
+    printf "%s\n" "$want_hash" > "$runtime/.lock.sha256"
+  ' _ "$app_src" "$runtime" "$want_runtime_hash" "$electron_cache" "$npm_cache" "$tmp_dir" \
+    > "$dir/runtime-install.log" 2>&1 \
+    || put_failed "failed to install Electron preview runtime (build/preview/$tid/runtime-install.log)"
+fi
+
+# Ensure <worktree>/web/node_modules is installed (using npm cache inside <main>/build/).
+if [[ ! -x $wt/web/node_modules/.bin/vite ]]; then
+  put_status building "$branch" "$route" "$$" "estimate=25"
+  wt_lock=$main/build/preview/.web-npm-$(basename "$wt").lock
+  lockf -s "$wt_lock" bash -euo pipefail -c '
+    web_dir=$1 npm_cache=$2 tmp_dir=$3
+    if [[ -x $web_dir/node_modules/.bin/vite ]]; then
+      exit 0
+    fi
+    cd "$web_dir"
+    npm_config_cache="$npm_cache" \
+    TMPDIR="$tmp_dir" \
+      npm ci --no-audit --no-fund
+  ' _ "$wt/web" "$npm_cache" "$tmp_dir" \
+    > "$dir/web-install.log" 2>&1 \
+    || put_failed "failed to install web/node_modules in $branch (build/preview/$tid/web-install.log)"
+fi
+
+# Clear inherited environment from Tasks app or Electron wrappers before launching Electron.
+unset ELECTRON_RUN_AS_NODE
+unset RUNE_OPEN_INACTIVE KIT_CANVAS_SESSION_NAME KIT_CANVAS_SWITCH_LOG KIT_CANVAS_ONLY KIT_MIN_SIZE
+unset KIT_TITLE_BAR KIT_APP_ID KIT_LAUNCHED_AT
+unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
+
+export TMPDIR=$tmp_dir
+export npm_config_cache=$npm_cache
+export ELECTRON_CACHE=$electron_cache
+export electron_config_cache=$electron_cache
+
+put_status starting "$branch" "$route" "$$"
+
+# Resolve the actual Electron executable directly (avoiding the node cli.js wrapper so
+# $electron_pid is Electron's own main process PID for status.json, SIGTERM, and kqueue follow).
+electron_bin=$(cd "$runtime" && node -e 'process.stdout.write(require("electron"))' 2>/dev/null || true)
+[[ -x $electron_bin ]] || electron_bin=$runtime/node_modules/.bin/electron
+[[ -x $electron_bin ]] || put_failed "Electron executable not found in $runtime"
+
+electron_args=(
+  "$app_src/main.mjs"
+  --task "$tid"
+  --title "$title"
+  --branch "$branch"
+  --route "$route"
+  --worktree "$wt"
+  --main "$main"
+  --status "$status"
+  --tasks-dir "$tasks_dir"
+  --tool "$tool"
+)
+(( ${#background[@]} )) && electron_args+=("${background[@]}")
+(( ${#extra_electron[@]} )) && electron_args+=("${extra_electron[@]}")
+
+nohup python3 -c 'import os, sys; os.setsid(); os.closerange(3, 256); os.execv(sys.argv[1], sys.argv[1:])' \
+  "$electron_bin" "${electron_args[@]}" > "$log_file" 2>&1 < /dev/null &
+electron_pid=$!
+
+# Wait for Electron + Vite to reach `open` (or fail / exit early).
+opened=false
+for _ in $(seq 450); do
+  cur_state=$(field "$status" state)
+  cur_pid=$(field "$status" pid)
+  if [[ $cur_state == open && $cur_pid == "$electron_pid" ]]; then
+    opened=true
+    break
+  fi
+  if [[ $cur_state == failed ]]; then
+    trap - ERR
+    reason=$(field "$status" reason)
+    die "${reason:-web preview failed to start}"
+  fi
+  if ! alive "$electron_pid"; then
+    put_failed "preview window exited at start (build/preview/$tid/preview.log)"
+  fi
+  sleep 0.1
+done
+
+if ! $opened; then
+  stop_pid "$electron_pid"
+  put_failed "timed out waiting for web preview to open (build/preview/$tid/preview.log)"
+fi
+
+trap - ERR
+
+# Follow the Electron process with kqueue so even an external SIGKILL updates status.json to closed.
+if [[ -x $record ]]; then
+  nohup python3 -c 'import os, sys; os.setsid(); os.closerange(3, 256); os.execv(sys.argv[1], sys.argv[1:])' \
+    "$record" follow "$status" > /dev/null 2>&1 < /dev/null &
+fi
+
+log "the web preview of $tid is open (pid $electron_pid); log: $log_file"
