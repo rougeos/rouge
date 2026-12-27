@@ -366,6 +366,11 @@ class TamperWaits(unittest.TestCase):
             self.assertTrue(logged_in, how)
             self.assertLess(took, 1.0, how)
 
+    def test_a_kernel_message_inside_the_line_hides_no_login(self):
+        for n in range(1, len(LOGIN_LINE) - 1):
+            line = LOGIN_LINE[:n] + "[    7.894216] clocksource: Watchdog remote CPU 2 read timed out\r\n" + LOGIN_LINE[n:]
+            self.assertTrue(re.search(integ.LOGIN, line), line)
+
     def test_no_evidence_waits_the_whole_limit(self):
         logged_in, how, took = self.wait([(0.1, NORMAL_START)], integ.FIRMWARE_REFUSED, wait_s=1.0)
         self.assertFalse(logged_in, how)

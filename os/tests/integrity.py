@@ -40,7 +40,7 @@ RESULTS = []
 CURRENT = None  # the test running now (a key of TESTS)
 TIMES = []      # one entry per test run: its key, seconds and number of results
 KERNEL_UP = r"Linux version \d"
-LOGIN = r"\(automatic login\)"
+LOGIN = vmtest.LOGIN
 
 
 def sh(*cmd, check=True, capture=True, **kw):
