@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:23Z
+updated: 2026-12-27T18:05Z
 parent: T2071
 ---
 
@@ -128,3 +128,8 @@ Whoever writes it has not read the source of the existing one, and does not read
 - 2026-12-27T17:23Z The review points' second part is in (a4436b1e4): the run is green on x86_64 and arm64.
   - On the laptop: 8-bit H.264 is right, 10-bit is not yet. T2088 looks for our own fault first; until it is settled 10-bit H.264 is not offered.
   - Next: every public HEVC conformance film on the virtual decoder. The first run is under way.
+- 2026-12-27T17:59Z Public HEVC conformance films: 131 of 147 pass on the virtual decoder, whole and slice by slice. The other 16 have their reason in the list (10 with 10 bits, 4 with a side it does not take, 2 that FFmpeg itself does not read whole).
+  - They found one fault of ours, repaired with a test: the order of long-term references.
+  - A recorder and a replay without a decoder are in. The run of the last commit is on its way.
+- 2026-12-27T18:05Z The run of the public HEVC films is green: 131 of 147 pass, 16 have their reason in the list, none fails without one. Not yet on a real decoder.
+  - Next: one folder for the laptop with both formats and these films, when T2088's own films are sorted.

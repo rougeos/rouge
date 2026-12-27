@@ -1,12 +1,11 @@
 ---
 id: T2118
 title: Files — Open List with the first visible dates and sizes
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:16Z
-blocked: Sent 2f0bb6f4e to Kit for both Linux checks with T2076. T2121 covers the separate parent watch timing in the Mac test. Verify the first visible frame from a clean install after landing.
+updated: 2026-12-27T18:48Z
 parent: T1133
 ---
 
@@ -18,8 +17,8 @@ Prepare a bounded set of likely visible details alongside opening the verified f
 
 ## Done when
 
-- [ ] On cold, warm and racing opens the first visible rows and labels match the settled ones for ordinary reads. Keep the files-lifetime.first-rows assertion unchanged. Exercise a deliberately stalled read, release, cancellation and a rename.
-- [ ] Check the reviewed List with the shared cache on both Linux targets. Record the startup cost and remaining installed checks.
+- [x] On cold, warm and racing opens the first visible rows and labels match the settled ones for ordinary reads. Keep the files-lifetime.first-rows assertion unchanged. Exercise a deliberately stalled read, release, cancellation and a rename.
+- [x] Check the reviewed List with the shared cache on both Linux targets. Record the startup cost and remaining installed checks.
 
 ## Log
 
@@ -41,3 +40,15 @@ Prepare a bounded set of likely visible details alongside opening the verified f
 - 2026-12-27T16:01Z blocked: Sent 2f0bb6f4e to Kit for both Linux checks with T2076. T2121 covers the separate parent watch timing in the Mac test. Verify the first visible frame from a clean install after landing.
 - 2026-12-27T16:03Z Kit confirmed 2f0bb6f4e for build 43. T2121 covers controlled directory notifications in a separate test commit. T2123 checks a saved height above 600 pt.
 - 2026-12-27T16:16Z Kit confirmed all three changes for build 43. The combined run will cover initial rows (2f0bb6f4e), the Show fixture (8cb69e828) and restored window height (c0fe8aef9). The native first-frame check is unchanged.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.
+- 2026-12-27T18:48Z unblocked
+- 2026-12-27T18:48Z Compared the complete Files tree with 993d12960. Run 52149312574 checked that same tree, including T2076. The native assertion saw 22 visible labels. No wrong frames in the cold open, three reopens and three races per architecture. All six races showed the correct marker on the first frame.
+  - On arm64 the first window took 72.24 ms. The median reopen took 47.59 ms, or 49.73 ms racing a change. On x86_64 the times were 80.08, 53.88 and 53.82 ms respectively. The installed check stays in T1133.
+- 2026-12-27T18:48Z checked: On cold, warm and racing opens the first visible rows and labels match the settled ones for ordinary reads. Keep the files-lifetime.first-rows assertion unchanged. Exercise a deliberately stalled read, release, cancellation and a rename.
+- 2026-12-27T18:48Z checked: Check the reviewed List with the shared cache on both Linux targets. Record the startup cost and remaining installed checks.
+- 2026-12-27T18:48Z done
+
+## Result
+
+Ordinary List opens show the correct visible labels on the first frame. A slow read still lets names appear and waits before showing a busy indicator.
+Landed in desktop 43. Both Linux targets passed with the original assertion. T1133 tracks the clean installed window.

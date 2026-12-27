@@ -1,8 +1,8 @@
 // The name to show for an app's id: the app name's controller (kit/docs/app-structure.md).
 //
 // Read from what the app installed (`apps.names`, kit/system/README.md): our apps' declarations and
-// other apps' desktop entries. An id with no name there is shown whole, as the window gave it: its
-// last part alone would let any client's `x.y.Files` read as our Files.
+// other apps' desktop entries. An id with no name there is shown whole: its last part alone would let
+// any client's `x.y.Files` read as our Files.
 //
 // In the bar's first second an id with no name yet shows nothing, so that it does not flash before
 // its name: the image's names come first, the other apps' a moment later. Then the id, which is what

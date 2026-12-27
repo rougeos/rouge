@@ -80,7 +80,7 @@ test("compiled Rust is a file cargo builds; proposed Rust is never presented as 
 });
 
 test("every Rust example is in a crate the workflow tests", () => {
-  // The unit job runs `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (docs/ci.md),
+  // The unit-rust job runs `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (docs/ci.md),
   // and tests/style-conformance/run.sh compares the styles with the TypeScript's.
   const ci = readFileSync(join(kit, "docs/ci.md"), "utf8");
   assert.match(ci, /cargo test -p kit-core -p kit-style-resolve -p kit-macros/);

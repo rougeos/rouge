@@ -198,7 +198,7 @@ impl Change {
 /// The password that is written as `base64`, the call's parameter `field`.
 fn password(base64: &str, field: &'static str) -> Result<Password, Said> {
     let mut block = Block::new().map_err(|e| {
-        eprintln!("accounts-ask: the password's memory: {e}");
+        rouge_peer::log!("accounts-ask: the password's memory: {e}");
         Said::Refused("memory")
     })?;
     let length = decode(base64.as_bytes(), block.parts().0).ok_or(Said::BadRequest)?;
@@ -338,7 +338,7 @@ pub fn account(known: &[Record], area: &Area, uid: u32) -> Option<String> {
     name(known).or_else(|| match area.records() {
         Ok(v) => name(&v),
         Err(e) => {
-            eprintln!("the account of user {uid}: {e}");
+            rouge_peer::log!("the account of user {uid}: {e}");
             None
         }
     })
@@ -349,7 +349,7 @@ pub fn is_administrator(area: &Area, uid: u32, name: &str) -> Res<bool> {
     match area.record_to_be(name) {
         Ok(r) => Ok(r.is_some_and(|r| r.uid == uid && r.admin)),
         Err(e) => {
-            eprintln!("whether {name:?} is an administrator: {e}");
+            rouge_peer::log!("whether {name:?} is an administrator: {e}");
             Err(e)
         }
     }
@@ -380,7 +380,7 @@ pub fn has_another_administrator(area: &Area, name: &str) -> Res<bool> {
     let is_one = |other: &String| match area.record_to_be(other) {
         Ok(r) => r.is_some_and(|r| r.admin),
         Err(e) => {
-            eprintln!("whether {other:?} is an administrator: {e}");
+            rouge_peer::log!("whether {other:?} is an administrator: {e}");
             false
         }
     };
@@ -488,7 +488,7 @@ fn put(op: &str, ctx: &Ctx, before: &Record, put: impl Fn(&mut Record), begin: i
 /// (`steps::left`).
 pub fn removal_cut(area: &Area, before: &Record, was_closed: bool, left: &[String], e: &str) -> Said {
     let name = &before.user_name;
-    eprintln!("remove {name:?}: {e}; left now: {left:?}");
+    rouge_peer::log!("remove {name:?}: {e}; left now: {left:?}");
     match (area.read_intent(name), area.read_record(name)) {
         (Ok(None), Ok(None)) if left.is_empty() => Said::Removed,
         // Nothing was touched.
@@ -526,14 +526,14 @@ pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, pro
 /// How a change that was begun ended with the error `e`. It is finished or
 /// undone now, as after every request that fails, and then looked at.
 fn after_error(op: &str, ctx: &Ctx, name: &str, e: &str, before: &Record, is_after: impl Fn(&Record) -> bool) -> Said {
-    eprintln!("{op} {name:?}: {e}");
+    rouge_peer::log!("{op} {name:?}: {e}");
     let did = match steps::recover(ctx, name) {
         Ok(done) => done.map(|r| {
-            eprintln!("recovered: {}", r.text);
+            rouge_peer::log!("recovered: {}", r.text);
             r.did
         }),
         Err(e) => {
-            eprintln!("{name}: recovery after a failed request: {e}");
+            rouge_peer::log!("{name}: recovery after a failed request: {e}");
             e.starts_with(steps::NEEDS_REPAIR).then_some(Did::NeedsRepair)
         }
     };
@@ -577,7 +577,7 @@ pub fn not_begun(op: &str, name: &str, e: &str) -> Said {
         "failed"
     };
     if ["memory", "repair", "failed"].contains(&reason) {
-        eprintln!("{op} {name:?}: {e}");
+        rouge_peer::log!("{op} {name:?}: {e}");
     }
     Said::Refused(reason)
 }
@@ -604,7 +604,7 @@ fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl F
                 Ok(message) => read(&message, || is_administrator(name)),
                 Err(ReadError::TooLong) => Err(Said::BadRequest),
                 Err(ReadError::NoMemory(e)) => {
-                    eprintln!("accounts-ask: no locked memory for a call: {e}");
+                    rouge_peer::log!("accounts-ask: no locked memory for a call: {e}");
                     Err(Said::Refused("memory"))
                 }
                 // Gone, or not a whole call in all that time.
@@ -640,7 +640,7 @@ pub fn start() -> io::Result<()> {
                 }
             });
         });
-        eprintln!("accounts-ask: {e}; again in 10 s");
+        rouge_peer::log!("accounts-ask: {e}; again in 10 s");
         std::thread::sleep(Duration::from_secs(10));
     })?;
     Ok(())

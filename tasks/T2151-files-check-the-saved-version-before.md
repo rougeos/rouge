@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T17:41Z
-blocked: Waiting for the Kit 43 reader and SQLite extension on main before offering the five Files changes for joint 44. Installed rollback checks stay in T1207.
+updated: 2026-12-27T18:47Z
+blocked: Waiting for Kit to include dc4e74b62 and check both Linux targets. Verify the reader on main after landing.
 parent: T1207
 ---
 
@@ -41,3 +41,9 @@ Keep the guard inside each write transaction. Leave startup presentation, window
 - 2026-12-27T17:41Z I reviewed the five files and repeated the comparison against Kit c78c5c6b3. Both versions of the journal test failed on the old opener. The new opener passed 12 window tests and three migrations. All eight launch tests passed with the native extension and again without it. The Files types passed.
   - Real Files starts still use the guarded opener. Only test observers and competing writers use a direct second connection. No changes to schema or launch presentation.
 - 2026-12-27T17:41Z blocked: Waiting for the Kit 43 reader and SQLite extension on main before offering the five Files changes for joint 44. Installed rollback checks stay in T1207.
+- 2026-12-27T18:45Z unblocked
+- 2026-12-27T18:45Z Kit 43 landed at 993d12960. Rechecking the reviewed Files patch on that exact release, including the native SQLite extension and the old opener as a control.
+- 2026-12-27T18:46Z The reviewed patch matches signed dc4e74b62 on kit/t2151-files-version against main 993d12960. The previous opener missed the newer version in both journal modes. The fix passed the 12 window and three migration checks and the Files type check.
+  - All eight selected launch checks passed with the native extension and again without. Sent to Kit for joint 44. Installed rollback and the launch decision stay in T1207.
+- 2026-12-27T18:46Z blocked: Waiting for Kit to include dc4e74b62 and check both Linux targets. Verify the reader on main after landing.
+- 2026-12-27T18:47Z Read and joined to the framework's forty-fourth version.

@@ -3,7 +3,7 @@
 # their own, which a test cannot mount: what a volume mounted again answers for the same items, and
 # for one made again under its name; then the checks of every file operation (crates/core/src/fs*) on
 # btrfs and ext4, with FAT and exFAT beside them; then what holding an item does on a volume that is
-# unmounted, mounted again, read only, and pulled out. On GitHub's runner, after the unit suite, whose test program and example it runs in
+# unmounted, mounted again, read only, and pulled out. On GitHub's runner, after the unit-rust suite, whose test program and example it runs in
 # the suite's container; the volumes are images mounted by the runner.
 #
 #   kit/tests/ci/fs-volumes.sh      # needs sudo, docker and the box started (box.sh)
@@ -99,7 +99,7 @@ hang=$!
 for _ in $(seq 50); do ! grep -q " $dir/hangs " /proc/mounts || break; sleep 0.1; done
 check hangs.mounted "$(grep -q " $dir/hangs " /proc/mounts && echo yes || echo no)" "a mount that does not answer"
 
-# The unit suite's test program, in the folder it was built in.
+# The unit-rust suite's test program, in the folder it was built in.
 program='for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
   if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" "$@"; fi
 done; echo "no test program of kit-core"; exit 1'
@@ -108,8 +108,9 @@ done; echo "no test program of kit-core"; exit 1'
 # home) and then ext4 as the temporary folder they work in.
 for fs in btrfs ext4; do
   out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" \
+    KIT_FS_SUBVOLUME=/v/btrfs:snapshot \
     bash -c "$program" test fs:: file_requests::choice::tests::on_any_disk --nocapture 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount)|^held [0-9]|^a new name in|skipped" <<<"$out" || true
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount|subvolume)|^held [0-9]|^a new name in|skipped" <<<"$out" || true
   [ $ok = yes ] || { grep -A3 'panicked at' <<<"$out" || true; tail -60 <<<"$out"; }
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
@@ -126,6 +127,18 @@ out=$(docker run --rm --privileged --network none -u 0 -v /dev:/dev -v "$repo:/s
 grep -E "^on a mount" <<<"$out" || true
 [ $ok = yes ] || tail -40 <<<"$out"
 check holds.own-volume "$([ $ok = yes ] && [ "$(grep -c '^on a mount' <<<"$out")" = 6 ] && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+
+# A folder opened below an open one: a mount under it, and another disk that comes to the same path.
+below=
+for fs in btrfs ext4 vfat exfat; do
+  for n in a b; do truncate -s 256M "$dir/below-$fs-$n.img"; "mkfs.$fs" "$dir/below-$fs-$n.img" >/dev/null; done
+  below+=${below:+:}/v/below-$fs-a.img=/v/below-$fs-b.img=/v/below-$fs
+done
+out=$(docker run --rm --privileged --network none -u 0 -v /dev:/dev -v "$repo:/src" -v "$dir:/v" -w /v "$image" \
+  env KIT_FS_BELOW="$below" bash -c "$program" test fs::below::tests::a_volume_replaced_at_its_path --exact --nocapture 2>&1) && ok=yes || ok=no
+grep -E "^below " <<<"$out" || true
+[ $ok = yes ] || tail -40 <<<"$out"
+check below.replaced-volume "$([ $ok = yes ] && [ "$(grep -c '^below ' <<<"$out")" = 4 ] && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 
 # A disk pulled out while a copy writes to it: a device in front of the image that from then on
 # answers every read and write with an error.
