@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:54Z
+updated: 2026-12-27T17:52Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1733
 ---
 
@@ -18,6 +20,34 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 - The desktop draws the choice and the sign that something is being shown, with a way to stop it. The compositor gives the picture. Both are Kit's.
 - The base's part is the request, the way the picture reaches the app, and that no app gets one without the choice.
 - First a page, agreed with Kit.
+
+## Choice
+
+Three rules for apps that show your screen to others, as in a video call.
+
+How it works: you press "Share" in the app. The system, not the app, opens a question with your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar.
+
+a) Should an app ask every time?
+- Example: you record your screen every morning with the same app. Each morning it asks what to record.
+- Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking.
+- The other way: a box "Let this app show this window again without asking", which you can take back in Settings.
+
+b) When you show your whole screen, do the others see your notifications?
+- Example: you show a plan to colleagues, and your sister writes to you. You see her message at the corner of your screen, as always.
+- Recommended: the others do not see it. In their picture that corner looks as if nothing had come. The cost: you cannot show somebody a notification this way.
+- When you show one window only, notifications are never in the picture.
+
+c) You lock the computer while you are showing something. Does it go on when you unlock?
+- Example: you show a window, lock the screen, fetch a coffee and come back. While it is locked, the others see the word "paused", never your lock screen.
+- Recommended: yes, it goes on. Only you can unlock it, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing.
+- The other way: locking ends it, and you share again if you want to.
+
+Where it stands: the base's half and the desktop's half each work in a trial of their own. Nothing an app can use is switched on.
+
+1. All three as recommended: ask every time, notifications left out, goes on after unlocking
+2. Point by point: I answer a, b and c myself
+
+Lean: 1
 
 ## Done when
 
@@ -52,3 +82,32 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
   - The rule for the session manager is written: a small settings piece and a script, for the camera's and the picture's connections.
   - Each case was run without the rule first and came out red where it has to; with the rule all 21 hold: the app gets its picture or the camera, and sees and reads nothing else.
   - Next: Firefox in its sandbox, then the same on the TEST image in a virtual machine. The build machine has PipeWire 1.6.12, the image 1.6.11.
+- 2026-12-27T15:28Z The base's half of the trial, run with the programs of a TEST image of ours in a container (PipeWire 1.6.11, WirePlumber 0.5.19, our Flatpak): without our rule red where it has to be, with it all 25 cases hold.
+  - Firefox 162 and Chromium 159 in their sandboxes, on the build machine: a page shows the made-up picture and the camera, is told when it ends, gets nothing after a no. The person is asked once.
+  - The trial changed the rule twice: it is loaded before the session manager handles its first connection, and it ends a camera that runs when the person takes their yes back.
+  - Not shown: that Chromium asks twice for one choice (page, section 1). The switch that answers its own picker for the test skips the first question, so this stays read, not tried.
+  - Next: one run in a virtual machine with the TEST image, which runs the test PC's script as it is. The shared slot for short jobs held me up: up to ten minutes a run this morning, with six to eight jobs waiting.
+- 2026-12-27T16:10Z On the TEST image in a virtual machine (main at 7fcbf3843; PipeWire 1.6.11, the portal's front end 1.22.2, our Flatpak): red without our rule where it has to be, and all 39 cases hold with it, in 153 seconds for both runs.
+  - That is a sandboxed app of ours, Firefox 162 and Chromium 159, each with the made-up picture and the made-up camera.
+  - The run was the test PC's script as it is, with its clean-up. Two points of it are being run once more: a piece of Chromium that stayed behind, and the rule inside the account's own session manager.
+  - The wait for the machine's slot was about ten minutes each time.
+- 2026-12-27T16:15Z The base's half of the trial is done on the TEST image: the second run is clean too.
+  - Without our rule 22 of 39 cases red, with it none, twice. The test PC's script leaves nothing behind.
+  - The account's own session manager starts with the rule in the place where the image will have it, and other programs see what they saw. Without the rule's script it does not start: the rule cannot fall out unnoticed.
+  - Ready for the coordinator: the rule, and the pack for the test PC (328 MB, about three minutes, Firefox alone).
+  - Not tried here: buffers on a graphics card, the pointer apart from the picture, the choice handed on once. They need Kit's half.
+- 2026-12-27T16:34Z The coordinator accepts the trial. The rule lands now, on the branch base/portal-connections: both files in one element, a check in the build, an image check (G32) and a section in the docs. No run on the test PC until Kit's half is there.
+- 2026-12-27T16:48Z The rule is on the branch base/portal-connections (commit 961f789dc), pushed once, with the group graphics named.
+  - What the front end set for such a connection stands, and nothing widens it later. Its two files are in one element (rouge/sound.bst); the build fails when one is there without the other.
+  - G32 is new, in the session test's machine (group graphics), where Flatpak and the sound server already run. It adds about 5 seconds.
+  - The image's front end offers apps neither a screen nor a camera yet. So the test's connections are stood in for, with the front end's own words and rights.
+  - Tried by hand in a virtual machine with the image of main's last finished run (52119376345): red without the rule, green with it, several times.
+- 2026-12-27T17:24Z Read what Kit's own trial (T2131) found against the design: nothing in it changes.
+  - On the page, section 2: a picture that is left out is owed and tried again, and "recent" means the last two seconds.
+  - The three questions for the owner are with the coordinator, each to be read without the page.
+- 2026-12-27T17:25Z asked: Three rules for apps that show your screen to others, as in a video call. How it works: you press "Share" in the app. The system, not the app, opens a question with your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar. a) Should an app ask every time? - Example: you record your screen every morning with the same app. Each morning it asks what to record. - Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking. - The other way: a box "Let this app show this window again without asking", which you can take back in Settings. b) When you show your whole screen, do the others see your notifications? - Example: you show a plan to colleagues, and your sister writes to you. You see her message at the corner of your screen, as always. - Recommended: the others do not see it. In their picture that corner looks as if nothing had come. The cost: you cannot show somebody a notification this way. - When you show one window only, notifications are never in the picture. c) You lock the computer while you are showing something. Does it go on when you unlock? - Example: you show a window, lock the screen, fetch a coffee and come back. While it is locked, the others see the word "paused", never your lock screen. - Recommended: yes, it goes on. Only you can unlock it, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing. - The other way: locking ends it, and you share again if you want to. Where it stands: the base's half and the desktop's half each work in a trial of their own. Nothing an app can use is switched on. (1: All three as recommended: ask every time, notifications left out, goes on after unlocking; 2: Point by point: I answer a, b and c myself)
+- 2026-12-27T17:48Z The rule's run is green (base run 52140154902, commit 961f789dc, the group graphics): G32 passes all nine checks in 7 seconds.
+  - It is a run of one group. The full one is the fourteenth joint branch's.
+  - The trial's folders on the build machine and the test PC's packed file are removed. The scripts stay, and trial-needs.md says how to make the rest again.
+  - The trial has one more case, the portal's front end ending while an app has a picture. It holds with the rule, on the build machine; to be run again on the image with Kit's half.
+- 2026-12-27T17:52Z The rule read by the coordinator and accepted at 961f789dc: what the front end set for an app's connection stands, and nothing widens it later. Checked on an image by G32 (run 52140154902). It lands with the fourteenth joint branch; nothing an app can use is switched on by it.

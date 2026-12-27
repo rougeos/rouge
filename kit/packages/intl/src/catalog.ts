@@ -42,13 +42,16 @@ function tagOf(name: string): string | undefined {
   }
 }
 
+/** The languages of a list as gettext and Pango write it: `de:ko_KR`. */
+export const tagsOf = (list: string): readonly string[] => list.split(":").flatMap((name) => tagOf(name) ?? []);
+
 /** The languages wanted, first to last, and whether `KIT_LANG` asked for them. Without it they are
  *  the session's, as gettext reads them: `LANGUAGE`, a list, unless the locale is C's. */
 export function wantedLanguages(env: Environment): { readonly languages: readonly string[]; readonly isAsked: boolean } {
   const isAsked = !!env.KIT_LANG;
   const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG || "";
-  const names = isAsked ? [env.KIT_LANG as string] : /^(C|POSIX)?([.@]|$)/.test(locale) ? [] : env.LANGUAGE ? env.LANGUAGE.split(":") : [locale];
-  return { languages: names.flatMap((n) => tagOf(n) ?? []), isAsked };
+  const list = isAsked ? env.KIT_LANG as string : /^(C|POSIX)?([.@]|$)/.test(locale) ? "" : env.LANGUAGE || locale;
+  return { languages: tagsOf(list), isAsked };
 }
 
 /** The catalog among `available` for a wanted language: the same language written in the same

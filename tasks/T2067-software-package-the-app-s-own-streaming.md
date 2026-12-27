@@ -1,12 +1,11 @@
 ---
 id: T2067
 title: Software — Package the app’s own streaming catalog reader
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T13:55Z
-blocked: Handed in: waits for the forty-second version.
+updated: 2026-12-27T16:40Z
 parent: T1003
 ---
 
@@ -72,3 +71,12 @@ Please agree the smallest package contract with OS and Apps. Try one declared, a
 - 2026-12-27T13:49Z blocked: Handed in: waits for the forty-second version.
 - 2026-12-27T13:49Z Correction: 5 plain tests were skipped, not 3, none of them this change's: each needs a service manager, namespaces, a Mac or a missing picture helper.
 - 2026-12-27T13:55Z Read whole and accepted at 10e282c51, for the forty-second version, together with the reader of T2070 at 9bfb635d2. Plain tests on Linux: 2,570 passed, 5 skipped, none failed (gh-52117350892); packaged and started with the real reader on both processor types, 8 of 8 each (gh-52117076244, gh-52117083073). Still open elsewhere: a start inside a Flatpak (T2069) and the element that builds it (T2068).
+- 2026-12-27T16:40Z done
+
+## Result
+
+On main with the forty-second version (c8de522f3): an app may carry one compiled program of its own. It is declared in package.json, packaged with kit-react package --helper, and found with appHelper().
+
+Checked in whole runs on both processor types.
+
+Not tried yet: inside a real Flatpak. That is T2069.

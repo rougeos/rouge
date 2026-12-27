@@ -5,7 +5,8 @@ status: in-progress
 owner: t1937-signer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:21Z
+updated: 2026-12-27T16:11Z
+blocked: waiting for the thirteenth joint branch, which takes base/rehearse-main with it
 parent: T2098
 ---
 
@@ -17,11 +18,16 @@ A branch run with the word for the development jobs does both with throwaway key
 
 ## Done when
 
-- [ ] A branch run rehearses the lab seal's checks on what is released, with throwaway keys
-- [ ] A branch run signs a real index of the zstd kind with a throwaway key and checks it as a computer does
-- [ ] Each of the two faults of this week, put back on a branch, turns its rehearsal red
+- [x] A branch run rehearses the lab seal's checks on what is released, with throwaway keys
+- [x] A branch run signs a real index of the zstd kind with a throwaway key and checks it as a computer does
+- [x] Each of the two faults of this week, put back on a branch, turns its rehearsal red
 
 ## Log
 
 - 2026-12-27T15:17Z started
 - 2026-12-27T15:21Z Built on base/rehearse-main: a [dev] run seals as the lab job does with throwaway keys under the lab certificates' subjects, and reads the signed index as the updater does. Rehearsal and two proof branches (each fault put back) are running.
+- 2026-12-27T16:07Z Rehearsal green (run 52129323068); each fault put back turns it red: the screen's address at the x86_64 seal (run 52129342138), the zstd index at the signing (run 52129346010). base/rehearse-main 81a619ace waits to be read; the two proof branches base/rehearse-fault-screen and base/rehearse-fault-index can be deleted when it has been.
+- 2026-12-27T16:07Z checked: A branch run rehearses the lab seal's checks on what is released, with throwaway keys
+- 2026-12-27T16:07Z checked: A branch run signs a real index of the zstd kind with a throwaway key and checks it as a computer does
+- 2026-12-27T16:07Z checked: Each of the two faults of this week, put back on a branch, turns its rehearsal red
+- 2026-12-27T16:11Z blocked: waiting for the thirteenth joint branch, which takes base/rehearse-main with it

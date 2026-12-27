@@ -1,11 +1,11 @@
 ---
 id: T1670
 title: Table — Open a context menu for the row under the pointer
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T14:05Z
+updated: 2026-12-27T16:40Z
 parent: T771
 preview: canvas kit/t1670-row-menu: Table: a menu for its rows
 ---
@@ -47,8 +47,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] A secondary click on a row identifies it by key for the menu. Opening over the header or blank space cannot offer the previous row’s actions. Check after scrolling and reordering.
-- [ ] Document how the menu relates to selection and keyboard invocation. If a row disappears before the action, the same position cannot silently target another row.
+- [x] A secondary click on a row identifies it by key for the menu. Opening over the header or blank space cannot offer the previous row’s actions. Check after scrolling and reordering.
+- [x] Document how the menu relates to selection and keyboard invocation. If a row disappears before the action, the same position cannot silently target another row.
 
 ## Log
 
@@ -104,3 +104,28 @@ Lean: 1
 - 2026-12-27T14:05Z With a compositor, on arm64 (gh-52118117411, 8596ca761): shell-menus 29, menu-blink 18, kept-focus 102, edit-menu 33, files-home 74, row-menu 40, all pass, none unjudged.
   - The four faults again (gh-52118138991): three are seen red. The fourth, the order in which rows were selected, was still not seen: my new check asked by the menu key only, and that way has a line of its own. The check now asks both ways, and each way has its fault (4138bd907, a change of the check alone).
   - Two last jobs: focus-dismiss and row-menu on both processors, with those two faults on arm64 (gh-52119963958 arm64, gh-52120003641 x86_64). I wait for them and for gh-52118128869 until 15:45Z.
+- 2026-12-27T14:22Z checked: A secondary click on a row identifies it by key for the menu. Opening over the header or blank space cannot offer the previous row’s actions. Check after scrolling and reordering.
+- 2026-12-27T14:22Z checked: Document how the menu relates to selection and keyboard invocation. If a row disappears before the action, the same position cannot silently target another row.
+- 2026-12-27T14:22Z Done on the branch: kit/t1670-on-41, head 4138bd907, for the forty-second version.
+  - The last two jobs pass: focus-dismiss 10 and row-menu 40 on arm64 (gh-52119963958) and x86_64 (gh-52120003641), and the two faults about the rows' order are seen red. Every fault of the list has now been seen red once.
+  - Not verified: by hand in a window, on macOS, right to left, a whole workflow run. The report is with the coordinator; no wait of mine is left.
+- 2026-12-27T14:22Z Taken for the forty-second version (kit/t1670-on-41, 4138bd907). One small thing more goes in with it: a row menu opened with the keyboard has its first item highlighted, as every other menu opened with the keyboard.
+- 2026-12-27T14:22Z The coordinator took the branch and asked for one more commit: a row menu opened with the menu key or Shift F10 has its first item highlighted, as one opened with Space (T1756).
+- 2026-12-27T14:25Z Fourth commit, 743d087f0: opened by the menu key or Shift F10 the row menu has its first item highlighted; by the pointer, none. Return alone now chooses in the check.
+  - gh-52122524041 (arm64) runs row-menu, the menus' parts, the plain tests and two faults. I wait for it until 15:45Z.
+  - Found beside it: two plain tests of the components' package run into each other now and then (a folder one makes and removes while the other reads). Told to the coordinator.
+- 2026-12-27T14:34Z Fifth commit, on the coordinator's word: the test of the text colors leaves out the folder that another test makes in apps/ while it runs; both tests use one list now (isWritten, component-structure.mjs).
+  - Shown on the Mac: text-colors.test.mjs twenty times while the writing test runs again and again beside it, three at once. Before: 10 of 20 runs fail with ENOENT. After: none of 20.
+- 2026-12-27T14:43Z The fourth commit on arm64 (gh-52122524041): row-menu, menus, menu-exit and commands 118 pass, 208 plain tests pass. A highlight by the pointer is seen red by four lines. No highlight by the keys is seen red for the selection by both keys, but not for the menu about no row.
+  - That line read an answer left from an earlier part: Return in a menu with nothing highlighted only closes it, and 'new:' was still there. The check now forgets what was done before each key. One more job, and I wait for it until 15:45Z.
+- 2026-12-27T14:57Z Done: head d21aa5574. gh-52124630859 (arm64): 118 checks of the menus and the row menu pass, 208 plain tests pass, and without the highlight by the keys three lines are red.
+  - The coordinator has my word for the join. No wait of mine is left on this task.
+- 2026-12-27T16:37Z All six commits are on the joint tree of the forty-second version (the coordinator, 14:59Z). Nothing is at work here until its run ends.
+- 2026-12-27T16:37Z blocked: Waits for the run of the forty-second version, which the coordinator lands
+- 2026-12-27T16:40Z done
+
+## Result
+
+On main with the forty-second version (c8de522f3): a table knows the row under the pointer for its menu, by key, also after scrolling and sorting. A right-clicked row that is not selected has an outline while its menu is open (the owner's answer of 2026-12-27).
+
+Not tried by hand, nor on macOS.

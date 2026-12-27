@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T13:30Z
+updated: 2026-12-27T16:29Z
 blocked: Waiting for Kit to demonstrate local document playback with synchronized sound and picture in T1749.
 parent: T118
 ---
@@ -35,3 +35,4 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-26T18:11Z Kit accepted T1749 for its plan after the current builds. It will first set out the decoder, license, format choices and how to play sound from the package.
 - 2026-12-26T18:12Z OS confirmed that the sound permission in T1740 gives an app the sound server. Use the server for playback. It does not grant access to sound device files. Kit is checking packaged sound under T1749.
 - 2026-12-27T13:30Z D442 applies to local playback. Verify which decoder the installed player actually uses for a known supported clip with default settings. Check pause, seeking and sound together with Kit T1749. OS T2071 tracks the runtime needs by hardware.
+- 2026-12-27T16:29Z OS T1737 landed in fc0859799. On supported hardware an app allowed to use the graphics card also gets decoder access. Check actual decoding in the signed app once the new image is available. The Apple silicon driver work remains separate.

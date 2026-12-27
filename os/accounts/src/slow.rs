@@ -27,6 +27,8 @@ const LIMITS: &[(&str, u64)] = &[
     ("change", 3),
     ("set-password", 8),
     ("remove-own", 3),
+    ("remove", 3),
+    ("set-administrator", 3),
     ("wipe", 3),
     ("room", 10),
     ("admin", 2),
@@ -153,6 +155,7 @@ mod tests {
         assert!(taken().is_empty());
     }
 
+    #[cfg(not(feature = "homed"))] // `sys` is the own service's
     #[test]
     fn the_error_of_a_call_inside_a_step_is_its_own() {
         let e = std::thread::spawn(|| crate::sys::syncfs(-1)).join().unwrap().unwrap_err();

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:58Z
+updated: 2026-12-27T18:17Z
 parent: T1308
 ---
 
@@ -29,3 +29,8 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-26T12:08Z Codex has read the guard too. Its points are again about pausing, not about what lands. Beside the first reader's: a group that is renamed or moved while it is paused, a list that cannot be read at a start, freeing memory that goes on after "go on", and readings that failed and count as calm. The full text is with the OS coordinator.
 - 2026-12-27T14:58Z started
 - 2026-12-27T14:58Z Branch base/guard-pause from main, own worktree. First: each point of the two readings as a failing test, and a page on pushing a paused app's memory out.
+- 2026-12-27T15:51Z Repairs for the review points and the memory push written; unit and helper tests pass. Now: each test run with its repair undone. A check of mine used up the inodes of the build machine's /tmp for a while; cleared.
+- 2026-12-27T15:53Z Review points repaired on base/guard-pause (066b6fd3a); 66 unit and 2 helper tests pass, each new one failed with its repair undone. Pausing stays off. Waiting for the image run [integrity:memory] (52133346231).
+- 2026-12-27T17:40Z Review points repaired and pushed to base/guard-pause; base run [integrity:memory] and accounts-root started. Pausing stays off.
+- 2026-12-27T18:06Z Third reading: the form changes (wish against fact); writing the all-orders test first, to run on today's code.
+- 2026-12-27T18:17Z The third reading's points are sorted. The core gets a simpler form instead of single repairs: one table of what is wanted and what is known, one function that compares them, and a test that tries every order of events against a stand-in kernel. Pausing stays off.

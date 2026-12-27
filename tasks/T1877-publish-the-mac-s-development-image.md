@@ -5,8 +5,8 @@ status: in-progress
 owner: t1546-signature
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:12Z
-blocked: the eleventh joint branch's landing; then the first publication from main
+updated: 2026-12-27T15:46Z
+blocked: On main. The first publication for Macs waits for the owner's answer on the images' names (T2074).
 parent: T1546
 ---
 
@@ -46,3 +46,4 @@ Publishing a Mac image for development is decided (D187), and publishing under r
 - 2026-12-27T10:56Z blocked: the eleventh joint branch's landing; then the first publication from main
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
 - 2026-12-27T14:12Z The way of publishing is on main since 14:00Z (90c7e62ba). The first publication waits for the owner's answer on the images' names (T2074).
+- 2026-12-27T15:46Z blocked: On main. The first publication for Macs waits for the owner's answer on the images' names (T2074).

@@ -2,6 +2,7 @@ import { serveShowRequests } from "@rouge-kit/apps";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { openFilesDb } from "./openFilesDb.ts";
+import { thumbnailStore } from "./thumbnailStore.ts";
 import { startFiles } from "./startFiles.tsx";
 
 // The focused canvas never loads this entry point. A development launch on a Mac
@@ -12,4 +13,4 @@ if (process.platform !== "linux") {
 
 // The launcher can also start Files without a window to warm Home.
 const home = homedir();
-await startFiles(join(home, "user"), await openFilesDb(), undefined, undefined, serveShowRequests);
+await startFiles(join(home, "user"), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore());

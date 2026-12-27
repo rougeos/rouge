@@ -6,6 +6,9 @@
 //   <the person's data folder>/<id>.Devel/data      (~/.local/share, or XDG_DATA_HOME)
 //   <the person's cache folder>/<id>.Devel/cache    (~/.cache, or XDG_CACHE_HOME)
 //
+// and `reserved` beside `data`, named in ROUGE_RESERVED_DIR, so that `LiveDb.openState` opens. It is
+// an ordinary folder: no room is promised in it.
+//
 // Not in ~/apps: that is the system's to make and to keep (its records, what history leaves out).
 //
 // The app then finds them as an installed one does, in XDG_DATA_HOME and XDG_CACHE_HOME. The
@@ -49,6 +52,11 @@ export function giveDevFolders(env, { id, home, platform = process.platform }) {
     if (name === "data") {
       const rest = (env.XDG_DATA_DIRS || "/usr/local/share:/usr/share").split(":").filter((dir) => dir !== shared);
       env.XDG_DATA_DIRS = [shared, ...rest].join(":");
+      // One of this app's, given by a check, is left as it is.
+      if (basename(dirname(env.ROUGE_RESERVED_DIR ?? "")) !== id) {
+        env.ROUGE_RESERVED_DIR = join(shared, id, "reserved");
+        mkdirSync(env.ROUGE_RESERVED_DIR, { recursive: true, mode: 0o700 });
+      }
     }
   }
 }

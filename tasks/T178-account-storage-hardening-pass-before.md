@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T13:34Z
+updated: 2026-12-27T17:41Z
 blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
 ---
 
@@ -176,3 +176,18 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - It showed for the first time in run 52114071232: the first shrink had ended by itself, for want of room, before the service was ended.
   - Nothing was lost: the file was the test's own, and it had deleted it.
   - Now each try begins with an empty folder, and data that cannot be written is said plainly.
+- 2026-12-27T16:10Z S-C-died, red on run 52126695458 with nothing tried: in all five tries the shrink was refused for room before the kill came (the folder had not shrunk; on that machine it was small, so little was free below the data).
+  - Prepared on base/shrink-died, not pushed or run yet (after the twelfth is on main):
+  - the data is sized by the folder, so the file system does not refuse the shrink;
+  - the folder's reads are slowed until the service is ended, and it is ended when the resizer and the file system both say a shrink runs;
+  - a run in which no shrink was cancelled reports unjudged (not tried), neither pass nor fail.
+- 2026-12-27T17:13Z Root test a_request_does_not_wait_for_a_resize_that_nobody_waits_for, red on main (52137629692), base/desktop-41 and base/log-and-session (same test, 3 of 16 finished runs since the resize program landed): the test was too narrow, not the service.
+  - A creation takes room back from the folder; the pass it had stopped then grows the folder by a piece, which rightly ends the mark, and the test asked for the mark afterwards.
+  - Shown on the build machine: a growth forced there fails the old test with the same message; the new one passes.
+  - The new test still fails if a stopped shrink is counted as refused, and if it leaves no mark (both shown).
+  - 19 of 20 passed there; the other run lost the new folder's device node in the test's own setup (seen once, not looked into).
+  - Committed on base/shrink-died (4fc65eabf). Twenty repeats on the runner: run 52143262404, from a test-only branch.
+- 2026-12-27T17:27Z S-C-died with the new try, run 52138067777: the shrink was caught at the first try (cancelled, 0.16 s after the service ended), the folder writable and whole.
+  - The limit on the folder's reads did not take and is removed again (613aba116): the catch comes from the data sized by the folder and from the file system saying a resize runs.
+  - On a much faster machine a run can still end unjudged (not tried).
+- 2026-12-27T17:41Z Run 52143262404: the corrected root test passed 20 of 20 on the runner, and the whole accounts-root run is green (55 tests in the main part).

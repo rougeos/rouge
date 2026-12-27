@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T13:32Z
+updated: 2026-12-27T14:23Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
   - Anywhere else it opens the first menu at the left.
   - Escape closes the menu, and the window that had the keyboard has it again.
   - It can be tried in T1639's next preview with a stand-in key. Which key it really is, is asked here.
+- 2026-12-27T14:23Z From T1639: a kit menu closed with Escape leaves the focus on its title in the bar, not where it was before (kit/crates/backend-rune/src/overlay.rs: the overlay returns focus to its anchor, focus_return(key)). The preview puts it back itself; the real key needs this from the bar or the compositor.
