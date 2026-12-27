@@ -140,6 +140,41 @@ test("the Name column requests a middle cut and keeps the full text and selectio
   assert.deepEqual(selected, [[escaped.name]]);
 });
 
+test("the Name icon follows the stored suffix when two labels need disambiguation", async t => {
+  const cases = [
+    ["PDF", "file-text"], ["TXT", "file-text"], ["md", "file-text"],
+    ["ZIP", "archive"], ["gz", "archive"], ["tar", "archive"],
+    ["pDf", "file-text"], ["ZiP", "archive"], ["unknown", "file"],
+    ["GIF", "image"], ["WebP", "image"], ["jPeG", "image"], ["png", "image"],
+    ["folder.pdf", "folder", "directory"], ["link.zip", "file", "symlink"],
+  ];
+  const rows = cases.flatMap(([extension, , kind = "file"]) => byteNames([
+    { name: Buffer.concat([Buffer.of(255), Buffer.from("." + extension)]) },
+    { name: Buffer.from("\\xFF." + extension) },
+  ]).map(entry => ({ ...entry, kind })));
+  const registry = new CommandRegistry({ keymap: FILES_KEYMAP, platform: "other" });
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let tree;
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+  await act(() => {
+    tree = create(createElement(CommandWindow, { registry, isActive: false },
+      createElement(FilesTable, {
+        rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
+        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        sort: { column: "name", direction: "ascending" },
+        onOpen: () => {}, onSelect: () => {}, onSort: () => {},
+      })));
+  });
+  const { items } = tree.root.findByType("tlist").props;
+  assert.notEqual(items[0].c0, items[1].c0);
+  assert.deepEqual(items.map(item => [item.key, item.c0]), rows.map(row => [row.name, row.label]));
+  assert.deepEqual(items.filter(item => item.isSelected).map(item => item.key), [rows[0].name]);
+  assert.deepEqual(items.map(item => item.g0.name), cases.flatMap(([, icon]) => [icon, icon]));
+});
+
 test("Control-W closes once on desktops where Control is the shortcut modifier", () => {
   const registry = new CommandRegistry({ keymap: FILES_KEYMAP, menus: FILES_MENUS, platform: "other" });
   const actions = [];
