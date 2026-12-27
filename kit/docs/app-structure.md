@@ -458,6 +458,10 @@ write throws "database or disk is full", which the app shows as it shows any wri
 
 ## The app's small state
 
+**Not for use yet** (2026-12-27): two of the app's programs or connections that make the database at the
+same moment on a full disk can remove what the other has just made. No app calls it. This line goes with
+the repair (T2063).
+
 `await LiveDb.openState("windows.sqlite")` opens the database of what has to be saved even when the
 disk is full: windows, open folders, panel sizes (T2063, D554). It answers, and does not throw for
 either of these:
