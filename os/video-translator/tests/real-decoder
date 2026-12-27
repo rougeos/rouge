@@ -55,7 +55,7 @@ clean_file() { [ ! -f "$1" ] || { clean <"$1" >"$1.clean" && mv "$1.clean" "$1";
 
 # The kernel's messages, if this account may read them.
 kernel() { dmesg 2>/dev/null || journalctl -k -b -o cat --no-pager -q 2>/dev/null; }
-faults() { kernel | grep -c 'BUG:\|Oops\|Unable to handle\|SError\|general protection\|Internal error\|blocked for more than'; }
+faults() { kernel | grep -c 'BUG:\|Oops\|Unable to handle\|SError\|general protection fault[:,]\|Internal error\|blocked for more than'; }
 
 # sums FILE: one checksum a picture
 sums() { grep -v '^#' "$1" 2>/dev/null | awk '{ print $NF }'; }

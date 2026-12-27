@@ -7,7 +7,8 @@
 # functions below.
 tracing=/sys/kernel/tracing
 failed=0
-faults='BUG:\|Oops\|Unable to handle\|general protection\|refcount_t'
+# The kernel's own faults. Of a program that crashed it says "general protection fault ip:", which is none.
+faults='BUG:\|Oops\|Unable to handle\|general protection fault[:,]\|refcount_t'
 
 echo "== build"
 cargo build --release --locked
