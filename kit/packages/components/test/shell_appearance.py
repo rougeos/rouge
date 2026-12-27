@@ -7,6 +7,8 @@ desktop's Settings portal (tests/lib/fake_portal.py) on the session's bus:
 - change: light, then switched to dark while both are shown; both turn black;
 - late: it answers light 4 s after each app asks, after the bar is shown; both end white (the
   image's case: a bar shown before the appearance is known kept dark);
+- restart: light; the portal goes, dark is set while there is none, and one comes that tells every
+  value, as ours does when its front end comes back (T2124); both turn black;
 - none: a portal with no Settings interface, as on an image with no portal backend; the bar draws
   as the window does.
 
@@ -66,8 +68,12 @@ def settled(w, want, timeout):
     return seen
 
 
+# The stand-in that answers now: the restart case puts another in its place.
+running = []
+
+
 def case(name, state, body):
-    p = portal(state)
+    running[:] = [portal(state)]
     w = s = None
     try:
         w = App(bundle=BUNDLE, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
@@ -84,6 +90,11 @@ def case(name, state, body):
         for a in (s, w):
             if a:
                 a.stop()
+        end_portal()
+
+
+def end_portal():
+    for p in running:
         p.kill()
         p.wait()
 
@@ -104,6 +115,24 @@ def change(w):
           {"before": before, "after": {"bar": bar, "window": win}})
 
 
+def restart(w):
+    bar, win = settled(w, WHITE, 3)
+    before = {"bar": bar, "window": win}
+    end_portal()
+    # The bus lets the name go a moment after the process has ended: asked until then.
+    end = time.time() + 5
+    while True:
+        try:
+            running[:] = [portal({"scheme": 1, "tells": True})]
+            break
+        except RuntimeError:
+            if time.time() > end:
+                raise
+    bar, win = settled(w, BLACK, 3)
+    check("shell-appearance.restart", near(before["bar"], WHITE) and near(bar, BLACK) and near(win, BLACK),
+          {"before": before, "after": {"bar": bar, "window": win}})
+
+
 def none(w):
     time.sleep(2)
     bar, win = colours(w)
@@ -115,6 +144,7 @@ def main():
     case("dark", {"scheme": 1}, same("dark", BLACK))
     case("change", {"scheme": 2}, change)
     case("late", {"scheme": 2, "delay": 4}, same("late", WHITE, timeout=9))
+    case("restart", {"scheme": 2}, restart)
     case("none", {"scheme": None}, none)
     return len(failures)
 
