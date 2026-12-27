@@ -185,6 +185,9 @@ GROUPS = {
     # (T1757): three starts, a job of its own (T1491).
     "setup": [
         "G26",
+        # The same with the setup's own operation in the stand-in's place, and
+        # the account service killed under it (T1817): four starts.
+        "G30",
     ],
     "people": [
         # Two people signed in at once (T1980): one boot.

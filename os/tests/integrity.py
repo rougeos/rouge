@@ -2896,6 +2896,81 @@ def t_setup():
     record("G26", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
+def t_first_account():
+    """G30 (task T1817): the setup's own operation against the real account
+    service. As G26, with the program and root's side of
+    kit/packages/system/trial in the stand-in's place: they are put on the
+    disk, and a drop-in changes the program that the setup's unit starts, and
+    nothing else."""
+    title = "The setup's own operation makes the first account, over a power cut and the service's end (TEST image)"
+    crit = ("A new computer starts into the setup by itself, and the operation gets to the recovery key. After the program's "
+            "death and after a power cut at the key, the first page says that the key shown before opens nothing, and a new "
+            "one comes. Once confirmed the person is signed in, and the key that was shown opens the folder later, one with a "
+            "letter changed does not. The service killed during confirm, before and after the account's record is written, "
+            "and during the sign-in, leaves no picture that stays: a new key, or the sign-in screen with the account there. "
+            "Neither the password nor a key is in the journal, the setup's folders or a dump")
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    kit = os.path.join(repo, "kit/packages/system")
+    unit = "rouge-setup-first.service"
+    folder = "first-account-trial"
+    with open(os.path.join(repo, "os/services/setup/units", unit)) as f:
+        start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
+    real = "--shell /usr/libexec/rouge-setup/program"
+    if real not in start:
+        raise RuntimeError(f"{unit} starts another program: {start}")
+    start = start.replace(real, f'--shell "/usr/bin/node /var/lib/rouge/machine/{folder}/trial/program.mjs"')
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g30-"), "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    args += smbios_cred("rouge.test.greeter", "1")
+    args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g30", f"[Service]\nExecStart=\n{start}\n")
+    ev, checks = [], {}
+    t0 = time.time()
+
+    def machine(name):
+        d = overlay(name)
+        with os_root(d) as (top, _, _):
+            for path in ("trial/program.mjs", "trial/guest.py", "src/firstAccountOperation.ts"):
+                to = os.path.join(top, "@machine", folder, path)
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copyfile(os.path.join(kit, path), to)
+        return vm(d, name, extra_args=args)
+
+    def part(v, name):
+        t = time.time()
+        _, out = v.run(f"python3 -I /var/lib/rouge/machine/{folder}/trial/guest.py {name}", timeout=900)
+        got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
+        for n, ok, _ in got:
+            checks[f"{name}: {n}"] = ok == "True"
+        checks[f"{name}: it ran to its end"] = f"trial {name}: " in out
+        ev.append(f"--- {name}, {time.time() - t:.0f} s\n{out[-16000:]}")
+
+    v = machine("G30")
+    try:
+        v.start()
+        v.login(300)
+        part(v, "at-key")
+        v.power_cut()
+        mark = v.mark()
+        v.start()
+        if not relogin(v, mark):
+            raise RuntimeError("no login after the power cut")
+        part(v, "signed-in")
+        v.poweroff()
+        for name in ("confirm-ended", "signin-ended"):
+            v = machine(f"G30-{name}")
+            v.start()
+            v.login(300)
+            part(v, name)
+            v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G30 took {time.time() - t0:.0f} s")
+    record("G30", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_graphics():
     """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
     graphics card (a virtio display, software rendering). G1: Smithay's
@@ -9855,6 +9930,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
+TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
