@@ -1,11 +1,11 @@
 ---
 id: T2242
 title: Onboarding — Keep the installer’s Windows warning with the right plan
-status: in-progress
+status: done
 owner: apps-setup-plan
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:26Z
+updated: 2026-12-27T23:27Z
 parent: T497
 ---
 
@@ -41,3 +41,8 @@ Use generated disks only. Compare the earlier lost Start reply and bad USB cases
 - 2026-12-27T23:23Z checked: Compare disk_changed at Start with disk_came in Watch. Check a late observer and a missing reply. Show which state supplies the final reminder on refusal, cancellation, success and failure. Check which failures allow saying nothing was written. Leave a repeatable trial and identify simulation limits.
 - 2026-12-27T23:26Z I repeated the 17 cases on 812adfe41 and matched the recorded results. All five lost replies recovered by reading Watch without another Start. The paused target still needed the Windows reminder on cancellation and an untouched failure. The reminder cleared on success and after a failure following the erase.
   - A newly paused disk changed the plan’s reminder while keeping its ID. Comparing every field lost that completion. The proposed string disk ID for warnings still needs a separate check when OS makes it available.
+- 2026-12-27T23:27Z done
+
+## Result
+
+The installer handoff landed in 57f733ead. I reproduced 17 simulations, including five lost replies. Match the plan ID and read the final reminder from Watch. OS T2185 will add disk identifiers to distinguish identical warnings. The new field and real installer screens remain untested here.

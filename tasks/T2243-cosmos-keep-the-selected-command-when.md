@@ -1,7 +1,7 @@
 ---
 id: T2243
 title: Cosmos — Keep the selected command when palette results change
-status: in-progress
+status: done
 owner: apps-cosmos-command
 area: apps
 created: 2026-12-27
@@ -36,3 +36,8 @@ Try real generated palette actions from the samples in a private controller expe
 - 2026-12-27T23:26Z checked: Compare resolving the chosen action against current state with replaying an old closure or using the current row number. Check an action that disappears and a still-valid selection through a harmless update. Keep the preview unchanged and record what is simulated.
 - 2026-12-27T23:27Z I independently replayed the 48 cases and matched the recorded trace exactly. The same title, address and row could now identify tab 1 instead of tab 2. Checking the original target against current results kept the 12 valid commands. In all four other cases the old callback did nothing and a new search opened Reading the fog once.
   - The trial checked deliberately deferred actions. A new press of Enter after the results moved still needs a visible selection rule and a native input check.
+- 2026-12-27T23:27Z done
+
+## Result
+
+The results landed in 57f733ead. I reproduced all 48 cases with generated pages and a recording host. Checking the intended choice against current results kept twelve commands and declined four. All four accepted a fresh search. Native input and visible selection still need review.
