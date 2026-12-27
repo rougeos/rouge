@@ -73,6 +73,11 @@ const App: FC = () => {
   useEffect(() => {
     if (isOpen && tilesRef.current) native.focus(tilesRef.current);
   }, [isOpen, revealed]);
+  // Into the column only when it is empty, so that the notices the checks count stay as they are.
+  const post = () => {
+    setHasBanner(true);
+    setNotices(ns => (ns.length ? ns : [NOTICES.message]));
+  };
   const close = () => {
     setIsOpen(false);
     if (clockRef.current) native.focus(clockRef.current);
@@ -115,7 +120,7 @@ const App: FC = () => {
           <NotificationBanner bannerKey="ob" notice={NOTICES.message} controls="hover" motion="both" time={60000} focusRef={bannerRef} onExpire={noop} onOpen={() => setHasBanner(false)} onClose={() => setHasBanner(false)} onAction={noop} />
         ) : undefined}
       </NotificationBanners>
-      <Post label="Post a notice" testID="ob-post" onPress={() => setHasBanner(true)} />
+      <Post label="Post a notice" testID="ob-post" onPress={post} />
     </Screen>
   );
 };

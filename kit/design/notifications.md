@@ -497,7 +497,9 @@ The standard's (D229, [motion.md](../docs/motion.md)), with a blur on everything
 
 ### Checked
 
-`on_black_checks` and `control_center_checks` in `kit/apps/prototypes/test/behaviour.py`, on every drawn frame where it is about motion: the edge, the column's content and the 40 ms between them, a notice cleared and what follows it, and a banner both ways in its place. Also the controls under the pointer and with the keyboard moving nothing, the focus, the black, the crop, the tiles and a menu from its chevron.
+`on_black_checks` and `control_center_checks` in `kit/apps/prototypes/test/behaviour.py`, on every drawn frame where it is about motion: the edge, the column's content and the 40 ms between them, the notices coming with the column as a whole, a notice cleared and what follows it, and a banner both ways in its place. Also the controls under the pointer and with the keyboard moving nothing, the focus, the black, the crop, the tiles and a menu from its chevron.
+
+A desktop that appears with its column already open shows it at once, with no entrance; `first-frame.entries` in `kit/tests/conformance/first_frame.py` reads that in the canvas.
 
 ### Still open
 
