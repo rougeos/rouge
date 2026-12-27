@@ -27,8 +27,39 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
+
+**Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
+or `isCommandLogo()` at the top of a module or in state): after a change it says the old key.
+Format it as you draw, or draw `Shortcut`; a component that formats it itself calls
+`useIsCommandLogo()`. On our desktop the person chooses Command (the default) or Control (D257,
+[commands.md](commands.md), "The platforms").
+
 ## 2026-12-27
 
+- **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
+  and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
+  held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
+  `folderUnavailable`. Both are optional, and without them every answer is what it was
+  ([README](../packages/apps/README.md), "Dialogs for other apps").
+
+- **New: the person's choice whether the desktop looks for sign-in pages** (`networkSettings`,
+  `@rouge-kit/system`, T2160; [README](../packages/system/README.md#networksettings)). `unknown` means
+  not known, never on; with no choice made the value is on.
+
+  ```ts
+  const check = useSystemValue(networkSettings);
+  const { set, refusal, isPending } = useSystemWrite(networkSettings);
+  const isOn = check.kind === "value" ? check.value.isSignInCheckOn : undefined; // undefined: not known
+  const onChange = (isSignInCheckOn: boolean) => set({ isSignInCheckOn });
+  // `refusal` says why the last change did not happen; `isOn` stays what the disk has.
+  ```
+- **New: `useIsMotionReduced()`, and with Reduce Motion on, Move fades** (T1724;
+  [motion.md](motion.md), "Reduced motion and travel").
+  - An element on `motion-move` or `motion-move-out` whose `top-*`, `left-*` or `translate-*`
+    changes now fades in at its new place, where it appeared at once. Nothing to change.
+  - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
+    macOS. An app needs it only for motion it computes or times by itself.
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

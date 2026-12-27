@@ -41,6 +41,8 @@ pub struct Program {
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Cell<Option<bool>>,
+    /// The elements that move on a spring of their own, as last drawn (motion_reduced.rs).
+    pub(crate) moving: RefCell<HashMap<NodeId, crate::motion_reduced::Seen>>,
     /// What each state that draws a root has to do and has not done yet, by its slot.
     pub(crate) shares: RefCell<HashMap<Slot, Share>>,
     /// Batches whose presentation the app waits for, applied while no surface was there to show
@@ -287,6 +289,8 @@ pub struct Host {
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
     pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
+    /// What it keeps for Reduce Motion (motion_reduced.rs).
+    pub(crate) motion: crate::motion_reduced::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -463,6 +467,7 @@ impl Host {
         // (motion.rs). Unmarked batches stay instant, as Rune treats them.
         if share.is_animated {
             tx.animated();
+            self.motion.was_asked.set(true);
         }
         for presenting in share.presenting {
             tx.after_presented(move |_h: &mut Host, outcome, _tx: &mut Tx| {
@@ -554,6 +559,7 @@ impl Host {
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);

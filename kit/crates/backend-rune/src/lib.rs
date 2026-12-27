@@ -36,6 +36,7 @@ mod drawers;
 mod first_content;
 mod first_rows;
 mod front;
+mod graphics_drivers;
 mod group_focus;
 mod group_press;
 mod caret;
@@ -49,6 +50,7 @@ mod live;
 mod material;
 mod min_size;
 mod motion;
+mod motion_reduced;
 mod multiline;
 mod overlay;
 mod paint;
@@ -88,6 +90,7 @@ mod scene;
 mod script_fonts;
 mod shape;
 mod shell;
+mod shortcut_key;
 mod signals;
 #[cfg(target_os = "linux")]
 mod start;
@@ -490,7 +493,11 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     app.on_activated(activation::activated)
 }
 
+pub use graphics_drivers::keep_graphics_drivers;
+
 fn run_loop(w: WindowSpec) {
+    // For a program written in Rust, which has no launcher; the launcher has done it by now.
+    keep_graphics_drivers();
     // This thread draws, in an app written in Rust too.
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();
@@ -552,6 +559,8 @@ fn run_loop(w: WindowSpec) {
     #[cfg(feature = "overlay-surfaces")]
     let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed(OWN_WINDOW));
     let _ = HANDLE.set(Handle { app: app.handle() });
+    // Kept for the life of the program.
+    let _shortcut_key = w.is_command_logo.then(|| shortcut_key::follow(app.handle()));
     // Before any launch is handed over (launches.rs).
     launches::ask_the_desktop(if shape::can_restore() { window_names::kept_session() } else { None });
     if !w.shell {
@@ -655,6 +664,7 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
+        motion_reduced::connected();
         if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
             h.app.update_if(windows::connected);
         }

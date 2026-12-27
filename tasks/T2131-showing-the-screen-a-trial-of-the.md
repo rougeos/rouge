@@ -5,7 +5,7 @@ status: in-progress
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:49Z
+updated: 2026-12-27T19:30Z
 parent: T2057
 ---
 
@@ -45,3 +45,8 @@ The piece that draws one window alone is the same that an agent's own desktop ne
   - Two faults of the trial, seen red and repaired: a picture was handed on before it was finished where the painter gives no fence, and a window that is covered or on another desktop was not shown.
   - Firefox and Chromium show the window in plain memory on the build machine, which has no card.
   - The packs for a real machine are ready and with the coordinator: one for the cost, one for the browsers. No figure from a real card exists yet.
+- 2026-12-27T19:30Z On one real machine Firefox and Chromium show a window that our desktop hands out, straight from the graphics card, and are told when it ends. Where the card makes no buffer they show it from plain memory.
+  - A page that names no rate gets 30 pictures a second; one that asks for 60 gets close to 60.
+  - The cost was read once on two real machines. The figures raised two questions, so a second, shorter round is with the coordinator. Nothing is said of the cost before that is read.
+  - The check that a change is shown within 100 ms, also when the screen leaves no room, now has a fixed load: green 3 of 3, and red 3 of 3 with its fault.
+  - Open: on the build machine a change came late three times in some 480, without a known reason. It is being looked for.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:05Z
+updated: 2026-12-27T19:49Z
 parent: T2071
 ---
 
@@ -133,3 +133,7 @@ Whoever writes it has not read the source of the existing one, and does not read
   - A recorder and a replay without a decoder are in. The run of the last commit is on its way.
 - 2026-12-27T18:05Z The run of the public HEVC films is green: 131 of 147 pass, 16 have their reason in the list, none fails without one. Not yet on a real decoder.
   - Next: one folder for the laptop with both formats and these films, when T2088's own films are sorted.
+- 2026-12-27T19:47Z The laptop's next folder of films is being prepared: 103 public H.264 films, five of them with 10 bits, played by the same library.
+  - It is built once the H.264 half has a green run, which is under way (T2088).
+- 2026-12-27T19:49Z T2088's run with the public H.264 films is green (52160191918): 98 play, whole and slice by slice; the others are refused with their reason.
+  - The laptop's next folder is being made from that commit (5f73cd7ea), with both formats and their public films.

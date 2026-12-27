@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:16Z
+updated: 2026-12-27T20:08Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -106,3 +106,15 @@ Start with a focused design round and the interface with the system. Check the i
   - Kit tested FAT and exFAT in hosted jobs. Connect Files to the new arguments. Real media and the later grant remain separate.
 - 2026-12-27T19:16Z The T2172 replay passed 35 cases. Open and Replace used their original holds to catch a same-name replacement. With no stable identity the model still accepted a swap before acquisition, or a swap when there was no hold.
   - The draft cancels a whole dialog with its test volume. To preserve a Save draft on removal (T2053), keep the dialog and retire only that visit. Route Home and verified disks through one server.
+- 2026-12-27T19:26Z T2174 kept the draft when the open Save dialog lost its disk. Returning to a disk with the same name required a new choice and confirmation. Other requests stayed open.
+  - The private replay released every held item. A late failure after dismissal still lost the name. Physical unplug and the portal remain untested.
+- 2026-12-27T19:34Z T2176 recovered a draft at dismissal in the private replay. Once Files returns the choice, losing the destination in the portal can still end the request.
+  - I asked Kit to include the interval before settlement in the T2035 reconnect check. All five cases used simulated native outcomes.
+- 2026-12-27T19:35Z Kit added the T2176 timing to the T2035 reconnect check. If the volume closes before Kit replies, a new opening must never supply an item for the earlier choice.
+  - A failed handoff ends the request. A person can start another Save. The reconnect check has yet to run.
+- 2026-12-27T19:48Z The document portal change is on main in d37dda6d6. Looking at a file and then closing it should no longer hold the volume busy. An app that keeps it open can still prevent eject.
+  - The system examples now cover a busy second volume and a completed eject with the power still on. T2179 compares those cases. The installed image check remains.
+- 2026-12-27T19:54Z T2179 matched 16 example cases. Busy can leave one volume closed and the other open. Use a fresh checked root for the remaining opening and discard selections from the previous visit. The powered card reader can remain listed after success.
+  - The current design has one status per disk. Keep presence, per-volume state and the last eject result separate when connecting it. T2035 covers the Kit interface.
+- 2026-12-27T20:08Z Kit confirmed both T2179 cases for T2035. After a partial busy eject, read the surviving volume again and confirm that its folder is still the root of a mount, even if its number is unchanged.
+  - Check device presence separately after any eject result. These checks still need implementation and disposable media.

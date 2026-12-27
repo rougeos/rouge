@@ -373,6 +373,10 @@ pub struct Motion {
     pub bounce: f32,
     #[serde(rename = "e", default)]
     pub bezier: Option<[f32; 4]>,
+    /// The purpose is travel (`motion-move`): with Reduce Motion, a change of the element's place
+    /// fades in there (`motion::Plan::travels`). The times alone cannot tell it from a resize.
+    #[serde(default)]
+    pub travel: bool,
 }
 
 /// A tween: a duration in seconds and a CSS cubic Bézier's control points `[x1, y1, x2, y2]`.

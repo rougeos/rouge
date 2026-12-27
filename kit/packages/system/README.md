@@ -54,6 +54,23 @@ Which key the person has chosen for shortcuts, read and written
 `undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
 back. An app needs none of this to follow the choice. `noService` where there is no helper.
 
+### `network.settings`
+
+Whether the desktop looks for a sign-in page after joining a network, read and written
+([the file and its rules](../../system/README.md#network)). It is `networkSettings`, apart from
+`network`, which is what the network service says.
+
+| Value | |
+| --- | --- |
+| `value`, `isSignInCheckOn: true` | the person has left it on, or has never chosen |
+| `value`, `isSignInCheckOn: false` | off: nothing is asked by itself |
+| `unknown` | not read yet, or the choice cannot be read: ask nothing, and show it as not known |
+| `noService` | no helper: in a sandbox, and on a Mac |
+
+`set({ isSignInCheckOn: false })` changes it. `done` confirms the write alone: show what the source
+says. `refused` (a full disk, a folder that cannot be written) and `unavailable` (the file cannot be
+read, another writer holds it, no helper) leave the choice as it was.
+
 ### `appearance.settings`
 
 What the person has set for how the system looks and moves, read and written
@@ -968,7 +985,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`appearance`, `keyboard`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
+one process per family (`appearance`, `keyboard`, `network`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
