@@ -68,5 +68,4 @@ jobs:
             ${{ runner.temp }}/results/*.log
             ${{ runner.temp }}/results/*.kernel
             ${{ runner.temp }}/results/*.stuck
-            ${{ runner.temp }}/results/*.trace
           retention-days: 3
