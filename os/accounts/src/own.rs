@@ -1246,6 +1246,7 @@ fn op_signout_all(_req: &Value) -> R {
         }
     }
     let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
+    let _all = space::SigningAllOut::begin();
     let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
@@ -1871,11 +1872,56 @@ fn serve_one(mut stream: UnixStream) {
     }
 }
 
+/// The descriptor `on_sigterm` writes to.
+static END: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+extern "C" fn on_sigterm(_: libc::c_int) {
+    // SAFETY: write() may be called in a signal handler; errno is put back.
+    unsafe {
+        let e = *libc::__errno_location();
+        libc::write(END.load(std::sync::atomic::Ordering::SeqCst), b"x".as_ptr().cast(), 1);
+        *libc::__errno_location() = e;
+    }
+}
+
+/// SIGTERM ends the service as before, but not under a folder that is being
+/// resized: that is cancelled and waited for first (`space::end_resizes`). A
+/// handler and not a blocked signal, which every program the service starts
+/// would inherit. Without it (a thread or a pipe refused) the signal just
+/// ends the process.
+fn end_on_sigterm() {
+    let mut p = [-1; 2];
+    // SAFETY: pipe2 fills two descriptors, which this process keeps.
+    if unsafe { libc::pipe2(p.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return;
+    }
+    END.store(p[1], std::sync::atomic::Ordering::SeqCst);
+    let end = move || {
+        let mut b = [0u8; 1];
+        // SAFETY: one byte into a buffer of one; the read end is this thread's.
+        while unsafe { libc::read(p[0], b.as_mut_ptr().cast(), 1) } != 1 {}
+        space::end_resizes();
+        // SAFETY: ends the process at once, as the signal would.
+        unsafe { libc::_exit(0) }
+    };
+    if std::thread::Builder::new().name("sigterm".into()).spawn(end).is_ok() {
+        let h: extern "C" fn(libc::c_int) = on_sigterm;
+        // SAFETY: a zeroed sigaction with a handler that only writes a byte.
+        unsafe {
+            let mut a: libc::sigaction = std::mem::zeroed();
+            a.sa_sigaction = h as libc::sighandler_t;
+            a.sa_flags = libc::SA_RESTART;
+            libc::sigaction(libc::SIGTERM, &a, std::ptr::null_mut());
+        }
+    }
+}
+
 pub fn run() {
     // No core dump and no ptrace by other users' processes: this process
     // holds passwords and volume keys (LimitCORE=0 in the unit too).
     // SAFETY: prctl with integer arguments.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
+    end_on_sigterm();
     std::fs::create_dir_all(RUN_DIR).expect("run directory");
     let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
@@ -2013,11 +2059,11 @@ mod tests {
         for (shrink, want) in [
             (json!({"lock": true, "skipped": "the folder was not watched"}), false),
             (json!({"from": 9, "to": 5, "cut": 5}), false),
-            (json!({"from": 9, "to": 9, "stopped": "resize to 5 MiB: no answer after 10 s; killed"}), false),
+            (json!({"from": 9, "to": 9, "stopped": "resize to 5 MiB: no answer after 10 s; cancelled"}), false),
             (json!({"from": 9, "to": 5, "cut": 5, "stopped": space::OUT_OF_TIME}), false),
             (json!({"from": 9, "to": 3, "cut": 5, "moved": 2}), true),
             (json!({"from": 9, "to": 3, "cut": 5, "moved": 2, "stopped": space::OUT_OF_TIME}), true),
-            (json!({"from": 9, "to": 5, "cut": 5, "stopped": "resize to 3 MiB: no answer after 9 s; killed"}), true),
+            (json!({"from": 9, "to": 5, "cut": 5, "stopped": "resize to 3 MiB: no answer after 9 s; cancelled"}), true),
             (Value::Null, false),
         ] {
             assert_eq!(moved(&shrink), want, "{shrink}");
