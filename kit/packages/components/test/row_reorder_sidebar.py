@@ -161,12 +161,14 @@ def changed(a, folder):
     """The records change under a held row."""
     reset(a)
     a.inspect.act("soon-add")
-    take(a, "downloads", at(a, "projects", dy=-10))
+    # Read before the drag: a row standing aside is drawn, and read, away from its place.
+    x, y = at(a, "projects", dy=-10)
+    height = int(bounds(a, "sb-projects")[3])
+    take(a, "downloads", (x, y))
     added = wait_for(lambda: find(a.tree(), "sb-inbox"))
     a.inspect.idle(5)
-    # The new row pushed the others down by one: the pointer goes where Projects is now.
-    x, y = at(a, "projects", dy=-10)
-    pointer("move", x, y)
+    # The new row pushed the others down by one, and the pointer goes down with them.
+    pointer("move", x, y + height)
     drop(a)
     now = state(a)
     check("row-reorder-sidebar.changed.a-row-added", bool(added) and now["asked"] == "downloads>projects" and now["order"] == "inbox documents downloads projects backup", now)
@@ -179,7 +181,7 @@ def changed(a, folder):
     a.inspect.idle(5)
     drop(a)
     now = state(a)
-    check("row-reorder-sidebar.changed.the-next-row-gone", bool(gone) and now["asked"] in ("downloads>backup", "") and now["order"] == "documents downloads backup", now)
+    check("row-reorder-sidebar.changed.the-next-row-gone", bool(gone) and now["asked"] == "" and now["order"] == "documents downloads backup", now)
 
     reset(a)
     a.inspect.act("soon-gone-held")
