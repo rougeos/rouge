@@ -7,8 +7,9 @@ integrity.py's NW4 (T898).
         prepare (first), file, ends, who, secrets, restarts, names, looks,
         flood, room, costs (last), closed and after-closed (without the
         machine area), setup and after-setup (a computer with no account, and
-        its next start), helper and slept (the Wi-Fi helper), or state. The last line is JSON: {"checks": {part:
-        {what: bool}}, "seen": [...]}.
+        its next start), no-radio (before prepare), helper and slept (the Wi-Fi
+        helper), or state. The last line is JSON: {"checks": {part: {what:
+        bool}}, "seen": [...]}.
     network-service-guest.py session NAME
         Inside a person's session: makes the calls it is asked to make, so
         that they come from a program of that person's.
@@ -1122,6 +1123,17 @@ def after_setup(check):
     cannot_read(check, "ann", home)
 
 
+def no_radio(check):
+    """The Wi-Fi helper and NetworkManager run before any radio is there; the
+    next part brings one."""
+    must("systemctl", "start", "NetworkManager.service", HELPER)
+    pids = [main_pid(HELPER), main_pid("NetworkManager.service")]
+    check("both run, and there is no radio", 0 not in pids and not glob.glob("/sys/class/net/*/phy80211"), pids)
+    os.makedirs(RUN, exist_ok=True)
+    with open(f"{RUN}/before-the-radio", "w") as f:
+        json.dump(pids, f)
+
+
 def helper_is(check, when):
     """The Wi-Fi helper's one process: under its own user, with its two rights
     and no more, and with the switch for the radios open."""
@@ -1131,9 +1143,9 @@ def helper_is(check, when):
     group = must("systemctl", "show", "-P", "ControlGroup", HELPER)
     with open(f"/sys/fs/cgroup{group}/cgroup.procs") as f:
         pids = f.read().split()
-    seen = {k: said[k].split() for k in ("Uid", "Gid", "Groups", "CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb", "NoNewPrivs")}
+    seen = {k: said[k].split() for k in ("Uid", "Gid", "Groups", "CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb", "NoNewPrivs", "Seccomp")}
     check(f"{when}: one process, under its own user, with two rights and no more", pids == [str(pid)]
-          and set(seen["Uid"] + seen["Gid"] + seen["Groups"]) == {str(HELPER_USER)} and seen["NoNewPrivs"] == ["1"]
+          and set(seen["Uid"] + seen["Gid"] + seen["Groups"]) == {str(HELPER_USER)} and seen["NoNewPrivs"] == ["1"] and seen["Seccomp"] == ["2"]
           and {int(seen[k][0], 16) for k in seen if k.startswith("Cap")} == {HELPER_RIGHTS}, [pids, seen])
     held = [os.readlink(f) for f in glob.glob(f"/proc/{pid}/fd/*")]
     check(f"{when}: it has the switch for the radios open", "/dev/rfkill" in held, held)
@@ -1158,14 +1170,47 @@ def home_again():
 def nothing_refused(check):
     """Nothing that it tried was refused, in its log since the start."""
     log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
-    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|can(not|'t) open|fail|error", x)})
+    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error", x)})
     print("helper: its log's lines about something that failed:", *(lines or ["none"]), sep="\n  ", flush=True)
-    check("nothing that it tried was refused", log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill", x)])
+    check("nothing that it tried was refused", log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|(can(not|'t)|not|fail(ed)? to) open", x)])
+
+
+def helper_on_the_bus(check):
+    """Nobody else is the helper on the bus, and its user speaks there with
+    the bus itself alone."""
+    def bus(uid, *argv):
+        return ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "busctl", *argv]
+    itself = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+    sessions = ("call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "ListSessions")
+    got = sh("busctl", "call", *itself, "RequestName", "su", HELPER_BUS, "0")
+    check("root cannot take its name on the bus", got[0] != 0 and re.search("(?i)denied|not allowed|refused", got[1]), got)
+    got = [sh(*bus(HELPER_USER, "call", *itself, "GetId")), sh(*bus(HELPER_USER, *sessions)), sh(*bus(SERVICE, *sessions))]
+    check("its user calls the bus, and nobody else", [rc == 0 for rc, _ in got] == [True, False, True] and "denied" in got[1][1].lower(), got)
+    word = ("/org/example/Test", "org.example.Test", "Word")
+    waits = {uid: subprocess.Popen(bus(uid, "wait", *word), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for uid in (HELPER_USER, SERVICE)}
+    until(lambda: must("busctl", "emit", *word, "s", "said") or waits[SERVICE].poll() is not None, 15, 0.3)
+    time.sleep(1)
+    got = {uid: p.poll() for uid, p in waits.items()}
+    for p in waits.values():
+        p.kill()
+    check("its user hears no signal of others", got == {HELPER_USER: None, SERVICE: 0}, [got, {uid: p.communicate()[0] for uid, p in waits.items()}])
+
+
+def cable():
+    """The wired link, its addresses and the way out through it."""
+    (card,) = [n for n in os.listdir("/sys/class/net") if os.path.exists(f"/sys/class/net/{n}/device") and not os.path.exists(f"/sys/class/net/{n}/phy80211")]
+    said = json.loads(must("ip", "-j", "address", "show", "dev", card))[0]
+    return [card, said["operstate"], sorted(a["local"] for a in said["addr_info"]), must("ip", "route", "show", "default", "dev", card), state()["cable"]]
 
 
 def helper(check):
     at_home()
     pid = helper_is(check, "on a network")
+    with open(f"{RUN}/before-the-radio") as f:
+        check("a radio that came after both is found, and joined", json.load(f) == [pid, main_pid("NetworkManager.service")] and home_again())
+    rc, out = sh("nsenter", "-t", str(pid), "-m", "--", "/usr/bin/true")
+    check("no other program starts where it runs", rc != 0 and "Permission denied" in out, [rc, out])
+    helper_on_the_bus(check)
 
     def back(what):
         """On the network again, with another process than before."""
@@ -1183,6 +1228,33 @@ def helper(check):
     must("systemctl", "stop", "NetworkManager.service", HELPER)
     must("systemctl", "start", "NetworkManager.service")
     back("stopped, and NetworkManager starts anew")
+    # NetworkManager alone; the base station knows nobody from before.
+    must("systemctl", "stop", "NetworkManager.service")
+    again()
+    must("systemctl", "start", "NetworkManager.service")
+    check("NetworkManager alone starts anew: the network is joined again by itself", until(home_again, 90), state())
+    check("and the helper is the same process", helper_is(check, "NetworkManager alone") == pid)
+    # The helper cannot start: its user is not there.
+    drop, wire = f"/run/systemd/system/{HELPER}.d", cable()
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/99-nw.conf", "w") as f:
+        f.write("[Service]\nUser=rouge-not-there\n")
+    must("systemctl", "daemon-reload")
+    must("systemctl", "stop", HELPER)
+    rc, _ = sh("systemctl", "start", HELPER)
+    time.sleep(5)
+
+    def failed():
+        said = sorted(sh("systemctl", "show", "-p", "ActiveState", "-p", "ExecMainStatus", HELPER)[1].split())
+        return said == ["ActiveState=failed", "ExecMainStatus=217"]
+    # NetworkManager asks for it now and then, which is one more try.
+    check("without its user it does not start, and its unit says so", rc != 0 and until(failed, 10), [rc, sh("systemctl", "status", HELPER)[1][-600:]])
+    check("and the cable, its address and the way out stay", cable() == wire and wire[1] == "UP" and wire[2] and wire[3] and wire[4] == "joined", [wire, cable()])
+    os.unlink(f"{drop}/99-nw.conf")
+    must("systemctl", "daemon-reload")
+    must("systemctl", "reset-failed", HELPER)
+    must("systemctl", "start", HELPER)
+    back("with its user again")
     off = ask("ann", "SetWifi", on=False)
     check("the radio is off", end(off) == "done" and wifi(off["file"]) == {"on": False}, off)
     time.sleep(3)
@@ -1209,7 +1281,7 @@ def slept(check):
 
 PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
          "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed,
-         "setup": setup, "after-setup": after_setup, "helper": helper, "slept": slept}
+         "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "helper": helper, "slept": slept}
 
 
 def main(parts):

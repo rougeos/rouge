@@ -1649,7 +1649,24 @@ def t_network_helper():
     """NW24: the Wi-Fi helper under its own user (T2201)."""
     with vm(overlay("NW24"), "NW24") as v:
         v.login(300)
-        checks, said = network_parts(v, "prepare", "helper")
+        # Not to land: the unit and the bus's rules of the checkout, in the place
+        # of the image's.
+        net = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "files/network")
+        push_file(v, f"{net}/50-rouge-wifi.conf", "/run/50-rouge-wifi.conf")
+        with open(f"{net}/rouge-network.conf") as f, open("/tmp/zz-try.conf", "w") as g:
+            g.write("<busconfig>" + re.search(r'(?s)<policy user="rouge-wifi">.*?</policy>', f.read())[0] + "</busconfig>\n")
+        push_file(v, "/tmp/zz-try.conf", "/run/zz-try.conf")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "unit-locks-guest.py"), "/run/unit-locks-guest.py")
+        _, o = v.run("d=/run/systemd/system/wpa_supplicant.service.d; mkdir -p $d /etc/dbus-1/system.d; cp /run/50-rouge-wifi.conf $d/; "
+                     "cp /run/zz-try.conf /etc/dbus-1/system.d/; systemctl daemon-reload; "
+                     "busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig; "
+                     "systemctl restart wpa_supplicant; sleep 1; systemctl status wpa_supplicant --no-pager; cat /etc/dbus-1/system.d/zz-try.conf; "
+                     "systemctl show wpa_supplicant -p DropInPaths -p ExecPaths -p NoExecPaths -p InaccessiblePaths -p IPAddressDeny -p SocketBindDeny; "
+                     "grep -E ' / |lib|boot|var|supplicant' /proc/$(systemctl show -P MainPID wpa_supplicant)/mountinfo | cut -c1-160; ls -l /dev/rfkill; "
+                     "python3 -I /run/unit-locks-guest.py --detail --unit wpa_supplicant.service | cut -c1-1500")
+        print("TRY", o, flush=True)
+        checks, said = network_parts(v, "no-radio", "prepare", "helper")
+        said = f"{o}\n{said}"
         # A sleep asked of the login service, which NetworkManager listens to,
         # and ended by a key on the serial port (SR1 says why).
         v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup; systemd-run -q --on-active=3 systemctl suspend")
@@ -1663,8 +1680,9 @@ def t_network_helper():
     network_record("NW24", "The Wi-Fi helper works under its own user",
                    "The program that does the handshake (wpa_supplicant) is one process under the user rouge-wifi, with two rights and no more. The "
                    "computer is on its network again by itself after that program was started again, killed, or stopped and started by NetworkManager, "
-                   "after the radio was off and on, and after a real sleep. Nothing that the program tried was refused, by its own log",
-                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}", "prepare", "helper", "slept")
+                   "after NetworkManager alone was, after the radio was off and on, and after a real sleep; and on it with a radio that came after both. "
+                   "Without its user the program's unit fails, and the cable stays as it is. Nothing that the program tried was refused, by its own log",
+                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}", "no-radio", "prepare", "helper", "slept")
 
 
 def t_network_quiet():

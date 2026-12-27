@@ -89,7 +89,7 @@ class Locks(unittest.TestCase):
     def test_a_part_of_the_kernels_settings_kept_writable(self):
         # wpa_supplicant's unit (os/files/network/50-rouge-wifi.conf).
         here = "/proc/sys/net/ipv4/conf"
-        unit = {"ProtectKernelTunables": "yes", "ReadWritePaths": here}
+        unit = {"ProtectKernelTunables": "yes", "ReadWritePaths": f"-{here}"}
         proc = HOST + ("6 1 0:6 / /proc rw proc",)
 
         def found(settings, part):
