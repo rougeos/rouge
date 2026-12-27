@@ -47,8 +47,11 @@ What it reports, for each path:
   focus to that second field, a secure one, where it stays through twenty letters (`secret`), shown
   to no reader or log (`secret-kept`); a press moves it on to a field in a row of what scrolls
   (`row`) and Tab to the next (`tab`). Escape closes it with a field focused
-  (`closed`), and a popover with a field opens out of one that closes as the focus leaves it
-  (`from-leaving`);
+  (`closed`), and a popover with a field opens out of one that closes (`from-leaving`). The app is
+  told each popup's first focus once, and no loss before it (`told-once`, `told-inner`,
+  `told-buttons` where it is a button, `told-listed` where it is a list). Two fields that ask for
+  nothing take the popover's own focus and Tab's (`plain`), the window's field keeps its own
+  (`window`), and in the window only, focus the app asks for goes where it asked (`asked`);
 - `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
   and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
