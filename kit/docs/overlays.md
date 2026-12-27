@@ -236,11 +236,12 @@ changes for a component or an app.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
   section 16.
 - **What a popup can hold.** A popup's content runs in a runtime of its own, which reaches the
-  window's state only while the popups are stepped: in an event, a frame of the popup, and not in
-  the layout that measures it before it opens. Every handler of an event is safe there. What the
-  renderer may call in a layout must decline rather than ask for the state: a text field's edit
-  access (view.rs) does, so a popover holds fields, secure ones too, whether they are there as it
-  opens or arrive later (T2043). A new accessor of that kind is written the same way.
+  window's state only while that is lent to it: in an event or a frame of the popup, and not in the
+  layout of the window that would open it. A text field's handlers ask for that state as the popup
+  is measured (its text, the focus it takes), so a popup whose content has one, or has what asks
+  for the focus and hears of it, opens at the window's next poll, with the state lent (popups.rs,
+  `needs_state`). So a popover holds fields, secure ones too, whether they are there as it opens or
+  arrive later (T2043). A handler of another kind that a layout calls has to be named there.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):

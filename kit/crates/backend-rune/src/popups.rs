@@ -51,8 +51,9 @@ use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
-use kit_core::protocol::{Event, listen};
+use kit_core::protocol::{Event, Kind, listen};
 use kit_core::style::Env;
+use kit_core::tree::Tree;
 use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
@@ -106,6 +107,8 @@ struct Wanted {
     /// The corners its blur is told with, if its element is a material (material.rs).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     corner: Option<i32>,
+    /// Laying its content out asks for the window's state (`needs_state`).
+    needs_state: bool,
 }
 
 /// The wake that ends a finished popup's stay (`State::finishing`).
@@ -157,6 +160,8 @@ struct State {
     /// Popups whose overlays are gone and that are drawn until then (`popup_exit::finish`): a
     /// chosen menu's blink. Another popup's opening takes them at once.
     finishing: Vec<(NodeId, PopupId, Instant)>,
+    /// One waits to be opened with the window's state lent (`needs_state`): the next poll does.
+    is_waiting_for_state: bool,
 }
 
 impl State {
@@ -492,7 +497,7 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None, needs_state: false });
     }
     let (at, key) = (popups.at, anchor);
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
@@ -537,7 +542,7 @@ fn follow(popups: &Popups) {
                 let shown: Vec<NodeId> = s.shown.keys().copied().collect();
                 eprintln!("kit: overlay-follow wanted={ids:?} shown={shown:?} wall={:.1}", crate::now_ms());
             }
-            sync(popups, &mut s, true);
+            sync(popups, &mut s, true, false);
         }
         false
     };
@@ -746,10 +751,22 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
     crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit).child(crate::overlay::layer())
 }
 
+/// Whether the layout that opens a popup of node `id`'s content calls a handler that asks for the
+/// window's state: a text field's (its text, and the focus it takes), or those of what asks for the
+/// focus and hears of it (view.rs). Such a popup opens only while the state is lent (T2043).
+fn needs_state(tree: &Tree, id: NodeId) -> bool {
+    tree.nodes.get(&id).is_some_and(|n| {
+        n.kind == Kind::Input
+            || (n.props.autofocus && (n.props.listens(listen::FOCUS) || n.props.listens(listen::FOCUS_WITHIN)))
+            || n.children.iter().any(|&child| needs_state(tree, child))
+    })
+}
+
 /// Each wanted overlay whose anchor is known: its popup opened, or moved and given the view's
 /// element. `opening_only`: the ones shown are moved but not given their element again (after a
-/// layout, where the view has not run again).
-fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
+/// layout, where the view has not run again). `is_lent`: the window's state is lent to the popups
+/// while this runs; without it, one whose layout asks for it opens at the window's next poll.
+fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
     let Some(host) = s.host.as_mut() else { return };
     // A window's host read the window's scale as the window was made, before the compositor had
     // said it, and hears no more of it. Without this a popup is fitted at that scale and moved once
@@ -785,6 +802,11 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
         let parent = parent.map(|(popup, _)| popup);
         let side = side(&w.overlay, anchor, room, is_at_bottom && parent.is_none());
         let Some(size) = s.shown.get(&id).map(|sh| sh.size) else {
+            if w.needs_state && !is_lent {
+                s.is_waiting_for_state = true;
+                woken = true;
+                continue;
+            }
             // Not open yet: the renderer lays the content out in the popup's own runtime and
             // opens the popup at the size it takes (P3); after a layout too (a point's stand-in,
             // or an item in a parent's popup, laid out for the first time).
@@ -970,6 +992,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         for (id, w) in &mut s.wanted {
             w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
             w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
+            w.needs_state = needs_state(&h.tree(), *id);
             if let Some(sh) = s.shown.get_mut(id) {
                 sh.lingers = h.env.get().and_then(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit_delay).unwrap_or(0.0);
                 // It will stay once it goes: its work is done. Told now, ahead of what the
@@ -1060,7 +1083,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         // What changed in this view is shown in the popups already open; a new one opens now,
         // laid out in its own runtime (P3), once its anchor's place is known (for one inside
         // another popup, from its watch's layout there: `want`).
-        sync(&popups, s, false);
+        sync(&popups, s, false, false);
         tell_others(&popups, open_modal(s));
         let above: Vec<El> = above.iter().filter_map(|id| s.wanted.get(id)).map(in_place).collect();
         (s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id), above)
@@ -1193,6 +1216,11 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         }
         crate::activation::left_from_popup(h);
         changed = true;
+    }
+    // One whose content asks for the window's state as it is laid out: opened here, where it can be
+    // lent.
+    if std::mem::take(&mut popups.state.borrow_mut().is_waiting_for_state) {
+        rune::popup::lend_parent_state(h, || sync(&popups, &mut popups.state.borrow_mut(), true, true));
     }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.
     follow(&popups);
