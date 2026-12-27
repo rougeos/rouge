@@ -289,6 +289,17 @@ export interface NativeHost {
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
+  /** As `copyWithoutReplacing`, of the regular file open as the descriptor `file`
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  copyOpenFileWithoutReplacing?(
+    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+  ): Promise<
+    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "exists"; incoming?: number; existing?: number }
+    | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; side: "from" | "to"; errno: number }
+  >;
   NativeCopyControl?: new () => NativeCopyControl;
   /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
   readTrashRecord?(trash: number, name: Uint8Array): Promise<

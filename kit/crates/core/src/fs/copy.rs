@@ -1,4 +1,4 @@
-//! Copying a regular file of one open directory to another without ever replacing anything
+//! Copying a regular file into an open directory without ever replacing anything
 //! (packages/fs/README.md), with a count to show meanwhile and a way to stop.
 //!
 //! Until the copy is whole there is nothing under its name: the data goes to a file without a name,
@@ -21,6 +21,11 @@
 //! Given the identity of the item that is meant (`identity.rs`), the file that was opened is compared
 //! with it before a byte is read: what is compared is what is copied, whatever happens to the name.
 //!
+//! The source is an entry of an open directory, or a file that the caller has open already. No name is
+//! looked up for the second, and it may have lost its name since: the file that is open is what is
+//! copied. It is read by position, so it does not matter where its reading position stands, which
+//! the caller and other copies of it share, and the position stays there.
+//!
 //! The source is compared after it was read: another size or modification time, and the copy is
 //! dropped. A program that sets the time back, or that writes twice within one tick of the file
 //! system's clock, is not noticed.
@@ -39,10 +44,10 @@
 use std::ffi::{CStr, CString, OsStr};
 use std::fmt;
 use std::fs::{File, FileTimes, Metadata, Permissions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -206,14 +211,57 @@ pub fn copy_without_replacing(
     to: &OsStr,
     control: &CopyControl,
 ) -> Result<Copied, CopyError> {
-    copy(Asked { directory: from_directory, name: from, item }, to_directory, to, control, Way::default(), |_| ())
+    let source = Source::Entry { directory: from_directory, name: from };
+    copy(Asked { source, item }, to_directory, to, control, Way::default(), |_| ())
 }
 
-/// The entry to copy and, where the caller knows it, the identity it must have.
+/// As [`copy_without_replacing`], of the file that is open as `file`: a regular file open for
+/// reading. No name is looked up for it, and its reading position is neither used nor moved.
+pub fn copy_open_without_replacing(
+    file: File,
+    item: Option<&[u8]>,
+    to_directory: BorrowedFd<'_>,
+    to: &OsStr,
+    control: &CopyControl,
+) -> Result<Copied, CopyError> {
+    copy(Asked { source: Source::Open(file), item }, to_directory, to, control, Way::default(), |_| ())
+}
+
+/// The file to copy and, where the caller knows it, the identity it must have.
 struct Asked<'a> {
-    directory: BorrowedFd<'a>,
-    name: &'a OsStr,
+    source: Source<'a>,
     item: Option<&'a [u8]>,
+}
+
+enum Source<'a> {
+    /// The entry of this name, opened by the copy.
+    Entry { directory: BorrowedFd<'a>, name: &'a OsStr },
+    /// A file the caller opened.
+    Open(File),
+}
+
+impl Source<'_> {
+    /// The file, once it is known to be a regular one that can be read.
+    fn open(self) -> Result<File, CopyError> {
+        match self {
+            Source::Entry { directory, name } => open_regular_file(directory, name).map_err(|e| match e {
+                OpenError::NotRegular => CopyError::NotRegular,
+                OpenError::Missing => CopyError::Missing,
+                OpenError::InvalidName => CopyError::InvalidName(Which::Source),
+                OpenError::Other(e) => CopyError::Other(Side::Source, e),
+            }),
+            Source::Open(file) => {
+                // Before any read, so that a pipe is never waited for.
+                if !facts(&file)?.is_file() {
+                    return Err(CopyError::NotRegular);
+                }
+                // A read of nothing is refused as any read would be (`EBADF`: open for writing only,
+                // or only to name the file). Asked here: a volume that shares data may not read.
+                file.read_at(&mut [], 0).map_err(|e| CopyError::Other(Side::Source, e))?;
+                Ok(file)
+            }
+        }
+    }
 }
 
 /// What the checks leave out, to go through the ways of other volumes on this one.
@@ -232,14 +280,11 @@ fn copy(
     way: Way,
     mut at: impl FnMut(CopyPhase),
 ) -> Result<Copied, CopyError> {
-    entry_name(from.name).ok_or(CopyError::InvalidName(Which::Source))?;
+    if let Source::Entry { name, .. } = from.source {
+        entry_name(name).ok_or(CopyError::InvalidName(Which::Source))?;
+    }
     let name = entry_name(to).ok_or(CopyError::InvalidName(Which::Destination))?;
-    let mut source = open_regular_file(from.directory, from.name).map_err(|e| match e {
-        OpenError::NotRegular => CopyError::NotRegular,
-        OpenError::Missing => CopyError::Missing,
-        OpenError::InvalidName => CopyError::InvalidName(Which::Source),
-        OpenError::Other(e) => CopyError::Other(Side::Source, e),
-    })?;
+    let source = from.source.open()?;
     if let Some(item) = from.item
         && !identify_open(source.as_fd()).is_ok_and(|found| found.as_bytes() == item)
     {
@@ -292,7 +337,7 @@ fn copy(
         let (mut counted, mut since, mut step) = (0, start, CHUNK as u64);
         loop {
             control.go_on()?;
-            let n = match source.read(&mut chunk) {
+            let n = match source.read_at(&mut chunk, bytes) {
                 Ok(0) => break,
                 Ok(n) => n,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -612,7 +657,8 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::fd::AsFd;
-    use std::os::unix::fs::{FileExt, symlink};
+    use std::io::{Read, Seek};
+    use std::os::unix::fs::symlink;
     use std::path::Path;
     use std::time::{Duration, SystemTime};
 
@@ -631,7 +677,11 @@ mod tests {
     }
 
     fn any<'a>(directory: &'a File, name: &'a OsStr) -> Asked<'a> {
-        Asked { directory: directory.as_fd(), name, item: None }
+        Asked { source: Source::Entry { directory: directory.as_fd(), name }, item: None }
+    }
+
+    fn opened(file: File) -> Asked<'static> {
+        Asked { source: Source::Open(file), item: None }
     }
 
     fn go(s: &Scratch, from: &[u8], d: &Scratch, to: &[u8], way: Way, at: impl FnMut(CopyPhase)) -> Result<Copied, CopyError> {
@@ -915,7 +965,7 @@ mod tests {
                 let (work, archive) = (Scratch::within(place, "meant-work"), Scratch::within(place, "meant-archive"));
                 let (from, to) = (work.dir(), archive.dir());
                 let go = |item: &[u8], to_name: &str, at: &mut dyn FnMut(CopyPhase)| {
-                    let asked = Asked { directory: from.as_fd(), name: OsStr::new("a"), item: Some(item) };
+                    let asked = Asked { source: Source::Entry { directory: from.as_fd(), name: OsStr::new("a") }, item: Some(item) };
                     copy(asked, to.as_fd(), OsStr::new(to_name), &CopyControl::new(), way, at)
                 };
                 assert!(matches!(go(b"any", "b", &mut |_| ()), Err(CopyError::Missing)));
@@ -1170,6 +1220,158 @@ mod tests {
         go(&memory, raw, &work, b"back", Way::default(), |_| ()).unwrap();
         assert!(fs::read(work.path(b"back")).unwrap() == content, "another content");
         assert_eq!(memory.names(), vec![raw.to_vec()]);
+    }
+
+    /// What the caller's file held is what arrives, whatever has its name by then.
+    #[test]
+    fn an_open_file_is_copied_whatever_its_name_leads_to() {
+        for way in WAYS {
+            for change in ["replaced", "removed", "renamed"] {
+                let (work, archive) = folders("open-name");
+                let content = content();
+                let time = write_old(&work, b"a", &content);
+                let file = File::open(work.path(b"a")).unwrap();
+                match change {
+                    "replaced" => {
+                        work.write(b"new", "saved since");
+                        fs::rename(work.path(b"new"), work.path(b"a")).unwrap();
+                    }
+                    "removed" => fs::remove_file(work.path(b"a")).unwrap(),
+                    _ => fs::rename(work.path(b"a"), work.path(b"moved")).unwrap(),
+                }
+                let copied = copy(opened(file), archive.dir().as_fd(), OsStr::new("b"), &CopyControl::new(), way, |_| ()).unwrap();
+                println!("{way:?}, name {change}: {copied:?}");
+                assert_eq!(copied.bytes, if copied.is_shared { 0 } else { content.len() as u64 });
+                assert!(fs::read(archive.path(b"b")).unwrap() == content, "another content: {way:?}, {change}");
+                assert_eq!(fs::metadata(archive.path(b"b")).unwrap().modified().unwrap(), time);
+                assert_eq!(archive.names(), vec![b"b".to_vec()]);
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_file_keeps_its_reading_position() {
+        for way in WAYS {
+            let (work, archive) = folders("position");
+            let content = content();
+            fs::write(work.path(b"a"), &content).unwrap();
+            let mut file = File::open(work.path(b"a")).unwrap();
+            let mut seen = vec![0; 100];
+            file.read_exact(&mut seen).unwrap();
+            let mut during = vec![0; 100];
+            let mut reads = 0;
+            copy(opened(file.try_clone().unwrap()), archive.dir().as_fd(), OsStr::new("b"), &CopyControl::new(), way, |_| {
+                if reads == 0 {
+                    file.read_exact(&mut during).unwrap();
+                }
+                reads += 1;
+            })
+            .unwrap();
+            assert!(fs::read(archive.path(b"b")).unwrap() == content, "another content: {way:?}");
+            let at = if reads == 0 { 100 } else { 200 };
+            assert_eq!(file.stream_position().unwrap(), at, "{way:?}");
+            if reads > 0 {
+                assert!(during == content[100..200], "{way:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn two_copies_of_one_open_file_at_once() {
+        for way in WAYS {
+            let (work, archive) = folders("two");
+            let content = content().repeat(4);
+            fs::write(work.path(b"a"), &content).unwrap();
+            let file = File::open(work.path(b"a")).unwrap();
+            // Each waits for the other before and after its first chunk, so their reads come in turns.
+            // (Every copy that writes is heard twice at least, so neither is left waiting.)
+            let both = std::sync::Barrier::new(2);
+            std::thread::scope(|scope| {
+                for to in ["b", "c"] {
+                    let (file, both, archive) = (file.try_clone().unwrap(), &both, &archive);
+                    scope.spawn(move || {
+                        let mut steps = 0;
+                        copy(opened(file), archive.dir().as_fd(), OsStr::new(to), &CopyControl::new(), way, |_| {
+                            steps += 1;
+                            if steps <= 2 {
+                                both.wait();
+                            }
+                        })
+                        .unwrap();
+                    });
+                }
+            });
+            for to in [b"b", b"c"] {
+                assert!(fs::read(archive.path(to)).unwrap() == content, "another content: {way:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_file_that_is_not_the_one_meant_or_taken_or_canceled() {
+        for way in WAYS {
+            let (work, archive) = folders("open-refused");
+            fs::write(work.path(b"a"), content()).unwrap();
+            work.write(b"other", "other");
+            archive.write(b"taken", "old");
+            let open = || File::open(work.path(b"a")).unwrap();
+            let go = |asked: Asked<'_>, to: &str, control: &CopyControl| {
+                copy(asked, archive.dir().as_fd(), OsStr::new(to), control, way, |_| ())
+            };
+            let other = identify_open(File::open(work.path(b"other")).unwrap().as_fd());
+            let item = other.as_ref().map_or(&b"any"[..], |i| i.as_bytes());
+            let result = go(Asked { source: Source::Open(open()), item: Some(item) }, "b", &CopyControl::new());
+            assert!(matches!(result, Err(CopyError::OtherItem)), "{result:?}");
+            if let Ok(meant) = identify_open(open().as_fd()) {
+                // Its identity is that of the open file, also once it has no name.
+                let file = open();
+                fs::remove_file(work.path(b"a")).unwrap();
+                go(Asked { source: Source::Open(file), item: Some(meant.as_bytes()) }, "meant", &CopyControl::new()).unwrap();
+                fs::remove_file(archive.path(b"meant")).unwrap();
+                fs::write(work.path(b"a"), content()).unwrap();
+            }
+            let result = go(opened(open()), "taken", &CopyControl::new());
+            assert!(matches!(result, Err(CopyError::Exists(Some(s))) if s.existing == 3), "{result:?}");
+            let control = CopyControl::new();
+            control.cancel();
+            let result = go(opened(open()), "b", &control);
+            assert!(matches!(result, Err(CopyError::Canceled)), "{result:?}");
+            assert_eq!(archive.names(), vec![b"taken".to_vec()]);
+        }
+    }
+
+    /// Each is refused for what it is, before the destination is looked at: its name is taken here.
+    #[test]
+    fn an_open_file_that_cannot_be_read_from_is_refused() {
+        let (work, archive) = folders("open-kinds");
+        work.write(b"a", "a");
+        archive.write(b"taken", "old");
+        let go = |file: File| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let to = archive.dir();
+            std::thread::spawn(move || {
+                let _ = tell.send(copy_open_without_replacing(file, None, to.as_fd(), OsStr::new("taken"), &CopyControl::new()));
+            });
+            told.recv_timeout(Duration::from_secs(10)).expect("a copy that waits")
+        };
+        let mut ends = [0; 2];
+        // SAFETY: the call writes two descriptors, which nothing else holds.
+        let [read, write] = unsafe {
+            assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
+            ends.map(|fd| File::from_raw_fd(fd))
+        };
+        for (what, file) in [("folder", work.dir()), ("pipe", read), ("pipe's other end", write), ("device", File::open("/dev/zero").unwrap())] {
+            let result = go(file);
+            assert!(matches!(result, Err(CopyError::NotRegular)), "{what}: {result:?}");
+        }
+        let unreadable = |what: &str, file: File| {
+            let result = go(file);
+            assert!(matches!(&result, Err(CopyError::Other(Side::Source, e)) if e.raw_os_error() == Some(libc::EBADF)), "{what}: {result:?}");
+        };
+        unreadable("write only", File::options().write(true).open(work.path(b"a")).unwrap());
+        #[cfg(target_os = "linux")]
+        unreadable("path only", std::os::unix::fs::OpenOptionsExt::custom_flags(File::options().read(true), libc::O_PATH).open(work.path(b"a")).unwrap());
+        assert_eq!(archive.names(), vec![b"taken".to_vec()]);
     }
 
     #[test]
