@@ -5,7 +5,8 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T22:45Z
+updated: 2026-12-27T00:25Z
+blocked: Waits for the trial with two real screens: someone has to plug and pull monitors on the test machine. The pack is ready.
 ---
 
 ## Goal
@@ -186,3 +187,4 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - The workflow runs the screens on arm64 alone, so the x86_64 count is from this trial.
 - 2026-12-26T21:05Z The lock's check on screens that come and go is on main (29a9b5617), and nothing waits for a slow monitor any more. Several screens stay switched off until the trial with two real ones, for which the pack is ready.
 - 2026-12-26T22:45Z Step 3: nothing of mine running; what is left is the trial with two real screens, which needs someone to move cables.
+- 2026-12-27T00:25Z blocked: Waits for the trial with two real screens: someone has to plug and pull monitors on the test machine. The pack is ready.

@@ -1,0 +1,44 @@
+# Holds off the computer's idle sleep, for rouge-apps while an update that it
+# began itself runs (T1722). The lock is a file descriptor that systemd-inhibit
+# keeps while `cat` reads the connection: it goes when rouge-apps closes it or
+# dies. Not a lock on sleep: the lid and a person's Suspend do as ever.
+[Unit]
+Description=Sleep waits for an update of apps
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=idle --mode=block --who=rouge-apps "--why=Apps are being updated" /usr/bin/cat
+StandardInput=socket
+# What is sent on the connection goes nowhere.
+StandardOutput=null
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+# The user manager runs these in a user namespace of their own.
+ProtectSystem=strict
+# Of the person's: nothing. The login service is on the system's bus, under /run.
+ReadOnlyPaths=/run
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=16
+# The end that rouge-apps gives a hold is 300 s: this one is for one that hangs.
+RuntimeMaxSec=310

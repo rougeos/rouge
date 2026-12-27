@@ -5,8 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-26T21:09Z
-blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+updated: 2026-12-27T00:21Z
 parent: T214
 ---
 
@@ -49,9 +48,9 @@ Lean: 1
 
 - [x] Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
 - [ ] Releases sign the image and what names its version, with the TEST key until the real one exists
-- [ ] An unsigned image, one signed by another key, and one with a changed version are not staged, by our updater and by a typed command, in every build's update tests
+- [x] An unsigned image, one signed by another key, and one with a changed version are not staged, by our updater and by a typed command, in every build's update tests
 - [x] A second trusted key works, so that a key can be changed without locking a computer out
-- [ ] Specs 08 and 21 say what was built
+- [x] Specs 08 and 21 say what was built
 
 ## Log
 
@@ -116,3 +115,8 @@ Lean: 1
 - 2026-12-26T20:47Z base/joint-6 has main merged in, the two installer tests, and the install question now says whether a signature is checked. Refusing before the erase is T1783. Checks pass; not pushed.
 - 2026-12-26T20:48Z Read and accepted: the joined branch with the installer and the desktop's thirty-first build. The installer now says whether the image it copies is checked for a signature, and two tests tie it to the rule. Refusing an unsigned image before the disk is erased is a task of its own (T1783). The branch gets one full run once main's image is built.
 - 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+- 2026-12-27T00:21Z checked: An unsigned image, one signed by another key, and one with a changed version are not staged, by our updater and by a typed command, in every build's update tests
+- 2026-12-27T00:21Z checked: Specs 08 and 21 say what was built
+- 2026-12-27T00:21Z unblocked
+- 2026-12-27T00:21Z On `main` with the seventh joint branch. In its full run, 52017867956, the update tests refuse an unsigned image, one signed by another key and one with a changed version, by our updater and by a typed command (TS1 to TS4).
+  - Left: the first image that `main` signs with the lasting test key, and the test PC following it.

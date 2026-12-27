@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:58Z
+updated: 2026-12-27T00:09Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -85,3 +85,9 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The design currently offers to show a recovery key again. Propose New Recovery Key… in the next design round, explaining when the old one stops working. OS will ask the owner who sees a new account’s first key. First setup stays under D528.
 - 2026-12-26T22:58Z OS confirmed the first stage of T1813 will replace each affected account list on a change of rights or coverage even if the target account revision is unchanged. Each row describes the reader’s current rights. Withhold removal of another account until the sign-in state is known.
   - T1826 checks these changes in two windows. The app data switch in T1607 has separate rules.
+- 2026-12-26T23:58Z Kit T1809 will distinguish a request that was never sent (unavailable) from one sent without a confirmed result (unknown). T1853 compares both in appearance and automatic brightness. Show the value read back and keep an unknown result distinct.
+- 2026-12-26T23:58Z Read Kit’s password field proposal T1825 at 4ab9ea818 against T1813. The handles cover Change Password, Add and the administrator switch. Asked Kit to clear dependent fields when the account or rights change, and to apply the same checks on Return as on a button press.
+  - The proposed five-minute expiry and initial omission of reveal work for these callers. The proposed key display must keep confirmation tied to one attempt. Who sees a new account’s first key remains open.
+- 2026-12-27T00:00Z T1853 distinguished lost replies from unsent changes through both controllers on Kit 3b47780c0. A later matching value does not establish whose change it was. Read refusal.kind directly in the proposed appearance caller. The earlier brightness reading remains visible while the subscription stays silent.
+- 2026-12-27T00:00Z D248 and the agreed field interface landed in 3b29930af. The first design can use a stand-in for the handles. Kit T1825 still has to implement the field and delivery, with outside reviews for both. No account change has run in Settings.
+- 2026-12-27T00:09Z T1856 used only empty and matching flags. Changes of rights in another window could invalidate an action without changing the chosen row’s revision. Recheck current access at submission. Keep any answer tied to the original visit. The private trial also retired drafts on unrelated readings. Revisit that before adopting it.

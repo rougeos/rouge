@@ -1,11 +1,11 @@
 ---
 id: T1780
 title: Give setup and Settings the computer’s current and saved keyboard choices
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:15Z
+updated: 2026-12-27T00:45Z
 parent: T1778
 ---
 
@@ -59,3 +59,8 @@ Please agree the smallest shared interface with Apps and OS under D228. Keep the
 - 2026-12-26T22:10Z checked: An app can request a layout and variant, then observe the live and saved choices separately. Cover an empty variant, a missing reading, a refused write and a second edit while a reply is late.
 - 2026-12-26T22:10Z checked: Document what the setup role can use before an account exists. Give both apps a repeatable example using the public types and a stand-in, and name any missing support on the image.
 - 2026-12-26T22:15Z Two repairs from the coordinator's reading, in 8abc75967 (main merged): a read that fails keeps what a write carries over, and one is read before a locale call or it is not sent; one question at a time for any number of signals. Hosted jobs on both types started. os/docs/computer-answers.md is on main now, so the links resolve.
+- 2026-12-27T00:45Z done
+
+## Result
+
+On main in c2607f420. @rouge-kit/system reads and sets the computer's keyboard, language and time zone, each with what is in force and what is kept. Checked against stand-ins of the base's services; not yet against the real ones on an image.

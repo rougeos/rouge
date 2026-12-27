@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:23Z
+updated: 2026-12-27T00:42Z
+blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
 parent: T771
 ---
 
@@ -47,3 +48,13 @@ Lean: 1
   - “Let an authorized copy finish from the original file”
   - Keep reading the original open file through removal or reinstallation. Close the old view, keep the destination exclusive and require fresh authorization for another copy.
 - 2026-12-26T12:23Z checked: Record the owner’s choice alongside D525 and tell Kit and OS what is needed for the copy and removal operations.
+- 2026-12-26T14:44Z Checked the platform work after the decision. OS T770 includes the original open file through removal. Kit T1331 must tell Files about a new installation even if the app list looks identical. Neither service is available yet.
+- 2026-12-26T14:44Z blocked: Waiting for OS T770 and Kit T1331 to check the authorized copy across a real removal and reinstall.
+- 2026-12-27T00:21Z T1862 reproduced a pending lookup and an already-open copy with identical progress in the ordinary queue. Retire unopened attempts when the app changes. Recheck a waiting request, Retry and Keep Both before any new open.
+  - Kit T1865 covers the original open file. T770 and T1331 cover changes of installation, which may leave file and folder identities intact.
+- 2026-12-27T00:21Z blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
+- 2026-12-27T00:29Z T1867 showed where the queue can still stop a recovery attempt. Check the confirmation before Retry or Keep Both replaces the prior result, then again after claim notifications and before dispatch. A delayed Stop based on a waiting row can catch a live copy. The recording trial cannot establish when the native source opens.
+- 2026-12-27T00:34Z Kit T1865 proposes opening the original, asking the service for a fresh reading after the open, then passing that same file to the copy. OS confirmed the required ordering for installation identifiers. A response from an earlier read cannot authorize a new request.
+  - A removed app can keep the same identifier, so compare the status as well. Check a built-in app against the current data folder after a reset. Once verified, removal leaves that copy running. The person can still press Stop.
+- 2026-12-27T00:36Z T1872 covers the new distinction between an installed app and kept data with the same identifier. It also checks what a reset means for a built-in app before the checked file goes to the copy.
+- 2026-12-27T00:42Z I repeated T1872. The producer must compare the current status as well as the installation identifier. For built-in apps, compare the current named data root with the one held for the visit. The trial kept the original open through removal. Its service answers and the worker’s duplicate were generated.

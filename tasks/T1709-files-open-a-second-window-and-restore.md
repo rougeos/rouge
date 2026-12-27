@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:43Z
+updated: 2026-12-26T23:26Z
 waiting: the owner
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -72,3 +72,8 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-26T18:21Z T1750 passed in the private launcher with both close orders. Capture the browser record at dispatch. Check that same record again after every delayed reply. A reused placement and a frame from a sibling cannot identify that record.
   - Target choice and actual focus, native file identity and the visible selected row still require the installed desktop.
 - 2026-12-26T18:43Z Desktop 30’s main run also saw a delayed restore in the compositor under x86_64. T426 tracks the window record arriving too late for the first frame. Keep this separate from the private Files launcher result and recheck the first placements with the installed session.
+- 2026-12-26T23:08Z Kit T1806 plans to start the previous session’s apps at sign-in. Files already starts without a window. Its handler ignores a restore while a folder is opening or a browser is showing. T1834 checks both request orders on main.
+  - I flagged a possible late Activate when Files has already claimed the restore. Kit will check the framework before landing, then try warm Files, a manual Open and Shift on the image in T426.
+- 2026-12-26T23:17Z I reproduced the 12 T1834 orders and a failing recovery check. During a lookup of a missing folder, Files answered a later restore without a window and then refused the Open. Before or after that lookup the same saved offer worked. The saved row survived in all three cases.
+  - Kit confirmed that a separate desktop question can deliver this order. T1837 checks how to keep the offer in Files. The T1806 change to skip an unrequested activation after a restore remains separate.
+- 2026-12-26T23:26Z T1837 checked a restore offered while Files was looking up a requested folder. After refusal the original saved visit opened once. A successful request kept its own folder and place. Closing the temporary window canceled recovery and left the saved row intact. T1841 carries the change for the current single browser.

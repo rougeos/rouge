@@ -49,6 +49,6 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
 - 2026-12-26T15:02Z Pushed mac/kernel-rev5 (bc67acef7, strictly os/elements/variants/apple/kernel.bst -> rouge-apple-7.4.0-rev5) after main's T217 kernel build saved, and dispatched base.yml variant=apple variant-only=true (run 51965105363).
 - 2026-12-26T16:23Z mac/kernel-rev5 (bc67acef7, rouge-apple-7.4.0-rev5) passed variant=apple CI run 51965105363 green (1h20m57s: lint, variant-check, throwaway-key seal, variant kernel cache saved); handed to os-coordinator for merge onto main.
 - 2026-12-26T16:34Z mac/kernel-rev5 (rouge-apple-7.4.0-rev5, M1 laptop GPU DT perf-base-pstate=3 + idle-off-delay-ms=16) merged onto main at a03ecab85 (run 51965105363 green). Cleaned up mac/kernel-rev5 branch and worktree.
-- 2026-12-26T17:51Z Verified rouge-apple-7.4.0-rev5 live on pristine main (628089d7e, run 51976227644) on bare-metal M1 (QBookAir):
+- 2026-12-26T17:51Z Verified rouge-apple-7.4.0-rev5 live on pristine main (628089d7e, run 51976227644) on bare-metal M1 laptop:
   - Booted cleanly with composefs verity, integrity lockdown, zero failed units, and zero DRM/GPU/IOMMU warnings.
   - Confirmed the shipped device tree properties are active from the image and sustained both internal-resolution and 5K 120 Hz paced uncached blur within the 120 Hz budget with zero missed frames and unchanged idle power (raw readings kept in untracked build/t1565/).

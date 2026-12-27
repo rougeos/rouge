@@ -51,7 +51,7 @@ zxdg_importer_v2                        | programs | not ruled (T664)  | always 
 # one Flatpak gives an app the ordinary socket and says nothing.
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
 rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
-rouge_restore_manager_v1                | programs | not ruled (T426)  | always   | 1
+rouge_restore_manager_v1                | programs | D242              | always   | 2
 
 zwlr_layer_shell_v1                     | shell    | not ruled         | always   | -
 rouge_painter_manager_v1                | shell    | not ruled         | always   | -

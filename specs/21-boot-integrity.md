@@ -1053,7 +1053,13 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 A downloaded update is to be checked four times before it can affect the machine. Each check is independent of the others.
 
 1. **Transport and content addressing. Built.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
-2. **Our image signature, before anything is staged. Not on `main` yet** (T1546; the public test image comes first, with test keys of its own, D429). The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
+2. **Our image signature, before anything is staged. Built for the TEST/dev image, with test keys of its own (T1546, D429); no product image asks for one yet (T246).**
+   - The image's `containers-policy.json` asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev`, by one of two keys (`os/files/image-policy`, `rouge/image-policy.bst`). Every pull obeys that file, bootc's included, so `rouge-update` and a typed command are held to it alike. Other registries and repositories are as before. `--enforce-container-sigpolicy` is not used: bootc 1.17.6 refuses it together with `--target-imgref`, which `rouge-update` passes.
+   - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
+   - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
+   - `rouge-update` says a refused image in one sentence and exits 4.
+   - Root can change the policy until the next start: the check is against the registry and the network, not against the computer's administrator.
+   - A version that no computer may skip (`os/files/update/steps`) has to be a signed one.
 3. **Version.** The update service is to refuse an image whose version or SVN is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
 4. **At the next boot, the chain itself.**
    - The new UKI is signed or the firmware refuses it.
@@ -1066,7 +1072,7 @@ A downloaded update is to be checked four times before it can affect the machine
 - A check that fails stages nothing: the running system is unchanged.
 - A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). The computer returns to it by itself after three failed starts ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)).
 
-**Until check 2 is built, an update channel carries TEST images only,** never a product image (Q132). It is in its first tests (T1546).
+**Until product images ask for check 2, an update channel carries TEST images only,** never a product image (Q132). The TEST/dev image asks for it (T1546).
 
 **Freeze attacks.** Someone who controls the network can withhold updates. Releases can carry an expiry date in their signed metadata, so that a machine that sees no newer release for a long time tells the user. That is a later addition (**proposal**).
 

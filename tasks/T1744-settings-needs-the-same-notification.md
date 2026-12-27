@@ -5,7 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:40Z
+updated: 2026-12-27T00:06Z
 blocked: the run on a TEST image (OS), and a change signal in the base's service
 parent: T1733
 ---
@@ -56,3 +56,6 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
   - Not yet run against the real program: that run on the TEST image is the item's proof.
 - 2026-12-26T22:40Z The trial against the real service is one file, tried against the stand-in on both types (15 of 15). OS is asked to run it on a TEST image. There is no change signal in the service yet.
 - 2026-12-26T22:40Z blocked: the run on a TEST image (OS), and a change signal in the base's service
+- 2026-12-26T22:56Z main's kit run 52018387347 is red in the unit job on both types, with this one line: the copy of the service's interface file is out of date since the service's own came to main. Everything else in it is green. The copy goes with this task's change, in the next landing. A later copy of this kind is read only while the base's own is not in the tree, so that its arrival turns nothing red.
+- 2026-12-26T23:59Z main's kit unit is red on my copy of the interface file (run 52018387347, from os-coordinator). ba5d97864 on kit/t1744-real-service drops the copy and reads the base's file; its 14 answers tests pass on the Mac. Asked kit-coordinator to land it.
+- 2026-12-27T00:06Z OS ran the trial on the test machine: 5 of 6 pass; a save from outside a session reads as not known where it should be refused (nothing was kept). Cause is in serviceCall.ts: a failed write ends the call before the refusal already sent is read. Reproduced on the Mac; asked the coordinator before changing it.

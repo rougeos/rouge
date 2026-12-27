@@ -1,12 +1,11 @@
 ---
 id: T1822
 title: Settings — Distinguish an incomplete Large Files list from an empty one
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:51Z
-blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
+updated: 2026-12-27T00:45Z
 parent: T802
 ---
 
@@ -20,7 +19,7 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 
 - [x] Distinguish a known empty list from partial and unavailable readings. Withhold ambiguous rows and invalid sizes without discarding unrelated valid entries or claiming full coverage. Keep exact row references for Show in Files, repeated names and the allocated size order.
 - [x] Prove the distinction on earlier behavior and with focused tests. Check that neither the other figures nor the inputs change. Report the clean Settings checks, the signed local change and limits.
-- [ ] Read the Settings results on both Linux targets and compare the landed files with the change under review.
+- [x] Read the Settings results on both Linux targets and compare the landed files with the change under review.
 
 ## Log
 
@@ -35,3 +34,20 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 - 2026-12-26T22:51Z Verified the signature on 10fc45b07. I reproduced both failures on the unchanged report. On the revised archive I repeated all 62 Settings tests, strict types, three controller checks, the workspace lock and all 14 T1811 checks. No skips.
   - Kit picked the change for the next combined build. Only an empty whole reading establishes that the list is empty. This changes the report for supplied rows. The real reader and design remain separate.
 - 2026-12-26T22:51Z blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
+- 2026-12-26T23:00Z Kit run 52021633394 is checking the combined branch kit/joint-34 at 0f8daa76e. I compared all of apps/settings with the reviewed commit 10fc45b07. The two trees match. The picked change is 5e8863f0b. Results on both Linux targets and the landing remain open.
+- 2026-12-26T23:19Z I read arm64 unit job 160848458070 in run 52021633394. All 62 Settings tests passed with zero skips. Both Large Files coverage tests ran. The x86_64 job and the landing remain open.
+- 2026-12-26T23:21Z I read x86_64 unit job 160849031552 in run 52021633394. All 62 Settings tests passed with zero skips, including both new cases. The Settings tree still matches 10fc45b07 on the joint branch. The landing and comparison on main are outstanding.
+- 2026-12-26T23:21Z blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
+- 2026-12-26T23:25Z The combined run 52021633394 failed on arm64 in the desktop notice test notices.open-again-starts-the-app. The notice closed but the app did not start. Kit is investigating this case. The two Settings results remain green.
+- 2026-12-26T23:30Z The final result for 52021633394 shows the same Open Again failure on both architectures. Both Settings jobs passed. Kit has the repair and the next combined run.
+- 2026-12-26T23:49Z Kit traced the desktop failure to the check starting a different Files program. Run 52027175067 is checking the correction in kit/joint-34b at feeeddc2d. I compared all of Settings with 10fc45b07 and found no difference.
+- 2026-12-27T00:07Z Read the arm64 unit log for 52027175067 at feeeddc2d. Both file coverage cases passed, including repeated identifiers. All 62 Settings tests ran and passed. The x86_64 job was still running.
+- 2026-12-27T00:09Z Read x86_64 job 160866944064 on feeeddc2d. Both coverage checks passed and all 62 Settings tests ran and passed, matching arm64. Kit’s combined run and the comparison on main remain.
+- 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
+- 2026-12-27T00:45Z Compared the two landed files on main at 694932adf with 10fc45b07. Both matched. All 62 Settings tests passed on each Linux target in 52027175067.
+- 2026-12-27T00:45Z checked: Read the Settings results on both Linux targets and compare the landed files with the change under review.
+- 2026-12-27T00:45Z done
+
+## Result
+
+Settings keeps unambiguous large files visible when a reading is incomplete. Empty, unavailable and partial readings stay distinct. The installed visit remains with T802.

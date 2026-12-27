@@ -69,8 +69,8 @@ class Notices:
 
         def prepare(desktop):
             command, self.started_files = desktop.marks(FILES)
-            # The person's own entry, over the image's: an app asked for is looked up as installed apps are.
-            desktop.install(FILES, "Files", command=command)
+            # In the image's folder, where the desktop has it already and which comes before the person's.
+            desktop.install(FILES, "Files", command=command, image=True)
 
         self.put("notices", {"last_changes_lost": False})
         self.d = Desktop(BUNDLE, env, prepare=prepare)

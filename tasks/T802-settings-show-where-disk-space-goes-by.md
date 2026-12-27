@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T22:51Z
+updated: 2026-12-27T00:45Z
 blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
 waiting: the owner
 parent: T498
@@ -155,3 +155,6 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-26T22:29Z T1811 exercised the public Show in Files call across two simulated Settings windows. Keep one request in flight across the app. Retire the visit as soon as a new reading begins or the view closes. Only a current shown answer confirms the visit.
   - The real PersonalFile row needs the original folder and entry bytes and both measured identities. Keep the action unavailable without them. Recheck from installed Settings with and without an existing Files window.
 - 2026-12-26T22:51Z T1822 keeps unambiguous files in order when a row ID repeats and records that the reading is partial. A missing reading and a known empty one stay distinct. All 62 local Settings checks passed. The revised report still needs both Linux checks. The preview is unchanged.
+- 2026-12-26T23:21Z In Kit run 52021633394 both Linux targets passed all 62 Settings tests. The Large Files report distinguishes partial, missing and known empty lists. T1822 still needs the landing check. The real scan and the design review are separate.
+- 2026-12-26T23:24Z T1838 confirmed that a repeat below the last visible file can still change coverage. Repeating the top seven removed all seven and promoted ranks 8 through 14. On an available reading, apply the display limit after the full report has checked IDs. The nested scan remains on hold.
+- 2026-12-27T00:45Z T1822 landed on main. Both Linux targets passed all 62 Settings checks. Repeated file identifiers now leave unrelated valid rows visible with a partial reading. T802 still needs the installed visit.
