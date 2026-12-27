@@ -148,6 +148,8 @@ export class ThumbnailQueue<Picture> {
       return;
     }
     request.retry = "ready";
+    // A new listing can start the retry before the previous refresh answers.
+    request.controller?.abort();
     // Another listing already waiting for a turn goes first.
     this.pool.remove(this.next);
     this.pool.schedule(this.next);

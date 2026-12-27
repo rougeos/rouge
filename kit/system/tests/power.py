@@ -6,8 +6,9 @@ TARGET_DIR holds kit-system and kit-system-fake-power (cargo's release folder). 
 PASS or FAIL line a case, and exits non-zero on any FAIL. The cases are the apps side's: no
 service, a value, what is not known as null (never 0), no battery as a value of its own, a battery
 the service says nothing about (unknown, not absent), the service going and coming back (a
-reconnect), the bus going, no bus at all; a bus that comes, answers or lets the helper subscribe
-only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
+reconnect), signals of others among its own, an answer that does not come in time, a helper that
+stood still meanwhile, the bus going, no bus at all; a bus that comes, answers or lets the helper
+subscribe only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
 threads in 10 seconds.
 """
 import json, os, select, signal, socket, subprocess, sys, tempfile, time
@@ -62,6 +63,8 @@ ENGINE_MOST = 4
 
 state = tempfile.mkdtemp(prefix="t570-power-")
 bus_path = os.path.join(state, "bus")
+# What the helpers say on their stderr, in a file of its own: it would cut the lines of this check.
+said = open(os.path.join(state, "said"), "a+b")
 daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
                          f"--address=unix:path={bus_path}"], capture_output=True, text=True, check=True)
 bus_pid = int(daemon.stdout.split()[1])
@@ -86,7 +89,7 @@ def tell(fake, fake_lines, change):
 
 
 def start_helper(extra_env=None):
-    proc = subprocess.Popen([HELPER, "power"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    proc = subprocess.Popen([HELPER, "power"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said,
                             env=dict(env, **(extra_env or {})))
     return proc, Lines(proc)
 
@@ -107,7 +110,7 @@ try:
     fake, fake_out = start_fake()
     v = value(out.json())
     report(v == {"isPresent": True, "percentage": 57.0, "state": "discharging", "timeToEmpty": 5400.0,
-                 "timeToFull": None, "health": 91.0, "chargeCycles": 212.0}, "value", json.dumps(v))
+                 "timeToFull": None, "health": 91.0, "chargeCycles": 212.0, "warning": "none"}, "value", json.dumps(v))
 
     # A change of the summary; a time of 0 is not known.
     tell(fake, fake_out, {"display": {"Percentage": 58, "State": 1, "TimeToEmpty": 0, "TimeToFull": 1800}})
@@ -122,6 +125,13 @@ try:
     tell(fake, fake_out, {"battery": {"ChargeCycles": 300, "Capacity": 88.04}})
     v = value(out.json())
     report(v and (v["chargeCycles"], v["health"]) == (300.0, 88.0), "health-and-cycles", json.dumps(v))
+
+    # The service's own judgement of how low the battery is (UPower's WarningLevel).
+    tell(fake, fake_out, {"display": {"WarningLevel": 4}})
+    v = value(out.json())
+    report(v and v["warning"] == "critical", "warning", json.dumps(v))
+    tell(fake, fake_out, {"display": {"WarningLevel": 1}})
+    out.json()
 
     # The same values again: no line.
     tell(fake, fake_out, {"display": {"Percentage": 58}})
@@ -140,11 +150,43 @@ try:
     v = value(out.json())
     report(v and v["percentage"] == 57.0 and v["chargeCycles"] == 212.0, "service-back", json.dumps(v))
 
+    # Many signals of another connection, sent to the helper before each answer.
+    tell(fake, fake_out, {"others": 200})
+    seen = []
+    for percentage in (56, 55, 54):
+        tell(fake, fake_out, {"display": {"Percentage": percentage}})
+        v = value(out.json())
+        seen.append(v and v["percentage"])
+    report(seen == [56.0, 55.0, 54.0], "among-the-signals-of-others", json.dumps(seen))
+    tell(fake, fake_out, {"others": 0})
+
+    # An answer that does not come within the limit: not known, and read again after a pause.
+    tell(fake, fake_out, {"unanswered": 1, "display": {"Percentage": 53}})
+    line, then = out.json(8.0), value(out.json(8.0))
+    report(line == {"source": "power.battery", "state": "unknown"} and then and then["percentage"] == 53.0,
+           "no-answer-then-read-again", f"{json.dumps(line)}, {json.dumps(then)}")
+
+    # The helper stands still while the service says much, while it comes and goes, and while it does
+    # both: the state is had at once after it, nothing else is told, and the next change is heard.
+    for name, changes, restarts in (("it-changed", 200, 0), ("it-restarted", 0, 12), ("both", 100, 1)):
+        os.kill(helper.pid, signal.SIGSTOP)
+        for n in range(changes):
+            tell(fake, fake_out, {"display": {"Percentage": n / 4}})
+        for _ in range(restarts):
+            fake.stdin.write(b"quit\n"); fake.stdin.flush(); fake.wait(5)
+            fake, fake_out = start_fake()
+        os.kill(helper.pid, signal.SIGCONT)
+        line, more = out.json(8.0), out.next(3.5)
+        tell(fake, fake_out, {"display": {"Percentage": 33}})
+        v, after = value(line), value(out.json())
+        report(v and v["percentage"] == (57.0 if restarts else 49.75) and more is None and after and after["percentage"] == 33.0,
+               f"stood-still-while-{name}", f"{json.dumps(line)}, {more}, then {after and after['percentage']}")
+
     # A machine with no battery: the service runs, and says so. Not the same as no service.
     tell(fake, fake_out, {"display": {"IsPresent": False, "Percentage": 0}, "battery": None})
     v = value(out.json())
     report(v == {"isPresent": False, "percentage": None, "state": None, "timeToEmpty": None, "timeToFull": None,
-                 "health": None, "chargeCycles": None}, "no-battery", json.dumps(v))
+                 "health": None, "chargeCycles": None, "warning": None}, "no-battery", json.dumps(v))
 
     # The service does not say whether there is a battery: not known, which is not "none".
     tell(fake, fake_out, {"display": {"IsPresent": None}})
@@ -206,10 +248,10 @@ try:
     v = value(out.json())
     report(v and v["isPresent"] and v["percentage"] == 57.0, "battery-back", json.dumps(v))
 
-    idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, env=app_env)
     report(Lines(idle).next(10.0) == "app: ready", "app-none-ready")
     ready_at = {"an app watching nothing": time.monotonic()}
-    app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, env=app_env)
     app_out = Lines(app)
     ready, line = app_out.next(10.0), app_out.next(10.0)
     ready_at["app"] = time.monotonic()
@@ -380,5 +422,8 @@ finally:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+    said.seek(0)
+    for line in said.read().decode(errors="replace").splitlines():
+        print(f"INFO power.said: {line}", flush=True)
 
 sys.exit(1 if failed else 0)

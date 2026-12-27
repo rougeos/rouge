@@ -7,7 +7,7 @@ over it go to the page. This is the first proof of D69 (specs/13-app-framework.m
 the frames come from the Chromium Embedded Framework's off-screen mode for now, a stand-in for
 our own embedding of Chromium, which will hand over the same kind of shared texture.
 
-Status: a prototype. It works on macOS (Apple Silicon); Linux is not wired yet (below).
+Status: a prototype. It works on macOS (Apple Silicon) and on Linux, with a page at one pixel a point there.
 
 ## Layers
 
@@ -112,6 +112,10 @@ target/release/web-probe show         # the browser-like scene; `measure` runs t
 The React demo (`apps/web-demo`) needs the native module built with `--features web`.
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
+On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
+(its first lines say how). The distribution's `Release` and `Resources` folders must be laid into one, which
+`CEF_PATH` and `KIT_CEF_DIR` then both name.
+
 On macOS, the process that hosts the engine must not be signed with the hardened runtime by
 another team: under the official Node binary (signed that way) Chromium aborts in a background
 thread about a second after start, with no message; under a copy of the same binary signed ad
@@ -132,9 +136,10 @@ launcher must account for it (and the reason should be found).
 
 ## What is missing
 
-- **Linux.** The surface accepts dmabuf frames in its interface, but the backend does not import
-  them yet (Rune's `NativeSurface` takes dmabuf planes with one GPU copy; wiring it is small).
-  Not tested: no Linux machine with a GPU was available.
+- **Linux on a graphics card.** Frames reach the window as the card's own buffers, without a copy. A frame may
+  tear, and at 120 pictures a second our window does not draw every one (`docs/proposals/web-view-frames.md`).
+- **A device scale of 2** (Linux): the engine asks, is told 2, and paints one pixel a point, on an open view
+  or a new one. `--force-device-scale-factor=2` did not change it.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.

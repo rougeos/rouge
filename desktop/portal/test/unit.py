@@ -64,7 +64,7 @@ def main():
         portal.check("a call on the person's bus starts the unit", read_all() == portal.DEFAULTS and show("ActiveState") == "active", f"{seconds * 1000:.0f} ms")
         status = Path(f"/proc/{pid()}/status").read_text()
         portal.check("the unit's lines are in force", "NoNewPrivs:\t1" in status and "Seccomp:\t2" in status and "CapEff:\t0000000000000000" in status)
-        portal.check("no swap, and the memory's limit", (show("MemorySwapMax"), show("MemoryMax")) == ("0", str(384 << 20)))
+        portal.check("no swap, and the memory's limit", (show("MemorySwapMax"), show("MemoryMax")) == ("0", str(128 << 20)))
         # Ended as the kernel ends it at its limit, again as soon as it is back. No call helps it.
         ends, back = 12, []
         while len(back) < ends and (old := pid()):

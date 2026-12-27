@@ -9,6 +9,8 @@ pointer in test/app/tableEdit.tsx, read from the accessibility tree and the app'
     the press selects nothing; an accepted press commits once and selects the row pressed;
   - the rows sorted, a row added, the row scrolled out of view, the window made inactive: the field
     stays with its row, its draft and the focus, and nothing is committed;
+  - the edited row is in the accent in every frame, from Return to the frame after the field is gone,
+    and a row pressed elsewhere is drawn in it at once: never the gray of a table without the focus;
   - the row removed: the field goes, nothing is committed, and the table has the focus;
   - rows named by their names and sorted by them, as files are: after a name that moves the row, the
     row is selected in its new place, and the first Down or Up goes to its neighbor there (the
@@ -22,10 +24,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, find, pointer, window_rect  # noqa: E402
+from kitapp import App, centre, find, pointer, window_rect  # noqa: E402
 from focus_at_start import Sway  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
+from rings import shades  # noqa: E402
 from reading import bounds, focused, node, out, walk  # noqa: E402
 
 FIELD = "t-edit"
@@ -52,7 +55,7 @@ def start(a, row):
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tableEdit.mjs"), size="600x560")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tableEdit.mjs"), size="600x560", env={"KIT_WATCH_DRAWN": "t-r2,t-r3,t-r5"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -151,6 +154,22 @@ def main():
         check("table-edit.row-removed.commits-nothing", value(a) is None and s["commits"] == before["commits"] and s["cancels"] == before["cancels"], s)
         check("table-edit.row-removed.focus-is-the-tables", focused(a) == ["t"], focused(a))
         check("table-edit.windows-keys-ran-only-to-start", state(a)["renames"] == "4" and state(a)["closes"] == "0", state(a))
+
+        # The row's color in every frame drawn: through an edit that is committed, one that is canceled
+        # and one that a press on another row commits.
+        click(a, "t-r3")
+        time.sleep(0.3)
+        for how in ("Return", "Escape"):
+            opening = shades(a, lambda: key("Return"), "t-r3")
+            is_open = value(a) is not None
+            ending = shades(a, lambda: key(how), "t-r3")
+            check(f"table-edit.{how.lower()}.the-row-keeps-its-color", is_open and value(a) is None and len(opening) == 1 and ending == opening, {"opening": opening, "ending": ending})
+        start(a, "r3")
+        x, y = centre(a, "t-r5")
+        pointer("move", int(x), int(y))
+        time.sleep(0.2)
+        pressed = shades(a, lambda: pointer("click"), "t-r5")
+        check("table-edit.press.the-row-takes-the-color-at-once", value(a) is None and len(pressed) == 2 and pressed[1:] == opening, {"pressed": pressed, "the color": opening})
 
         # The new names are neither first nor last, and neither are the rows the arrows must reach.
         a.inspect.act("do-names")

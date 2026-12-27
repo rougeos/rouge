@@ -16,6 +16,7 @@ import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem
 import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
+import type { TransferRequests } from "./transferRequests.ts";
 import { TransferQueue, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
@@ -101,14 +102,45 @@ class FolderDetails {
   }
 }
 
+interface PendingRead {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  thumbnails?: Set<() => void>;
+}
+
+// Share one callback on the refresh. A scroll can retire many rows before
+// it finishes, and a callback attached to a promise cannot be removed.
+function thumbnailWaiters(pending: PendingRead) {
+  if (!pending.thumbnails) {
+    const waiters = new Set<() => void>();
+    pending.thumbnails = waiters;
+    void pending.promise.then(() => waiters.forEach(finish => finish()));
+  }
+  return pending.thumbnails;
+}
+
+function sameAfterRefresh(pending: PendingRead, signal: AbortSignal, isCurrent: () => boolean) {
+  const waiters = thumbnailWaiters(pending);
+  return new Promise<boolean>(resolve => {
+    const finish = () => {
+      waiters.delete(finish);
+      signal.removeEventListener("abort", finish);
+      resolve(!signal.aborted && isCurrent());
+    };
+    waiters.add(finish);
+    signal.addEventListener("abort", finish);
+  });
+}
+
 class Folder {
   readonly listeners = new Set<() => void>();
   snapshot?: FolderSnapshot;
   watcher?: FSWatcher;
+  watchStamp?: string;
   retry?: NodeJS.Timeout;
   identity?: string;
   stamp?: string;
-  pending?: { promise: Promise<void>; resolve: () => void };
+  pending?: PendingRead;
   reading = false;
   dirty = false;
   isStale = false;
@@ -138,6 +170,7 @@ export class FolderCache {
     moveEntry: typeof moveWithoutReplacing = process.platform === "linux"
       ? moveWithoutReplacing : async () => ({ kind: "unsupported" }),
     transferHost?: TransferHost,
+    requests?: TransferRequests,
   ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
@@ -154,7 +187,7 @@ export class FolderCache {
         return this.openDirectory(path);
       }, this.refreshEdit.bind(this), this.moveSource, this.currentStamp.bind(this))
       : async () => ({ kind: "unsupported" });
-    this.transfers = new TransferQueue(produce, undefined, transferHost);
+    this.transfers = new TransferQueue(produce, undefined, transferHost, requests);
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -181,6 +214,28 @@ export class FolderCache {
       folder.listeners.delete(notify);
       this.trim();
     };
+  }
+
+  // The browser already holds this folder open. Listen to its existing
+  // retries without starting a read or waiting for one during launch.
+  deferUntilReadable(path: string, signal: AbortSignal, resume: () => void): boolean {
+    const folder = this.folders.get(path);
+    if (!folder?.snapshot?.error || signal.aborted) {
+      return false;
+    }
+    const stop = () => { folder.listeners.delete(notify); };
+    const notify = () => {
+      const listing = this.get(path);
+      if (!listing || listing.error) {
+        return;
+      }
+      stop();
+      signal.removeEventListener("abort", stop);
+      resume();
+    };
+    folder.listeners.add(notify);
+    signal.addEventListener("abort", stop, { once: true });
+    return true;
   }
 
   // Subscribe for the lifetime of a displayed entry and its listing. A new
@@ -348,12 +403,10 @@ export class FolderCache {
     const stamp = folder?.stamp;
     if (!folder || !stamp || !keys.length || keys.length > 256
       || keys.some(key => folderIndex(snapshot).get(key)?.kind !== "symlink")) return;
-    // An overlapping watch can return the same listing. Neither the
-    // request nor Table will ask again in that case. Wait at most once.
-    let waited = false;
+    // A refresh can overlap each end of the lookup. Wait once at each
+    // check because an unchanged listing gets no new visible range report.
     const current = async () => {
-      if (!waited && !signal.aborted && folder.isStale && folder.pending) {
-        waited = true;
+      if (!signal.aborted && folder.isStale && folder.pending) {
         await folder.pending.promise;
       }
       return !signal.aborted && this.folders.get(path) === folder
@@ -1008,7 +1061,7 @@ export class FolderCache {
       // A thumbnail can yield its slot. A refresh already in flight may
       // keep the same snapshot and therefore send no notification.
       const sameListing = folder.isStale
-        ? folder.pending?.promise.then(() => !signal.aborted && this.folders.get(path) === folder
+        ? folder.pending && sameAfterRefresh(folder.pending, signal, () => this.folders.get(path) === folder
           && !folder.isStale && folder.snapshot === listing)
         : folder.snapshot === listing && folder.stamp !== stamp ? Promise.resolve(true) : undefined;
       return { kind: "staleListing", sameListing };
@@ -1289,6 +1342,7 @@ export class FolderCache {
       // Keep changes through superseded reads. If the watch can't identify a
       // file or a burst outgrows the cache budget, reconsider every preview instead.
       if (self) {
+        folder.watchStamp = undefined;
         folder.changedPreviews = "all";
       } else if (isPreviewName(name) && folder.changedPreviews !== "all" && folder.snapshot) {
         folder.changedPreviews ??= new Set();
@@ -1303,6 +1357,7 @@ export class FolderCache {
         this.folders.forEach((item, key) => {
           const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
           if (key !== path && affected) {
+            item.watchStamp = undefined;
             item.changedPreviews = "all";
             void this.invalidate(item);
           }
@@ -1334,7 +1389,7 @@ export class FolderCache {
       }
       identity = `${dev}:${ino}`;
       stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
-      if (checkStamp && !folder.isStale && stamp === folder.stamp) {
+      if (checkStamp && !folder.isStale && stamp === folder.stamp && stamp === folder.watchStamp) {
         folder.pending?.resolve();
         folder.pending = undefined;
         if (verifyPath) {
@@ -1348,17 +1403,21 @@ export class FolderCache {
         folder.details?.invalidate();
       }
       folder.isStale = true;
-      // Reattach by path after a rename. Watch before enumerating so a change
-      // during the read forces another pass before listeners see the result.
-      folder.watcher?.close();
-      folder.watcher = undefined;
+      // Closing a watch can discard queued edits to siblings. Keep it across
+      // reads of the same directory, but reattach before enumerating after
+      // a possible move. A superseded read may already have changed the watch.
+      if (folder.watchStamp !== stamp) {
+        folder.watcher?.close();
+        folder.watcher = undefined;
+      }
       try {
-        if ([...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
+        if (!folder.watcher && [...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
           const watchedName = basename(directory.name);
           const watcher = watch(directory.name, { persistent: false }, (event, name) => {
             changed(event, name, watchedName);
           });
           folder.watcher = watcher;
+          folder.watchStamp = ino ? stamp : undefined;
           watcher.on("error", () => {
             if (folder.watcher === watcher && present()) {
               watcher.close();

@@ -1349,6 +1349,16 @@ def _probe_smc(env: ProbeEnv) -> ProbeOutcome:
 
 def _probe_power_profiles(env: ProbeEnv) -> ProbeOutcome:
     plat = env.read_text("/sys/firmware/acpi/platform_profile")
+    if not plat:
+        for p in sorted(env.glob("/sys/class/platform-profile/platform-profile-*/profile")):
+            val = _read_path_text(p)
+            if val:
+                plat = val
+                break
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-power-modes.service"])
+    if rc_svc == 0 and out_svc.strip() == "active":
+        suffix = f", platform_profile={plat}" if plat else ""
+        return ProbeOutcome("pass", f"rouge-power-modes=active{suffix}")
     if plat:
         return ProbeOutcome("pass", f"platform_profile={plat}")
     rc, out, _ = env.run_cmd(["powerprofilesctl", "get"])
@@ -2075,7 +2085,15 @@ def _probe_webcam_pipeline(env: ProbeEnv) -> ProbeOutcome:
     if rc_pw == 0 and any(tok in out_pw.lower() for tok in ("rouge-camera", "libcamera")):
         return ProbeOutcome("pass", f"{isp[0]} ({isp[1]}), PipeWire/libcamera pipeline node active")
 
-    return ProbeOutcome("partial", f"{isp[0]} ({isp[1]}) present without active rouge-camera-pipeline")
+    rc_isp, out_isp, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-fwextract-isp.service"])
+    isp_dats = env.glob("/run/rouge-apple-firmware/firmware/apple/isp_*.dat")
+    if rc_isp == 0 and out_isp.strip() == "active" and isp_dats:
+        return ProbeOutcome(
+            "pass",
+            f"{isp[0]} ({isp[1]}), rouge-apple-fwextract-isp active with {len(isp_dats)} ISP tuning file(s) staged",
+        )
+
+    return ProbeOutcome("partial", f"{isp[0]} ({isp[1]}) present without active denoised ISP tuning or camera pipeline")
 
 
 def _probe_haptics_palm(env: ProbeEnv) -> ProbeOutcome:

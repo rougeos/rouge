@@ -64,6 +64,7 @@ type App (
   # The system carries a copy, whichever copy runs. While image_apps is
   # not-known, false means only that none was seen.
   in_image: bool,
+  # With List's open_mark_missing, false means only that none was seen.
   running: bool,
   # The source has something to fetch for the app, as of the last time it was
   # asked: another build (for an app with in_image, a newer one), or a language
@@ -134,10 +135,22 @@ type Job (
 )
 
 type Catalogue (
-  # AppStream's folder: appstream.xml.gz and icons/.
+  # AppStream's folder: appstream.xml.gz and icons/. It is of this catalogue
+  # alone, and gone once another one is there. With mark_missing it may be the
+  # link that leads to the one that is there.
   path: string,
   # When the source last answered.
-  asked: int
+  asked: int,
+  # Which catalogue it is: another one for another catalogue, the same after
+  # a restart or a new image. Compare it, never read it.
+  mark: ?string,
+  # not-known
+  mark_missing: ?string,
+  # The mark of the source that supplied this catalogue. It is that source's
+  # only if this is there and equals the source's own mark.
+  source_mark: ?string,
+  # not-known: this service did not fetch this catalogue, or cannot tell
+  source_mark_missing: ?string
 )
 
 type Source (
@@ -155,7 +168,14 @@ type Source (
   branch_missing: ?string,
   catalogue: ?Catalogue,
   # never-fetched
-  catalogue_missing: ?string
+  catalogue_missing: ?string,
+  # Which source this is, under this name: another one for another address,
+  # collection, key of the account's or check of it. It stays while the source
+  # is off, and the same after a restart or a new image. Compare it, never
+  # read it.
+  mark: ?string,
+  # not-known: it cannot be told, or the account does not have the source
+  mark_missing: ?string
 )
 
 # Something an app brings because the machine lacks it.
@@ -241,7 +261,20 @@ method List() -> (
   shared_disk: ?int,
   # not-measured
   shared_disk_missing: ?string,
-  sources: []Source
+  sources: []Source,
+  # As Watch's: a mark of all the builds that are open, also of an app that was
+  # removed meanwhile and is not in `apps`.
+  # Compare it with Watch's, never read it: its form is not promised.
+  open_mark: ?string,
+  # not-known: what is open cannot be told. Then each app's `running: false`
+  # and empty `open` mean only that none was seen, and its `restart` is missing.
+  open_mark_missing: ?string,
+  # One mark of all the sources: of each, whether it is on, its mark, its
+  # catalogue's and who supplied that, its default branch and its title. As
+  # Watch's, to compare with it. Not of when a source last answered.
+  sources_mark: ?string,
+  # not-known
+  sources_mark_missing: ?string
 )
 
 # Asks the source.
@@ -251,7 +284,8 @@ method Look(id: string, source: string) -> (
   # The one that all of this is about, and that an install would take.
   branch: string,
   name: ?string,
-  # no-catalogue, not-listed
+  # no-catalogue, not-listed. The catalogue's words come only from one that
+  # this source supplied (Catalogue.source_mark); else it is no-catalogue.
   name_missing: ?string,
   developer: ?string,
   # no-catalogue, not-listed
@@ -336,7 +370,19 @@ method Watch() -> (
   updates: ?(on, off),
   # not-readable: what was saved cannot be read, and no updates are made until
   # it is set again
-  updates_missing: ?string
+  updates_missing: ?string,
+  # A mark of the builds that are open: another one than List's means that a
+  # new List says something else of them. Compare it, never read it.
+  # It is of the content and in both answers, so that a state that only one of
+  # the two saw, gone again since, is not missed.
+  open_mark: ?string,
+  # not-known: what is open cannot be told. Not "nothing is open".
+  open_mark_missing: ?string,
+  # Another one than List's means that a new List says something else of the
+  # sources.
+  sources_mark: ?string,
+  # not-known
+  sources_mark_missing: ?string
 )
 
 method Settings() -> (

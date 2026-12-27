@@ -114,7 +114,8 @@ Only `moved` changed anything:
 ## `copyWithoutReplacing(from, to, { item, signal, onProgress })`
 
 Copies one regular file to another open folder, only if its name is free there, with a count to show
-and a way to stop.
+and a way to stop. `from` is an entry of an open directory, or [a file that is already
+open](#copying-a-file-that-is-already-open).
 
 ```ts
 const stop = new AbortController();
@@ -174,9 +175,9 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
 | --- | --- |
 | `copied` | Done, with `completedBytes` and `isShared`. |
 | `exists` | The destination has an item of that name. `sizes` has the `incoming` and the `existing` one, in bytes; it is missing if that item is not a regular file, or came while the file was copied. |
-| `missing` | The source has no entry of that name. |
-| `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device. |
-| `otherItem` | The file of that name is not `item`, or nothing proves that it is. |
+| `missing` | The source has no entry of that name. An open file is never `missing`. |
+| `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device; or the open file is not a regular file. |
+| `otherItem` | The file of that name, or the open file, is not `item`, or nothing proves that it is. |
 | `sourceChanged` | The file changed while it was read. A new call reads it again. |
 | `canceled` | |
 | `noSpace` | The destination's volume is full, or the person's share of it. |
@@ -188,6 +189,39 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
   back is not noticed.
 - To move a file to another volume, do not delete the source on `copied` alone: the name may not have
   reached the disk yet. That is not part of this package today.
+
+### Copying a file that is already open
+
+For a copy that must be of exactly the file that the app has looked at, or asked about: **open it
+first, then ask, then copy what is open**. Give the open file as `from`:
+
+```ts
+const opened = await openRegularFile(work, "Film.mov");
+if (opened.kind !== "opened") {
+  return opened.kind;
+}
+const { file } = opened;
+try {
+  // Asked after the open: the answer is about a time at which the file was already held.
+  if (!(await isStillAllowed())) {
+    return "notAllowed";
+  }
+  // No name is looked up from here on.
+  return await copyWithoutReplacing(file, { directory: archive, name: "Film.mov" }, { signal });
+} finally {
+  await file.close();
+}
+```
+
+- **What is open is what is copied, whole**, whatever has the name by then: the file may have been
+  renamed, replaced by another or removed. `item` is compared on the open file.
+- **Once the copy has begun, only `signal` ends it early.** Nothing done to the name or the folder
+  does. A change of the file's content still makes it `sourceChanged`.
+- **The file is read from its beginning**, and its reading position is neither used nor moved. The
+  app may go on reading from it, and may copy it twice at once.
+- **It may be closed as soon as the call returns its promise.**
+- `from` is any `OpenFile`, a `FileHandle` too. One that is not a regular file is `notRegular`. One
+  that is not open for reading, or is closed, is `failed` with `EBADF` and the `side` `from`.
 
 ## `createFolder(directory, name, { mode })`
 

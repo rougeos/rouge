@@ -47,7 +47,7 @@ interface SpinnerProps {
 const Box = tiwi.view`
   shrink-0
 
-  enter-fade
+  enter-standard
   enter-delay-300
 
   ${{

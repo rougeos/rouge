@@ -6,6 +6,7 @@
 # holding the disk. Never in a product image: listed in
 # os/files/product-absent, and the lint job checks that a product image's
 # list is tpm2 alone and that it has no `none`.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

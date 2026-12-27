@@ -11,13 +11,14 @@
 # The framework's packaging command (`kit-react package`, T656) builds the
 # bundle and writes everything the Flatpak is made from, out of the app's own
 # declaration and the extension's framework.json; nothing is added here.
+# License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+  ref: eed399c4134919481df6e72964e49cafc0b9098b
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
