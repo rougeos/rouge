@@ -101,8 +101,10 @@ pub fn states(p: &mut Probe) {
     let is_stopped = rests(p, since);
     let since = Instant::now();
     p.views[v].1.reload();
-    let title = p.title_since(v, since, "/", LIMIT).map(|t| t.1);
-    check("states.a-reload-after-a-stop-opens-that-page", is_stopped && title.as_deref() == Some("/b 2") && site.times("/slow") == 1, (is_stopped, title, site.times("/slow")));
+    // By its count: the browser may tell the title of the page that is there once more after a stop.
+    let is_again = p.title_since(v, since, "/b 2", LIMIT).is_some();
+    let asked = (site.times("/b"), site.times("/slow"));
+    check("states.a-reload-after-a-stop-opens-that-page", is_stopped && is_again && asked == (2, 1), (is_stopped, is_again, asked));
 
     // The same without the stop.
     p.views[v].1.navigate(&format!("{}/slow", site.address));
@@ -130,10 +132,9 @@ pub fn states(p: &mut Probe) {
     let at_stop = url(p);
     let since = Instant::now();
     p.views[v].1.reload();
-    let title = p.title_since(v, since, "/", LIMIT).map(|t| t.1);
-    let is_whole = rests(p, since);
-    let told = (at_stop.as_ref() == Some(&half), url(p).as_ref() == Some(&half), title.as_deref(), site.times("/b"));
-    check("states.a-page-stopped-halfway-is-the-one-a-reload-opens", has_begun && is_stopped && is_whole && told == (true, true, Some("/half 2"), 4), (has_begun, is_stopped, is_whole, told));
+    let is_whole = p.title_since(v, since, "/half 2", LIMIT).is_some() && rests(p, since);
+    let told = (at_stop.as_ref() == Some(&half), url(p).as_ref() == Some(&half), (site.times("/half"), site.times("/b")));
+    check("states.a-page-stopped-halfway-is-the-one-a-reload-opens", has_begun && is_stopped && is_whole && told == (true, true, (2, 4)), (has_begun, is_stopped, is_whole, told));
 
     // A page that says too much, and the one beside it.
     let since = Instant::now();
