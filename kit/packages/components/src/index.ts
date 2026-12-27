@@ -12,6 +12,7 @@ export { AppIcon, type AppIconProps } from "./appIcon.tsx";
 export { readAppIconsAhead } from "./app-icons.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
+export { Spinner, type SpinnerSize, type SpinnerTone } from "./spinner.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
 export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";

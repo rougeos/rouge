@@ -91,6 +91,9 @@ pub struct Request {
     pub cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<u32>,
+    /// The spinner: whether it is the one over a window, not the pointer's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_over_window: Option<bool>,
     /// The spinner: its phases in the sheet, and its cells a row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phases: Option<u32>,
@@ -164,6 +167,7 @@ mod tests {
             title: None,
             cursor: None,
             frame: None,
+            is_over_window: None,
             phases: None,
             columns: None,
         };

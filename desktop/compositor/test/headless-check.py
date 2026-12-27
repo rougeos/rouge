@@ -16548,8 +16548,9 @@ def stuck(renderer, target, work):
     def near(a, b, tol=4):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
 
-    def ring(rows, cx, cy, r=10):
-        """The pixels on a circle round the spinner's centre, for comparing phases."""
+    def ring(rows, cx, cy, r=12):
+        """The pixels on a circle round the spinner's centre, for comparing phases: its
+        ring's radius, 9 of 24 at 32 points."""
         return [pixel(rows, int(cx + r * math.cos(k * math.tau / 24)), int(cy + r * math.sin(k * math.tau / 24))) for k in range(24)]
 
     def park(ctl):
@@ -16688,9 +16689,9 @@ def stuck(renderer, target, work):
         cx, cy = x + 150, y + 100
         ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
         rows = pic(ctl)
-        r1 = ring(rows, cx, cy, 9)
+        r1 = ring(rows, cx, cy)
         time.sleep(0.2)
-        r2 = ring(pic(ctl), cx, cy, 9)
+        r2 = ring(pic(ctl), cx, cy)
         light = [p for p in r1 if p[0] > 0x90]
         check(marked and ok and len(light) >= 20 and r1 == r2,
               f"{name}: with no painter, the darkening, and a still ring drawn in code ({len(light)} of 24 light) (D202 2, fallback)")
