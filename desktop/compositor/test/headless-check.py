@@ -25878,11 +25878,13 @@ def lock_line(renderer, target, work):
         press(c.ctl, ENTER)
         return until(d, lambda t: t["stage"] == "open", 5)
 
-    with lock_draws(renderer, target, rt, "wayland-lock-line", right) as (c, born):
+    keyboards = os.path.join(rt, "wayland-lock-line.keyboards")
+    os.mkdir(keyboards, 0o700)
+    with lock_draws(renderer, target, rt, "wayland-lock-line", right, {"ROUGE_KEYBOARD_FOLDER": keyboards}) as (c, born):
         d = born()
         until(d, lambda t: t.get("stage") == "open")
         main = d.told()["screens"]
-        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "check": "ready", "until": None}
+        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")
@@ -25924,6 +25926,13 @@ def lock_line(renderer, target, work):
         say(until(d, lambda t: t["typed"] == 13 and t["caps"]), f"no more than 13 are told; and Caps Lock: {d.told()}")
         press(c.ctl, CAPS, ESCAPE)
         say(until(d, lambda t: t["typed"] == 0 and not t["caps"]), f"Escape empties it: {d.told()}")
+        own = os.path.join(keyboards, f"{os.geteuid()}.json")
+        with open(own + ".new", "w") as f:
+            f.write('{"layout":"de","variant":""}')
+        os.rename(own + ".new", own)
+        got = until(d, lambda t: t["layout"] == "German")
+        os.remove(own)
+        say(got and until(d, lambda t: t["layout"] == "English (US)"), f"another keyboard layout is told, and the first again: {d.told()}")
         text, keys = json.dumps(d.lines()), d.p("keys")
         say(right[:4] not in text and keys.startswith("keys 0 enter 0"), f"no letter is in what it is told, and it never has the keyboard: {keys}")
         c.accounts.says = b'{"answer":"wrong","seconds":3}\n'
@@ -25937,7 +25946,7 @@ def lock_line(renderer, target, work):
         say(ok and checks[-2:] == ["checking", "wrong"] and t["until"] and now + 3 <= t["until"] <= now + 6, f"the check, its answer, and until when it waits: {checks[-3:]}, {t}, {now:.1f}")
         c.accounts.says, c.accounts.takes = "its answer", 0
         # The time comes: it is told so with the next state, and not by a line of its own.
-        time.sleep(max(0, t["until"] - time.clock_gettime(time.CLOCK_BOOTTIME)) + 0.1)
+        time.sleep(max(0, (t["until"] or 0) - time.clock_gettime(time.CLOCK_BOOTTIME)) + 0.1)
 
         # Return, asked for with the pointer.
         n = len(c.accounts.asked)
@@ -26012,11 +26021,13 @@ def lock_line(renderer, target, work):
         if renderer == "gles":
             return
 
-        # Not answered since it was open: the cover, and it when it has.
+        # Nothing answered since it was open, and all before: the cover, and not for being late.
         lock(c, d)
         press(c.ctl, ESCAPE)
         c.type(right)
+        until(d, lambda t: t["typed"] == min(13, len(right)))
         press(c.ctl, ENTER)
+        until(d, lambda t: t["stage"] == "opening")
         assert stage_is(c.ctl, "open")
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
         stage_is(c.ctl, "locked")
@@ -31795,7 +31806,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "lock_line": (70, 20), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "lock_line": (43, 11), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
