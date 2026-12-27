@@ -28,7 +28,7 @@ macro_rules! hooks {
 }
 
 hooks! {
-    Alive = "ROUGE_COMPOSITOR_TEST_ALIVE_MS",
+    AliveMs = "ROUGE_COMPOSITOR_TEST_ALIVE_MS",
     AskMs = "ROUGE_COMPOSITOR_TEST_ASK_MS",
     Behind = "ROUGE_COMPOSITOR_TEST_BEHIND",
     Check = "ROUGE_COMPOSITOR_TEST_CHECK",

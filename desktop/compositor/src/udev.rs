@@ -92,6 +92,7 @@ use smithay::{
 };
 
 use crate::{
+    test_hooks::{self, Hook},
     backend::{Backend, RendererChoice},
     card_times,
     devices::Devices,
