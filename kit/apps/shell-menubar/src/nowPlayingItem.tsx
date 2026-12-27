@@ -13,8 +13,7 @@
 // for it is told (`onPanelWanted`). A system change while the panel is out takes the panel's place
 // in its shape (`overlay`), and the item is back in the bar meanwhile, fading in where it stands.
 // Paused, the title is in the quieter ink, and the level's bars are low dots. The level
-// (NowPlayingLevels) is after the title; nothing tells it in the running bar until the spectrum
-// (step 4). What plays going away with the panel out: the panel goes back first, then the
+// (NowPlayingLevels) is after the title, its bars moving with what plays (T1614). What plays going away with the panel out: the panel goes back first, then the
 // item leaves.
 //
 // On a display with a camera housing (the prototype's NowPlayingNotch, T313; the owner, 2026-12-21: "a
@@ -64,8 +63,6 @@ interface NowPlayingItemProps {
   readonly shape: BarShape;
   /** What plays; undefined with nothing to show. */
   readonly nowPlaying: NowPlaying | undefined;
-  /** The level of what plays, for the bars beside it; undefined: no bars. */
-  readonly levels: readonly number[] | undefined;
   /** A system change's pill holds the space under the bar. */
   readonly isPanelBlocked: boolean;
   /** The position's line is held by the pointer: the panel stays out. */
@@ -200,7 +197,7 @@ const labelOf = (n: NowPlaying): Text =>
 //
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
-  const { shape, nowPlaying, levels, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
+  const { shape, nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
   const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
   const isShown = nowPlaying !== undefined;
   const isReplaced = overlay !== undefined;
@@ -356,16 +353,14 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
                       title={drawn.title}
                       artist={drawn.artist}
                       lines="one"
-                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (levels === undefined ? 0 : art + 8)}
+                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (art + 8)}
                       isDim={!drawn.isPlaying}
                       testID={`${testID}-text`}
                     />
                   )}
-                  {hasHousing || levels !== undefined ? (
-                    <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
-                      {levels === undefined ? null : <NowPlayingLevels levels={drawn.isPlaying ? levels : levels.map(() => 0)} />}
-                    </LevelPlace>
-                  ) : null}
+                  <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
+                    <NowPlayingLevels isPlaying={drawn.isPlaying} isSeen={shown === 1} />
+                  </LevelPlace>
                 </Item>
               </AwayFade>
             </Away>

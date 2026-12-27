@@ -1,9 +1,12 @@
-// The level of what plays, beside it in the bar (T555): a few rounded bars about their middle
-// line, one for each number from 0 to 1. Silence is a row of dots. It knows nothing of where the
-// numbers come from: a still set for now (the canvas), the live spectrum later (T1614).
+// The level of what plays, beside it in the bar (T555): four rounded bars about their middle
+// line, low frequencies to high. Silence is a row of dots. Where the numbers come from, and when,
+// is its controller's (useNowPlayingLevels). Each reading is reached on a spring as long as the time
+// to the next one (T313: "It doesn't have to be display rate, we can animate in between points").
+// A reading renders these bars and nothing else of the bar.
 import type { FC } from "react";
 import { Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
+import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
 
 //
 // Constants.
@@ -13,12 +16,17 @@ import { tiwi } from "@rouge-kit/style";
 const LOW = 3;
 const HIGH = 14;
 
+/** A spring to the next reading: the time between two, in seconds, with no bounce. */
+const TO_NEXT: [number, number] = [0.043, 0];
+
 //
 // Props.
 //
 
 interface NowPlayingLevelsProps {
-  readonly levels: readonly number[];
+  readonly isPlaying: boolean;
+  /** The bars are on the screen: the item in the bar, not faded out. */
+  readonly isSeen: boolean;
 }
 
 //
@@ -42,12 +50,13 @@ const Bar = tiwi.view`
 //
 
 export const NowPlayingLevels: FC<NowPlayingLevelsProps> = props => {
-  const { levels } = props;
+  const { isPlaying, isSeen } = props;
+  const levels = useNowPlayingLevels(isPlaying, isSeen);
 
   return (
     <Bars role="none" style={{ h: HIGH }}>
       {levels.map((level, i) => (
-        <Bar key={i} role="none" style={{ h: Math.round(LOW + (HIGH - LOW) * Math.min(1, Math.max(0, level))) }} />
+        <Bar key={i} role="none" spring={TO_NEXT} style={{ h: Math.round(LOW + (HIGH - LOW) * Math.min(1, Math.max(0, level))) }} />
       ))}
     </Bars>
   );

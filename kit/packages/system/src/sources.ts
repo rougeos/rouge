@@ -136,8 +136,17 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
   write: (value) => ("volume" in value ? { volume: value.volume } : { isMuted: value.isMuted }),
 };
 
-/** The sound family: the default output. */
-export const sound = { output } as const;
+function readLevels(json: unknown): readonly number[] {
+  const bands: unknown = (typeof json === "object" && json !== null ? (json as Record<string, unknown>) : {}).bands;
+  return Array.isArray(bands) ? bands.map((band) => numberOf(band) ?? 0) : [];
+}
+
+// Served only while watched: the helper records what the output plays for as long as it is.
+const levels: HelperSource<readonly number[]> = { family: "sound", name: "sound.levels.4", read: readLevels, isOnDemand: true };
+
+/** The sound family: the default output, and `levels`, what it plays now as four numbers from 0 to
+ *  1, low frequencies to high, some twenty times a second. */
+export const sound = { output, levels } as const;
 
 /** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
  *  `openRegularFile` and decoded with `readPicture`, never otherwise. */

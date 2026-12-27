@@ -1,5 +1,6 @@
-// The bar's level beside what plays (test/nowPlaying.py): nothing tells it to the running bar yet
-// (T1614), so this is the bar's own band and middle over a made-up player. BAR=housing puts it
+// The bar's level beside what plays (test/nowPlaying.py): the bar's own band and middle over a
+// made-up player and made-up numbers, held still (what tells the running bar is checked against it
+// over a stand-in recording tool). BAR=housing puts it
 // around a camera housing of the canvas's size; STATE=paused stops the music; CHANGE=1 has another
 // song come every 2 seconds.
 import { useEffect, useState, type FC } from "react";
@@ -9,6 +10,7 @@ import { PLAIN_BAR, type BarShape } from "../../src/barShape.ts";
 import { BAR_SURFACE_HEIGHT } from "../../src/overlay.ts";
 import { TopBar } from "../../src/topBar.tsx";
 import { useNowPlaying, type NowPlayingController } from "../../src/useNowPlaying.ts";
+import { useNowPlayingLevels } from "../../src/useNowPlayingLevels.ts";
 
 //
 // Constants.
@@ -47,7 +49,6 @@ const Bar: FC = () => {
       length: undefined,
       position: undefined,
     },
-    levels: LEVELS,
     onPlayPause: () => {},
     onNext: () => {},
     onPrevious: () => {},
@@ -56,7 +57,7 @@ const Bar: FC = () => {
 
   return (
     <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={BAR_SURFACE_HEIGHT} reservedThickness={SHAPE.height} keyboard="never" pointer="regions">
-      <Fakes fakes={[fake(useNowPlaying, () => player)]}>
+      <Fakes fakes={[fake(useNowPlaying, () => player), fake(useNowPlayingLevels, isPlaying => (isPlaying ? LEVELS : [0, 0, 0, 0]))]}>
         <TopBar shape={SHAPE} />
         <BarCenter shape={SHAPE} />
       </Fakes>

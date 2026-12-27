@@ -30,6 +30,7 @@ import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
+import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
@@ -51,7 +52,7 @@ type Wallpaper = "dark" | "light";
 type Extras = "shown" | "hidden";
 type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent" | "brightness" | "keyboardLight";
 type Display = "housing" | "plain";
-type Visualizer = "off" | "quiet" | "middle" | "loud";
+type Visualizer = "quiet" | "middle" | "loud";
 type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | "firstTrack";
 
 interface State {
@@ -74,15 +75,13 @@ const DISPLAYS: { value: Display; label: string }[] = [
   { value: "housing", label: "With a Camera Housing" },
   { value: "plain", label: "Plain" },
 ];
-/** The level of what plays, still: made up, to see its place and look. */
-const VISUALIZERS: Readonly<Record<Visualizer, readonly number[] | undefined>> = {
-  off: undefined,
+/** The level of what plays, held still: made up, to see its place and look. */
+const VISUALIZERS: Readonly<Record<Visualizer, readonly number[]>> = {
   quiet: [0.1, 0.3, 0.2, 0.1],
   middle: [0.35, 0.8, 0.55, 0.25],
   loud: [0.75, 1, 0.65, 0.9],
 };
 const VISUALIZER_OPTIONS: { value: Visualizer; label: string }[] = [
-  { value: "off", label: "Off" },
   { value: "quiet", label: "Quiet" },
   { value: "middle", label: "Middle" },
   { value: "loud", label: "Loud" },
@@ -199,7 +198,7 @@ const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
  *  what plays, and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center, player: NowPlayingController): readonly Fake[] => [
+const fakesOf = (state: State, center: Center, player: NowPlayingController, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
@@ -212,6 +211,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController): re
       : { change: CENTER_CHANGES[center], isOverlayShown: true, isPanelBlocked: true, replacement: undefined },
   ),
   fake(useNowPlaying, () => player),
+  fake(useNowPlayingLevels, (isPlaying) => (isPlaying ? levels : [0, 0, 0, 0])),
 ];
 
 //
@@ -447,7 +447,6 @@ const Screen: FC<ScreenProps> = props => {
   const first = PLAYINGS[playing];
   const song = NOW_PLAYING_TRACKS[Math.abs(step) % NOW_PLAYING_TRACKS.length] ?? TRACK;
   const player: NowPlayingController = {
-    levels: undefined,
     nowPlaying: first && {
       ...first,
       ...(step === 0 ? {} : { title: song.title, artist: song.artist }),
@@ -675,7 +674,7 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
   const k = useKnobs({
     display: knob<Display>("housing", ["housing", "plain"]),
     outline: knob<string>("on", ["on", "off"]),
-    visualizer: knob<Visualizer>("middle", ["off", "quiet", "middle", "loud"]),
+    visualizer: knob<Visualizer>("middle", ["quiet", "middle", "loud"]),
   });
   const shape = k.display === "housing" ? HOUSING_BAR : PLAIN_BAR;
   const [song, setSong] = useState(0);
@@ -705,7 +704,6 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
   const fakes = [
     ...fakesOf(CASES.tasks, "rest", {
       nowPlaying,
-      levels: VISUALIZERS[k.visualizer],
       onPlayPause: () => {
         moveTo(nowPlayingElapsed(nowPlaying, performance.now()) ?? 0, !isPlaying);
         setPlaying(!isPlaying);
@@ -713,7 +711,7 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
       onNext: () => go(1),
       onPrevious: () => go(-1),
       onSeek: seconds => moveTo(seconds, isPlaying),
-    }),
+    }, VISUALIZERS[k.visualizer]),
     // The rules are the bar's own; only what tells them is made up.
     fake(useBarCenter, (hasNowPlaying, isPanelWanted) => {
       const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);
