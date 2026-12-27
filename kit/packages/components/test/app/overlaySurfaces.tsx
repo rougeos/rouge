@@ -14,7 +14,7 @@
 // list that scrolls instead (a menu cannot scroll yet). With APP_FIELD set, it opens a popover with
 // text fields: one there at once, a secure one that arrives a moment later, and some in the rows
 // of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
-// one that closes as the focus leaves it, from which Inner opens a second popover with a field.
+// one that closes as the focus leaves it, from which Inner, as it closes, opens a second popover with a field.
 // Plain opens one whose two fields ask for no focus. The window has a field of its own. Buttons and
 // Listed open one each whose first focus is a button, and a list.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
@@ -339,7 +339,9 @@ const App: FC = () => {
           <Popover label="Outer" anchor="outer" onClose={() => setIsOuterOpen(false)}>
             <FocusArea onFocusWithin={(isWithin) => !isWithin && setIsOuterOpen(false)}>
               <TextInput label="Outer" testID="field-outer" shouldAutoFocus spelling="off" />
-              <Button testID="open-inner" onPress={() => setIsInnerOpen(true)}>Inner</Button>
+              {/* It leaves as the other opens: in a surface of its own it does not lose its focus to another
+                  popover, which would not get the keyboard while this one holds it. */}
+              <Button testID="open-inner" onPress={() => { setIsOuterOpen(false); setIsInnerOpen(true); }}>Inner</Button>
             </FocusArea>
           </Popover>
         )}

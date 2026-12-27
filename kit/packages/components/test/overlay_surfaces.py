@@ -1116,8 +1116,8 @@ def popover_fields(work, surfaces):
             got = wait_for(lambda: readout(a, "out-asked") == "some", 3)
             check(f"os.{path}.field.asked", bool(got) and readout(a, "out-typed") == "b",
                   {"asked": readout(a, "out-asked"), "others": readout(a, "out-typed")})
-        # Closed with a field focused, and a popover with a field opened out of one that closes
-        # as the focus leaves it.
+        # Closed with a field focused, and a popover with a field opened out of one that leaves
+        # as it opens.
         key(ctl, ESC)
         closed = bool(wait_for(lambda: bounds("field-first") is None, 3))
         check(f"os.{path}.field.closed", closed and a.p.poll() is None, {"closed": closed, "app-ended": a.p.poll()})
