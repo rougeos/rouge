@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:09Z
+updated: 2026-12-27T16:16Z
 blocked: Kit build 43 will check both Linux targets. Check the tall window from an installed build too. The first 64 rows are the upper bound before measuring the viewport.
 parent: T2118
 ---
@@ -39,3 +39,6 @@ Use a bounded number of requests with one overall 16 ms wait. Use the existing r
 - 2026-12-27T16:09Z assigned: apps-coordinator
 - 2026-12-27T16:09Z I checked five immediate closes. Between the close request and the table detaching, one or two further lookups started. One completed afterward. No new lookups started after detaching and no late records appeared. At 2,200 pt, rows 65 through 88 populated through the regular viewport callback.
 - 2026-12-27T16:09Z blocked: Kit build 43 will check both Linux targets. Check the tall window from an installed build too. The first 64 rows are the upper bound before measuring the viewport.
+- 2026-12-27T16:10Z The patch applies to the merged tree. All 51 targeted checks passed, along with the private deadline, handoff, launch and close probes. The Apps coordinator has the patch, measurements and replay.
+- 2026-12-27T16:11Z The handed-off patch matches c0fe8aef9 with T2076. Six more row-order checks passed on that combination, bringing the focused replay to 76 passed, none skipped. At 1,000 pt the median warm time to first host records rose by 2.59 ms. The native frame measurement is still outstanding.
+- 2026-12-27T16:16Z Kit reviewed the height estimate and the shared deadline and accepted c0fe8aef9 for build 43. The check includes the first row beyond the estimate.

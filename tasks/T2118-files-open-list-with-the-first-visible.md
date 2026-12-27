@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:03Z
+updated: 2026-12-27T16:16Z
 blocked: Sent 2f0bb6f4e to Kit for both Linux checks with T2076. T2121 covers the separate parent watch timing in the Mac test. Verify the first visible frame from a clean install after landing.
 parent: T1133
 ---
@@ -40,3 +40,4 @@ Prepare a bounded set of likely visible details alongside opening the verified f
 - 2026-12-27T16:01Z Signed 2f0bb6f4e on kit/t2118-list-open replaces 8976cc914. A three-way merge with 242d1c2ee gives the exact Files tree of the combined trial after refreshing the catalog locations. A standalone replay also passed nine reading checks and 24 launch checks.
 - 2026-12-27T16:01Z blocked: Sent 2f0bb6f4e to Kit for both Linux checks with T2076. T2121 covers the separate parent watch timing in the Mac test. Verify the first visible frame from a clean install after landing.
 - 2026-12-27T16:03Z Kit confirmed 2f0bb6f4e for build 43. T2121 covers controlled directory notifications in a separate test commit. T2123 checks a saved height above 600 pt.
+- 2026-12-27T16:16Z Kit confirmed all three changes for build 43. The combined run will cover initial rows (2f0bb6f4e), the Show fixture (8cb69e828) and restored window height (c0fe8aef9). The native first-frame check is unchanged.
