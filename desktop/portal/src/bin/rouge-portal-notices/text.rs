@@ -9,9 +9,12 @@ const LONGEST_BODY: usize = 2000;
 /// after that is not shown, also when all before it was spaces.
 const LOOKED_AT: usize = 64 * 1024;
 
+/// How far back from its end a text is cut between two words. A longer word is cut in the middle.
+const NEAR: usize = 20;
+
 /// One line.
 pub fn title(text: &str) -> String {
-    seen(cut(&one_line(&unforced(text)), LONGEST_TITLE))
+    cut(&one_line(&unforced(text)), LONGEST_TITLE)
 }
 
 /// Its lines stay, with one empty line at most between two others.
@@ -22,7 +25,7 @@ pub fn body(text: &str) -> String {
             lines.push(line);
         }
     }
-    seen(cut(lines.join("\n").trim_end(), LONGEST_BODY))
+    cut(lines.join("\n").trim_end(), LONGEST_BODY)
 }
 
 /// The words of a text with the portal's markup. It is no parser: the front end lets only sound markup
@@ -87,8 +90,9 @@ fn start(text: &str) -> &str {
     text.get(..text.floor_char_boundary(LOOKED_AT)).unwrap_or(text)
 }
 
+/// The words of it with something to see.
 fn one_line(text: &str) -> String {
-    let words: Vec<&str> = text.split(is_gap).filter(|word| !word.is_empty()).collect();
+    let words: Vec<&str> = text.split(is_gap).filter(|word| !word.chars().all(is_unseen)).collect();
     words.join(" ")
 }
 
@@ -112,19 +116,24 @@ fn cut(text: &str, longest: usize) -> String {
     if text.chars().count() <= longest {
         return text.into();
     }
-    let kept: String = text.chars().take(longest.saturating_sub(1)).collect();
-    // What would join the next character joins nothing.
-    format!("{}…", kept.trim_end_matches(|char| is_gap(char) || is_unseen(char)))
+    let end = text.char_indices().nth(longest.saturating_sub(1)).map_or(text.len(), |(at, _)| at);
+    let (kept, left) = text.split_at(end);
+    let space = kept.char_indices().rev().take(NEAR).find(|(_, char)| is_gap(*char)).filter(|_| !left.starts_with(is_gap));
+    let kept = space.map_or(kept, |(at, _)| kept.split_at(at).0);
+    // What would join the next character joins nothing. How the last one is drawn (a heart in color)
+    // is its own.
+    let kept = kept.trim_end_matches(|char| is_gap(char) || (is_unseen(char) && !matches!(char, '\u{fe00}'..='\u{fe0f}')));
+    if kept.chars().all(|char| is_gap(char) || is_unseen(char)) { String::new() } else { format!("{kept}…") }
 }
 
-/// Seen only together with other characters.
+/// Nothing to see by itself: what Unicode lets a program ignore (`Default_Ignorable_Code_Point`, which has
+/// the Korean fillers), and the Braille pattern without a dot.
 fn is_unseen(char: char) -> bool {
-    matches!(char, '\u{61c}' | '\u{200c}'..='\u{200f}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e01ef}')
-}
-
-/// Nothing, for a text with nothing to see.
-fn seen(text: String) -> String {
-    if text.chars().all(|char| is_gap(char) || is_unseen(char)) { String::new() } else { text }
+    matches!(char,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}'
+        | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 #[cfg(test)]
@@ -141,6 +150,11 @@ mod tests {
             (" \n ", ""),
             ("\u{200b}\u{200e}\u{fe0f}\u{ad}", ""),
             ("a \u{200b} b", "a b"),
+            // Words with nothing to see: a mark of direction, blank Braille, the Korean fillers.
+            ("a \u{200e} \u{2800}\u{2800} \u{3164} \u{115f}\u{1160} \u{ffa0} \u{34f} \u{180e} b", "a b"),
+            ("\u{2800} \u{3164}", ""),
+            ("\u{2801}\u{2800}\u{2802}", "\u{2801}\u{2800}\u{2802}"),
+            ("…", "…"),
         ] {
             assert_eq!(title(text), expected, "{text:?}");
         }
@@ -166,6 +180,9 @@ mod tests {
             ("a\r\nb\rc\u{2029}d", "a\nb\nc\nd"),
             ("\n\n a \n\n\n\n\t\n b\u{7}c \n\n", "a\n\nb c"),
             ("\n \n", ""),
+            // A line with nothing to see is an empty one.
+            ("a\n\u{200e}\n\u{2800}\n \u{3164} \nb", "a\n\nb"),
+            ("\u{200f}\na\n\u{fe0f}", "a"),
         ] {
             assert_eq!(body(text), expected, "{text:?}");
         }
@@ -182,6 +199,15 @@ mod tests {
             // The end of a word, and a character that waits for the next one.
             assert_eq!(cleaned(&format!("{} {}", "a".repeat(longest - 2), "b".repeat(9))), format!("{}…", "a".repeat(longest - 2)));
             assert_eq!(cleaned(&format!("{}\u{200d}{}", "a".repeat(longest - 2), "b".repeat(9))), format!("{}…", "a".repeat(longest - 2)));
+            // Between two words where one ends near, also where the first of them just fits.
+            let words = |first: usize, second: usize| format!("{} {}", "a".repeat(first), "b".repeat(second));
+            assert_eq!(cleaned(&words(longest - 21, 40)), format!("{}…", "a".repeat(longest - 21)));
+            assert_eq!(cleaned(&words(longest - 22, 40)), format!("{}…", words(longest - 22, 20)));
+            assert_eq!(cleaned(&format!("{} b", words(longest - 6, 4))), format!("{}…", words(longest - 6, 4)));
+            // A heart in color stays one.
+            assert_eq!(cleaned(&format!("{}❤\u{fe0f}{}", "a".repeat(longest - 3), "b".repeat(9))), format!("{}❤\u{fe0f}…", "a".repeat(longest - 3)));
+            // Its only letter comes after all that is shown.
+            assert_eq!(cleaned(&format!("{}a", "\u{200e}".repeat(longest))), "");
         }
     }
 

@@ -41,7 +41,8 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 **The desktop's program calls `com.rougeos.AppNotices.Take(run, stored)`** on `$XDG_RUNTIME_DIR/rouge-portal/notices`, one call a connection.
 
 - It says the last number it has stored, and of which run of the program. The program lets go of what is stored, and answers when there is something: at most 20 entries, the oldest first, each with a number. An entry is a notice (app, id, title, body, time, and whether the app wants it kept nowhere or without a banner) or "taken back" (app, id).
-- One call is open all the time, so nothing polls. A second one meanwhile is refused.
+- One call is open all the time, so nothing polls. A second one meanwhile is refused. A call past 4 KB, one that is not there after 10 seconds and a fifth connection are closed without a word.
+- An app without a yes can take back too. The desktop then hears its id and the notice's, and has nothing to show.
 - A notice is told apart by app and id. So one that comes twice, after an end between storing and saying so, replaces itself.
 - An answer is under 500 KB. The framework reads up to 1 MB.
 
@@ -49,8 +50,8 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | --- | --- | --- | --- |
 | **The front end** | nothing waits for it | the program goes on, and takes calls from the next one | the call is dropped |
 | **The program** | it must not be: its reading waits for nobody. If it stands still, its watchdog ends it after 30 seconds | the bus starts it at the next notice, the socket at the desktop's next call. What it held is lost | the desktop drops the answer and asks again, after 1 second, then up to 30 |
-| **`rouge-answers`** | after 5 seconds what waited is dropped | dropped | dropped |
-| **The desktop's program** | up to 100 are held for 10 minutes | the same; the next one gets them | `BadRequest`, and nothing is let go |
+| **`rouge-answers`** | the question has 5 seconds. Then its notices are dropped, and those of other apps that waited as long behind it | dropped | dropped |
+| **The desktop's program** | up to 100 are held, for 10 minutes from when they came | the same; the next one gets them | `BadRequest`, and nothing is let go |
 | **The disk is full** | | the desktop keeps new rows in memory (T1781) | |
 
 **The program does not end by itself.** The proposal had it end a minute after the last notice. But the desktop's open call would start it again, and a notice that comes while it ends could be lost. At rest it has 1 MB of its own and does not wake (measured).
@@ -67,12 +68,12 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | What comes | What holds | Seen by |
 | --- | --- | --- |
 | A flood of one app | the 20. It costs the reading alone, and never waits for the desktop or `rouge-answers` | 5,300 at once, 300 of them of 400 KB: 6 MB at most, another app's notice still shown, the newest at the minute's end. Sent to the program directly, which is faster than through the front end |
-| A flood of many | the 60. Of the 100 held, 50 at most are one app's, and its own oldest goes first. 256 apps counted at once; of one more nothing is shown until a minute has passed | five apps with 20 each while the desktop is away; made-up apps in the rules' own tests |
+| A flood of many | the 60. Held are at most 100 with the person's yes and 100 of all the rest (waiting, late, taken back), and 50 of an app over both: 2 MB. Where one of the two is full, the app that has the most there loses its oldest. So nothing without a yes costs one that has it its place. 256 apps counted at once; of one more nothing is shown until a minute has passed | five apps with 20 each while the desktop is away; in the rules' own tests 200 made-up apps beside 100 notices with a yes |
 | Apps that fill the column | 50 an app, 500 in all. **The desktop's own notices are not counted and never go for an app's** | 500 rows of apps, then a low battery |
-| A title of 1 MB (the front end passes it on, tried) | read past at 511 KB. Else 200 and 2,000 characters, cut with an ellipsis | lengths around each limit |
+| A title of 1 MB (the front end passes it on, tried) | read past at 511 KB, the header counted. Else 200 and 2,000 characters, cut with an ellipsis, between two words where one ends near | lengths around each limit |
 | Markup | becomes plain text. The front end refuses broken markup and passes sound markup on (tried); the program does not rely on it | tags, entities, broken ones sent to the program directly |
 | Control and direction characters (passed on as they are, tried) | a title is one line, a body keeps its line ends, two in a row at most. Characters that force a direction go, those that a right-to-left text needs stay. The app's name is a text of its own, so no title can turn it round | a table of texts; a picture |
-| Nothing to show | no title and no text: dropped | the same table of texts |
+| Nothing to show | a word or a line of characters that are never seen is empty. No title and no text: dropped | the same table of texts |
 | An id of another app | a sandboxed app cannot choose its id (read). A program outside one can claim any installed app's (tried), which D413 is to close | a call to the program from another name than the front end's |
 | An id of the system | an app's row has no kind, and only a kind makes a notice the desktop's own. No app's id, title or priority gives one | an app that names itself after ours |
 | An app that is not installed | not shown, by the desktop's list of apps. While that list is not known, the desktop does not call `Take` | an id with no app, and a list that comes late |

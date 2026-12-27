@@ -1,8 +1,8 @@
 //! The connection to the session's bus. Two things are done where a message is read, and not after:
 //!
-//! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here a
-//!   body past `LONGEST` is read past, and the library gets the message without it. So its sender is
-//!   refused like any other whose arguments do not fit.
+//! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here the
+//!   body of one past `LONGEST` is read past, and the library gets the message without it. So its sender
+//!   is refused like any other whose arguments do not fit.
 //! - **The program may take it** (`Takes`), in the order the bus has it. What it does not take is the
 //!   library's.
 use std::fmt::{Debug, Display};
@@ -20,8 +20,8 @@ use zbus::connection::socket::{ReadHalf, Socket, Split};
 use zbus::export::async_trait::async_trait;
 use zbus::fdo::ConnectionCredentials;
 
-/// The longest arguments that are kept. Files takes 512 KB, and asking it adds some words to an app's
-/// own: less than this leaves for them.
+/// The longest message that is kept, its header and its arguments together. Files takes 512 KB, and
+/// asking it adds some words to an app's own: less than this leaves for them.
 const LONGEST: usize = 511 * 1024;
 /// How much of a message that is not kept is read at a time.
 const PASSED: usize = 64 * 1024;
@@ -168,7 +168,7 @@ impl Measured {
                 self.passed = size.header.saturating_add(size.body);
                 continue;
             }
-            if size.body > LONGEST {
+            if size.header.saturating_add(size.body) > LONGEST {
                 if let Some(body) = buffer.get_mut(4..8) {
                     body.fill(0);
                 }
@@ -258,7 +258,8 @@ mod tests {
 
     #[test]
     fn a_body_that_is_too_long_is_not_kept() {
-        let longest = LONGEST.checked_sub(5).expect("room"); // its length, and the zero at its end
+        // Without the header (their names are of one length), the text's own length, and the zero at its end.
+        let longest = LONGEST - Size::of(call("Longest", "").first_chunk().expect("a start")).header - 5;
         let sent = [call("Short", "a"), call("Longest", &"b".repeat(longest)), call("TooLong", &"c".repeat(longest + 1)), call("Huge", &"d".repeat(3_000_000)), call("After", "e")].concat();
         for early in [0, 7, 40, 700_000] {
             let got = received(&sent, early);

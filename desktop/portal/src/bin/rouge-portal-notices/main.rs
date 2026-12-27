@@ -199,13 +199,14 @@ struct Reply<'a> {
 }
 
 fn give(notices: &mut Notices, desk: &mut Option<oneshot::Sender<Vec<u8>>>) -> Result<(), Failure> {
-    let Some(waiting) = desk.take() else { return Ok(()) };
+    // One that went was given nothing.
+    let Some(waiting) = desk.take().filter(|waiting| !waiting.is_closed()) else { return Ok(()) };
     let parameters = notices.give();
     if parameters.entries.is_empty() {
         *desk = Some(waiting);
         return Ok(());
     }
-    // (If it went, the next one is given the same: all of it is held until it is stored.)
+    // (If it goes now, the next one is given the same: all of it is held until it is stored.)
     let _ = waiting.send(serde_json::to_vec(&Reply { parameters })?);
     Ok(())
 }
@@ -214,4 +215,30 @@ fn give(notices: &mut Notices, desk: &mut Option<oneshot::Sender<Vec<u8>>>) -> R
 fn run_name() -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     format!("{}-{}", std::process::id(), now.as_nanos())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::{NeverGiven, Notice};
+
+    #[test]
+    fn a_desktop_that_went_was_given_nothing() {
+        let (mut notices, now) = (Notices::new("run".into()), Instant::now());
+        notices.add("org.example.Chat", "a", Notice { title: "Hello".into(), body: String::new(), posted: 0, is_transient: false, is_quiet: false }, now);
+        notices.question();
+        notices.answered(Answer::Yes, now);
+        let (answer, waiting) = oneshot::channel();
+        drop(waiting);
+        let mut desk = Some(answer);
+        give(&mut notices, &mut desk).expect("JSON");
+        assert!(desk.is_none());
+        assert_eq!(notices.stored("run", 1), Err(NeverGiven));
+
+        let (answer, mut waiting) = oneshot::channel();
+        desk = Some(answer);
+        give(&mut notices, &mut desk).expect("JSON");
+        assert!(waiting.try_recv().is_ok_and(|given| String::from_utf8_lossy(&given).contains("Hello")));
+        assert_eq!(notices.stored("run", 1), Ok(()));
+    }
 }

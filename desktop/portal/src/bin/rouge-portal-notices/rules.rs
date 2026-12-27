@@ -9,6 +9,7 @@
 //!
 //! Past a count, the newest notice of the app waits for the minute's end and begins again at the first
 //! gate. Those between are lost. What is past all three is held until the desktop says that it has it.
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -21,9 +22,12 @@ const OF_ALL_APPS: u32 = 60;
 const TAKEN_BACK: u32 = 60;
 /// Apps that are counted at once. Only a program outside a sandbox can make up ids.
 const APPS: usize = 256;
-/// What is held at once, at any gate and past them.
+/// What is held at once with the person's yes, and as much again of all the rest: what waits, and what is
+/// taken back. So nothing without a yes costs one that has it its place.
 const HELD: usize = 100;
+/// Over both.
 const HELD_OF_ONE_APP: usize = 50;
+/// From when it came.
 const HELD_FOR: Duration = Duration::from_secs(10 * 60);
 /// How long a notice may wait for the person's yes, while another app's is asked for.
 const UNTIL_ANSWERED: Duration = Duration::from_secs(5);
@@ -75,6 +79,8 @@ struct Held {
     /// None: the app takes it back.
     notice: Option<Notice>,
     stage: Stage,
+    came: Instant,
+    /// When its wait for the person's yes began.
     since: Instant,
 }
 
@@ -174,7 +180,7 @@ impl Notices {
         if stage == Stage::Waits {
             self.replace(app, id, |_| true);
         }
-        self.hold(Held { app: app.into(), id: id.into(), notice: Some(notice), stage, since: now }, now);
+        self.hold(Held { app: app.into(), id: id.into(), notice: Some(notice), stage, came: now, since: now }, now);
     }
 
     /// What is still here goes, always. The count limits only the word to the desktop, which is told
@@ -188,7 +194,7 @@ impl Notices {
         // One word is enough. (Past the count an earlier one stays, for the desktop has not had it.)
         self.held.retain(|held| !held.is(app, id));
         let stage = Stage::Passed(self.number());
-        self.hold(Held { app: app.into(), id: id.into(), notice: None, stage, since: now }, now);
+        self.hold(Held { app: app.into(), id: id.into(), notice: None, stage, came: now, since: now }, now);
     }
 
     // ---- The person's yes.
@@ -220,6 +226,7 @@ impl Notices {
                         self.replace(&app, &id, |stage| matches!(stage, Stage::Passed(its) if its < number));
                     }
                     self.keep_newest_late(&app, now);
+                    self.make_room(&app, now);
                 }
             }
             // Nothing of the app is shown any more. What came after the question is asked for anew.
@@ -267,7 +274,7 @@ impl Notices {
 
     /// When `go_on` has something to do, if nothing else happens.
     pub fn next(&self, now: Instant) -> Option<Instant> {
-        let ages = self.held.iter().map(|held| after(held.since, HELD_FOR));
+        let ages = self.held.iter().map(|held| after(held.came, HELD_FOR));
         let late = self.held.iter().filter(|held| held.stage == Stage::Late).map(|held| {
             let of_app = self.apps.get(&held.app).map_or(now, |app| app.notices.has_room(OF_ONE_APP, now));
             of_app.max(self.all.has_room(OF_ALL_APPS, now))
@@ -277,7 +284,7 @@ impl Notices {
     }
 
     pub fn go_on(&mut self, now: Instant) {
-        self.held.retain(|held| after(held.since, HELD_FOR) > now);
+        self.held.retain(|held| after(held.came, HELD_FOR) > now);
         if self.all.has_room(OF_ALL_APPS, now) <= now {
             for held in self.held.iter_mut().filter(|held| held.stage == Stage::Late) {
                 // (An app that is counted no more has all its room.)
@@ -317,21 +324,37 @@ impl Notices {
         self.last
     }
 
-    /// Where there is no room, an app's own oldest goes, then the oldest of all.
     fn hold(&mut self, new: Held, now: Instant) {
         let app = new.app.clone();
         self.held.push(new);
         self.keep_newest_late(&app, now);
-        let of_app = self.held.iter().filter(|held| held.app == app).count();
-        let oldest = if of_app > HELD_OF_ONE_APP {
-            self.held.iter().position(|held| held.app == app)
-        } else {
-            (self.held.len() > HELD).then_some(0)
-        };
-        if let Some(oldest) = oldest {
-            let gone = self.held.remove(oldest);
+        self.make_room(&app, now);
+    }
+
+    /// For what this app has just put in, or has its yes for.
+    fn make_room(&mut self, app: &str, now: Instant) {
+        while let Some(at) = self.gives_way(app) {
+            let gone = self.held.remove(at);
             self.lose(&gone.app, now);
         }
+    }
+
+    /// Past its own share, the app's oldest. Else, of those with a yes or of the rest, whichever are too
+    /// many, the oldest of the app that has the most there.
+    fn gives_way(&self, app: &str) -> Option<usize> {
+        if self.held.iter().filter(|held| held.app == app).count() > HELD_OF_ONE_APP {
+            return self.held.iter().position(|held| held.app == app);
+        }
+        [true, false].into_iter().find_map(|has_yes| {
+            let mut apps: HashMap<&str, (usize, Reverse<usize>)> = HashMap::new();
+            for (at, held) in self.held.iter().enumerate().filter(|(_, held)| held.has_yes() == has_yes) {
+                let (count, _) = apps.entry(&held.app).or_insert((0, Reverse(at)));
+                *count = count.saturating_add(1);
+            }
+            let all = apps.values().fold(0_usize, |all, (count, _)| all.saturating_add(*count));
+            // (Among equals, the one whose oldest is the oldest.)
+            apps.into_values().max().filter(|_| all > HELD).map(|(_, Reverse(oldest))| oldest)
+        })
     }
 
     /// Of what is past a count, only an app's newest waits.
@@ -352,6 +375,11 @@ impl Notices {
 }
 
 impl Held {
+    /// What is taken back was never asked for.
+    fn has_yes(&self) -> bool {
+        self.notice.is_some() && matches!(self.stage, Stage::Passed(_))
+    }
+
     fn is(&self, app: &str, id: &str) -> bool {
         self.app == app && self.id == id
     }
@@ -583,7 +611,7 @@ mod tests {
         }
         let shown = trial.show();
         assert_eq!((shown.len(), shown[0].as_str(), shown[1].as_str(), shown[50].as_str()), (51, "mail", "1 10", "3 19"));
-        // Three of them: the oldest of all goes.
+        // Three of them have the same room in the end.
         for app in ["org.example.A", "org.example.B", "org.example.C"] {
             for minute in 0..2 {
                 (0..20).for_each(|n| trial.add(app, &format!("{minute} {n}"), app));
@@ -593,7 +621,90 @@ mod tests {
         }
         let shown = trial.show();
         let of = |app: &str| shown.iter().filter(|title| *title == app).count();
-        assert_eq!((shown.len(), of("org.example.A"), of("org.example.B"), of("org.example.C")), (100, 20, 40, 40));
+        assert_eq!((shown.len(), of("org.example.A"), of("org.example.B"), of("org.example.C")), (100, 33, 33, 34));
+    }
+
+    #[test]
+    fn what_has_no_yes_costs_nothing_that_has_one_its_place() {
+        let mut trial = Trial::new();
+        for app in 0..5 {
+            trial.flood(&format!("org.example.App{app}"), 20);
+            trial.answer(Answer::Yes);
+            trial.later(20);
+        }
+        // Before anybody can say no to them, and what is never asked for.
+        (0..200).for_each(|n| trial.add(&format!("made.up{n}"), "a", "never"));
+        for app in ["org.example.X", "org.example.Y", "org.example.Z"] {
+            (0..60).for_each(|n| trial.notices.take_back(app, &format!("{n}"), trial.now));
+        }
+        assert_eq!(trial.notices.held.len(), 2 * HELD, "both are full");
+        // With its yes, one more does.
+        trial.add(CHAT, "a", "new");
+        while let Some(app) = trial.notices.question() {
+            trial.notices.answered(if app == CHAT { Answer::Yes } else { Answer::No }, trial.now);
+        }
+        let shown: Vec<_> = trial.show().into_iter().filter(|title| !title.starts_with('-')).collect();
+        assert_eq!((shown.len(), shown[0].as_str(), shown[99].as_str()), (100, "org.example.App01", "new"));
+    }
+
+    #[test]
+    fn whoever_holds_the_most_gives_way() {
+        let mut trial = Trial::new();
+        trial.add("org.example.Mail", "a", "mail");
+        trial.answer(Answer::Yes);
+        for _ in 0..3 {
+            for app in [CHAT, "org.example.News"] {
+                trial.flood(app, 20);
+                (0..20).for_each(|n| trial.notices.take_back(app, &format!("{n}"), trial.now));
+            }
+            trial.answer(Answer::Yes);
+            trial.later(60);
+        }
+        // Few enough of each: 41 notices and 40 taken back. What comes now is one app's.
+        assert_eq!(trial.notices.held.len(), 81);
+        trial.notices.take_back("org.example.Mail", "b", trial.now);
+        for minute in 0..3 {
+            (0..20).for_each(|n| trial.add("org.example.Many", &format!("{minute} {n}"), "many"));
+            trial.answer(Answer::Yes);
+            (0..20).for_each(|n| trial.add(&format!("org.example.One{minute} {n}"), "a", "one"));
+            trial.answer(Answer::Yes);
+            trial.later(60);
+        }
+        let shown = trial.show();
+        let of = |what: &str| shown.iter().filter(|title| title.starts_with(what)).count();
+        // The one app's notices, and those of sixty with one each, cost those that have many.
+        assert_eq!((of("mail"), of("one"), of("-b")), (1, 60, 1));
+        assert_eq!((of(CHAT), of("org.example.News"), of("many")), (13, 13, 13));
+    }
+
+    #[test]
+    fn a_wait_makes_nothing_younger() {
+        let mut trial = Trial::new();
+        trial.flood(CHAT, 21);
+        trial.answer(Answer::Yes);
+        assert_eq!(trial.show().len(), 20);
+        // It was past the count, and has its yes a minute later.
+        trial.later(60);
+        assert_eq!(trial.answer(Answer::Yes), 1);
+        assert_eq!(trial.notices.next(trial.now), Some(trial.now + Duration::from_secs(540)));
+        trial.later(539);
+        assert_eq!(trial.notices.held.len(), 1);
+        trial.later(1);
+        assert_eq!(trial.notices.held.len(), 0);
+    }
+
+    #[test]
+    fn who_waited_for_a_minutes_end_has_five_seconds_for_the_answer() {
+        let mut trial = Trial::new();
+        trial.flood(CHAT, 21);
+        trial.answer(Answer::Yes);
+        trial.show();
+        trial.later(58);
+        trial.add("org.example.Mail", "a", "mail");
+        assert!(trial.notices.question().is_some());
+        trial.later(2);
+        trial.notices.answered(Answer::Unknown, trial.now);
+        assert_eq!((trial.answer(Answer::Yes), trial.show()), (1, vec![format!("{CHAT}20")]));
     }
 
     #[test]
@@ -683,6 +794,19 @@ mod tests {
         }
     }
 
+    /// The framework's reader is held to the same file (kit/packages/system/test/appNoticesService.test.mjs).
+    #[test]
+    fn what_is_given_is_as_the_desktop_reads_it() {
+        let mut trial = Trial::new();
+        let notice = Notice { title: "Mia".into(), body: "Lunch?\nAt noon".into(), posted: 1_767_000_000_000, is_transient: true, is_quiet: false };
+        trial.notices.add(CHAT, "message-1", notice, trial.now);
+        assert!(trial.notices.question().is_some());
+        trial.notices.answered(Answer::Yes, trial.now);
+        trial.notices.take_back("org.example.Mail", "inbox", trial.now);
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../test/taken.json")).expect("JSON");
+        assert_eq!(serde_json::json!({ "parameters": trial.notices.give() }), file);
+    }
+
     #[test]
     fn what_the_desktop_has_not_stored_is_given_again() {
         let mut trial = Trial::new();
@@ -721,7 +845,7 @@ mod tests {
         for n in 0..10_000 {
             trial.add(&format!("made.up{n}"), "a", "a");
         }
-        assert_eq!((trial.notices.apps.len(), trial.notices.held.len()), (APPS, HELD));
+        assert_eq!((trial.notices.apps.len(), trial.notices.held.len()), (APPS, HELD), "none of them has a yes");
         // The minute over and said, there is room for others again.
         trial.later(60);
         trial.add(CHAT, "a", "a");
