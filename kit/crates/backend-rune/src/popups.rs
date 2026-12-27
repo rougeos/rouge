@@ -112,18 +112,6 @@ struct Wanted {
 }
 
 /// What was asked of a node in a popup's overlay.
-enum Asked {
-    Effect(Effect),
-    /// A field that asks for the focus and arrives while the popup is open (`carry_out`).
-    AutoFocus(NodeId),
-}
-
-impl Asked {
-    fn is_focus(&self) -> bool {
-        matches!(self, Asked::AutoFocus(_) | Asked::Effect(Effect::Focus(_) | Effect::FocusFirst(..)))
-    }
-}
-
 /// The wake that ends a finished popup's stay (`State::finishing`).
 const FINISHING: WakeKey = WakeKey::new(u64::from_le_bytes(*b"kit-fini"));
 
@@ -212,7 +200,7 @@ struct Popups {
     is_dirty: Cell<bool>,
     /// What the app asked of nodes in popups' overlays, each with its overlay, in the order asked,
     /// until it is done on that popup's own tx (`route`), and whether a blur was asked.
-    asked: RefCell<Vec<(NodeId, Asked)>>,
+    asked: RefCell<Vec<(NodeId, Effect)>>,
     is_blur_asked: Cell<bool>,
     /// The window the popups hang from, to wake its loop: a popup's new content is laid out, and
     /// what a layout reported is followed, only at the window's next poll. None for a shell surface,
@@ -553,24 +541,14 @@ pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
     }
     match node.and_then(|id| popup_of(h, id)) {
         Some(overlay) => {
-            ask(h.slot, overlay, Asked::Effect(fx));
+            ask(h.slot, overlay, fx);
             None
         }
         None => Some(fx),
     }
 }
 
-/// Takes the autofocus of node `id`, which a batch created, when it is in a popup (`carry_out`).
-pub(crate) fn route_autofocus(h: &Host, id: NodeId) -> bool {
-    let Some(overlay) = popup_of(h, id) else { return false };
-    // One whose popup is not open yet is focused as it opens, by the popup itself.
-    if of(h.slot).state.borrow().shown.contains_key(&overlay) {
-        ask(h.slot, overlay, Asked::AutoFocus(id));
-    }
-    true
-}
-
-fn ask(at: Slot, overlay: NodeId, what: Asked) {
+fn ask(at: Slot, overlay: NodeId, what: Effect) {
     let popups = of(at);
     popups.asked.borrow_mut().push((overlay, what));
     popups.wake();
@@ -579,17 +557,12 @@ fn ask(at: Slot, overlay: NodeId, what: Asked) {
 
 /// The requests for the focus still held are dropped: a later one, or a blur, replaces them.
 fn drop_held_focus(at: Slot) {
-    let dropped: Vec<Effect> = {
-        let popups = of(at);
-        let mut asked = popups.asked.borrow_mut();
-        let (focus, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *asked).into_iter().partition(|(_, what)| what.is_focus());
-        *asked = others;
-        focus.into_iter().filter_map(|(_, what)| match what {
-            Asked::Effect(fx) => Some(fx),
-            Asked::AutoFocus(_) => None,
-        }).collect()
-    };
-    crate::host::unanswered(dropped);
+    let popups = of(at);
+    let (focus, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *popups.asked.borrow_mut())
+        .into_iter()
+        .partition(|(_, fx)| matches!(fx, Effect::Focus(_) | Effect::FocusFirst(..)));
+    *popups.asked.borrow_mut() = others;
+    crate::host::unanswered(focus.into_iter().map(|(_, fx)| fx).collect());
 }
 
 /// Does what was held for popups that are open, each on its own tx. What is for one not open yet
@@ -616,28 +589,21 @@ fn run_asked(h: &mut Host, popups: &Popups, tx: &mut Tx) {
             let s = popups.state.borrow();
             (s.shown.get(&overlay).map(|sh| sh.popup), s.failed.contains(&overlay))
         };
-        match (popup, what) {
-            (Some(popup), what) => {
+        match popup {
+            Some(popup) => {
                 is_done = true;
                 host.update_popup_tx(popup, |tx| match what {
                     // Once shown: its content may not have been given to the popup yet.
-                    Asked::Effect(Effect::Focus(key)) => {
+                    Effect::Focus(key) => {
                         let ring = tx.focus_visible();
                         tx.focus_when_shown(key, ring);
                     }
-                    Asked::Effect(fx) => h.effect(fx, tx),
-                    Asked::AutoFocus(id) => {
-                        let is_free = tx.focused().is_none_or(|key| h.tree().has_lost(key));
-                        if is_free && let Some(key) = h.key(id) {
-                            tx.focus_when_shown(key, false);
-                        }
-                    }
+                    fx => h.effect(fx, tx),
                 });
             }
-            (None, Asked::Effect(fx)) if is_in_window => h.effect(fx, tx),
-            (None, Asked::Effect(fx)) if !still_wanted(h, overlay) => crate::host::unanswered(vec![fx]),
-            (None, what) if still_wanted(h, overlay) => kept.push((overlay, what)),
-            (None, _) => {}
+            None if is_in_window => h.effect(what, tx),
+            None if still_wanted(h, overlay) => kept.push((overlay, what)),
+            None => crate::host::unanswered(vec![what]),
         }
     }
     // What was asked meanwhile comes after what is kept.

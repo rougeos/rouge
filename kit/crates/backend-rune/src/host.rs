@@ -649,13 +649,7 @@ impl Host {
                 Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
                     if asks_focus.is_none() && self.tree().nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
                 {
-                    #[cfg(feature = "overlay-surfaces")]
-                    let is_popup_s = crate::popups::route_autofocus(self, *id);
-                    #[cfg(not(feature = "overlay-surfaces"))]
-                    let is_popup_s = false;
-                    if !is_popup_s {
-                        asks_focus = Some(*id)
-                    }
+                    asks_focus = Some(*id)
                 }
                 Effect::Focus(_) | Effect::Blur => moves_focus = true,
                 Effect::FocusFirst(id, _) => moves_focus |= self.first_focusable(*id).is_some(),
