@@ -871,7 +871,7 @@ The service has a socket for each kind of caller, and none does another's work.
 - **A full disk at creation.** `space`. The half-made folder is removed at once, or at the next start if the disk refuses even that.
 - **A restart in the middle.** A password is the old or the new one, never neither. An account is there whole or not at all. Any other change that had begun is finished. There is no file until that is done.
 - **A record that cannot be read** has no row, so only root can remove that account (section 6.4). Where its ID is unknown too, `Add` answers `failed` until that is done (section 6.7).
-- **A right taken away** counts here at once, and everywhere from that person's next sign-in. Settings says that.
+- **A right given or taken** counts at once, here and in our other services: who is an administrator is asked anew at each call (`Caller::is_administrator`, [os/docs/service.md](../os/docs/service.md)). A session that runs keeps the groups it began with, so none of them goes by those.
 - **Files** watches its own row for the app data switch. Once the switch is off or the file is gone, it stops offering changes (T1607).
 
 **The stages.** Both outside readers read each. On the image every refusal is tested beside a call that works.

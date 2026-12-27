@@ -12,7 +12,7 @@ mkdir -p $d
 exec >$d/log 2>&1
 : >$d/result
 : >$d/slept
-rm -f $d/watch
+rm -f $d/watch $d/taken
 area=/var/lib/rouge/area/services/sleep
 history=$area/history
 wait_file=/run/rouge/sleep/idle-after
@@ -262,6 +262,31 @@ check sandbox_reads says_in '"may_set":false' "$r"
 r=$(boxed SetTimes '{"plugged":1800}')
 echo "$r"
 check sandbox_may_not_set says_in NotAllowed "$r"
+
+# The right taken while a program of theirs watches, in a sign-in that began with
+# it: the next message says no, and so does a change that this program asks for.
+cat >$d/held.sh <<'EOF2'
+id -nG
+varlinkctl call --more --timeout=infinity --json=short "$1" com.rougeos.Sleep.Watch '{}' &
+while [ ! -e "$2/taken" ]; do sleep 0.2; done
+sleep 2
+id -nG
+varlinkctl call --json=short "$1" com.rougeos.Sleep.SetTimes '{"plugged":1800}'
+kill $!
+EOF2
+chmod 755 $d/held.sh
+systemd-run --quiet --collect --wait --pipe -p PAMName=login -p User=g23admin sh $d/held.sh $socket $d >$d/held 2>&1 &
+sleep 3
+must usermod -G '' g23admin
+must varlinkctl call --json=short $socket com.rougeos.Sleep.SetTimes '{"battery":700}'
+: >$d/taken
+wait $!
+cat $d/held
+check right_taken_in_its_session sh -c "[ \$(grep -cw wheel $d/held) = 2 ]"
+check right_taken_watcher_told sh -c "grep -q '\"battery\":14,.*\"may_set\":true' $d/held && grep -q '\"battery\":700,.*\"may_set\":false' $d/held"
+check right_taken_may_not_set sh -c "grep -q NotAllowed $d/held && ! grep -q plugged=1800 $area/times"
+must usermod -G wheel g23admin
+must varlinkctl call --json=short $socket com.rougeos.Sleep.SetTimes '{"battery":600}'
 
 # Never, long after the last wake as far as the guard knows.
 forget

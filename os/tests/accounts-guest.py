@@ -6038,6 +6038,45 @@ def ac9(say):
     S["users"].pop(ACC)
 
 
+def sleep_times(user):
+    """Whether the groups of `user`'s session have the right, and whether the idle
+    guard, which asks for who is an administrator now, lets them set its times."""
+    rc, out = sh(["systemd-run", "-M", f"{user}@", "--user", "--wait", "-q", "-P", "/usr/bin/sh", "-c", "id -nG; exec varlinkctl call "
+                  "--json=short /run/rouge-idle-guard/socket com.rougeos.Sleep.GetTimes '{}'"])
+    try:
+        groups, said = out.strip().splitlines()[-2:]
+        return ["wheel" in groups.split(), json.loads(said)["may_set"]]
+    except (ValueError, KeyError):
+        return [rc, out[-400:]]
+
+
+def sleep_times_unanswered():
+    """What the idle guard tells a program of ACA, an administrator, while the
+    account service answers nobody, and root meanwhile: whether they may set its
+    times, and the seconds each waited."""
+    go = f"{AG}/account-go-times"
+    call = "varlinkctl call --json=short /run/rouge-idle-guard/socket com.rougeos.Sleep.GetTimes '{}'"
+    # Running already: nothing new starts for a person whom nobody knows.
+    p = subprocess.Popen(["systemd-run", "-M", f"{ACA}@", "--user", "--wait", "-q", "-P", "/usr/bin/sh", "-c",
+                          f"echo waiting; until [ -e {go} ]; do sleep 0.1; done; date +%s.%N; {call}; date +%s.%N"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    p.stdout.readline()
+    pid = int(service_pid())
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        open(go, "w").close()
+        time.sleep(1)
+        t0 = time.time()
+        root = json.loads(sh(["sh", "-c", call])[1])["may_set"]
+        roots = round(time.time() - t0, 2)
+        time.sleep(5)
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    out, _ = p.communicate(timeout=60)
+    start, said, end = out.strip().splitlines()[-3:]
+    return {"may": json.loads(said)["may_set"], "seconds": round(float(end) - float(start), 2), "root": root, "root's seconds": roots}
+
+
 def ac10(say):
     """The right given and taken by an administrator, and two at once."""
     third_person()
@@ -6051,9 +6090,10 @@ def ac10(say):
     last = asks(ACA, right(ACA, ACA, False, "not it"))
     say("the last administrator keeps it, and it is no try", [last["reply"], tries_asked(ACA)], last["reply"] == refusal("last_administrator")
         and tries_asked(ACA) == [0, 0])
-    before, log = lists(), len(ops_log())
+    before, log, times = lists(), len(ops_log()), [sleep_times(ACC)]
     given = asks(ACA, right(ACA, ACC, True))
     now = lists()
+    times.append(sleep_times(ACC))
     revision = before[ACA]["rows"][ACC]["revision"] + 1
     say("given: the reply has the revision, and both files say so by then", [given, now[ACC]["all"]], given["reply"] == {"parameters": {"revision": revision}}
         and list(now[ACC]["rows"]) == [ACA, ACB, ACC] and sorted(rewritten(before, now)) == sorted([ACA, ACC])
@@ -6073,6 +6113,11 @@ def ac10(say):
     say("two at each other: one is done, and the other is no administrator any more", [waits, first["reply"], second, administrators()], waits
         and first["reply"] == {"parameters": {"revision": revision + 1}} and second["reply"] == refusal("not_allowed") and administrators() == [ACA]
         and [r["name"] for r in second["file"]["accounts"]] == [ACC])
+    times.append(sleep_times(ACC))
+    say("another service goes by the right of the moment, in one session", times, times == [[False, False], [False, True], [False, False]])
+    unanswered, after = sleep_times_unanswered(), sleep_times(ACA)
+    say("and where the account service does not answer it is no, after 2 s, and nobody else waits", [unanswered, after], unanswered["may"] is False
+        and 1.9 <= unanswered["seconds"] < 4 and unanswered["root"] is True and unanswered["root's seconds"] < 1 and after[1] is True)
 
     # The one who takes a right is removed meanwhile.
     ok = asks(ACA, right(ACA, ACC, True))

@@ -2208,7 +2208,7 @@ AC = {
             "from start to end: the file says so at the reply, nothing of the account left and nobody else signed out"),
     "AC10": ("An administrator gives and takes the right", "the last one keeps it; given: both files say so at the reply, and what is so already "
              "changes nothing; two administrators at each other: one is done, the other is refused as none; one removed while they take the "
-             "other's right: removed, and the right stays"),
+             "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before"),
 }
 
 
