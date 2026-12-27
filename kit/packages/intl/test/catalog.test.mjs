@@ -34,6 +34,7 @@ test("the session's languages, as gettext reads them; KIT_LANG before them", () 
   assert.deepEqual(wantedLanguages({ LANG: "en_US.UTF-8", LC_MESSAGES: "de_DE" }).languages, ["de-DE"]);
   assert.deepEqual(wantedLanguages({ LC_ALL: "ko_KR.UTF-8", LC_MESSAGES: "de_DE" }).languages, ["ko-KR"]);
   for (const LANG of ["C", "C.UTF-8", "POSIX", ""]) assert.deepEqual(wantedLanguages({ LANG, LANGUAGE: "de" }).languages, [], LANG);
+  assert.deepEqual(wantedLanguages({ LANG: "de_DE", PANGO_LANGUAGE: "en:ja" }).languages, ["de-DE"], "that list is not for the words");
   assert.deepEqual(wantedLanguages({ LANG: "de_DE", KIT_LANG: "ko" }), { languages: ["ko"], isAsked: true });
   assert.deepEqual(wantedLanguages({ KIT_LANG: "not a language" }).languages, []);
 });
@@ -127,7 +128,7 @@ test("a bad file is said once and the text is English", () => {
 
 test("the text engine is told the person's Japanese, Chinese or Korean when the app is in none", () => {
   const dir = folder({ de: { messages: {} }, ko: { messages: {} } });
-  const kept = Object.fromEntries(["LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "KIT_LANG"].map((k) => [k, process.env[k]]));
+  const kept = Object.fromEntries(["LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "PANGO_LANGUAGE", "KIT_LANG"].map((k) => [k, process.env[k]]));
   const sent = [];
   const stop = onLanguageChange(() => sent.push(textEngineTag()));
   /** The tag of an app asked for `language` (one without a file is in English) on this system. */
@@ -146,6 +147,13 @@ test("the text engine is told the person's Japanese, Chinese or Korean when the 
     assert.equal(tag("en", { LANG: "C", LANGUAGE: "ja" }), "en");
     assert.equal(tag("de", { LANG: "zh_CN.UTF-8" }), "zh-CN", "German words, a Chinese person");
     assert.equal(tag("ko", { LANG: "zh_CN.UTF-8" }), "ko", "the app's own comes first");
+    // The list of all that the person reads is asked first, for the shapes alone.
+    assert.equal(tag("en", { LANG: "en_US.UTF-8", PANGO_LANGUAGE: "en:ja" }), "ja");
+    assert.equal(tag("en", { LANG: "en_US.UTF-8", PANGO_LANGUAGE: "en-US:zh-Hans:ja" }), "zh-Hans", "the first of the three");
+    assert.equal(tag("en", { LANG: "en_US.UTF-8", LANGUAGE: "ko", PANGO_LANGUAGE: "en:ja" }), "ja", "before the words' setting");
+    assert.equal(tag("en", { LANG: "ja_JP.UTF-8", PANGO_LANGUAGE: "en:de" }), "en", "a list with none of them");
+    assert.equal(tag("en", { LANG: "ja_JP.UTF-8", PANGO_LANGUAGE: "" }), "ja-JP", "an empty one is none");
+    assert.equal(tag("ko", { LANG: "en_US.UTF-8", PANGO_LANGUAGE: "en:ja" }), "ko", "the app's own comes first");
     // An app's own choice that has no file yet still shapes its Han characters.
     assert.equal(tag("zh-Hant", { LANG: "en_US.UTF-8" }), "zh-Hant");
     assert.equal(useLocale().language, "en");

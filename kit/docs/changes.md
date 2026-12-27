@@ -68,7 +68,12 @@ Each entry says what changed, and one of:
 
 - **Act, if the app words `invalidName`** (T2037): on a FAT or exFAT disk a name with `:` and the like
   now answers `invalidName` with `reason: "fileSystem"`. Say to the person something like "This disk
-  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said `unsupported` or `failed`. `createFolder` works on such a disk too, and `renameWithoutReplacing` changes the case of a name there (README, for `leftAs`).
+  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said
+  `unsupported` or `failed`. `createFolder` works on such a disk too, and `renameWithoutReplacing`
+  changes the case of a name there (README, for `leftAs`).
+- **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
+  reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
+  person's language as before.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
