@@ -5,7 +5,7 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:08Z
+updated: 2026-12-27T18:25Z
 parent: T2071
 ---
 
@@ -74,3 +74,8 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
 - 2026-12-27T17:56Z With AV1 left to the processor the graphics process did not end in any of the tries.
 - 2026-12-27T17:56Z Built the part `soak` for the test PC (all four formats at once, looped, and films closed and opened anew) and ran it dry. Writing what the store puts in the apps' settings, on its branch; nothing is pushed.
 - 2026-12-27T18:08Z The longer trial on the test PC is clean: four tries of about a minute, all four formats together, in one of them films closed and opened all the time. The graphics process did not end, and every film played where it was meant to: AV1 on the processor, the others on the card. The setting goes in for the browsers too, with AV1 left to the processor.
+- 2026-12-27T18:25Z Pushed base/video-settings (head efa03ca9b), a full run (52152034242).
+  - A first install writes mpv's line, and on an Nvidia card the two lines of each of the three browsers.
+  - The check that notices when a browser drops a line is done by hand, on a computer with an Nvidia card: once a week with the weekly review, in each of the three browsers. The build cannot see it: the image has no browser and the test machines no such card.
+  - The three things to look at are in os/docs/apps-service.md, "When a browser's version moves".
+- 2026-12-27T18:25Z Chromium, Chrome and Brave go in with AV1 left to the processor. An AV1 film beside one of another format can end the browser's graphics process on these cards; with AV1 left to the processor it did not happen in any try. Chrome and Brave were not played.

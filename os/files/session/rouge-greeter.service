@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (task T1306): the sign-in screen, on terminal 1. Started by
+# A person's session (task T1306): the sign-in screen, on terminal 1. Started by
 # rouge-screen (never at boot by itself). The unit is meant for the product
 # image (T074).
 [Unit]

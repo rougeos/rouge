@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T17:55Z
+updated: 2026-12-27T18:30Z
 parent: T1115
 ---
 
@@ -90,3 +90,6 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T17:55Z Part AC passed on the image of a72bd1006 (run 52146851531): AC1 to AC13, every line. The call took 0.04 s at most.
   - An administrator sets the switch for themselves, for somebody signed in and for somebody signed out. Anybody else only switches their own off. A service killed in the middle finishes it, and a copy written by hand into the folder counts for nothing.
   - Next: T172's repairs are merged in, then one push with the full run.
+- 2026-12-27T18:30Z T172's repaired head is merged in and pushed as a124b262c, with every job (run 52152607280; root tests 52152607177).
+  - On the merged state 328 unit tests and the image build's own 156 pass, and service-check sources.
+  - The new AC tests also run on the older image (run 52152664264), where the repaired case has to fail.

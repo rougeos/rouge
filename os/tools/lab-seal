@@ -1,0 +1,43 @@
+#!/bin/bash
+# The seal of the lab's image and what is checked of it before it may be
+# published (lab.yml), run the same by a branch's rehearsal with throwaway
+# keys (dev.yml, task T2108). Seals localhost/rouge-test:unsigned twice into
+# localhost/rouge-test:lab, says in out/seal-determinism.txt whether both
+# gave the same, and fails when a private key is inside the image.
+#
+#   os/tools/lab-seal SEAL_TOOLS_DIR VERSION KEYDIR
+#
+# KEYDIR is os/tools/lab-keys'. Writes under out/; uses sudo.
+set -euo pipefail
+[ $# = 3 ] || { echo "usage: os/tools/lab-seal SEAL_TOOLS_DIR VERSION KEYDIR" >&2; exit 2; }
+tools="$1"; version="$2"; k="$3"
+here="$(dirname "$(realpath "$0")")"
+mkdir -p out
+seal() { # TAG NAME
+  sudo SEAL_VERSION="${version}" SEAL_OUT="out/$2" "${here}/seal-image" "${tools}" localhost/rouge-test:unsigned \
+    "localhost/rouge-test:$1" "${k}" 2>&1 | tee "out/$2.log"
+}
+seal lab seal-lab
+# Sealing must be deterministic for a fixed key: the same input sealed again
+# gives the same digest and the same signed files, and with the same version
+# the same config and manifest (image.txt).
+seal lab-again seal-lab-again
+sudo podman rmi localhost/rouge-test:lab-again >/dev/null
+sudo chown -R "$(id -u)" out
+if diff out/seal-lab/seal-summary.txt out/seal-lab-again/seal-summary.txt && diff out/seal-lab/image.txt out/seal-lab-again/image.txt; then
+  echo "sealing with the lab key is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
+  cat out/seal-lab/image.txt | tee -a out/seal-determinism.txt
+else
+  echo "sealing twice with the lab key gave DIFFERENT results" | tee out/seal-determinism.txt
+fi
+# The image is published (ghcr.io/rougeos/rouge-lab). Search its files for a
+# line of each private key (file names are printed, never the key), and list
+# any file holding a private key at all.
+m=$(sudo podman image mount localhost/rouge-test:lab)
+hits=$(sudo grep -rlF -e "$(sudo sed -n 2p "${k}/db.key")" -e "$(sudo sed -n 2p "${k}/module.key")" "$m" 2>/dev/null || true)
+sudo grep -rl -E -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' "$m" 2>/dev/null | sed "s|^$m||" > out/image-private-key-files.txt || true
+sudo podman image unmount localhost/rouge-test:lab >/dev/null
+echo "files holding any private key (expected: none of ours): $(wc -l < out/image-private-key-files.txt)"
+cat out/image-private-key-files.txt
+if [ -n "${hits}" ]; then echo "a lab private key is inside the image"; exit 1; fi
+echo "no lab private key in the image"

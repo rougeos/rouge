@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (task T1306): the sign-in screen starts because a graphics
+# A person's session (task T1306): the sign-in screen starts because a graphics
 # card is there, and not before (spec 24 section 12.13: a unit with a terminal
 # must not start while a driver wakes its card). The firmware's simple
 # framebuffer is left to the timer: a driver's card takes its place.

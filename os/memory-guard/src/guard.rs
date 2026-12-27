@@ -160,7 +160,7 @@ impl<M: Manager> Guard<M> {
             if let Err(e) = self.save() {
                 // Once, not at every look for as long as memory is short.
                 if !std::mem::replace(&mut self.unwritable, true) {
-                    eprintln!("the list of paused units cannot be written, so nothing more is paused: {e}");
+                    rouge_peer::log!("the list of paused units cannot be written, so nothing more is paused: {e}");
                 }
                 for u in &new {
                     self.frozen.remove(&(u.uid, u.path.clone()));
@@ -210,7 +210,7 @@ impl<M: Manager> Guard<M> {
 
     fn save_or_say(&self) {
         if let Err(e) = self.save() {
-            eprintln!("the list of paused units cannot be written: {e}");
+            rouge_peer::log!("the list of paused units cannot be written: {e}");
         }
     }
 
@@ -276,7 +276,7 @@ fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) -> Vec<Unit> {
             tries += 1;
             if is_gone(&e) || tries == 3 {
                 if !is_gone(&e) {
-                    eprintln!("uid {}: a unit could not be thawed: {e}", u.uid);
+                    rouge_peer::log!("uid {}: a unit could not be thawed: {e}", u.uid);
                     failed.push(u.clone());
                 }
                 thawed = false;
@@ -310,13 +310,13 @@ pub fn recover(tree: &Tree, manager: &mut impl Manager, list: &Path) -> Vec<Unit
         })
         .collect();
     if !units.is_empty() {
-        eprintln!("thawing {} units that were left paused", units.len());
+        rouge_peer::log!("thawing {} units that were left paused", units.len());
     }
     let failed = thaw(tree, manager, &units);
     if failed.is_empty() {
         let _ = fs::remove_file(list);
     } else if let Err(e) = write_list(list, &failed.iter().map(line).collect::<String>()) {
-        eprintln!("the list of paused units cannot be written: {e}");
+        rouge_peer::log!("the list of paused units cannot be written: {e}");
     }
     failed
 }

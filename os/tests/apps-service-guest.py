@@ -112,11 +112,13 @@ for call, do in calls.items():
     said[call] = "done" if do() >= 0 else errno.errorcode.get(ctypes.get_errno(), "?")
 os.write(0, json.dumps(said).encode())
 """
-# Kills the service six times, and each time calls it; the same with the
-# rules' unit, which is killed while it waits for a question. Then 300
-# connections at once to the rules' socket, far past its places.
+# Kills the service six times, and each time calls it once the killed process
+# is gone: a call that the dying process had already taken ends with it, which
+# says nothing of the next one. The same with the rules' unit, which is killed
+# while it waits for a question; each call to it has a process of its own. Then
+# 300 connections at once to the rules' socket, far past its places.
 KILLED = r"""
-import json, socket, subprocess, sys, time
+import json, os, socket, subprocess, sys, time
 def connect(path):
     s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(path)
     return s
@@ -132,10 +134,17 @@ def ask(path, message):
 def kill(units):
     subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
 apps, rules = sys.argv[1:]
+# Kills the unit's process, and waits until it is gone.
+def gone(unit):
+    pid = subprocess.run(["systemctl", "--user", "show", "-P", "MainPID", unit], check=True, capture_output=True, text=True).stdout.strip()
+    kill(unit)
+    until = time.time() + 10
+    while pid != "0" and os.path.exists(f"/proc/{pid}") and time.time() < until:
+        time.sleep(0.01)
 call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
-    kill("rouge-apps.service"); said["apps"].append(ask(apps, call))
+    gone("rouge-apps.service"); said["apps"].append(ask(apps, call))
 said["seconds"] = round(time.time() - start, 1)
 for _ in range(6):
     waits = connect(rules); time.sleep(0.2)
@@ -198,6 +207,16 @@ put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\n
 flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
 chmod -R a+rX "$repo"
 """
+# Changes the caller's own language in their account, and says the answer.
+SPEAK = r"""
+import json, os, socket, sys
+row = next(r for r in json.load(open(f"/run/rouge/accounts-list/{os.getuid()}.json"))["accounts"] if r["own"])
+s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect("/run/rouge/accounts-ask")
+s.sendall(json.dumps({"method": "com.rougeos.Accounts.Change", "parameters": {"revision": row["revision"], "language": sys.argv[1]}}).encode() + b"\0")
+print(s.recv(65536).rstrip(b"\0").decode())
+"""
+# Before the name of a check that is F28's, not F14's.
+F28 = "F28: "
 checks, evidence, times = {}, [], [("", time.time())]
 
 
@@ -754,6 +773,35 @@ def run(user):
     fg.sh("systemctl kill -s CONT as-web")
     ended = wait(False, 200)
     note("sleep waits while an update that the service began runs, and no longer", began == (False, True) and ended, (began, ended))
+
+    # F28 (T2089): the round is made, and no other is due for a day. The person
+    # takes another language in Settings, while the session keeps its own.
+    with open(f"{WORK}/speak.py", "w") as f:
+        f.write(SPEAK)
+
+    def words(app=jobs.SPEAKS):
+        return fg.as_user(user, f"flatpak info --user {app}.Locale | sed -n 's/^ *Subdirectories: *//p'")[1].replace(",", ";").split(";")
+
+    def fetched():
+        return fg.as_user(user, "flatpak config --user --get extra-languages")[1]
+
+    def rounds():
+        return [j.get("step") for j in s.one("Watch")[0].get("jobs", []) if j.get("kind") == "update_all"]
+    put = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {jobs.SPEAKS}")
+    before, begun = (words(), rounds()), time.time()
+    changed = fg.as_user(user, f"python3 -I {WORK}/speak.py de_DE.UTF-8")
+    while "/de" not in words() and time.time() - begun < 60:
+        time.sleep(1)
+    took, after = round(time.time() - begun, 1), (words(), words("org.rouge.Test.WordsRt"), fetched())
+    note(f"{F28}a new language's files come at once", put[0] == 0 and "error" not in changed[1] and before[0] == ["/en"]
+         and all({"/de", "/en"} <= set(w) for w in after[:2]) and "de" in after[2], (put, before, changed, took, after, rounds()))
+    changed = fg.as_user(user, f"python3 -I {WORK}/speak.py ''")
+    for _ in range(20):
+        if "de" not in fetched():
+            break
+        time.sleep(0.5)
+    note(f"{F28}the computer's language again leaves no setting behind", "de" in after[2] and "error" not in changed[1] and "de" not in fetched(), (changed, fetched()))
+    fg.as_user(user, f"flatpak uninstall --user -y --noninteractive {jobs.SPEAKS}")
 
     # Flathub: a network with nothing behind it, then none at all.
     # The name service looks at the file every two seconds.

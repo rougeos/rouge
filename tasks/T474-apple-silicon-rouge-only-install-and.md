@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-27T18:30Z
+updated: 2026-12-27T18:37Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 - 2026-12-27T15:10Z Implemented and unit-tested T474 Phase 2 (--stage-als-cal) in hardware/apple/fwextract/ (85/85 tests pass): keeps apple/aop-als-cal.bin excluded from untrusted APFS extraction, reads only /var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin via openat O_NOFOLLOW|O_NONBLOCK (regular file, 1..=65536 bytes, clean skip if absent), checks sealed-firmware anti-shadowing, and atomically publishes apple/aop-als-cal.bin (0644) + manifest-als.json under .fwextract.lock without touching other subsystems. Waiting on os-coordinator to add usr/lib/rouge/area.d/rouge-{name}-*.conf to variant-check BOUND before wiring rouge-apple-fwextract-als.service and area.d conf in variants/apple/.
 - 2026-12-27T16:41Z Pushed mac/t474-als-biometrics (971660255) wiring area.d/rouge-apple-fwextract.conf, rouge-apple-fwextract-als.service, config.bst, allowed-paths, and fwextract.bst pin 62ed2c99d015ac6262c8ba17d8c9e853fe8c0c08 on top of fc0859799. Local BuildStream sandbox build passed; warm Apple variant-only CI run 52139148199 is in progress.
 - 2026-12-27T18:30Z Warm-intended Apple variant CI run 52139148199 on mac/t474-als-biometrics (971660255) passed all checks (lint sources, variant-check apple, bootc container lint, firmware check, initramfs_required, seal-image); handed to os-coordinator for D186 merge onto main.
+- 2026-12-27T18:37Z The branch is read by the OS coordinator: the unit, the service's folder and the two pins with all the code they bring in. It lands beside the thirteenth joint branch.

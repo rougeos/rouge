@@ -18,7 +18,6 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- rouge/compositor.bst
 - rouge/setup-rights.bst
 
 variables:

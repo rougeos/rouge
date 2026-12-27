@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (spec 34; tasks T208, T1317): a signed-in user's graphical
+# A person's session (spec 34; tasks T208, T1317): a signed-in user's graphical
 # session. The instance is the user's name: `systemctl start
 # rouge-session@NAME.service`, after the account service has opened the
 # user's folder (rouge-accounts signin).
@@ -71,12 +71,13 @@ NotifyAccess=main
 # fails a start that has no file.
 LoadCredential=permit:/run/rouge-session/%i.permit
 SetCredential=permit:none
-# --start open: a test session starts unlocked. The product's line has no such
-# word, and starts locked but for the permission (T1360).
-ExecStart=/usr/libexec/rouge-compositor --control --start open --cursor-theme /usr/share/icons/rouge
+# Locked but for the permission (T1360). The TEST image's drop-in
+# (40-rouge-test-open.conf, from test/session.bst) starts it open, with the
+# control socket.
+ExecStart=/usr/libexec/rouge-compositor --cursor-theme /usr/share/icons/rouge
 # No start on a terminal that another person's session or a text login holds,
 # and none before a process of root's holds it (rouge-terminal@N).
-ExecStartPre=+/usr/libexec/rouge-test/session/session-terminal %i
+ExecStartPre=+/usr/libexec/rouge/session/session-terminal %i
 # Root, all three (+: without it each line opens a PAM session of its own).
 # At a stop, before the compositor is signalled: the target down, so that the
 # apps and the desktop's helpers end while their compositor is still there.
@@ -84,9 +85,9 @@ ExecStartPre=+/usr/libexec/rouge-test/session/session-terminal %i
 # every READY=1: the manager's variables, the scope's weight, the marker that
 # brings graphical-session.target up. After every end of the compositor: the
 # target down, the dead sockets removed.
-ExecStartPost=+/usr/libexec/rouge-test/session/session-up %i
-ExecStop=+-/usr/libexec/rouge-test/session/session-down %i stop
-ExecStopPost=+-/usr/libexec/rouge-test/session/session-down %i
+ExecStartPost=+/usr/libexec/rouge/session/session-up %i
+ExecStop=+-/usr/libexec/rouge/session/session-down %i stop
+ExecStopPost=+-/usr/libexec/rouge/session/session-down %i
 Restart=on-failure
 RestartSec=1
 RestartMode=direct
