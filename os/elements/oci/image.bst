@@ -42,3 +42,5 @@ variables:
   - variant == "apple":
       variant-id: apple
       variant-name: development, Apple Silicon
+      # linux-firmware's brcm/ and cypress/ are left out (rouge/firmware.bst).
+      firmware-check-options: --absent brcm/ --absent cypress/

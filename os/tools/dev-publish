@@ -18,9 +18,14 @@ disks (D189, task T214).
                                                key in the file KEY, only when those
                                                images are these two digests (the
                                                ones this run built; task T1546)
+  os/tools/dev-publish sign REF TAG KEY PASSPHRASE DIGEST
+                                               the same for one image of a
+                                               hardware variant, REF:TAG, only
+                                               when it is this digest
   os/tools/dev-publish verify REF INDEX [--keys DIR]
                                                read back what REF holds at INDEX,
-                                               the index and each image, with the
+                                               the index and each image (or the
+                                               one image a digest is), with the
                                                policy inside each image (needs
                                                root and podman); DIR: public keys
                                                that stand in for the image's own
@@ -38,6 +43,9 @@ disks (D189, task T214).
                                                of them published in PUBLISHED (REF
                                                when not given), and none of what
                                                `latest` there lists was dropped
+  os/tools/dev-publish variant-steps REF NAME  before the tag NAME moves: every
+                                               version that no computer may skip
+                                               is published as REF:NAME-VERSION
   os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
   os/tools/dev-publish self-test               the decisions, without a registry
 
@@ -64,6 +72,11 @@ D194 has it for a person), is a pre-release whose
 files are replaced only after `latest` moved (base.yml's dev-tag job), so that
 what is downloaded is always an image every test of its run passed; its git
 tag is moved to the commit of the files, so that its source archive matches.
+
+A hardware variant's development image (task T1877) is one aarch64 image in
+the same package, under tags of its own: REF:SHA-apple, the moving tag
+REF:apple (os/tools/lab-tag --profile apple) and REF:apple-VERSION. It is
+signed and read back as the index is, and pruned by the same rules.
 
 What is pruned. A version of the package is deleted only when every one of
 its tags is a commit tag (SHA, SHA-x86_64 or SHA-aarch64) of a commit older
@@ -107,15 +120,18 @@ RELEASE = "rouge-dev"
 # The name the image's policy asks a signature of.
 PUBLISHED = "ghcr.io/rougeos/rouge-dev"
 MOVING = "latest"
+# The hardware variants whose development image is published beside the generic
+# one, each under tags of its own: SHA-NAME, NAME and NAME-VERSION.
+VARIANT_TAGS = ("apple",)
 KEEP_DAYS = 30
 PRUNE_MAX = 20
 ARCHES = {"x86_64": "amd64", "aarch64": "arm64"}
 OCI_INDEX = "application/vnd.oci.image.index.v1+json"
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
-COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64))?$")
+COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64|%s))?$" % "|".join(VARIANT_TAGS))
 # A version tag (D194, task T325; os/files/update/rouge_version.py).
-VERSION_TAG = re.compile(r"^1\.\d{8}\.[1-9]\d{0,9}$")
+VERSION_TAG = re.compile(r"^(?:(?:%s)-)?1\.\d{8}\.[1-9]\d{0,9}$" % "|".join(VARIANT_TAGS))
 # Each file of a Release must be under 2 GiB (GitHub's documentation); the
 # disk job fails above this, before it is anywhere near.
 RELEASE_FILE_MAX = int(1.9 * 2**30)
@@ -328,12 +344,21 @@ def only_these(index_doc, digests, ref):
         raise Fault(f"{ref} holds {got}, and this run built {list(digests)}: nothing is signed")
 
 
+def only_this(got, doc, digest, ref):
+    """only_these, for one image."""
+    if "manifests" in doc or got != digest:
+        raise Fault(f"{ref} is {'an index' if 'manifests' in doc else got}, and this run built {digest}: nothing is signed")
+
+
 def sign(ref, commit, key, passphrase, digests):
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
         raise Fault(f"not a run of main: {ref} is not signed")
     body, doc = Registry(ref).manifest(commit)
     before = sha(body)
-    only_these(doc, digests, f"{ref}:{commit}")
+    if len(digests) == 1:
+        only_this(before, doc, digests[0], f"{ref}:{commit}")
+    else:
+        only_these(doc, digests, f"{ref}:{commit}")
     host = ref.split("/", 1)[0]
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "sign.yaml"), "w") as f:
@@ -352,7 +377,7 @@ def sign(ref, commit, key, passphrase, digests):
             if not local(ref):
                 subprocess.run(["skopeo", "logout", host], capture_output=True)
     after = read_back(lambda: Registry(ref).manifest(commit)[0], Registry(ref).manifest(before)[0], f"{ref}:{commit}")
-    print(f"signed {ref}:{commit} @ {after}, the index and its images")
+    print(f"signed {ref}:{commit} @ {after}" + ("" if len(digests) == 1 else ", the index and its images"))
 
 
 def from_image(image, folder):
@@ -402,11 +427,14 @@ def index_signed(ref, digest, keys, folder):
 
 
 def verify(ref, digest, stand_in=None):
-    """The index at DIGEST and each of its images, taken only as a computer
-    with that image would take them."""
+    """The index at DIGEST and each of its images (or the one image DIGEST is,
+    a hardware variant's), taken only as a computer with that image would take
+    them."""
     reg = Registry(ref)
-    children = [m["digest"] for m in reg.manifest(digest)[1].get("manifests", [])]
-    if len(children) != len(ARCHES):
+    top = reg.manifest(digest)[1]
+    one_image = "manifests" not in top
+    children = [digest] if one_image else [m["digest"] for m in top["manifests"]]
+    if not one_image and len(children) != len(ARCHES):
         raise Fault(f"{ref}@{digest} is not an index of {len(ARCHES)} images")
     tls = ["--src-tls-verify=false"] if local(ref) else []
     read, checked = "localhost/dev-verify:read", "localhost/dev-verify:checked"
@@ -438,7 +466,7 @@ def verify(ref, digest, stand_in=None):
                 taken(made, conf, policy, ["--preserve-digests", *tls, f"docker://{ref}@{child}",
                                            f"containers-storage:{checked}"], f"{ref}@{child} is refused")
                 print(f"{ref}@{child}: taken with the image's policy")
-                if n == 0:
+                if n == 0 and not one_image:
                     index_signed(ref, digest, [m["transports"]["docker"][ref][0]["keyPath"] for m in made], out)
                     print(f"{ref}@{digest}: the index is signed with one of the image's keys")
             finally:
@@ -578,6 +606,21 @@ def check_steps(ref, commit, published):
     print(f"steps: {','.join(steps) or 'none'}" + ("" if latest else f" ({published}:{MOVING} does not exist yet)"))
 
 
+def check_variant_steps(ref, name):
+    """Before the variant's tag NAME moves: its computers look for a version
+    they may not skip as REF:NAME-VERSION, and one that is not there stops
+    them for good."""
+    reg = Registry(ref)
+    for version in listed_here():
+        there = image_at(reg, f"{name}-{version}")
+        labels = (there[1] if there else {}).get(ARCHES["aarch64"]) or {}
+        if (labels.get(VERSION_LABEL), labels.get(VARIANT_LABEL)) != (version, f"test-{name}"):
+            raise Fault(f"{version} is listed as not to be skipped and {ref}:{name}-{version} is not that version of "
+                        "the variant")
+        print(f"{ref}:{name}-{version} is published")
+    print(f"variant-steps: {name} has every listed version")
+
+
 def kept_for_ever(reg, steps, latest):
     """The digests `prune` never deletes: every listed version's index and
     images. `latest`: image_at's answer for it."""
@@ -590,6 +633,9 @@ def kept_for_ever(reg, steps, latest):
         if there is None:
             raise Fault(f"{v} is listed as not to be skipped and has no version tag: nothing is pruned")
         out |= there[0]
+        for name in VARIANT_TAGS:
+            there = image_at(reg, f"{name}-{v}")
+            out |= there[0] if there else set()
     return out
 
 
@@ -846,6 +892,10 @@ def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DA
         if MOVING in tags or v["name"] == latest or v["name"] in latest_children:
             keep.append((v, f"held by {MOVING}"))
             continue
+        held = [t for t in VARIANT_TAGS if t in tags]
+        if held:
+            keep.append((v, f"held by {held[0]}"))
+            continue
         if v["name"] in steps:
             keep.append((v, "a version no computer may skip"))
             continue
@@ -1071,6 +1121,27 @@ def self_test():
     why = {v["id"]: r for v, r in keep}
     check("prune: a version tag alone keeps it", "no commit tag" in why.get(12, ""), True)
     check("prune: a young commit's index with its version tag is kept", "younger" in why.get(13, ""), True)
+    # A hardware variant's tags (T1877).
+    mt = [{"id": 21, "name": D(21), "tags": [f"{A}-apple", "apple-1.20261101.2000"]},
+          {"id": 22, "name": D(22), "tags": [f"{A}-apple", "apple"]},
+          {"id": 23, "name": D(23), "tags": [f"{B}-apple", "apple-1.20261219.2500"]},
+          {"id": 24, "name": D(24), "tags": ["apple-1.20261101.2001"]},
+          {"id": 25, "name": D(25), "tags": [f"{A}-other"]}]
+    delete, keep = prune_plan(mt, None, set(), ct, now)
+    check("prune: only a variant's old image that no moving tag holds is deleted",
+          sorted(v["id"] for v, _ in delete), [21])
+    check("prune: what `apple` holds is said", dict((v["id"], r) for v, r in keep).get(22), "held by apple")
+    one = {"config": {}, "layers": []}
+
+    def signs_one(got, doc, digest):
+        try:
+            only_this(got, doc, digest, "r:s")
+            return True
+        except Fault:
+            return False
+    check("signed: only the one image this run built",
+          [signs_one("sha256:aa", one, "sha256:aa"), signs_one("sha256:bb", one, "sha256:aa"),
+           signs_one("sha256:aa", {"manifests": []}, "sha256:aa")], [True, False, False])
     # Versions no computer may skip (T1489).
     s1, s2, s3, now_v = "1.20261101.2000", "1.20261201.2500", "1.20261210.2600", "1.20261224.3000"
     img = lambda ver, steps=None, variant="test": {a: dict({VERSION_LABEL: ver, VARIANT_LABEL: variant},  # noqa: E731
@@ -1196,8 +1267,10 @@ def main():
             check_size(a[1])
         elif len(a) == 3 and a[0] == "index":
             index(a[1], a[2])
-        elif len(a) == 7 and a[0] == "sign":
+        elif len(a) in (6, 7) and a[0] == "sign":
             sign(a[1], a[2], a[3], a[4], a[5:])
+        elif len(a) == 3 and a[0] == "variant-steps":
+            check_variant_steps(a[1], a[2])
         elif len(a) == 3 and a[0] == "verify":
             verify(a[1], a[2])
         elif len(a) == 5 and a[0] == "verify" and a[3] == "--keys":

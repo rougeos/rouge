@@ -1916,6 +1916,16 @@ def variant(path=None):
     return None
 
 
+def version_tag(version, variant_id):
+    """The tag a published VERSION has for this machine's images. A hardware
+    variant's development images are in the same package under tags of its own
+    (VARIANT_ID test-NAME: NAME-VERSION); REPOSITORY:VERSION is the generic
+    one, which its computers must not take (task T1877)."""
+    if isinstance(variant_id, str) and variant_id.startswith("test-"):
+        return f"{variant_id[len('test-'):]}-{version}"
+    return version
+
+
 def versions_first(new, running):
     """The versions the target's list has this machine install before it,
     oldest first; ValueError when the list is not one. A target without a
@@ -1952,7 +1962,8 @@ def step_between(c):
                           f"Nothing was changed.")
         if transport != "registry":
             raise missing
-        s = dict(c, target=(transport, f"{repository(name)}:{version}"))
+        tag = version_tag(version, c.get("variant") or variant())
+        s = dict(c, target=(transport, f"{repository(name)}:{tag}"))
         try:
             step_target(s)
         except Stop as e:
@@ -5010,7 +5021,7 @@ def self_test_between(check):
         return json.dumps({"config": {"digest": sha256(cfg)}, "layers": [{"size": 10}]}).encode(), cfg
 
     def run_it(running, newest, tags=(), aside=None, form="hand", same=True, transport="registry", kept=None,
-               unread=False, has_staged=None):
+               unread=False, has_staged=None, variant_id="test"):
         """step_target, step_new and step_between over a registry that holds
         `newest` as :latest and `tags` ({version: image}); (context, Stop or None)."""
         base = "r.example:5000/os"
@@ -5042,7 +5053,7 @@ def self_test_between(check):
         rec["set_aside"] = aside
         c = {"form": form, "arch": "arm64", "target": (transport, base + ":latest"), "same_name": same,
              "dep": {"running": None if running is None else v(A, running, FA), "staged": v(has_staged, V[20]), "kept": v(kept and kept[0], kept and kept[1])},
-             "record": rec, "records": Records_(), "variant": "test", "read": read,
+             "record": rec, "records": Records_(), "variant": variant_id, "read": read,
              "read_config": read_config, "asked": asked, "written": written}
         with contextlib.redirect_stdout(io.StringIO()) as out:
             try:
@@ -5102,6 +5113,11 @@ def self_test_between(check):
                   lambda: s is not None and s.code == 1 and str(s) == said and "then" not in c)
     check("T1489: what was read says why another variant is refused",
           lambda: "'apple'" in run_it(V[10], newest, {V[20]: image(V[20], variant="apple")})[0]["said"])
+    mac = {f"apple-{V[20]}": image(V[20], variant="test-apple"), V[20]: stone}
+    c, s = run_it(V[10], image(V[30], V[20], variant="test-apple"), mac, variant_id="test-apple")
+    check("T1877: a variant's computer finds the listed version under the variant's own tag",
+          lambda: s is None and taken(c) == V[20] and f"docker://r.example:5000/os:apple-{V[20]}" in c["asked"]
+          and f"docker://r.example:5000/os:{V[20]}" not in c["asked"])
     for bad in ("x", f"{V[20]},{V[10]}", V[30], V[40], ""):
         c, s = run_it(V[10], image(V[30], bad), tag)
         if bad:

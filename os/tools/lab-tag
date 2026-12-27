@@ -13,6 +13,9 @@ that this run of main pushed and tested, or say why not (task T214).
   os/tools/lab-tag --profile dev move|check SHA DIGEST
                                       the same for the dev image's tag,
                                       ghcr.io/rougeos/rouge-dev:latest (D189)
+  os/tools/lab-tag --profile apple move|check SHA DIGEST [VERSION]
+                                      the same for the Mac's development image,
+                                      ghcr.io/rougeos/rouge-dev:apple (T1877)
   LAB_TAG_REF=localhost:5000/NAME os/tools/lab-tag [--profile P] rehearse SHA DIGEST
                                       the decision and the copy against a
                                       registry on this machine (only), with
@@ -45,6 +48,12 @@ DIGEST being the index of both architectures that base.yml's dev-tag job
 pushed as rouge-dev:SHA. It needs every job above and base.yml's jobs
 dev-x86_64 and dev-aarch64 (dev.yml: both installer disks, the arm64 start
 and its Release file); the move copies the whole index. The rule is the same.
+
+The apple profile (task T1877): the tag `apple` of the same package, one
+aarch64 image, its commit's tag SHA-apple and its version tag apple-VERSION.
+base.yml's Mac jobs only run by hand, and take long enough that main moves
+under them, so a run started by hand at any commit of main may move it; that
+it never goes backwards is the graph's rule above.
 
 The version tag (D194, task T325). With VERSION (1.<UTC date>.<N> of the
 run's commit, from base.yml's plan job), the image is also tagged
@@ -83,8 +92,16 @@ LAB_REQUIRED = ("image-x86_64", "image-products-x86_64", "image-aarch64", "lint-
 
 
 class Profile:
-    def __init__(self, ref, tag, required, copy_all):
+    def __init__(self, ref, tag, required, copy_all, commit_suffix="", version_prefix="", any_commit=False):
         self.ref, self.tag, self.required, self.copy_all = ref, tag, required, copy_all
+        # What a commit's tag is after its 40 digits, and what stands before a
+        # version tag; any_commit: a run by hand need not be at main's head.
+        self.commit_suffix, self.version_prefix, self.any_commit = commit_suffix, version_prefix, any_commit
+
+
+# base.yml's jobs that the Mac's image must have passed, and only those: its
+# run may be of the variant alone.
+APPLE_REQUIRED = ("lint-sources", "variant-aarch64", "variant-dev", "dev-sign")
 
 
 # lab: the lab's image, one x86_64 manifest. dev: the TEST/dev image (D189),
@@ -95,6 +112,7 @@ class Profile:
 PROFILES = {
     "lab": Profile("ghcr.io/rougeos/rouge-lab", "lab", LAB_REQUIRED, False),
     "dev": Profile("ghcr.io/rougeos/rouge-dev", "latest", LAB_REQUIRED + ("dev-x86_64", "dev-aarch64"), True),
+    "apple": Profile("ghcr.io/rougeos/rouge-dev", "apple", APPLE_REQUIRED, False, "-apple", "apple-", True),
 }
 PROFILE = PROFILES["lab"]
 REF = PROFILE.ref
@@ -136,7 +154,7 @@ def relation(is_ancestor, a, b):
 REQUIRED = LAB_REQUIRED
 
 
-def decide_run(*, event, ref, sha, main_tip, results, required=None):
+def decide_run(*, event, ref, sha, main_tip, results, required=None, any_commit=False):
     """Whether this run may move the tag at all: ('go' | 'hold', reason).
 
     event, ref  the run's trigger and ref; sha its commit; main_tip main's
@@ -151,6 +169,8 @@ def decide_run(*, event, ref, sha, main_tip, results, required=None):
         return "go", "a push to main with every job passed"
     if event == "workflow_dispatch" and sha == main_tip:
         return "go", "a full run of main's head, started by hand"
+    if event == "workflow_dispatch" and any_commit:
+        return "go", "a run of main, started by hand"
     if event == "workflow_dispatch":
         return "hold", f"a run started by hand at {sha[:10]}, not main's head ({main_tip[:10]})"
     return "hold", f"a run started by {event}"
@@ -234,13 +254,19 @@ def manifest_digest(tag):
     raise Unknown(f"reading {REF}:{tag}: {err.strip()[-300:]}")
 
 
+def commit_of(tag, suffix):
+    """The commit a tag names when it is that commit's: 40 digits and SUFFIX."""
+    c = tag[:40]
+    return c if tag == c + suffix and len(c) == 40 and all(ch in "0123456789abcdef" for ch in c) else None
+
+
 def commit_tags():
     r = run("skopeo", "list-tags", "--retry-times", "3", *tls(), f"docker://{REF}")
     if r.returncode:
         raise Unknown(f"listing the tags of {REF}: {r.stderr.strip()[-300:]}")
     import json
     tags = json.loads(r.stdout)["Tags"]
-    return [t for t in tags if len(t) == 40 and all(ch in "0123456789abcdef" for ch in t)]
+    return [(commit_of(t, PROFILE.commit_suffix), t) for t in tags if commit_of(t, PROFILE.commit_suffix)]
 
 
 def git_is_ancestor(a, b):
@@ -270,9 +296,9 @@ def facts(sha, digest, main="FETCH_HEAD"):
     lab = manifest_digest(TAG)
     holders = {}
     if lab is not None and lab != digest:
-        for t in commit_tags():
+        for commit, t in commit_tags():
             if manifest_digest(t) == lab:
-                holders[t] = relation(git_is_ancestor, t, sha)
+                holders[commit] = relation(git_is_ancestor, commit, sha)
     return dict(digest=digest, on_main=on_main, lab=lab, holders=holders)
 
 
@@ -438,7 +464,7 @@ def self_test():
     expect("a rerun of the same commit holds", decide(digest=D(4), on_main=True, lab=D(3), holders={"x": "same"}), "hold")
     # The dev image's moving tag (D189): rouge-dev:latest, an index of both
     # architectures, which needs every lab job and the dev jobs.
-    dev, lab = PROFILES["dev"], PROFILES["lab"]
+    dev, lab, apple = PROFILES["dev"], PROFILES["lab"], PROFILES["apple"]
     for name, got, want in (("dev's image", dev.ref, "ghcr.io/rougeos/rouge-dev"), ("dev's tag", dev.tag, "latest"),
                             ("lab's image", lab.ref, "ghcr.io/rougeos/rouge-lab"), ("lab's tag", lab.tag, "lab")):
         fails += got != want
@@ -469,14 +495,32 @@ def self_test():
                       ".github", "workflows", "base.yml")
     if os.path.exists(wf):
         text = open(wf).read()
-        for job, prof in (("dev-tag", dev),):
+        for job, prof in (("dev-tag", dev), ("variant-tag", apple)):
             m = re.search(rf"^  {job}:\n(?:    .*\n)*?    needs: \[([^\]]*)\]", text, re.M)
             needs = {n.strip() for n in m.group(1).split(",")} if m else set()
             missing = [j for j in prof.required if j not in needs]
             fails += bool(missing) or not m
             print(f"{'ok  ' if m and not missing else 'FAIL'} base.yml's {job} needs every job of its rule"
                   + (f": missing {', '.join(missing)}" if missing else "" if m else ": its needs not found"))
-    for name, prof, want in (("dev copies the whole index", dev, True), ("lab copies its one manifest", lab, False)):
+    # The Mac's image (T1877).
+    ok_apple = {j: "success" for j in apple.required}
+    for name, got, want in (("apple's image", apple.ref, dev.ref), ("apple's tag", apple.tag, "apple"),
+                            ("apple's commit tag", commit_of("a" * 40 + "-apple", apple.commit_suffix), "a" * 40),
+                            ("apple's: a generic commit tag is not one", commit_of("a" * 40, apple.commit_suffix), None),
+                            ("dev's: apple's commit tag is not one", commit_of("a" * 40 + "-apple", dev.commit_suffix), None),
+                            ("apple's version tag", apple.version_prefix + "1.20261227.1", "apple-1.20261227.1")):
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} profile: {name} is {got} (want {want})")
+    expect("apple: a run by hand of an older commit of main goes", decide_run(event="workflow_dispatch",
+           ref="refs/heads/main", sha="b" * 40, main_tip=tip, results=ok_apple, required=apple.required,
+           any_commit=apple.any_commit), "go")
+    expect("apple: a branch holds", decide_run(event="workflow_dispatch", ref="refs/heads/base/x", sha=tip, main_tip=tip,
+           results=ok_apple, required=apple.required, any_commit=True), "hold")
+    for job in apple.required:
+        expect(f"apple: {job} failed holds", decide_run(event="workflow_dispatch", ref="refs/heads/main", sha=tip,
+               main_tip=tip, results=dict(ok_apple, **{job: "failure"}), required=apple.required, any_commit=True), "hold")
+    for name, prof, want in (("dev copies the whole index", dev, True), ("lab copies its one manifest", lab, False),
+                             ("apple copies its one manifest", apple, False)):
         got = "--all" in copy_args(prof, prof.ref, D(1))
         fails += got != want
         print(f"{'ok  ' if got == want else 'FAIL'} copy: {name} (--all {got}, want {want})")
@@ -558,7 +602,8 @@ def main():
         return 2
     import json
     tag = TAG if name == "lab" else f"{name} tag ({TAG})"
-    print(f"this run: {REF}:{sha} @ {digest or '(no digest)'}")
+    print(f"this run: {REF}:{sha}{PROFILE.commit_suffix} @ {digest or '(no digest)'}")
+    version_tag = PROFILE.version_prefix + version
     try:
         if mode == "rehearse":
             # This checkout's head stands for main's, and this machine's
@@ -571,7 +616,8 @@ def main():
             main_ref = "FETCH_HEAD"
             results = {k: v.get("result") for k, v in json.loads(os.environ.get("NEEDS") or "{}").items()}
             go, why = decide_run(event=os.environ.get("GITHUB_EVENT_NAME", ""), ref=os.environ.get("GITHUB_REF", ""),
-                                 sha=sha, main_tip=tip, results=results, required=PROFILE.required)
+                                 sha=sha, main_tip=tip, results=results, required=PROFILE.required,
+                                 any_commit=PROFILE.any_commit)
         print(f"this run may move the tag: {go} ({why})")
         if go != "go":
             mode = "check"
@@ -588,11 +634,11 @@ def main():
         # written, so a run that may not publish reads nothing more.
         labels, held = [], None
         if version and go == "go" and verdict != "stop":
-            labels, held = image_versions(digest), manifest_digest(version)
+            labels, held = image_versions(digest), manifest_digest(version_tag)
         vdo, vwhy = decide_version(go=go, verdict=verdict, version=version, labels=labels,
                                    held="same" if held == digest else held)
         if version:
-            print(f"version tag {REF}:{version}: {vdo} ({vwhy})")
+            print(f"version tag {REF}:{version_tag}: {vdo} ({vwhy})")
         if vdo == "stop":
             verdict, why = "stop", vwhy
     except Unknown as e:
@@ -604,13 +650,13 @@ def main():
         return 1
     if vdo == "write" and mode in ("move", "rehearse"):
         try:
-            move(digest, version)
+            move(digest, version_tag)
         except Unknown as e:
             print(f"::error title={tag}::version tag: {e}")
             return 1
-        print(f"version_tag=written {REF}:{version} ({digest})")
+        print(f"version_tag=written {REF}:{version_tag} ({digest})")
     elif vdo == "write":
-        print(f"version_tag=would write {REF}:{version} ({digest})")
+        print(f"version_tag=would write {REF}:{version_tag} ({digest})")
     elif version:
         print(f"version_tag=not written ({vwhy})")
     if mode in ("move", "rehearse") and verdict == "move":
