@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T08:56Z
+updated: 2026-12-27T13:02Z
 blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
 ---
 
@@ -137,3 +137,7 @@ Lean: 1
 - 2026-12-27T08:42Z The full run of the tenth joint branch has ended with SP1 to SP6 green. It lands as soon as five installer parts, cancelled by mistake, have run again.
 - 2026-12-27T08:42Z blocked: Lands on main with the tenth joint branch, which waits for run 52081250835. Then it only writes down on the test PC, over real use, before anything is refused.
 - 2026-12-27T08:56Z blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
+- 2026-12-27T13:02Z First reading on a real computer: the test PC with its Nvidia card, image 1.20261227.6703, half an hour of use with the desktop, Files, Chromium and LibreOffice.
+  - The rule wrote nine lines, all of one kind: the Nvidia graphics driver makes a piece of code in memory and loads it, in the compositor and in our own apps.
+  - Nothing else: no program of the system was written down by mistake, and the apps in their sandbox do not appear.
+  - So refusing would stop the desktop on an Nvidia card. The driver's case needs an answer before the rule refuses anything, beside the readings on the other computers.

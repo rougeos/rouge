@@ -1,12 +1,11 @@
 ---
 id: T1966
 title: Desktop: the thirty-seventh version in the image
-status: in-progress
+status: done
 owner: T1894's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:56Z
-blocked: On main. Left: the sign-in screen's own keyboard, seen on the published image.
+updated: 2026-12-27T13:02Z
 parent: T1894
 ---
 
@@ -52,3 +51,9 @@ The thirty-sixth version is skipped.
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835). Then the sign-in screen's own keyboard, seen on an image.
 - 2026-12-27T08:56Z checked: A full run is green
 - 2026-12-27T08:56Z blocked: On main. Left: the sign-in screen's own keyboard, seen on the published image.
+- 2026-12-27T13:02Z done
+
+## Result
+
+The thirty-seventh desktop is on main and in the published image 1.20261227.6703; on an image a person signs in, and the sign-in ends on the desktop's own word.
+Not shown, and not of this desktop: the sign-in screen's own keyboard. The screen has no names and no password field yet, only the padlock; looked at on the test PC. The point stays open in T1776 and is seen when the sign-in screen of T1276 is in an image.

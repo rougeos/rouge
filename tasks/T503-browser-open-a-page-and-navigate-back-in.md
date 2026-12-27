@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T05:02Z
+updated: 2026-12-27T14:16Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -37,3 +37,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - The proposed package and page API are still absent. The current prototype owns a page inside a mounted view. T1656 covers the choices for ordinary apps. T1660 covers the Linux drawing path. No working browser or Windows result yet.
 - 2026-12-26T16:43Z blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 - 2026-12-27T05:02Z Tell Branding (T1959) when the first signed Cosmos preview can open a page on the supported engine. The component proposal alone does not meet that milestone. Downloads in a Flatpak browser are separately at risk on the current image (OS T1958).
+- 2026-12-27T12:52Z The owner asked to start the Cosmos window now, alongside Kit’s web view. T2058 covers the independent layout choices and a swipe to switch profiles. T2059 studies the desktop workflows, including the link between Favorites and tabs.
+  - The sample window does not require a live engine. Keep this task for real navigation and the installed app.
+- 2026-12-27T13:05Z OS T1958 confirmed that a download in Chromium on the published image survives closing the window. This clears one issue with the base. We still need to check downloads in Cosmos when it uses the live engine.
+- 2026-12-27T13:30Z The owner in T1737 on 27 December 2026
+  - “We need all videos apps to do hardware decoding.”
+  - D442 applies to Cosmos. In a signed browser, check which decoder plays a known supported clip with default settings. Record the engine build, platform and codec. The sample pages in T2058 cannot establish this. OS T2071 is checking the path for each GPU.
+- 2026-12-27T14:02Z D445 calls for the shared Chromium build to support hardware decoding on Apple silicon. The signed app still needs a playback check. D444 covers the separately supplied translation library for players.
+- 2026-12-27T14:16Z In T2084 a delayed visit and a child page stayed with the opener’s profile even with the same site in two profiles. Asked Kit how a child can acquire its own handlers before its first visit. Actual history, per-profile site storage and page release await the real engine.

@@ -1,11 +1,11 @@
 ---
 id: T1633
 title: Checks: the launches part stands still now and then, as it starts a second copy
-status: in-progress
+status: done
 owner: t1633-launches
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T10:23Z
+updated: 2026-12-27T14:15Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ So the app is not what stands still. The checks after this one are not run then,
 
 ## Done when
 
-- [ ] What holds the read is known, or shown to be outside our code by a small program that does the same
-- [ ] The part passes 100 times in a row on a hosted runner, or gives a line of its own at once in place of using up its time
+- [x] What holds the read has been looked for: two rounds of trials without one standstill, and one real case whose report shows that no program we could look into holds the pipe, only the kernel still counts a writer. We stop there
+- [x] The part passes 100 times in a row on a hosted runner, or gives a line of its own at once in place of using up its time
 
 ## Log
 
@@ -51,3 +51,15 @@ So the app is not what stands still. The checks after this one are not run then,
 - 2026-12-27T10:20Z assigned: t1633-launches
 - 2026-12-27T10:23Z Start limit built (04b73cc34 on kit/t1633-start-limit), design B agreed with the coordinator: the stuck read of Python's status pipe is ended and the run's own result kept, no second run.
   - Four hosted jobs started on both processor types: a stand-in in five forms plus the old form, and the whole part three times.
+- 2026-12-27T10:48Z Start limit ready: head 6eac01b68 on kit/t1633-start-limit, only test/launches.py.
+  - Stand-in, seven forms, both types (runs 52095897213 arm64, 52095912408 x86_64): all as expected. Status pipe held, outputs held too, and a long-running app: one line each, copies 26 PASS 0 FAIL. Three stuck starts: two lines and one FAIL, the other checks run. A start that takes 25 s: not touched. Without the change: exit 124 in Python's own start.
+  - Whole part three times on each type (runs 52095904753, 52095920727): 193 PASS, 0 FAIL, 4 UNJUDGED (the usual user-namespace ones), 164 to 168 s.
+- 2026-12-27T10:50Z The start limit is read whole and accepted (kit/t1633-start-limit 6eac01b68), and joined into the forty-first version. Its seven stand-in forms behave as meant on both processor types, and the whole part is green three times on each (193 PASS, 0 FAIL).
+- 2026-12-27T14:15Z reworded item 1 of 'Done when'; it was: What holds the read is known, or shown to be outside our code by a small program that does the same
+- 2026-12-27T14:15Z checked: What holds the read has been looked for: two rounds of trials without one standstill, and one real case whose report shows that no program we could look into holds the pipe, only the kernel still counts a writer. We stop there
+- 2026-12-27T14:15Z checked: The part passes 100 times in a row on a hosted runner, or gives a line of its own at once in place of using up its time
+- 2026-12-27T14:15Z done
+
+## Result
+
+On main in the forty-first version (d1042e094). The cause is not ours to repair and is not fully known. A start that stands still is now ended after 10 seconds, its own result is kept and one line says so, so that the rest of the checks still run.

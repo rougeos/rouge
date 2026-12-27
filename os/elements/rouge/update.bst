@@ -28,6 +28,13 @@ config:
   - install -Dm755 rouge-update "%{install-root}%{bindir}/rouge-update"
   # The version helper (D194, task T325), which rouge-update imports from here.
   - install -Dm644 rouge_version.py "%{install-root}%{indep-libdir}/rouge/update/rouge_version.py"
+  # The signing key of a generation and its withdrawal (D440, task T1937).
+  - install -Dm644 rouge_signer.py "%{install-root}%{indep-libdir}/rouge/update/rouge_signer.py"
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-update-keys.service
+  # The notices that withdraw a signing key (os/files/update/dbx/README): the
+  # folder, and whatever *.auth it holds.
+  - install -d "%{install-root}%{indep-libdir}/rouge/update/dbx"
+  - for f in dbx/*.auth; do if [ -e "$f" ]; then install -m644 -t "%{install-root}%{indep-libdir}/rouge/update/dbx" "$f"; fi; done
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-update.service rouge-update.timer rouge-update-then.service
   # The versions no computer may skip (task T1489): sealing reads this copy.
   - install -Dm644 steps "%{install-root}%{indep-libdir}/rouge/update/steps"

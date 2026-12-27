@@ -238,6 +238,8 @@ desktop's program does not run.
 
 ## 10. One question for the owner
 
+**Answered on 2026-12-27: the first** ([D256](../../../decisions/D256-notifications-stay-a-week.md)). With it, the owner asked that apps clear their own notices when they no longer matter (section 6, "when the app takes it back"), and that one that was cleared can be found for a little longer (T2072, not designed yet). So "a row goes when the person clears it" in section 6 will change with that.
+
 **How long should the column keep a notice that you did not clear?**
 
 1. **A week, then it goes by itself** (my lean): the column stays short, and what matters is seen within days.

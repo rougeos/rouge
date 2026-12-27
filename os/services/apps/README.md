@@ -24,7 +24,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/halves.rs` | an install and an update in two halves, a removal and the cleaning: both ends |
 | `src/framework.rs` | whether an app and its framework fit |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
-| `src/bus.rs` | five errands on the buses and to `rouge-answers`: both ends |
+| `src/bus.rs` | four errands on the buses and to `rouge-answers`: both ends |
 | `src/hold.rs` | when the computer's idle sleep waits for an update |
 | `src/landlock.rs` | how the units without mounts close the person's files to themselves |
 | `src/lock.rs` | Flatpak's own locks, taken as it takes them |
@@ -40,7 +40,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 - The first holds Flatpak's `repo-lock` from before it shuts itself in. Flatpak takes the file away when nobody holds it, and a Landlock rule is for the file it was made with.
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.
 
-**The bus is a third unit's**, `rouge-apps-bus`, with five errands: the session's bus reads its service files again, is this connection one that costs, does the login service say that nobody uses the computer, and the two below.
+**The bus is a third unit's**, `rouge-apps-bus`, with four errands: the session's bus reads its service files again, does the login service say that nobody uses the computer, and the two below. Whether the connection is one that costs is in the file of `rouge-network` ([os/services/network](../network/README.md)), which the service reads itself.
 
 **The hold on sleep is a fourth unit's**, `rouge-apps-hold`: `systemd-inhibit` with fixed words, there as long as the service's connection to it and five minutes at the most. It takes a block on idle only, which any of the person's programs may take anyway.
 
@@ -87,7 +87,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - A maker's script runs in Flatpak's own sandbox, without the person's files and without a network, under the same filter.
   - **What stays open:** the person's files. A fault that took it over could read and change them. It could send them nowhere. A `flatpak install` in a terminal has the same open, with the network and the bus.
   - It is ended after an hour. A cut is safe: Flatpak puts a build in place with one rename.
-- **`rouge-apps-bus`.** One errand for each process, one of five fixed words, and apps' ids. An id is held to the same rule as everywhere. A fault in the service could have answers forgotten, which are then asked again. It cannot give one: the socket of `rouge-answers` is closed to the service's unit, the apps, what the session starts of them (`exports`) and the person's own rules are read-only there, and no errand says yes. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
+- **`rouge-apps-bus`.** One errand for each process, one of four fixed words, and apps' ids. An id is held to the same rule as everywhere. A fault in the service could have answers forgotten, which are then asked again. It cannot give one: the socket of `rouge-answers` is closed to the service's unit, the apps, what the session starts of them (`exports`) and the person's own rules are read-only there, and no errand says yes. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
 - **`rouge-apps-hold`.** It reads its connection, and what is sent there goes nowhere. Any program of the person may connect. The worst of them holds off the idle sleep for as long as it keeps asking, five minutes at a time, which the portal's `Inhibit` and `systemd-inhibit` let it do anyway.
 - **What comes under an id that is kept for the system's own apps** stops the job, also when it is only a part that the app would bring.
 - **All three take a task only from the person's own unsandboxed programs**, by the same check as the service, before they read anything of it. Such a program can ask them directly. It can do nothing with them that it could not do with `flatpak`.

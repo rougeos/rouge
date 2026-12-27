@@ -6,7 +6,7 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D544]
+refined_by: [D544, D255, D445]
 specs:
   - specs/13-app-framework.md
   - specs/00-vision.md
@@ -86,5 +86,6 @@ Nothing. Does not change D58: apps are still drawn by the native renderer.
 ## Where the detail lives
 
 [D544](D544-standalone-apps.md) names the browser Cosmos and confirms standalone distribution.
+[D255](D255-web-pages-inside-apps.md) says what a page inside an ordinary app may do, and what the browser has from its first release.
 
 - [specs/13-app-framework.md](../specs/13-app-framework.md), section 14

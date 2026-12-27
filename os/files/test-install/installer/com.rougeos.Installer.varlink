@@ -21,7 +21,9 @@ type Note (code: string, names: [string]string, sentence: string)
 #   partition (): it is a partition, not a whole disk.
 #   kind (): it is not a plain physical disk.
 #   sector_size (sector_bytes): its sectors are not 512 or 4096 bytes.
-#   too_small (needed_bytes, size_bytes): it is too small.
+#   too_small (needed_bytes, size_bytes): it is too small. needed_bytes is the
+#     size such a disk is sold as (64 GB: 64000000000), and one up to 5 % under
+#     it is still taken.
 #   read_only (): it is write-protected.
 #   in_use (): something on the running system holds it.
 #   firmware_raid (): the computer's firmware made it part of a RAID set.
@@ -31,7 +33,8 @@ type Note (code: string, names: [string]string, sentence: string)
 #   set_raid (kind): the same, for a RAID set, whose disks are not counted.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
-#   source (): the system on the stick cannot be read (Plan).
+#   source (): the system on the stick cannot be read (Plan; and Watch, where
+#     the damage showed only once the disk was erased).
 #   disk_changed (): the disk is not as it was when chosen (Start).
 #   start (): the installation could not be started (Start).
 #   restart (): the computer could not be restarted (Restart).
@@ -71,7 +74,10 @@ type Disk (
   note: ?Note
 )
 
-# What Start will do, whole. swap_bytes is the service's own choice.
+# What Start will do, whole. swap_bytes is the service's own choice, and so is
+# the system: the one for Nvidia cards where the computer has a card that
+# Nvidia's driver supports, else the standard one. Nobody is asked. follows is
+# the name that system takes its updates from.
 type InstallPlan (
   plan: string,
   disk: Disk,

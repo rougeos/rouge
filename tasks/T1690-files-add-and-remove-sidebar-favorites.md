@@ -5,11 +5,9 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T06:23Z
-blocked: Waiting for the owner to review the star and sidebar actions in the two Favorites examples.
-waiting: the owner
+updated: 2026-12-27T12:55Z
+blocked: Waiting for Kit T2060 to expose the row menu and reordering. The star design has been withdrawn.
 parent: T658
-preview: canvas kit/t1690-favorites: Apps/Files/Favorites/Edit Favorites; Apps/Files/Favorites/Unavailable Favorite
 ---
 
 ## Goal
@@ -23,6 +21,9 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-26T14:43Z agent, iteration 1: Edit Favorites opens with Downloads selected. Remove it with the star, open Projects, select Atlas and add it. You can bring Downloads back from Home. Only the shortcuts change.
   - Unavailable Favorite shows how to keep or remove a missing folder. The two Maps shortcuts show their parent folders.
   - Does the star make it clear which folder you’re changing?
+- 2026-12-27T12:52Z owner: - We won't do this with a button, but instead with a context menu. Both to add and remove.
+  - We will need re-ordering support. Let's make sure we build dnd support at the kit level.
+- 2026-12-27T12:53Z agent, state: I’ll remove the star and use context menus for both actions. I’ll check Kit’s drag and drop support for reordering the sidebar.
 
 ## Done when
 
@@ -44,3 +45,11 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
   - Kit T1974 covers the separate problem where the badge and minus displace the name of an unavailable folder. The two registered previews and this review question are unchanged.
 - 2026-12-27T06:23Z T1975’s private draft adds only enough parents to separate matching labels in the current language. The distinguishing part of Projekte/Dokumente remains visible at 160 points, and A/Trips/Maps fits beside B/Trips/Maps and a literal Maps (Trips).
   - Keep the exact keys. Names written with equivalent Unicode forms can still look alike when no more parents are available. The review previews remain unchanged.
+- 2026-12-27T12:53Z The owner, 27 December 2026
+  - “We won't do this with a button, but instead with a context menu. Both to add and remove.”
+  - “We will need re-ordering support. Let's make sure we build dnd support at the kit level.”
+- 2026-12-27T12:53Z unblocked: The owner has chosen context menus and asked for reordering.
+- 2026-12-27T12:55Z Kit T2060 covers row menus and dragging shortcuts inside Favorites. The current Sidebar offers trailing actions but no row menu or reorder callback. T1627 covers another case, dragging out of the window.
+  - Remove the star from the design. Adding or removing a favorite via the context menu must act on the target even when another row is selected.
+- 2026-12-27T12:55Z preview cleared
+- 2026-12-27T12:55Z blocked: Waiting for Kit T2060 to expose the row menu and reordering. The star design has been withdrawn.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T06:07Z
+updated: 2026-12-27T13:32Z
 parent: T1599
 ---
 
@@ -97,3 +97,4 @@ An app sends nothing before the person has said yes. The base keeps that answer 
   - Not seen yet: the image, with the real programs on both sides and a real Flatpak app. That is steps 5 and 6.
 - 2026-12-27T06:07Z checked: It shows nothing of an app whose notifications the person has not allowed, and nothing when it cannot be told
 - 2026-12-27T06:07Z checked: A flood, a receiver that ends, a desktop that ends and a full disk each cost no more than the page says
+- 2026-12-27T13:32Z From the owner's answer on T1599 (D256): "When I open a conversation in Slack, it should clear the notifications for that conversation since they're not relevant anymore." So the try on an image includes a chat program built on Electron, and shows whether its taking back reaches the receiver.

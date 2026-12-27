@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps document formats agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T09:01Z
+updated: 2026-12-27T14:29Z
 blocked: No matching editor was available for the comparison. Test saving and reopening in the intended editors before recommending a default under Q536. Keep the original for comparison.
 parent: T1635
 ---
@@ -33,3 +33,4 @@ Before recommending a default, open, edit, save and reopen representative docume
   - This checks the examples. It cannot establish what either editor preserves.
 - 2026-12-26T19:02Z blocked: No matching editor was available for the comparison. Test saving and reopening in the intended editors before recommending a default under Q536. Keep the original for comparison.
 - 2026-12-27T09:01Z T2013 tried the existing Linux LibreOffice package with generated copies. The app printed its version but returned no document from the first conversion. Neither spreadsheets nor presentations reached the editor. Try the document again on the published image in T1138. Q536 remains open.
+- 2026-12-27T14:29Z T1138 confirmed a real Word edit in LibreOffice on the test PC. It did not check the repeating table header. T2013 now covers the same one-word edit in all three formats. This extra editor is only a comparison.

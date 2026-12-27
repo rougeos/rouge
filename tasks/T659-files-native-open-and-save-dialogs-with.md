@@ -5,10 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T17:57Z
+updated: 2026-12-27T12:53Z
+blocked: Waiting for the owner to review iteration 6 in Open Preview.
 waiting: the owner
 parent: T651
-preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 ---
 
 ## Goal
@@ -41,6 +42,16 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-26T14:03Z agent, iteration 5: Compare Save in Downloads with Save Below the List. Both start on the same picture, with Cover.svg in Save As. I prefer the right panel because the filename and folder stay together while you browse, though less of the list fits.
   - Simple Save and Simple Attach open small. Browse expands them. Where shows the folder and adds its parent for nested folders. Use the info button for the full path.
   - These are sample files. Which layout should we keep for the expanded dialog, and would you start compact?
+- 2026-12-27T12:44Z owner: - I don't think we need the mini dialog for "open". Only for save.
+  - For the simple save, why do we have that space between the controls and the buttons?
+  - Also, not sure we need that info tooltip to the right of the folder.
+  - I think we'll still go for save below the list, but let's try only starting the controls under the content panel. In the full mode, no need to show the "Where" select.
+  - Also in the full mode, not sure we need the subtitle under the window title. We need to support a Files window mode with no subtitle.
+- 2026-12-27T12:45Z agent, state: I’ll keep Open full size, tighten Simple Save and try the Save controls directly beneath the file list. I’ll check what caused the gap and try the full dialog without Where or the subtitle.
+- 2026-12-27T12:47Z agent, state: The old 228-point window pushed the buttons to its bottom edge. That left about 58 points blank under Where. I’m removing the spacer and checking the crowded cases with a long folder name and a validation message.
+- 2026-12-27T12:53Z agent, iteration 6: Save now starts under the file list. Open always uses the full window. Both full dialogs show the destination in the title without a subtitle or a Where selector.
+  - In Simple Save the fixed spacer and info button are gone. Try Browse, Quick Look and the inward arrows to return to the compact form.
+  - your turn: Does the row feel right there, and is the destination clear from the title alone?
 
 ## Done when
 
@@ -220,3 +231,22 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-26T16:05Z Agreed on Kit T1718 for editable Open requests. Only a request offering a choice shows it. Files checks whether the whole current selection is writable for display. The service checks the grant. A refused folder leaves the dialog open for another selection.
   - Advertise the choice only when the dialog can both draw it and return the answer. The current design review remains open.
 - 2026-12-26T17:57Z A same-name replacement can outlive the earlier reading in Open (T1741). Keep the original selection evidence until confirmation. Check the whole selection again and leave the access decision to the portal. T1746 covers Linux.
+- 2026-12-27T12:45Z The owner, 27 December 2026
+  - “I don't think we need the mini dialog for "open". Only for save.”
+  - “I think we'll still go for save below the list, but let's try only starting the controls under the content panel. In the full mode, no need to show the "Where" select.”
+  - “Also in the full mode, not sure we need the subtitle under the window title. We need to support a Files window mode with no subtitle.”
+- 2026-12-27T12:45Z The compact dialog uses a fixed height and a flexible spacer above the buttons. Try letting the form set the height so space for an error appears only when there is one.
+  - Keep the folder identifiable when removing Where and the subtitle. Keep ordinary Files windows unchanged.
+- 2026-12-27T12:47Z The previous Simple Save drawing had about 58 points between Where and the buttons. The full example began the filename under the sidebar.
+  - Updated the preview branch with the two standalone T1616 canvas changes so the examples can be selected from the page menu.
+- 2026-12-27T12:47Z The compact Save layout reserves a fixed height and fills the remaining space with a spacer. I am trying a form that follows its contents and moving the full Save row into the file list column.
+- 2026-12-27T12:49Z The sample now has one full Open layout. In full Save the sidebar runs to the bottom and the name and buttons sit beneath the list. A nested folder shows its parent and leaf in the title or in the compact folder choice.
+- 2026-12-27T12:49Z Reviewed the first revised drawings. The full filename row starts at the list edge. The compact gap fell from about 58 points to 16.
+  - The compact replacement prompt clips the warning and an invalid name moves the Save As label down. Correct both before posting.
+- 2026-12-27T12:50Z I drew the 10 entries and 6 private presets offscreen at both sizes in both appearances.
+  - The compact form is 440 × 186 with equal 16 pt gaps and grows by 22 pt for an error. The first drawings cut off a replacement warning and moved Save As lower than the input on errors.
+  - The revised drawings align the label and give the compact frame 288 pt height during confirmation. Both short and 224-character names leave the warning and both buttons visible. These are design drawings with generated data.
+- 2026-12-27T12:53Z preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-27T12:53Z Reviewed the revised drawings in both appearances, including the narrow window. The warning and both buttons fit with a 224-character name, and Save As stays aligned when an error appears.
+  - The local sample is 124beb3b9. Regular Files still shows its subtitle. Check interaction, translations and live access after design approval.
+- 2026-12-27T12:53Z blocked: Waiting for the owner to review iteration 6 in Open Preview.

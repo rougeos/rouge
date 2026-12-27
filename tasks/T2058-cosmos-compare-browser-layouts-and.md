@@ -1,0 +1,58 @@
+---
+id: T2058
+title: Cosmos — Compare browser layouts and switch profiles in the sidebar
+status: in-progress
+owner: apps-cosmos-design
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T13:07Z
+blocked: Waiting for the owner to review the first Cosmos window in Open Preview.
+waiting: the owner
+parent: T503
+preview: canvas kit/t2058-cosmos: Apps/Cosmos/Left Tabs and Command Palette; Apps/Cosmos/Top Tabs and Address Bar; Apps/Cosmos/Left Tabs and Address Bar; Apps/Cosmos/Top Tabs and Command Palette
+---
+
+## Goal
+
+The owner, 27 December 2026
+
+“Goal is Arc browser replacement + Chrome replacement.”
+
+“Tabs on the left or on top.”
+
+“URL bar or palette type launcher.”
+
+“Profile support in left tab mode will be like arc where profile switching happens with a swipe on the sidebar.”
+
+Compare the four combinations in one interactive window using sample pages. Keep basic navigation and profile changes independent of Kit’s live engine work. Try how a favorite can return to an open tab. Leave that behavior open for review.
+
+## Thread
+
+- 2026-12-27T13:07Z agent, iteration 1: Try the same window with left or top tabs and an address bar or command palette. Use the two switches inside Cosmos to keep your place. Choosing another canvas entry starts a fresh example.
+  - From The outer islands, click Next story, then another tab, then the Journal Favorite. It should return to A winter crossing. Click the site name in Palette mode to find Return to Favorite Home, or close the tab and choose Journal again.
+  - Swipe across the sidebar to switch between Personal and Studio. The arrows and profile menu work as alternatives. Swipe timing is experimental. Everything here uses local sample pages.
+  - your turn: Which combination would you start with? What feels awkward when returning to a Favorite or switching profiles?
+
+## Done when
+
+- [x] Show both tab positions with either address control, preserving the page, tabs and history as the layout changes.
+- [ ] Try profile switching with a sidebar swipe and an accessible alternative. Make the effects on Favorites and open tabs visible.
+- [ ] Review the layout and the example interactions with the owner in Open Preview. Record what to carry forward.
+
+## Log
+
+- 2026-12-27T12:53Z started: Comparing a single window with four starting layouts and generated pages. I will check which gestures the current sidebar can receive.
+- 2026-12-27T12:55Z Kit supplies horizontal scrolling and pointer tracking. It reports the scroll offset without a separate gesture end or cancellation event for a trackpad. I will try a paging sidebar, with named profiles and arrows as alternatives.
+- 2026-12-27T12:55Z T2061 asks Kit for sidebar paging with gesture cancellation and separate page history navigation. Keep profile switching available by keyboard and pointer too.
+- 2026-12-27T12:59Z The sample keeps Personal and Studio separate. Each tab owns its history. A Favorite remembers a home and an optional tab. Following another story keeps that link, while closing the tab clears the link and keeps the home.
+  - I am trying both a field and a searchable palette over the same example journal.
+- 2026-12-27T13:03Z The four starting layouts now draw in both themes. Address shows the path in place. Palette opens from the host and shows the current path and, if different, the saved Favorite home.
+  - A second set of drawings shows Studio, a Favorite after following a link, the open palette and fourteen tabs. I am checking how drafts and palette choices reset across profiles.
+- 2026-12-27T13:05Z The address draft and the palette now belong to one profile, tab and history entry. Switching discards both together. Enter ignores an absent result. The top Favorites menu stays in place while the tabs scroll.
+  - Scoped types and sixteen offscreen drawings completed. The four layouts share one tab and history model. Live pointer, keyboard and trackpad behavior remain for design review, including the pause used to approximate the end of a swipe until T2061.
+- 2026-12-27T13:05Z checked: Show both tab positions with either address control, preserving the page, tabs and history as the layout changes.
+- 2026-12-27T13:06Z The palette listed Letters twice as both an open tab and a Favorite. I combined those actions, labelled which shortcut takes you to an open tab, and added Return to Favorite Home for a detour.
+- 2026-12-27T13:07Z preview: canvas kit/t2058-cosmos: Apps/Cosmos/Left Tabs and Command Palette; Apps/Cosmos/Top Tabs and Address Bar; Apps/Cosmos/Left Tabs and Address Bar; Apps/Cosmos/Top Tabs and Command Palette
+- 2026-12-27T13:07Z I reviewed the four layouts and the examples of Studio, the saved and live pages, the palette and fourteen tabs. The updated palette now has a single Letters result. Its Favorite Home action goes to the saved address and leaves the detour in Back history.
+  - Scoped types and both sets of light and dark drawings passed at c96a871e2. The sidebar estimates the end of a swipe after a 150 ms pause. The gesture, keyboard and a live engine still need separate checks.
+- 2026-12-27T13:07Z blocked: Waiting for the owner to review the first Cosmos window in Open Preview.

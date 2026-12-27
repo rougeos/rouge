@@ -2,25 +2,55 @@
 # Make a disk of the installed TEST image into the installer's stick (task
 # T1561): put the stick's boot image (SEAL_STICK=1 of os/tools/seal-image) on
 # its ESP in place of the image's own, under the same name, so that the
-# loader's entry starts it. The root is not touched: both boot images carry
-# the one composefs digest, checked here.
+# loader's entry starts it. The stick's system is not touched: both boot images
+# carry the one composefs digest, checked here.
 #
-#   os/tools/make-stick DISK.raw STICK.efi     (the disk is changed)
+#   os/tools/make-stick DISK.raw STICK.efi [IMAGE]     (the disk is changed)
 #
-# Needs root on Linux.
+# IMAGE: the system for Nvidia cards (task T1759), a sealed image in podman's
+# storage. It goes into the store of the stick's system, which keeps a file
+# that both have once, and has no start entry there. The stick's command line
+# must give its composefs digest and its config's sha256 (SEAL_STICK_NVIDIA of
+# os/tools/seal-image).
+#
+# The boot image is copied last: a run that ends before that leaves no stick.
+# Needs root on Linux, and podman for IMAGE.
 set -euo pipefail
-disk="$1"; efi="$(realpath "$2")"
+disk="$1"; efi="$(realpath "$2")"; image="${3:-}"
 digest() { grep -a -o -m1 'composefs.digest=v1-sha512-12:[0-9a-f]\+' "$1" | sed -n 1p; }
 want=$(digest "${efi}") || { echo "make-stick: ${efi} names no composefs digest" >&2; exit 1; }
 grep -a -q 'rouge\.installer=1' "${efi}" || { echo "make-stick: ${efi} is not a stick's boot image" >&2; exit 1; }
-dev=$(losetup --find --show --partscan "${disk}")
-esp=$(mktemp -d /var/tmp/rouge-stick.XXXXXX)
-cleanup() { umount "${esp}" 2>/dev/null || true; losetup -d "${dev}" 2>/dev/null || true; rmdir "${esp}" 2>/dev/null || true; }
+nvidia=$(grep -a -o -m1 'rouge\.installer\.nvidia=[0-9a-f:]\+' "${efi}" | sed -n '1s/.*=//p') || true
+[ -z "${image}" ] || [ -n "${nvidia}" ] || { echo "make-stick: ${efi} gives no digest for ${image}" >&2; exit 1; }
+[ -n "${image}" ] || [ -z "${nvidia}" ] || { echo "make-stick: ${efi} gives the digest of a second system, and none is given" >&2; exit 1; }
+dev=; at=
+cleanup() {
+  [ -z "${at}" ] || { umount "${at}" 2>/dev/null || true; rmdir "${at}" 2>/dev/null || true; }
+  [ -z "${dev}" ] || losetup -d "${dev}" 2>/dev/null || true
+}
 trap cleanup EXIT
+at=$(mktemp -d /var/tmp/rouge-stick.XXXXXX)
+dev=$(losetup --find --show --partscan "${disk}")
 udevadm settle 2>/dev/null || true
-mount "${dev}p1" "${esp}"
+if [ -n "${image}" ]; then
+  mount -o subvol=@os "${dev}p2" "${at}"
+  before=$(df -B1 --output=used "${at}" | tail -1)
+  store() {
+    podman run --rm --privileged --network none --security-opt label=type:unconfined_t \
+      -v /var/lib/containers:/var/lib/containers -v "${at}:/target" "${image}" \
+      bootc internals cfs --repo /target/composefs oci "$@"
+  }
+  store pull "containers-storage:${image}" nvidia
+  # The command prints a newline after the config that is not the config's.
+  got="$(store compute-id --bootable nvidia):$(store inspect --config nvidia | head -c -1 | sha256sum | cut -d' ' -f1)"
+  [ "${got}" = "${nvidia}" ] || { echo "make-stick: the store gives ${got} for ${image}, the command line ${nvidia}" >&2; exit 1; }
+  sync -f "${at}"
+  echo "make-stick: the system for Nvidia cards added $(( $(df -B1 --output=used "${at}" | tail -1) - before )) bytes"
+  umount "${at}"
+fi
+mount "${dev}p1" "${at}"
 shopt -s nullglob
-images=("${esp}"/EFI/Linux/bootc/*.efi)
+images=("${at}"/EFI/Linux/bootc/*.efi)
 [ "${#images[@]}" = 1 ] || { echo "make-stick: the disk has ${#images[@]} boot images, not one" >&2; exit 1; }
 [ "$(digest "${images[0]}")" = "${want}" ] || { echo "make-stick: the stick's boot image is not of the disk's root" >&2; exit 1; }
 cp "${efi}" "${images[0]}"

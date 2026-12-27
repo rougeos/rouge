@@ -102,6 +102,19 @@ class Locks(unittest.TestCase):
         _, found = compare(dict(unit, RuntimeDirectory="", ProtectHome="yes"), mounts)
         self.assertEqual(found["ReadOnlyPaths:/run"], "/run/own is writable; /run/user is writable")
 
+    def test_a_mount_below_a_folder_that_is_out_of_reach(self):
+        unit = {"ReadOnlyPaths": "/run", "InaccessiblePaths": "/run/a"}
+        run = ("1 0 0:1 / / rw btrfs", "4 1 0:4 / /run ro tmpfs")
+        cover, below = "8 4 0:4 /systemd/inaccessible/dir /run/a ro tmpfs", "9 4 0:4 /a/m /run/a/m rw tmpfs"
+        self.assertEqual(compare(unit, run + (cover, below))[1], {})
+        self.assertEqual(compare(unit, run + (below, cover))[1], {})
+        _, found = compare(unit, run + (below,))
+        self.assertEqual(found, {"ReadOnlyPaths:/run": "/run/a/m is writable",
+                                 "InaccessiblePaths:/run/a": "/run/a is not made inaccessible"})
+        # One on the cover itself is within reach.
+        over = "9 8 0:9 / /run/a/m rw tmpfs"
+        self.assertEqual(compare(unit, run + (cover, over))[1], {"ReadOnlyPaths:/run": "/run/a/m is writable"})
+
     def test_private_tmp_and_namespaces(self):
         unit = {"PrivateTmp": "yes", "PrivateNetwork": "yes", "PrivateIPC": "no"}
         _, found = compare(unit)
@@ -180,8 +193,8 @@ class NotYet(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def test_which_services(self):
-        names = ["rouge-a.service", "other.service", "rouge-b@1.service"]
-        self.assertEqual(locks.chosen(names, [], False), ["rouge-a.service", "rouge-b@1.service"])
+        names = ["rouge-a.service", "other.service", "rouge-b@1.service", "NetworkManager.service"]
+        self.assertEqual(locks.chosen(names, [], False), ["rouge-a.service", "rouge-b@1.service", "NetworkManager.service"])
         self.assertEqual(locks.chosen(names, [], True), names)
         self.assertEqual(locks.chosen(names, ["other.service"], False), ["other.service"])
 

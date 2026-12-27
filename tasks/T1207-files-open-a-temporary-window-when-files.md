@@ -1,11 +1,11 @@
 ---
 id: T1207
-title: Files — Should apps reserve space for window state when an account fills up?
+title: Files — Open a folder when the reserved window database is unavailable
 status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T00:27Z
+updated: 2026-12-27T14:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -19,18 +19,17 @@ Decide what a new window can offer in this situation. Never overwrite a saved wi
 
 ## Choice
 
-Should apps set aside about 1 MB each for window positions, open folders and panel sizes? The reactive database would still bring them back after a restart. A backup would no longer restore those details.
+If Files cannot create or open its reserved window database, should it still let you open a folder to free up space?
 
-I recommend reserving that space for window state alone. Drafts, settings and transfer records would keep their history and backups.
+The reserve you chose stays. This case can happen before the first allocation or while another process holds the database.
 
-With the account full on our own kernel, the current database setup crashed a running test app on its first write. Kit is addressing that separately. A small database with space allocated in advance completed all 200 updates in each test, even with another writer filling the account.
+I recommend a temporary window with a notice that its position and folder will be forgotten. The same reactive database runs in memory. File changes are real. Transfers still need their normal saved record.
 
-A reserve file alone can lose its freed space to another app. In an earlier trial only 281 of 1,000 writes succeeded that way.
+A failed Restore would never open a different folder. Once storage recovers, a new launch could save again. No refused file operation would restart.
 
-We tested updates to existing rows. We still need to check new windows and clean restarts. A first launch with the account already full has no space set aside yet.
-
-1. Reserve space for window state and leave it out of history and backups
-2. Keep window state in backups and handle full storage in the app
+1. Open a temporary window with a notice
+2. Offer a choice of a temporary window or Retry
+3. Show the problem and offer Retry only
 
 Lean: 1
 
@@ -77,3 +76,32 @@ Lean: 1
 - 2026-12-26T15:02Z In OS’s second trial on the target, the proposed SQLite mode returned an ordinary full error. Both connections made all 200 state updates in three cases with the log retained.
   - When the same process also read the database as a plain file, a second program could write and only 15 of 28 acknowledged rows remained. The integrity check still passed. This is a test of the proposed mode, not the current product. I flagged that case to Kit and OS on T1694. No storage policy changed.
 - 2026-12-27T00:27Z T1863 reproduced the launch limits on the current Files path. Existing saved state could still open at a page limit, including an overlapping Restore with T1841. A first launch that cannot create the schema or obtain the writer lock fails before Files can accept requests. The storage choice remains open.
+- 2026-12-27T12:55Z answered: option 1 (Reserve space for window state and leave it out of history and backups); I'm fine to reserve space, and I really don't think we should optimize anything related to backups/history. It's 1MB, who cares.
+- 2026-12-27T12:57Z The owner selected option 1. Reserve space for window state and exclude it from snapshots so it stays usable. Leave backed-up app data alone. OS T2062 and Kit T2063 cover the folder and database.
+  - The first launch with an account already full has no reserve. That case is distinct from losing space after setup.
+- 2026-12-27T12:57Z D554 records the reserve and refines D513. A first start can still fail to create the database. In T1208 a temporary view left saved windows intact. T1863 reproduced a first-start failure before the launcher could accept requests.
+- 2026-12-27T12:57Z blocked: Check first launch, a busy writer and a clean restart with the supported error and state interface (Kit T2063). Keep saved windows intact and never retry a file operation on recovery.
+- 2026-12-27T14:27Z unblocked: Kit has published the first state interface on its T2063 branch. Compare the new and existing windows with this candidate before wiring it into Files.
+- 2026-12-27T14:27Z started: Replay first launch and restart with the candidate API using generated state. Confirm which requests Files can safely honor.
+- 2026-12-27T14:28Z Checking Files at 6a915091a against Kit f8399e9ba. The candidate’s SQLite log switch can run on its own in the generated folder. The trial will keep the transfer store on the existing data connection and send only the window controller to the candidate.
+  - The current FilesWindows constructor still asks for a writer even for schema v7. Also checking whether the database can open while this later step fails.
+- 2026-12-27T14:29Z The isolated native SQLite extension from f8399e9ba loaded into the existing Node runtime. A new generated state database retained a 543,872-byte write-ahead log after its last connection closed.
+  - Using a distinct database name for state avoids a collision with data/windows.sqlite on the Mac fallback. No application windows or real volumes are involved.
+- 2026-12-27T14:30Z The window and transfer tables share windows.sqlite today. I checked that Kit’s candidate can rebuild a damaged state file in the ordinary data folder on macOS. Use a separate filename before trying the new interface. Verify old transfer records on restart.
+- 2026-12-27T14:31Z The first seven cases passed. A two-page SQLite cap at initial allocation produced FULL (13), which openState returned as noRoom. A separate connection holding a writer left openState usable on an existing store, then the FilesWindows constructor failed with BUSY (5) before launch registration.
+  - Once running, Files refused a fresh Open under both failures and honored the overlapping Restore with its exact placement, folder, selection and layout. A clean second process recovered the new window with all four generated transfer records unchanged and zero starts.
+  - Checking the Mac fallback with separate basenames in data and a second process holding the state file.
+- 2026-12-27T14:33Z All nine cases matched twice with Kit’s actual SQLite log extension. A second process holding the store returned inUse. Under the Mac data fallback, browser-state.sqlite restored twice in one process. All three durable records in windows.sqlite stayed unchanged and a prior pending request could not be claimed.
+  - A blocked transfer insert invoked the controlled producer zero times after relief. A different explicit request invoked it once. The clean process restart left all four records unchanged with zero starts.
+  - This tests first window-store allocation with durable data already working. No full disk, inaccessible durable database, UI or Linux reservation was tested. Replay and details are in build/t1207-state.
+- 2026-12-27T14:33Z Proposed for review. Use a distinct window filename and keep transfers in backed-up data. Check both state opening and controller initialization. An exact Restore can use readable saved state. A failed Restore should open nothing else.
+  - For a separate new Activate or verified Open when only window storage is unavailable, a private browser can last until close. Keep existing visits intact, including an overlapping matching Restore after a refused Open.
+  - Try persistent state on a later explicit launch or restart. Recovery alone must never copy private rows into saved windows or reissue file operations. A missing durable store cannot authorize transfers.
+- 2026-12-27T14:33Z checked: Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
+- 2026-12-27T14:34Z I reproduced all nine cases. With a second process holding the writer, the call to open the window database took 5,274 ms to return inUse. Sent the measurement to Kit. This was on the Mac with generated databases and the transfer store available.
+- 2026-12-27T14:34Z started: Reviewing the last case D554 leaves open. The reserve stays in place. A new window can use the same reactive model in memory if the reserve is unavailable.
+- 2026-12-27T14:34Z asked: If Files cannot create or open its reserved window database, should it still let you open a folder to free up space? The reserve you chose stays. This case can happen before the first allocation or while another process holds the database. I recommend a temporary window with a notice that its position and folder will be forgotten. The same reactive database runs in memory. File changes are real. Transfers still need their normal saved record. A failed Restore would never open a different folder. Once storage recovers, a new launch could save again. No refused file operation would restart. (1: Open a temporary window with a notice; 2: Offer a choice of a temporary window or Retry; 3: Show the problem and offer Retry only)
+- 2026-12-27T14:34Z reworded the title; it was: Files — Should apps reserve space for window state when an account fills up?
+- 2026-12-27T14:34Z unchecked: Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
+- 2026-12-27T14:34Z The trial confirms that a temporary window is feasible. Keep the behavior open until the owner chooses how to handle a fresh launch.
+- 2026-12-27T14:34Z Kit accepted the startup delay in T2063. It aims to report an unavailable store within 100 ms. Retest with a separate writer once that change is available.
