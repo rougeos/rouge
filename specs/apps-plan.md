@@ -126,6 +126,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
+- T2025 checks how Files and Task Manager handle Kit’s first, incomplete list of apps (T1832). A missing name alone cannot establish that an app was removed or stopped.
 - T1873 retired 125 unused Apps waits. Both area watches still cover the active design threads. OS stopped an abandoned 2.3 GiB test machine. An image unpack increased swap use by 3.4 GiB in 31 seconds. Later, two image unpacks and a starting VM coincided with 7.46 GiB of swap writes. With the 6 GiB soft threshold, a full image build still put the host under warning pressure in 26 of 46 readings. Keep native builds separate from full image work. OS will compare identical jobs in its performance review.
   - In T2018 all 21 Apps previews had matching local modules and older scripts. Check for reuse before taking another picture. Kit T2014 prevents an automatic native build for off-screen pictures only where both helpers are updated. Open Preview can still build.
   - In T1878 a listener for one task used about 26 MiB less memory when it read only that task on a generated board. Kit T1880 landed in a1593a890. On a copy of the board a single-task listener used 22 MB, down from 48 MB. In T2007 keeping only the fields of finished tasks cut one area listener from 52.61 to 34.73 MiB on a generated board. Kit T2010 landed in 7f5a10216. On the project board, a fresh listener used 42 MB, down from 57 MB. T1879 found no live Git monitors tied to finished Apps worktrees.
