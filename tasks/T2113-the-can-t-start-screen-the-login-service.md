@@ -5,7 +5,7 @@ status: in-progress
 owner: t1540-cannot-start
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:31Z
+updated: 2026-12-27T15:43Z
 parent: T1540
 ---
 
@@ -29,3 +29,7 @@ Our screen has the section `.osrel` and not `.linux`; systemd's check wants both
 ## Log
 
 - 2026-12-27T15:31Z started
+- 2026-12-27T15:43Z Checked before the change: systemd-boot reads only .osrel, so its list and choice do not change; bootc looks in EFI/Linux/bootc only; rouge-update counts from loader/entries. bootctl and the login service now list the screen as a unified kernel entry (it was already in the loader's own list), after bootc's, never the default while a version has a try left.
+  - With bootctl 259 in a Linux machine: 256 lines without the section, none with it.
+  - The screen is not part of an ESP boot bundle (those are hardware variants'), so no line in os/files/update/steps.
+  - Pushed base/screen-quiet; updates and tamper-2 in run 52132095496.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T15:41Z
 ---
 
 ## Goal
@@ -71,3 +71,6 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - after a power cut the partition is now marked as in use; the check at the next start clears the mark (0.09 s) and the partition is usable;
   - fsck.fat also notes a boot sector difference it does not fix (offset 65, 01 against 00): that is the same in-use mark, which Linux writes to the first boot sector only. Noise: not from the installer, and it is one byte that does not grow.
   - The two red runs' RT-O failures are only the request left without an answer by the missing piece (sign-out in one, sign-in in the other).
+- 2026-12-27T15:41Z O36 red without the repair (run 52128525791, branch base/stop-answers-red-esp): with the partition still released when idle, the shut-down took 186.5 s, against 5.5 s with the repair (run 52120153332).
+  - The partition after the power cut is the same in both: marked as in use, cleared by the check at the start, usable.
+  - All three must-fail runs have now failed on their own check: O34, O35, O36.

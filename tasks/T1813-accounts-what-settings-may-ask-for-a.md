@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:57Z
+updated: 2026-12-27T15:46Z
+blocked: The third stage is in the twelfth joint branch. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
 parent: T863
 ---
 
@@ -215,3 +216,4 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T14:57Z Run 52120153332 of base/stop-answers (group short-5): its two reds, AC9 and AC10, are the two faults of the tests repaired in 66c294345. That branch stands on the commit before.
   - AC9: the test's person has no desktop there, so the service has nobody to tell; its whole journal has no line of the notice. The order is right: the notice is started and waited for before the first program is ended.
   - Nothing to repair. Both branches together merge without a conflict and hold both repairs.
+- 2026-12-27T15:46Z blocked: The third stage is in the twelfth joint branch. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T15:34Z
+updated: 2026-12-27T16:09Z
 ---
 
 ## Goal
@@ -68,3 +68,5 @@ The OS owes:
 - 2026-12-27T15:34Z The fonts' full run (52122363377) has ended, and the coordinator counts it as read. One red check in all of it: NW4, the fault of that test which is repaired in the twelfth joint branch.
   - Everything else is green: images for both architectures, lint, integrity, updates and accounts.
   - Item 5 is ticked: Kit needs no more than these locales.
+- 2026-12-27T16:05Z The two fields: more languages without a language of one's own is now refused by the name of what is missing, language, as the coordinator asked. The interface's text says so. The account tests run again.
+- 2026-12-27T16:09Z The account tests pass with it: 308 ok, 79 left for GitHub (root). Committed in the worktree, not pushed; it waits for the twelfth on main.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:26Z
+updated: 2026-12-27T16:11Z
 parent: T2078
 ---
 
@@ -21,8 +21,8 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 
 ## Done when
 
-- [ ] The format is written against the trait, with no unsafe code of its own, and its tests from bytes made by hand pass
-- [ ] The fuzz target runs a minute without a fault
+- [x] The format is written against the trait, with no unsafe code of its own, and its tests from bytes made by hand pass
+- [x] The fuzz target runs a minute without a fault
 - [ ] Every public H.264 conformance film passes against the kernel's virtual decoder or is refused, with the reason beside it
 
 ## Log
@@ -36,3 +36,11 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
   - High 4:2:2 comes after the first try on a Mac (the pinned libva 2.24.1 has a profile for it).
   - High 10 is offered only once the common part reads the decoder's profile menu (asked of T2078's author, coming).
   - Not yet on the virtual decoder: its test takes no format argument yet, and this Mac's Linux machine has no visl. Films for the conformance list are downloading.
+- 2026-12-27T15:54Z checked: The format is written against the trait, with no unsafe code of its own, and its tests from bytes made by hand pass
+- 2026-12-27T15:54Z checked: The fuzz target runs a minute without a fault
+- 2026-12-27T15:54Z Format and fuzz target are proven on 0eb36440b: 30 tests of the crate pass, clippy and rustfmt clean, fuzz/run h264 60 made 9 million runs without a fault.
+  - The third item stays open: H.264 has not been on the virtual decoder yet (waiting for word that its test is steady), and the conformance films need the recorder. The list (242 films, fetched by checksum) and the fetch script are in tests/conformance.
+  - Open for the comparison: the order of the scaling lists, how libva's slice lists and the PFRAME/BFRAME flags read against GStreamer's.
+- 2026-12-27T15:57Z Merged the translator's head; added tests/formats/h264, the h264 comparison entry and h264 in the workflow's matrix (fb98145aa). The push also started an image build on base/video-h264 (base.yml takes os/**, and both commits went in one push): cancelled it; further code pushes go alone with [skip ci].
+- 2026-12-27T16:10Z Run 52134639211: all H.264 films but the conformance one pass on x86_64 and arm64, whole and by slice, controls the same as GStreamer's. BASQP1_Sony_C (20 slices a picture) plays whole but stops slice by slice: queue.rs queues the picture's buffer only after all of a picture's requests, and has 8 requests, so the ninth waits for one that cannot be done. This is in the common part (T2078); reported to the coordinator.
+- 2026-12-27T16:11Z README now has one line a point of what is and is not shown (scaling lists, final lists, weights, PFRAME/BFRAME, sizes without added bytes: a film each; long-term numbers and start codes: open). The sizes line rests on the slice-by-slice comparison of BASQP1_Sony_C, which waits for the queue's repair. Removed the 4 GB of downloaded films (conformance/h264.sh fetches them again).

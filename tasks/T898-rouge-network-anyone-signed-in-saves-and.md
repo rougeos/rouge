@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T14:12Z
-blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
+updated: 2026-12-27T16:05Z
 waiting: the owner
 parent: T197
 ---
@@ -177,3 +176,11 @@ Lean: 1
 - 2026-12-27T14:12Z checked: Both outside harnesses have read the whole, and their findings are weighed
 - 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba), with NetworkManager (T897). The four Wi-Fi rules are still the owner's question.
 - 2026-12-27T14:12Z checked: A sandboxed app is refused, and so is a program of an account that is not signed in
+- 2026-12-27T15:46Z blocked: On main. The owner's answer on the four Wi-Fi rules; then the setup's test that saves a network before there is an account.
+- 2026-12-27T15:58Z unblocked
+- 2026-12-27T15:58Z The test of the last open item is given out: on an image without an account, the setup's own screen saves a network, and it is joined after the first restart.
+  - The owner's answer on the four Wi-Fi rules is still open; it changes nothing in this test.
+- 2026-12-27T15:58Z started
+- 2026-12-27T15:58Z Started on the last open item: a test on an image without an account, NW18, on a branch of its own from main.
+- 2026-12-27T16:05Z NW18 is written: two starts of a machine of its own, in the group network-calls (9.3 min now; the group setup has 9.0 and gets four more starts with G30).
+  - Its first run is started by hand on the image of main's green run 52119376345, without a build.

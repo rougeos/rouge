@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:28Z
+updated: 2026-12-27T16:10Z
 parent: T1733
 ---
 
@@ -57,3 +57,7 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
   - The trial changed the rule twice: it is loaded before the session manager handles its first connection, and it ends a camera that runs when the person takes their yes back.
   - Not shown: that Chromium asks twice for one choice (page, section 1). The switch that answers its own picker for the test skips the first question, so this stays read, not tried.
   - Next: one run in a virtual machine with the TEST image, which runs the test PC's script as it is. The shared slot for short jobs held me up: up to ten minutes a run this morning, with six to eight jobs waiting.
+- 2026-12-27T16:10Z On the TEST image in a virtual machine (main at 7fcbf3843; PipeWire 1.6.11, the portal's front end 1.22.2, our Flatpak): red without our rule where it has to be, and all 39 cases hold with it, in 153 seconds for both runs.
+  - That is a sandboxed app of ours, Firefox 162 and Chromium 159, each with the made-up picture and the made-up camera.
+  - The run was the test PC's script as it is, with its clean-up. Two points of it are being run once more: a piece of Chromium that stayed behind, and the rule inside the account's own session manager.
+  - The wait for the machine's slot was about ten minutes each time.

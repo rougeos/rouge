@@ -5,7 +5,8 @@ status: in-progress
 owner: t1759-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:03Z
+updated: 2026-12-27T15:43Z
+blocked: Built, read and green on its own branch. It is in the twelfth joint branch (run 52128091572); after that landing the worktree goes and the coordinator closes it.
 parent: T1759
 ---
 
@@ -57,3 +58,4 @@ The check covers whichever system is to be installed, the stick's own or the one
   - On a virtual stick of 30 MB/s the whole reading takes 144 to 148 s. That is the longest a quick person waits there; the less, the longer the questions take.
   - Small reads from that stick take up to 0.1 s while it is read, and a timer is not late. Whether the screens show it is for a real slow stick to say.
   - The work is on base/stick-check, ready for the coordinator's review. Not shown: a real slow stick, and the screens, which are still a placeholder on the stick.
+- 2026-12-27T15:43Z blocked: Built, read and green on its own branch. It is in the twelfth joint branch (run 52128091572); after that landing the worktree goes and the coordinator closes it.
