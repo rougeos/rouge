@@ -22,7 +22,7 @@ what is kept; a button that switches itself off by its own press; Escape; the pa
     python3 packages/components/test/kept_focus.py   # Linux, after building test/app/keptFocus.tsx
 
 Exit status: the number of failures."""
-import os, subprocess, sys, time
+import json, os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -287,7 +287,8 @@ def back_reaches_field(a):
 
 
 def edits(a, kind):
-    """What changes a field's text without typing in it: by its keys, and by an app's Edit menu."""
+    """What changes a field's text without typing in it: by its keys, which the renderer refuses in a
+    field that is switched off, and by an app's Edit menu, whose edits are the backend's own."""
     ok = tab_to(a, kind)
     empty(a)
     typed("zz")
@@ -309,16 +310,18 @@ def edits(a, kind):
         settled(a)
         check(f"kept.{kind}.{name}-changes-nothing", ok and out(a, kind) == "ab", out(a, kind))
         switch_off(a, False)
-    ok = tab_to(a, kind)
-    empty(a)
-    typed("ab")
-    ok = ok and is_out(a, kind, "ab")
-    key("ctrl+j")
-    ok = ok and is_out(a, "off", "yes")
-    time.sleep(0.5)
-    settled(a)
-    check(f"kept.{kind}.paste-asked-before-changes-nothing", ok and out(a, kind) == "ab", out(a, kind))
-    switch_off(a, False)
+    for name, chord in (("paste", "ctrl+j"), ("undo", "ctrl+l")):
+        ok = tab_to(a, kind)
+        empty(a)
+        typed("ab")
+        ok = ok and is_out(a, kind, "ab")
+        key(chord)
+        ok = ok and is_out(a, "off", "yes")
+        # The clipboard is read off the app's thread: nothing says when its text would be in.
+        time.sleep(0.5)
+        settled(a)
+        check(f"kept.{kind}.{name}-asked-before-changes-nothing", ok and out(a, kind) == "ab", out(a, kind))
+        switch_off(a, False)
 
 
 def composing(a):
@@ -360,6 +363,18 @@ def composing(a):
         time.sleep(0.3)
 
 
+def windows():
+    """The session's windows: each one's title and whether it has the keyboard."""
+    said = subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout
+    found, rest = [], [json.loads(said)]
+    while rest:
+        n = rest.pop()
+        rest += n.get("nodes", []) + n.get("floating_nodes", [])
+        if n.get("pid"):
+            found.append((n.get("name"), n.get("focused")))
+    return found
+
+
 def window_loses_the_keyboard(a):
     """Another window in front for a moment while the field is switched off, and the app at work."""
     ok = tab_to(a, "field")
@@ -374,7 +389,8 @@ def window_loses_the_keyboard(a):
     # Typed in the other window, which has no element with the keyboard: the app hears it, and so
     # takes a batch while this window is without the keyboard.
     typed("q")
-    ok = ok and wait_for(lambda: "window:q" in heard(a))
+    had = wait_for(lambda: "window:q" in heard(a))
+    check("kept.window.another-window-had-the-keyboard", had, (heard(a), windows()))
     key("ctrl+w")
     time.sleep(1.0)
     settled(a)

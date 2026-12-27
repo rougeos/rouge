@@ -3,7 +3,7 @@
 // enabled; an element of the app's own that hears every press; two inside a box that is switched off
 // around them; a button that switches itself off by its own press; and all that the app hears.
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
-import { addFieldListener, addKeyListener, native, render, Window, type HostNode } from "@rouge-kit/react";
+import { addFieldListener, addKeyListener, instantly, native, render, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Dialog, Row, SegmentedControl, Select, Slider, Switch, TextArea, TextInput } from "../../src/index.ts";
 
@@ -88,8 +88,8 @@ const App: FC = () => {
   const [isAside, setIsAside] = useState(false);
   const other = useRef<HostNode>(null);
   // Does an edit in the field that has the keyboard, as an app's Edit menu does.
-  const paste = useRef<() => void>(undefined);
-  useEffect(() => addFieldListener(told => { paste.current = told && (() => told.edit("paste")); }), []);
+  const edit = useRef<(what: "paste" | "undo") => void>(undefined);
+  useEffect(() => addFieldListener(told => { edit.current = told?.edit; }), []);
 
   const hear = (what: string) => setHeard(before => [...before, what]);
   useEffect(() => addKeyListener(e => {
@@ -105,10 +105,10 @@ const App: FC = () => {
       return;
     }
     if (e.cmd && e.key === "f") return setHeard([]);
-    // Paste asked for, then the field switched off before the clipboard's text is here.
-    if (e.cmd && e.key === "j") {
-      paste.current?.();
-      return setIsOff(true);
+    // An edit asked for, and the field switched off in the same batch of the app's.
+    if (e.cmd && (e.key === "j" || e.key === "l")) {
+      edit.current?.(e.key === "j" ? "paste" : "undo");
+      return instantly(() => setIsOff(true));
     }
     if (e.cmd && e.key === "w") return setIsAside(before => !before);
     if (e.cmd && e.key === "i") {
