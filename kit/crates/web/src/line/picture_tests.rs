@@ -74,38 +74,43 @@ fn only_the_right_kind_of_file_is_read() {
     assert_eq!(why(card(0, 16, 2).open(vec![memory(&[0; 32]).into(), memory(&[0; 32]).into()], &mut room)), "a picture without its files");
 }
 
-/// A real buffer of the kernel's, where this machine lets us make one (/dev/udmabuf). Says so
-/// where it does not: the check is then told as not run.
+/// A real buffer of a graphics driver's: the kernel's virtual card, which `tests/ci/box.sh start --card`
+/// puts at this place. A machine without it says so, and the check is then told as not run. In CI it is
+/// there, or this fails.
 #[test]
 fn a_card_picture_lies_in_its_file() {
-    const PAGE: usize = 65_536;
-    let Ok(device) = File::options().read(true).write(true).open("/dev/udmabuf") else {
-        println!("NOT RUN: no /dev/udmabuf here, so no dmabuf to try");
+    const LENGTH: u32 = 65_536;
+    let Ok(device) = File::options().read(true).write(true).open("/dev/kit-card") else {
+        assert!(std::env::var_os("CI").is_none(), "no card to try with: tests/ci/box.sh start --card");
+        println!("NOT RUN: no /dev/kit-card here, so no picture of a card's to try");
         return;
     };
-    // SAFETY: as in `memory`; sealed, as the device asks.
-    let block = unsafe { File::from_raw_fd(libc::memfd_create(c"card".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING)) };
-    block.set_len(PAGE as u64).unwrap();
-    // SAFETY: a call about an open descriptor.
-    assert_eq!(unsafe { libc::fcntl(block.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK) }, 0);
-    /// `struct udmabuf_create` (linux/udmabuf.h).
-    #[repr(C)]
-    struct Create {
-        memfd: u32,
-        flags: u32,
-        offset: u64,
-        size: u64,
-    }
-    let make = Create { memfd: block.as_raw_fd() as u32, flags: 1, offset: 0, size: PAGE as u64 };
-    // SAFETY: UDMABUF_CREATE, _IOW('u', 0x42, struct udmabuf_create), reads `make`.
-    let made = unsafe { libc::ioctl(device.as_raw_fd(), 0x4018_7542, &raw const make) };
-    assert!(made >= 0, "{}", std::io::Error::last_os_error());
+    // `struct drm_mode_create_dumb` (drm/drm_mode.h): height, width, bits a pixel, flags; the kernel
+    // fills in handle, bytes a row, and the length in two halves.
+    let mut make = [64u32, 256, 32, 0, 0, 0, 0, 0];
+    // SAFETY: DRM_IOCTL_MODE_CREATE_DUMB, _IOWR('d', 0xb2, 32 bytes), reads and writes `make`.
+    assert_eq!(unsafe { libc::ioctl(device.as_raw_fd(), 0xc020_64b2, make.as_mut_ptr()) }, 0, "{}", std::io::Error::last_os_error());
+    assert_eq!(make[5..], [1024, LENGTH, 0]);
+    // `struct drm_prime_handle` (drm/drm.h): handle, flags, and the descriptor that the kernel makes.
+    let mut hand = [make[4], libc::O_CLOEXEC as u32, 0];
+    // SAFETY: DRM_IOCTL_PRIME_HANDLE_TO_FD, _IOWR('d', 0x2d, 12 bytes), reads and writes `hand`.
+    assert_eq!(unsafe { libc::ioctl(device.as_raw_fd(), 0xc00c_642d, hand.as_mut_ptr()) }, 0, "{}", std::io::Error::last_os_error());
     // SAFETY: just made.
-    let buffer = unsafe { OwnedFd::from_raw_fd(made) };
+    let buffer = unsafe { OwnedFd::from_raw_fd(hand[2] as i32) };
     let mut room = Vec::new();
     let mut open = |p: Picture| why(p.open(vec![buffer.try_clone().unwrap()], &mut room));
+    let larger = "a picture larger than its file";
     assert_eq!(open(card(0, 1024, 64)), "taken", "all of it");
-    assert_eq!(open(card(0, 1024, 65)), "a picture larger than its file");
-    assert_eq!(open(card(1, 1024, 64)), "a picture larger than its file");
-    assert_eq!(open(card(u32::MAX, 1024, 64)), "a picture larger than its file");
+    assert_eq!(open(card(0, 1024, 65)), larger);
+    assert_eq!(open(card(1, 1024, 64)), larger);
+    assert_eq!(open(card(u32::MAX, 1024, 64)), larger);
+    // Rows as a maker lays them: only where they begin is known here.
+    let mut own = card(LENGTH - 1, 1024, 64);
+    let Pixels::Card { modifier, .. } = &mut own.pixels else { unreachable!() };
+    *modifier = 1;
+    assert_eq!(open(own.clone()), "taken");
+    let Pixels::Card { planes, .. } = &mut own.pixels else { unreachable!() };
+    planes[0].offset = LENGTH;
+    assert_eq!(open(own), larger);
+    assert!(room.is_empty(), "nothing of a card's picture is read");
 }

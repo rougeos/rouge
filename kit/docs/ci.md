@@ -1170,6 +1170,10 @@ jobs now start from an image that already holds all of that.
   pulls it (stopped after 4 minutes, tried twice), starts the container from it and only makes
   the user `ci` with the runner's uid (`setup-fedora.sh --user`). The job's log says which it
   did, and the build job's step output `box` is `prepared` or `installed`.
+- **A card in it:** `box.sh start --card` (the unit job, and an agent's hosted job) loads the kernel's
+  `vgem` on the runner and hands its card in as `/dev/kit-card`, where no renderer looks for one.
+  `kit-web`'s tests take a real buffer from it. With `CI` set they fail without it, so that they
+  are never quietly not run.
 - **The fall-back:** when the tag does not exist (a branch that changed one of the inputs, the
   first run after a toolchain move) or cannot be pulled (the registry does not answer), the job
   installs everything as before, from the pinned base. No job fails because the image is missing;

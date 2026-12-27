@@ -3,7 +3,8 @@
 # like the build machine the suites pass on locally (an OrbStack Fedora 44 machine with sway
 # 1.11). One container per job, kept running between steps.
 #
-#   kit/tests/ci/box.sh start [--rust]   # start from the prepared image, or install (below)
+#   kit/tests/ci/box.sh start [--card] [--rust]   # start from the prepared image, or install (below)
+#                                        # --card: with a card of the kernel's own making in it
 #   kit/tests/ci/box.sh run COMMAND...   # a bash command in kit/, as the user `ci`
 #                                        # (KIT_IN_BOX=1: already inside, run it here)
 #   kit/tests/ci/box.sh stop
@@ -54,6 +55,27 @@ output() { [ -n "${GITHUB_OUTPUT:-}" ] && echo "$1" >>"$GITHUB_OUTPUT"; return 0
 case "${1:-}" in
 start)
   shift
+  card=()
+  if [ "${1:-}" = --card ]; then
+    shift
+    # vgem: a graphics card with nothing behind it, whose buffers are as real as any driver's. For the
+    # checks of what a web engine says of its pictures (crates/web/src/line/picture_tests.rs). Under a
+    # name of ours, so that no renderer in the container takes it for a card.
+    sudo modprobe vgem
+    node=
+    for _ in $(seq 100); do # it is there a moment after its driver
+      for c in /sys/class/drm/card*; do
+        case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+      done
+      [ -n "$node" ] && [ -e "$node" ] && break
+      sleep 0.1
+    done
+    [ -e "$node" ] || { echo "box: vgem is loaded, and there is no card of it" >&2; exit 1; }
+    # udev sets the node's mode a moment after the kernel made it: the last word is ours.
+    sudo udevadm settle --timeout=30
+    sudo chmod a+rw "$node"
+    card=(--device "$node:/dev/kit-card")
+  fi
   rust=; [ "${1:-}" = --rust ] && rust=-rust
   cargo_home=${CARGO_HOME_HOST:-${RUNNER_TEMP:-/tmp}/cargo}
   mkdir -p "$cargo_home"
@@ -76,7 +98,7 @@ start)
   # --shm-size: the compositor and the apps share buffers through /dev/shm; Docker's 64 MB is
   # too small for a 1920x1080 output at scale 2. SYS_NICE: Fedora's sway binary carries that
   # file capability, and exec fails when the container's bounding set lacks it.
-  docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE \
+  docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE "${card[@]}" \
     -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
   echo "box: ready in $(( $(date +%s) - t )) s"
@@ -136,5 +158,5 @@ image)
     done
   fi
   ;;
-*) echo "usage: $0 start [--rust] | run COMMAND... | stop | tag | image [--push]" >&2; exit 2 ;;
+*) echo "usage: $0 start [--card] [--rust] | run COMMAND... | stop | tag | image [--push]" >&2; exit 2 ;;
 esac

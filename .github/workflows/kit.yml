@@ -614,7 +614,7 @@ jobs:
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).
         mkdir -p kit/target/compositor && touch kit/target/compositor/required
-        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit' && '--rust' || '' }}
+        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit' && '--card --rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
     - name: File operations on btrfs and ext4, and an item's identity after a remount
