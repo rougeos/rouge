@@ -2,11 +2,10 @@
 id: T933
 title: Sign out, restart, shut down: the question when work is unfinished
 status: queued
-owner: kit-coordinator
+owner: t2200-system-menu
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T09:16Z
-blocked: T878 (the call that ends a session) and T879 (a menu out of the menu bar)
+updated: 2026-12-27T21:25Z
 ---
 
 ## Goal
@@ -50,3 +49,6 @@ The dialog is a design round with the owner first. It stands on a menu that open
   - The first reply can be the last. Names and texts are other people's words: show them as plain text.
   - After "begun" the desktop takes its cover away by itself after 45 s for a sign-out and 35 s for a restart.
   - Later (T878, stage 2): the question for an administrator's password. It adds a state before "begun" and an error for a question that was given up. What is written for stage 1 goes on working.
+- 2026-12-27T21:24Z unblocked
+- 2026-12-27T21:24Z Both things it waited for are on main: the call that ends a session (T878, stage 1) and a menu out of the menu bar (T879). It goes on together with the system menu, in one design round.
+- 2026-12-27T21:25Z assigned: t2200-system-menu
