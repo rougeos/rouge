@@ -362,7 +362,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
                     />
                   )}
                   {hasHousing || levels !== undefined ? (
-                    <LevelPlace role="none" $dim={!drawn.isPlaying} style={{ w: art }}>
+                    <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
                       {levels === undefined ? null : <NowPlayingLevels levels={drawn.isPlaying ? levels : levels.map(() => 0)} />}
                     </LevelPlace>
                   ) : null}
