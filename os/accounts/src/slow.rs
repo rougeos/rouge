@@ -155,6 +155,7 @@ mod tests {
         assert!(taken().is_empty());
     }
 
+    #[cfg(not(feature = "homed"))] // `sys` is the own service's
     #[test]
     fn the_error_of_a_call_inside_a_step_is_its_own() {
         let e = std::thread::spawn(|| crate::sys::syncfs(-1)).join().unwrap().unwrap_err();
