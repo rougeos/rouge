@@ -5,7 +5,8 @@ status: in-progress
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:56Z
+updated: 2026-12-27T02:20Z
+blocked: the eighth joint branch on main: the branch is read and accepted, and pushes after it
 parent: T322
 ---
 
@@ -36,3 +37,4 @@ It waits for the joint branch, since the updater's guess of the room it needs ch
 - 2026-12-27T00:40Z Read whole and accepted (local, not pushed). It goes in after the eighth joint branch.
   - The updater still insists on the compressed size only. That is enough: the disk keeps 4 GiB free for the system, and a whole new version writes 3.6 GB.
 - 2026-12-27T01:56Z Added: the job that moves the old lab name is taken out here, with its lines in the pages. The test PC follows the public development image since 2026-12-27; the tool that moves a name stays, for the public one.
+- 2026-12-27T02:20Z blocked: the eighth joint branch on main: the branch is read and accepted, and pushes after it

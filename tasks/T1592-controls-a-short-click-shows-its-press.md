@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:37Z
+updated: 2026-12-27T02:49Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -75,3 +75,8 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T01:27Z Build handed to t1592-press by the coordinator: the renderer's shortest press first (a five-line plan before code), then the framework, the menu's blink, checks and docs.
 - 2026-12-27T01:28Z Plan for the renderer's part sent to the coordinator: the element asks for a shortest pressed look; the runtime keeps node and end time, woken once by its input timers. Waiting for the answer.
 - 2026-12-27T01:37Z Build: renderer commit 5f77b87f written (El::press_hold) and framework on kit/t1592-press at c1ecd0d4d (library asks for the hold; menu blink; new check part press-hold). Hosted jobs gh-52039101239 (arm64) and gh-52039118326 (x86_64) compile it with the proposed patch and run the menu and press parts.
+- 2026-12-27T02:03Z Renderer commit 3f21b0cb ready for the coordinator to read (compiled; press-hold checks passed on arm64, gh-52040005067). Found and fixed: an action run after the menu's blink was no longer the press's (mayConfirm false, a focus it asked for taken back); new keepInput in @rouge-kit/react, 8e4275def. Running: arm64, x86_64 and fault jobs.
+- 2026-12-27T02:27Z Clean runs on both types: every check of the chosen parts passed but press-hold.blink.may-confirm, a fault of the check itself (no <Window> in its page), fixed in c383c2bf9. Faults seen red: no hold on buttons, the choice at once, outside the press, action late, a row always drawing, a hold on the row that asked none, a cancelled press lingering, no wake. Running: the rest of the faults and x86_64 again.
+- 2026-12-27T02:41Z Pin moved on kit/t1592-press to 4edb758c (pin-2026-12-26v: the shortest press and T1825's three), 4af74de99; proposed patch file dropped. Next: the fault jobs' results, then merge the thirty-sixth when the coordinator says it is on main, run my parts on it and hand in.
+- 2026-12-27T02:47Z press-hold on the old pin with the patch: 19 of 19 on arm64 (gh-52044907597) and x86_64 (gh-52044922958). Every check now seen red with its fault, among them the dialog's (menu staying over it), the replaced row's (a hold read by every element) and the submenu row's. Not yet built on the new pin.
+- 2026-12-27T02:49Z The coordinator accepted the build, the reused row included; its limit is now one sentence in kit/docs/component-style.md. Waiting for the thirty-sixth on main to merge and run the parts on the new pin.

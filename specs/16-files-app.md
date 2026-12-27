@@ -22,7 +22,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
 - **Columns.** Try adjacent lists along the current folder path without a heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
-**Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) remains a separate question.
+**Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
 
 ## Standard folders
 
@@ -162,7 +162,11 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 After an interruption, show each affected transfer with its source and destination. Keep these details until the outcome is confirmed or the person dismisses the notice. A destination can exist before the engine records completion. Automatic resumption remains open. Do not silently replay an operation.
 
-**Open in Q534 (T1297).** When someone moves a file from Home to another disk, should Files put the original in Trash, ask first, remove it permanently or offer Copy Instead? Trash gives a way back but leaves the space in use. For now a move between volumes is refused. The person can request a copy separately.
+**Decided in [D548](../decisions/D548-files-verified-move.md) (T1297).** An explicit Move of a regular file from Home to another disk removes the original to release its space. Before removal, verify that the complete copy is at the requested destination under the requested name, that it preserves the required contents and metadata, and that the source is still the same unchanged file. Removal must target only that verified original.
+
+If the transfer is interrupted before removal, a check fails or the source changes, keep the original. Explain what arrived and what still needs attention. After an interruption, never infer permission to remove a source from the byte count or a saved transfer record.
+
+Files still refuses moves between volumes until the whole operation can meet those conditions. Copy remains available separately. Which drag gestures can request Move is open in Q541 (T1931).
 
 In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
@@ -182,7 +186,9 @@ T1175 simulated folder creation. T1182 repeated the walk on Btrfs and ext4 with 
 
 **Decided in [D536](../decisions/D536-folder-copy-name.md) (T1163).** Use the requested folder name from the start. T1160 found that the folder needs its own progress across files, including empty folders and files that can share storage without writing all their bytes. Try a slightly dimmed folder with an explicit incomplete status in the design round. The current queue accepts regular files for copying.
 
-**Open in Q533 (T1170).** If a person presses Stop, some files may already have arrived. Another app may have added files to the same folder. Moving the whole folder to Trash would include those additions. Should Files leave the folder in place, offer a separate action to move it to Trash, or ask each time? Recovery after a crash is a separate question in T881.
+**Decided in [D549](../decisions/D549-files-stopped-folder.md) (T1170).** Stopping a folder copy leaves the originals and completed copies in place, along with anything another app has added. The same transfer shows Stopping until copying has stopped, then shows the final count, for example “Stopped · 80 of 100 copied”. Count completed files even if one finished while the stop was pending. Omit an unknown total. Other transfers keep running.
+
+Offer Show in Files in that transfer. Check that the destination is still the folder this transfer created before revealing it. If it was replaced or cannot be identified, explain that the folder could not be located. Do not open a replacement, show another dialog or offer to move the folder to Trash. Recovery after a crash is separate (T881).
 
 ## Restoring a selection
 
@@ -269,9 +275,11 @@ In the T988 trial on arm64 Linux, all 64 first requests with a busy queue starte
 
 In each workload, six of the 64 progressive images took longer than 100 ms. With both thumbnail slots busy, switching to a progressive photo took a median 0.8 ms to start the read. The median time from starting the decoder to receiving its first byte was 88.5 ms. OS T907 covers decoding and Kit T908 covers input and drawing.
 
+**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page, request later pages as needed and keep Left and Right available to switch files. Ignore late page replies after changing documents or closing the panel. The interaction for paging belongs to Kit T102, separate from the image motion review in T650.
+
 In T1057 an isolated Quick Look trial used the same reader as Preview to decode the first page of a PDF. The existing panel declines PDFs before opening them. The trial returned the correct page for all 128 generated selections. On arm64 Linux the first page took a median 20 ms for a vector document and 129 ms for one starting with a 12 MP photo. With two thumbnail readers busy, the medians were 17 ms and 133 ms. These times end before drawing.
 
-All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. T1062 asks whether to include PDFs and how far to navigate them. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
+All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
 T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
 
@@ -324,7 +332,13 @@ An empty restore request does not establish that a window is obsolete. An offer 
 
 ### Folder sort options
 
-**Under review in T637 (Q507).** Today the window keeps its sort direction when it changes folders. The owner suggested making a change local to one folder in one window, with an explicit way to set a default.
+**Decided in [D546](../decisions/D546-files-folder-sort.md) (T637).** The default for all folders is Name A–Z. Downloads starts with a visible Date Modified override, newest first. People can change or clear it like any other folder’s override. **Reset to Default** returns even Downloads to Name A–Z. Show when an override applies.
+
+When a window opens a folder, read its saved order. If someone changes the order, update that window and save the choice for future opens. Another window already showing the folder keeps its rows in place. Refreshing its listing leaves that order alone. A fresh visit reads the latest choice.
+
+For example, two windows open Downloads newest first. In one, choose Name A–Z. The other keeps showing the newest file first until it leaves Downloads and comes back. A third window opened on Downloads now uses Name A–Z. List, Large Icons and Columns stay with each window under D530.
+
+Today Files carries the current sort direction between folders. T1929 checks the difference between a fresh visit and restoring a saved window, including navigation history and folder identity.
 
 #### What other file managers remember
 
@@ -336,17 +350,7 @@ An empty restore request does not establish that a window is obsolete. An offer 
 | KDE Dolphin on Linux | [Display style](https://docs.kde.org/stable_kf6/en/dolphin/dolphin/view-properties.html) includes sorting. It can be shared or remembered per folder. In the latter mode, a person can apply changes to a folder, a subtree or all folders, and set defaults for folders without custom settings. |
 | Directory Opus on Windows | A [column click changes the current format](https://docs.dopus.com/doku.php?id=basic_concepts:folder_options). [Save](https://docs.dopus.com/doku.php?id=basic_concepts:folder_options:folder_options_dialog) explicitly targets one folder, a new default or a favorite format. |
 
-#### Proposal
-
-Keep one default in Files. Sorting Downloads by most recent affects only Downloads in this window. Opening Documents uses the default. Returning to Downloads in the same window brings back the change, including after restoring that window. A second window has its own choices.
-
-When the current sort differs, offer **Use as Default for All Folders** and **Reset to Default** in the Sort menu. Show the column and direction being saved. Keep folder grouping, selection and other view settings independent. Changing the default must leave rows in other open windows where they are.
-
-| Alternative | Difference for the person |
-| --- | --- |
-| Explicit folder exception | A separate **Remember for This Folder** action could keep Downloads newest first in every window. The user would need a way to find and remove that exception. |
-| Visit only | Back restores the previous order. Clicking Downloads in the sidebar starts fresh, even in this window. |
-| Window only | Sorting Downloads changes the order used when browsing Documents in that window too. This is closest to the current window state. |
+#### Verification
 
 Check two windows on the same folder, Back and Forward, revisiting from the sidebar, a restart compared with explicitly closing a window, and a rename followed by reuse of the old name. A new folder must never inherit a previous folder’s exception just because the path matches. An Open or Save dialog must not silently change a browser window’s order.
 
@@ -359,7 +363,7 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
   - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
 - **Thumbnail retention.** [D533](../decisions/D533-files-thumbnail-eviction.md) settles the eviction rule. The budget and the effect of reserving space for particular views remain under study.
-- **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
+- **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
