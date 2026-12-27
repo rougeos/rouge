@@ -174,6 +174,11 @@ GROUPS = {
         # The sign-in screen and its helper (T1306): two boots.
         "G20",
     ],
+    # A new computer into its setup, over a power cut, to the sign-in screen
+    # (T1757): three starts, a job of its own (T1491).
+    "setup": [
+        "G26",
+    ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",

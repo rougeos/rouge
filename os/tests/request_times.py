@@ -60,6 +60,8 @@ LIMITS = {
     ("admin", ""): (2, "0.03 s"),
     ("list", ""): (2, "a few ms"),
     ("status", ""): (2, "a few ms"),
+    # Asked by the screen rules (T1757).
+    ("computer-state", ""): (2, "not measured on a runner yet"),
     ("space", ""): (2, "0.07 s"),
     ("ping", ""): (2, "under 1 ms"),
     ("reconcile", ""): (2, "0.02 s"),

@@ -18,8 +18,9 @@ that this run of main pushed and tested, or say why not (task T214).
                                       registry on this machine (only), with
                                       this checkout's head standing for main's
 
-Run by base.yml's jobs lab-tag and dev-tag, each one at a time
-across runs (a concurrency group that cancels nothing in progress). DIGEST is
+Run by base.yml's job dev-tag, with --profile dev, one at a time
+across runs (a concurrency group that cancels nothing in progress). No
+workflow runs the lab profile: the lab machine follows rouge-dev:latest. DIGEST is
 the manifest digest that lab.yml pushed as rouge-lab:SHA in this run, taken
 from that job's output: the tag is pointed at that digest, never at whatever
 the commit's tag holds when this runs (a rerun of the commit could have
@@ -88,7 +89,7 @@ class Profile:
 
 # lab: the lab's image, one x86_64 manifest. dev: the TEST/dev image (D189),
 # an index of both architectures whose x86_64 half is the lab job's image, so
-# it needs every job the lab tag needs and base.yml's jobs dev-x86_64 and
+# it needs every job the lab profile does and base.yml's jobs dev-x86_64 and
 # dev-aarch64 (dev.yml: each disk, the arm64 start and Release file), and
 # its move copies the index.
 PROFILES = {
@@ -460,7 +461,7 @@ def self_test():
     expect("lab: a failed dev job does not hold the lab tag", decide_run(event="push", ref="refs/heads/main", sha=tip,
            main_tip=tip, results=dict(ok_all, **{"dev-x86_64": "failure", "dev-aarch64": "failure"}),
            required=lab.required), "go")
-    # base.yml's lab-tag and dev-tag jobs need every job their rule
+    # base.yml's dev-tag job needs every job its rule
     # requires: a job left out of `needs` is absent from NEEDS and holds the
     # tag for ever, but one added to the rule and not to `needs` must be
     # seen here, not on main.
@@ -468,7 +469,7 @@ def self_test():
                       ".github", "workflows", "base.yml")
     if os.path.exists(wf):
         text = open(wf).read()
-        for job, prof in (("lab-tag", lab), ("dev-tag", dev)):
+        for job, prof in (("dev-tag", dev),):
             m = re.search(rf"^  {job}:\n(?:    .*\n)*?    needs: \[([^\]]*)\]", text, re.M)
             needs = {n.strip() for n in m.group(1).split(",")} if m else set()
             missing = [j for j in prof.required if j not in needs]

@@ -223,7 +223,7 @@ jobs:
     - &src-key-days
       name: Self-test of os/tools/key-days
       run: python3 -I os/tools/key-days self-test
-    # The lab tag's decisions on each case (task T214), with no registry.
+    # The moving tag's decisions on each case (task T214), with no registry.
     - &src-lab-tag
       name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
@@ -1797,6 +1797,9 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # What the computer itself remembers (T863): which files are refused.
         python3 -I os/tests/test_computer.py
+        # What the base does around the first start's setup (T1757).
+        python3 -I os/tests/test_setup_state.py
+        python3 -I os/tests/test_rouge_screen.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
         # A variant's boot bundle on the EFI partition (T261): the manifest,
@@ -2289,48 +2292,6 @@ jobs:
       run-id: ${{ github.run_id }}
       version: ${{ needs.plan.outputs.version }}
 
-  # The lab's moving tag (task T214): rouge-lab:lab moves to the digest that
-  # this run's lab job pushed, only on a run of main started by a push or by
-  # hand at main's head, only when every image (the product images' job
-  # too), lint, integrity (both halves), updates, accounts and lab job of
-  # the run has passed (skipped is not passed), and
-  # only when every commit holding the tag is older in main's history
-  # (os/tools/lab-tag, which stops with an error on anything it cannot read
-  # for certain). One at a time across runs: the group cancels nothing in
-  # progress (a third run waiting replaces the second's waiting job, which
-  # then shows as cancelled; the newer commit decides). On any other ref it
-  # only prints its decision. It needs registry rights, not the lab key: no
-  # environment.
-  lab-tag:
-    name: lab tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, plan]
-    # It runs whenever the lab image was pushed, so that it says why it does
-    # not move the tag; lab-tag itself requires every job to have passed.
-    if: always() && !cancelled() && needs.lab.result == 'success'
-    concurrency:
-      group: rouge-lab-tag
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        fetch-depth: 0
-    - name: Move the lab tag, or say why not
-      env:
-        GH_TOKEN: ${{ github.token }}
-        DIGEST: ${{ needs.lab.outputs.digest }}
-        VERSION: ${{ needs.plan.outputs.version }}
-        NEEDS: ${{ toJSON(needs) }}
-      run: |
-        set -o pipefail
-        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
-        # With the version, the tag rouge-lab:VERSION too (task T325).
-        os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
-
   # The TEST/dev image for anyone (D189, task T214): dev.yml, called once an
   # architecture, pushes rouge-dev:SHA-x86_64 (the lab job's image, copied)
   # and rouge-dev:SHA-aarch64 (sealed there with throwaway TEST keys), makes
@@ -2375,7 +2336,7 @@ jobs:
 
   # The dev image's moving tag and its Release (D189, task T214). On main:
   # the index rouge-dev:SHA of the two images; `latest` moved to it by
-  # os/tools/lab-tag --profile dev, the lab tag's rule (only when every job
+  # os/tools/lab-tag --profile dev (only when every job
   # of the run passed, never backwards, anything unreadable stops it); only
   # then the Release rouge-dev replaced with this run's installer disks and
   # its git tag moved to this commit (no workflow of ours starts on a tag,

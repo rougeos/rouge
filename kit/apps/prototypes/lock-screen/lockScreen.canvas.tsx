@@ -272,7 +272,7 @@ const ControlLabel = tiwi.text`
 const Note = tiwi.text`
   w-[392px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -342,7 +342,7 @@ const Tiles = tiwi(Row)`
 const CasesNote = tiwi.text`
   w-[1800px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

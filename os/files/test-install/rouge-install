@@ -64,8 +64,8 @@ has its real type from the start there, so what says that an installation did
 not finish is inside it: the file system is labelled rouge-incomplete and the
 system is in the subvolume @os-unfinished, where no start looks for it. The
 last write names that @os, and only then is the label changed. A start-up
-partition that holds files keeps them. One installation at a time runs on a
-computer.
+partition that holds files keeps them; the root names it before anything is
+written there. One installation at a time runs on a computer.
 
 A registry's image is first asked of this system's image policy, without
 copying it: one the policy refuses (no accepted signature) stops the run
@@ -83,6 +83,7 @@ each step and the result are also in the journal: journalctl -t rouge-install.
 """
 import base64
 import binascii
+import contextlib
 import fcntl
 import hashlib
 import importlib.machinery
@@ -149,7 +150,13 @@ FAT_ITSELF = 4 << 20
 # removed: the boot images, which say whose they are, last (made_by_us).
 ESP_OURS = "EFI/Linux/bootc"
 FALLBACK = {"x86_64": "EFI/BOOT/BOOTX64.EFI", "aarch64": "EFI/BOOT/BOOTAA64.EFI"}
-ESP_PLACES = ("loader", *FALLBACK.values(), "EFI/systemd", ESP_OURS)
+# The screen of a computer that cannot start (os/docs/cannot-start.md): the
+# program, under its first name until it is whole (write_screen, and
+# keep-screen at every start), the words for it, and the ID it says.
+SCREEN_AT = "EFI/Linux/rouge-cannot-start.efi"
+SCREEN_WORDS = "EFI/rouge/cannot-start.words"
+SCREEN_ID = "rouge-cannot-start"
+ESP_PLACES = ("loader", *FALLBACK.values(), "EFI/systemd", "EFI/rouge", f"{SCREEN_AT}.new", SCREEN_AT, ESP_OURS)
 # In a given root's top until the installation is whole: the id of the start-up
 # partition that goes with it.
 ESP_NOTE = ".start-up-partition"
@@ -1584,18 +1591,28 @@ def entry_images(folder):
 def made_by_us(folder):
     """Whether everything at our places on a start-up partition says that it is
     an installation's of ours: every boot image in EFI/Linux is one of ours at
-    ESP_OURS, every entry of the loader names one of them, and the loader that
-    the firmware falls back to is the one beside them. Nothing else is proof:
-    other systems use the same tools and the same folders."""
-    images = under(folder, ("EFI/Linux",))[0]
+    ESP_OURS or our screen at its place, every entry of the loader names one of
+    ours, and the loader that the firmware falls back to is the one beside
+    them. Nothing else is proof: other systems use the same tools and the same
+    folders."""
+    def at(*places):
+        return {os.path.relpath(f, folder).lower(): f for f in under(folder, places)[0]}
+
     with open(OS_RELEASE) as f:
         ours = system_id(f.read())
-    if not images or images != under(folder, (ESP_OURS,))[0] or not ours or any(boot_image_id(f) != ours for f in images):
+    images, half = at("EFI/Linux"), f"{SCREEN_AT}.new".lower()
+    # No loader lists that name, and a cut can leave it half written. So it
+    # and the screen's words start nothing, and say nothing of a loader.
+    images.pop(half, None)
+    names = {rel for rel in images if rel.startswith(ESP_OURS.lower() + "/")}
+    if (not ours or set(at("EFI/rouge")) - {SCREEN_WORDS.lower()} or set(images) - names - {SCREEN_AT.lower()}
+            or any(boot_image_id(f) != (ours if rel in names else SCREEN_ID) for rel, f in images.items())):
         return False
-    names = {os.path.relpath(f, folder).lower() for f in images}
-    loaders = digests(folder, under(folder, ("EFI/systemd",))[0]).values()
+    if not images:
+        return not at("loader", "EFI/systemd", *FALLBACK.values())
+    loaders = digests(folder, at("EFI/systemd").values()).values()
     return (all(i in names for i in entry_images(folder))
-            and all(d in loaders for d in digests(folder, under(folder, FALLBACK.values())[0]).values()))
+            and all(d in loaders for d in digests(folder, at(*FALLBACK.values()).values()).values()))
 
 
 def digests(folder, files):
@@ -2049,6 +2066,9 @@ TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort)}
 class Install:
     def __init__(self, t, o, keys, arch, image):
         self.t, self.o, self.keys, self.arch, self.image = t, o, keys, arch, image
+        # What the stick was told, for the installed computer's setup; only the
+        # installer's service gives it.
+        self.answers = o.get("answers")
         self.seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
         self.mounts = []
         # The partitions given by their ids, if any: then nothing else of the
@@ -2179,10 +2199,15 @@ class Install:
         top, target, esp = (os.path.join(work, d) for d in ("top", "target", "esp"))
         for d in (top, target, esp):
             os.mkdir(d, 0o700)
+        if not self.given:
+            self.put_screen(p1, esp)
         self.same()
         self.mount(p2, top)
         if self.given:
+            # In this order: what is on the start-up partition when the power
+            # goes is known for ours by the root that names it.
             self.note_esp(top)
+            self.put_screen(p1, esp)
         for s in (os_subvol, "@homes", "@machine", "@install-tmp"):
             sh("btrfs", "-q", "subvolume", "create", f"{top}/{s}")
         st = f"{top}/@install-tmp"
@@ -2261,11 +2286,21 @@ class Install:
         sh("btrfs", "-q", "subvolume", "delete", st)
         self.phase = "installed; the metadata's room being made"
         make_metadata_room(top)
+        if self.keys or self.answers:
+            self.phase = "installed; the SSH keys being written" if self.keys else \
+                "installed; the setup's suggestions being written"
+            self.doing = "write the SSH keys" if self.keys else "write the setup's suggestions"
+            try:
+                self.mount_esp(p1, esp)
+            except Exception as e:  # noqa: BLE001
+                # The keys must be written; the suggestions need not.
+                if self.keys:
+                    raise
+                journal(f"the setup's suggestions could not be written: {e}")
+            else:
+                if self.answers:
+                    write_answers(esp, self.answers)
         if self.keys:
-            self.phase = "installed; the SSH keys being written"
-            self.doing = "write the SSH keys"
-            self.same()
-            self.mount("-t", "vfat", "-o", STRANGE, p1, esp)
             os.makedirs(f"{esp}/loader/credentials", exist_ok=True)
             fd = os.open(f"{esp}/loader/credentials/rouge.dev.authorized_keys.cred",
                          os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
@@ -2315,6 +2350,7 @@ class Install:
             self.kernel_reads(2, "root")
         except Exception as e:  # noqa: BLE001
             journal(f"the finished table could not be checked: {e}: {getattr(e, 'detail', '')}")
+        self.remove_words(p1)
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
 
@@ -2404,6 +2440,18 @@ class Install:
         sh("btrfs", "filesystem", "sync", top)
         self.flush()
 
+    def mount_esp(self, p1, where, options=STRANGE):
+        """The start-up partition, always mounted as one that somebody else
+        may have made: a given one is."""
+        self.same()
+        self.mount("-t", "vfat", "-o", options, p1, where)
+
+    def put_screen(self, p1, esp):
+        self.mount_esp(p1, esp)
+        write_screen(esp)
+        sh("umount", esp)
+        self.mounts.remove(esp)
+
     def make_esp(self, p):
         self.same()
         sh("mkfs.vfat", "-F", "32", "-n", "EFI-SYSTEM", p)
@@ -2450,14 +2498,37 @@ class Install:
         except (Refuse, OSError) as e:
             raise NotKnown(detail=f"{e!r} {getattr(e, 'detail', None) or ''}")
 
+    def remove_words(self, p1):
+        """The words of an installation that did not finish (write_screen) go
+        as its last step, or a finished one whose first starts fail would say
+        it did not finish. Where that cannot be done, the first good start of
+        the installed system removes them. In given partitions they go before
+        the system gets its name (written_back)."""
+        try:
+            where = tempfile.mkdtemp(prefix="rouge-words.", dir="/run")
+            self.mount_esp(p1, where)
+            try:
+                drop_words(where)
+                sh("sync", "--file-system", where)
+            finally:
+                sh("umount", where)
+                self.mounts.remove(where)
+            os.rmdir(where)
+        except Exception as e:  # noqa: BLE001
+            journal(f"the screen's words of an unfinished installation were not removed: {e}")
+
     def written_back(self, top, esp, p1):
         """Whether what was written is on the disk, before it says it is
         whole: sync and umount alone report no write error."""
         sh("btrfs", "device", "stats", "--check", top)
         sh("btrfs", "filesystem", "sync", top)
         if esp not in self.mounts:
-            self.same()
-            self.mount("-t", "vfat", "-o", STRANGE, p1, esp)
+            self.mount_esp(p1, esp)
+        if self.given:
+            # The last write to the start-up partition, before all that is
+            # there is read back and compared: a system that has its name
+            # never says that its installation did not finish.
+            drop_words(esp)
         sh("sync", "--file-system", esp)
         written = boot_files(esp)
         # Unmounted and its cache dropped, so that it is read from the disk.
@@ -2465,7 +2536,7 @@ class Install:
         self.mounts.remove(esp)
         self.same()
         sh("blockdev", "--flushbufs", p1)
-        self.mount("-t", "vfat", "-o", f"ro,{STRANGE}", p1, esp)
+        self.mount_esp(p1, esp, f"ro,{STRANGE}")
         if boot_files(esp) != written:
             raise Refuse("the boot files read back from the disk are not the ones written",
                          detail=f"{len(written)} boot files written")
@@ -2647,6 +2718,57 @@ def only_one():
         os.close(lock)
         raise Refuse("another installation is running on this computer: wait until it has ended, then try again")
     return lock
+
+
+def write_answers(esp, answers):
+    """What the installed computer's setup offers first (os/docs/setup.md),
+    on its ESP. Only a preselection: what cannot be written is left out, and
+    the installation goes on."""
+    try:
+        os.makedirs(f"{esp}/loader/rouge", exist_ok=True)
+        fd = os.open(f"{esp}/loader/rouge/setup.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, **answers}, f, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        journal(f"the setup's suggestions could not be written: {e}")
+
+
+SCREEN = "/usr/lib/rouge/stop/cannot-start.efi.signed"
+
+
+def drop_words(esp):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(f"{esp}/{SCREEN_WORDS}")
+
+
+def write_screen(esp, source=SCREEN):
+    """The screen of a computer that cannot start (os/docs/cannot-start.md),
+    with the words of an installation that did not finish: written before
+    anything else (in given partitions, after the root names the start-up
+    partition), so that a disk cut short says what happened once it has a
+    loader. The installed system's first start removes the words. Left out
+    where it cannot be written, and the installation goes on."""
+    if not os.path.isfile(source):
+        return
+    try:
+        os.makedirs(f"{esp}/EFI/Linux", exist_ok=True)
+        os.makedirs(f"{esp}/EFI/rouge", exist_ok=True)
+        # The words first: the program is not to be there without them.
+        with open(f"{esp}/{SCREEN_WORDS}", "w", encoding="ascii") as f:
+            f.write("installation\n")
+            f.flush()
+            os.fsync(f.fileno())
+        # A name that no loader lists until it is whole, as keep-screen does.
+        with open(source, "rb") as s, open(f"{esp}/{SCREEN_AT}.new", "wb") as f:
+            shutil.copyfileobj(s, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(f"{esp}/{SCREEN_AT}.new", f"{esp}/{SCREEN_AT}")
+    except OSError as e:
+        journal(f"the screen for a computer that cannot start could not be written: {e}")
 
 
 def execute(t, o, keys, arch, image):

@@ -44,7 +44,7 @@ and the x86_64 image too (its own condition in base.yml). A word this tool does 
 changes nothing and is reported. An integrity test or group that does not
 exist stops the plan with an error (the run fails at once).
 
-The x86_64 image, the lab, the lab tag, the dev jobs, the variant and the
+The x86_64 image, the lab, the dev jobs, the variant and the
 cache housekeeping keep their own conditions in base.yml; this tool decides
 the jobs in JOBS below, which base.yml reads as needs.plan.outputs.NAME.
 """
@@ -207,7 +207,7 @@ def table(p, markdown):
     if p["headline"].startswith("a variant run"):
         rows = [("image (x86_64)", False, "skipped: a variant run (its own condition in base.yml)")]
     rows += [(shown, *p["jobs"][n]) for n, shown, _ in JOBS]
-    other = ("The lab, the lab tag, the dev jobs ([dev]), the variant and the cache housekeeping "
+    other = ("The lab, the dev jobs ([dev]), the variant and the cache housekeeping "
              "keep their own conditions (base.yml).")
     out = []
     if markdown:

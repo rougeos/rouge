@@ -37,7 +37,7 @@ const SIZE_KINDS: Record<string, { defaultValue?: number; ticks?: number; should
 
 const WideNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mt-4
   w-[640px]
@@ -45,7 +45,7 @@ const WideNote = tiwi.text`
 
 const SizesNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mt-4
   w-[560px]

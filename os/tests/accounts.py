@@ -20,7 +20,8 @@ service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rou
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
-os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
+sandbox: SP1 to SP6, os/tests/system-programs-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1243,14 +1244,16 @@ def part_b(kind):
 
 def ts_with_imports(folder, *names):
     """The files `names` of a folder of TypeScript, and those of the same
-    folder that they import, however many files their owners make of them."""
+    folder that they import, however many files their owners make of them.
+    An `import type` is not followed: node takes it out as it reads the file."""
     found, left = [], list(names)
     while left:
         name = left.pop()
         if name not in found:
             found.append(name)
             with open(os.path.join(folder, name)) as f:
-                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", f.read())
+                text = re.sub(r"^(?:import|export) type [^;]*;", "", f.read(), flags=re.M)
+                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", text)
     return [os.path.join(folder, name) for name in sorted(found)]
 
 
@@ -1832,6 +1835,71 @@ def part_ad():
     b.poweroff()
 
 
+# --- Only the system's programs outside a sandbox (D413, task T276) ---------------
+
+SPG = os.path.join(HERE, "system-programs-guest.py")
+SP_IDS = ["SP1", "SP2", "SP3", "SP4", "SP5", "SP6"]
+SP_TITLES = {
+    "SP1": ("The rule is loaded, logging, and the system trips it nowhere", "its two units active, its state log, and "
+            "no line in the journal from the start of the machine through a person's sign-in and a desktop session with apps "
+            "open; what the loader took at this start is in the evidence"),
+    "SP2": ("Log only: everything runs, and what is not the system's is written", "a copy of a program in every place "
+            "a person can write, the loader given a program, a preload, a memfd, a file mapped as code or made into "
+            "code, a script by its path, each run, and the journal names them with their folders"),
+    "SP3": ("Refuse: outside a sandbox only the system's files run", "every way of SP2 refused, a copy run by root "
+            "too; anonymous memory, scripts given to the image's shell, and the known ways past (a mount namespace "
+            "made by hand) still run"),
+    "SP4": ("Refuse: Flatpak apps and containers work as before", "an app installs and runs and runs a program from "
+            "the person's files inside; a container runs what it made, in the project's folder too; the same files "
+            "are refused outside"),
+    "SP5": ("The journal's lines", "one for a file however often it is tried; no line forged by a name; a limit, "
+            "with what was dropped said"),
+    "SP6": ("A stop, a start, and a rule that does not load", "a stop leaves nothing pinned and nothing written, a "
+            "start or restart brings the unit's state back, an incomplete load is done anew; a load without its "
+            "rights is one line saying it is not enforced, programs run, and it loads again"),
+}
+
+
+def part_sp():
+    """SP1 to SP6: outside a sandbox only the system's programs run (D413,
+    os/docs/system-programs.md), in both states; only this machine is ever
+    set to refuse. No outside network: the Flatpak app and the container
+    are made from the image's own programs."""
+    t0 = time.time()
+    b = Box("SP")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
+        b.push(SPG, "/run/sp/spg.py")
+        b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
+        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "u1").get("result", {})
+        if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
+            raise RuntimeError(f"setup: {made}")
+        r = b.ag("prep", "u1", "in").get("result", {})
+        if r.get("ok") is not True:
+            raise RuntimeError(f"prep u1: {r}")
+        b.run("loginctl enable-linger u1 && timeout 60 systemctl -M u1@ --user is-system-running --wait",
+              timeout=90, check=True)
+        rc, out = b.run("python3 -I /run/sp/spg.py u1 2>/run/sp/spg.err", timeout=1500)
+        if rc != 0:
+            raise RuntimeError(f"SP: the guest script ended with {rc}")
+        res, _ = sv_take(out, SP_IDS, "SP")
+        for tid, passed, evidence in res:
+            record(tid, *SP_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/sp/spg.err", timeout=60)
+        record("SP", "Only the system's programs (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("SP-time", "Part SP's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
@@ -2157,7 +2225,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 73  # so that one that is not reached fails
+APPS_CHECKS = 78  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -3111,8 +3179,11 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
-    for path in ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts"):
+    # The desktop's reader and, for the Store's own reading (T1869), its listings.ts.
+    reader = ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts")
+    for path in reader + ts_with_imports(os.path.join(HERE, "..", "..", "apps", "app-store", "src"), "listings.ts"):
         b.push(path, f"/run/ag/{os.path.basename(path)}")
+    b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
@@ -3355,6 +3426,9 @@ TABLE = [
     # network: a real Flathub install (80 s).
     Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 9) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
+    # Only the system's programs outside a sandbox (T276), one start; not
+    # measured on a runner yet.
+    Part("SP", part_sp, "short-7", "O", ids=numbered("SP", 6)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
     Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),

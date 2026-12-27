@@ -159,6 +159,19 @@ const one = await appsForKind("application/pdf");
 - **`name`** is the system's name for the kind in the session's language ("PDF document"), and `extensions` are the
   endings of such files. The web and mail have no name, and a kind may have none: show its endings then, or
   `fileKind`.
+- **`nameLanguage`** says which language that `name` is in, as a BCP 47 tag. It need not be the interface's, and one
+  list can hold two: a kind without a translation has its untranslated name. Compare and search each name by the
+  rules of its own language ("İzmir" matches "izmir" by Turkish rules only), and what the app translated itself by
+  the interface's. **It is missing where the system's file does not say,** as for the untranslated name (English by
+  habit): the app then compares that name in the interface's language.
+
+  ```ts
+  const locale = row.nameLanguage ?? languageTag(language);
+  const matches = row.name?.toLocaleLowerCase(locale).includes(query.toLocaleLowerCase(locale));
+  ```
+
+  The session's language does not change while a program runs, so there is nothing to follow: a new call gives the
+  same languages. The names of apps say no language.
 - **`fileKind`** is the system's own name for the kind. Asked with another one (`image/x-png`), the answer has that
   one (`image/png`), as Files does.
 - **`unknownKind`** is a kind that no file here can have. One that no app opens is another thing: it is answered

@@ -1140,7 +1140,11 @@ IMAGE = "EFI/Linux/bootc/bootc_composefs-0a.efi"
 # What an installation of ours leaves: file -> what is in it.
 LEAVES = {"loader/loader.conf": b"timeout 0\n", "loader/entries/bootc_x-1.conf": f"title x\nuki /{IMAGE}\n".encode(),
           "loader/entries.srel": b"type1\n", "EFI/systemd/systemd-bootx64.efi": b"loader", "EFI/BOOT/BOOTX64.EFI": b"loader",
-          IMAGE: boot_image("rouge")}
+          "loader/rouge/setup.json": b"{}", IMAGE: boot_image("rouge")}
+# And what goes with the screen of a computer that cannot start (T1540): the
+# program as each start keeps it, a copy that was cut, an installation's words.
+SCREENS = {ri.SCREEN_AT: boot_image(ri.SCREEN_ID), f"{ri.SCREEN_AT}.new": b"MZ", ri.SCREEN_WORDS: b"installation\n"}
+LEAVES.update(SCREENS)
 
 
 def on_card(files):
@@ -1162,7 +1166,8 @@ check("in any case of letters", len(ri.under(card, [p.upper() for p in ri.ESP_PL
 seen_ = ri.see_esp(card)
 s_ = os.statvfs(card)
 check("the room counts what is ours as gone", seen_["room"] > s_.f_bavail * s_.f_frsize - (64 << 20)
-      and seen_["there"] == ["loader", "EFI/BOOT/BOOTX64.EFI", "EFI/systemd", ri.ESP_OURS], seen_)
+      and seen_["there"] == ["loader", "EFI/BOOT/BOOTX64.EFI", "EFI/systemd", "EFI/rouge", f"{ri.SCREEN_AT}.new",
+                             ri.SCREEN_AT, ri.ESP_OURS], seen_)
 check("a boot image says whose it is", ri.boot_image_id(f"{card}/{IMAGE}") == "rouge", ri.boot_image_id(f"{card}/{IMAGE}"))
 check("another file says nothing", ri.boot_image_id(f"{card}/loaders.txt") is None)
 for what, files, want in (
@@ -1176,9 +1181,35 @@ for what, files, want in (
         ("an entry for no image", {**LEAVES, "loader/entries/other.conf": b"title x\n"}, False),
         ("another loader where the firmware looks", {**LEAVES, "EFI/BOOT/BOOTX64.EFI": b"another"}, False),
         ("no boot image", {n: d for n, d in LEAVES.items() if n != IMAGE}, False),
+        ("an installation from before the screen", {n: d for n, d in LEAVES.items() if n not in SCREENS}, True),
+        ("the screen and its words, as a cut before the image leaves them", SCREENS, True),
+        ("a loader beside them that names nothing", {**SCREENS, "EFI/systemd/systemd-bootx64.efi": b"loader",
+                                                     "EFI/BOOT/BOOTX64.EFI": b"loader"}, True),
+        ("the words alone", {ri.SCREEN_WORDS: b"installation\n"}, True),
+        ("a cut copy of the screen alone", {f"{ri.SCREEN_AT}.new": b""}, True),
+        ("a loader beside those two", {ri.SCREEN_WORDS: b"", f"{ri.SCREEN_AT}.new": b"", "loader/loader.conf": b""}, False),
+        ("another program by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("other")}, False),
+        ("our own image by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("rouge")}, False),
+        ("the screen among our boot images", {**LEAVES, "EFI/Linux/bootc/s.efi": boot_image(ri.SCREEN_ID)}, False),
+        ("another file beside the words", {**LEAVES, "EFI/rouge/grubx64.efi": b"MZ"}, False),
+        ("another file in that folder, and nothing else", {"EFI/rouge/grubx64.efi": b"MZ"}, False),
+        ("an entry for the screen", {**LEAVES, "loader/entries/s.conf": f"efi /{ri.SCREEN_AT}\n".encode()}, False),
         ("our folder with nothing that can be read in it", {"EFI/Linux/bootc/x.efi": b""}, False)):
     on_card(files)
     check(f"ours by what it says: {what}: {want}", ri.see_esp(card)["ours"] is want)
+# A cut in the clearing, at each place: what is left is known by what it says,
+# also where the root was made anew since and names nothing.
+for what, files in (("a whole installation", LEAVES), ("the screen alone", SCREENS)):
+    for n in range(len(ri.ESP_PLACES) + 1):
+        on_card(files)
+        for place in ri.ESP_PLACES[:n]:
+            shutil.rmtree(f"{card}/{place}") if os.path.isdir(f"{card}/{place}") else os.path.lexists(
+                f"{card}/{place}") and os.unlink(f"{card}/{place}")
+        got = ri.see_esp(card)
+        check(f"ours after a cut in the clearing of {what}, {n} places gone", got["ours"] or not got["there"], got)
+check("a computer's own boot pieces are none of ours", not [
+    n for n in ("m1n1/boot.bin", "m1n1/boot-7-0011223344556677.bin", "vendorfw/firmware.cpio")
+    for p_ in ri.ESP_PLACES if (n.lower() + "/").startswith(p_.lower() + "/")])
 on_card(LEAVES)
 check("a start-up partition that a start goes through", ri.can_start(card, "x86_64"))
 check("not on another architecture", not ri.can_start(card, "aarch64"))
@@ -1418,6 +1449,86 @@ on_card(LEAVES)
 inst.clear_esp(card)
 ri.sh = kept_sh
 check("what stays is noted before anything goes", sorted(inst.kept) == sorted(THEIRS), inst.kept)
+
+# The screen of a computer that cannot start, and its words.
+signed = os.path.join(tempfile.mkdtemp(prefix="ri-screen-"), "signed")
+with open(signed, "wb") as f:
+    f.write(SCREENS[ri.SCREEN_AT])
+
+
+def with_screen(**kw):
+    """drive(), with a signed screen -> (result, what happened, and when the
+    screen was written: what stood in the root's top)."""
+    kept, tops = ri.write_screen, []
+
+    def write(esp):
+        tops.append(sorted(os.listdir(f"{os.path.dirname(esp)}/top")))
+        kept(esp, signed)
+        check("the screen is whole under its name, with its words", sorted(
+            os.path.relpath(f, esp) for f in ri.under(esp, ())[1]) == [ri.SCREEN_AT, ri.SCREEN_WORDS])
+    ri.write_screen = write
+    try:
+        r, seen = drive(**kw)
+    finally:
+        ri.write_screen = kept
+    return r, seen, tops
+
+
+def mounts_of(seen, part):
+    return [a for n, a in seen if n == "mount" and a[-2].endswith(part)]
+
+
+on_card(LEAVES)
+r, seen, tops = with_screen(given=two, esp=card)
+check("in given partitions the screen is written once the root names its start-up partition", told(r, failed=False)
+      and tops == [[ri.ESP_NOTE]], (r, tops))
+names = [n + " " + " ".join(a[:2]) for n, a in seen]
+check("  and that name is on the disk by then", names.index("btrfs filesystem sync") < names.index("mount -t vfat"), names)
+check("every mount of the start-up partition is one of a stranger's", mounts_of(seen, "/part1") and all(
+    a[:3] == ("-t", "vfat", "-o") and ri.STRANGE in a[3] for a in mounts_of(seen, "/part1")), seen)
+r, seen, tops = with_screen()
+check("on a whole disk it is written before anything is on the root", told(r, failed=False) and tops == [[]]
+      and [a[-2][-6:] for n, a in seen if n == "mount" and "/part" in a[-2]][:2] == ["/part1", "/part2"], (r, tops))
+check("  and its words go after the last write", [n for n, a in seen if n == "sfdisk" or n == "mount" and
+                                                    a[-2].endswith("/part1")][-2:] == ["sfdisk", "mount"], seen)
+check("the start-up partition's mounts are the same there", all(ri.STRANGE in a[3] for a in mounts_of(seen, "/part1")), seen)
+
+
+def read_back(given_, after=lambda: None, files=LEAVES):
+    """written_back() on what stands in card -> (what it raised, the tools it ran)."""
+    inst, ran = kept_install.__new__(kept_install), []
+    inst.given, inst.arch, inst.mounts, inst.kept, inst.same = given_, "x86_64", [], {}, lambda: None
+    on_card(files)
+    inst.kept = ri.digests(card, [f"{card}/{n}" for n in THEIRS])
+    after()
+    kept_sh = ri.sh
+    ri.sh = lambda name, *a, **kw: (ran.append((name, a, os.path.exists(f"{card}/{ri.SCREEN_WORDS}"))),
+                                    ri.Ran(0, "", ""))[1]
+    try:
+        inst.written_back("/top", card, "/dev/part1")
+        return None, ran
+    except (ri.Refuse, OSError) as e:
+        return e, ran
+    finally:
+        ri.sh = kept_sh
+
+
+e, ran = read_back(two)
+gone_at = next(i for i, (n, a, words) in enumerate(ran) if n == "mount" and "ro" in a[3].split(","))
+check("in given partitions the words go before the last look at what was written", e is None
+      and not os.path.exists(f"{card}/{ri.SCREEN_WORDS}") and os.path.exists(f"{card}/{ri.SCREEN_AT}")
+      and [w for n, a, w in ran if n == "sync"] == [False] and not ran[gone_at][2], (e, ran))
+e, ran = read_back(None)
+check("on a whole disk they stay until its name is written", e is None and os.path.exists(f"{card}/{ri.SCREEN_WORDS}"), e)
+kept_drop, ri.drop_words = ri.drop_words, lambda esp: broken(None)
+e, _ = read_back(two)
+ri.drop_words = kept_drop
+check("words that cannot be removed: never a finished system that says it did not finish", isinstance(e, OSError), e)
+e, _ = read_back(two, lambda: os.unlink(f"{card}/{THEIRS[0]}"))
+check("a file of the other system that is gone is told", isinstance(e, ri.Refuse) and "stay there" in str(e), e)
+e, _ = read_back(two, files={n: d for n, d in LEAVES.items() if n not in SCREENS})
+check("an image without a screen is installed all the same", e is None, e)
+on_card(LEAVES)
 
 label = (lambda n, a: n == "btrfs" and a[1] == "label", ri.ToolFailed("btrfs failed"))
 r, seen = drive(failing(label), given=two, esp=card)
@@ -1811,6 +1922,24 @@ r, seen = drive(patches=[("table", lambda self, *a: None)],
                 tool=failing((lambda n, a: n == "rouge-metadata-room", ri.RoomShort("short"))))
 check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
       and r["why"] == ri.RoomShort.sentence, r)
+
+with tempfile.TemporaryDirectory() as d:
+    signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")
+    os.mkdir(esp)
+    ri.write_screen(esp, signed)
+    check("no signed screen, nothing written", os.listdir(esp) == [], os.listdir(esp))
+    with open(signed, "wb") as f:
+        f.write(b"MZ screen")
+    ri.write_screen(esp, signed)
+    with open(f"{esp}/EFI/Linux/rouge-cannot-start.efi", "rb") as f, open(f"{esp}/EFI/rouge/cannot-start.words") as w:
+        check("the screen and the installation's words", f.read() == b"MZ screen" and w.read() == "installation\n")
+    said = []
+    kept, ri.journal = ri.journal, said.append
+    try:
+        ri.write_screen(signed, signed)
+    finally:
+        ri.journal = kept
+    check("where it cannot be written it is said, and nothing else", "could not be written" in " ".join(said), said)
 
 # -- an image the policy refuses (task T1783) --------------------------------------
 # The whole command: what runs is recorded, and nothing of it may write.
