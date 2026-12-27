@@ -1,11 +1,11 @@
 ---
 id: T2241
 title: Notes — Keep literal text and list formatting when reopening an older note
-status: in-progress
+status: done
 owner: apps-notes-text
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:09Z
+updated: 2026-12-27T23:10Z
 parent: T496
 ---
 
@@ -35,3 +35,9 @@ Use a private copy of the local library. Keep the preview and the choice of stor
 - 2026-12-27T23:09Z checked: Interrupt a write and try a competing edit with the same visible text but different formatting. Check the stored bytes after retry and identify what a conversion needs to preserve. Leave a repeatable comparison without changing the app or its schema.
 - 2026-12-27T23:09Z I inspected the conversion, retry conditions and summary query, then reproduced the recorded run. All 18 rows recovered after the interrupted conversion. Two new processes read back the expected bytes. The 39 stale writes changed no rows.
   - The test supplied the format separately. Rebuilding from the displayed text lost four lists or task states and one final blank line. Storing the editor value in the body also exposed markup in the existing summary. This was a trial with generated input.
+- 2026-12-27T23:10Z done
+
+## Result
+
+The two fresh readers saw the expected bytes for all 18 notes. Both competing checkbox edits survived a retry. Rebuilding from visible words lost formatting or a blank line in five examples.
+The trial supplied each format and kept three multiline titles unchanged. These findings landed in e40b2e52d. T496 still needs the format choice and the running editor.
