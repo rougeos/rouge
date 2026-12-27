@@ -29,6 +29,38 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: what the computer plays, as four levels, and a source read only some of the time**
+  (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
+  times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
+  `undefined` for "nothing to watch now" and answers `unknown`. Nothing to change.
+- **Note: a window's title uses the free room of a narrow window before it is cut.** In `WindowFrame`
+  without a toolbar it stays centered while it fits so, then moves toward the end away from the
+  controls, and only then fades. Long titles in narrow windows show more, and one that fits is no
+  longer faded a few points early. The desktop's frames follow the same rule. `WindowTitleRow` is
+  that rule as a component.
+- **Note: what is switched off while it has the keyboard keeps it** (T1886). A field, a button, a
+  switch, a select or any other control that an app disables while the person is on it (a form being
+  sent) keeps the keyboard and takes nothing: what is typed on goes to no other field, button,
+  default button or window shortcut; Escape, Tab and Command or Control keys work as usual. An app
+  no longer has to move the focus somewhere harmless, or swallow keys, while it is busy
+  ([protocol.md](protocol.md#switched-off)).
+- **Act: a chosen menu row blinks, and its choice runs a frame later (T1592).** Menus, context
+  menus, the menu bar's menus and selects. `onAction` and `onValueChange` now run a frame after the
+  press or the key (50 ms at most), not in the same turn: a test that reads the result waits for
+  it. The menu leaves the tree with the choice, as before. New utilities: `exit-delay-*`,
+  `loop-blink`.
+- **New: a sidebar's rows and actions can be told apart by ear** (T2038, T2046). `SidebarAction.label` also
+  takes a function of the row's item, so that disks that share one Eject action are not all "Eject Disk".
+  `SidebarItem.badgeLabel` says what the badge says, as on `ListItem`: the row is then named "label,
+  badgeLabel", and so is its disclosure button ("Collapse Atlas 7, Disk 2"). The action's name is yours:
+
+  ```tsx
+  const disk: SidebarItem = { id: "usb", label: "Atlas 7", badge: "Disk 2", badgeLabel: t`Disk 2` };
+  const actions: SidebarAction[] = [{ id: "eject", icon: eject, label: (item) => t`Eject ${item.label}, ${item.badgeLabel}` }];
+  ```
+
+  The function is called for the rows that offer the action. Without these an app is as before, counts
+  included, and nothing looks different.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

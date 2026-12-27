@@ -100,6 +100,7 @@ use crate::{
     screens::ScreenId,
     scroll::{Kind, Step},
     state::Comp,
+    test_hooks::{self, Hook},
 };
 
 type Feedback = Option<OutputPresentationFeedback>;
@@ -636,7 +637,7 @@ impl Udev {
         let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
         let done = self.done.clone();
         // For the checks: a slow monitor, which a virtual card does not have.
-        let delay = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS").ok().and_then(|ms| ms.parse().ok());
+        let delay = test_hooks::parsed(Hook::ScreensDelayMs);
         let is_to_die = std::mem::take(&mut self.planted_panic);
         let thread = std::thread::Builder::new().name("screens".into()).spawn(move || {
             assert!(!is_to_die, "planted by the check");
@@ -1146,7 +1147,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
         #[cfg(feature = "scanout-check")]
-        let stand_in = software && crate::scanout_check::is_set("CARD_NODE");
+        let stand_in = software && crate::scanout_check::is_set(Hook::ScanoutCardNode);
         #[cfg(not(feature = "scanout-check"))]
         let stand_in = false;
         // The check's build alone: the card's own node where a software device has none.
@@ -1377,8 +1378,8 @@ impl UdevOpen {
             done,
             dark: Vec::new(),
             retry: None,
-            planted_refusals: std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE").ok().and_then(|n| n.parse().ok()).unwrap_or(0),
-            planted_panic: std::env::var_os("ROUGE_COMPOSITOR_SCREENS_TEST_PANIC").is_some(),
+            planted_refusals: test_hooks::parsed(Hook::ScreensRefuse).unwrap_or(0),
+            planted_panic: test_hooks::var_os(Hook::ScreensPanic).is_some(),
             own,
             renderer,
             libinput,
@@ -1659,7 +1660,7 @@ impl Comp {
         });
         match made {
             Ok((light, black)) => {
-                let planted_busy = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_BUSY").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let planted_busy = test_hooks::parsed(Hook::ScreensBusy).unwrap_or(0);
                 let is_refused = u.planted_refusals > 0;
                 u.planted_refusals = u.planted_refusals.saturating_sub(1);
                 let lit = Lighting { monitor, screen, output, id, is_same: same.is_some(), black, is_over: false, planted_busy };
@@ -1871,7 +1872,7 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 #[cfg(feature = "scanout-check")]
-                if crate::scanout_check::is_set("SEE") {
+                if crate::scanout_check::is_set(Hook::ScanoutSee) {
                     let scale = input.output.current_scale().fractional_scale();
                     let pixels = crate::render::snapshot::<_, smithay::backend::renderer::gles::GlesRenderbuffer>(r, head.mode_size, scale, &c.elems);
                     crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
@@ -1907,7 +1908,7 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 #[cfg(feature = "scanout-check")]
-                if crate::scanout_check::is_set("SEE") {
+                if crate::scanout_check::is_set(Hook::ScanoutSee) {
                     let scale = input.output.current_scale().fractional_scale();
                     let pixels = crate::render::snapshot::<_, smithay::reexports::pixman::Image<'static, 'static>>(r, head.mode_size, scale, &c.elems);
                     crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
@@ -2169,6 +2170,7 @@ impl Comp {
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
                 // (A menu ends as at the lock, and what is left of a grab after it.)
+                self.finished_goes();
                 let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)));
                 if let Some((serial, menu)) = menu {
                     self.end_menus(serial, menu);

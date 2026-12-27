@@ -29,8 +29,8 @@ use smithay::reexports::calloop::{
 };
 
 use crate::{
-    control::{self, ControlFile},
     record,
+    socket_file::{self, ControlFile},
     state::Comp,
 };
 
@@ -81,7 +81,7 @@ pub fn listen(runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Re
     // SAFETY: it cannot fail.
     let person = unsafe { libc::getuid() };
     let dir = record::own(runtime, person).map_err(std::io::Error::other)?;
-    let (listener, file) = control::bind(&dir.join(NAME), runtime)?;
+    let (listener, file) = socket_file::bind(&dir.join(NAME), runtime)?;
     handle
         .insert_source(Generic::new(listener, Interest::READ, Mode::Edge), move |_, listener, state| {
             loop {
