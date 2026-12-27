@@ -27,20 +27,17 @@ LINES = []
 
 # Windows that draw every picture, windows that never change, a blur.
 LOADS = [("little", 1, 2, 0), ("much", 6, 0, 1)]
-# Name, what is asked for. "none" is the screen alone, before and after.
+# Name, what is asked for. The first round (10c5a1168) read every kind. This one asks two things: whether a pass now and then takes
+# longer because a window is shown, or because the memory of the turn before is given back; and what the way through memory costs
+# when the rules count the copying.
 TURNS = [
     ("none", None),
-    ("window", dict(what="window")),
-    ("window, half", dict(what="window", half=True)),
-    ("copy", dict(what="copy")),
-    ("copy, half", dict(what="copy", half=True)),
-    ("again", dict(what="again")),
-    ("again, half", dict(what="again", half=True)),
-    ("copy, in lines, copied by another", dict(what="copy", memory="elsewhere")),
-    ("copy, written out and copied here", dict(what="copy", memory="here")),
     ("window, by the rules", dict(what="window", rules=True)),
-    ("copy, by the rules", dict(what="copy", rules=True)),
-    ("again, by the rules", dict(what="again", rules=True)),
+    ("copy, written out and copied here", dict(what="copy", memory="here")),
+    ("none, after that", None),
+    ("window, by the rules, once more", dict(what="window", rules=True)),
+    ("window, memory, by the rules", dict(what="window", memory="here", rules=True)),
+    ("copy, memory, by the rules", dict(what="copy", memory="here", rules=True)),
     ("none, after", None),
 ]
 
@@ -50,11 +47,16 @@ def say(line=""):
     LINES.append(line)
 
 
+ENDS = (signal.SIGALRM, signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+
+
 class Over(BaseException):
     """Ten minutes, or somebody ends it: nothing of ours stays."""
 
 
 def over(number, frame):
+    for n in ENDS:  # once: what is started is being ended
+        signal.signal(n, signal.SIG_IGN)
     raise Over("ended after ten minutes" if number == signal.SIGALRM else "ended from outside")
 
 
@@ -103,7 +105,9 @@ def turn(d, front, name, req, seconds):
 def tell(load, name, rounds, seconds):
     passes = [p for got in rounds for p in got["passes"]]
     late = sum(p[2] is not None and p[2] > 0 for p in passes)
-    screen = f"screen {pair([p[1] for p in passes])}, missed {late} of {len(passes)} ({len(passes) / seconds / len(rounds):.0f}/s)"
+    skipped = sum(round((b[0] - a[0]) * 0.12) - 1 for got in rounds for a, b in zip(got["passes"], got["passes"][1:]))
+    slowest = max((p[1] for p in passes), default=float("nan"))
+    screen = f"screen {pair([p[1] for p in passes])}, slowest {slowest:5.2f}, missed {late} and nothing new {skipped} of {len(passes)}"
     pictures = [got["picture"] for got in rounds if got["picture"]]
     if not pictures:
         say(f"{load:6} {name:34} {screen}")
@@ -134,9 +138,9 @@ def main():
     with open(os.path.join(PACK, "commit")) as f:
         say(f"commit {f.read().strip()}, {platform.machine()}, {a.size} at 120 Hz, windows by {a.windows}")
     say("ms, the middle one / the slowest in a hundred. screen: from a pass's start to the card's word that it is done;")
-    say("missed: that word came after the refresh it was for; fewer than 120/s: refreshes with nothing new. card: the picture's own time on the card; till done: with")
+    say("missed: that word came after the refresh it was for; nothing new: refreshes with no pass of their own. card: the picture's own time on the card; till done: with")
     say("the screen's frame before it; thread: what the compositor's thread was busy with it.")
-    for number in (signal.SIGALRM, signal.SIGTERM, signal.SIGHUP):
+    for number in ENDS:
         signal.signal(number, over)
     signal.alarm(590)
     everything, failed = [], 0
@@ -192,5 +196,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (Over, KeyboardInterrupt) as e:
+    except Over as e:
         sys.exit(f"NOT TO ITS END: {e}")

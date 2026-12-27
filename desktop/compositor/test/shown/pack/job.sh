@@ -60,9 +60,9 @@ echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; timeout 300 /var/tmp/try/shown/run.sh --seconds 1 --size 1280x800) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep -m1 "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }
 echo "== ended from outside: nothing of it stays"
-(unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; exec python3 -I /var/tmp/try/shown/compositor/test/shown/pack/run.py --windows shm --size 1280x800) >"$W/ended.log" 2>&1 & p=$!
+(unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; exec /var/tmp/try/shown/run.sh --windows shm --size 1280x800) >"$W/ended.log" 2>&1 & p=$!
 sleep 8; pgrep -c rouge-composit || true; kill -TERM $p; wait $p || true; tail -1 "$W/ended.log"; sleep 1
-if pgrep rouge-composit; then echo "a compositor stayed"; bad=1; fi
+if pgrep -f 'rouge-composit|probe-client|pack/run.py'; then echo "a program stayed"; bad=1; fi
 left=$(find /tmp /var/tmp -maxdepth 1 \( -name 'rouge-pack-*' -o -name 'pack.*' \) | wc -l); echo "left behind outside the pack: $left"; [ "$left" = 0 ] || bad=1
 echo "JOB: bad=$bad"
 exit $bad

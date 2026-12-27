@@ -634,11 +634,10 @@ impl Comp {
         let own = done.saturating_duration_since(from);
         let until = done.saturating_duration_since(begun.at);
         s.card_done = Some(done);
-        s.recent.retain(|(at, _)| begun.at.saturating_duration_since(*at) < RECENT);
-        s.recent.push_back((begun.at, until));
         s.log.pictures.push([after(begun.at, start), ms(begun.hand_in), ms(own), ms(until), s.size.w as f64]);
         let i = begun.buffer;
         s.buffers[i].whose = Whose::Reader;
+        let mut copying = Duration::ZERO;
         if let (Some(written), Store::Plain(_, plain)) = (&begun.written_out, &mut s.buffers[i].store) {
             let from = Instant::now();
             let Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) = &mut self.backend else { return };
@@ -646,9 +645,13 @@ impl Comp {
                 Ok(bytes) => plain.fill(bytes),
                 Err(e) => s.log.failed = Some(format!("reading back: {e}")),
             }
-            s.log.copies.push(ms(from.elapsed()));
+            copying = from.elapsed();
+            s.log.copies.push(ms(copying));
         }
-        s.own.push_back(own);
+        // The copying is on this thread: the screen's next frame waits for it as it does for the card.
+        s.recent.retain(|(at, _)| begun.at.saturating_duration_since(*at) < RECENT);
+        s.recent.push_back((begun.at, until + copying));
+        s.own.push_back(own + copying);
         let set = s.set;
         if s.own.len() > 30 {
             s.own.pop_front();
