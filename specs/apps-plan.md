@@ -108,6 +108,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 ## Shared checks
 
 - T1873 retired 122 unused Apps listeners. Both area watches still cover the active design threads.
+  - Measure what one task watch keeps in memory (T1878). Count active file monitors on finished Apps worktrees before proposing cleanup (T1879).
 
 - T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 and T1367 verified Preview’s placement request on main in 604d05e9f. A desktop restart remains separate.
 - T1408 covered 57 entries across 18 registered designs. When adopting T524, T658, T659, T771, T866, T875 or T1133, keep the current Files launcher. Their earlier launchers lack the desktop placement ID. T1363 handles single-line names in both directions.
