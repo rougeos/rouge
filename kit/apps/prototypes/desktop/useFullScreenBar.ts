@@ -43,6 +43,8 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
   const openMenus = useRef(new Set<string>());
   /** Counts the key's presses since the bar was last away: each opens the first menu. */
   const [openRequest, setOpenRequest] = useState(0);
+  /** Counts the times the scene is to have the keyboard back. */
+  const [handBack, setHandBack] = useState(0);
   /** The key opened the menus: when the last one closes, the bar goes. */
   const isByKey = useRef(false);
   const coming = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -123,6 +125,7 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
       going.current = setTimeout(() => {
         if (openMenus.current.size === 0) {
           hide();
+          setHandBack((n) => n + 1);
         }
       }, 0);
     } else if (zone.current === "app") {
@@ -156,5 +159,5 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
     }
   }), []);
 
-  return { isFullScreen, isShown, openRequest, move, hold, menu, leaveFullScreen, enterFullScreen };
+  return { isFullScreen, isShown, openRequest, handBack, move, hold, menu, leaveFullScreen, enterFullScreen };
 });

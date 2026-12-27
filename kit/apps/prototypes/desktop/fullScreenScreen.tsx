@@ -1,7 +1,8 @@
 // A screen of 1440 by 900 points with one app in full screen and the menu bar over it (T1639). The
 // bar is the desktop's own, black, and comes down over the app, which stays where it is; the
 // desktop's rounded corners come with it (fullScreenCrop.tsx).
-import { useLayoutEffect, type FC } from "react";
+import { useEffect, useLayoutEffect, useRef, type FC } from "react";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { STANDARD_COMMANDS, useCommandRegistry } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
@@ -28,6 +29,9 @@ interface FullScreenScreenProps {
   readonly openMenu: string | undefined;
   /** As MenuBar's: the key asked for the first menu. */
   readonly openRequest: number;
+  /** Each new number above 0 gives the app the keyboard back: a bar's menu would otherwise leave it
+   *  on its title, which goes away with the bar. */
+  readonly handBack: number;
   readonly onHold: (isDown: boolean) => void;
   readonly onMenu: (title: string, isOpen: boolean) => void;
   readonly onLeave: () => void;
@@ -73,7 +77,7 @@ const AppArea = tiwi.view`
 //
 
 export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
-  const { app, isFullScreen, isBarShown, isReduced, isStill, openMenu, openRequest, onHold, onMenu, onLeave, onEnter } = props;
+  const { app, isFullScreen, isBarShown, isReduced, isStill, openMenu, openRequest, handBack, onHold, onMenu, onLeave, onEnter } = props;
   const commands = useCommandRegistry(FULL_SCREEN_KEYMAP, FULL_SCREEN_MENUS);
   const name = app === "film" ? t.string`Film` : app === "library" ? t.string`Library` : t.string`Game`;
   // The menus' items are there to be seen as usable: each does nothing.
@@ -81,6 +85,12 @@ export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
     const handlers = STANDARD_COMMANDS.map((c) => commands.register(commands.root, c, () => {}, { isEnabled: true }));
     return () => handlers.forEach((h) => h.remove());
   }, [commands]);
+  const area = useRef<HostNode>(null);
+  useEffect(() => {
+    if (handBack && area.current) {
+      native.focus(area.current);
+    }
+  }, [handBack]);
   const pressApp = () => {
     onHold(true);
     onHold(false);
@@ -89,7 +99,10 @@ export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
   return (
     <Screen role="none" testID="full-screen" $wallpaper={!isFullScreen}>
       <AppArea
-        role="none"
+        ref={area}
+        focusable
+        role="group"
+        aria-label={name}
         testID="full-screen-app"
         $windowed={!isFullScreen}
         onTrack={(e) => {

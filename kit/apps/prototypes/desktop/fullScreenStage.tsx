@@ -113,6 +113,7 @@ export const FullScreenStage: FC = () => {
             isStill={isSnapshot()}
             openMenu={undefined}
             openRequest={bar.openRequest}
+            handBack={bar.handBack}
             onHold={bar.hold}
             onMenu={bar.menu}
             onLeave={bar.leaveFullScreen}
