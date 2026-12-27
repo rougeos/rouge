@@ -542,7 +542,7 @@ mod tests {
             let text = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
             let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
             let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
-            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(latin_letter(&keymap, 0, c.into()), &held)).collect();
+            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, 0, c.into()), &held)).collect();
             let is_other = |&c: &u32| keymap.key_get_syms_by_level(c.into(), 0, 0).iter().any(|s| s.key_char().is_some_and(|c| c.is_ascii_alphabetic() && c != 'q'));
             let has_q = |&c: &u32| (0..keymap.num_levels_for_key(c.into(), 0)).any(|l| keymap.key_get_syms_by_level(c.into(), 0, l).iter().any(|s| s.key_char() == Some('q')));
             if locks.len() != 1 || locks.iter().any(|c| is_other(c) && !has_q(c)) {

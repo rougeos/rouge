@@ -163,9 +163,10 @@ pub enum Sign {
 }
 
 /// The key that locks: Control-Command-Q. `letter` is the Latin letter that the
-/// key stands for (layout.rs).
-pub fn is_key(letter: Option<char>, held: &ModifiersState) -> bool {
-    letter == Some('q') && held.ctrl && held.logo && !(held.alt || held.shift)
+/// key stands for (layout.rs), asked only with those held: it reads the whole
+/// keymap.
+pub fn is_key(letter: impl FnOnce() -> Option<char>, held: &ModifiersState) -> bool {
+    held.ctrl && held.logo && !(held.alt || held.shift) && letter() == Some('q')
 }
 
 /// How the compositor starts (`--start`).
@@ -1122,10 +1123,10 @@ mod tests {
     fn the_key_that_locks() {
         let held = |ctrl, logo, alt, shift| ModifiersState { ctrl, logo, alt, shift, ..Default::default() };
         let q = Some('q');
-        assert!(is_key(q, &held(true, true, false, false)));
+        assert!(is_key(|| q, &held(true, true, false, false)));
         for not in [held(true, false, false, false), held(false, true, false, false), held(true, true, true, false), held(true, true, false, true)] {
-            assert!(!is_key(q, &not));
+            assert!(!is_key(|| q, &not));
         }
-        assert!(!is_key(Some('w'), &held(true, true, false, false)) && !is_key(None, &held(true, true, false, false)));
+        assert!(!is_key(|| Some('w'), &held(true, true, false, false)) && !is_key(|| None, &held(true, true, false, false)));
     }
 }

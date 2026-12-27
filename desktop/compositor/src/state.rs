@@ -1751,7 +1751,7 @@ impl Comp {
                 let all = unsafe { xkb.state() }.key_get_syms(code);
                 typed = data.lock_key(if all.len() > 1 { all } else { &one }, held);
                 KeyFate::Locked
-            } else if crate::lock::is_key(crate::layout::letter_of(&keysym), held) {
+            } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
