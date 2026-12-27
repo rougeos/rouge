@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: MIT
+//! `rouge-power-modes`: the power modes of the battery menu, for the whole
+//! machine, under the bus name and interface that programs know them by
+//! (os/docs/power-modes.md). Runs as root; what it can write is in its unit.
+
 /// `eprintln!` that drops a line it cannot write: whoever reads our log can be gone before us, and
 /// `eprintln!` panics then, which ends the program where it stands (task T1988).
 macro_rules! log {
@@ -6,11 +11,6 @@ macro_rules! log {
         let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
     }};
 }
-
-// SPDX-License-Identifier: MIT
-//! `rouge-power-modes`: the power modes of the battery menu, for the whole
-//! machine, under the bus name and interface that programs know them by
-//! (os/docs/power-modes.md). Runs as root; what it can write is in its unit.
 
 mod modes;
 mod questions;
