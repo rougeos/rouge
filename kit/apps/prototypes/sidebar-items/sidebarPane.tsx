@@ -74,7 +74,9 @@ export const SidebarPane: FC<SidebarPaneProps> = props => {
       <Name>{name}</Name>
       <Pane role="none" $inset={isToday && isTodayInset} style={{ w: width }}>
         <Search role="none"><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></Search>
+        {/* A list makes its row once: made again when the form of the row changes. */}
         <List
+          key={`${isToday}-${subtitleLines}`}
           label={name}
           items={items}
           selected={[picked]}

@@ -288,6 +288,8 @@ const Line = tiwi.view`
   text-primary
 
   ${{
+    // A sidebar's row with no picture: its texts stand further in from the highlight.
+    plain: "ps-3",
     sel: {
       rest: "",
       off: "text-tertiary",
@@ -537,6 +539,10 @@ const LineTitle = tiwi.text`
   w-0
   min-w-0
   truncate
+
+  ${{
+    strong: "font-medium",
+  }}
 `;
 
 const LineTitleWithEnds = tiwi(LineTitle)`
@@ -738,6 +744,7 @@ export const List: FC<ListProps> = props => {
   }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating, lines]);
 
   const ends = useSidebarEnds();
+  const isPlain = isSidebarRow && !hasPeople && !items.some((i) => i.icon);
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = isTwoLine ? undefined : labelStyle(m);
@@ -797,6 +804,7 @@ export const List: FC<ListProps> = props => {
                   <Outer role="none">
                     <Band role="none" $band={r.band.is("even", "odd")}>
                       <Line
+                        $plain={isPlain}
                         $sel={r.sel.is(...SELS)}
                         role="option"
                         testID={`${testID}-${r.key}`}
@@ -818,7 +826,7 @@ export const List: FC<ListProps> = props => {
                         {isOnTitle ? (
                           <Texts role="none">
                             <TextLine role="none">
-                              <LineTitleText style={titleText}>{r.title}</LineTitleText>
+                              <LineTitleText $strong={isSidebarRow} style={titleText}>{r.title}</LineTitleText>
                               {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                             </TextLine>
                             {when(r.isClamped, (
