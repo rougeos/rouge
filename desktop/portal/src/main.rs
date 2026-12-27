@@ -8,6 +8,7 @@
 mod appearance;
 mod awake;
 mod dialogs;
+mod disks;
 mod settings;
 mod store;
 mod ways;
@@ -43,11 +44,11 @@ const EVENTS: usize = 32;
 type Failure = Box<dyn std::error::Error>;
 
 fn main() -> ExitCode {
-    let Some(folder) = folder() else {
-        say("usage: rouge-portal [--folder FOLDER] (by default ~/config/desktop)");
+    let Some((folder, disks)) = folders() else {
+        say("usage: rouge-portal [--folder FOLDER] [--disks FOLDER] (by default ~/config/desktop and /run/rouge/disks/USER)");
         return ExitCode::from(2);
     };
-    match start(folder) {
+    match start(folder, disks) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             say(error);
@@ -62,28 +63,35 @@ fn say(line: impl Display) {
     let _ = std::io::stderr().write_all(format!("rouge-portal: {line}\n").as_bytes());
 }
 
-/// The folder of the desktop's own settings (specs/04-state-model.md, section 9.3).
-fn folder() -> Option<PathBuf> {
+/// The folder of the desktop's own settings (specs/04-state-model.md, section 9.3), and the one that
+/// says which external disks are closing.
+fn folders() -> Option<(PathBuf, PathBuf)> {
+    let (mut folder, mut disks) = (None, None);
     let mut arguments = std::env::args_os().skip(1);
-    let folder = match arguments.next() {
-        None => PathBuf::from(std::env::var_os("HOME")?).join("config/desktop"),
-        Some(option) if option == "--folder" => arguments.next()?.into(),
-        Some(_) => return None,
-    };
-    (arguments.next().is_none() && folder.is_absolute()).then_some(folder)
+    while let Some(option) = arguments.next() {
+        let named = if option == "--folder" { &mut folder } else if option == "--disks" { &mut disks } else { return None };
+        *named = Some(PathBuf::from(arguments.next()?));
+    }
+    let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join("config/desktop")))?;
+    let disks = disks.unwrap_or_else(disks::folder);
+    (folder.is_absolute() && disks.is_absolute()).then_some((folder, disks))
 }
 
-fn start(folder: PathBuf) -> Result<(), Failure> {
+fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
     std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
+    let (tell_closing, closing) = mpsc::channel(EVENTS);
+    if let Some(watched) = disks::watch(&disks) {
+        std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, watched, &tell_closing))?;
+    }
     // One thread answers everything: no handler does blocking work.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build()?;
-    runtime.block_on(serve(values))
+    runtime.block_on(serve(values, closing))
 }
 
 /// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
 /// and the service manager starts the program again.
-async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Failure> {
+async fn serve(mut file: watch::Receiver<Option<Appearance>>, closing: mpsc::Receiver<Vec<String>>) -> Result<(), Failure> {
     tokio::spawn(alive());
     // Past the wait it starts with the defaults, and what the file says is signaled when it is read.
     if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
@@ -101,7 +109,8 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Fail
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events);
         let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
-        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told)];
+        let disks = tokio::spawn(disks::run(connection.clone(), closing));
+        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
         let emitter = SignalEmitter::new(&connection, PATH)?;

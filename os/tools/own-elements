@@ -74,13 +74,18 @@ license_texts() (
   cd "$1"
   bad=0
   say() { echo "own-elements: license texts: $*" >&2; bad=1; }
-  code() { grep -v '^[[:space:]]*#' "$1" || true; }
+  included() { sed -n '/^(@):/,/^$/s/^- \(include\/[^ ]*\)$/\1/p' "$1"; }
+  code() { # an element's own lines and those of the files it includes
+    local inc
+    grep -v '^[[:space:]]*#' "$1" || true
+    for inc in $(included "$1"); do grep -v '^[[:space:]]*#' "../${inc}" || true; done
+  }
   kind_of() { sed -n 's/^kind: *\([A-Za-z_-]*\).*/\1/p' "$1" | head -1; }
   brings() { code "$1" | grep -E '%\{install-licenses\}|%\{(project_)?licensedir\}|(install |cp ).*/licenses/' >/dev/null; }
   cargo() { # its own sources, or those of a file it includes
     local inc
     ! grep -E '^- kind: cargo' "$1" >/dev/null || return 0
-    for inc in $(sed -n '/^(@):/,/^$/s/^- \(include\/[^ ]*\)$/\1/p' "$1"); do
+    for inc in $(included "$1"); do
       ! grep -E '^- kind: cargo' "../${inc}" >/dev/null || return 0
     done
     return 1
@@ -141,6 +146,7 @@ self_test() {
   fresh; el a.bst 'kind: manual' "  licensedir: '%{datadir}/licenses/x'"; expect "a.bst installs no license text" "a variable nothing uses"
   fresh; el a.bst 'kind: manual' '    %{install-licenses}'; expect ok "install-licenses"
   fresh; el a.bst '# License texts: none. Only our files.' 'kind: manual'; expect ok "a word why"
+  fresh; printf '%s\n' "${install}" > "${t}/include/i.yml"; el a.bst 'kind: manual' '(@):' '- include/i.yml'; expect ok "texts an included file installs"
   fresh; el a.bst '# License texts: none.' 'kind: manual'; expect "a.bst installs no license text" "none without a word"
   fresh; el a.bst '# License texts: none. Ours.' 'kind: manual' "${install}"; expect "says it brings none" "both"
   fresh; el a.bst 'kind: manual'; el b.bst '# License texts for: a.bst' 'kind: manual' "${install}"; expect ok "another brings them"
@@ -224,9 +230,9 @@ cache_elements() {
   # whole source.
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
-  else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
+  else printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/network.bst rouge/upower-config.bst rouge/sleep.bst rouge/idle-guard.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
   # test/btvirt.bst, the last of these, is in the TEST image only and never in
@@ -248,7 +254,7 @@ cache_elements() {
   # The TEST/dev image's signature policy and keys (task T1546).
   echo rouge/image-policy.bst
   # Our own compositor (task T240), TEST/dev image only for now.
-  echo rouge/compositor.bst
+  printf '%s\n' rouge/compositor.bst test/compositor-hooks.bst
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst

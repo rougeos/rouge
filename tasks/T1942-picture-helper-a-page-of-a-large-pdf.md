@@ -5,7 +5,8 @@ status: in-progress
 owner: t1942-pdf-pages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:46Z
+updated: 2026-12-27T17:52Z
+blocked: Built and accepted; waits for the fourteenth joint branch, which takes it.
 ---
 
 ## Goal
@@ -55,3 +56,4 @@ It is not urgent: scans up to the helper's limit work today, slowly.
   - The second Done when item stays open. What stands for it: x86_64 measured on the image, arm64 measured outside an image with the same guest parts. The next arm64 trial on a real Mac runs G11.
   - G11 took 9.5 s in run 52133625437 on the hosted runner, 5.5 s of it the large-file part.
   - libjpeg-turbo-utils, turbojpeg-devel and lcms2-devel stay installed in rouge-base for trials.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the fourteenth joint branch, which takes it.

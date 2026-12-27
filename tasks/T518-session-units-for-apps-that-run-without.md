@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T14:58Z
+updated: 2026-12-27T19:12Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ Nothing of the framework's side exists yet; the first step there (the kept proce
 ## Done when
 
 - [x] The unit's name agreed and written into spec 32 or 34
-- [ ] Windowless system apps' units started at sign-in and stopped with the session; checked on the image
+- [x] Windowless system apps' units started at sign-in and stopped with the session; checked on the image
 - [ ] The memory guard ends a windowless system app before it pauses anything or asks; checked
 
 ## Log
@@ -34,3 +34,5 @@ Nothing of the framework's side exists yet; the first step there (the kept proce
 - 2026-12-22T14:26Z checked: The unit's name agreed and written into spec 32 or 34
 - 2026-12-23T02:22Z Coordinator: the session's part is on main with the Files merge and checked by G8 on run 51215608652: started at sign-in by the session's target (our drop-in, kept until the generator writes the ordering itself, kit T574), with no window, in app.slice. Not built here: the memory guard ending a windowless system app first
 - 2026-12-23T14:58Z OS coordinator: asked by T858. When the part that ends a windowless system app first is built, it passes over an app that has a line in the login service's list of work under way (T859).
+- 2026-12-27T19:12Z checked: Windowless system apps' units started at sign-in and stopped with the session; checked on the image
+- 2026-12-27T19:12Z The start at sign-in with no window and the stop with the session are checked on every image by test G8 (Files). Left: the memory guard ends such an app before it pauses anything or asks; it comes with the next piece of the guard (T1622).

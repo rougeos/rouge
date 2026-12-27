@@ -12,6 +12,10 @@
 #       inside the image, with no git): no path of the list is there, and no
 #       unit, drop-in, environment file or script uses a test option. It
 #       fails on what it cannot read.
+#   os/tools/product-absent program FILE
+#       the compositor's stripped release program holds no name of a test
+#       option or variable (T1915, T1995). `image` asks the same of a
+#       compositor it finds.
 #   os/tools/product-absent self-test
 #       `check` against a stand-in for BuildStream, `image` against made-up
 #       roots: in each, a clean case that must pass and faults that must fail.
@@ -21,7 +25,7 @@
 set -uo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # `image` runs inside an image, which has no git.
-[ "${1:-}" = image ] || cd "$(git rev-parse --show-toplevel)"
+case "${1:-}" in image | program) ;; *) cd "$(git rev-parse --show-toplevel)" ;; esac
 LIST=${LIST:-os/files/product-absent}
 BST_SHOW=${BST_SHOW:-${BST:-os/tools/bst}}
 
@@ -57,11 +61,46 @@ check() {
   return $bad
 }
 
-image() {
-  python3 -I - "$1" "$LIST" <<'PY'
+image() { judge image "$1"; }
+program() { judge program "$1"; }
+
+judge() {
+  python3 -I - "$1" "$2" "$LIST" <<'PY'
 import fnmatch, os, re, sys
 
-root, listfile = sys.argv[1], sys.argv[2]
+mode, root, listfile = sys.argv[1:4]
+# What Kit's build for people no longer knows (desktop/compositor,
+# src/test_hooks.rs): its options, each not followed by more of a word, and the
+# names of its variables, or their beginnings.
+OPTIONS = ["--headless", "--size", "--physical-size", "--internal", "--scale-way", "--control", "--control-path"]
+NAMES = ["ROUGE_COMPOSITOR_TEST_", "ROUGE_COMPOSITOR_SCREENS_TEST_", "ROUGE_SCANOUT_CHECK_", "ROUGE_KEYBOARD_FOLDER",
+         "ROUGE_KEYBOARD_REFUSE", "ROUGE_IDLE_AFTER_FILE", "ROUGE_CURSOR_DEBUG"]
+# A name that every build of the compositor holds: a file without it is not the
+# program this check means.
+EVERY_BUILD = b"ROUGE_COMPOSITOR_LOG"
+
+
+def hooks_in(path, shown):
+    """What of the checks' the compositor at `path` holds."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return [f"cannot read {shown}: a failure, not \"nothing found\""]
+    if not data.startswith(b"\x7fELF") or EVERY_BUILD not in data:
+        return [f"{shown} is not the compositor's program: a failure, not \"nothing found\""]
+    found = [o for o in OPTIONS if re.search(re.escape(o.encode()) + rb"(?![a-z-])", data)]
+    found += [n for n in NAMES if n.encode() in data]
+    return [f"{shown} is a build with the checks' hooks: it holds {f}" for f in found]
+
+
+if mode == "program":
+    bad = hooks_in(root, root)
+    for b in bad:
+        print(f"product-absent: {b}", file=sys.stderr)
+    if not bad:
+        print(f"product-absent: {root}: no test option or variable in the compositor ({os.path.getsize(root)} bytes read)")
+    sys.exit(1 if bad else 0)
 # Where units, drop-ins, environment files, shell pieces and kernel arguments are.
 CONFIG = ["usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user",
           "usr/lib/environment.d", "etc/environment.d", "etc/environment", "usr/share/rouge/shell.d",
@@ -137,6 +176,10 @@ if not listed:
     cannot(f"a path in {listfile}")
 if not os.path.isdir(os.path.join(root, "usr/lib/systemd/system")):
     cannot(f"{root}/usr/lib/systemd/system (not an image's root?)")
+
+compositor = os.path.join(root, "usr/libexec/rouge-compositor")
+if os.path.lexists(compositor):
+    bad += hooks_in(compositor, "/usr/libexec/rouge-compositor")
 
 for path in (p for top in ("usr", "etc") for p in walk(top)):
     if any(fnmatch.fnmatchcase("/" + path, pattern) for pattern in listed):
@@ -216,6 +259,25 @@ self_test_image() {
   one "no environment file to look at" fail "rm usr/lib/environment.d/own.conf"
   one "an environment file that is a link to nothing counts" pass "rm usr/lib/environment.d/own.conf && ln -s ../../../etc/environment usr/lib/environment.d/99-environment.conf"
   one "no script to look at" fail "rm usr/bin/own-test"
+  # The compositor's program, made up: people's, then one with each hook.
+  printf '\177ELF\0--scale\0--shell-folders\0ROUGE_COMPOSITOR_LOG\0' > "$t/people"
+  is() { # name, expected exit, file
+    local rc; program "$3" >/dev/null 2>&1; rc=$?
+    if [ $rc = "$2" ]; then echo "self-test: program: $1: ok"; else echo "self-test: program: $1: FAILED (exit $rc)"; ok=1; fi
+  }
+  is "the people's build passes" 0 "$t/people"
+  local h
+  for h in --headless --size --physical-size --internal --scale-way --control --control-path \
+    ROUGE_COMPOSITOR_TEST_INPUT ROUGE_COMPOSITOR_SCREENS_TEST_BUSY ROUGE_SCANOUT_CHECK_SEE ROUGE_KEYBOARD_FOLDER \
+    ROUGE_KEYBOARD_REFUSE ROUGE_IDLE_AFTER_FILE ROUGE_CURSOR_DEBUG; do
+    cp "$t/people" "$t/hooked"; printf '%s\0' "$h" >> "$t/hooked"
+    is "a program with $h" 1 "$t/hooked"
+  done
+  printf 'not a program' > "$t/other"
+  is "a file that is not the compositor" 1 "$t/other"
+  is "no file" 1 "$t/missing"
+  one "the test build in an image" fail "mkdir -p usr/libexec && cp '$t/hooked' usr/libexec/rouge-compositor"
+  one "the people's build in an image" pass "mkdir -p usr/libexec && cp '$t/people' usr/libexec/rouge-compositor"
   one "not an image's root" fail "rm -r usr/lib/systemd"
   # The real list's path lines are read, and a list without one is a failure.
   printf 'a/listed.bst\n' > "$t/paths"
@@ -264,6 +326,7 @@ STUB
 case "${1:-}" in
   check) shift; [ $# -gt 0 ] || { echo "product-absent: check IMAGE_ELEMENT..." >&2; exit 2; }; check "$@" ;;
   image) image "${2:-/}" ;;
+  program) program "${2:-}" ;;
   self-test) self_test ;;
   *) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

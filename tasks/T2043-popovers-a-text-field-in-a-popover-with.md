@@ -1,11 +1,11 @@
 ---
 id: T2043
 title: Popovers: a text field in a popover with a surface of its own ends the app
-status: queued
+status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:05Z
+updated: 2026-12-27T19:35Z
 ---
 
 ## Goal
@@ -22,3 +22,10 @@ Who meets it today: nobody that we know. In the apps' windows popovers are drawn
 - [ ] The same for a field that arrives while the popover is open, and for a field in a list's row
 - [ ] A check in the overlay surfaces' part, seen red on today's main
 - [ ] docs/overlays.md says what a popup in a surface of its own can hold
+
+## Log
+
+- 2026-12-27T17:32Z started
+- 2026-12-27T17:35Z On kit/t2043-popup-field (from kit/joint-43, 97fed79cc): the field declines while the window's state is not lent; check os.<path>.field.* in overlay-surfaces; docs/overlays.md. Running on both types: gh-52146033195 (arm64), gh-52146044842 (x86_64), each twice repaired and once with the fault put back. Nothing run yet.
+- 2026-12-27T18:33Z Letting the field decline was not enough (its focus handler ran next), so nothing declines: a popup whose content has a field opens at the next poll with the state lent. Branch head dd01824c6 (kit/joint-43c merged). Coordinator's point 1, read in the code: what runs inside that poll (the field's text, focus and focus-within handlers) calls nothing that borrows the popups' state. Point 3, read in the renderer: a popup focuses its first field before its first painted frame. Runs: gh-52153059438, gh-52153070367.
+- 2026-12-27T19:35Z Runs gh-52153059438 and gh-52153070367: the app no longer ends; first letter, typing through a content change, composing and closing pass in a popup of its own; with the fault put back it ends again (zst_cache.rs:513). Not working yet: in the popup, a click or Tab moves the focus to another field and it goes back to the first within 1 ms (secret, row and from-leaving checks fail). Looking for what moves it. Press to first frame: about 24 ms with a field against 3 ms without (in the window 17 against 15).

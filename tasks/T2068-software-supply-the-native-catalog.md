@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:50Z
+updated: 2026-12-27T18:47Z
 blocked: The desktop's forty-second version on main (T2067 and the reader's source)
 parent: T1003
 ---
@@ -70,3 +70,12 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
   - DL1 now has the TEST app call appHelper(): the reader reads our source catalogue and refuses it cut short.
   - Passed here: own-elements check, license-texts, offered-globals (31), kit-module self-test, service-check sources, notices --files.
   - Not added: the Japanese name assert. The two language fields are not on this branch (base/languages-account is not merged).
+- 2026-12-27T18:03Z Run 52140289011: both images built; two red so far.
+  - G21: the menu blink raises rouge_popup_exit_manager_v1 to 2; the list says 1. The new request only ends the client's own popup grab. Row raised.
+  - DL1: my check wrote the catalogue to a read-only home and read the app's answer from the journal, where it does not arrive. Now both go through the app's data folder.
+  - DL2 to DL5 passed. Fix is ready; pushing when the run ends.
+- 2026-12-27T18:13Z Run 52140289011 ended: all green but DL1 and G21 (updates, accounts, lint, product tests included). Repair pushed, ea1fbd859, with the integrity groups memory and play.
+- 2026-12-27T18:47Z Run 52150532855 green (memory and play) at ea1fbd859.
+  - DL1: the installed TEST app got /app/lib/app/bin/catalog-reader from appHelper(), read the source catalogue (2 components, 2 records, the TEST app listed) and failed with status 1 on the cut one.
+  - G21 passes with popup-exit at 2.
+  - Updates, accounts, lint, both architectures and product tests were green in 52140289011 at 36e4bd93f; only test code changed since.

@@ -54,6 +54,8 @@ Across the apps:
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 
+**A question during a swipe (walkthrough T2183).** Both Personal and Studio have *Last light* open at the same address in tab 2. If Personal asks to use the camera, a cancelled swipe leaves that page selected. After a switch to Studio and back, consult the current question on Personal’s page. The old document may have been replaced at the same address. A new document or a closed page retires the previous question. Kit proposes a notice when a question disappears and a result indicating whether an answer counted (T2184). The component does not yet expose those two signals. How to signal a waiting question in another profile and which answers to remember remain open.
+
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
 
 For the engine check, deliver the page’s visit, download and new tab in that order, then repeat with the new tab before the download. Start delivery after the accepting handler returns. The surviving tab receives its own visit after its own handler returns, possibly after the first page’s close notification. Both orders worked in the model. Actual delivery, download lifetime and account isolation still need the live engine (T2054, T503).
@@ -229,6 +231,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
+- **Q546** asks which systems should run the [bootable USB app](../decisions/D511-bootable-usb-app.md) first. A Mac could prepare a drive for a PC. The [PC installer](../decisions/D428-the-first-installer.md) has its own hardware requirements. T745 covers destination selection, warning about erasure, verifying the image and safe removal.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).

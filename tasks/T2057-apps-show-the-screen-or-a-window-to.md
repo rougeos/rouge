@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:25Z
+updated: 2026-12-27T19:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1733
@@ -106,3 +106,10 @@ Lean: 1
   - On the page, section 2: a picture that is left out is owed and tried again, and "recent" means the last two seconds.
   - The three questions for the owner are with the coordinator, each to be read without the page.
 - 2026-12-27T17:25Z asked: Three rules for apps that show your screen to others, as in a video call. How it works: you press "Share" in the app. The system, not the app, opens a question with your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar. a) Should an app ask every time? - Example: you record your screen every morning with the same app. Each morning it asks what to record. - Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking. - The other way: a box "Let this app show this window again without asking", which you can take back in Settings. b) When you show your whole screen, do the others see your notifications? - Example: you show a plan to colleagues, and your sister writes to you. You see her message at the corner of your screen, as always. - Recommended: the others do not see it. In their picture that corner looks as if nothing had come. The cost: you cannot show somebody a notification this way. - When you show one window only, notifications are never in the picture. c) You lock the computer while you are showing something. Does it go on when you unlock? - Example: you show a window, lock the screen, fetch a coffee and come back. While it is locked, the others see the word "paused", never your lock screen. - Recommended: yes, it goes on. Only you can unlock it, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing. - The other way: locking ends it, and you share again if you want to. Where it stands: the base's half and the desktop's half each work in a trial of their own. Nothing an app can use is switched on. (1: All three as recommended: ask every time, notifications left out, goes on after unlocking; 2: Point by point: I answer a, b and c myself)
+- 2026-12-27T17:48Z The rule's run is green (base run 52140154902, commit 961f789dc, the group graphics): G32 passes all nine checks in 7 seconds.
+  - It is a run of one group. The full one is the fourteenth joint branch's.
+  - The trial's folders on the build machine and the test PC's packed file are removed. The scripts stay, and trial-needs.md says how to make the rest again.
+  - The trial has one more case, the portal's front end ending while an app has a picture. It holds with the rule, on the build machine; to be run again on the image with Kit's half.
+- 2026-12-27T17:52Z The rule read by the coordinator and accepted at 961f789dc: what the front end set for an app's connection stands, and nothing widens it later. Checked on an image by G32 (run 52140154902). It lands with the fourteenth joint branch; nothing an app can use is switched on by it.
+- 2026-12-27T19:51Z The page has the rule that Kit and the OS coordinator settled: the screen goes first, always; a picture that is owed too long is made smaller and never pushed in.
+  - Once the owner has answered: the page becomes one text. Where sections 2 to 6 still hold a guess that the trial of the drawing half (section 8) answers, the answer takes its place.

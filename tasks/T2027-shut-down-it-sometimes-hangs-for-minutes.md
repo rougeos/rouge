@@ -1,11 +1,11 @@
 ---
 id: T2027
 title: Shut-down: it sometimes hangs for minutes with three services waiting
-status: in-progress
+status: done
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:32Z
+updated: 2026-12-27T19:35Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
 ## Done when
 
 - [x] When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
-- [ ] Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
+- [x] Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
 - [x] The cause is named with evidence and repaired, or, if it never comes again, the task says so with the number of tries
 
 ## Log
@@ -80,3 +80,19 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
 - 2026-12-27T16:32Z Item 1 holds: on the run made to hang (52128525791, O36 without the repair), the report's serial-O36.log has the kernel's list of blocked tasks and of all tasks, asked twice (about 30 s and 100 s into the shut-down), well before the test gave up.
   - It shows the expire thread in autofs_do_expire_multi and a task in autofs_expire_wait.
   - Now: part B-restart ten times on main's image with the change (job short-9, three at a time), once the image run 52137629737 has ended.
+- 2026-12-27T18:16Z Waits for the ten repeats of part B-restart on main's image with the change: the first three run since 18:02Z, three at a time. Nothing else is open.
+- 2026-12-27T18:16Z blocked: The ten repeats of part B-restart on main's image, three at a time
+- 2026-12-27T19:34Z Part B-restart, ten times on main's image with the change (run 52137629737; job short-9, three at a time): none hung, all ten passed.
+  - Its own shut-down took 1.73 s at most; the 90 shut-downs of those ten jobs took 2.77 s at most.
+  - Runs 52149275397, 52149289539, 52149303746, 52151839067, 52152473757, 52152487047, 52154931491, 52155546391, 52155559074, 52157423749 (tests from main's head of the moment).
+  - Before the change, repeats of this part did not hang either: 6 on the landing branch's image and 20 with the capture on both images. So ten clean runs say little alone; the proof is the forced case, 186.5 s without the change and 5.5 s with it.
+- 2026-12-27T19:34Z checked: Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
+- 2026-12-27T19:35Z unblocked
+- 2026-12-27T19:35Z done
+
+## Result
+
+The cause of the hanging shut-down is found and repaired on main: the EFI partition's automount waited for a mount that could no longer come.
+Forced, such a shut-down took 186.5 s before the change and 5.5 s with it.
+Ten runs of the test on main's image passed, none hung; the longest of 90 shut-downs in them took 2.77 s. Repeats before the change had not hung either, so the forced case is the proof.
+When a shut-down hangs in a test now, its report says what every task of the machine waits for.

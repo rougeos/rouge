@@ -5,7 +5,7 @@ status: in-progress
 owner: t2063-state-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:50Z
+updated: 2026-12-27T19:36Z
 ---
 
 ## Goal
@@ -27,11 +27,11 @@ Nothing special is built for backups.
 ## Done when
 
 - [ ] With the folder full, and with another program filling it, a running app and one that starts again keep 200 of 200 small writes, on our own kernel, with two connections in the app
-- [ ] New rows are tried as well as changed ones, up to the size that is set aside, and what an app is told when it is used up
-- [ ] The log is still there after every way an app ends: closed, killed, ended by the system, a clean end of its last window
-- [ ] A power cut while the folder is full leaves a database that opens, and it is said how many of the last writes can be missing
-- [ ] An app asks one question to know that the disk is full, and the change page says when to use it
-- [ ] An app's very first start with the folder already full gets an answer that it can act on, not a crash or a wait
+- [x] New rows are tried as well as changed ones, up to the size that is set aside, and what an app is told when it is used up
+- [x] The log is still there after every way an app ends: closed, killed, ended by the system, a clean end of its last window
+- [x] A power cut while the folder is full leaves a database that opens, and it is said how many of the last writes can be missing
+- [x] An app asks one question to know that the disk is full, and the change page says when to use it
+- [x] An app's very first start with the folder already full gets an answer that it can act on, not a crash or a wait
 
 ## Log
 
@@ -77,3 +77,18 @@ Nothing special is built for backups.
   - No app calls it, so nothing can be lost today. The repair comes before T2090 begins to use it.
 - 2026-12-27T16:41Z A fault found by Apps (T2130): openState removes a database file after closing it, so it can remove one another program or thread has made or opened since. Repair begun on kit/t2063-repair: nothing is removed; a damaged file is emptied in place by SQLite under a lock.
 - 2026-12-27T16:50Z Repair pushed to kit/t2063-repair; hosted check and a full kit run (with the full-volume trial) are running. The first check failed on two mistakes in the new tests themselves, now fixed.
+- 2026-12-27T17:00Z Repair checked on the hosted runner: the new checks are red on main's openState and with the exclusive locking mode taken out. One further fault found there (two threads starting on a damaged file at the same moment could both be told "inUse") is mended. T2102 merged in at the coordinator's word; hosted checks and a kit run (52141647412) on the merged tree are running.
+- 2026-12-27T17:39Z Pushed c520892c2 on kit/t2063-repair: live-query 97 of 97; the first-start check 30 runs without a red. Its one earlier red was the same on main (7 of 500 runs there, 4 of 500 here): a second connection may be told "inUse" on a slow disk and asks again, now said on the page. The full-volume trial on these commits is in the joint run and not read yet.
+- 2026-12-27T17:49Z Full-volume trial read on the joint tree (run 52143646931, unit arm64): 0 failed, the new cases included. A damaged file on a full disk is told noRoom and left as it was, then opens new once there is room; a folder where no file can be made is told noRoom.
+- 2026-12-27T18:41Z checked: New rows are tried as well as changed ones, up to the size that is set aside, and what an app is told when it is used up
+- 2026-12-27T18:41Z checked: The log is still there after every way an app ends: closed, killed, ended by the system, a clean end of its last window
+- 2026-12-27T18:41Z checked: A power cut while the folder is full leaves a database that opens, and it is said how many of the last writes can be missing
+- 2026-12-27T18:41Z checked: An app asks one question to know that the disk is full, and the change page says when to use it
+- 2026-12-27T18:41Z checked: An app's very first start with the folder already full gets an answer that it can act on, not a crash or a wait
+- 2026-12-27T18:41Z The repair and T2102's refusal are on main with 993d12960; Files may use openState now.
+  - The evidence for the ticked items: the full-volume trial in the unit job on both processor types (31 checks a type, 0 failed): five ways of ending, another program filling the disk, new and changed rows up to the set-aside size, a first start on a full disk, and a power cut, after which the last of 200 writes was missing.
+  - Open: item 1 on our own kernel and image, which the base's coordinator can run (node kit/packages/live-query/trial/full-volume.mjs as root).
+- 2026-12-27T19:36Z started
+- 2026-12-27T19:36Z On main's own run 52154114310 one write of 400 with two connections found the disk full though the room is set aside. Measuring before repairing, on kit/t2063-two-writers.
+- 2026-12-27T19:36Z Main's own run of the forty-third (52154114310, unit, arm64): with the disk full and two connections writing without a pause, one write of 400 was told that the disk is full, though the room is set aside. Every other whole run passed.
+  - What was stored is sound. An app that writes from one connection has not shown it. Being measured, then repaired.
