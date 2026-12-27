@@ -9,6 +9,7 @@
     "kit/packages/style",
     "kit/packages/cli",
     "kit/packages/live-query",
+    "kit/packages/lock-look",
     "kit/packages/commands",
     "kit/packages/intl",
     "kit/packages/system",

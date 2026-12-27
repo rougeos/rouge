@@ -10,11 +10,12 @@
 import type { FC } from "react";
 import { SceneView } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { BackgroundDensity } from "./bandsBackground.tsx";
 
 //
 // Types.
 //
+
+export type BackgroundDensity = "low" | "medium" | "high";
 
 /** Broad shafts through a window's frame, fine shafts through leaves, or one wide beam. */
 export type GoldLight = "shafts" | "leaves" | "beam";
@@ -39,6 +40,15 @@ const DENSITY: Record<BackgroundDensity, number> = { low: 0.15, medium: 0.5, hig
 
 /** The occluder the light passes through (docs/scenes.md, `light`). */
 const LIGHTS: Record<GoldLight, number> = { shafts: 0, leaves: 1, beam: 2 };
+
+/** How the gold lights the time (T310). T232's look was tint 0.28, shade 0.3, light 0.95, glow 0.6,
+ *  contrast 4.5: the contrast floor lifted the whole time to near white, so the shafts and the flakes
+ *  barely showed on it. */
+export const TIME_LOOK: TimeLook = { tint: 0.6, shade: 0.1, light: 0.7, glow: 2, contrast: 1.5 };
+
+/** The scene's blur of the time against the interface's own, at the same radius: the scene's reads
+ *  about half as strong (measured on held pictures, T310), so it is given twice the number. */
+const TIME_BLUR = 2;
 
 /** The moment a frozen picture shows, in seconds of the scene's own time. */
 const STILL = 40;
@@ -90,7 +100,8 @@ interface GoldBackgroundProps {
   /** Over how deep a band, in the scene's units, a flake near the lens fades as the camera passes
    *  it; 0 or absent: at once (T310: locking). */
   readonly lensFade?: number;
-  /** Front layer: how much the time blurs at the end of the move, in points (T310). */
+  /** Front layer: how much the time blurs at the end of the move, in points, as the interface does
+   *  (T310). */
   readonly timeBlur?: number;
   /** The screen's corner radius in points (T310): the scene rounds itself, the renderer clipping it
    *  to its rectangle only. */
@@ -130,7 +141,7 @@ export const GoldBackground: FC<GoldBackgroundProps> = props => {
   if (streak !== undefined) params.streak = streak;
   if (lensFade !== undefined) params.lensFade = lensFade;
   if (curve) Object.assign(params, { enterX1: curve[0], enterY1: curve[1], enterX2: curve[2], enterY2: curve[3] });
-  if (timeBlur) params.timeBlur = timeBlur;
+  if (timeBlur) params.timeBlur = timeBlur * TIME_BLUR;
   if (cornerRadius) params.cornerRadius = cornerRadius;
   if (veil) params.veil = veil;
   if (colorLength !== undefined) params.colorLength = colorLength;
