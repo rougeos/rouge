@@ -48,6 +48,12 @@ Each entry says what changed, and one of:
   is 16 pt in the color of the text around it; `size` is 12, 16, 20 or 32, `tone="accent"` draws it
   in the accent, and `label` is what a screen reader says (default "Loading"). It shows after 0.3 s
   by itself: an app keeps no timer for that. Draw it in place of a turning icon (`animate-spin`).
+- **Note: large controls write at 13 pt, not 14** (T1601; the owner, 2026-12-27: "Go for 13 everywhere
+  then."). This is every control of size `large`: in a window's toolbar, in a dialog (its description
+  too), a large search field wherever it is, and large lists, tables and menus. Heights (28 pt), icons
+  and boxes are as before; labels are narrower, a line is 16 pt instead of 17 (a large text area is a
+  point shorter a line). Nothing to change; a width or height written by hand around a large control's
+  text may now be generous. Pictures of dialogs and toolbars differ for this reason.
 
 ## 2026-12-26
 
