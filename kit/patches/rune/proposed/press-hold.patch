@@ -114,9 +114,18 @@ index dd592aae..22201d15 100644
              .chain(self.pointer.gesture_arena_deadline())
              .chain(self.pointer.help_wake_deadline(self.clock))
 diff --git a/crates/rune-runtime/src/runtime/input/capture.rs b/crates/rune-runtime/src/runtime/input/capture.rs
-index 8cffa684..5da33649 100644
+index 8cffa684..3cd101a5 100644
 --- a/crates/rune-runtime/src/runtime/input/capture.rs
 +++ b/crates/rune-runtime/src/runtime/input/capture.rs
+@@ -12,7 +12,7 @@ use rune_motion::NodeId;
+ #[doc(hidden)] pub use stamp::InteractionStamp;
+ #[doc(hidden)] pub mod press;
+ mod pressing;
+-#[doc(hidden)] pub use press::{FirstClick, Held, Hit, HitEvent, Press};
++#[doc(hidden)] pub use press::{FirstClick, Held, Hit, HitEvent, Press, PressLinger};
+ 
+ use crate::PointerButton;
+ #[cfg(any(test, feature = "test-helpers"))]
 @@ -172,6 +172,10 @@ impl GestureOwners {
      pressing_pending: Vec<(u64, u32)>,
      /// `on_drag` handlers of cancelled drags, kept so the queued cancelled `Up` still reaches them.
