@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:19Z
+updated: 2026-12-27T22:07Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ Who meets it today: nobody that we know. In the apps' windows popovers are drawn
 - 2026-12-27T20:12Z kit-coordinator agreed to repair it in the renderer (#14156). Trial running: gh-52165030183 (arm64), gh-52165040900 (x86_64), the check at d797f450f with new cases (one focus told at opening, no autofocus, Tx::focus, the window's own field), first with the renderer as pinned, then patched.
 - 2026-12-27T20:54Z Traced the last loss of focus at opening (gh-52168011696): the measuring layout takes the focus, and the popup's content, at another path, loses it once (+-+, which closes a popover that closes as focus leaves). Repaired in the kit (e7e50e091). Trial on both arches: gh-52170014001, gh-52170024477. Found apart from this: what the app asks of a popup in its own surface (Tx::focus, Password.focus) does not reach it; not repaired here.
 - 2026-12-27T21:19Z Trials gh-52170014001 and gh-52170024477: with the renderer patched the app is told the first field's focus once; 95 pass, 2 fail, both from the check's own assumption that a popover in its own surface loses focus as another opens (it does not, as a window does not). The coordinator's three points are in f742c20e2 and the check is corrected (05678ff7e). On trial: gh-52173053214, gh-52173063599.
+- 2026-12-27T21:48Z Trials gh-52173053214 and gh-52173063599 (both types): with the renderer patched 101 pass, 2 fail, the two a case of the check's own (a list of no height, red in the window too). Seen red: the renderer as pinned (9 fail), the deferred opening disabled (the app ends), the wait for the state narrowed back to autofocus (the app ends at a popover whose first focus is a button).
+- 2026-12-27T22:04Z gh-52176541351: 103 pass, 0 fail. The pin is moved to af924499 (kit-coordinator read it and pushed it to the fork), main merged, and the whole kit run with [x86_64-now] [macos] is started.
+- 2026-12-27T22:07Z Whole kit run of d184eaca0: 52178603599 (x86_64 at once, macOS).

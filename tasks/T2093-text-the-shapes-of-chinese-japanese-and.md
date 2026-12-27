@@ -5,8 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:40Z
-blocked: An image with the forty-second version: a file name in its Japanese shapes is looked at there.
+updated: 2026-12-27T21:45Z
+blocked: On the image: it becomes a line in the test of a person's own languages (T2213).
 parent: T172
 ---
 
@@ -34,3 +34,4 @@ It has to be on main before the image has the setting.
 - 2026-12-27T16:40Z On main with the forty-second version (c8de522f3).
   - Left: a file name seen in its Japanese shapes on the image, with the image's own setting.
 - 2026-12-27T16:40Z blocked: An image with the forty-second version: a file name in its Japanese shapes is looked at there.
+- 2026-12-27T21:45Z blocked: On the image: it becomes a line in the test of a person's own languages (T2213).

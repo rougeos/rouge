@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T21:02Z
+updated: 2026-12-27T22:29Z
 blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 ---
 
@@ -90,3 +90,11 @@ The OS owes:
 - 2026-12-27T20:21Z blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: an account's further languages and its formats. Next: apps from the store get the person's further languages too.
 - 2026-12-27T21:02Z The follow-up begins on base/languages-apps: an app that a person installs has their further languages and their formats' language too.
+- 2026-12-27T21:13Z The follow-up is on base/languages-apps (5e4bf344e); full run 52172292132.
+  - The apps service takes the person's other languages and the one of their formats into Flatpak's own setting, beside their own language. An app that is installed later has them all.
+  - A language that is added is fetched at once, by the daily round's rules. One less, or another order, fetches nothing; before, it made a round for nothing.
+  - No word of an interface changes.
+  - The unit tests pass (121), the two changed ones seen red first. F28 has two checks more, and runs on GitHub for the first time.
+  - The page on our image says now that Noto is in it.
+  - The three old worktrees, their local branches and the build cache are gone.
+- 2026-12-27T22:29Z Full run 52172292132 on 5e4bf344e is green, every job. F28 passes with its four checks: a new language, the others with the formats, an app installed later, and back to the computer's language with nothing fetched. The branch merges with main without a conflict. Ready for the coordinator.

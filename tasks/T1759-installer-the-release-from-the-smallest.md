@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T20:15Z
+updated: 2026-12-27T22:19Z
 blocked: The first stick made from published images, which needs the product's desktop, and the trial on real hardware. The look at the test PC without Nvidia's driver is done.
 parent: T1558
 ---
@@ -96,3 +96,4 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T19:55Z Item 4: a proposal for the description of the published stick file is written and with the coordinator, for the app that writes sticks. Nothing is published.
 - 2026-12-27T20:15Z Item 4: the description of the published stick file is rewritten with the review by Apps.
   - Tried with made-up sticks, cut at each point of the new order: a stick that starts at all has a body that was already read back whole.
+- 2026-12-27T22:19Z One more start of the test PC with somebody signed in and four apps open (image 1.20261227.7154): back in under a minute, no unit failed, no program crashed. The update's restart before it was the same.

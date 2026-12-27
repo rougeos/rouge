@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:25Z
+updated: 2026-12-27T22:36Z
 blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
 waiting: the owner
 parent: T118
@@ -162,3 +162,5 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-27T04:50Z preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 - 2026-12-27T04:50Z blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
 - 2026-12-27T17:25Z T2112 found one test that imports Kit’s implementation file directly. Asked Kit for T2149 so the same reader can watch a generated app.slice through the testing package. No change to the runtime reader or the preview.
+- 2026-12-27T22:36Z In T2233 the running copy used 64 MiB. Installing another copy under the same ID changed its displayed name before the new copy started. A delayed name could relabel the remaining 36 MiB copy. I repeated the generated trial and matched the trace.
+  - Both copies shared one 100 MiB total. The readings alone cannot tell a translation from a replacement. Keep the original launch selection and desktop recheck in D541.

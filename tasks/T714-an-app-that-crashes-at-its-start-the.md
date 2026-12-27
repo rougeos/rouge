@@ -5,8 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:14Z
-blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write
+updated: 2026-12-27T21:45Z
+blocked: On the image: it becomes a line in the image's delivery test (T2213).
 ---
 
 ## Goal
@@ -140,3 +140,4 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Still not shown: the real user manager and the image. That is the image's check.
 - 2026-12-23T18:34Z Nothing is left to do here: it is on main, and the apps' coordinator was told. Closing it is the coordinator's. What no run of ours can show, the real user manager and the image, comes with the image's own checks.
 - 2026-12-23T20:14Z blocked: the measurements on an image that holds it (the base system's side); the code is on main and nothing is left to write
+- 2026-12-27T21:45Z blocked: On the image: it becomes a line in the image's delivery test (T2213).

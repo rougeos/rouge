@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:45Z
+updated: 2026-12-27T21:53Z
 ---
 
 ## Goal
@@ -121,3 +121,7 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-27T20:45Z What the second reading asked for is on the branch, in six commits up to ba3d583fa: the line, one rule for sizes, windows of a page, the engine's folder and the app's variables, a hold of its own for each page, and the page of the docs.
   - Clean build on both types (gh-52167569215 x86_64 with clippy, gh-52167579592 arm64): 60 unit tests, three rounds, 17 with the stand-in, 14 of the surface's.
   - Under way: each repair taken out again on both types, the parts surfaces and web-view, and the real engine.
+- 2026-12-27T21:53Z main is merged into the branch (ten behavior shards; the web view's part is in the eighth).
+  - The types, the lists of parts and notices, and the packages' tests are green on the merged tree (gh-52175968144: 235 and 208 tests); the lint is clean and kit-web's 79 tests pass on x86_64 (gh-52175977932).
+  - The web feature gives no crate that the renderer uses other features, so it is still compiled once in the build job (gh-52176846027).
+  - Under way: the real engine's 13 checks on both types, and the macOS side's own run. Then one whole run.

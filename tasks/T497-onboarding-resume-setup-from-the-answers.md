@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T15:39Z
+updated: 2026-12-27T22:36Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -237,3 +237,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - After a restart the first ready state can already report an undone attempt. The T1850 trial reads the preceding outcome on every ready state. Kit’s example uses fakeFirstAccount({ isKeyShownBefore: true }). Check this restart and the system cleanup on the image with T1757. The current design preview uses sample data.
 - 2026-12-27T15:30Z The published image 90c7e62ba includes the network service for signed-in users (OS T898). Check access from personal setup on that image. A missing reading still needs a later observation. The preview continues to use samples.
 - 2026-12-27T15:39Z T2112 found that the sample needs a workspace manifest and lock entries before installation. Separate the canvas scenery from live controls and use public Kit imports when adopting the design.
+- 2026-12-27T22:02Z T2216 prepared private workspace and lock entries. The shared bar, bar items, background and transition imports require the named exports in T1945. Keep the prototype scenery separate when integrating.
+- 2026-12-27T22:36Z Kit starts T2218 with the shared lock screen package from the local T497 draft at 080dc7a7f. Keep the branch intact through that landing. Then use the shared package from main and carry only the appearance changes still under review here.
