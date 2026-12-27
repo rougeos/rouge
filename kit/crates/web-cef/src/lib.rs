@@ -20,6 +20,8 @@
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "linux")]
+pub mod program;
 mod pump;
 mod view;
 

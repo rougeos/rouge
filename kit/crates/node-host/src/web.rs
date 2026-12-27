@@ -36,6 +36,8 @@ fn encode(e: &WebEvent) -> String {
         WebEvent::Title(t) => format!(r#"{{"t":"title","title":{}}}"#, s(t)),
         WebEvent::Loading { loading, can_back, can_forward } => format!(r#"{{"t":"loading","loading":{loading},"back":{can_back},"forward":{can_forward}}}"#),
         WebEvent::FirstFrame { ms } => format!(r#"{{"t":"first-frame","ms":{ms}}}"#),
+        WebEvent::Crashed => r#"{"t":"crashed"}"#.into(),
+        WebEvent::Closed => r#"{"t":"closed"}"#.into(),
         WebEvent::LoadError { url, message } => format!(r#"{{"t":"error","url":{},"message":{}}}"#, s(url), s(message)),
     }
 }

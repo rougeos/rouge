@@ -37,6 +37,10 @@ pub enum WebEvent {
     FirstFrame { ms: f64 },
     /// A page load failed.
     LoadError { url: String, message: String },
+    /// The page's own process is gone; a reload brings it back.
+    Crashed,
+    /// The page is gone, whoever closed it. The last event.
+    Closed,
 }
 
 pub type Events = Arc<dyn Fn(WebEvent) + Send + Sync>;

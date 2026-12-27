@@ -23,11 +23,11 @@ pub struct Served {
     heard: Mutex<VecDeque<ToEngine>>,
 }
 
-/// Takes the line from standard input, says hello, and reads from then on. `wake` is called when
-/// something has come; [`Served::hear`] gives it. The last message is always [`ToEngine::End`]: the
-/// app asked for it, or is gone, or broke a rule. A program that is still there [`GRACE`] after its
-/// app went is killed, with all that it started.
-pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<Arc<Served>> {
+/// Takes the line from standard input, exchanges hellos, and reads from then on. Gives back the folder
+/// for the engine's files too. `wake` is called when something has come; [`Served::hear`] gives it.
+/// The last message is always [`ToEngine::End`]: the app asked for it, or is gone, or broke a rule. A
+/// program that is still there [`GRACE`] after its app went is killed, with all that it started.
+pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, String)> {
     // SAFETY: standard input, which the framework made the line. The copy is ours alone and goes to no
     // program that is started; in its place there is nothing to read.
     let socket = unsafe {
@@ -39,6 +39,10 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<A
     };
     let served = Arc::new(Served { line: Line::new(socket)?, heard: Mutex::default() });
     served.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).ok();
+    // The app says its own before anything else, and before this program was started.
+    let Ok((ToEngine::Hello { number: NUMBER, folder, .. }, _)) = served.line.next(&mut Vec::new()) else {
+        return Err(io::Error::other("no app of this number at standard input"));
+    };
     let me = served.clone();
     Builder::new().name("line".into()).spawn(move || {
         me.read(&wake);
@@ -49,7 +53,7 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<A
         unsafe { libc::kill(-(std::process::id() as libc::pid_t), libc::SIGKILL) };
         std::process::abort();
     })?;
-    Ok(served)
+    Ok((served, folder))
 }
 
 impl Served {
@@ -60,9 +64,6 @@ impl Served {
 
     fn read(&self, wake: &impl Fn()) {
         let mut buffer = Vec::new();
-        let Ok((ToEngine::Hello { number: NUMBER, folder, .. }, _)) = self.line.next(&mut buffer) else { return };
-        self.keep(ToEngine::Hello { number: NUMBER, can: vec![], folder });
-        wake();
         while let Ok((message, _)) = self.line.next(&mut buffer) {
             // The app's own limit, for an engine whose thread is busy: no more than this is done late.
             if !self.keep(message) {

@@ -70,6 +70,7 @@ impl CefView {
             KitLoad::new(self.clone()),
             KitFocus::new(self.clone()),
             KitLife::new(self.clone()),
+            KitRequest::new(self.clone()),
         );
         let url = CefString::from(o.url.as_str());
         match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, None) {
@@ -124,6 +125,7 @@ wrap_client! {
         load: LoadHandler,
         focus: FocusHandler,
         life: LifeSpanHandler,
+        request: RequestHandler,
     }
     impl Client {
         fn render_handler(&self) -> Option<RenderHandler> { Some(self.render.clone()) }
@@ -131,6 +133,7 @@ wrap_client! {
         fn load_handler(&self) -> Option<LoadHandler> { Some(self.load.clone()) }
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
+        fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
     }
 }
 
@@ -232,9 +235,23 @@ wrap_focus_handler! {
     }
 }
 
+wrap_request_handler! {
+    struct KitRequest { view: Arc<CefView> }
+    impl RequestHandler {
+        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _code: ::std::os::raw::c_int, _error: Option<&CefString>) {
+            (self.view.events)(WebEvent::Crashed)
+        }
+    }
+}
+
 wrap_life_span_handler! {
     struct KitLife { view: Arc<CefView> }
     impl LifeSpanHandler {
+        fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            // Here already for a view that we closed; still there for a page that closed itself.
+            BROWSERS.with(|b| b.borrow_mut().remove(&self.view.id));
+            (self.view.events)(WebEvent::Closed)
+        }
         #[allow(clippy::too_many_arguments)]
         fn on_before_popup(
             &self,

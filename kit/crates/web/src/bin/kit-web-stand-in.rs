@@ -69,7 +69,7 @@ mod linux {
 
     pub fn engine() {
         let (wake, woken) = sync_channel(1);
-        let served = serve(vec![], move || _ = wake.try_send(())).expect("the line");
+        let Ok((served, _)) = serve(vec![], move || _ = wake.try_send(())) else { return };
         let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0 };
         for () in woken {
             for message in it.served.hear() {
@@ -208,10 +208,11 @@ mod linux {
                     std::thread::park();
                 }
             }
-            if is_press && p.has("opens") {
+            let opens = p.has("opens");
+            let schedule = p.words.iter().find_map(|w| w.strip_prefix("schedule-")?.parse::<usize>().ok());
+            if is_press && opens {
                 self.offer(page, "stand-in:".into(), VecDeque::new(), Life::Live);
             }
-            let schedule = p.words.iter().find_map(|w| w.strip_prefix("schedule-")?.parse::<usize>().ok());
             if let (true, Some(schedule)) = (is_press, schedule) {
                 self.schedule(page, schedule);
             }

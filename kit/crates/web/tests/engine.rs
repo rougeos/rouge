@@ -466,7 +466,7 @@ fn the_engine_gets_nothing_else_of_the_apps() {
     let title = &p.state.title;
     let [leads, variables, files] = title.split("; ").collect::<Vec<_>>()[..] else { panic!("{title}") };
     assert_eq!(leads, "leads true");
-    let known = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LD_LIBRARY_PATH"];
+    let known = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LD_LIBRARY_PATH", "KIT_WEB_FLAGS"];
     assert!(std::env::var_os("CARGO").is_some(), "there is something here that must not go along");
     for name in variables.split(' ').skip(1).filter(|n| !n.is_empty()) {
         assert!(known.contains(&name), "{name} went along");

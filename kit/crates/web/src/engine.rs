@@ -41,13 +41,13 @@ pub const IDLE: Duration = Duration::from_secs(10);
 pub const GRACE: Duration = Duration::from_secs(3);
 
 /// All that the engine's program gets of the app's variables.
-const PASSED_ON: [&str; 11] = [
+const PASSED_ON: [&str; 12] = [
     // Where a person's fonts and settings for them are, and their language and time.
     "HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
     // The graphics card, through the desktop it draws on.
     "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY",
-    // Libraries that are not where the system keeps them: a trial's, never a package's.
-    "LD_LIBRARY_PATH",
+    // A trial's, never a package's: libraries that are not where the system keeps them, and switches.
+    "LD_LIBRARY_PATH", "KIT_WEB_FLAGS",
 ];
 /// Set for a trial, it lets the program's own errors through to the app's. They may hold addresses.
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
