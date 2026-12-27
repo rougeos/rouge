@@ -234,6 +234,8 @@ pub struct Comp {
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
+    /// The windows of the desktops in sight, each with its place. Whoever goes through them asks
+    /// `windows` or `windows_in_sight` (screens.rs), and not the list itself.
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
     /// What is kept once for each screen (screens.rs).
@@ -946,8 +948,7 @@ impl Comp {
     }
 
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<Window> {
-        self.space
-            .elements()
+        self.windows()
             .chain(self.unmapped.iter())
             .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface))
             .cloned()
@@ -1032,7 +1033,7 @@ impl Comp {
         if comes_forward {
             self.raise_group(window);
         } else {
-            for w in self.space.elements() {
+            for w in self.windows() {
                 w.set_activated(w == window);
             }
         }
@@ -1046,7 +1047,7 @@ impl Comp {
         }
         self.focus_return = None;
         self.give_keyboard(Some(surface), serial);
-        for w in self.space.elements() {
+        for w in self.windows() {
             crate::mode::configure(w.toplevel().unwrap(), true);
         }
         self.schedule_redraw();
@@ -1129,8 +1130,7 @@ impl Comp {
             None
         } else {
             let taken: Vec<i32> = self
-                .space
-                .elements()
+                .windows_in_sight()
                 .filter(|w| *w != window)
                 .filter_map(|w| w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step))
                 .collect();
@@ -1366,7 +1366,7 @@ impl Comp {
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
-        let mapped = self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
+        let mapped = self.windows_in_sight().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
             || layer_map_for_output(&self.screens[self.surface_screen(&root)].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
         if !mapped {
             return Err("its window is not mapped");
@@ -1446,7 +1446,7 @@ impl Comp {
             window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
                 "{} mapped {} mode {:?}",
                 win_id(&w),
-                self.space.elements().any(|e| e == &w),
+                self.windows_in_sight().any(|e| e == &w),
                 crate::mode::mode_of(&w)
             )),
         )
@@ -1552,7 +1552,7 @@ impl Comp {
             tracing::info!("{} answers again", self.client_named(&id));
             self.feed_apps();
             // Its windows' dark layers go now, shown or not (S4).
-            for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
+            for w in self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
                 if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                     d.borrow_mut().frame.stuck_ended();
                 }
@@ -1560,7 +1560,7 @@ impl Comp {
             self.pointer_recheck = true;
             self.schedule_redraw();
             // Its modal dialogs hold their windows again.
-            let its: Vec<Window> = self.space.elements().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
+            let its: Vec<Window> = self.windows().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
             for w in its {
                 self.holds_now(&w);
             }
@@ -1576,7 +1576,7 @@ impl Comp {
     /// focus is looked at again (through `pointer_recheck`, never from
     /// inside a grab) and its windows are drawn stuck.
     fn stuck_started(&mut self, id: &ClientId) {
-        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(id)).cloned().collect();
+        let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(id)).cloned().collect();
         self.release_input(&windows, Some(id));
         self.pointer_recheck = true;
         self.schedule_redraw();
@@ -1604,7 +1604,7 @@ impl Comp {
     /// A client by the ids of its windows, for the log; of one with none, by
     /// its process or its app.
     fn client_named(&self, id: &ClientId) -> String {
-        let ids: Vec<u64> = self.space.elements().filter(|w| client_id(w).as_ref() == Some(id)).map(win_id).collect();
+        let ids: Vec<u64> = self.windows().filter(|w| client_id(w).as_ref() == Some(id)).map(win_id).collect();
         if !ids.is_empty() {
             return format!("windows {ids:?}: their client");
         }
@@ -2231,7 +2231,7 @@ impl Comp {
     /// The keyboard to nobody, and every window shown inactive.
     pub fn windows_inactive(&mut self) {
         self.keyboard_to_nobody();
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let windows: Vec<Window> = self.windows().cloned().collect();
         for w in &windows {
             w.set_activated(false);
             if let Some(tl) = w.toplevel() {
@@ -3044,7 +3044,7 @@ impl Comp {
     /// keyboard from the app the person is in as the dialog closes.
     pub fn next_window(&self) -> Option<Window> {
         let is_asked = |w: &&Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
-        self.space.elements().rfind(is_asked).or_else(|| self.space.elements().next_back()).cloned()
+        self.windows_in_sight().rfind(is_asked).or_else(|| self.windows_in_sight().next_back()).cloned()
     }
 
     /// The keyboard to where it goes when what had it went: an exclusive
@@ -3079,7 +3079,7 @@ impl Comp {
 
     /// Whether the window on top is the active one: else none is.
     pub fn top_is_active(&self) -> bool {
-        let top = self.space.elements().last().and_then(|w| w.toplevel());
+        let top = self.windows_in_sight().last().and_then(|w| w.toplevel());
         top.is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)))
     }
 
@@ -3324,7 +3324,7 @@ impl Comp {
         {
             root = r;
         }
-        self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root)).cloned()
+        self.windows().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root)).cloned()
     }
 
     /// The layer surface a surface belongs to (itself or a subsurface).
@@ -3339,7 +3339,7 @@ impl Comp {
     /// The screens that show the tree of `root`, a bit each (`ScreenId::bit`); none for what
     /// is not seen. The cursor and a drag's picture are drawn where the pointer is alone.
     fn screens_showing(&self, root: &WlSurface) -> u8 {
-        if let Some(window) = self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
+        if let Some(window) = self.windows_in_sight().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
             // With one screen there is nothing to tell apart.
             if self.screens.is_one() {
                 return self.main_screen().bit();

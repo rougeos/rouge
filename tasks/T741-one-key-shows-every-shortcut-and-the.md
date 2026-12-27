@@ -5,8 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:50Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T02:53Z
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
@@ -32,6 +31,10 @@ For a launcher to list an app's commands, the app has to tell the desktop what t
 2. No: we follow the proposed standard, which may still change under us, and any program of yours could run an app's commands.
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T02:52Z wrote: To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that "compatibility mode" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted.
 
 ## Thread
 
@@ -60,6 +63,13 @@ Lean: 1
   - your turn: is it right now, or what to change? If the look is right, one question is in your inbox too.
 - 2026-12-27T02:49Z owner: Ok. That all looks good. Let's make sure we can still go from launcher to shortcuts through the shortcut key even after the launcher is open, and same in the other direction (launcher shortcut when keys are open).
 - 2026-12-27T02:50Z agent, state: Working on it: each of the two keys from the other panel. A few minutes.
+- 2026-12-27T02:53Z agent, iteration 3: Each key now goes to its own panel from the other one too.
+  - In the launcher, Command-? turns it into the list of shortcuts, with or without something typed.
+  - In the list, the launcher's key turns it back. Command-Space is the Mac's own, so in this preview press Control-Space instead; on Rouge it is the launcher's own key.
+  - Each key still puts its own panel away.
+  - Tried with the real keys on Linux, not with the Mac's keyboard in your window.
+  - Your answer about the protocol is received. I come back to you here on your two points.
+- 2026-12-27T02:53Z agent, state: Your two points: reading the proposed standard and working out the plan for other makers' apps. About half an hour.
 
 ## Done when
 
@@ -99,3 +109,6 @@ Lean: 1
 - 2026-12-26T11:46Z Iteration 2 posted with the preview on kit/t741-round-2, and the protocol question (D151) asked. The launcher's own check (launcher.py) has not run on this yet; a hosted job runs it now.
 - 2026-12-26T11:55Z The launcher's own check (launcher.py) passed on kit/t741-round-2 at 500bc17c1: hosted job gh-51943631034, 39 PASS lines, no FAIL or UNJUDGED, exit 0. Two earlier tries ran no check: the job script lacked a folder, then a test bundle.
 - 2026-12-27T02:49Z Owner, in the thread, on iteration 2: "Ok. That all looks good. Let's make sure we can still go from launcher to shortcuts through the shortcut key even after the launcher is open, and same in the other direction (launcher shortcut when keys are open)."
+- 2026-12-27T02:52Z answered: To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that "compatibility mode" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted.
+- 2026-12-27T02:52Z Owner, answering the protocol question: "To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that \"compatibility mode\" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted."
+- 2026-12-27T02:52Z Both keys work from the other panel (d73843eef; hosted gh-52046815372: 5 checks, 0 failed, Linux keys; Control-Space stands for Command-Space in the canvas, not tried on a Mac). Posted to the owner

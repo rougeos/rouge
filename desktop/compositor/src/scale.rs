@@ -456,7 +456,7 @@ pub fn whole(scale: f64) -> i32 {
 fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // Smithay's `with_surfaces` of a window and of a layer surface walks
     // its subsurfaces and its popups.
-    for w in c.space.elements().chain(c.unmapped.iter()) {
+    for w in c.windows().chain(c.unmapped.iter()) {
         let drawn = c.draw_scale(c.window_screen(w)) * crate::app_scale::of_window(w);
         w.with_surfaces(|s, d| f(s, d, drawn));
     }
@@ -654,10 +654,10 @@ impl Comp {
         let under = self.screen_at(at);
         let corner = self.output_rect(under).loc;
         // Whose each window is, while every screen is where it was.
-        let windows_on: Vec<(Window, ScreenId)> = self.space.elements().map(|w| (w.clone(), self.window_screen(w))).collect();
+        let windows_on: Vec<(Window, ScreenId)> = self.windows().map(|w| (w.clone(), self.window_screen(w))).collect();
         let before = self.usable_rect(screen);
         // Which windows nobody has moved or resized since they were placed.
-        let placed: Vec<(Window, bool)> = self.space.elements().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
+        let placed: Vec<(Window, bool)> = self.windows().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
         self.screens[screen].output.change_current_state(mode, None, Some(Scale::Fractional(new)), None);
         self.line_up_screens(&windows_on);
@@ -699,7 +699,7 @@ impl Comp {
         // bounds included).
         self.launcher_lay();
         layer_map_for_output(&self.screens[screen].output).arrange();
-        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
+        let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             self.tell_room(w, Size::default());
         }
@@ -840,7 +840,7 @@ impl Comp {
     /// Every popup dismissed (the lock), or every one on a screen (`only`: a change of its scale).
     pub(crate) fn dismiss_popups(&mut self, only: Option<ScreenId>, by: &str) {
         let is_meant = |screen| only.is_none_or(|o| o == screen);
-        let windows = self.space.elements().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
+        let windows = self.windows().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
         let mut roots: Vec<WlSurface> = windows.filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
         for screen in self.screens.ids().filter(|s| is_meant(*s)) {
             roots.extend(layer_map_for_output(&self.screens[screen].output).layers().map(|l| l.wl_surface().clone()));
@@ -881,7 +881,7 @@ impl Comp {
             crate::mode::configure(tl, true);
         }
         // (A window is under its dialogs, so its turn comes before theirs.)
-        let windows: Vec<Window> = self.space.elements().filter(|w| self.window_screen(w) == screen).cloned().collect();
+        let windows: Vec<Window> = self.windows().filter(|w| self.window_screen(w) == screen).cloned().collect();
         let mut changed: Vec<Window> = windows.iter().filter(|w| crate::mode::mode_of(w) == crate::mode::Mode::Maximized).cloned().collect();
         for w in windows {
             let is_returned = crate::state::is_returned(&w);
