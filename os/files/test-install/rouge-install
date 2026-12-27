@@ -50,9 +50,11 @@ installation was cut says so: a new run installs it again from the beginning.
 Signatures that cannot be told apart, as a cut can leave them, are erased like
 any others once the disk's name is typed.
 
-The image is copied onto the new disk (this system's /var is in memory) by
-its digest and checked there (digest, architecture, bootc label) before
-bootc reads it. No signature of the image is checked (os/docs/install.md).
+A registry's image is first asked of this system's image policy, without
+copying it: one the policy refuses (no accepted signature) stops the run
+before anything is written. It is copied onto the new disk (this system's
+/var is in memory) by its digest, the policy applied again, and checked there
+(digest, architecture, bootc label) before bootc reads it (os/docs/install.md).
 It is installed by this system's own bootc, which reads it as data: no
 program from the image runs during the install. Every program is run by its
 absolute path, with a fixed environment, in a process group of its own.
@@ -129,6 +131,8 @@ READ_SECONDS = 30
 # install, a discard of a large disk) takes, so that none runs for ever.
 LONG_SECONDS = 3600
 DISCARD_SECONDS = 600
+# What the policy's answer about a registry's image may take.
+PROXY_SECONDS = 300
 # Signatures of a member of a storage set: erasing one member damages the set
 # (any type ending in _member is one as well).
 MEMBER_TYPES = {"LVM2_member": "an LVM physical volume", "linux_raid_member": "a Linux RAID member",
@@ -900,6 +904,31 @@ def signature_asked(ref, files=POLICY_FILES):
         return False
 
 
+def policy_refusal(ref, proxy=None):
+    """None when this system's image policy accepts the image REF
+    (docker://...), else what was said. Nothing of its layers is fetched:
+    skopeo's image proxy, which bootc pulls through, applies the policy when
+    it opens an image (no skopeo command asks it without a copy). No answer
+    is a refusal too."""
+    ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    with ours:
+        with theirs:
+            p = subprocess.Popen([TOOL["skopeo"], "experimental-image-proxy"], stdin=theirs, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, env=child_env(proxy=proxy), start_new_session=True, cwd="/")
+        try:
+            ours.settimeout(PROXY_SECONDS)
+            for method, args in (("Initialize", []), ("OpenImage", [ref])):
+                ours.send(json.dumps({"method": method, "args": args}).encode())
+                reply = json.loads(ours.recv(32 << 10))
+                if reply["success"] is not True:
+                    return str(reply.get("error"))[-800:]
+            return None
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return f"skopeo's image proxy gave no answer: {e!r}"
+        finally:
+            kill_group(p)
+
+
 def check_image_info(info, digest, arch):
     """Whether an image (skopeo inspect's answer) is the one confirmed (digest,
     when one is given), for this machine, and a bootc image."""
@@ -1315,10 +1344,12 @@ def check_image(o, arch):
     ok, why = check_image_info(info, digest, arch)
     if not ok:
         raise Refuse(f"the image {ref}: {why}")
-    # skopeo's copy checks a signature the policy asks for, and there is no
-    # copy before the disk is erased.
-    checked = ("its signature is checked while it is copied, after the disk is erased"
-               if signature_asked(pinned) else "not signature-checked")
+    # The copy applies the policy too, but it comes after the erase.
+    why = policy_refusal(f"docker://{pinned}", o["proxy"])
+    if why:
+        raise Refuse(f"the image {ref} is not accepted by this system's image policy (its signature), or could not "
+                     "be checked against it", detail=why)
+    checked = "signature checked" if signature_asked(pinned) else "not signature-checked"
     return {"self": False, "pinned": pinned, "digest": digest, "verity": None,
             "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 

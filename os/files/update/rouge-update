@@ -271,12 +271,14 @@ THEN_TRIES = 5
 # --then, on a start that is not counted: how long it waits to know it good.
 THEN_GOOD_WAIT = 600
 THEN_UNIT = "rouge-update-then.service"
-# What the room request aims at, as a multiple of the layers' sum (H5): one
-# measurement (2026-12-21, round 0 of T262) of an update that changes most of
-# the image wrote 4.4 GB where bootc's check asks 2.1 GB (2.1 times), with a
-# margin; T265 measures it on real updates. What bootc checks is still the
-# need, and a want that cannot be had refuses nothing.
-WANT_FACTOR = (9, 4)
+# What the room request aims at, as a multiple of the layers' sum (H5). An
+# update that changes most of the image writes it unpacked, and the image
+# unpacked is about 8/3 of its zstd layers as published (T322, x86_64: 3,564
+# MB over 1,343 MB). A gzip image's layers are about a fifth larger, so it is
+# asked more than it writes: safe, as a want that cannot be had refuses
+# nothing. T265 measures it on real updates. What bootc checks is still the
+# need.
+WANT_FACTOR = (8, 3)
 # The staging's end (U1): under the room's 4 h ceiling in the account service.
 STAGE_LIMIT = 3 * 3600 + 30 * 60
 # What a description from a registry, or bootc's state, can raise besides
@@ -3116,7 +3118,9 @@ def self_test():
     check("U5: --to with a control character is a usage error", lambda: parse_args(["--to", "r/x\x1b[31m:y"]) is None)
     check("U5: ... a tab inside", lambda: parse_args(["--to", "r/x\t:y"]) is None)
     check("U5: ... a C1 control", lambda: parse_args(["--to", "r/x\x9b:y"]) is None)
-    check("H5: the room asked is 2.25 times the layers plus the margin", lambda: wants(4 << 30) == (9 << 30) + MARGIN)
+    check("H5: the room asked is 8/3 of the layers plus the margin", lambda: wants(3 << 30) == (8 << 30) + MARGIN)
+    check("T1571: the image unpacked (3,564 MB) is asked for, by its zstd layers and by its gzip ones",
+          lambda: min(wants(1343 * 10 ** 6), wants(1617 * 10 ** 6)) - MARGIN >= 3564 * 10 ** 6)
 
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "socket")

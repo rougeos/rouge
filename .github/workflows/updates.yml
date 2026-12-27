@@ -316,13 +316,18 @@ jobs:
           sudo rm -f out/seal-a/stick.efi out/seal-nolist/stick.efi
           sudo chown "$(id -u)" out/stick.raw out/nolist.raw
         fi
-        # skopeo compresses the layers with gzip on the way into the layout,
-        # as it does when pushing to a registry.
+        # skopeo compresses the layers with gzip on the way into the layout
+        # (the published images are zstd: kernel-zstd below).
         sudo mkdir -p /var/tmp/registry
         for t in a ours kernel hang noroot two panic stall pa pb pc; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
+        if [ "$PART" = MS ]; then
+          # kernel-zstd: the image of kernel with zstd layers, as published
+          # (task T1571): a computer that holds gzip layers updates to it.
+          sudo skopeo copy -q --dest-compress-format zstd --dest-compress-level 9 containers-storage:localhost/rouge-test:kernel oci:/var/tmp/registry:kernel-zstd
+        fi
         sudo chown -R "$(id -u)" /var/tmp/registry
         if [ "$PART" = I ]; then
           # The name the installed machines follow (I2 updates to it).
@@ -457,7 +462,7 @@ jobs:
           # S: A, B, C, then A's files under another manifest (the case found
           # on hardware); the same with A's own manifest; and A, B, then A's
           # files again while A is still the rollback (observed only).
-          args+=(--sequence ABCA=ours,kernel,a2 --sequence ABCA-same-manifest=ours,kernel,a --sequence 'ABA=ours,a2?,a?')
+          args+=(--sequence ABCA=ours,kernel-zstd,a2 --sequence ABCA-same-manifest=ours,kernel,a --sequence 'ABA=ours,a2?,a?')
         fi
         sudo env PATH="$PATH" python3 os/tests/updates.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
           --layout /var/tmp/registry --out out/results --part "$PART" "${args[@]}" 2>&1 | tee out/updates.log && rc=0 || rc=$?

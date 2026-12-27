@@ -217,7 +217,7 @@ jobs:
         # apart; a push that keeps failing still fails the job.
         pushed=no
         for try in 1 2 3 4; do
-          if sudo skopeo copy --retry-times 3 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"; then
+          if sudo skopeo copy --retry-times 3 --dest-compress-format zstd --dest-compress-level 9 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"; then
             pushed=yes; break
           fi
           echo "push failed (try $try of 4)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -234,4 +234,11 @@ jobs:
         echo "digest=$d" >> "$GITHUB_OUTPUT"
         sudo skopeo logout ghcr.io
         echo "$ref:${{ github.sha }} @ $(cat out/rouge-lab.digest)" | tee -a "$GITHUB_STEP_SUMMARY"
-        sudo skopeo inspect --raw "docker://$ref:${{ github.sha }}" | jq -r '.layers[] | "layer \(.digest) \(.size) bytes"' | tee -a "$GITHUB_STEP_SUMMARY" || true
+        # A registry may not give back at once what it took (dev-publish's after_write).
+        for try in 1 2 3 4 5; do
+          sudo skopeo inspect --raw "docker://$ref@$d" > out/rouge-lab.manifest.json && break
+          sleep 10
+        done
+        jq -r '.layers[] | "layer \(.digest) \(.size) bytes"' out/rouge-lab.manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+        jq -e '.layers | length > 0 and all(.mediaType | endswith("+zstd"))' out/rouge-lab.manifest.json > /dev/null \
+          || { echo "the published layers are not all zstd"; exit 1; }
