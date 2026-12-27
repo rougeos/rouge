@@ -26,11 +26,11 @@ build)
   # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
   # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
   # Its output is in its log and comes after theirs.
-  # The three stand-ins go with it: the test jobs have no cargo, and the notices' check drives them
-  # (apps/shell-notices). The build of the whole workspace makes them already. Never in the image,
+  # The stand-ins go with it: the test jobs have no cargo, the notices' check drives the first three
+  # (apps/shell-notices) and the menu bar's the player (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,power} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
+    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -86,6 +86,8 @@ unit)
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
+  stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }

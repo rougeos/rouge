@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:24Z
+updated: 2026-12-27T05:47Z
 parent: T1619
 ---
 
@@ -88,3 +88,6 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T05:24Z A disk without a table, with an empty one, or with other partitions now says that it does not hold the partitions asked for, and names the missing ids; only a table that cannot be read asks to check the disk's connection.
   - Unit test added; the three suites pass. The real reading was tried on small file-backed disks of both sector sizes.
   - Pushed (no run of its own; the next joint branch's full run has it).
+- 2026-12-27T05:47Z The installer service's image test was red once on main (part IS of run 52053463787), and the image was not at fault.
+  - All thirty checks passed; the line of one was cut in two by a line of the kernel's on the same console, so the test did not find it.
+  - The test now takes the kernel's lines out before it reads. Tried on the saved console of the red run and of a green one: thirty of thirty in both. It is on this task's branch and lands with it.
