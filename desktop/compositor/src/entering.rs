@@ -382,7 +382,7 @@ mod tests {
             assert!(at(320, is_reduced).0.strength > 1.0 - ENDED);
         }
         // Its last step is less than a pixel of a wide screen.
-        assert!((1.0 - SIZE) * ENDED * 5120.0 < 1.0);
+        const { assert!((1.0 - SIZE) * ENDED * 5120.0 < 1.0) };
     }
 
     #[test]

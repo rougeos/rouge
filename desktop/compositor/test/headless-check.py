@@ -29065,8 +29065,11 @@ def window_exit(renderer, target, work):
         two = ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
         one = ask(ctl, {"cmd": "scale"})["outputs"][0]["name"]
         p, w = on.new("toplevel 420 300 dfe6ee server")
-        x, y = w["x"] + 60, w["y"] - 12
+        x, y = w["x"] + 40, w["y"] + 30
         ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        time.sleep(0.3)
+        p("serial")
+        p("move")
         ask(ctl, {"cmd": "test_motion", "x": x + 800, "y": y})
         ask(ctl, {"cmd": "test_button", "x": x + 800, "y": y, "state": "release"})
         ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
@@ -29185,10 +29188,11 @@ def window_enter(renderer, target, work):
         # At its own pace, with a material: frames for a while, then none; one blur.
         p, w = on.new("toplevel 420 300 03000000")
         there(on)
-        p("unmap")
-        on.gone()
         for c in ("material win rects 0 0 420 300 0", "material win commit"):
             p(c)
+        on.settled()
+        p("unmap")
+        on.gone()
         on.settled()
         f0, b0, t0 = frames(ctl), blurs(), time.monotonic()
         p("remap")
@@ -30240,9 +30244,8 @@ STEP_SECONDS = {
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
-    # T1116: 36.1 s pixman, 38.7 s gles on a hosted arm64 runner (gh-51470815450), with four
-    # windows more at scale 1.5 than now.
-    "window_exit": (33, 35), "window_enter": (30, 30),
+    # T1116: on a hosted arm64 runner (gh-52052862449), pixman and gles.
+    "window_exit": (40, 42), "window_enter": (45, 44),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
