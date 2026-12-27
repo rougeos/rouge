@@ -27,7 +27,7 @@ const Palette = tiwi.div`
 const Search = tiwi.label`cx-search`
 const Field = tiwi.input`min-w-0`
 const Row = tiwi(Button)`cx-result`
-const Address = tiwi.span`cx-mono`
+const Address = tiwi.span`cx-url`
 
 //
 // Component.

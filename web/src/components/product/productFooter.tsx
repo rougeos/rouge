@@ -40,6 +40,8 @@ export const ProductFooter: FC<ProductFooterProps> = props => {
         <Link to={localize('/guide')}>{t('nav.guide')}</Link>
         <Link to={localize('/rfds')}>{t('nav.rfds')}</Link>
         <a href={BRAND.repoUrl}>{t('nav.github')}</a>
+        <a href={`${BRAND.repoUrl}/blob/main/LICENSE`}>{t('product.license', { license: BRAND.license })}</a>
+        <a href={`${BRAND.repoUrl}/releases`}>{t('product.releases')}</a>
       </Row>
     </Footer>
   )

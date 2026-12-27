@@ -5,6 +5,9 @@ export const EN_PRODUCTS = {
   'product.windows': 'Windows',
   'product.platform': 'Platform',
   'product.builds': 'See available builds',
+  'product.status': 'In early development',
+  'product.releases': 'GitHub Releases',
+  'product.license': '{license} open source',
   'product.source': 'Read the source',
   'product.visit': 'Visit {brand} OS',
   'product.files': 'Files on {brand} OS',
@@ -14,33 +17,33 @@ export const EN_PRODUCTS = {
   'cosmos.agents': 'Agents',
   'cosmos.title': 'Browse like yourself.',
   'cosmos.lead':
-    '{product} is an open-source desktop browser for beginners and fifty-tab professionals. Arrange it your way, and it stays that way.',
+    '{product} is an open-source desktop browser for beginners and fifty‑tab professionals. Arrange it your way, and it stays that way.',
   'cosmos.explore': 'Explore the layouts',
   'cosmos.layout.title': 'Pick a side. Switch anytime.',
   'cosmos.layout.lead':
-    "On your parents' computer, tabs run across the top and the address bar sits where it has always been. On yours, forty tabs run down the left and ⌘L does the driving, and both of you are using {product}.",
-  'cosmos.layout.choices': 'Two choices, four windows.',
+    'On your parents’ computer, tabs run across the top and the address bar sits where it has always been. On yours, forty tabs run down the left and ⌘L does the driving, and both of you are using {product}.',
+  'cosmos.layout.choices': 'Four ways to browse.',
   'cosmos.layout.arrangements':
     'Tabs go on the left or across the top. Either one pairs with a classic address bar or a command palette on ⌘L and ⌘T. Change your mind halfway through a Tuesday and every tab comes along, Back history included.',
   'cosmos.layout.swipe': 'Leave work with a swipe.',
   'cosmos.layout.profiles':
-    "At six o'clock, swipe across the sidebar. Work slides off with its logins, tabs and Favorites, and Personal slides in with its own. Studio is one more swipe along, or pick any profile from the menu.",
+    'At six o’clock, swipe across the sidebar. Work slides off with its logins, tabs and Favorites, and Personal slides in with its own. Studio is one more swipe along, or pick any profile from the menu.',
 
   'cosmos.bookmarks.title': 'Wander off. Come right back.',
   'cosmos.bookmarks.lead':
-    "Somewhere in your tabs are four copies of the same page, because opening the fourth was quicker than finding the first. {product} treats a bookmark and its open tab as one thing: keepers sit above, today's strays sit below, and closing a stray never throws out a keeper.",
+    'You’ve opened the same page four times because it was quicker than finding the first tab. {product} keeps a bookmark and its tab together. Favorites sit above today’s strays, and closing a stray never throws out a keeper.',
   'cosmos.save': 'Save it',
   'cosmos.save.body': 'Make Kettle & Crumb, your bread site, a Favorite. {product} keeps its home address on file.',
   'cosmos.wander': 'Wander',
   'cosmos.wander.body':
-    "Follow a link to sourdough, then another to a very long article about rye. You're three pages deep in the same Favorite, and its home address hasn't moved.",
+    'Follow a link to sourdough, then another to a very long article about rye. You’re three pages deep in the same Favorite, and its home address hasn’t moved.',
   'cosmos.return': 'Come back',
   'cosmos.return.body':
-    "Go and answer your sister's email. Click Kettle & Crumb once and you're back in the rye article where you stopped, or return to the front page in one tap.",
+    'Go and answer your sister’s email. Click Kettle & Crumb once and you’re back in the rye article where you stopped, or return to the front page in one tap.',
 
   'cosmos.agents.title': 'A second pair of eyes.',
   'cosmos.agents.lead':
-    'Your ferry is booked, the timetable has a suspicious new "updated" label, and you\'re flipping between two tabs with four numbers in your head. Open an Agent beside the page, pair the email with it, and ask once.',
+    'Your ferry is booked, the timetable has a suspicious new “updated” label, and you’re flipping between two tabs with four numbers in your head. Open an Agent beside the page, pair the email with it, and ask once.',
   'cosmos.agents.paired': 'Paired tabs',
   'cosmos.agents.timetable': 'Summer timetable · Skerry Ferries',
   'cosmos.agents.booking': 'Booking confirmed · Mail',
@@ -52,14 +55,14 @@ export const EN_PRODUCTS = {
   'cosmos.agents.status': 'Reading 2 tabs with your permission',
   'cosmos.agents.stop': 'Stop',
   'cosmos.agents.caption':
-    'Point at the thing you mean: that fare, this chart, the button sitting two pixels too low. A small mark beside each tab shows when an agent is working or ready. Agents act only with your permission, and Stop is instant.',
+    'Point to a fare, a chart or a button two pixels too low. Each tab shows when an agent is working or ready. You choose what it can read and can stop it at any time.',
   'cosmos.agents.note': 'Full Agents integration arrives alongside the {brand} Agents app.',
 
   'cosmos.specs.title': 'All page, no parade.',
   'cosmos.specs.lead':
-    "{product} draws its interface directly on the GPU, so a tab appears the moment you click it, even the one you've had open since March. The rest of the window minds its own business, and nothing pops up to offer you a coupon.",
+    '{product} draws its interface directly on the GPU, so a tab appears the moment you click it, even the one you’ve had open since March. The rest of the window minds its own business, and nothing pops up to offer you a coupon.',
   'cosmos.gpu': 'GPU-drawn interface',
-  'cosmos.gpu.body': 'Tabs, menus and panels render straight on the graphics processor.',
+  'cosmos.gpu.body': 'Swipe from Work to Personal and the sidebar follows your fingers.',
   'cosmos.display': 'Sharp on every display',
   'cosmos.display.body': 'Text stays crisp on your laptop, your big monitor and the projector in meeting room two.',
   'cosmos.engine': 'Chromium inside',
@@ -67,7 +70,7 @@ export const EN_PRODUCTS = {
   'cosmos.extensions': 'Extensions and DevTools',
   'cosmos.extensions.body': 'Install from the Chrome Web Store and inspect with the tools you already know.',
   'cosmos.sync': 'Private sync',
-  'cosmos.sync.body': "Carry your setup between computers, and host the sync yourself if you'd rather.",
+  'cosmos.sync.body': 'Carry your setup between computers, and host the sync yourself if you’d rather.',
   'cosmos.license': 'MIT open source',
   'cosmos.license.body': 'The code is public, so anyone can read it, question it or improve it.',
 
@@ -78,7 +81,7 @@ export const EN_PRODUCTS = {
   'cosmos.get.status': '{product} is in early development, and builds are posted here as each platform is ready.',
   'cosmos.family.title': 'More where this came from.',
   'cosmos.family.body':
-    "{product} belongs to the {brand} family, alongside {brand} OS and the {brand} Agents app. If you like the browser's manners, there's a whole computer that shares them.",
+    '{product} belongs to the {brand} family, alongside {brand} OS and the {brand} Agents app. If you like the browser’s manners, there’s a whole computer that shares them.',
 
   // Window controls and local sample pages.
   'demo.tabs': 'Tab position',
@@ -133,7 +136,7 @@ export const EN_PRODUCTS = {
     'Feed the starter at breakfast and again before bed. By the second morning it should smell of apples, with a little vinegar underneath.',
   'demo.nell': 'Nell',
   'demo.lunch': 'Sunday lunch',
-  'demo.bring': "Are you still bringing bread? Mum has told everyone you're bringing bread.",
+  'demo.bring': 'Are you still bringing bread? Mum has told everyone you’re bringing bread.',
   'demo.date': 'Sunday 13 June',
   'demo.updated': 'Updated 2 June',
   'demo.sailing': 'Sailing',

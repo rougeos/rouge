@@ -24,6 +24,7 @@ const Lead = tiwi.p`cx-lead`
 const Actions = tiwi.div`cx-actions`
 const Primary = tiwi.a`cx-primary`
 const Explore = tiwi.a`cx-link`
+const Status = tiwi.p`cx-note`
 
 //
 // Component.
@@ -41,12 +42,13 @@ const CosmosPage: FC = () => {
           <Title>{t('cosmos.title')}</Title>
           <Lead>{t('cosmos.lead', { product })}</Lead>
           <Actions>
-            <Primary href="#get">{t('product.get', { product })}</Primary>
+            <Primary href="#get" data-product-cta>{t('product.get', { product })}</Primary>
             <Explore href="#layout">
               {t('cosmos.explore')}
               <ProductGlyph name="next" size={12} />
             </Explore>
           </Actions>
+          <Status>{t('product.status')}</Status>
           <LayoutControls />
         </Container>
       </Hero>

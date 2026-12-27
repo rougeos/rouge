@@ -28,7 +28,6 @@ export const LayoutControls: FC = () => {
 
   return (
     <>
-      <CosmosWindow scene="hero" position={position} command={command} profile={profile} onProfile={setProfile} />
       <Controls>
         <PositionGroup aria-label={t('demo.tabs')} value={position} onValueChange={setPosition}>
           <Option value="left">{t('demo.left')}</Option>
@@ -44,6 +43,7 @@ export const LayoutControls: FC = () => {
           <Option value="studio">{t('demo.studio')}</Option>
         </ProfileGroup>
       </Controls>
+      <CosmosWindow scene="hero" position={position} command={command} profile={profile} onProfile={setProfile} />
     </>
   )
 }

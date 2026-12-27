@@ -14,7 +14,7 @@ interface KeycapsProps {
 //
 
 const Key = tiwi.kbd`cx-key`
-const Identifier = tiwi.span`cx-mono`
+const Shortcuts = tiwi.span`whitespace-nowrap`
 
 //
 // Component.
@@ -23,10 +23,11 @@ const Identifier = tiwi.span`cx-mono`
 export const Keycaps: FC<KeycapsProps> = props => {
   const { text } = props
 
-  return text.split(/(⌘[LT]|\bMIT\b)/).map((part, index) => {
-    if (part === 'MIT') {
-      return <Identifier key={index}>{part}</Identifier>
-    }
-    return part.startsWith('⌘') ? <Key key={index}>{part}</Key> : part
-  })
+  return text.split(/(⌘[LT](?:[^⌘.]*⌘[LT])?)/).map((part, index) =>
+    part.startsWith('⌘') ? (
+      <Shortcuts key={index}>
+        {part.split(/(⌘[LT])/).map((key, offset) => key.startsWith('⌘') ? <Key key={offset}>{key}</Key> : key)}
+      </Shortcuts>
+    ) : part,
+  )
 }

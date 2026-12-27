@@ -2,7 +2,6 @@ import type { FC } from 'react'
 import tiwi from 'tiwi'
 import { BRAND } from '../../../brand'
 import { useTranslations } from '../../../i18n'
-import { Keycaps } from './keycaps'
 
 //
 // Constants.
@@ -39,7 +38,7 @@ export const CosmosSpecs: FC = () => {
         <Grid>
           {SPECS.map(spec => (
             <Cell key={spec}>
-              <dt><Keycaps text={t(`cosmos.${spec}`)} /></dt>
+              <dt>{t(`cosmos.${spec}`)}</dt>
               <dd>{t(`cosmos.${spec}.body`)}</dd>
             </Cell>
           ))}

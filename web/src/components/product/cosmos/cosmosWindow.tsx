@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FC } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FC } from 'react'
 import { Button } from '@base-ui/react/button'
 import tiwi from 'tiwi'
 import { useTranslations } from '../../../i18n'
@@ -6,7 +6,7 @@ import { ProductGlyph } from '../productGlyph'
 import { AgentPanel } from './agentPanel'
 import { BrowserTabs } from './browserTabs'
 import { CommandPalette } from './commandPalette'
-import { ADDRESSES, PROFILES, type Command, type Page, type Position, type Profile, type Scene } from './demo'
+import { ADDRESSES, PROFILES, type AgentStatus, type Command, type Page, type Position, type Profile, type Scene } from './demo'
 import { SamplePage } from './samplePage'
 
 //
@@ -31,17 +31,14 @@ const Toolbar = tiwi.div`cx-toolbar`
 const Navigation = tiwi.div`cx-nav`
 const Tool = tiwi(Button)`cx-tool`
 const Launcher = tiwi(Button)`cx-launcher`
-const Address = tiwi.div`
-  cx-field
-  cx-mono
-`
+const Lights = tiwi.div`cx-lights`
+const Address = tiwi.div`cx-field`
+const Favorite = tiwi.span`cx-star`
+const Utilities = tiwi.div`cx-utilities`
 const Card = tiwi.div`cx-page`
-const Crop = tiwi.img`
-  cx-crop
-  object-cover
-`
+const Article = tiwi.div`cx-lines`
 const Popover = tiwi.div`cx-popover`
-const Url = tiwi.div`cx-mono`
+const Url = tiwi.div`cx-url`
 const Result = tiwi(Button)`cx-result`
 const Expand = tiwi(Button)`cx-expand`
 
@@ -55,7 +52,7 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
   const isMatrix = scene === 'matrix'
   const isAgent = scene === 'agents'
   const hasBar = command === 'bar'
-  const [isWorking, setIsWorking] = useState(isAgent)
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>('ready')
   const [isExpanded, setIsExpanded] = useState(isAgent)
   const [isOpen, setIsOpen] = useState(!hasBar || scene === 'save' || scene === 'wander')
   const [history, setHistory] = useState<Page[]>(() => {
@@ -72,6 +69,13 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
   const scroll = useRef<Partial<Record<Page, number>>>({})
   const page = profile === 'personal' ? (isReturning ? 'mail' : tab ?? history[index]) : PROFILES[profile].start
   const [host, path] = ADDRESSES[page].split('/')
+
+  useEffect(() => {
+    if (agentStatus === 'working') {
+      const timer = window.setTimeout(() => setAgentStatus('ready'), 1800)
+      return () => clearTimeout(timer)
+    }
+  }, [agentStatus])
 
   useLayoutEffect(() => {
     if (!isReturning) {
@@ -133,6 +137,7 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
         onClick={() => navigate(index + 1)}>
         <ProductGlyph name="next" size={16} />
       </Tool>
+      <ProductGlyph name="reload" size={16} />
       {!hasBar && (
         <Launcher aria-label={t('demo.palette')} aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
           <kbd>⌘L</kbd>
@@ -161,7 +166,7 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
         profile={profile}
         page={page}
         position={position}
-        isWorking={isWorking}
+        agentStatus={isAgent ? agentStatus : undefined}
         onVisit={visit}
         onHome={scene === 'return' ? () => {
           setIsReturning(false)
@@ -175,12 +180,24 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
       <Content>
         {hasBar && (
           <Toolbar>
+            {isAgent && <Lights aria-hidden="true"><span /><span /><span /></Lights>}
             {navigation}
             <Address dir="ltr">
               <ProductGlyph name="lock" size={14} />
-              <span>{isMatrix ? 'kettlecrumb' : host}</span>
-              {path && <span>/{path}</span>}
+              <Url>{host}{path && <span>/{path}</span>}</Url>
+              <Favorite><ProductGlyph name="star" size={16} /></Favorite>
+              {isOpen && scene === 'save' && (
+                <Popover tabIndex={0} data-popup="saved">
+                  <strong><ProductGlyph name="check" size={16} />{t('demo.saved')}</strong>
+                  <span>{t('demo.address')}</span>
+                  <Url>{ADDRESSES.kettle}</Url>
+                </Popover>
+              )}
             </Address>
+            <Utilities aria-hidden="true">
+              <ProductGlyph name="share" size={16} />
+              <ProductGlyph name="plus" size={16} />
+            </Utilities>
           </Toolbar>
         )}
         <Card
@@ -193,18 +210,11 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
           onScrollEnd={() => setIsScrolling(false)}
         >
           {isMatrix ? (
-            <Crop src="/cosmos/kettle-crumb.webp" width={1280} height={720} loading="lazy" alt="" />
+            <Article><span /><span /><span /><span /></Article>
           ) : <SamplePage key={page} page={page} isHero={scene === 'hero'} onVisit={visit} />}
         </Card>
       </Content>
       {isOpen && !hasBar && <CommandPalette profile={profile} isMatrix={isMatrix} onVisit={visit} />}
-      {isOpen && scene === 'save' && (
-        <Popover tabIndex={0} data-popup="saved">
-          <strong><ProductGlyph name="check" size={16} />{t('demo.saved')}</strong>
-          <span>{t('demo.address')}</span>
-          <Url>{ADDRESSES.kettle}</Url>
-        </Popover>
-      )}
       {isOpen && scene === 'wander' && (
         <Popover data-popup="history">
           {(['rye', 'sourdough', 'front'] as const).map((item, offset) => (
@@ -217,10 +227,10 @@ export const CosmosWindow: FC<CosmosWindowProps> = props => {
       {isExpanded && (
         <AgentPanel
           page={page}
-          isWorking={isWorking}
+          status={agentStatus}
           onVisit={visit}
           onCollapse={() => setIsExpanded(false)}
-          onToggle={() => setIsWorking(!isWorking)}
+          onToggle={() => setAgentStatus(agentStatus === 'stopped' ? 'working' : 'stopped')}
         />
       )}
       {isAgent && !isExpanded && (

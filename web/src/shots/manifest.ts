@@ -37,10 +37,10 @@ export const SHOTS = /* @shots-manifest-start */ {
   "files": {
     "id": "files",
     "title": "Files",
-    "width": 1028,
-    "height": 648,
-    "pixelWidth": 2056,
-    "pixelHeight": 1296,
+    "width": 980,
+    "height": 600,
+    "pixelWidth": 1960,
+    "pixelHeight": 1200,
     "scale": 2,
     "locales": [
       "en"
@@ -55,10 +55,10 @@ export const SHOTS = /* @shots-manifest-start */ {
   "preview": {
     "id": "preview",
     "title": "Preview",
-    "width": 960,
-    "height": 640,
-    "pixelWidth": 1920,
-    "pixelHeight": 1280,
+    "width": 912,
+    "height": 592,
+    "pixelWidth": 1824,
+    "pixelHeight": 1184,
     "scale": 2,
     "locales": [
       "en"

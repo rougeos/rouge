@@ -5,6 +5,7 @@ import tiwi from 'tiwi'
 import { BRAND } from '../../../brand'
 import { useLocale } from '../../../i18n'
 import { ProductShot } from '../../productShot'
+import { ProductGlyph } from '../productGlyph'
 import { Keycaps } from './keycaps'
 
 //
@@ -67,7 +68,10 @@ export const CosmosDownload: FC = () => {
           </Platforms>
           <Actions>
             <Builds href={`${BRAND.repoUrl}/releases`}>{t('product.builds')}</Builds>
-            <Source href={BRAND.repoUrl}>{t('product.source')}</Source>
+            <Source href={BRAND.repoUrl}>
+              {t('product.source')}
+              <ProductGlyph name="next" size={12} />
+            </Source>
           </Actions>
           <Status>{t('cosmos.get.status', { product })}</Status>
         </Container>
@@ -77,7 +81,10 @@ export const CosmosDownload: FC = () => {
           <div>
             <Title>{t('cosmos.family.title')}</Title>
             <Caption>{t('cosmos.family.body', { product, brand })}</Caption>
-            <Visit to={localize('/')}>{t('product.visit', { brand })}</Visit>
+            <Visit to={localize('/')}>
+              {t('product.visit', { brand })}
+              <ProductGlyph name="next" size={12} />
+            </Visit>
           </div>
           <Capture>
             <ProductShot shotId="files" alt={t('product.files', { brand })} isFramed={false} />

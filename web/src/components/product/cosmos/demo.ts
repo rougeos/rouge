@@ -22,6 +22,7 @@ export type Position = 'left' | 'top'
 export type Command = 'bar' | 'palette'
 export type Step = 'save' | 'wander' | 'return'
 export type Scene = 'hero' | 'matrix' | 'agents' | Step
+export type AgentStatus = 'working' | 'ready' | 'stopped'
 
 export const ADDRESSES = {
   kettle: 'kettlecrumb.example',

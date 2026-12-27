@@ -3,7 +3,7 @@ import { Button } from '@base-ui/react/button'
 import tiwi from 'tiwi'
 import { useTranslations } from '../../../i18n'
 import { ProductGlyph } from '../productGlyph'
-import { PROFILES, type Page, type Position, type Profile, type Scene, type Tab } from './demo'
+import { PROFILES, type AgentStatus, type Page, type Position, type Profile, type Scene, type Tab } from './demo'
 import { SiteIcon } from './siteIcon'
 
 //
@@ -15,7 +15,7 @@ interface BrowserTabsProps {
   readonly profile: Profile
   readonly page: Page
   readonly position?: Position
-  readonly isWorking?: boolean
+  readonly agentStatus?: AgentStatus
   readonly children?: ReactNode
   readonly onVisit?: (page: Page) => void
   readonly onHome?: () => void
@@ -42,7 +42,7 @@ const Mark = tiwi.span`cx-mark`
 //
 
 export const BrowserTabs: FC<BrowserTabsProps> = props => {
-  const { scene, profile, page, position = 'left', isWorking, children, onVisit, onHome, onProfile } = props
+  const { scene, profile, page, position = 'left', agentStatus, children, onVisit, onHome, onProfile } = props
   const t = useTranslations()
   const start = useRef(0)
   const distance = useRef<number | undefined>(0)
@@ -64,7 +64,7 @@ export const BrowserTabs: FC<BrowserTabsProps> = props => {
 
   const rows = (group: 'favorites' | 'today'): readonly Tab[] => {
     if (isMatrix) {
-      return isTop ? ['kettle', 'mail'] : ['mail', 'calendar', 'kettle']
+      return ['kettle', 'mail']
     }
     if (isTop && profile === 'personal') {
       return ['kettle', 'timetable', 'booking', 'tides', 'bikes']
@@ -99,7 +99,12 @@ export const BrowserTabs: FC<BrowserTabsProps> = props => {
             <ProductGlyph name={profile === 'work' ? 'work' : 'personal'} size={16} />
             {t(`demo.${profile}`)}
           </>
-        ) : <Lights aria-hidden="true"><span /><span /><span /></Lights>}
+        ) : (
+          <Lights aria-hidden="true">
+            <span /><span /><span />
+            {!isMatrix && <ProductGlyph name="sidebar" size={16} />}
+          </Lights>
+        )}
         {children}
       </Top>
       {(['favorites', 'today'] as const).map(group => {
@@ -114,12 +119,13 @@ export const BrowserTabs: FC<BrowserTabsProps> = props => {
               const isLive = (scene === 'hero' && profile === 'personal' && tab === 'kettle')
                 || ((scene === 'hero' || scene === 'agents') && (tab === 'timetable' || tab === 'booking'))
                 || (scene === 'return' && (tab === 'mail' || tab === 'kettle'))
-              const mark = scene === 'agents' && tab === 'bikes' ? 'ready'
-                : tab === 'timetable' && isWorking ? 'working' : undefined
+              const mark = tab === 'timetable' && agentStatus !== 'stopped' ? agentStatus : undefined
               return (
                 <Row key={tab} data-tab={tab} data-active={isActive}>
                   <Item
                     disabled={!isLive}
+                    aria-label={mark ? undefined : t(`demo.${tab}`)}
+                    title={t(`demo.${tab}`)}
                     aria-pressed={isLive ? isActive : undefined}
                     onClick={isLive ? () => onVisit?.(tab) : undefined}
                   >
@@ -127,7 +133,12 @@ export const BrowserTabs: FC<BrowserTabsProps> = props => {
                     <Name>{t(`demo.${tab}`)}</Name>
                     {mark && <Mark data-mark={mark}>{t(`demo.${mark}`)}</Mark>}
                   </Item>
-                  {tab === 'kettle' && onHome && <Home onClick={onHome}>{t('demo.front')}</Home>}
+                  {tab === 'kettle' && onHome && (
+                    <Home aria-label={t('demo.front')} title={t('demo.front')} onClick={onHome}>
+                      <ProductGlyph name="personal" size={14} />
+                      <span>{t('demo.front')}</span>
+                    </Home>
+                  )}
                 </Row>
               )
             })}

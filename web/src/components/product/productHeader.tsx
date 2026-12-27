@@ -34,7 +34,7 @@ const Actions = tiwi.div`product-actions`
 const Appearance = tiwi(Button)`product-mode`
 const Pill = tiwi.a`product-pill`
 const Mobile = tiwi(Collapsible.Root)`product-mobile`
-const Trigger = tiwi(Collapsible.Trigger)`product-wordmark`
+const Trigger = tiwi(Collapsible.Trigger)`product-trigger`
 const Drawer = tiwi(Collapsible.Panel)`product-drawer`
 const Symbol = tiwi.svg`shrink-0`
 
@@ -49,7 +49,9 @@ export const ProductHeader: FC<ProductHeaderProps> = props => {
   const [isSystemDark, setIsSystemDark] = useState(false)
   const [isOpen, setIsOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
+  const [activeId, setActiveId] = useState('overview')
   const [isObsidian, setIsObsidian] = useState(false)
+  const [hasPassedCta, setHasPassedCta] = useState(false)
   const isDark = appearance === 'system' ? isSystemDark : appearance === 'dark'
   const mode = isDark ? 'light' : 'dark'
   const close = () => setIsOpen(false)
@@ -57,35 +59,76 @@ export const ProductHeader: FC<ProductHeaderProps> = props => {
   useEffect(() => {
     const scheme = matchMedia('(prefers-color-scheme: dark)')
     const update = () => setIsSystemDark(scheme.matches)
-    const scroll = () => setIsScrolled(window.scrollY > 8)
-    let observer: IntersectionObserver
-    const observe = () => {
-      observer?.disconnect()
-      observer = new IntersectionObserver(entries => setIsObsidian(entries.some(entry => entry.isIntersecting)), {
-        rootMargin: `0px 0px -${Math.max(0, innerHeight - 48)}px 0px`,
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('main section[id]'))
+    const cta = document.querySelector('[data-product-cta]')
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      // Sample a single point so adjacent sections never share the bar.
+      const active = sections.find(section => {
+        const { top, bottom } = section.getBoundingClientRect()
+        return top <= 24 && bottom > 24
       })
-      document.querySelectorAll('main [data-tone="obsidian"]').forEach(node => observer.observe(node))
+      setActiveId(active?.id ?? 'overview')
+      setIsObsidian(active?.dataset.tone === 'obsidian')
+      setHasPassedCta(!cta || cta.getBoundingClientRect().bottom <= 48)
+      setIsScrolled(window.scrollY > 8)
+    }
+    const scroll = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(measure)
+      }
+    }
+    const resize = () => {
+      scroll()
       if (innerWidth >= 768) {
         setIsOpen(false)
       }
     }
     update()
-    scroll()
-    observe()
+    measure()
+    const observer = new ResizeObserver(scroll)
+    sections.forEach(section => observer.observe(section))
     scheme.addEventListener('change', update)
     window.addEventListener('scroll', scroll, { passive: true })
-    window.addEventListener('resize', observe)
+    window.addEventListener('resize', resize)
     return () => {
+      cancelAnimationFrame(frame)
       observer.disconnect()
       scheme.removeEventListener('change', update)
       window.removeEventListener('scroll', scroll)
-      window.removeEventListener('resize', observe)
+      window.removeEventListener('resize', resize)
     }
   }, [product])
 
   const links = product.sections.map(section => (
-    <a key={section.href} href={section.href} onClick={close}>{t(section.label)}</a>
+    <a key={section.href} href={section.href} aria-current={section.href === `#${activeId}` ? 'location' : undefined}
+      onClick={close}>
+      {t(section.label)}
+    </a>
   ))
+  const back = (
+    <Back to={localize('/')} onClick={close}>
+      <span aria-hidden="true">←</span> {BRAND.name}
+    </Back>
+  )
+  const appearanceButton = (
+    <Appearance
+      aria-label={t(`shell.appearance.${mode}`)}
+      title={t(`shell.appearance.${mode}`)}
+      onClick={() => setAppearance(mode)}
+    >
+      <Symbol aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
+        stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        {isDark ? (
+          <>
+            <circle cx="8" cy="8" r="3" />
+            <path d="M8 1v1m0 12v1M1 8h1m12 0h1M3 3l.8.8m8.4 8.4.8.8M3 13l.8-.8m8.4-8.4L13 3" />
+          </>
+        ) : <path d="M14 9.5A6.2 6.2 0 0 1 6.5 2 6.25 6.25 0 1 0 14 9.5Z" />}
+      </Symbol>
+    </Appearance>
+  )
 
   return (
     <Bar
@@ -105,42 +148,27 @@ export const ProductHeader: FC<ProductHeaderProps> = props => {
     >
       <Inner>
         <Identity>
-          <Wordmark href="#overview">
+          <Wordmark href="#overview" onClick={close}>
             <img src={product.icon} width={24} height={24} alt="" />
             {product.name}
           </Wordmark>
-          <Mobile open={isOpen} onOpenChange={setIsOpen}>
-            <Trigger aria-label={t(isOpen ? 'shell.closeMenu' : 'shell.openMenu')}>
-              <img src={product.icon} width={24} height={24} alt="" />
-              {product.name}
-              <ProductGlyph name="down" size={14} />
-            </Trigger>
-            <Drawer>
-              <nav aria-label={t('shell.mobileNav')}>{links}</nav>
-            </Drawer>
-          </Mobile>
-          <Back to={localize('/')} onClick={close}>
-            <span aria-hidden="true">←</span> {BRAND.name}
-          </Back>
+          {back}
         </Identity>
         <Links aria-label={t('shell.primaryNav')}>{links}</Links>
         <Actions>
-          <Appearance
-            aria-label={t(`shell.appearance.${mode}`)}
-            title={t(`shell.appearance.${mode}`)}
-            onClick={() => setAppearance(mode)}
-          >
-            <Symbol aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
-              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              {isDark ? (
-                <>
-                  <circle cx="8" cy="8" r="3" />
-                  <path d="M8 1v1m0 12v1M1 8h1m12 0h1M3 3l.8.8m8.4 8.4.8.8M3 13l.8-.8m8.4-8.4L13 3" />
-                </>
-              ) : <path d="M14 9.5A6.2 6.2 0 0 1 6.5 2 6.25 6.25 0 1 0 14 9.5Z" />}
-            </Symbol>
-          </Appearance>
-          <Pill href="#get" onClick={close}>{t('product.get', { product: product.name })}</Pill>
+          {appearanceButton}
+          <Pill href="#get" data-filled={hasPassedCta} onClick={close}>
+            {t('product.get', { product: product.name })}
+          </Pill>
+          <Mobile open={isOpen} onOpenChange={setIsOpen}>
+            <Trigger aria-label={t(isOpen ? 'shell.closeMenu' : 'shell.openMenu')}>
+              <ProductGlyph name={isOpen ? 'close' : 'menu'} size={20} />
+            </Trigger>
+            <Drawer>
+              <nav aria-label={t('shell.mobileNav')}>{links}</nav>
+              <Actions>{back}{appearanceButton}</Actions>
+            </Drawer>
+          </Mobile>
         </Actions>
       </Inner>
     </Bar>
