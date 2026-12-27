@@ -4,7 +4,7 @@
 // task, its entries and the board's folder come from the preview script (dev/preview-mac) through
 // KIT_CANVAS_FOCUS.
 import { useCallback, useEffect, useMemo, useState, type FC } from "react";
-import { addKeyListener, request, Window } from "@rouge-kit/react";
+import { addKeyListener, quit, request, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import { localOffset } from "../../tasks/src/format.ts";
@@ -142,7 +142,7 @@ export const FocusCanvas: FC<FocusCanvasProps> = props => {
   useControl({ loaded, version, settings: shown, current, frameSize: stage.size, set, zoomTo: stage.onScale });
   const offset = localOffset(now);
   return (
-    <Window minSize={MIN_SIZE}>
+    <Window minSize={MIN_SIZE} onClose={quit}>
       <Shell>
         <Main>
           <FocusToolbar items={items} current={current} isDark={settings.dark} scale={settings.scale}
