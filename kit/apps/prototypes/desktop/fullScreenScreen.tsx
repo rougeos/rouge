@@ -58,6 +58,13 @@ const Screen = tiwi.view`
   }}
 `;
 
+// Where the keyboard goes back to after the key's menu: the app's place, with nothing to see. Apart
+// from the app's own area, which hears the pointer and would be read as a button if it took focus.
+const KeyboardHome = tiwi.view`
+  absolute
+  inset-0
+`;
+
 const AppArea = tiwi.view`
   absolute
   inset-0
@@ -98,11 +105,9 @@ export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
 
   return (
     <Screen role="none" testID="full-screen" $wallpaper={!isFullScreen}>
+      <KeyboardHome ref={area} focusable role="group" aria-label={name} testID="full-screen-home" />
       <AppArea
-        ref={area}
-        focusable
-        role="group"
-        aria-label={name}
+        role="none"
         testID="full-screen-app"
         $windowed={!isFullScreen}
         onTrack={(e) => {
