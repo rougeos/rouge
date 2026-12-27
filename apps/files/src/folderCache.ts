@@ -216,6 +216,28 @@ export class FolderCache {
     };
   }
 
+  // The browser already holds this folder open. Listen to its existing
+  // retries without starting a read or waiting for one during launch.
+  deferUntilReadable(path: string, signal: AbortSignal, resume: () => void): boolean {
+    const folder = this.folders.get(path);
+    if (!folder?.snapshot?.error || signal.aborted) {
+      return false;
+    }
+    const stop = () => { folder.listeners.delete(notify); };
+    const notify = () => {
+      const listing = this.get(path);
+      if (!listing || listing.error) {
+        return;
+      }
+      stop();
+      signal.removeEventListener("abort", stop);
+      resume();
+    };
+    folder.listeners.add(notify);
+    signal.addEventListener("abort", stop, { once: true });
+    return true;
+  }
+
   // Subscribe for the lifetime of a displayed entry and its listing. A new
   // reader asks again: an edit through another hard link can miss this watch.
   observeDetails(path: string, listing: FolderSnapshot, entry: FolderEntry, receive: DetailReader): () => void {
