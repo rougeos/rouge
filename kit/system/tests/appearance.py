@@ -363,6 +363,25 @@ got = keyboard_write({"shortcutKey": None})
 report(got == ("done", {"fromALaterImage": 1}), "keyboard.null-is-the-default", got)
 helper.stop()
 
+# The screen family: when it locks by itself.
+account = Account()
+with open(os.path.join(account.folder, "screen.json"), "w") as f:
+    json.dump({"lockAfter": 5, "fromALaterImage": 1}, f)
+helper = Helper(account, family="screen")
+report(helper.first == {"protocol": 1, "family": "screen"} and helper.value == {"source": "screen.settings", "state": "value", "value": {}},
+       "screen.too-short-a-time-is-not-set", (helper.first, helper.value))
+for value in (30, 86400, "never"):
+    result = helper.write({"lockAfter": value}).get("result")
+    got = json.loads(account.bytes("screen.json") or b"null")
+    report((result, got) == ("done", {"lockAfter": value, "fromALaterImage": 1}), f"screen.{value}-is-written", (result, got))
+    helper.next()
+for value in (29, 86401, 60.5, "off", True):
+    result = helper.write({"lockAfter": value}).get("result")
+    report(result == "invalid", f"screen.{value}-is-invalid", result)
+result = helper.write({"lockAfter": None}).get("result")
+report((result, json.loads(account.bytes("screen.json"))) == ("done", {"fromALaterImage": 1}), "screen.null-is-the-default", result)
+helper.stop()
+
 # The network family: whether to look for sign-in pages. The same program, but a file that cannot be
 # taken is not known: "nothing set" would be read as on.
 NOT_KNOWN = {"source": "network.settings", "state": "unknown"}

@@ -63,6 +63,13 @@ One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/k
 compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
 in `appearance` below.
 
+### `screen`
+
+One source, `screen.settings`: how long with no input until the screen locks and goes dark,
+`~/config/desktop/screen.json`, `{"lockAfter": 600}` (30 to 86400 seconds) or `"never"`. Not set, and
+anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
+a file that cannot be taken are as in `appearance` below.
+
 ### `network`
 
 One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,

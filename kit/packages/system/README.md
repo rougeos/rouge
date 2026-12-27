@@ -54,6 +54,13 @@ Which key the person has chosen for shortcuts, read and written
 `undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
 back. An app needs none of this to follow the choice. `noService` where there is no helper.
 
+### `screen.settings`
+
+When the screen locks by itself, read and written ([the file and its rules](../../system/README.md#screen)).
+It is `screenLock.settings`: `lockAfter`, seconds from 30 to 86400 or `"never"`; `undefined` is not
+set, which is 600. `set({ lockAfter: 300 })`, and `undefined` puts it back. `noService` where there is
+no helper.
+
 ### `network.settings`
 
 Whether the desktop looks for a sign-in page after joining a network, read and written
