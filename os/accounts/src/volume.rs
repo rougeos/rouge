@@ -22,6 +22,7 @@ use crate::steps::Res;
 use crate::sys::{self, Beneath};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::time::{Duration, Instant};
 
 /// The extended attribute on the volume's top that says which layout it has.
 /// Only root can read or write it. Absent: the first.
@@ -123,12 +124,21 @@ pub fn set_aside(at: &str) -> Option<OwnedFd> {
     let copy = sys::open_dir(at).and_then(|fd| sys::clone_tree(fd.as_raw_fd()));
     let copy = copy.inspect_err(|e| eprintln!("{at}: left mounted: {e}")).ok()?;
     let path = std::ffi::CString::new(at).ok()?;
-    // SAFETY: a valid path; a link as its last part is not followed.
-    if unsafe { libc::umount2(path.as_ptr(), libc::UMOUNT_NOFOLLOW) } != 0 {
-        eprintln!("{at}: left mounted: {}", std::io::Error::last_os_error());
-        return None;
+    // Busy for a moment (a program passing through): tried again for a
+    // short while.
+    let start = Instant::now();
+    loop {
+        // SAFETY: a valid path; a link as its last part is not followed.
+        if unsafe { libc::umount2(path.as_ptr(), libc::UMOUNT_NOFOLLOW) } == 0 {
+            return Some(copy);
+        }
+        let e = std::io::Error::last_os_error();
+        if e.raw_os_error() != Some(libc::EBUSY) || start.elapsed() >= Duration::from_secs(1) {
+            eprintln!("{at}: left mounted: {e}");
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
-    Some(copy)
 }
 
 pub fn put_back(at: &str, copy: &OwnedFd) {

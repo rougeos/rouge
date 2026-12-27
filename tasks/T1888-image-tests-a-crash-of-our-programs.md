@@ -1,0 +1,30 @@
+---
+id: T1888
+title: Image tests: a crash of our programs leaves its stack
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-27
+updated: 2026-12-27T01:20Z
+parent: T1887
+---
+
+## Goal
+
+When one of our programs crashes in an image test, the test's report says where.
+
+Today the report has the signal and the program's last lines, but no stack: the crash of T1887 could not be read further. Kit asked for it on 2026-12-27.
+
+Only the test machines change. What an app of a person's leaves behind when it crashes stays as it is.
+
+## Done when
+
+- [ ] A program of ours that is made to crash in the desktop's test (G7) leaves its stack in the report, or its dump as a file beside it, with the build id of each module of ours
+- [ ] It is written where the unstripped modules of an image are, found by build id
+- [ ] A run without a crash is no slower
+
+## Log
+
+- 2026-12-27T01:15Z started
+- 2026-12-27T01:15Z Started on base/test-stacks: reading why no stack is kept today.
+- 2026-12-27T01:20Z Code on base/test-stacks: G7's machine reports each crashed program's stack and build ids, cores of our apps and shell pieces beside the results. A trial run with two forced crashes is pushed.

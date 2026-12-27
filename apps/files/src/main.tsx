@@ -1,3 +1,4 @@
+import { serveShowRequests } from "@rouge-kit/apps";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { openFilesDb } from "./openFilesDb.ts";
@@ -11,4 +12,4 @@ if (process.platform !== "linux") {
 
 // The launcher can also start Files without a window to warm Home.
 const home = homedir();
-await startFiles(join(home, "user"), await openFilesDb());
+await startFiles(join(home, "user"), await openFilesDb(), undefined, undefined, serveShowRequests);

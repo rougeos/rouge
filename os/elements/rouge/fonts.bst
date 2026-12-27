@@ -14,6 +14,7 @@
 # own preferences and the machine's local.conf come before ours.
 #
 # The build checks that fontconfig reads the file without a word.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

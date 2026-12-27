@@ -1,5 +1,15 @@
 # An element brought into view along both axes in the frame that adds it, a sideways area's two
-# ends, and the focus given to the first thing in an element (T779).
+# ends, the focus given to the first thing in an element (T779), and a padded area's padding kept in
+# sight when its first or last row is brought into view (T1628).
 part scroll-into-view 1
-build() { (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry scrollIntoView.tsx --css app.css --out dist/scrollIntoView.mjs); }
-run() { timeout 120 python3 packages/components/test/scroll_into_view.py; }
+build() {
+  (cd "$kit/packages/components/test/app" &&
+    timeout 120 node "$cli" build --entry scrollIntoView.tsx --css app.css --out dist/scrollIntoView.mjs &&
+    timeout 120 node "$cli" build --entry revealPadding.tsx --css app.css --out dist/revealPadding.mjs)
+}
+run() {
+  status=0
+  timeout 120 python3 packages/components/test/scroll_into_view.py || status=1
+  timeout 120 python3 packages/components/test/reveal_padding.py || status=1
+  return $status
+}

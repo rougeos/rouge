@@ -33,6 +33,7 @@
 #   lacks, when their session starts (enabled by rouge/presets.bst). Our own
 #   sources, which carry no key, are added and kept checked by it too
 #   (T245, os/docs/app-delivery.md).
+# License texts: none. Our own files (MIT) and Flathub's repository file, which is configuration and carries no license.
 kind: manual
 
 sources:

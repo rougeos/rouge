@@ -16,7 +16,7 @@ specs:
 
 The kernel is started with `preempt=full`, and the compositor's drawing thread asks for a short time slice. Together they keep the desktop on time while every processor is busy. The drawing thread gets no real-time priority.
 
-**Status:** decided on 2026-12-25 by the coordinator of the base system, to carry out the owner's D182: the compositor and our interface come first, so that they feel responsive at all times. The kernel's half is in the image for x86_64. The compositor's half is the desktop's to build. aarch64 follows once it is measured on a Mac.
+**Status:** decided on 2026-12-25 by the coordinator of the base system, to carry out the owner's D182: the compositor and our interface come first, so that they feel responsive at all times. The kernel's half is in the image for x86_64 since that day, and for aarch64 since 2026-12-26, after it was measured on a Mac. The compositor and our apps ask for their short slices since 2026-12-25.
 
 ## Context
 
@@ -43,6 +43,18 @@ With the Linux kernel's present default ("lazy" preemption), an ordinary thread 
 Measured on one PC, in alternating starts: computing, programs that wake each other, taking fresh memory and the power drawn at rest are the same as before. Starting very many tiny programs is 4 to 7 % slower. We accept that for a desktop that does not stutter.
 
 The kernel's makers chose "lazy" as the default to win back some throughput on busy servers. We give that part up.
+
+## On ARM
+
+On a Mac the two settings were not enough. The thread still waited too long under two loads of three.
+
+The reason was a third difference between the kernels. On x86_64 Linux ends a thread's turn exactly when it is over. On aarch64 it is only looked at when the clock ticks, and there that is up to four milliseconds later. So a thread with a short slice could still wait for one with a long turn.
+
+Linux has the exact way on aarch64 too, but switched off, with no option for it and no word on the command line. We tried it on the laptop, off, on and off again in one session, with every core computing and with many short programs. With it, the target is met under both loads; without it, both miss. The third load, large writes, was left out, because that laptop had its disk over the network. Our own ARM image, for other computers, has the same change and has run only in virtual machines. No kind of work we count became measurably slower, and the laptop at rest draws the same power.
+
+Our build therefore changes that one default for the ARM kernels. The other way was a kernel that ticks four times as often. It would make the wait shorter and not end the turn on time, and a processor at work would be interrupted more often.
+
+The step stops the build if Linux moves the line or switches it on by itself. Then we drop it.
 
 ## What would change it
 

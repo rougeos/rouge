@@ -244,7 +244,7 @@ export const SETS: readonly MotionSet[] = [
     id: "today",
     label: "Today · our tokens and prototypes",
     kind: "today",
-    source: "The dialog's 150 ms ease-out in and 120 ms ease-in out; the notification column's 0.45 s spring (desktop.tsx, CROP_MOTION; it was 0.22 s before T225); spring-expand and spring-settle; the switch's 250 ms overshoot; the core's drag return.",
+    source: "The dialog's 150 ms ease-out in and 120 ms ease-in out; the notification column's 0.45 s spring (until T203 put it on this set; 0.22 s before T225); spring-expand and spring-settle; the switch's 250 ms overshoot; the core's drag return.",
     isSettledWithoutBounce: false,
     uses: {
       appear: one(pair(cubic(150, EASE_OUT, "ease-out"), cubic(120, EASE_IN, "ease-in"))),

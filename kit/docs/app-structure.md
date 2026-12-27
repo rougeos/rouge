@@ -398,6 +398,22 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+## The app's database
+
+`await LiveDb.open(path)` opens a database for this process alone, on any number of connections and
+threads. The ordinary way keeps a second file beside the database in shared memory, and when the disk is
+full the first write to it ends the whole app (T1694). Opened like this there is no such file, and the
+write throws "database or disk is full", which the app shows as it shows any write that failed.
+
+- **Another process is refused** with "database is locked". A new start of the app waits up to five
+  seconds for the last one, which may still be ending. A database that another process has to open says so:
+  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be.
+- **Nothing else in the app may open the file**, not even to read or copy it. As such a reader closes the
+  file, the system takes away the lock that keeps other processes out, without a word, and two writers can
+  then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
+- A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
+  the copy, as `apps/files/test/reopen.py` does.
+
 ## Work under way
 
 An app says that it is doing something a quit would cut short, and the person is asked before the
@@ -644,8 +660,60 @@ nothing to write. In an app of several, the `id` says which window it is.
 - The windows without an `id` have one place between them, that of the one used last.
 - The desktop keeps 64 places for an app. An open window's stays; of the closed ones, those used last.
 - On our desktop only so far. On another, and on a Mac, a window opens as before, at `initialSize`.
+- After a restart, which of its windows to bring back is told to the app ([Launches](#launches), `restore`).
 - An app started by hand has this too if the system gives it a data folder (`XDG_DATA_HOME`, as `kit-react
   dev` does). `--size` goes over the size it had, and that start's window is a new one.
+
+### Windows that are forgotten
+
+An app that keeps a row for each of its windows has rows left over: a window went without a word, and the desktop
+offers it to the person for a week, or does not offer it any more. `forgottenWindows(ids)` tells the two apart
+(T1771): it gives those of the `ids` that the desktop will never ask for in a `restore` again, whatever happens. No
+row has to be old for that, and none may go because it is old.
+
+```ts
+// forgetWindows.ts
+// The rows go whose windows the desktop has forgotten: once, after the app's start.
+import type { LiveDb } from "@rouge-kit/live-query";
+import { forgottenWindows } from "@rouge-kit/react";
+
+interface Row {
+  readonly key: string;
+  /** What `<Window id>` was given: that of a window closed before, or the row's own key. */
+  readonly id: string;
+}
+
+// `isInUse`: the app has a window for that row, or is about to open one.
+export async function forgetWindows(db: LiveDb, isInUse: (key: string) => boolean): Promise<void> {
+  const rows = db.raw.all<Row>("SELECT key, id FROM open_windows");
+  const forgotten = new Set(await forgottenWindows(rows.map(row => row.id)));
+
+  // Nothing is awaited from here on, so no window begins to open in between.
+  db.transaction(() => {
+    for (const { key, id } of rows) {
+      if (!forgotten.has(id) || isInUse(key)) continue;
+      db.run("DELETE FROM open_windows WHERE key = ? AND id = ?", [key, id], ["open_windows"]);
+    }
+  });
+}
+```
+
+- **`undefined` is "nobody knows", and no row goes for it.** Ask again at the app's next start. It is so when the last
+  session's record is not read within 5 s, or cannot be read; for that whole session, when it was put aside because
+  the desktop did not understand it (at the next start its windows are forgotten, as nothing reads that file again);
+  when nobody can say what is on the disk; at the app's very first start; in a sandbox; and on another desktop and a Mac.
+- **Read the rows before you ask.** A row made meanwhile is then not among them. A window that opens before the
+  answer comes is never forgotten, nor is one that a `restore` has named since the app started.
+- **What the app is about to open only the app knows:** a row whose folder is still being read, before its
+  `<Window>` is there. Look for it in the turn in which the row goes, as `isInUse` does.
+- **Ask by the `id` that the window was given,** which is not always the row's key: a new row can have the `id` of the
+  window closed last. So the row goes by both, and one that has taken the `id` meanwhile stays.
+- **It says nothing of whether the app wants the window again.** After a quit, or a fault, while the session goes on the
+  desktop forgets the app's windows. A row that the app itself reopens from is the app's to keep.
+- **It is about windows, not about places.** The desktop can still have the place of a window that is forgotten, so
+  keep the `id` of the one closed last for the next one.
+- **One limit.** If the person puts back an older copy of the desktop's state folder than of the app's data, the
+  desktop may ask for a window whose row is gone. Pass over the `id`, as over any that is not kept.
 
 ### The smallest a window may be
 
@@ -922,6 +990,22 @@ const showFolder = (path: string) => {
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
 
+**Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
+
+```ts
+setFolder(id, path);
+const { isShown } = await presentedIn(id, { signal: AbortSignal.timeout(3000) });
+```
+
+- Only a frame of that window answers it, once the change is on the screen. `notifyOnNextCommit` is answered by
+  whichever of the changed windows draws first, so in an app of several it says nothing about any one of them.
+- Call it in the turn that makes the change, before or after it. What reaches the window later, by a live query
+  or in a transition, is not in that turn: call it in an effect of the component that shows it.
+- `isShown` is false when no window has the `id` once the change is made, when the window closes first, and once
+  the signal is aborted. Another window that opens with the `id` later is another window, and answers nothing.
+- A window that another covers whole, or that is minimized, shows nothing until it is seen again, and the wait
+  goes on until then. Give a signal wherever somebody waits for the answer.
+
 The check is `several-windows` in the behaviour suite (`packages/components/test/several_windows.py`).
 
 ## Launches
@@ -933,12 +1017,13 @@ while it runs reaches that process instead of starting another (T486, D225; the 
 running starts, opens its window, and ends with its last window, as before. A piece of the desktop
 (`hasWindow: false`) and an app without an id own nothing.
 
-A launch is one of four things, and the app gets each as it comes with `onLaunch` from
+A launch is one of five things, and the app gets each as it comes with `onLaunch` from
 `@rouge-kit/react`, in a controller's effect like `onClosing`:
 
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
   | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
@@ -954,10 +1039,46 @@ type Launch =
   typed on or pressed something else meanwhile; it then stays where it is and asks for attention. Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
   `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
-  one first launch, `activate` or `open`, to a handler registered before the app's first commit
+  one first launch (after a restart `restore`, above; else `activate` or `open`), to a handler registered before the app's first commit
   (at the process's scope, or in a controller's effect of the first render): `isWindowlessStart()`
   false means that launch is coming, true means none is owed (a bus call that started the app
   windowless delivers its own), and there is no visible start without one.
+- **After a restart** an app that had windows open gets `restore` as its first launch, on our desktop only
+  and when the desktop knows the windows in time; else it comes later (T426; [proposals/restoring-apps.md](proposals/restoring-apps.md)). `windows` has the `id`s to bring back, from
+  the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
+  person. Pass over an `id` that is not kept any more. No window it names comes forward. Which rows can go is another
+  question ([Windows that are forgotten](#windows-that-are-forgotten)).
+  - **The start's `activate` is taken in** by `restore` when nobody pressed for the start. With a press, the
+    `activate` comes after `restore`, and finds the windows there.
+  - **The launches after it wait** until the handler has answered (return the promise of what is still to be
+    read) and the windows are there, 3 seconds at most. So a file opened meanwhile finds its window.
+  - **A running app** gets it too, when the person takes up the offer to open what they had. Keep the windows
+    that are open.
+  - **It can come while an earlier request is still being answered** (T1839). Someone asks for a folder in the
+    first seconds after a sign-in, the folder is slow to look up, and `restore` arrives meanwhile. Both are given
+    as they come, for only the app knows which of them counts now. An app with a window for each row adds the
+    windows, as below. An app with one window keeps the offer until its requests are settled, and returns the
+    promise of that. A request that opened something wins. When all have failed, look again whether the row is
+    kept and still has the `id` that was named, then bring it back. Closing the app's temporary window, or a quit,
+    while the offer waits ends the offer and keeps the row. Files does it so (`apps/files/src/startFiles.tsx`).
+
+  An app with one window that it renders from its start has nothing to write: its list is empty. One that
+  renders its window only for a launch renders it for `restore` too, as no `activate` may follow.
+
+  An app that keeps a row for each window renders none before its first launch, as `restore` says which ones:
+
+  ```ts
+  const [open, setOpen] = useState<readonly string[]>([]);
+  useEffect(() => onLaunch(launch => {
+    if (launch.kind === "restore") {
+      setOpen(now => [...new Set([...now, ...launch.windows.filter(id => rows.has(id))])]);
+    } else if (launch.kind === "activate") {
+      setOpen(now => (now.length ? now : [rows.create()]));
+    }
+  }), [rows]);
+  return open.map(id => <Window key={id} id={id} onClose={() => close(id)}><Document id={id} /></Window>);
+  ```
+
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 256
@@ -1009,6 +1130,10 @@ type Launch =
   - An app with one window has nothing to answer: it comes forward as the handler returns.
   - An app of several returns the `id`. Without it, a window that opens meanwhile for something else may
     be taken for the answer; one with a `parent` never is.
+  - The `id` means the window that has it as the handler answers. If the person closes that one in the same
+    moment, none comes forward, also when another window has its `id` by then. A handler that has waited for
+    something, and whose window has gone meanwhile, returns `false` and not the old `id`: Kit cannot know that
+    the `id` now stands for something else (T1715).
   - After half a second without an answer the window used last comes forward, so that a launch into a busy
     app never looks lost. A window that the app opens after that still opens in front.
 - **The launches before the first handler** (the start's own, a call the bus held while the app
@@ -1076,10 +1201,11 @@ type Launch =
   one token under two names, as toolkits differ in which they read (T1296). `startApp`, `openFile`,
   `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
-  second start starts a second process.
+  second start starts a second process, which cannot open the app's database while the first has it.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app
   that owns no name and serves nothing, for development and the test harness only (which sets
-  `KIT_NEW_INSTANCE=test`); the two share the app's database (D501) at the developer's risk. It is
+  `KIT_NEW_INSTANCE=test`). It needs a home of its own if the app has a database: the first process has
+  that of the app's own home to itself ([above](#the-apps-database)). It is
   refused for an app that runs without a window, but in dev mode or under the harness.
 
 The template: the root opens its window on a launch, and hands what to show to its controller.

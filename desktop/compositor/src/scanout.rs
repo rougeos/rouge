@@ -62,8 +62,9 @@ struct RefusedIn(Cell<Option<u64>>);
 
 /// Smithay compares a feedback before it sends it: a surface is told only what differs.
 ///
-/// All of it but the switch and the count is one screen's, as there is one (T985): with two, the
-/// advice, whose window has it and the screen's generation are each screen's own.
+/// All of it but the switch and the count is one screen's (T985): with two, the advice, whose
+/// window has it and the screen's generation would be each screen's own, so no app's picture is
+/// shown as it is then.
 #[derive(Default)]
 pub struct Scanout {
     pub is_on: bool,
@@ -126,6 +127,9 @@ impl Comp {
     /// other case the screen's plane is ours.
     pub fn scanout_flags(&mut self, screen: ScreenId) -> FrameFlags {
         let open = self.scanout.is_on
+            // One screen alone: the advice, whose window has it and the screen's
+            // generation are one screen's (`Scanout`).
+            && self.screens.is_one()
             && self.scanout.told.as_ref().is_some_and(|w| !self.scanout.is_refused(w) && self.front_fullscreen(screen).as_ref() == Some(w));
         #[cfg(feature = "scanout-check")]
         let open = open || (self.scanout.is_on && crate::scanout_check::is_set("NO_ASK"));
@@ -155,7 +159,7 @@ impl Comp {
     /// keeps it while another app's window is in front of it: what comes over a window without the
     /// person asking tells its app nothing.
     pub fn scanout_advise(&mut self, screen: ScreenId) {
-        if !self.scanout.is_on {
+        if !self.scanout.is_on || !self.screens.is_one() {
             return;
         }
         let now = self.front_fullscreen(screen).or_else(|| self.scanout.told.clone().filter(|w| self.still_fullscreen(w)));

@@ -1,0 +1,12 @@
+# The idle times differ on battery (D430): a charger that comes or goes makes
+# rouge-idle-guard write the compositor's wait again. A charger is a supply that
+# is neither a battery nor a device's (a mouse's); a supply that has gone has no
+# files to ask.
+SUBSYSTEM!="power_supply", GOTO="rouge_idle_end"
+ACTION=="remove", GOTO="rouge_idle_reload"
+ACTION!="add|change", GOTO="rouge_idle_end"
+ATTR{scope}=="Device", GOTO="rouge_idle_end"
+ACTION=="change", ATTR{type}=="Battery", GOTO="rouge_idle_end"
+LABEL="rouge_idle_reload"
+RUN+="/usr/bin/systemctl --no-block try-reload-or-restart rouge-idle-guard.service"
+LABEL="rouge_idle_end"

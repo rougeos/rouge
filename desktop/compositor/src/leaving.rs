@@ -23,9 +23,13 @@
 //!   the window's open popups (render.rs, `window_framed`; `hand_on` for the order).
 //! - **Frames.** While one is leaving, each frame asks for the next (`Comp::after_frame`); the
 //!   frame that finds it ended draws without it, and asks for none.
-//! - **Bounds.** In any quarter of a second, at most `PICTURES_MAX` pictures are made, together of at
-//!   most one output's pixels (`Spent`); a popup that would go past either goes at once. None is
-//!   held longer, so the memory has the same bound.
+//! - **Bounds.** In any quarter of a second, at most 16 pictures are made, together of at most one
+//!   output's pixels (`Spent`); a popup that would go past either goes at once. The window with the
+//!   keyboard has three quarters of both, all the others together the last: no window behind takes
+//!   the front one's, nor learns from its own popups whether one of the front's has gone. None is
+//!   held longer, whatever becomes of its window (`leave`'s timer), so the memory has the same bound.
+//! - **An app drawn smaller** (app_scale.rs) is let go of at once: its popups' places and pixels
+//!   are not this file's.
 
 use std::{
     collections::HashSet,
@@ -54,6 +58,7 @@ use smithay::{
         utils::{bbox_from_surface_tree, surface_primary_scanout_output},
     },
     reexports::{
+        calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_server::{Client, DataInit, DisplayHandle, New, Resource, WEnum, backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
     },
@@ -99,8 +104,10 @@ const REDUCED: f64 = 0.18;
 const ENDED: f64 = 1.0 / 255.0;
 /// Every exit has ended by then.
 const KEPT: Duration = Duration::from_millis(250);
-/// The most pictures made in that time, and so the most held.
-const PICTURES_MAX: usize = 16;
+/// The most pictures made in that time, and so the most held: of popups of the window with the
+/// keyboard, and of all the others'.
+const PICTURES_FRONT: usize = 12;
+const PICTURES_BEHIND: usize = 4;
 
 /// How a popup leaves.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -231,10 +238,11 @@ struct Shown {
     from: Point<i32, Logical>,
     at: Point<i32, Physical>,
     scale: f64,
-    /// Its material's parts and fill as that frame drew them; none for one that asked for no
-    /// exit.
+    /// Its material's parts and fill as that frame drew them.
     parts: Vec<PxPart>,
     fill: Option<Tone>,
+    /// Its window had the keyboard.
+    is_front: bool,
 }
 
 /// The surface `gone` goes: what had opened from it is taken as opened from `to`, where it had
@@ -251,16 +259,34 @@ fn hand_on<'a, S: PartialEq + Clone + 'a>(parents: impl Iterator<Item = &'a mut 
     at
 }
 
-/// The pictures asked of us in the last `KEPT`: when, and the pixels of each one made. They count
-/// for that long whatever becomes of the popup's window, so that closing it gives no room back.
+/// The pictures asked of us in the last `KEPT`, of the front window's popups and of the others':
+/// when, and the pixels of each one made. They count for that long whatever becomes of the popup's
+/// window, so that closing it gives no room back.
 #[derive(Default)]
-struct Spent(Vec<(Instant, u64)>);
+struct Spent {
+    front: Vec<(Instant, u64)>,
+    behind: Vec<(Instant, u64)>,
+}
 
 impl Spent {
-    /// The pixels left of `all`; None: there were `PICTURES_MAX` already.
-    fn room(&mut self, now: Instant, all: u64) -> Option<u64> {
-        self.0.retain(|(at, _)| now.saturating_duration_since(*at) < KEPT);
-        (self.0.len() < PICTURES_MAX).then(|| all.saturating_sub(self.0.iter().map(|(_, n)| n).sum()))
+    /// The pixels left of an output's `all` for one more, which is counted from now on; None: there
+    /// were as many already as there may be.
+    fn room(&mut self, now: Instant, all: u64, is_front: bool) -> Option<u64> {
+        let (spent, most, share) = if is_front { (&mut self.front, PICTURES_FRONT, all / 4 * 3) } else { (&mut self.behind, PICTURES_BEHIND, all / 4) };
+        spent.retain(|(at, _)| now.saturating_duration_since(*at) < KEPT);
+        if spent.len() >= most {
+            return None;
+        }
+        let room = share.saturating_sub(spent.iter().map(|(_, n)| n).sum());
+        spent.push((now, 0));
+        Some(room)
+    }
+
+    /// The last one counted cost `n` pixels.
+    fn cost(&mut self, is_front: bool, n: u64) {
+        if let Some(last) = if is_front { self.front.last_mut() } else { self.behind.last_mut() } {
+            last.1 = n;
+        }
     }
 }
 
@@ -281,7 +307,7 @@ pub struct Leaving {
 /// and went at once; those destroyed with no picture because no frame held them for it (`unshown`:
 /// one already gone by dismissal too) or because their app asked for no exit (`unasked`: a menu
 /// replaced by another asks for none); why the last of any of these did; and the last picture's
-/// making, in ms.
+/// making, in ms, and the pixels it counted for (`Spent`).
 #[derive(Default, Clone, serde::Serialize)]
 pub struct Stats {
     pub made: u64,
@@ -290,6 +316,7 @@ pub struct Stats {
     pub unasked: u64,
     pub why: Option<String>,
     pub last_ms: f64,
+    pub last_cost: u64,
 }
 
 impl Leaving {
@@ -307,8 +334,8 @@ impl Leaving {
     pub fn places<'a>(&'a self, root: &'a WlSurface) -> impl Iterator<Item = Rectangle<i32, Logical>> + 'a {
         self.gone.iter().filter(move |g| g.root == *root).map(|g| {
             let points = |v: i32| (f64::from(v) / g.scale).floor() as i32;
-            let span = |v: i32| (f64::from(v) / g.scale).ceil() as i32 + 1;
-            Rectangle::new((g.from.x + points(g.at.loc.x), g.from.y + points(g.at.loc.y)).into(), (span(g.at.size.w), span(g.at.size.h)).into())
+            let span = |v: i32| ((f64::from(v) / g.scale).ceil() as i32).saturating_add(1);
+            Rectangle::new((g.from.x.saturating_add(points(g.at.loc.x)), g.from.y.saturating_add(points(g.at.loc.y))).into(), (span(g.at.size.w), span(g.at.size.h)).into())
         })
     }
 
@@ -352,30 +379,39 @@ impl Comp {
     /// After each frame: the popups it showed, and where. Only these can leave.
     pub fn popups_shown(&mut self, screen: ScreenId) {
         let scale = self.draw_scale(screen);
-        let area = self.space.output_geometry(&self.screens[screen].output).unwrap_or_default();
-        let mut shown = Vec::new();
-        for w in self.windows_shown(screen) {
+        let output = &self.screens[screen].output;
+        let area = self.space.output_geometry(output).unwrap_or_default();
+        let front = self.keyboard_window().ok().flatten();
+        let mut shown: Vec<Shown> = Vec::new();
+        for w in self.windows_shown(screen).filter(|w| crate::app_scale::of_window(w) == 1.0) {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
             let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
             // Its window's surface in the scene (render.rs, `content` and `window_framed`).
             let offset = self.frame_draws.get(&win_id(w)).map(|f| f.offset).unwrap_or_default();
-            let base: Point<i32, Physical> = (loc - crate::shape::geometry(w).loc + offset - area.loc).to_physical_precise_round(scale);
+            let geo = crate::shape::geometry(w).loc;
+            let along = |loc: i32, geo: i32, offset: i32, area: i32| loc.saturating_sub(geo).saturating_add(offset).saturating_sub(area);
+            let base: Point<i32, Logical> = (along(loc.x, geo.x, offset.x, area.loc.x), along(loc.y, geo.y, offset.y, area.loc.y)).into();
+            let base: Point<i32, Physical> = base.to_physical_precise_round(scale);
             for (kind, offset) in popups {
                 let from = popup_from(w, &kind, offset);
                 let PopupKind::Xdg(popup) = kind else { continue };
                 let surface = popup.wl_surface();
-                let seen = with_states(surface, |s| surface_primary_scanout_output(surface, s)).is_some();
+                // On two screens, it is of the one that shows most of it.
+                let seen = with_states(surface, |s| surface_primary_scanout_output(surface, s)).is_some_and(|o| o == *output);
                 if let Some(parent) = popup.get_parent_surface().filter(|_| seen) {
                     // Read now: this is in the frame's own pass, so nothing its client commits has
                     // been taken since the frame's elements were made (render.rs, `window_framed`).
                     let at = popup_px(base, from, scale);
-                    let (parts, fill) = if asked(surface).is_some() { (parts_px(surface, at, scale), fill_of(surface)) } else { Default::default() };
-                    shown.push(Shown { screen, popup, root: root.clone(), parent, from, at, scale, parts, fill });
+                    let (parts, fill) = (parts_px(surface, at, scale), fill_of(surface));
+                    let is_front = front.as_ref() == Some(w);
+                    shown.push(Shown { screen, popup, root: root.clone(), parent, from, at, scale, parts, fill, is_front });
                 }
             }
         }
-        self.leaving.shown.retain(|s| s.screen != screen);
+        // One that has come here from another screen is there no more, though that one has drawn no
+        // frame since: so a popup is in the list once, and leaves once.
+        self.leaving.shown.retain(|s| s.screen != screen && !shown.iter().any(|n| n.popup.xdg_popup().id() == s.popup.xdg_popup().id()));
         self.leaving.shown.append(&mut shown);
     }
 
@@ -433,6 +469,15 @@ impl Comp {
             Ok(gone) => {
                 self.leaving.gone.insert(front, gone);
                 self.leaving.stats.made += 1;
+                // Frames let it go as it ends; this does when none comes for its window (unmapped,
+                // out of sight, its client gone), so that no picture is held on.
+                let ended = Timer::from_duration(KEPT);
+                if let Err(e) = self.handle.insert_source(ended, |_, _, state: &mut Comp| {
+                    state.leaving.look_now();
+                    TimeoutAction::Drop
+                }) {
+                    tracing::warn!("a popup's picture goes with the next frame: no timer: {e}");
+                }
                 self.leaving.stats.last_ms = t0.elapsed().as_secs_f64() * 1000.0;
             }
             Err(why) => {
@@ -444,7 +489,7 @@ impl Comp {
     }
 
     fn keep(&mut self, s: Shown, exit: Exit) -> Result<Gone, String> {
-        let Shown { screen, popup, root, parent, from, at, scale, parts, fill } = s;
+        let Shown { screen, popup, root, parent, from, at, scale, parts, fill, is_front } = s;
         let surface = popup.wl_surface();
         if !surface.alive() || !root.alive() {
             return Err("its surface or its window's is gone".into());
@@ -457,23 +502,24 @@ impl Comp {
         };
         let out: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let now = Instant::now();
-        let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out))) else {
-            return Err(format!("{PICTURES_MAX} were made just now"));
+        // (Counted before anything is done, so that one that fails is too.)
+        let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out)), is_front) else {
+            return Err("as many as may be were made just now".into());
         };
-        // Counted before anything is done, so that one that fails is too.
-        self.leaving.spent.0.push((now, 0));
-        // Its size before its buffers are read.
+        // Its size before its buffers are read; none for one so far spread that it has no number.
         let bbox = bbox_from_surface_tree(surface, (0, 0)).size;
         let (w, h) = ((f64::from(bbox.w) * scale).floor(), (f64::from(bbox.h) * scale).floor());
-        if w.max(h) > f64::from(self.max_texture) || w * h > room as f64 {
-            return Err(format!("its picture of {w} by {h} pixels is past the bounds"));
+        // Its material's parts are of the frame before, so they may be larger than what it has now.
+        let behind = parts.iter().fold(0u64, |n, p| n.saturating_add(pixels(p.rect)));
+        if bbox.w <= 0 || bbox.h <= 0 || w.max(h) > f64::from(self.max_texture) || w * h > room as f64 || behind > room {
+            return Err(format!("its picture of {w} by {h} pixels, its material of {behind}, is past the bounds"));
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
         let last = Last { surface, at, scale, out, tint: self.tint, parts, fill, material, room, max_side: self.max_texture };
         let (picture, place) = self.backend.keep_popup(screen, &last)?;
-        if let Some(s) = self.leaving.spent.0.last_mut() {
-            s.1 = pixels(place);
-        }
+        let cost = pixels(place).max(behind);
+        self.leaving.spent.cost(is_front, cost);
+        self.leaving.stats.last_cost = cost;
         let place = Rectangle::new((place.loc.x.saturating_sub(at.x), place.loc.y.saturating_sub(at.y)).into(), place.size);
         // The middle of the popup's window geometry, so without the room of a shadow; kept inside
         // the picture, since the geometry is the client's to name.
@@ -713,13 +759,26 @@ mod tests {
     fn what_was_made_counts_for_a_quarter_of_a_second() {
         let t = Instant::now();
         let mut s = Spent::default();
-        assert_eq!(s.room(t, 100), Some(100));
-        s.0.extend([(t, 60), (t + Duration::from_millis(200), 30)]);
-        assert_eq!(s.room(t + Duration::from_millis(249), 100), Some(10));
-        assert_eq!(s.room(t + Duration::from_millis(250), 100), Some(70));
-        s.0.extend((0..PICTURES_MAX).map(|_| (t + Duration::from_millis(250), 0)));
-        assert_eq!(s.room(t + Duration::from_millis(251), 100), None);
-        assert_eq!(s.room(t + Duration::from_millis(500), 100), Some(100));
+        let at = |ms| t + Duration::from_millis(ms);
+        for (is_front, all, most) in [(true, 75, PICTURES_FRONT), (false, 25, PICTURES_BEHIND)] {
+            assert_eq!(s.room(at(0), 100, is_front), Some(all));
+            s.cost(is_front, 15);
+            assert_eq!(s.room(at(200), 100, is_front), Some(all - 15));
+            s.cost(is_front, 5);
+            assert_eq!(s.room(at(249), 100, is_front), Some(all - 20));
+            assert_eq!(s.room(at(250), 100, is_front), Some(all - 5));
+            // (Three so far; a failed one, which cost nothing, counts as well.)
+            for _ in 3..most {
+                assert_eq!(s.room(at(251), 100, is_front), Some(all - 5));
+            }
+            assert_eq!(s.room(at(252), 100, is_front), None);
+            assert_eq!(s.room(at(501), 100, is_front), Some(all));
+        }
+        // Neither has any of the other's.
+        for _ in 0..20 {
+            s.room(at(1000), 100, false);
+        }
+        assert_eq!((s.room(at(1000), 100, false), s.room(at(1000), 100, true)), (None, Some(75)));
         for exit in [Exit::Standard, Exit::Fade] {
             assert!(exit.look(KEPT).strength < ENDED);
         }

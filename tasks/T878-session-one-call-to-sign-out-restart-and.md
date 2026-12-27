@@ -5,9 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:11Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T20:40Z
+blocked: Stage 1 is on main. Stage 2, the administrator's password in the desktop's own dialog, waits for the lock screen's last points (Kit's T1516).
 ---
 
 ## Goal
@@ -43,10 +42,14 @@ A firmware update being written always holds a restart, whatever you choose here
 2. Ask for an administrator's password
 3. Refuse until they sign out
 
+## Answer
+
+- 2026-12-26T08:47Z option 2: Ask for an administrator's password; (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+
 ## Done when
 
 - [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
-- [ ] The owner has said what a restart does while another person is signed in
+- [x] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
 ## Log
@@ -159,3 +162,70 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-24T07:11Z main's run 51519454364 was red on LV1 alone, by the test's own mistake; nothing was lost.
   - The program's 182 lines were all there and in order. One had no time beside its number: the order to end goes to every process of the unit, and it ended the `date` that was writing it.
   - Tried apart, 40 programs told to end 30 times each: 35 lines of 2,864 without a time, none missing. With bash's own clock none of 3,719. The script uses that now.
+- 2026-12-26T08:47Z answered: option 2 (Ask for an administrator's password); (Or biometric auth). Also, we can just say "Marie is signed in", no need to describe what they're doing.
+- 2026-12-26T08:49Z checked: The owner has said what a restart does while another person is signed in
+- 2026-12-26T08:49Z The owner's answer is D422: with someone else signed in, a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one.
+  - The question says "Marie is signed in" and nothing of what they are doing. So the service no longer sends another person's lines, only the names.
+  - What changes in the service: one step that checks an administrator. How the password reaches the check is designed first, on the page.
+- 2026-12-26T09:04Z The page has the owner's answer (D422) in its section 6, for the coordinator to read. No code yet.
+  - Proposed: polkit asks, the desktop's compositor takes the password, and the account service checks it as it does for the lock screen. The service that restarts the computer never has the password; it only hears yes or no.
+  - Any administrator's password will do, signed in or not. The question names who is signed in, and nothing of what they do.
+  - Tried with the image's own polkit in a container: only an administrator counts, the yes is good once, and the question goes away with whoever asked. The sign-in screen can ask in the same way.
+  - It has to wait for the sign-in screen's branch, and for the waits after wrong passwords (T1307).
+- 2026-12-26T09:06Z The page's section 6 (an administrator's password with someone else signed in, D422) is accepted, and the desktop's coordinator has read it and takes it.
+  - polkit asks, the account service checks the password, and the service that restarts the computer hears only yes or no.
+  - First stage, being built now: sign out, restart and shut down with nobody else signed in. With someone else signed in, the answer names them and says that an administrator is needed; nothing happens.
+  - Second stage: the password step. It needs base/joint-1, T1307 and T1516 first.
+- 2026-12-26T09:16Z Stage 1 is written on base/leave (7725d3009), on today's main. Not pushed: it waits for another run to end.
+  - With someone else signed in, a restart and a shutdown say that an administrator is needed, with the names, and do nothing. No parameter goes past that.
+  - What the others are doing is not read any more, and is in no answer.
+  - Alone, the person signs out, restarts and shuts down as before.
+  - 21 unit tests pass, and the image test's script passes in a container with stand-ins: 33 of 33 lines.
+  - The rule that gives the service its rights stays as it is: the login service takes the person's own session for someone else's, so it would refuse every restart without it (tried).
+  - The interface is in the desktop's task, T933.
+- 2026-12-26T09:17Z The first stage is written and read by the coordinator, on base/leave (7725d3009). Its full run comes after T863's.
+  - With someone else signed in, a restart and a shutdown answer with the names and do nothing. No parameter of a call goes past that.
+  - What other people's programs are doing is no longer looked at, and is in no answer.
+  - Both outside harnesses read this form before it lands: the first reading has begun, the second waits for its harness (T1487).
+- 2026-12-26T09:47Z Review points repaired (af50aef0c), pushed; the full run is 51930269749.
+  - 23 unit tests pass, and the image test's script gives all 34 lines as wanted in a container.
+  - That test now counts the real starts of the sign-out's unit: with systemd's limit back in place it fails, as it should.
+  - Nothing of stage 1 has run on an image before this run.
+- 2026-12-26T10:47Z The full run 51930269749 of stage 1 is read: every job green but one test, G8, which is not of this change.
+  - LV2 passes on the image, every line as wanted. The restart stopped the service after 0.4 s and closed the person's folder after 0.7 s, with nothing lost. LV1 and every time limit pass.
+  - G8 found a core dump of Files, in the step that takes the desktop away under it: the crash T1583 describes, whose repair is in the twenty-fifth desktop. This branch had the twenty-third.
+  - main is merged into the branch, with that desktop. It is pushed once main's own images are built.
+- 2026-12-26T12:14Z Second reading's points: repaired in the worktree, not committed yet.
+  - 25 unit tests pass, and LV2's script gives all 40 lines as wanted in a container.
+  - "Begun" for a sign-out now waits until the service manager has taken the job, and the end is read from the unit's state, not from systemctl's words.
+  - Still running: the step with the firmware line 30 times on a busy machine (it was once asked too early, a fault of the test), and a wrong version that LV2 must catch.
+- 2026-12-26T12:40Z The last reading's two points are in the worktree: an answer counts only from a helper that ended well, and the tests read every reply from the socket, with its end.
+  - The unit tests' time limits were too tight for a machine under load (they run in the image's build): they now judge by the reply.
+  - Waiting for the shared build machine since about 04:14: load 30 to 99 on 9 processors, and the Mac's swap nearly full. Left to run: the whole suite, two broken versions, LV2's script once more. Then the commit.
+- 2026-12-26T13:15Z Unit tests: 25 of 25 pass on a machine that stood still for up to 14 seconds. A version that never writes the last reply fails 15 of them.
+  - LV2's script on the final code has not run yet: its container never came up on the overloaded build machine, held a heavy slot for 29 minutes and was stopped. Queued again; it now gives up after five minutes.
+- 2026-12-26T13:22Z Committed on base/leave, not pushed: 38167bea8, both readings' points repaired.
+  - 25 unit tests and the source checks pass, and each of the two new unit checks fails on a version without its repair.
+  - Open on this commit: LV2's script, whole, in a container. It is queued for a heavy slot.
+- 2026-12-26T13:30Z Pushed to base/leave: 38167bea8, read and accepted by the coordinator, and 333e5243a, which asks for LV2 alone. Run 51954580847.
+  - Nothing of this task runs on the build machine any more. After a green LV2 the branch rests until base/joint-1 is on main; then main comes in and the full run goes.
+- 2026-12-26T14:07Z LV2 on 333e5243a (run 51954580847) is red on one point; all 39 answers are as wanted.
+  - The last restart happened, but the service did not note it as taken: it can be stopped before the login service's answer reaches it, when no program delays the restart. The caller then hears nothing instead of "begun". Older than today's repairs; the earlier run had the luck of the order.
+  - Repaired on top: the service's stop waits 0.2 s. LV2 now shows which of the two came first. Pushed with LV2 alone.
+- 2026-12-26T14:08Z Correction: LV2 judges 42 lines of the calls, not 39, and all of them were as wanted. The repair is 7cfaa9905, its run 51958828285.
+- 2026-12-26T14:08Z The coordinator accepts the repair of 7cfaa9905 (the service waits 0.2 s when it is stopped, so that an answer on its way still arrives). What it covers is small: the restart happens either way, only the word "begun" could be lost.
+- 2026-12-26T14:36Z LV2 is green on 7cfaa9905 (run 51958828285): all 42 lines of the calls, both restarts noted as taken, nothing lost.
+  - The cause is as thought: in the journal the service is told to stop first, and the line "taken" follows up to 396 ms later.
+  - So the 0.2 s of the repair are too short by themselves. It held because the whole stop took 640 ms on that machine.
+  - Proposed to the coordinator: the service itself waits, when it is told to stop, until an order under way is answered. Not written yet.
+- 2026-12-26T14:45Z Committed on base/leave, not pushed: e29512fab. The wait at a stop is in the service now, and the fixed 0.2 s are gone.
+  - Told to stop, it ends at once, or after the answer to an order under way, two seconds at the most.
+  - The service's code: 49 lines more, 4 fewer. The unit is as it was before the fixed wait.
+  - 28 unit tests pass, three of them new; each of three broken versions fails the test meant for it.
+  - LV2 has not run on it: it is judged in the full run, after base/joint-1 is on main.
+- 2026-12-26T14:45Z The wait at a stop is in the service now, and the unit's own fixed wait is gone (e29512fab, read and accepted): told to stop, it ends at once unless an order has no answer yet; then it passes the answer on first, two seconds at most. It rests until the joint branch is on main, then has its full run.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z Stage 1 is on main: sign out, restart and shut down in one call; with others signed in it names them and asks for an administrator. Its three tests pass on the image. Codex did not read the security parts, Gemini and a fresh Claude reader did.
+  - Left: stage 2, the administrator's password in the desktop's own dialog.
+- 2026-12-26T20:40Z blocked: Stage 1 is on main. Stage 2, the administrator's password in the desktop's own dialog, waits for the lock screen's last points (Kit's T1516).

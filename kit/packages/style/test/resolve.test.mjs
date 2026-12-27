@@ -125,6 +125,17 @@ test("motion: transitions become springs, our utilities map", () => {
   assert.equal(resolve("group").style.group, true);
 });
 
+test("the standard entrance and exit, without a blur and with one (D229, T1596)", () => {
+  // No spring among them: the times are the core's own, 0.25 s in and 0.2 s out
+  // (crates/core/tests/motion.rs, the_defaults_are_the_standard_motion).
+  assert.deepEqual(resolve("enter-standard exit-standard"), { style: { enter: "scale", exit: "scale" }, issues: [] });
+  assert.deepEqual(resolve("enter-standard-blur exit-standard-blur"), { style: { enter: "scale", exit: "scale", blur_fade: "auto" }, issues: [] });
+  assert.deepEqual(resolve("enter-standard"), { style: { enter: "scale" }, issues: [] });
+  assert.deepEqual(resolve("exit-standard-blur"), { style: { exit: "scale", blur_fade: "auto" }, issues: [] });
+  assert.deepEqual(resolve("enter-standard-blur enter-delay-40"), { style: { enter: "scale", blur_fade: "auto", enter_delay: 0.04 }, issues: [] });
+  for (const c of ["enter-standard-95", "exit-standard-blur-8", "-enter-standard"]) assert.deepEqual(errorsOf(c), [c]);
+});
+
 test("an entrance's delay is a time, in milliseconds or in brackets (T744)", () => {
   assert.deepEqual(resolve("motion-appear enter-scale enter-delay-40"), { style: { motion: { d: 0.25, b: 0 }, enter: "scale", enter_delay: 0.04 }, issues: [] });
   assert.equal(resolve("enter-delay-[40ms]").style.enter_delay, 0.04);

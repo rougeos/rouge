@@ -5,7 +5,7 @@ status: in-progress
 owner: t1545-camera
 area: os
 created: 2026-12-25
-updated: 2026-12-25T11:32Z
+updated: 2026-12-26T12:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -25,19 +25,19 @@ This is a reading and a design first. A device given to an app is the owner's ru
 
 ## Choice
 
-What about apps that open the camera directly and cannot ask the modern way?
+You asked whether the system could hold the app at the moment it opens the camera, and give it an error on a no. Shall we do it that way?
 
-Most apps that want a camera can ask you through the system: you get a question, a sign in the menu bar, and you can take the yes back at any time. Many have this switched off, the big browsers and Discord among them. We would switch it on for them with settings of ours, app by app.
+Yes, that is possible, and no stand-in camera is needed for it. We tried it: the app waits while the question is open, and gets an error on a no.
 
-That leaves a few. Among the most used: Telegram, Zoom and Kdenlive, and OBS until the person picks the right source. Together they are about a tenth of the installs of the most used apps that ask for all devices.
+- What it cannot do: once an app has the camera open, the system cannot take it away while the app runs. So when you take your yes back, the app has to be closed, after a word to you. iPhones do it like this too.
+- The menu bar would show that the app has the camera until it closes the camera or ends. That part is not tried yet.
+- It takes a small service of ours and a change to Flatpak. The stand-in camera would need those and a driver from outside the kernel too.
 
-A stand-in camera would cover them. The app sees a camera that stays black until you say yes, and goes black again when you take the yes back. I have had it tried and it works. Its price is a driver that does not come with the Linux kernel, which we would build and keep working with every new kernel, and a change to Flatpak.
+It is only for the few apps that cannot ask the modern way, such as Telegram, Zoom and Kdenlive. It would come after our own camera question works, which the desktop is building.
 
-Nothing is built before our own camera question exists, which the desktop is still building.
-
-1. Nothing for now: switch on the modern way where an app has it, and look again when the camera question works (Recommended)
-2. Build the stand-in camera after that, so that these apps work too
-3. Give them the real camera after a yes. The app can then go on seeing until it is closed, even if you take the yes back, and the menu bar cannot show it
+1. Yes, hold the app until the answer; taking the yes back closes the app (Recommended)
+2. Nothing for these apps for now
+3. The stand-in camera, so that a yes can be taken back without closing the app
 
 Lean: 1
 
@@ -66,3 +66,5 @@ Lean: 1
   - Ruled out by trials: holding the app's opening of the camera until the answer. The app then keeps the camera after the yes is taken back.
   - First of all comes our own camera portal (the desktop's part).
 - 2026-12-25T11:32Z asked: What about apps that open the camera directly and cannot ask the modern way? Most apps that want a camera can ask you through the system: you get a question, a sign in the menu bar, and you can take the yes back at any time. Many have this switched off, the big browsers and Discord among them. We would switch it on for them with settings of ours, app by app. That leaves a few. Among the most used: Telegram, Zoom and Kdenlive, and OBS until the person picks the right source. Together they are about a tenth of the installs of the most used apps that ask for all devices. A stand-in camera would cover them. The app sees a camera that stays black until you say yes, and goes black again when you take the yes back. I have had it tried and it works. Its price is a driver that does not come with the Linux kernel, which we would build and keep working with every new kernel, and a change to Flatpak. Nothing is built before our own camera question exists, which the desktop is still building. (1: Nothing for now: switch on the modern way where an app has it, and look again when the camera question works (Recommended); 2: Build the stand-in camera after that, so that these apps work too; 3: Give them the real camera after a yes. The app can then go on seeing until it is closed, even if you take the yes back, and the menu bar cannot show it)
+- 2026-12-26T12:00Z answered: Question: do we need a proxy camera? Couldn't we block on the camera file until the user gives permission, and return an error if the permission is false?
+- 2026-12-26T12:05Z asked: You asked whether the system could hold the app at the moment it opens the camera, and give it an error on a no. Shall we do it that way? Yes, that is possible, and no stand-in camera is needed for it. We tried it: the app waits while the question is open, and gets an error on a no. - What it cannot do: once an app has the camera open, the system cannot take it away while the app runs. So when you take your yes back, the app has to be closed, after a word to you. iPhones do it like this too. - The menu bar would show that the app has the camera until it closes the camera or ends. That part is not tried yet. - It takes a small service of ours and a change to Flatpak. The stand-in camera would need those and a driver from outside the kernel too. It is only for the few apps that cannot ask the modern way, such as Telegram, Zoom and Kdenlive. It would come after our own camera question works, which the desktop is building. (1: Yes, hold the app until the answer; taking the yes back closes the app (Recommended); 2: Nothing for these apps for now; 3: The stand-in camera, so that a yes can be taken back without closing the app)

@@ -1,12 +1,11 @@
 ---
 id: T524
 title: Files image thumbnails in directory listings
-status: in-progress
-owner: Preview window agent
+status: done
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T12:18Z
-blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
+updated: 2026-12-26T17:35Z
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -31,8 +30,8 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 
 ## Done when
 
-- [ ] A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
-- [ ] Refresh replaced files, discard results from the previous location and bound background work and cache size.
+- [x] A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
+- [x] Refresh replaced files, discard results from the previous location and bound background work and cache size.
 
 ## Log
 
@@ -233,3 +232,44 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-24T08:28Z In T1336 I replayed 32 generated visits using Kit’s current folder mapping. The trial used each app’s cache alone, stayed in memory if it could not use that cache and discarded a hit after a concurrent replacement. T939 still covers retention and size. No persistent writes in the app.
 - 2026-12-24T12:01Z In T1425 the arm64 image read a generated JPEG and PNG as thumbnails while Quick Look held the original picture. At 2× the two grid images arrived in 10 to 16 ms and the rapid return to List in 7.5 to 8.4 ms. The selected column picture used inferred bounds. The window and persistent cache are separate.
 - 2026-12-24T12:18Z I checked T1433 across all 132 processes. The 32 MiB trial included the index. Both approaches retained 31 column pictures after rereading both lists. The priority matters when returning straight to Columns or Large Icons. See T939 and spec 16.
+- 2026-12-26T11:53Z Kit's part (T642) is on main at da943d46f, so the icon, the thumbnail and the selection's edge no longer wait.
+  - The interfaces are those of 4715f1182: picture on the column, onRowsInView on the table, decodedImage. The picture's corner and thin line, and the accent selection while the table has the focus, come by themselves.
+- 2026-12-26T14:19Z started: Kit T642 and T767 are on main. Connect the existing queue to the visible rows at 16 points and check replacement, fallback and invalidation.
+- 2026-12-26T14:20Z unblocked: The table can display the thumbnail beside each visible name. Preserve the original comparison while integrating on the current Kit version.
+- 2026-12-26T14:24Z started: Reviewing the real Files listing, visible row updates and display scale on current main. The earlier preview stays separate.
+- 2026-12-26T14:26Z The table already reports visible keys and Kit supplies the display scale and image outline. The browser adapter exposes get, subscribe and preload only. Forward the existing thumbnail method from the same folder cache and share the visible-row queue with the other readers.
+  - Use 16 points rounded up at the display scale. Keep the approved Kit row default, original file icon and in-memory queue with two shared slots.
+- 2026-12-26T14:29Z The browser List now calls the shared per-view thumbnail hook. A single bound readThumbnail method gives it the listing’s cache. The canvas with only made-up rows has no cache and starts no reads. The first run passed strict types and 39 table, picture and shared reader checks, with eight platform skips. Adding a controlled browser trial for replacement, resize and retirement.
+- 2026-12-26T14:31Z The controlled browser trial used actual Files rows, a SQLite window and generated files. Before Kit reported a visible range the listing already held the 24 pt rows and file icons with zero thumbnail opens. At 1×, 1.51× and 2× it asked for 16, 25 and 32 pixels respectively.
+  - Replacing a file, visiting another folder with the same name, scrolling it away and unmounting each retired the old picture. Two held reads blocked a third start until a slot returned. The trial used a controlled decoder. Running the related Files suites.
+- 2026-12-26T14:32Z checked: A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
+- 2026-12-26T14:32Z checked: Refresh replaced files, discard results from the previous location and bound background work and cache size.
+- 2026-12-26T14:32Z Strict Files types passed. Across ten targeted Mac suites 247 cases passed, 45 platform cases skipped, none failed. The range test enters through startFiles. The generated browser case uses the real folder cache with a controlled watch, file opener and decoder. Scrolling retired the published row without releasing a picture still held elsewhere. Unpublished late pictures were released exactly once.
+  - Only the current visible requests and two shared background reads are retained by the listing queue. Collection of published native pixels and end-to-end latency with the Linux helper remain separate from this headless check.
+- 2026-12-26T14:33Z Signed and verified local fd9b59acb on kit/t524-visible from f5d5c31fe. The previous preview and local edits are intact. The current launcher gained one cache method only. Sent the focused replay and patch for review. No push or workflow. Coordinator review and both Linux architectures remain.
+- 2026-12-26T14:39Z Reviewed fd9b59acb against Kit T642, 24 point rows and the transfer and navigation changes. The table reuses the existing image queue. T658 will update the website sample separately.
+  - Combining the controller checks in an isolated checkout. Its initial export omitted the theme needed by the component compiler. Repeating with Kit’s design files included.
+- 2026-12-26T14:42Z Combined the List thumbnails, Back and Forward selection, and saved transfer progress with the window placement changes. Strict Files types passed. Across 16 suites on macOS, 409 checks passed, 90 skipped and none failed.
+  - This used a controlled decoder. Linux checks and a measurement with the real thumbnail reader remain open.
+- 2026-12-26T15:11Z Signed d80d6c263 on kit/t1682-apps, based on 022b60835. The 15 Files paths match the staged tree. Hosted arm64 trial 51966114572 is checking compilation, unit suites, Files windows and responsiveness. Check by 15:29 UTC.
+- 2026-12-26T15:20Z T1703 replay passed against the real image helper at 1× and 2×. The first correct thumbnail arrived in 80–83 ms from mount, after the listing at 46–53 ms. The 28 images matched across the two runs and both closed with no helper or matching descriptor left.
+  - This used generated files, supplied visible rows and no display. Verify the installed window separately.
+- 2026-12-26T15:20Z Hosted arm64 trial 51966114572 on d80d6c263 passed after 48 seconds of preparation and 451 seconds of checks. Clippy, types, Rust suites, 923 app checks including all 11 additions, 65 Files window checks and answering.two passed. Two app cases skipped with the helper present.
+  - Each of the three racing opens showed all 22 right rows immediately. Whole run 51967195718 started on that commit for arm64 and x86_64. Check both by 16:15 UTC.
+- 2026-12-26T15:30Z Applied the 15 Files paths to Kit 4d1679ffb in a separate checkout and checked their contents against d80d6c263. Strict types and 596 Files cases passed locally, including all 11 new checks. Another 96 skipped. Run 51967195718 checks the earlier Kit base on Linux.
+- 2026-12-26T15:47Z At d80d6c263 run 51967195718 passed all 65 Files window checks and answering.two on arm64. All three racing opens showed the correct 22 rows. A Kit menu case missed the second click of five after Enter. It stopped the x86_64 app jobs before they started.
+  - Reported the separate menu failure to Kit and restarted failed jobs at 15:44 UTC. Check the arm64 result by 16:07 UTC and both architectures by 16:39 UTC.
+- 2026-12-26T16:23Z At d80d6c263 the x86_64 unit job passed all 923 app checks including 692 for Files. The two cases needing an absent decoder skipped. All 1,195 snapshots passed, then the log upload timed out.
+  - Full run 51974696766 at 51b1cafe4 on kit/t1720-joint covers Kit build 29 with T1682, T524, T1052, T1710 and T1720. Check arm64 by 16:56 UTC and x86_64 by 17:18 UTC.
+- 2026-12-26T16:27Z At d80d6c263 the final x86_64 result matched arm64. All 65 Files window cases and answering.two passed. Each of three racing opens showed all 22 intended rows with no stale or empty frame. The only failed job was the x86_64 picture log upload. GitHub reported success for 51967195718 overall.
+  - The ordinary installed window with the new thumbnail controller still needs a separate check.
+- 2026-12-26T16:45Z The combined arm64 unit job 160698979367 passed the Files cases including thumbnail delivery. One Files case for a missing decoder skipped because the helper is present. The 71 Files window cases passed in 160698979448. The x86_64 run and installed check remain separate.
+- 2026-12-26T17:08Z The x86_64 Files results on 51b1cafe4 match arm64. I read the 700 passing unit cases and one missing-helper skip in 160707890235 and all 71 window cases in 160707890337. Kit fixed the debug warning separately. The last two x86_64 jobs are still running.
+- 2026-12-26T17:09Z Run 51974696766 also missed a click after Return in the separate Kit menu test on x86_64. Both architectures are checking the same Files sources on the repaired Kit in 51980320205 at a3b50701b. Check by 17:44 UTC.
+- 2026-12-26T17:28Z I read both unit logs for a3b50701b in run 51980320205. Each architecture passed 700 Files cases, including all 32 targeted checks. One missing-helper case skipped on each because the helper was installed. Both picture jobs passed 1,331 checks. The window results are pending.
+- 2026-12-26T17:35Z Merged a3b50701b into main in 657851192. The Apps trees match. Run 51980320205 succeeded. The same 71 Files window cases passed on both architectures. All three racing opens on each showed the correct 22 rows. The separate Kit menu retry passed on both.
+- 2026-12-26T17:35Z done
+
+## Result
+
+On main in 657851192. Visible List images use the 16 point icon slot. Files shows the listing first and keeps a file icon if decoding fails. The current cache is in memory. T1735 covers reuse after sign-out and T1736 checks the installed window.

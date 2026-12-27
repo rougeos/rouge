@@ -1,11 +1,11 @@
 ---
 id: T642
 title: Table — Show thumbnails for visible image rows in Files
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T08:44Z
+updated: 2026-12-26T12:35Z
 parent: T524
 preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
 ---
@@ -79,7 +79,7 @@ Lean: 3
 
 - [x] A sample picture draws at the correct aspect ratio in the existing icon space. The regular icon stays if the image is missing or fails.
 - [x] Support bounded work on visible rows as the table opens, scrolls, resizes, sorts and changes folders. Keep row identity, selection and keyboard navigation intact.
-- [ ] Tell Apps the supported API and revision to use for T524.
+- [x] Tell Apps the supported API and revision to use for T524.
 
 ## Log
 
@@ -208,3 +208,23 @@ Lean: 3
   - Found by reading: when an edit ends, the table may draw its selected row gray for a frame before the focus is back. The gray look hid that. New checks read the row's color in every frame drawn; a hosted job now shows whether it happens.
 - 2026-12-26T08:44Z The owner, 2026-12-26T08:43Z, on the height of Files' rows: "Yes, let's move to the standard 24. Ship it."
   - The line is in the Files app (rowHeight in filesTable.tsx), so it goes to the apps coordinator. The sample of Files' table in the canvas follows it here.
+- 2026-12-26T09:13Z The first hosted job on the settled look (gh-51923375096, on 89f553342) found one real fault and several checks that still held the old look.
+  - The fault: when an edit ended, or a press took it to another row, the selection was gray for a frame before it was the accent again. The table counted itself without the focus between the field and itself. It now listens to the focus within it.
+  - The checks: a picture's colors on screen (its thin line lies over the outer pixels), the ring's evenness on a row in the accent (the ring is the row's own color there), and three of the prototypes, which took a table's own look for the gray.
+  - All in bb9b1ed05; job gh-51926633475 runs the same parts again.
+- 2026-12-26T09:49Z Job gh-51926633475 on bb9b1ed05 (arm64): 1346 checks pass and 1 fails; the pictures' checks 1191 pass, none fails. With the picture's edge taken out of the source, its three new checks fail, as they should.
+  - The one that fails: pressing another row while a name is edited still drew one gray frame. A press focuses what takes keys, and the table took none during an edit, so nothing had the focus until our own call a moment later.
+  - Repaired in b67522d28: the table goes on naming one key, Escape, which the field takes first. Main is merged in (f61be699a); the types and the 190 plain tests of the components package pass. The next job runs the edit's check three times, with the tables and Files.
+- 2026-12-26T10:13Z Ready for the full run: kit/t642-look at f61be699a, with main of today merged in.
+  - Job gh-51930499513 on that head (arm64): 1135 checks pass, none fails: the edit's check three times, the tables and lists, the prototypes with Files. The row keeps its color in every frame as an edit ends and as another row is pressed.
+  - The pictures' checks (1191 pass) and the settled scenes ran on bb9b1ed05, before the last change to the table's keys and the merge. x86_64 and macOS: only in the full run.
+- 2026-12-26T11:53Z On main as da943d46f. Apps has the API and that revision for T524, by message and in T524's log.
+  - Still open in Files, not here: the row height of 24 the owner asked for (rowHeight in filesTable.tsx).
+- 2026-12-26T11:54Z checked: Tell Apps the supported API and revision to use for T524.
+- 2026-12-26T12:35Z done
+
+## Result
+
+On main in da943d46f: 24-point rows, small pictures with a rounded corner and a thin line of their own shape, and a selection in the accent only where the keyboard is; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- Files sets its own row height until its next change; the apps' coordinator does that.
+- An app's icon in a row without that line is with T772.

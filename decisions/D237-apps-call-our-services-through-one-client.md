@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: kit coordinator
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D248]
 refines: [D228]
 specs:
   - specs/13-app-framework.md

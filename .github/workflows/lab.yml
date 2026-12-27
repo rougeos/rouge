@@ -131,9 +131,10 @@ jobs:
         # The installed disk follows a name it can pull from its first start
         # (task T214), not the local name it was installed from, so `bootc
         # upgrade` works on it at once (lab/update.sh's first-time `bootc
-        # switch` is then not needed, and still works): on main the lab's
-        # moving tag, on a work branch its own commit's tag.
-        if [ "${{ github.ref }}" = refs/heads/main ]; then follow=ghcr.io/rougeos/rouge-lab:lab
+        # switch` is then not needed, and still works): on main the TEST/dev
+        # image's moving tag, which is this image, signed (task T1546); on a
+        # work branch its own commit's tag.
+        if [ "${{ github.ref }}" = refs/heads/main ]; then follow=ghcr.io/rougeos/rouge-dev:latest
         else follow=ghcr.io/rougeos/rouge-lab:${{ github.sha }}; fi
         echo "the disk follows $follow" | tee -a "$GITHUB_STEP_SUMMARY"
         set -o pipefail

@@ -1,6 +1,7 @@
 # Small configuration files of the Apple Silicon hardware variant: modprobe
 # policy for apple-sep, udev rules for PCIe runtime PM / SEP / audio sensors,
 # bootc kargs additions, and dracut initramfs driver drop-in.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: import
 
 sources:
