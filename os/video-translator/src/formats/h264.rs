@@ -8,7 +8,9 @@
 //! to its end. Nothing is remembered from one picture to the next.
 #![forbid(unsafe_code)]
 
-use super::{Abilities, Control, Fault, Film, Format, Opening, References, Refusal, Request, Sent, Slice};
+use super::{
+    fits, Abilities, Control, Fault, Film, Format, Opening, References, Refusal, Request, Sent, Slice,
+};
 use crate::bits::Bits;
 use crate::border::kernel_abi::*;
 use crate::border::plain::{bytes, read, zeroed, Writable};
@@ -68,6 +70,8 @@ pub struct H264 {
     is_by_slice: bool,
     takes_matrix: bool,
     takes_weights: bool,
+    /// The bytes that one of the decoder's buffers holds.
+    room: usize,
     /// A picture was missing, and another one stood in for it. Said once a film.
     had_stand_in: bool,
 }
@@ -124,6 +128,7 @@ impl Format for H264 {
         };
         self.is_by_slice = mode == DECODE_MODE_SLICE_BASED;
         self.takes_weights = decoder.has(H264_PRED_WEIGHTS);
+        self.room = decoder.room;
         let start_code = if self.is_by_slice {
             START_CODE_NONE
         } else {
@@ -187,11 +192,10 @@ impl Format for H264 {
             controls.extend(matrix.iter().map(|it| control(H264_SCALING_MATRIX, it)));
             controls
         };
+        let prefix: &[u8] = if self.is_by_slice { &[] } else { &START_CODE };
+        fits(slices.iter().map(|it| prefix.len() + it.nal.len()), self.room)?;
         if !self.is_by_slice {
-            let data = slices
-                .iter()
-                .flat_map(|it| [&START_CODE[..], it.nal])
-                .collect::<Vec<_>>();
+            let data = slices.iter().flat_map(|it| [prefix, it.nal]).collect::<Vec<_>>();
             return Ok(vec![Request {
                 controls: shared(),
                 data: data.concat(),
@@ -387,7 +391,10 @@ fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fau
         // Whole frames: a map unit is a macroblock (7.4.2.1.1).
         pic_height_in_map_units_minus1: picture.picture_height_in_mbs_minus1,
         flags: flags(&[
-            (order_type == 1 && is_set(18), H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO),
+            (
+                order_type == 1 && is_set(18),
+                H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO,
+            ),
             (is_set(3), H264_SPS_GAPS_IN_FRAME_NUM_ALLOWED),
             (is_frames_only, H264_SPS_FRAME_MBS_ONLY),
             (!is_frames_only && is_set(5), H264_SPS_MB_ADAPTIVE_FRAME_FIELD),
@@ -1658,6 +1665,37 @@ mod tests {
         assert_eq!(played(9, false), Ok(()));
         assert_eq!(played(1, true), Ok(()));
         assert_eq!(played(9, true), Err(Fault::Broken("a slice's lists")));
+    }
+
+    #[test]
+    fn slices_that_all_name_the_same_bytes_are_refused_before_a_copy() {
+        // One slice, and data up to a MiB, which is the decoder's room.
+        let mut data = unit(idr_slice(6));
+        data.resize(1 << 20, 1);
+        let slice = Slice {
+            parameters: slice_bytes(data.len(), [0, 0], [&[], &[]]),
+            data: data.into(),
+        };
+        // Whole pictures, and slice by slice.
+        for mode in [DECODE_MODE_FRAME_BASED, DECODE_MODE_SLICE_BASED] {
+            let mut abilities = by(mode);
+            abilities.room = 1 << 20;
+            // A start code goes before each slice of a whole picture.
+            if mode == DECODE_MODE_FRAME_BASED {
+                abilities.room += START_CODE.len();
+            }
+            let mut format = main_film(&abilities);
+            let mut translate = |count: usize| {
+                let sent = Sent {
+                    picture: picture_bytes(0),
+                    matrix: None,
+                    slices: vec![slice.clone(); count],
+                };
+                format.picture(&sent, &References::default())
+            };
+            assert!(translate(1).is_ok());
+            assert!(matches!(translate(1000), Err(Fault::Broken(_))));
+        }
     }
 
     #[test]

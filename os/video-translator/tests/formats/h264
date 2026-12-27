@@ -42,8 +42,15 @@ interlaced() {
     judge "mpv goes on with its own decoder, and every frame comes out" \
         test "$(grep -vc '^#' "$out/interlaced-mpv.frames")" = $pictures
 }
+# A film that goes on smaller in the same surfaces, which no player here was seen to do.
+smaller() {
+    judge "a film that goes on smaller in its surfaces is taken" \
+        bash -c 'cargo test --locked --test h264_smaller -- --ignored --nocapture >"$1" 2>&1' _ "$out/smaller.log"
+    said smaller 'open for\|video-translator: [^rp]\|panicked\|test result'
+}
 films() {
     interlaced
+    smaller
     # Slice headers with a byte added against start codes in them: in the first picture, a slice's
     # frame number and order count are zeros, long enough for one.
     conformance added BASQP1_Sony_C

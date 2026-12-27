@@ -224,15 +224,25 @@ These too, for the same reason as HEVC's:
 
 At the opening: a profile that is not Constrained Baseline, Main, High or High 10; High 10 where the
 decoder does not list it, or has no layout for 10 bits; a decoder without the controls; and a decoder that
-takes whole pictures only without start codes (nothing would say where a slice begins).
+takes whole pictures only without start codes (nothing would say where a slice begins), or slices one by
+one only with them.
 
 At a picture, because nothing before it says: interlaced pictures, colour other than 4:2:0 and
-monochrome, a depth other than the film's, slice groups, switching (SP and SI) slices, and numbers
+monochrome, a depth other than the film's, slice groups, switching (SP and SI) slices, weights where
+slices go one by one and the decoder has no control for them, and numbers
 outside the standard's ranges.
 
 libva gives neither the sequence's number nor the picture set's. The sequence is number 0; the
 picture set's is read from the slice's header, and all slices of a picture must name the same.
 A player that sends no scaling matrices has flat ones: nothing else is put in their place.
+
+What a film does not use is neither checked nor handed on: the 8x8 matrices with the 8x8 transform off,
+the order count's length and its "always zero" flag outside their types, the flag for mixed frames and
+fields in a film of frames, and a monochrome film's depth of colour.
+
+A film that goes on smaller in the same surfaces keeps the decoder open in the surfaces' size, and each
+picture states its own, smaller one. The virtual decoder takes that (`tests/h264_smaller.rs`); no
+player here was seen to do it, and no real decoder was tried with it.
 
 ### H.264: what was held against GStreamer
 
@@ -245,9 +255,9 @@ On the virtual decoder, by `tests/compare-traces`.
 | Weights | The film `weights` |
 | `PFRAME` and `BFRAME`, which the documentation does not define | Every film |
 | Sizes of a header's parts leave out the bytes added against start codes | The conformance film `BASQP1_Sony_C`: the first picture's slice headers hold such a byte |
-| `frame_idx` is the number of a long-term reference | Open: no film here has one |
+| `frame_idx` is the number of a long-term reference | The conformance films `MR1_BT_A` and `MR2_MW_A`, which mark pictures long-term |
 | Whether a decoder does without order count type 1's offsets | Not by this, but by a real decoder (below): it does |
-| Whether `header_bit_size` would count a start code | Open: slices are given without one |
+| Whether `header_bit_size` would count a start code | Open: slices are given without one, and a decoder that takes slices only with one is refused |
 
 "Full" support of a format means that each public conformance film either passes or is refused,
 with the reason written beside it. None fails.
