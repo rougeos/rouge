@@ -357,7 +357,7 @@ const WinTitle = tiwi.text`
   ${{
     state: {
       active: "text-primary",
-      inactive: "text-tertiary",
+      inactive: "text-secondary",
     },
   }}
 `;

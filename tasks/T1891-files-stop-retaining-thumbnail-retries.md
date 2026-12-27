@@ -5,8 +5,8 @@ status: in-progress
 owner: Files pictures agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T01:26Z
-blocked: Waiting for Kit’s combined run 36 on x86_64 and arm64, then a comparison with the landed Files changes.
+updated: 2026-12-27T03:20Z
+blocked: Waiting for Kit to land the combined changes, then a comparison of the Files changes on main.
 parent: T1884
 ---
 
@@ -34,3 +34,8 @@ Make a small correction in the existing Files cache and queue. No design change.
   - Strict Files types passed. Across six focused Mac suites, 112 passed and 28 were skipped. The change and T1892 went to Kit for joint run 36.
 - 2026-12-27T01:25Z blocked: Waiting for Kit’s combined run 36 on x86_64 and arm64, then a comparison with the landed Files changes.
 - 2026-12-27T01:26Z Kit reviewed the shared wait and accepted the signed change for the next combined run. No Kit filesystem changes are needed.
+- 2026-12-27T02:48Z Kit included 11302f0b1 in 1ec1f6959 for combined run 36. Framework run 52045782160 and desktop run 52045794668 cover that revision.
+- 2026-12-27T03:19Z In combined run 36, Kit 52045782160 passed on arm64 and x86_64, including unit, picture and all six behaviour jobs on each. The source tree at a453c12090 is identical to 1ec1f6959.
+  - After 37 minutes, desktop 52045794668 still reported three of four arm64 parts. Asked Kit once for its status.
+- 2026-12-27T03:19Z blocked: Waiting for Kit to land the combined changes, then a comparison of the Files changes on main.
+- 2026-12-27T03:20Z Kit confirmed that the desktop run is making progress. The fourth arm64 part is repeating a check of window movement at the edge of the screen. Kit will compare the result before landing.

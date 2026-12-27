@@ -84,7 +84,7 @@ const SidePane = tiwi.view`
 const Placeholder = tiwi.text`
   m-4
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

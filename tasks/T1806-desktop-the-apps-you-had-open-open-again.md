@@ -5,8 +5,10 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:58Z
+updated: 2026-12-27T01:45Z
+waiting: the owner
 parent: T426
+preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
 
 ## Goal
@@ -25,9 +27,18 @@ This is step 5 of the page kit/docs/proposals/restoring-apps.md:
 
 The pictures of the windows (step 6) are not part of it.
 
+## Thread
+
+- 2026-12-27T01:45Z agent, iteration 1: How the desktop offers your apps when it did not open them again: three ways in one view, light and dark.
+  - Look at Show: 1 (menu bar), 2 (our notice), 3 (with its answers in sight); Apps: one, five, one removed, nine. The app icons are stand-ins.
+  - I would take 3, because a question should show its answers without the pointer. It takes more room than our other notices. With 3, a mistaken Not Now still leaves it in the column for 7 days; with 1 and 2 it is gone.
+  - With short words 2 reads well too, so 3 leads by less than it might.
+  - Also in the view: Restart, Sign Out (the box) and Setting.
+  - your turn: 1, 2 or 3? And the box and the setting: good as drawn?
+
 ## Done when
 
-- [ ] After a sign-in the desktop's program starts the apps that were open, in the order the compositor gives, and says of each whether it runs; its own end in the middle loses none and starts none twice
+- [x] After a sign-in the desktop's program starts the apps that were open, in the order the compositor gives, and says of each whether it runs; its own end in the middle loses none and starts none twice
 - [ ] What was set aside after a fault is offered as Open the Apps You Had, and can be taken or dismissed; its look is settled with the owner first
 - [ ] The setting that turns it off, and the box Open These Apps Again in the question before a restart or a sign-out, both reach the compositor
 - [ ] Checked with real apps under our compositor, each check seen red, and seen on the image after a restart, a sign-out and a power cut
@@ -55,3 +66,9 @@ The pictures of the windows (step 6) are not part of it.
 - 2026-12-27T00:08Z Part 1 at 91fcf6bde. Hosted: apps-again and window-restore 32 of 32 on arm64 (52028331022) and x86_64 (52028343343); the deliberate fault turns again.a-call-after-it-has-its-windows-is-nothing red (52028355405). notices.open-again was the check's own, repaired by the coordinator in their tree. Reported to kit-coordinator.
 - 2026-12-27T00:10Z Each never-red line gets its own fault (job gh-52029602474). The killed check never met its case (the start is said within milliseconds); changed at 9055f26f4.
 - 2026-12-27T00:58Z Every line of the new checks has now been seen red (52029602474, 52033026440). Clean at dc17fe9d9: x86_64 apps-again and window-restore 32 of 32 (52033038672), arm64 apps-again 13 of 13 (52033026440).
+- 2026-12-27T01:31Z checked: After a sign-in the desktop's program starts the apps that were open, in the order the compositor gives, and says of each whether it runs; its own end in the middle loses none and starts none twice
+- 2026-12-27T01:31Z On main (bdbc2b254), its first part. The apps that were open start again after a sign-in. 13 checks ran on both processor types.
+  - Next is the offer after a fault, as a design round. On an image it is not seen yet.
+- 2026-12-27T01:32Z Part 2 begun on kit/t1806-offer: the design of the offer, the box and the setting, one canvas entry.
+- 2026-12-27T01:43Z Part 2, the design: one canvas entry, 'Desktop: the apps you had open', on kit/t1806-offer; pictures read in light and dark, types pass. Waiting for the coordinator to look before anything goes to the owner.
+- 2026-12-27T01:45Z preview: canvas kit/t1806-offer: Desktop: the apps you had open

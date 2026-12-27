@@ -3,7 +3,7 @@
 // Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
 // classic macOS; the border does not change. An invalid field keeps its danger border under the
 // ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the
-// solid ink (fields are opaque surfaces), the placeholder tertiary, selected text the accent at
+// solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
 import { useState, type FC, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -114,7 +115,7 @@ const Field = tiwi.input`
   focus:ring-2
   ring-focus-ring
 
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
 
   disabled:opacity-disabled
@@ -134,8 +135,14 @@ const Field = tiwi.input`
     `,
     invalidRing: { accent: "", danger: "ring-danger/50" },
     // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
-    // contrast, as measured (secondary ink); the fill stays.
-    dim: "inactive:text-secondary-solid",
+    // contrast, as measured (secondary ink); the fill stays. The translucent one, as the
+    // placeholder's: on the search field's fill the solid twin is fainter than it.
+    dim: {
+      chrome: "inactive:text-secondary",
+      material: "inactive:text-secondary-material",
+    },
+    // The light field on a window's material (material-context.ts), where its fill is see-through.
+    material: "placeholder:text-secondary-material",
     $defaultVariants: { variant: "base" },
   }}
 `;
@@ -163,10 +170,11 @@ const Slot = tiwi.view`
     side: {
       leading: `
         inset-s-2
-        text-tertiary
+        text-secondary
       `,
       trailing: "inset-e-1",
     },
+    material: "text-secondary-material",
     off: "opacity-disabled",
   }}
 `;
@@ -212,6 +220,7 @@ export const TextInput: FC<TextInputProps> = props => {
   const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, password, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
+  const hasMaterial = useOnMaterial() && variant === "light";
   const m = useMetrics(useControlSize(sizeGiven));
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
@@ -231,7 +240,8 @@ export const TextInput: FC<TextInputProps> = props => {
     <Layout>
       <Field
         $variant={variant}
-        $dim={isInToolbar}
+        $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
+        $material={hasMaterial}
         $invalid={isInvalid}
         $invalidRing={isInvalid ? invalidRing : "accent"}
         style={style}
@@ -271,7 +281,7 @@ export const TextInput: FC<TextInputProps> = props => {
       ) : undefined}
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
         {leading ? (
-          <Slot $side="leading" $off={isDisabled} style={{ abs: [m.pad, 0, null, 0] }}>
+          <Slot $side="leading" $material={hasMaterial} $off={isDisabled} style={{ abs: [m.pad, 0, null, 0] }}>
             <Icon icon={leading} />
           </Slot>
         ) : undefined}

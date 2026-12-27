@@ -148,7 +148,7 @@ const NarrowArea = tiwi.view`
 
 const GrowNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[1160px]
 `;
@@ -213,7 +213,7 @@ const SelectionCell = tiwi(Column)`
 
 const SelectionHint = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mb-1
 `;
@@ -253,7 +253,7 @@ const AutocorrectNote = tiwi(Column)`
 
 const NoteLine = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -326,7 +326,7 @@ export const PasswordInputs = entry("Password input", () => {
         <PasswordInput label="New Password" password={next} />
         <Text $tone="secondary">Repeat New Password</Text>
         <PasswordInput label="Repeat New Password" password={again} isInvalid={!again.isEmpty && !again.isSame} />
-        <Text $tone="tertiary">{next.isEmpty ? "Nothing typed" : again.isSame ? "The same twice" : "Not the same yet"}</Text>
+        <Text $tone="secondary">{next.isEmpty ? "Nothing typed" : again.isSame ? "The same twice" : "Not the same yet"}</Text>
         <Button isDisabled={next.isEmpty} onPress={() => { next.clear(); again.clear(); next.focus(); }}>Clear Both</Button>
         <Text $tone="secondary">Disabled</Text>
         <PasswordInput label="Disabled" placeholder="Password" password={other} isDisabled />

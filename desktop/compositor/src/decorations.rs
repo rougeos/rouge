@@ -397,7 +397,7 @@ impl Comp {
     /// The same, asking only the windows `is_asked` lets through (given its
     /// place and its geometry's origin).
     fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>) -> bool) -> WinHit {
-        for w in self.space.elements().rev() {
+        for w in self.windows_in_sight().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
@@ -575,7 +575,7 @@ impl Comp {
         let Some(held) = self.bar_held.filter(|h| h.button == button) else { return false };
         self.bar_held = None;
         self.schedule_redraw();
-        let Some(w) = self.space.elements().find(|w| win_id(w) == held.window).cloned() else { return true };
+        let Some(w) = self.windows_in_sight().find(|w| win_id(w) == held.window).cloned() else { return true };
         if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
             return true;
         }
