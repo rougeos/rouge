@@ -26,7 +26,18 @@ conformance() { # NAME FILM
     ffmpeg -v error -y -f h264 -i "$out/$2.joined" -c copy -frames:v $pictures -f h264 "$out/$1.$suffix"
     rm "$out/$2.zip" "$out/$2.joined"
 }
+# Interlaced films are refused at their first picture: nothing of one may reach the decoder.
+interlaced() {
+    ffmpeg -v error -y -f lavfi -i testsrc2=size=416x240:rate=25 -frames:v $pictures -c:v libx264 \
+        -pix_fmt yuv420p -flags +ildct+ilme -x264-params log-level=error:tff=1 -f h264 "$out/interlaced.es"
+    played interlaced ffmpeg -v verbose -hwaccel vaapi -hwaccel_device "$card" \
+        -i "$out/interlaced.es" -f null - || true
+    said interlaced 'frames decoded\|video-translator: [^rp]'
+    judge "an interlaced film is refused" grep -q 'interlaced pictures' "$out/interlaced.log"
+    judge "nothing of it reaches the decoder" test "$(given interlaced)" = 0
+}
 films() {
+    interlaced
     # Slice headers with a byte added against start codes in them: in the first picture, a slice's
     # frame number and order count are zeros, long enough for one.
     conformance added BASQP1_Sony_C

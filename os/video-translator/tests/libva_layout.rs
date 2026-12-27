@@ -113,6 +113,67 @@ fn libva_has_the_same_layout() {
         reserved "va_reserved",
     );
 
+    same!(c, PictureH264 == "VAPictureH264":
+        surface "picture_id", frame_idx "frame_idx", flags "flags",
+        top_order_count "TopFieldOrderCnt", bottom_order_count "BottomFieldOrderCnt",
+        reserved "va_reserved",
+    );
+    same!(c, PictureParametersH264 == "VAPictureParameterBufferH264":
+        current "CurrPic",
+        references "ReferenceFrames",
+        picture_width_in_mbs_minus1 "picture_width_in_mbs_minus1",
+        picture_height_in_mbs_minus1 "picture_height_in_mbs_minus1",
+        bit_depth_luma_minus8 "bit_depth_luma_minus8",
+        bit_depth_chroma_minus8 "bit_depth_chroma_minus8",
+        num_ref_frames "num_ref_frames",
+        seq_fields "seq_fields",
+        num_slice_groups_minus1 "num_slice_groups_minus1",
+        slice_group_map_type "slice_group_map_type",
+        slice_group_change_rate_minus1 "slice_group_change_rate_minus1",
+        pic_init_qp_minus26 "pic_init_qp_minus26",
+        pic_init_qs_minus26 "pic_init_qs_minus26",
+        chroma_qp_index_offset "chroma_qp_index_offset",
+        second_chroma_qp_index_offset "second_chroma_qp_index_offset",
+        pic_fields "pic_fields",
+        frame_num "frame_num",
+        reserved "va_reserved",
+    );
+    same!(c, MatrixH264 == "VAIQMatrixBufferH264":
+        list_4x4 "ScalingList4x4", list_8x8 "ScalingList8x8", reserved "va_reserved",);
+    same!(c, SliceParametersH264 == "VASliceParameterBufferH264":
+        slice_data_size "slice_data_size",
+        slice_data_offset "slice_data_offset",
+        slice_data_flag "slice_data_flag",
+        slice_data_bit_offset "slice_data_bit_offset",
+        first_mb_in_slice "first_mb_in_slice",
+        slice_type "slice_type",
+        direct_spatial_mv_pred_flag "direct_spatial_mv_pred_flag",
+        num_ref_idx_l0_active_minus1 "num_ref_idx_l0_active_minus1",
+        num_ref_idx_l1_active_minus1 "num_ref_idx_l1_active_minus1",
+        cabac_init_idc "cabac_init_idc",
+        slice_qp_delta "slice_qp_delta",
+        disable_deblocking_filter_idc "disable_deblocking_filter_idc",
+        slice_alpha_c0_offset_div2 "slice_alpha_c0_offset_div2",
+        slice_beta_offset_div2 "slice_beta_offset_div2",
+        list_0 "RefPicList0",
+        list_1 "RefPicList1",
+        luma_log2_weight_denom "luma_log2_weight_denom",
+        chroma_log2_weight_denom "chroma_log2_weight_denom",
+        luma_weight_l0_flag "luma_weight_l0_flag",
+        luma_weight_l0 "luma_weight_l0",
+        luma_offset_l0 "luma_offset_l0",
+        chroma_weight_l0_flag "chroma_weight_l0_flag",
+        chroma_weight_l0 "chroma_weight_l0",
+        chroma_offset_l0 "chroma_offset_l0",
+        luma_weight_l1_flag "luma_weight_l1_flag",
+        luma_weight_l1 "luma_weight_l1",
+        luma_offset_l1 "luma_offset_l1",
+        chroma_weight_l1_flag "chroma_weight_l1_flag",
+        chroma_weight_l1 "chroma_weight_l1",
+        chroma_offset_l1 "chroma_offset_l1",
+        reserved "va_reserved",
+    );
+
     same!(c, ConfigAttribute == "VAConfigAttrib": kind "type", value "value",);
     // Its value is a structure with a kind, and room for a pointer.
     writeln!(c, "typedef VASurfaceAttrib Attribute;").unwrap();
@@ -272,6 +333,24 @@ fn libva_has_the_same_layout() {
             PICTURE_HEVC_RPS_ST_CURR_AFTER,
         ),
         ("VA_PICTURE_HEVC_RPS_LT_CURR", PICTURE_HEVC_RPS_LT_CURR),
+        ("VAProfileH264Main", PROFILE_H264_MAIN as u32),
+        ("VAProfileH264High", PROFILE_H264_HIGH as u32),
+        (
+            "VAProfileH264ConstrainedBaseline",
+            PROFILE_H264_CONSTRAINED_BASELINE as u32,
+        ),
+        ("VAProfileH264High10", PROFILE_H264_HIGH10 as u32),
+        ("VA_PICTURE_H264_INVALID", PICTURE_H264_INVALID),
+        ("VA_PICTURE_H264_TOP_FIELD", PICTURE_H264_TOP_FIELD),
+        ("VA_PICTURE_H264_BOTTOM_FIELD", PICTURE_H264_BOTTOM_FIELD),
+        (
+            "VA_PICTURE_H264_SHORT_TERM_REFERENCE",
+            PICTURE_H264_SHORT_TERM_REFERENCE,
+        ),
+        (
+            "VA_PICTURE_H264_LONG_TERM_REFERENCE",
+            PICTURE_H264_LONG_TERM_REFERENCE,
+        ),
         ("VA_INVALID_SURFACE", INVALID_SURFACE),
         ("VA_SLICE_DATA_FLAG_ALL", SLICE_DATA_FLAG_ALL),
         ("VAEntrypointVLD", ENTRYPOINT_DECODE as u32),
