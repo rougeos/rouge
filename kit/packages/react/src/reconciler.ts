@@ -805,6 +805,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.cancelAction) w.cancel_action = true;
   if (p.keys?.length) w.keys = p.keys;
   if (p.forceState?.length) w.force = p.forceState;
+  if (p.pressHold) w.press_hold = p.pressHold;
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;

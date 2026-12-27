@@ -2,6 +2,10 @@
 // PressableContext, and the hook that makes its element's props (role, name, states, activation,
 // focus). Button, IconButton, the toggles, Select and the menus' triggers.
 //
+// A click can be over before a frame is drawn. A button, an icon button and a Pressable are
+// therefore drawn pressed for a moment at least (`hasPressHold`); what shows its click another
+// way (a switch, a segment, an open menu's trigger of its own) is not.
+//
 // A parent that needs its pressable child to carry something (a menu: the press that opens it,
 // whether it is open, the kind of popup, the key it places the popup by) provides it around that
 // child. The first pressable control below takes it and provides nothing to its own children, so
@@ -44,6 +48,9 @@ export interface PressableControlProps {
 /** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
  *  toggle that is on, and its role. */
 export interface PressableInput extends PressableControlProps {
+  /** A click shorter than a moment is still drawn pressed for one (PRESS_HOLD_S): for a control
+   *  that shows its click no other way. Not a switch, say, or a segment. */
+  readonly hasPressHold?: boolean;
   readonly label?: Text;
   readonly isPressed?: boolean;
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
@@ -84,12 +91,16 @@ export interface PressableHost {
   readonly onBlur: (() => void) | undefined;
   readonly forceState: ("press" | "focus")[] | undefined;
   readonly testID: string | undefined;
-  readonly spring: [number, number] | undefined;
+  readonly pressHold: number | undefined;
 }
 
 //
 // Constants.
 //
+
+/** The shortest time a held press is drawn, from the press on, in seconds (the owner,
+ *  2026-12-26, T1592). The renderer draws it, so no frame of React's is between. */
+const PRESS_HOLD_S = 0.08;
 
 /** What a parent gives the first pressable control below it. A control provides `undefined` to
  *  its own children, so that nothing inside it takes the same again. */
@@ -99,10 +110,6 @@ export const PressableContext = createContext<PressableInjection | undefined>(un
  *  holds controls that come and go while the person works in it (a table's `emptyContent`). It
  *  reaches every control below. Without it the focus would be nowhere in the window. */
 export const FocusReturnContext = createContext<(() => void) | undefined>(undefined);
-
-/** Trial for T1592's design round, inert without a provider (pressFeedback.canvas.tsx): while
- *  true, the control's change of look fades over 0.15 s instead of landing at once. */
-export const PressFadeContext = createContext(false);
 
 //
 // Hooks.
@@ -124,7 +131,6 @@ export const PressFadeContext = createContext(false);
 export function usePressable(p: PressableInput): PressableHost {
   const given = useContext(PressableContext);
   const forced = useForced(p.forceState);
-  const isFading = useContext(PressFadeContext);
   const isDisabled = !!p.isDisabled || !!given?.isDisabled;
   const isOpen = !!p.isOpen || !!given?.isOpen || forced.open;
   const popup = given?.popup ?? p.popup;
@@ -155,7 +161,7 @@ export function usePressable(p: PressableInput): PressableHost {
     onBlur: returnFocus && (() => { hasFocus.current = false; }),
     forceState: forced.forceState,
     testID: given?.testID ?? p.testID,
-    spring: isFading ? [0.15, 0] : undefined,
+    pressHold: p.hasPressHold ? PRESS_HOLD_S : undefined,
   };
 }
 

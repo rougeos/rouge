@@ -139,6 +139,7 @@ export const IconButton: FC<IconButtonProps> = props => {
   const isInToolbar = useInToolbar();
   const press: PressableInput = {
     label, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, isPressed: isChecked,
+    hasPressHold: true,
   };
   const host = usePressable(press);
   const glyph = (
