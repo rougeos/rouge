@@ -52,6 +52,9 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                a disk with 4096-byte sectors, beside another system, whose
                bytes stay the same through a power cut, the installation, its
                start, an update and a going back. Needs the tag follow (= two).
+               With --stick-second also I16 to I18, a stick with a second
+               system (tasks T1759, T2016): installed from it, and one flipped
+               bit found before a disk is erased.
   R (room)     with --room T1,T2,T3 (task T262), on A's disk with the test
                account dev signed in: R1 `bootc switch` to T1 alone is
                refused for space, `rouge-update --to T1` stages it and it runs
