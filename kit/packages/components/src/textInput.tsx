@@ -1,18 +1,20 @@
 // TextInput (components.md, section 7).
 //
 // Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
-// classic macOS; the border does not change. An invalid field keeps its danger border under the
-// ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the
+// classic macOS; the border does not change. A value that cannot be used turns the border and the ring
+// to danger, and its reason stands under the field (`error`, useFieldError.ts). Text is the
 // solid ink (fields are opaque surfaces), the placeholder tertiary, selected text the accent at
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { x, type Icon as IconData } from "@rouge-kit/icons";
+import { triangleAlert, x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import { FieldReason, REASON_SIGN } from "./fieldReason.tsx";
+import { useFieldError } from "./useFieldError.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -29,6 +31,13 @@ export interface TextInputProps {
   readonly variant?: "base" | "light";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
+  /** Why the value cannot be used: "Enter an address with an @." The field turns red, and the reason is
+   *  drawn under it while it has the keyboard, over what is below; nothing moves. Elsewhere the field
+   *  shows a warning sign, and the reason again when the pointer rests on it. It stays as long as the
+   *  app gives it: take it away in `onChange`. */
+  readonly error?: Text;
+  /** The red look alone, for a field whose reason the app draws itself in a place that is always there
+   *  (the locked screen's password). Everything else gives `error`. */
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   readonly isSecure?: boolean;
@@ -68,8 +77,8 @@ export interface TextInputProps {
   readonly shouldClearOnCancel?: boolean;
   /** Previews only: show the field focused. */
   readonly forceState?: ("focus")[];
-  /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
-   *  on an invalid field. Default: the accent, as on every control. */
+  /** For the comparison on the canvas alone, until the owner has seen a form ("Text input: why a value
+   *  is refused"): the ring's color on a refused field as it was before. */
   readonly invalidRing?: "accent" | "danger";
   readonly testID?: string;
   readonly onChange?: (text: string) => void;
@@ -161,6 +170,7 @@ const Slot = tiwi.view`
         text-tertiary
       `,
       trailing: "inset-e-1",
+      sign: "text-danger",
     },
     off: "opacity-disabled",
   }}
@@ -191,10 +201,10 @@ const ClearDisc = tiwi.view`
 // 1 pt border (borders take room in layout, as in CSS). The line is the size's (`line`, the
 // font's own: as tall as the caret and the selection's highlight); centred, the baseline stays
 // where a label's line would put it.
-function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
+function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean, hasSign: boolean) {
   // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
   const s = controlStyle(m, { gap: false });
-  return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+  return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: (hasTrailing ? m.height : m.pad) + (hasSign ? REASON_SIGN + m.gap : 0) };
 }
 
 // The keys the field takes before its own editing: Escape for a cancel, the arrows while empty.
@@ -204,10 +214,11 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "danger", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const m = useMetrics(useControlSize(sizeGiven));
+  const refusal = useFieldError(error, !!forced.forceState?.includes("focus"), testID);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
@@ -218,12 +229,12 @@ export const TextInput: FC<TextInputProps> = props => {
     </Clear>
   ) : trailingGiven;
 
-  const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
+  const style = fieldStyle(m, !!leading, !!trailing || !!isClearable, error !== undefined);
   // The field's side padding and its 1 pt border, without its height.
   const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
 
   return (
-    <Layout>
+    <Layout onHoverChange={refusal.onHoverChange}>
       <Field
         $variant={variant}
         $dim={isInToolbar}
@@ -232,12 +243,18 @@ export const TextInput: FC<TextInputProps> = props => {
         style={style}
         role="textbox"
         aria-label={label}
+        aria-description={error}
         aria-invalid={isInvalid}
         value={isClearable ? text : value}
         defaultValue={isClearable ? undefined : defaultValue}
         placeholder={placeholder}
         onChangeText={isClearable ? change : onChange}
-        onSubmit={onSubmit}
+        onSubmit={onSubmit && (next => {
+          onSubmit(next);
+          refusal.sayAgain();
+        })}
+        onFocus={refusal.onFocus}
+        onBlur={refusal.onBlur}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -258,7 +275,7 @@ export const TextInput: FC<TextInputProps> = props => {
         initialSelection={initialSelection}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
-        testID={testID}
+        testID={error === undefined ? testID : refusal.anchor}
       />
       {placeholder ? (
         <PlaceholderWidth style={placeholderWidthStyle} role="none">{placeholder}</PlaceholderWidth>
@@ -271,7 +288,13 @@ export const TextInput: FC<TextInputProps> = props => {
         ) : undefined}
         {/* The slot fades with the field; a control in it should also be given `isDisabled`. */}
         {trailing ? <Slot $side="trailing" $off={isDisabled}>{trailing}</Slot> : undefined}
+        {error !== undefined && !refusal.isShown ? (
+          <Slot $side="sign" $off={isDisabled} style={{ abs: [null, 0, style.pr - REASON_SIGN - m.gap, 0] }}>
+            <Icon icon={triangleAlert} size={REASON_SIGN} stroke={2} />
+          </Slot>
+        ) : undefined}
       </IconContext.Provider>
+      {error !== undefined ? <FieldReason anchor={refusal.anchor} text={error} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
     </Layout>
   );
 };

@@ -29,7 +29,7 @@ const states: Record<string, { forceState?: "focus"[]; isDisabled?: boolean; val
 const INPUTS: Record<string, Partial<TextInputProps>> = {
   Base: { variant: "base" },
   Light: { variant: "light" },
-  Invalid: { isInvalid: true },
+  Refused: { error: "Name already in use." },
   "Leading icon": { leading: search },
   "Clear button": { isClearable: true },
 };
@@ -299,7 +299,7 @@ export const TextInputs = entry("Text input", () => (
       (row, s) => (
         <Labeled>
           <Text $tone="secondary">Title</Text>
-          <TextInput label="Title" placeholder="Untitled report" variant={row.variant} isInvalid={row.isInvalid} leading={row.leading} isClearable={row.isClearable} forceState={s.forceState} isDisabled={s.isDisabled} value={s.value} />
+          <TextInput label="Title" placeholder="Untitled report" variant={row.variant} error={row.error} leading={row.leading} isClearable={row.isClearable} forceState={s.forceState} isDisabled={s.isDisabled} value={s.value} />
         </Labeled>
       ),
       { columnWidth: 150 },
@@ -348,7 +348,7 @@ export const TextAreas = entry("Text area", () => (
       <WideArea><TextArea label="Message" placeholder="Write a message" /></WideArea>
       <WideArea><TextArea label="Message" value={"Lines of text that wrap inside the field, to show its line height and its padding against the frame."} forceState={["focus"]} /></WideArea>
       <NarrowArea><TextArea label="Notes" placeholder="Notes" isDisabled /></NarrowArea>
-      <NarrowArea><TextArea label="Notes" value="Not saved: too long." isInvalid /></NarrowArea>
+      <NarrowArea><TextArea label="Notes" value="Not saved: too long." error="Shorter, please: 12 letters at most." /></NarrowArea>
     </Areas>
   </Preview>
 ), { group: "Components/Text area", size: "content" });
