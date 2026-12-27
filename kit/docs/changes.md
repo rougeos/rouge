@@ -27,6 +27,18 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27
+
+- **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
+  says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
+  lists what is near by, and the computer looks only while a component that calls it is on screen;
+  `network.join(seen)`, `network.leave()` and `network.setWifi(isOn)` end as done, needsPassword,
+  notJoined, refused, unavailable or notKnown. Draw the state, never what a call said. No password
+  passes through TypeScript: the field that sends one is still to come (T1825). The names of networks
+  say where the computer is: log none. `startFakeNetwork` (`@rouge-kit/system/testing`) stands in for
+  the service in tests; a canvas entry fakes the controller. Saved networks and the sign-in check come
+  later.
+
 ## 2026-12-26
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
