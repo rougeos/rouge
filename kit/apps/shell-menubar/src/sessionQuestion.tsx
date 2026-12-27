@@ -100,11 +100,12 @@ export const SessionQuestionDialog: FC = () => {
       shutDown: "A shutdown needs an administrator’s password.",
       other: "A restart needs an administrator’s password.",
     });
+    const then = select(end, { shutDown: "The computer shuts down once the windows are closed.", other: "The computer restarts once the windows are closed." });
     const administrator = chosen ?? administrators[0] ?? "";
     return (
       <Dialog
         title={asked}
-        description={t`${String(signedIn)} ${String(needed)}`}
+        description={t`${String(signedIn)} ${String(needed)} ${String(then)}`}
         confirmLabel={select(end, { shutDown: "Shut Down", other: "Restart" })}
         testID="session-question"
         onConfirm={confirm}
