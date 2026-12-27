@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T11:42Z
+updated: 2026-12-27T11:51Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -30,3 +30,5 @@ For example, open the second volume of a USB disk in Files and choose a document
   - Eject is done only when the whole device may be pulled out. A refusal says that the disk is in use, not by whom; the desktop names the holder in its own message (D173, T111).
   - Then the framework's part: a family with a stand-in, so that Files can be built before an image has the service.
 - 2026-12-27T11:42Z blocked: the interface of the base's half (T2034)
+- 2026-12-27T11:51Z The base's draft of the design is read; the framework can work with it. Answered: how an opened folder is proven to be the disk's that was meant (the state is read before and after), one list of ended ejects from which the desktop says "in use" once, limits for each call, what a person sees while a slow disk is closed at sign-out.
+- 2026-12-27T11:51Z The family with its stand-in starts when the base's trial has run and the examples file is there. T2037 (held items) and T2038 (names of a row's buttons) are under way.
