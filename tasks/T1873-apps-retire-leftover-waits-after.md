@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T04:22Z
+updated: 2026-12-27T04:38Z
 parent: T118
 ---
 
@@ -35,6 +35,8 @@ Check which background jobs still serve current work when memory pressure delays
   - The last comparable measurement of listener footprint across areas fell from 4.3 GiB to 2.1 GiB. Kit’s watches later stopped together. I asked for confirmation and excluded that extra drop. Apps has retired 125 redundant waits in total, with both pairs of area watches still active.
 - 2026-12-27T04:17Z The flat interval ended between the 04:14:54 and 04:15:16 UTC readings. A further 0.49 GiB was written to swap. At 04:16:58 memory pressure was still normal and swap in use was down to 10.4 GiB. No additional stall found.
 - 2026-12-27T04:22Z Kit’s area listeners are back. A local graphics module build unexpectedly recompiled a dependency outside the shared lock. The compiler reached 6.9 GiB and the machine briefly returned to warning. The command ended on its own. The Mac coordinator confirmed kernel and module builds will move off this machine.
+- 2026-12-27T04:38Z The compositor compiler and account tests finished. The virtual machine’s measured footprint fell from 9.0 to 5.5 GiB. The swap-out count held steady from 04:23 to 04:38 UTC while pressure still showed a warning.
+  - The next two local jobs are in the build queue. Its first job waits up to five minutes for memory pressure to clear. The second waits for the first to enter a slot. Neither wait needs stopping.
 
 ## Result
 

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:29Z
-blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.
+updated: 2026-12-27T04:38Z
 parent: T118
 preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
 ---
@@ -145,3 +144,8 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Let's indent the subprocesses so that it's clear they're under the parent.”
 - 2026-12-27T04:04Z blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.
 - 2026-12-27T04:29Z Kit T1661 will expose childRows for the disclosure. Send one parent with children. Remove the double click, flattened list and app arrow handling together. Use the same process count wording for the row and its actions. The preview waits for the shared control.
+- 2026-12-27T04:36Z Prepare a local draft with Kit’s 5d7c5d3f7 and the existing sample from 64e728c89. Keep the registered preview until the coordinator checks the change.
+- 2026-12-27T04:36Z unblocked: Kit provided the shared disclosure on a design branch. Live actions still wait for T1151.
+- 2026-12-27T04:37Z Isolated the three sample files from 64e728c89 on the T1661 design branch at 5d7c5d3f7. Checking how the table reports selection when a parent closes. The registered preview remains on iteration 4.
+- 2026-12-27T04:38Z Kit sends a new selection before reporting a collapse that hides the selected process. The sample will clear that automatic group choice so Quit cannot widen from one process to the whole app.
+  - The table will handle disclosure and arrow keys. The app will sort siblings within each group.
