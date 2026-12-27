@@ -9047,6 +9047,111 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+# What a program of one signed-in person can read about another's, and about
+# the system's services, on the TEST image (task T1983). A list: G28 is red for
+# anything that can be read and is not here. A name that is here and was not
+# seen is only recorded.
+G28_PROC = [
+    "arch_status", "attr/", "attr/current", "attr/prev", "autogroup", "cgroup", "cmdline", "comm", "coredump_filter",
+    "cpu_resctrl_groups", "cpuset", "gid_map", "latency", "limits", "loginuid", "mountinfo", "mounts", "net/",
+    "oom_adj", "oom_score", "oom_score_adj", "projid_map", "sched", "schedstat", "sessionid", "setgroups", "stat",
+    "statm", "status", "task/", "timens_offsets", "uid_map", "wchan",
+]
+G28_LIST = [
+    *[f"proc {kind}: {name}" for kind in ("other", "system") for name in ["listed", *G28_PROC]],
+    "cgroup other: listed",
+    "cgroup other: cgroup.procs",
+    "cgroup other: memory.current",
+    "cgroup other: cpu.stat",
+    "system manager other: processes with their command lines",
+    "system bus other: connections with their process",
+    "logind other: listed",
+    "logind file other: session",
+    "logind file other: user",
+    "socket paths other: listed",
+]
+
+
+def t_proc_view():
+    """G28 (task T1983): with two people signed in as in G27, what a program of
+    one can read about the other's programs and the system's services, held to
+    G28_LIST; then, with /proc remounted in this machine only so that each sees
+    their own, what the programs that look at other people's still do. The
+    second part is recorded and judges nothing (os/tests/proc-view-guest.py)."""
+    title = "Two people signed in at once: what a program of one can read about another's is as listed"
+    crit = ("A program of one person reads nothing about the other person's programs or the system's services that "
+            "is not in the list of the test. RECORDED, not judged: what each program that looks at other people's "
+            "does with /proc as it is, showing each their own, and showing that to all but one group")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g28", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks, rounds, seen = [], {}, {}, []
+    t0 = time.time()
+    v = vm(overlay("G28"), "G28", memory=6144, extra_args=args)
+
+    def phase(script, *words, timeout=600):
+        name = " ".join([script.split("-guest")[0], *words])
+        rc, out = v.run(f"python3 -I /run/g27/{script} {' '.join(words)} 2>&1", timeout=timeout)
+        out = out.replace("\r", "")
+        ran = rc == 0 and re.search(rf"^end {words[0]}$", out, re.M) is not None
+        if not ran:
+            checks[f"the guest ran to its end: {name}"] = False
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return out
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/system/rouge-greeter.service")[0] != 0:
+            v.poweroff()
+            record("G28", title, crit, "recorded", "this image has no sign-in screen")
+            return
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("proc-view-guest.py", "two-people-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py", check=True)
+        phase("two-people-guest.py", "setup")
+        out = phase("two-people-guest.py", "both")
+        checks["both are signed in"] = (re.search(r"^check B signs in .*: True", out, re.M) is not None
+                                        and re.search(r"^check A signs in .*: True", out, re.M) is not None)
+        phase("proc-view-guest.py", "start")
+        out = phase("proc-view-guest.py", "list")
+        checks["the listing ran"] = re.search(r"^check the listing ran: True", out, re.M) is not None
+        seen = re.findall(r"^seen (.+)$", out, re.M)
+        new = sorted(set(seen) - set(G28_LIST))
+        checks["nothing is read that the list does not have"] = not new
+        ev.append(f"--- not in the list: {new}\n--- in the list, not seen: {sorted(set(G28_LIST) - set(seen))}")
+        print(ev[-1], flush=True)
+        phase("proc-view-guest.py", "services")
+        for n in ("0", "1", "2"):
+            try:
+                out = phase("proc-view-guest.py", "pass", n, timeout=900)
+                rounds[n] = re.findall(r"^got (.+?): (.*)$", out, re.M)
+            except (vmtest.Timeout, RuntimeError) as e:
+                ev.append(f"--- round {n} ended early: {type(e).__name__}: {e}\n{tail(v)}")
+                checks[f"round {n} ran"] = False
+                break
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    values = {n: dict(r) for n, r in rounds.items()}
+    names = list(dict.fromkeys(k for r in rounds.values() for k, _ in r))
+    table = ["--- the three rounds side by side: as it is | each their own | each their own but one group"]
+    for k in names:
+        row = [values.get(n, {}).get(k, "-") for n in ("0", "1", "2")]
+        table.append(f"{k}\n  0: {row[0]}\n  1: {row[1]}\n  2: {row[2]}")
+    print("\n".join(table), flush=True)
+    head = [f"--- G28 took {time.time() - t0:.0f} s"]
+    record("G28", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(head + table + ev))
+
+
 def t_delivery():
     """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
@@ -9856,6 +9961,7 @@ TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by opt
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
+TESTS["G28"] = t_proc_view  # what one person can read about another's (task T1983)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
