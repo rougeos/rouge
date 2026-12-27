@@ -54,7 +54,7 @@ CHECKS = {
     "RP5": ["together", "removed", "taken-down", "reinstalled", "another-install"],
     "RP6": ["copy", "copy-after-update", "copy-after-removal", "copy-newest", "copy-other-install", "newest-other-install", "copy-own-words", "bus", "own-status", "variable", "only-1"],
     "RP7": ["call", "start"],
-    "RP8": ["shown", "access", "access-unread", "command-line", "switch-off"],
+    "RP8": ["shown", "access", "first-start", "access-unread", "command-line", "switch-off"],
 }
 # The most that asking rouge-answers may add to an ordinary start, in the
 # middle of COUNT of them, and a start in which nothing is asked.
@@ -780,20 +780,40 @@ def rp8(repo, d):
     yes, no = permissions()
     note("RP8", "shown", yes[0] == no[0] == 0 and "~/user" in yes[1] and "~/user" not in no[1], (yes, no))
 
-    def folders(name):
-        """Whether it has the person's folder, or the word for why that is not known."""
+    def said_of(name):
         out = as_user("rp1", f"python3 -I {ME} call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.Access '{json.dumps({'id': app(name)})}'")[1]
         try:
-            said = json.loads(out.splitlines()[-1])["parameters"]
-            return said.get("access_missing") or "~/user" in [g["what"]["name"] for g in said["access"]["gets"]]
+            return json.loads(out.splitlines()[-1])["parameters"]
         except (ValueError, KeyError, IndexError):
-            return out
+            return {"access_missing": out, "first_start_missing": out}
+
+    def folders(name):
+        """Whether it has the person's folder, or the word for why that is not known."""
+        said = said_of(name)
+        return said.get("access_missing") or "~/user" in [g["what"]["name"] for g in said["access"]["gets"]]
+
+    def first_start(name):
+        said = said_of(name)
+        return said.get("first_start", said.get("first_start_missing"))
     r = folders("Files"), folders("Both")
     note("RP8", "access", r == (True, False), r)
+    # Asked; opened with nothing to ask; never asked; and that one installed
+    # again, with its data kept, before and after its question.
+    r = [first_start(name) for name in ("Files", "None", "Never")]
+    must(f"install -d -o rp1 -g rp1 /home/rp1/apps/{app('Never')}/data")
+    d.do(yes=["files"])
+    s = Start("rp1", app("Never")).end()
+    r.append(first_start("Never"))
+    gone = as_user("rp1", f"flatpak uninstall --user -y --noninteractive {app('Never')}")
+    install("Never")
+    r += [os.path.isdir(f"/home/rp1/apps/{app('Never')}/data"), first_start("Never")]
+    note("RP8", "first-start", r == [False, False, True, False, True, True] and s.has(files=True), (r, s, gone))
+    d.do()
+    n = len(d.questions())
     must("systemctl stop rouge-answers.socket rouge-answers.service")
-    r = folders("Files")
+    r = folders("Files"), first_start("Files")
     must("systemctl start rouge-answers.socket")
-    note("RP8", "access-unread", r == "answers-not-readable", r)
+    note("RP8", "access-unread", r == ("answers-not-readable",) * 2, r)
     # A yes is for what the package asks for, and the command line is none.
     s = Start("rp1", app("Quiet"), options=[]).end()
     rc, out = as_user("rp1", f"flatpak run --filesystem=home --filesystem=~/user --command=bash {app('Quiet')} -c 'echo ran files=$([ -e ~/user/rp-mark ] && echo yes || echo no)' 2>&1")
@@ -806,9 +826,9 @@ def rp8(repo, d):
         f.write(re.sub(r"(?m)^ask .*$", "", asking) + "filesystem ~/user\n")
     must("systemctl stop rouge-answers.socket rouge-answers.service && systemctl --user -M rp1@ stop rouge-permissions.service")
     s = [Start("rp1", app("Both")).end(), Start("rp1", app("Never")).end()]
-    had = folders("Both"), folders("Never")
+    had = folders("Both"), folders("Never"), first_start("Never")
     ran = [must("systemctl show -P ActiveState rouge-answers.service"), must("systemctl --user -M rp1@ show -P ActiveState rouge-permissions.service")]
-    note("RP8", "switch-off", all(x.has(files=True) for x in s) and had == (True, True) and ran == ["inactive"] * 2 and not d.new(n), (s, had, ran))
+    note("RP8", "switch-off", all(x.has(files=True) for x in s) and had == (True, True, False) and ran == ["inactive"] * 2 and not d.new(n), (s, had, ran))
     must("systemctl start rouge-answers.socket")
 
 

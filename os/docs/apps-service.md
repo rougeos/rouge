@@ -299,11 +299,19 @@ For an app that is installed: what the copy that runs gets here now, with what w
   "source": "flathub",
   "branch": "stable",
   "commit": "5c1f…64 characters…",
-  "access": {"gets": [ … ], "refused": [ … ]}
+  "access": {"gets": [ … ], "refused": [ … ]},
+  "first_start": false
 }}
 ```
 
 `branch` and `commit` are the installed build's, and `source` is where it came from. `access` has the same form as `permissions` in `Look`.
+
+**`first_start`** is true while the person was not asked about this install of the app. When it is opened next, it asks for every word that the app declares, whatever was said before. A program that shows switches says that in their place.
+
+- An app that was removed and installed again is another install, with its old data or without.
+- It is false once they were asked, or once the app was opened with nothing to ask. On an image that asks about nothing it is always false.
+- It does not say whether the app declares any of the words. One that declares none has no switches to replace.
+- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other.
 
 An app that is not installed gives `UnknownApp`, or `Failed` while the system's own apps cannot be read.
 

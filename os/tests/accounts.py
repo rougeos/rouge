@@ -1907,7 +1907,7 @@ RP_TITLES = {
             "place that the call lets it write, gets no more than it has and starts no other app; a call on the bus "
             "whose caller gave up opens the app once, after the answer; an app's own exit status is left as it is; the variable reaches neither the app nor what it starts, and only its value 1 counts"),
     "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
-    "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read; the command line gives nothing that was not answered; without the ask "
+    "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read, and which app has its first question still to come; the command line gives nothing that was not answered; without the ask "
             "lines neither service is asked"),
 }
 

@@ -486,18 +486,19 @@ impl Apps {
         failure.map_or(Ok(None), Err)
     }
 
-    /// The words that the person allowed the installed app. An answer to an
-    /// install that is gone is none, as at a start.
-    fn allowed(&self, id: &str, place: Place) -> Or<Vec<String>> {
+    /// The words that the person allowed the installed app. None: they were not
+    /// asked about this install yet, and what was said before is no answer, as
+    /// at a start. An image that asks about nothing has no first question.
+    fn allowed(&self, id: &str, place: Place) -> Or<Option<Vec<String>>> {
         if !self.folders.asks() {
-            return Ok(Vec::new());
+            return Ok(Some(Vec::new()));
         }
         let said = bus::allowed(&self.bus, id).map_err(|e| {
             rouge_peer::log!("rouge-apps: what the person allowed {id} is not known: {e}");
             "answers-not-readable"
         })?;
         let is_this = said.installation.is_some() && said.installation == self.installation(id, place);
-        Ok(if is_this { said.words } else { Vec::new() })
+        Ok(is_this.then_some(said.words))
     }
 
     /// Which install of an app this is, as Flatpak tells it to rouge-answers
@@ -563,13 +564,15 @@ impl Apps {
             eprintln!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
         });
+        let allowed = self.allowed(id, place);
         Ok(AccessAnswer {
             id: id.into(),
             place,
             source: app.source.clone(),
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
-            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata, self.allowed(id, place)?)),
+            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata, allowed.clone()?.unwrap_or_default())),
+            first_start: allowed.map(|words| words.is_none()),
         })
     }
 

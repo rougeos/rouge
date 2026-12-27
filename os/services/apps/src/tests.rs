@@ -3,6 +3,7 @@
 //! the `flatpak`, `ostree` and `gpg` commands, and no network.
 
 use crate::apps::Apps;
+use crate::bus::Allowed;
 use crate::changed;
 use crate::flatpak::arch;
 use crate::flatpak::Half;
@@ -451,6 +452,112 @@ fn an_app_in_two_branches() {
     sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//stable"));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.branch, access.commit), ("stable".into(), stable.3));
+}
+
+/// An account with the editor, on an image that asks about files. What
+/// rouge-answers says of any app is what a test puts there.
+struct Asked {
+    apps: Apps,
+    said: Arc<Mutex<Allowed>>,
+}
+
+impl Asked {
+    fn new() -> Asked {
+        let mut apps = account(&format!("{}/ok", serve(base().join("repo"))));
+        install(&apps, EDITOR);
+        std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\nask files\n").unwrap();
+        apps.bus = apps.account.join("bus");
+        let (listener, said) = (UnixListener::bind(&apps.bus).unwrap(), Arc::new(Mutex::new(Allowed::default())));
+        let of = said.clone();
+        std::thread::spawn(move || {
+            for mut s in listener.incoming().flatten() {
+                rouge_peer::read_message(&mut s, 1 << 10, Duration::from_secs(10)).unwrap();
+                let said = serde_json::to_vec(&*of.lock().unwrap()).unwrap();
+                rouge_peer::write_message(&mut s, &said, Duration::from_secs(10)).unwrap();
+            }
+        });
+        Asked { apps, said }
+    }
+
+    /// The install that is there now, as Flatpak names it to rouge-answers.
+    fn install(&self) -> String {
+        use std::os::unix::fs::MetadataExt;
+        let folder = std::fs::metadata(self.apps.account.join("app").join(EDITOR)).unwrap();
+        format!("{:x}-{:x}", folder.ino(), folder.created().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
+    }
+
+    fn says(&self, words: &[&str], installation: Option<String>) {
+        *self.said.lock().unwrap() = Allowed { words: words.iter().map(|w| w.to_string()).collect(), installation };
+    }
+
+    fn first_start(&self) -> Or<bool> {
+        self.apps.access(EDITOR).unwrap().first_start
+    }
+}
+
+#[test]
+fn a_first_start_that_is_still_to_come() {
+    let a = Asked::new();
+    assert_eq!(a.first_start(), Ok(true));
+    // An answer that names no install is not about this one.
+    a.says(&["files"], None);
+    assert_eq!(a.first_start(), Ok(true));
+}
+
+#[test]
+fn a_first_start_that_was() {
+    let a = Asked::new();
+    a.says(&["files"], Some(a.install()));
+    assert_eq!(a.first_start(), Ok(false));
+}
+
+/// Removed, with its data kept, and installed again.
+#[test]
+fn a_first_start_of_the_next_install() {
+    let a = Asked::new();
+    let before = a.install();
+    a.says(&["files"], Some(before.clone()));
+    let data = root().join("apps").join(EDITOR).join("theirs");
+    std::fs::create_dir_all(&data).unwrap();
+    sh(&a.apps.account, &format!("flatpak uninstall --user -y --noninteractive {EDITOR}"));
+    install(&a.apps, EDITOR);
+    assert!(a.install() != before && data.is_dir());
+    assert_eq!(a.first_start(), Ok(true));
+    a.says(&[], Some(a.install()));
+    assert_eq!(a.first_start(), Ok(false));
+}
+
+/// It asks for nothing: that is not what this says.
+#[test]
+fn a_first_start_with_nothing_to_ask() {
+    let a = Asked::new();
+    let metadata = std::fs::read_to_string(a.apps.account.join("app").join(EDITOR).join("current/active/metadata")).unwrap();
+    assert!(!metadata.contains("[Context]"), "{metadata}");
+    assert_eq!(a.first_start(), Ok(true));
+    a.says(&[], Some(a.install()));
+    assert_eq!(a.first_start(), Ok(false));
+}
+
+#[test]
+fn a_first_start_that_is_not_known() {
+    let mut a = Asked::new();
+    a.apps.bus = root().join("none");
+    let access = a.apps.access(EDITOR).unwrap();
+    assert_eq!((access.first_start, access.access.err()), (Err("answers-not-readable"), Some("answers-not-readable")));
+    // It is there whatever else is missing.
+    let mut a = Asked::new();
+    a.apps.rules = root().join("none");
+    let access = a.apps.access(EDITOR).unwrap();
+    assert_eq!((access.first_start, access.access.err()), (Ok(true), Some("rules-not-readable")));
+}
+
+#[test]
+fn a_first_start_where_nothing_is_asked() {
+    let mut a = Asked::new();
+    std::fs::write(&a.apps.folders.ceiling, "flatpak-ceiling 1\n").unwrap();
+    // Nobody is asked what was said.
+    a.apps.bus = root().join("none");
+    assert_eq!(a.first_start(), Ok(false));
 }
 
 /// What the question at an app's first start says of who it is from.

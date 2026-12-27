@@ -6,7 +6,8 @@
       "source": "rouge-test",
       "branch": "stable",
       "commit": "3333333333333333333333333333333333333333333333333333333333333333",
-      "access_missing": "rules-not-readable"
+      "access_missing": "rules-not-readable",
+      "first_start": false
     }
   }
 ]

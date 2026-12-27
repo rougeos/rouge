@@ -46,7 +46,8 @@
             "part": []
           }
         ]
-      }
+      },
+      "first_start": false
     }
   }
 ]

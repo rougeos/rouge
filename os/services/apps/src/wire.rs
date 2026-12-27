@@ -526,6 +526,8 @@ pub struct AccessAnswer {
     pub branch: String,
     pub commit: String,
     pub access: Or<Permissions>,
+    /// The person was not asked about this install yet.
+    pub first_start: Or<bool>,
 }
 
 impl Serialize for AccessAnswer {
@@ -537,7 +539,7 @@ impl Serialize for AccessAnswer {
         m.serialize_entry("source", &self.source)?;
         m.serialize_entry("branch", &self.branch)?;
         m.serialize_entry("commit", &self.commit)?;
-        or_missing!(m, "access" => self.access);
+        or_missing!(m, "access" => self.access, "first_start" => self.first_start);
         m.end()
     }
 }
@@ -959,12 +961,13 @@ mod tests {
             branch: "stable".into(),
             commit: "c".into(),
             access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
+            first_start: Err("answers-not-readable"),
         };
         assert_eq!(
             text(answer(&access, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
-                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]}}}"#
+                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable"}}"#
             )
         );
         assert_eq!(text(answer(&Step::Asking, true).unwrap()), r#"{"parameters":{"step":"asking"},"continues":true}"#);
@@ -1143,6 +1146,7 @@ mod tests {
             branch: "stable".into(),
             commit: "c".into(),
             access: if is_given { Ok(permissions()) } else { Err("not-readable") },
+            first_start: if is_given { Ok(true) } else { Err("answers-not-readable") },
         };
         let about = |is_given: bool| AboutAnswer {
             id: "a".into(),
