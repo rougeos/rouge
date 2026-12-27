@@ -120,6 +120,10 @@ class Trial(run.Machine):
 
     def start_app(self, unit, env, words):
         given = dict(os.environ, **self.d.ours, HOME=self.home, **env)
+        if unit.startswith("app-com.rougeos.Files@"):
+            # Its own data folder, as the image's wrapper makes it (os/files/kit-launcher/kit-react).
+            given["XDG_DATA_HOME"] = os.path.join(self.home, "apps", "com.rougeos.Files", "data")
+            os.makedirs(given["XDG_DATA_HOME"], exist_ok=True)
         return subprocess.Popen(words, env=given, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 text=True, errors="replace", start_new_session=True)
 
