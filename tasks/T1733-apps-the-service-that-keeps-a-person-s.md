@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T18:35Z
+updated: 2026-12-27T18:47Z
 parent: T277
 ---
 
@@ -233,3 +233,5 @@ Lean: 1
   - Unit tests: rouge-apps 128 and 3, rouge-answers 30, the account service 314 (79 need root and run in the cloud).
   - Two things outside the service itself: the folder is the base's (rouge/answers-rights.bst), and the account service takes a person's file away at the sign-out and with the account.
   - Waiting for the thirteenth joint branch on main: then the merge and the one push.
+- 2026-12-27T18:47Z Main with the thirteenth joint branch is merged into base/first-dialog, and the branch is pushed once: head 83422926c. The full run is 52154778128, the account service's own 52154777946.
+  - Before the push: log-lines, service-check, own-elements, notices and the other source checks pass; the unit tests of all four programs pass on the merged tree.

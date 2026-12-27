@@ -5,7 +5,7 @@ status: in-progress
 owner: os-start-places
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:25Z
+updated: 2026-12-27T19:14Z
 parent: T114
 ---
 
@@ -31,3 +31,5 @@ Units in the runtime folder and the windows that come back stay as they are.
 
 - 2026-12-27T18:09Z Started on base/start-places-2; reading the sources of dbus, podman, pipewire and wireplumber for the image's versions
 - 2026-12-27T18:25Z Each place closed by a commit of its own on base/start-places-2 and checked in G33 on a running image here: every closed-place check fails on the old image and holds with the new files laid over it; the desktop of the test account came up with no failed unit. Pushed for the run.
+- 2026-12-27T18:57Z Run 52152125255: the graphics part failed because the sound tools' server never answered with the first way of closing the sound settings. Fixed with another setting of PipeWire's own, G33 now asks the server to answer; verified on a running image. The fix is pushed once the run's remaining parts have given their result.
+- 2026-12-27T19:14Z Run 52152125255, the rest: every accounts part but one green; that one failed on the check's own name matching, and the play part on a sign-out made slow by the same stuck sound server. Both fixed; pushed again.

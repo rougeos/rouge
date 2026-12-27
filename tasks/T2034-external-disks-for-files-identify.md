@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:41Z
+updated: 2026-12-27T19:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -168,3 +168,26 @@ Lean: 1
 - 2026-12-27T17:41Z The tries with one repair taken away were done again, all ten, on the pushed sources (d8046556f).
   - Why: processes in the build machine were ended from outside while the last of them ran, and the first round had kept only the names of the red tests.
   - As pushed: 35 passed, exit 0. Without each repair: exit 101, ended by itself, and the failing check's own line is in the output.
+- 2026-12-27T18:45Z Run 52146465647, G29 with the repairs and the portal's change in the image: one fault left, the optical disc.
+  - Shown with the real document portal and our own: a disk whose file an app has looked at stays `busy` without `rouge-portal`, and lets go at `closing` with it. The same when the person behind ejects.
+  - Every other row that was red before is as wanted: the end in the file, the service ended in the middle of an eject (60 of 60 MB whole, the eject waited 5.3 s), both sleeps, each text file, what the service's user may do.
+  - New and as wanted: a disk that failed to write is still `failed` for the service's next process.
+  - `disc-eject` ended `failed`; `disc-eject-file` and `disc-after` follow from it. Cause, by the kernel's source: a drive counts each question that it refuses as an error, and it is asked some at an opening. Repair: errors count from the first volume on that can be written to. The next run shows the drive's count itself.
+- 2026-12-27T18:48Z Pushed: errors count from the first volume on that can be written to, run 52154886169 (G29 alone, on the same trial commit of the portal).
+  - 36 tests of the service pass. Each of its 13 repairs and rules was taken away once more in a copy: every try ended by itself, red, with the failing check's own line.
+  - The journal now says whether a failed eject was the flush or the count.
+- 2026-12-27T19:09Z The error that a sleep can add to a good disk (read on the test PC) no longer ends an eject as `failed`.
+  - The service notes what a disk has counted at the login service's word of a sleep, once everything is written out and flushed. It leaves out what comes after that only while nothing is written to the disk.
+  - So that this is not a race, a sleep waits for the service while a volume is open that can be written to: five seconds at the most.
+  - Not the simpler rule: the kernel writes out what it still holds between the word and the sleep, so a real loss would be forgotten.
+  - 38 unit tests pass; each part of the rule taken away is red with its own assertion.
+  - Two new cases in G29, not run yet: they go with the next push, after run 52154886169.
+  - The three portal commits are one commit on main's portal now: 9c7014e08 on `base/portal-disks`. Its local tests pass, but the step `lists`, which needs a program that the build machine does not have. `desktop` and `kit` run (52156976092, 52156979499).
+- 2026-12-27T19:10Z The coordinator accepted the full rule for the error count, with the hold on a sleep.
+  - `os/docs/external-disks.md` now says in a point of its own that a sleep can wait up to five seconds while a volume is open for writing.
+  - Next: read run 52154886169, then push with G29 only. The portal commit 9c7014e08 lands after both of its runs are read.
+- 2026-12-27T19:18Z Run 52154886169 (08efbc326, G29 only): every answer as wanted.
+  - The optical disc is ejected with `done`. Its drive had counted 5 errors before the opening and 7 after the reading, with nothing written: so they are not looked at there.
+  - A disk that fails to write is never `done`, also after the service was ended and started again.
+  - Memory: 3 MB. No label, folder or serial number in the journal.
+  - Pushed: 2836492bf, with the rule for the errors that a sleep adds and its two new cases, G29 only.

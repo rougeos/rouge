@@ -2,10 +2,10 @@
 id: T1619
 title: Installer: beside the system a person already has
 status: queued
-owner: os-coordinator
+owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T06:44Z
+updated: 2026-12-27T19:30Z
 parent: T1558
 ---
 
@@ -38,3 +38,5 @@ It follows the first installer (T1559, T1561), and what is built there must not 
   - a swap partition that is already there.
 - 2026-12-27T05:21Z From T1876: a boot image that another system put directly into EFI/Linux stays there beside ours and would show in our start menu. To be decided with this task: hide it, or show it with that system's name.
 - 2026-12-27T06:44Z From T1876: after an installation into given partitions, the start-up partition's fallback loader is ours. A computer that loses its firmware's list of what to start may then start our system instead of the other one, so the page for people should say how to pick the other system again.
+- 2026-12-27T19:30Z assigned: t1876-into
+- 2026-12-27T19:30Z The page starts now: the engine that writes into given partitions is on main (T1876), so what is missing is how the room is made and what a person has to do first. The page comes to the coordinator, then its choices to the owner. Nothing is built before.

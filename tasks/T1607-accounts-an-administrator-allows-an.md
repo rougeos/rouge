@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T18:30Z
+updated: 2026-12-27T19:29Z
 parent: T1115
 ---
 
@@ -93,3 +93,16 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T18:30Z T172's repaired head is merged in and pushed as a124b262c, with every job (run 52152607280; root tests 52152607177).
   - On the merged state 328 unit tests and the image build's own 156 pass, and service-check sources.
   - The new AC tests also run on the older image (run 52152664264), where the repaired case has to fail.
+- 2026-12-27T18:44Z The new check was seen red on the image without the repair, run 52152664264.
+  - There an old press beside a removal under way waits 10 s and is told busy. The check wants changed within a second.
+  - Every other check of the part passed.
+- 2026-12-27T18:47Z The tests as root are green on the merged head, run 52152607177: 77 of 77. The full run 52152607280 is still going.
+- 2026-12-27T19:11Z The full run 52152607280 has one red group so far: integrity update, a second start of 23.4 s against 18 s.
+  - The coordinator read it: that machine's disk was slow, it is not this change.
+  - When the run has ended and nothing else is red, only that group is started again.
+- 2026-12-27T19:22Z The full run 52152607280 has ended with one red group, integrity update, the one already read.
+  - Everything else is green on both architectures: AC1 to AC13 with the new lines, and G25 for T172.
+  - On the repaired image an old press beside a removal is told changed after 0.003 s, where the old one waited 10 s.
+  - Only the red group is started again.
+- 2026-12-27T19:22Z Put right: the tests of that run are on x86_64 only. On aarch64 the image was built and its sources checked, nothing more.
+- 2026-12-27T19:29Z The full run on a124b262c is read: every check of the accounts passes, AC1 to AC13. One group is red for the hosted machine's slow disk, not for this change. In the fourteenth joint branch, run 52159072118.

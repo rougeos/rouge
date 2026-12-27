@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:31Z
+updated: 2026-12-27T19:35Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -39,3 +39,4 @@ For example, open the second volume of a USB disk in Files and choose a document
   - No state "checking" after a sleep. A disk whose port kept its power and that was not unplugged stays open as it was. In every other case it is gone before a person's program runs again, and comes back as newly attached.
   - The entry of such a disk in the list of vanished ones says that it happened during a sleep, so the desktop raises no alarm for it.
   - The folder of a volume is new at every opening.
+- 2026-12-27T19:35Z From Files' save dialog (T2176): between Files' choice and the framework's answer to the portal there is a moment in which a volume can close. The reconnect check of this task takes it in: a choice held before a volume closed is never answered with what a new opening of that disk has. A failure after the choice was handed over ends the request, as Files does it.
