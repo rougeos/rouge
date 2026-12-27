@@ -32,7 +32,8 @@ interface KeepAwakeTileProps {
 
 /** The one app's name, or how many there are. */
 function namesOf(apps: readonly KeepAwakeApp[]): Text {
-  return apps.length === 1 ? apps[0]!.name : t`${plural(apps.length, { one: "# app", other: "# apps" })}`;
+  const count = apps.length;
+  return count === 1 ? apps[0]!.name : t`${plural(count, { one: "# app", other: "# apps" })}`;
 }
 
 function untilWords(until: number): Text {
@@ -54,6 +55,7 @@ export const KeepAwakeTile: FC<KeepAwakeTileProps> = props => {
     return null;
   }
   const holding = apps.filter(app => !app.isStopped);
+  const asking = namesOf(apps);
   const status = holding.length > 0 ? namesOf(holding) : until !== undefined ? untilWords(until) : t`Off`;
   return (
     <QuickTile
@@ -61,7 +63,7 @@ export const KeepAwakeTile: FC<KeepAwakeTileProps> = props => {
       status={status}
       icon={coffee}
       state={holding.length > 0 || until !== undefined ? "on" : "off"}
-      menuLabel={apps.length > 0 ? t`Keep Awake Options for ${namesOf(apps)}` : undefined}
+      menuLabel={apps.length > 0 ? t`Keep Awake Options for ${asking}` : undefined}
       menu={apps.length > 0 ? [
         { value: HOUR, label: t`For 1 hour`, icon: clock, isChecked: until !== undefined },
         ...apps.map(app => ({ value: app.id, label: app.name, icon: appWindow, isChecked: !app.isStopped })),
