@@ -138,6 +138,7 @@ const App: FC = () => {
         <Button testID="do-edit" onPress={() => setDraft("File 1")}>Edit</Button>
       </Line>
       <Line>
+        <Button testID="do-forget" onPress={() => setDone("")}>Forget</Button>
         <Button testID="soon-remove-r5" onPress={soon(remove("r5"))}>Remove 5</Button>
         <Button testID="soon-remove-r9" onPress={soon(remove("r9"))}>Remove 9</Button>
         <Button testID="soon-shut-r6" onPress={soon(() => setShut(["r2", "r6"]))}>Shut 6</Button>

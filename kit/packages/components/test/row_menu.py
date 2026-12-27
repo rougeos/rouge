@@ -233,6 +233,7 @@ def keyboard(a):
     click(a, "t-r3"), modclick(a, "t-r4", "ctrl")
     rows = places(a, "r1", "r3", "r4", "r5")
     for name, keys in (("shift-f10", "shift+F10"), ("menu-key", "Menu")):
+        a.inspect.act("do-forget")
         key(keys)
         seen, menu, rings = opened(a), bounds(a, MENU), ringed(a, rows)
         check(f"row-menu.{name}.about-the-selection", seen == "r3+r4", seen)
@@ -253,6 +254,7 @@ def keyboard(a):
     is_shown, where = in_view(a, "t-list", "t-r4")
     check("row-menu.key.brings-the-row-into-view", away and seen == "r3+r4" and is_shown and is_under(menu, where[1]), {"was away": away, "about": seen, "menu": menu, "list, row": where})
     a.inspect.call("scroll", id="t-list", y=0)
+    a.inspect.act("do-forget")
     a.inspect.act("do-none")
     wait_for(lambda: out(a, "selected") == "")
     first = bounds(a, "t-r0")
