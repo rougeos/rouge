@@ -5,7 +5,7 @@ status: in-progress
 owner: t-org-research
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:09Z
+updated: 2026-12-27T04:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -65,3 +65,4 @@ Lean: 1
   - Signing in through a web page needs a browser engine before anybody has signed in. Kit would start with a code on our screen that is entered on a phone, which needs no engine; the page inside the setup later, and never on the lock screen.
   - A rule may shorten the time until the screen locks, never lengthen it.
   - With screen captures off, a window looks like one that keeps itself out: gray, with the reason (T1139).
+- 2026-12-27T04:23Z The owner's words on who this is for first, from their answer in T1665, are in spec 40 and D433: schools and organizations with less technical people, where ChromeOS would fit too, with native apps, good work offline and games. The five choices of this task stay open.

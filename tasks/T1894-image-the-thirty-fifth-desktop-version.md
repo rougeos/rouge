@@ -5,7 +5,7 @@ status: in-progress
 owner: t1-pin-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:20Z
+updated: 2026-12-27T04:22Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ Our image tests follow: those that press a shortcut, and those that count which 
 - 2026-12-27T03:44Z Pushed base/desktop-35 with [integrity:play] to judge G7's new step and G9. The play group took 22.4 min as a job in run 52039673601 (the group aims at about 15; splitting it is a separate piece).
 - 2026-12-27T04:19Z Run 52052325735 is green: G7-G15, X1-X3 and G17-G22 pass. G7's new end takes 13 s after the second sign-in; no crash of Tasks in serial-G7. The play group takes 19.5 min now as a job (22.4 in run 52039673601); splitting it is a separate piece. Time written in os/docs/ci.md, committed locally, not pushed.
 - 2026-12-27T04:20Z The thirty-fifth desktop version passes its desktop tests on an image: Command as the shortcut key, and an app that was open opens again at the next sign-in. It is in the ninth joint branch.
+- 2026-12-27T04:22Z The Store's reading in F14 was red in the only run that had it, by our test's fault, and its repair was tried locally only. That part now runs by itself on the image of 52052325735: accounts 52056170030, part FP.

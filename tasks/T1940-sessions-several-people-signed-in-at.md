@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:16Z
+updated: 2026-12-27T04:22Z
 parent: T1939
 ---
 
@@ -45,3 +45,4 @@ What is missing:
 - 2026-12-27T04:16Z started
 - 2026-12-27T04:16Z assigned: t1940-trial
 - 2026-12-27T04:16Z Trial started: an image test (G27) with two people signed in, on branch base/two-people.
+- 2026-12-27T04:22Z The test G27 is written and passes its local checks; it waits for main's image run to end before its first push.

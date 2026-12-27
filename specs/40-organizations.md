@@ -8,6 +8,12 @@ The owner, 2026-12-27:
 
 > "Part of the vision: super easy enterprise/school provisioning and management. Things like creating USB keys for install that are pre-linked to an org. Locking down some features. Preconfiguring SSO/passkeys at the system level so that the user is already authenticated in all websites, etc. Let's do some research on what people find lacking in Microsoft/Apple solutions today, and zero in on that."
 
+The same day, on who it is for first (T1665, about the pages of the public site):
+
+> "I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support."
+
+Two parts of that are not there yet. That only the system's own programs run outside the sandbox is decided and not enforced ([D438](../decisions/D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md)), and there is no passkey store.
+
 ## 2. What people lack today
 
 From two web searches in late December 2026, not a survey. **High**: several separate places, some pages read. **Medium**: fewer places, or partly repaired. **Low**: search excerpts only.

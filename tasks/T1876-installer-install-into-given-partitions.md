@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:17Z
+updated: 2026-12-27T04:23Z
 parent: T1619
 ---
 
@@ -66,3 +66,5 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T03:44Z A power cut before every early command was tried on small file-backed disks (512 and 4096-byte sectors): the next run takes each state, and the start-up partition's other files are the same. Waiting for the TEST image of run 52049081658, then I15 on it.
 - 2026-12-27T04:12Z The review round was read whole and accepted. A new wait for the TEST image of run 52049081658 is set, with an end after 90 minutes; then part IG on it.
 - 2026-12-27T04:17Z Part IG is started by hand on the TEST image of run 52049081658: run 52055678115, with the test as pushed. The new cuts come with the next push.
+- 2026-12-27T04:23Z The image run 52049081658 ended: both x86_64 image jobs passed; its red lint is the old check of the image policy, repaired since and merged here.
+  - The review round is pushed (7a460e108): run 52056199774 builds its images. Part IG on the earlier image goes on (run 52055678115).
