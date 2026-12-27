@@ -3761,10 +3761,18 @@ def held_by(path):
     return got.hexdigest()
 
 
-def damaged_stick(tid, text):
-    """An overlay of A.stick_second with one bit of its only TEXT flipped, on
-    the disk, below the file system. As a USB stick that gives 30 MB/s."""
+def damaged_stick(tid):
+    """An overlay of A.stick_second with one bit flipped on the disk, below the
+    file system: for I17 in a file of both systems that the stick itself does
+    not use, for I18 in the second system's own boot image. As a USB stick that
+    gives 30 MB/s."""
+    with open(os.path.join(HERE, "..", "files", "update", "rouge-update"), "rb") as f:
+        text = f.read().splitlines()[1]
     with open(A.stick_second, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
+        if tid == "I18":
+            word = b"rouge.installer.nvidia="
+            at = m.find(word) + len(word)
+            text = b"composefs.digest=v1-sha512-12:" + m[at:at + 128]
         at = m.find(text)
         if at < 0 or m.find(text, at + 1) >= 0:
             raise RuntimeError(f"{text!r} is not once on the stick")
@@ -3777,15 +3785,10 @@ def damaged_stick(tid, text):
 def t_damaged():
     """I17 and I18 (task T2016): the stick of I16 with one damaged byte."""
     from integrity import Verdicts
-    with open(os.path.join(HERE, "..", "files", "update", "rouge-update"), "rb") as f:
-        # A file of both systems that the stick itself does not use.
-        standard = f.read().splitlines()[1]
-    # What the image two has and A has not.
-    own = b"# install-test two\n"
     V = Verdicts({"I17": ["a quick person gets a plan", "Start waits for the stick", "the damage is told before the erase",
                           "nothing more is offered", "switched off", "the disk holds what it held"],
                   "I18": ["told where that system is needed", "not told where it is not", "with little memory", "switched off"]})
-    for tid, text, memory in (("I17", standard, 6144), ("I18", own, 1024)):
+    for tid, memory in (("I17", 6144), ("I18", 1024)):
         target = os.path.join(A.work, f"{tid}.raw")
         with open(target, "wb") as f:
             f.truncate(62 * 10 ** 9 // 4096 * 4096)
@@ -3794,7 +3797,7 @@ def t_damaged():
                 f.write(os.urandom(1 << 20))
         try:
             before = held_by(target)
-            disk, opts, usb = damaged_stick(tid, text)
+            disk, opts, usb = damaged_stick(tid)
             m = Machine(tid, disk, memory=memory, **opts,
                         extra_args=[*usb, "-drive", f"file={target},format=raw,if=none,id=t,discard=unmap",
                                     "-device", f"nvme,serial={tid.lower()}-t,drive=t"] + stick_guest(tid))

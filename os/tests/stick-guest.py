@@ -399,11 +399,13 @@ def second():
     _, why = call("Start", plan=p.get("plan", ""))
     s, seen, took = watched(2400)
     steps = [x[1] for x in seen]
-    say("the stick is read before the erase", "checking" in steps and "erasing" in steps
-        and all(x[2] is None for x in seen if x[1] != "checking"), told(seen))
+    log = journal()
+    read, erased = log.find("the stick was read whole"), log.find("erasing /dev/")
+    say("the stick is read before the erase", 0 <= read < erased and "checking" in steps
+        and all(x[2] is None for x in seen if x[1] != "checking"), f"{told(seen)}; {log[max(read, 0):].splitlines()[:1]}")
     say("installed", why is None and s["state"] == "installed",
         f"{why or ''} {s['state']} {s.get('note')} after {took:.0f} s ({told(seen)})"
-        + ("" if s["state"] == "installed" else f": {journal().strip()[-1500:]!r}"))
+        + ("" if s["state"] == "installed" else f": {log.strip()[-1500:]!r}"))
     print(f"{ID}: the service's journal, with its times:\n{journal('-o', 'short-monotonic')}", flush=True)
 
 
