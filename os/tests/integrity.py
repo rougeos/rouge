@@ -25,6 +25,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import traceback
@@ -4679,7 +4680,7 @@ def g12_starts(v, uid, mgr, rcrun, checks, ev):
         f.get("podman_in_app") == "2" and f.get("podman_outside") == "2")
 
 
-def g14_picture(v, user, checks, ev):
+def g14_picture(v, user, checks, ev, asked_to_crash):
     """G14: os/tests/now-playing-guest.py, with the tests' Flatpak app that G10 installed."""
     t0 = time.time()
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "now-playing-guest.py"), "/run/g7/now-playing-guest.py")
@@ -4688,6 +4689,7 @@ def g14_picture(v, user, checks, ev):
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
         ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+        asked_to_crash.update(r["seen"].get("a crash", {}).get("killed", []))
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
@@ -5244,19 +5246,54 @@ def last_words(v, unit):
     """What a program of the session that ended too early leaves to read (T1583,
     T863). `unit` is its service in the user's manager, or the start of its
     name for one with an instance. Of each such service: its core dumps (when,
-    by which signal, as what) and the last lines of the processes that dumped;
+    by which signal, as what; their stacks are `crashes`') and the last lines of the processes that dumped;
     then its own lines among the manager's, which say its result and its exit
     status (none of an end means status 0), and those of the session's unit."""
     _, t = v.run("n=0; for u in $(for f in USER_UNIT _SYSTEMD_USER_UNIT COREDUMP_USER_UNIT; do journalctl -q -F $f; done | "
                  f"sort -u | awk -v u='{unit}' 'index($0, u) == 1' | head -4); do n=1; echo \"-- $u\"; "
                  "journalctl -b -q COREDUMP_USER_UNIT=$u --no-pager -o verbose | grep -a -E "
-                 "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
+                 "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=' | cut -c1-240 | head -60; "
                  "for p in $(journalctl -b -q COREDUMP_USER_UNIT=$u -o cat --output-fields=COREDUMP_PID | head -3); do "
                  "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
                  "echo '-- the unit and the session then'; journalctl -b -q --no-pager -o short-precise USER_UNIT=$u "
                  "+ _SYSTEMD_USER_UNIT=$u + UNIT=rouge-session@s1.service | tail -40 | cut -c1-300; done; "
                  f"[ $n = 1 ] || echo 'the journal has no unit {unit}'", timeout=60)
     return t.strip()
+
+
+def cores_drive():
+    """An empty drive for the cores of a machine's crashed programs: its file
+    and QEMU's arguments for it."""
+    path = os.path.join(A.work, "cores.raw")
+    with open(path, "wb") as f:
+        f.truncate(384 << 20)
+    return path, ["-drive", f"file={path},format=raw,if=none,id=cores",
+                  "-device", "virtio-blk-pci,drive=cores,serial=cores"]
+
+
+# systemd-coredump may still be at work on the last one.
+CORES_WRITTEN = ("for i in $(seq 60); do systemctl list-units -q --plain --state=activating,active "
+                 "'systemd-coredump@*' | grep -q . || break; sleep 1; done")
+
+
+def crashes(v, drive, asked, checks):
+    """What the people's programs that crashed in this boot leave (task
+    T1888): the text for the report, "none" with no crash, the cores of ours
+    in OUT/cores (os/tests/crash-guest.py, which says which), and the check
+    that none of ours crashed but those a test `asked` for, by process ID."""
+    _, out = v.run(f"{CORES_WRITTEN}; journalctl -b -q -o cat "
+                   "--output-fields=COREDUMP_PID MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 | head -1", timeout=90)
+    if not out.strip():
+        checks["none of our programs crashed"] = True
+        return "none"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash-guest.py"), "/run/crash-guest.py")
+    _, out = v.run("python3 -I /run/crash-guest.py /dev/disk/by-id/virtio-cores 2>&1", timeout=300)
+    with contextlib.suppress(tarfile.ReadError), tarfile.open(drive) as tar:
+        for m in tar:
+            if m.isfile() and re.fullmatch(r"core-\d+\.zst", m.name):
+                tar.extract(m, os.path.join(A.out, "cores"), filter="data")
+    checks["none of our programs crashed"] = set(re.findall(r"^ours: (\d+)$", out, re.M)) <= asked
+    return out
 
 
 def t_play():
@@ -5298,7 +5335,9 @@ def t_play():
     not here."""
     import random
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
-    crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
+    crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
+            "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
+            "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
             "one of com.rougeos.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
@@ -5641,7 +5680,9 @@ def t_play():
     except Exception as e:  # noqa: BLE001 - the registry's trouble is not the image's
         main_was = f"not fetched: {type(e).__name__}: {e}"
     d = overlay("G7")
-    v = vm(d, "G7", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+    cores, cores_args = cores_drive()
+    asked_to_crash = set()      # by process ID: G14's artwork program and, last, Files, both with SIGABRT
+    v = vm(d, "G7", extra_args=[*cores_args, "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                                 "-qmp", f"unix:{qsock},server=on,wait=off", *main_disk])
     ev, checks = [], {}
@@ -5762,6 +5803,13 @@ def t_play():
             record("G22", title22, crit22, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
+        # A core is written unpacked before it is read and compressed, and /var here is a small one in memory:
+        # a folder of the disk takes its place, before there is a session (T1888). In
+        # the homes' subvolume: /home itself is 1 MiB of memory.
+        _, o = v.run("install -d -m 755 /var/lib/rouge/homes/.test-cores && mount --bind /var/lib/rouge/homes/.test-cores /var/lib/systemd/coredump && "
+                     "echo free=$(df -BM --output=avail /var/lib/systemd/coredump | tail -1 | tr -dc 0-9)", check=True)
+        checks["cores are written to the disk, with 2 GB free"] = int(vmtest.Facts(o).get("free")) >= 2048
+        ev.append(f"--- MiB free where cores are written: {vmtest.Facts(o).get('free')}")
 
         # G8: Files' installed files, before the session (as root).
         with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
@@ -6952,7 +7000,7 @@ def t_play():
             and str(f10a.get("NRestarts", "")).isdigit())
 
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
-        g14_picture(v, u, checks14, ev14)
+        g14_picture(v, u, checks14, ev14, asked_to_crash)
         g18_awake(v, u, checks18, ev18)
         g19_compositor(v, u, checks19, ev19)
         g21_offered(v, u, checks21, ev21)
@@ -7371,10 +7419,29 @@ def t_play():
             focused == ["com.rougeos.Files"] and ok_w and not any(is_files(w) for w in shut))
         ev.append(f"--- after the logo key and W: {json.dumps(shut)[:2000]} {error}")
         ev.append(f"--- from the second sign-in to here: {round(time.time() - t_again)} s")
+
+        # The way a crash is read, proven in every full run (T1888), last so that no
+        # check needs Files after it: its unit started if it is not running, ended
+        # with SIGABRT, its core written. The report is of the whole boot, so of
+        # both sign-ins.
+        t = time.time()
+        _, o = v.run(f"{mgr} systemctl --user start {files_unit}; p=$({mgr} systemctl --user show -P MainPID {files_unit}); "
+                     f"echo pid=$p; [ \"${{p:-0}}\" != 0 ] && kill -ABRT $p; sleep 2; {CORES_WRITTEN}", timeout=120)
+        aborted = vmtest.Facts(o).get("pid")
+        asked_to_crash.add(aborted)
+        ev.append(f"--- Files ({aborted}) ended with SIGABRT, its core written: {round(time.time() - t, 1)} s")
+        report = crashes(v, cores, asked_to_crash, checks)
+        ev.append(f"--- programs of a person's that crashed:\n{report}")
+        its = next((p for p in report.split("=== ") if p.startswith(f"process {aborted} ")), "")
+        checks["a crash made on purpose leaves its stack, through node and our module, and its core"] = (
+            "(node + 0x" in its and "(kit_node_host.node + 0x" in its
+            and os.path.exists(os.path.join(A.out, "cores", f"core-{aborted}.zst")))
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
         checks["harness"] = False
+        with contextlib.suppress(Exception):
+            ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores, asked_to_crash, checks)}")
         with contextlib.suppress(Exception):
             v.stop()
         checks8["harness"] = False

@@ -154,7 +154,7 @@ pub fn spawn_wayland_idle_thread(
             if std::env::var_os("WAYLAND_SOCKET").is_none()
                 && std::env::var_os("WAYLAND_DISPLAY").is_none()
             {
-                eprintln!(
+                log!(
                     "rouge-power: Wayland idle notices unavailable (WAYLAND_DISPLAY and WAYLAND_SOCKET are unset); continuing without idle dim"
                 );
                 return;
@@ -162,7 +162,7 @@ pub fn spawn_wayland_idle_thread(
             let conn = match Connection::connect_to_env() {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!(
+                    log!(
                         "rouge-power: Wayland idle notices unavailable (connect: {e}); continuing without idle dim"
                     );
                     return;
@@ -183,7 +183,7 @@ pub fn run_wayland_thread_with_conn(
 ) {
     let res = run_wayland_blocking(conn, timeout_rx, &events_tx, shutdown_rx);
     if let Err(reason) = res {
-        eprintln!(
+        log!(
             "rouge-power: Wayland idle connection ended ({reason}); restoring keyboard backlight"
         );
         // Point 15: never leave the keyboard stuck dark when Wayland drops.

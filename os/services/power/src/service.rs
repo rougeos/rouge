@@ -157,10 +157,10 @@ pub async fn run_service_loop(
                         engine.on_inactive_session_race(t);
                     }
                     LogindEvent::Write(WriteReport::Failed { target, message }) => {
-                        eprintln!("rouge-power: SetBrightness({target:?}) failed: {message}");
+                        log!("rouge-power: SetBrightness({target:?}) failed: {message}");
                     }
                     LogindEvent::BusDisconnected => {
-                        eprintln!("rouge-power: system D-Bus connection closed; exiting for restart");
+                        log!("rouge-power: system D-Bus connection closed; exiting for restart");
                         exit_failure = true;
                         break;
                     }
@@ -181,7 +181,7 @@ pub async fn run_service_loop(
                     SensorEvent::NoData => engine.on_als_no_data(t),
                     SensorEvent::Unavailable => engine.on_als_unavailable(t),
                     SensorEvent::BusDisconnected => {
-                        eprintln!("rouge-power: sensor D-Bus connection closed; exiting for restart");
+                        log!("rouge-power: sensor D-Bus connection closed; exiting for restart");
                         exit_failure = true;
                         break;
                     }
@@ -234,10 +234,10 @@ pub async fn run_service_loop(
         {
             Ok(()) => {}
             Err(CommitError::NotSaved(e)) => {
-                eprintln!("rouge-power: failed to flush pending state.json on shutdown: {e}");
+                log!("rouge-power: failed to flush pending state.json on shutdown: {e}");
             }
             Err(CommitError::Unsure(e)) => {
-                eprintln!("rouge-power: unsure state.json flush on shutdown: {e}");
+                log!("rouge-power: unsure state.json flush on shutdown: {e}");
                 exit_failure = true;
             }
         }

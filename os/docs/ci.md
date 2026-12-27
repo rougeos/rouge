@@ -215,6 +215,20 @@ For whoever publishes a version. A computer that was off for months goes from an
 
 A run started by hand with a variant and `variant-only=true` runs the plan and the variant job, nothing else (task T320): `gh workflow run base.yml --ref <branch> -f variant=<name> -f variant-only=true`. The x86_64 image job skips itself on that input; the plan skips every job it decides (`VARIANT=<name> VARIANT_ONLY=true os/tools/ci-plan show <ref> workflow_dispatch` prints it); the lab, the dev jobs and the tags skip because their images did not run. `variant-only` without a variant stops the plan with an error. The variant job builds the generic owners map it compares with on its own, so it needs no other job. How a variant is built: [hardware-variant.md](hardware-variant.md).
 
+## A crash of our programs in an image test
+
+The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build id of each of our modules it had mapped, or the file's SHA-256 where it has none (our Rust programs). Each is given with the last lines it wrote, which is where a panic says itself. The kernel's own lines on the machine's faults follow them: module and offset of a segmentation fault, core or not. The cores of our programs are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password, nor the secrets service's. A crash of one of ours makes G7 red.
+
+The machine writes its cores to a folder of its disk, not to `/var`, which there is in memory and too small: a core cut short has no stack, or is not kept. To show that the way still works, G7 ends Files with `SIGABRT` last and checks the stack and the core. `os/tests/crash-guest.py` is what reads them.
+
+Node's own stack can be missing, with only the core beside the results, or both can be: what systemd-coredump said is printed after the crashes.
+
+Names and lines for an offset come from the unstripped module of the same build:
+
+- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id, or the SHA-256 of the stripped file. The compositor has full debug information (freedesktop-sdk's Rust flags ask for it), Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
+- The framework's native module (`kit/node-host.bst`): names and lines, `usr/lib/debug` of the same artifact, the same way. GitHub's cache keeps `main`'s artifact only until `main` has built a newer module, so for an older image build the element again at its commit (about 20 minutes).
+- freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
+
 ## A red run on main: run the failed jobs again
 
 When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):

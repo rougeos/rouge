@@ -604,7 +604,7 @@ def crash(player):
         if entries or time.monotonic() > end:
             break
         time.sleep(1)
-    SEEN["a crash"] = {"the run": run, "answer": got[:40].decode("latin-1"), "limits": sorted(set(limits)), "kept": sorted(kept() - before),
+    SEEN["a crash"] = {"the run": run, "killed": ours, "answer": got[:40].decode("latin-1"), "limits": sorted(set(limits)), "kept": sorted(kept() - before),
                        "the handler": [str(e.get("MESSAGE"))[:200] for e in entries], "judged by the handler": here}
     CHECKS["a crash: no process of the run may leave a file of its memory"] = len(limits) >= 3 and set(limits) == {("0", "0")}
     CHECKS["a crash: the connection closes, and no file is kept"] = bool(ours) and got == b"" and kept() == before
