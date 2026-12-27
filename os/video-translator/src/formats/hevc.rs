@@ -110,7 +110,7 @@ impl Format for Hevc {
         let picture: PictureParametersHevc =
             read(&sent.picture).ok_or(Fault::Broken("the picture's parameters"))?;
         let sps = sequence(&picture, &film)?;
-        let dpb = Dpb::new(&picture, references)?;
+        let mut dpb = Dpb::new(&picture, references)?;
         if dpb.has_stand_in && !self.had_stand_in {
             self.had_stand_in = true;
             say(format_args!(
@@ -135,6 +135,14 @@ impl Format for Hevc {
         {
             return Err(Fault::Broken("slices of several picture parameter sets"));
         }
+        // The reference set is the same for all of them too, and the lists start from it.
+        let with_lists = slices
+            .iter()
+            .find(|it| it.header.kind < SLICE_I && !it.header.is_dependent);
+        dpb.order_long_term(
+            &first.header.long_term,
+            with_lists.map_or(&[], |it| &it.sent.lists[0]),
+        );
         let pps = picture_set(&picture, first.header.picture_set)?;
         let decode = decode_params(&picture, &dpb, first);
 
@@ -609,11 +617,32 @@ impl Dpb {
             });
         }
         // A film tells its short-term references from the nearest to the farthest (7.4.8), and
-        // libva's list has lost that order. The long-term ones stay as the player listed them.
+        // libva's list has lost that order. For the long-term ones: `order_long_term`.
         let order = |place: &u8| dpb.entries[*place as usize].pic_order_cnt_val;
         dpb.before.sort_by_key(|it| std::cmp::Reverse(order(it)));
         dpb.after.sort_by_key(order);
         Ok(dpb)
+    }
+
+    /// Puts the long-term ones in the order in which the slice's header names them (7.4.7.1, 8.3.2):
+    /// first those that it takes from the film's sequence, then its own. libva does not carry the
+    /// sequence's. The slice's first list shows their order, unless it was changed.
+    fn order_long_term(&mut self, named: &[Named], list: &[u8]) {
+        let mut left = std::mem::take(&mut self.long_term);
+        let own: Vec<u8> = named
+            .iter()
+            .filter_map(|name| {
+                let is_it = |place: &u8| name.is(self.entries[*place as usize].pic_order_cnt_val);
+                Some(left.remove(left.iter().position(is_it)?))
+            })
+            .collect();
+        let listed = |place: &u8| {
+            let is_it = |from: &u8| self.places.get(*from as usize) == Some(&Some(*place));
+            list.iter().position(is_it).unwrap_or(usize::MAX)
+        };
+        left.sort_by_key(listed);
+        left.extend(own);
+        self.long_term = left;
     }
 
     /// The pictures this one may refer to (7.4.7.2, NumPicTotalCurr).
@@ -838,15 +867,34 @@ impl<'a> SentSlice<'a> {
             flags: flags(&[
                 (is_set(6), HEVC_SLICE_SAO_LUMA),
                 (is_set(7), HEVC_SLICE_SAO_CHROMA),
-                (is_set(8), HEVC_SLICE_MVD_L1_ZERO),
-                (is_set(9), HEVC_SLICE_CABAC_INIT),
+                // Players leave the last slice's values where a slice has none.
+                (has_second && is_set(8), HEVC_SLICE_MVD_L1_ZERO),
+                (has_first && is_set(9), HEVC_SLICE_CABAC_INIT),
                 (is_set(10), HEVC_SLICE_TEMPORAL_MVP_ENABLED),
                 (is_set(11), HEVC_SLICE_DEBLOCKING_FILTER_DISABLED),
-                (is_set(12), HEVC_SLICE_COLLOCATED_FROM_L0),
+                // Without a choice it is the first list (7.4.7.1).
+                (
+                    !has_second || !is_set(10) || is_set(12),
+                    HEVC_SLICE_COLLOCATED_FROM_L0,
+                ),
                 (is_set(13), HEVC_SLICE_LOOP_FILTER_ACROSS_SLICES_ENABLED),
             ]),
             ..Default::default()
         })
+    }
+}
+
+/// How a slice's header names a long-term reference of its own: by the lowest bits of its order
+/// count, or by all of them.
+#[derive(Debug, PartialEq, Eq)]
+struct Named {
+    order: i32,
+    bits: i32,
+}
+
+impl Named {
+    fn is(&self, order: i32) -> bool {
+        order & self.bits == self.order
     }
 }
 
@@ -866,6 +914,8 @@ struct Header {
     /// Bits of st_ref_pic_set() and of the long-term part, as they stand in the header.
     short_term_bits: u16,
     long_term_bits: u16,
+    /// Those that the slice refers to and names itself.
+    long_term: Vec<Named>,
     /// NumDeltaPocs of the set that this slice's own set is told from (7.4.8).
     pictures_of_base_set: u8,
     entry_points: Vec<u32>,
@@ -931,7 +981,7 @@ impl Header {
                 }
                 if slices(1) {
                     let from = bits.position();
-                    long_term_set(&mut bits, picture, order_bits)?;
+                    header.long_term = long_term_set(&mut bits, picture)?;
                     header.long_term_bits = (bits.position() - from) as u16;
                 }
                 has_temporal = slices(2) && bits.flag()?;
@@ -967,7 +1017,10 @@ impl Header {
         while bits.position() & 7 != 0 {
             bits.skip(1)?;
         }
-        header.size = bits.position() / 8 + bits.removed();
+        // The slice's data is handed over with its added bytes, so they count in an offset into it.
+        // That is our reading of the kernel's page; the other one is a build for tests.
+        let is_counted = !cfg!(feature = "offset-as-read");
+        header.size = bits.position() / 8 + if is_counted { bits.removed() } else { 0 };
         Ok(header)
     }
 
@@ -996,7 +1049,10 @@ impl Header {
     }
 }
 
-fn long_term_set(bits: &mut Bits, picture: &PictureParametersHevc, order_bits: usize) -> Result<(), Fault> {
+fn long_term_set(bits: &mut Bits, picture: &PictureParametersHevc) -> Result<Vec<Named>, Fault> {
+    let order_bits = picture.log2_max_pic_order_cnt_lsb_minus4 as u32 + 4;
+    let lowest = (1i32 << order_bits) - 1;
+    let current = picture.current.order_count;
     let known = picture.num_long_term_ref_pic_sps as u32;
     let from_film = if known > 0 { bits.exp_golomb()? } else { 0 };
     let own = bits.exp_golomb()?;
@@ -1004,17 +1060,31 @@ fn long_term_set(bits: &mut Bits, picture: &PictureParametersHevc, order_bits: u
     if from_film > 32 || own > 32 {
         return Err(Fault::Broken("a slice's long-term references"));
     }
+    let mut named = Vec::new();
+    let mut cycles = 0i32;
     for at in 0..from_film + own {
-        bits.skip(if at < from_film {
-            width_of(known) as usize
+        let mut name = None;
+        if at < from_film {
+            bits.skip(width_of(known) as usize)?;
         } else {
-            order_bits + 1
-        })?;
-        if bits.flag()? {
-            bits.exp_golomb()?;
+            let order = bits.number(order_bits)? as i32;
+            name = bits.flag()?.then_some(Named { order, bits: lowest });
         }
+        // DeltaPocMsbCycleLt (7-52): counted on from the one before, in each of the two parts.
+        if at == from_film {
+            cycles = 0;
+        }
+        if bits.flag()? {
+            cycles = cycles.wrapping_add(bits.exp_golomb()? as i32);
+            if let Some(it) = &mut name {
+                let above = current.wrapping_sub(cycles.wrapping_shl(order_bits));
+                it.order |= above & !lowest;
+                it.bits = !0;
+            }
+        }
+        named.extend(name);
     }
-    Ok(())
+    Ok(named)
 }
 
 /// From the filter flags to the loop filter: read only to find where the entry points start.
@@ -1697,5 +1767,92 @@ mod tests {
             (slice.pic_struct, decode.dpb[0].field_pic, decode.dpb[1].field_pic),
             (1, 2, 0)
         );
+    }
+    #[test]
+    fn long_term_references_go_as_the_header_names_them() {
+        let mut picture: PictureParametersHevc = zeroed();
+        picture.current.order_count = 0x250;
+        picture.log2_max_pic_order_cnt_lsb_minus4 = 4;
+        picture.num_long_term_ref_pic_sps = 4;
+        // Two that the film's sequence names. Of its own: one by its lowest bits, one that is not used
+        // now, and two by all bits, the second counted on from the first.
+        let header = Writer::default()
+            .golomb(2)
+            .golomb(4)
+            .bits(3, 2)
+            .bits(0, 1)
+            .bits(0, 2)
+            .bits(1, 1)
+            .golomb(9)
+            .bits(0x40, 8)
+            .bits(0b10, 2)
+            .bits(0x41, 8)
+            .bits(0b00, 2)
+            .bits(0x20, 8)
+            .bits(0b11, 2)
+            .golomb(1)
+            .bits(0x20, 8)
+            .bits(0b11, 2)
+            .golomb(1)
+            .end();
+        let named = long_term_set(&mut Bits::new(&header), &picture).unwrap();
+        let by_all = |order| Named { order, bits: !0 };
+        assert_eq!(
+            named,
+            [
+                Named {
+                    order: 0x40,
+                    bits: 0xff
+                },
+                by_all(0x120),
+                by_all(0x20)
+            ]
+        );
+
+        // As a player lists them, in the order that they lie in its memory.
+        let references = [0x20, 0x111, 0x120, 0x240, 0x222];
+        for (to, order) in picture.references.iter_mut().zip(references) {
+            *to = PictureHevc {
+                surface: order as u32,
+                order_count: order,
+                flags: PICTURE_HEVC_RPS_LT_CURR | PICTURE_HEVC_LONG_TERM_REFERENCE,
+                ..zeroed()
+            };
+        }
+        for it in &mut picture.references[references.len()..] {
+            it.surface = INVALID_SURFACE;
+        }
+        let known = References::new(references.map(|it| (it as u32, it as u64)));
+        let mut dpb = Dpb::new(&picture, &known).unwrap();
+        // The slice's list names the sequence's two first, the later one before the other.
+        dpb.order_long_term(&named, &[4, 1, 3, 2, 0]);
+        assert_eq!(dpb.long_term, [4, 1, 3, 2, 0]);
+        // Without a list they stay as they were, before the slice's own.
+        let mut dpb = Dpb::new(&picture, &known).unwrap();
+        dpb.order_long_term(&named, &[]);
+        assert_eq!(dpb.long_term, [1, 4, 3, 2, 0]);
+    }
+
+    #[test]
+    fn a_slices_flags_are_those_that_its_kind_has() {
+        let mut film = start::recording();
+        // Motion from the second list, both of these tools: a player leaves them from an earlier slice.
+        let left = 1u32 << 8 | 1 << 9;
+        for (_, sent) in &mut film.pictures {
+            let at = std::mem::offset_of!(SliceParametersHevc, flags);
+            for slice in &mut sent.slices {
+                let mut flags = u32::from_le_bytes(slice.parameters[at..at + 4].try_into().unwrap());
+                flags = (flags | left) & !(1 << 12);
+                slice.parameters[at..at + 4].copy_from_slice(&flags.to_le_bytes());
+            }
+        }
+        let theirs = HEVC_SLICE_MVD_L1_ZERO | HEVC_SLICE_CABAC_INIT | HEVC_SLICE_COLLOCATED_FROM_L0;
+        let flags: Vec<u64> = played(&film, 600)
+            .into_iter()
+            .map(|it| given::<HevcSliceParams>(&it.unwrap(), HEVC_SLICE_PARAMS)[0].flags & theirs)
+            .collect();
+        let of_p = HEVC_SLICE_CABAC_INIT | HEVC_SLICE_COLLOCATED_FROM_L0;
+        let of_b = HEVC_SLICE_MVD_L1_ZERO | HEVC_SLICE_CABAC_INIT;
+        assert_eq!(flags, [HEVC_SLICE_COLLOCATED_FROM_L0, of_p, of_b]);
     }
 }

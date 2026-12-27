@@ -61,9 +61,10 @@ pub struct Film {
     pub depth: u8,
 }
 
-/// The most samples in a picture: HEVC's level 6.2 (H.265, table A.8), 8192 x 4352.
+/// The most samples in a picture, by HEVC's level 6.2 (H.265, table A.8): 8192 x 4352, or a long strip,
+/// whose side may be the root of eight times that (A.4.1).
 pub const MOST_SAMPLES: u32 = 35_651_584;
-pub const LONGEST_SIDE: u32 = 8192;
+pub const LONGEST_SIDE: u32 = 16_888;
 
 impl Film {
     /// Holds the size against our own limits, before the kernel hears of it.

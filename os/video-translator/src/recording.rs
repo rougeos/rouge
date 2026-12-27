@@ -97,6 +97,20 @@ pub fn write_film(film: &Film) -> Vec<u8> {
         .collect()
 }
 
+/// A new file for a film, with its beginning written, in the folder that `VIDEO_TRANSLATOR_RECORD`
+/// names.
+#[cfg(feature = "record")]
+pub fn recorder(film: &Film) -> Option<std::fs::File> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let number = COUNT.fetch_add(1, Ordering::Relaxed);
+    let folder = std::path::PathBuf::from(std::env::var_os("VIDEO_TRANSLATOR_RECORD")?);
+    let mut file = std::fs::File::create(folder.join(format!("{}-{number}", std::process::id()))).ok()?;
+    file.write_all(&write_film(film)).ok()?;
+    Some(file)
+}
+
 /// The bytes for one picture after it.
 pub fn write_picture(surface: u32, sent: &Sent) -> Vec<u8> {
     let mut out = surface.to_le_bytes().to_vec();

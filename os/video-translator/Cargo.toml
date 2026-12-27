@@ -21,6 +21,11 @@ by-picture = []
 few-places = []
 # The first film's decoder stops answering, and its closing never ends.
 silent = []
+# Writes down what the player sends, one file a film, in the folder VIDEO_TRANSLATOR_RECORD.
+record = []
+# The offset to a slice's data without the bytes added against start codes: the other reading of the
+# kernel's page (README.md, "What only a decoder can show").
+offset-as-read = []
 
 [dependencies]
 libc = "0.2"

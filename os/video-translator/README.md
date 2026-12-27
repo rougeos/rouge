@@ -24,7 +24,7 @@ parameters of 8-bit films on every change. The public conformance films are stil
   libva's headers and documentation, and the formats' specifications. Whoever works here does not
   read the source of other programs that do this job, nor copies from media libraries or kernel
   drivers. What was taken from headers is in `NOTICE`.
-- **Sizes are checked before the kernel is asked:** no side above 8,192 samples, and no picture
+- **Sizes are checked before the kernel is asked:** no side above 16,888 samples, and no picture
   above 35,651,584 samples (HEVC's level 6.2). The decoder's own limits come after that, from the
   decoder.
 
@@ -135,10 +135,10 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   folder names the decoder's kernel driver, and the script opens that driver's two files only: on
   such a computer another video file may be a camera.
 
-Still to come: **recordings.** A recorder writes down what a player sends, in the form of
-`src/recording.rs`, and `Recording::play` hands it to a format. A recording holds pieces of its
-film, so none is kept here: a script makes them again from the public conformance films, fetched by
-checksum.
+**Recordings.** The build with the feature `record` writes down what a player sends, one file a film, in
+the folder that `VIDEO_TRANSLATOR_RECORD` names. `RECORDINGS=FOLDER cargo test --test replay -- --ignored`
+translates them again without a decoder. That is for a film that goes wrong on another computer. A
+recording holds the film's own data, so none is kept here.
 
 ### HEVC: what libva does not carry
 
@@ -167,7 +167,7 @@ Scaling lists always come from the player, the format's default ones too. libva'
 At the opening, so the player goes on with the processor:
 
 - a profile other than Main and Main 10, or one that the decoder does not list;
-- a depth or a size that the decoder does not take, or a side above 8,192 samples;
+- a depth or a size that the decoder does not take, or a side above 16,888 samples;
 - a decoder without the controls that the format needs;
 - a fifth decoder in one player when four before it have stopped answering.
 
@@ -186,6 +186,15 @@ decoding for it. The decoder is told which field it is.
 
 "Full" support of a format means that each public conformance film either passes or is refused,
 with the reason written beside it. None fails.
+
+## What only a decoder can show
+
+- **HEVC: `data_byte_offset` of a slice whose header holds bytes added against start codes.** The
+  kernel's page says "offset (in byte) to the video data in the current slice data". The slice's data is
+  handed over with its added bytes, so we count them. GStreamer leaves them out, as libva does in its own
+  field of the like (`va_dec_hevc.h`). None of the public conformance films has such a header, so nobody
+  may have noticed. `tests/widen-entries` makes a film that has (`added`), and the build with the feature
+  `offset-as-read` has the other reading. `tests/real-decoder` tries both.
 
 ## Not done
 

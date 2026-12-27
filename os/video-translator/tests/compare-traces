@@ -9,17 +9,26 @@ reason.
 Usage: compare-traces FORMAT OURS THEIRS [first]
 With "first", only the first slice of each picture: the virtual decoder traces
 no more of a request that holds them all.
+OPEN_FIELD in the environment names one more field that may differ in this film.
 Exit status: 0 the same but for MAY_DIFFER; 1 different, or nothing to compare.
 """
 import collections
+import os
 import re
 import sys
 
 NOT_IN_LIBVA = "libva does not carry it; it is for the order of display, which the player keeps"
+KEPT = "GStreamer leaves out some pictures that this one does not use; we name all that the player lists"
 MAY_DIFFER = {
     "sps_max_num_reorder_pics": NOT_IN_LIBVA + ". Given: the most there can be",
     "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
+    "sps_max_sub_layers_minus1": "libva does not carry it. Given: 0. Every layer in time is decoded, whatever it says",
+    "video_parameter_set_id": "libva does not carry it. Given: 0. The sequence goes with each picture and is not looked up",
+    "sps_max_dec_pic_buffering_minus1": "GStreamer gives the lowest layer's, we the highest's: all layers are decoded",
+    "num_active_dpb_entries": KEPT,
+    "kept for later": KEPT,
 }
+OPEN = "the two read the kernel's page differently, and only a decoder can show who is right (README.md)"
 HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
 FIELD = re.compile(r"^\s*([\w\[\]\.]+)[ :=]+(.*?)\s*$")
 
@@ -91,10 +100,25 @@ def hevc_meaning(picture):
                 lists = {"0": 2, "1": 1}.get(fields.get("slice_type"), 0)
                 last = int(fields.get(f"num_{field[:10]}_active_minus1", "0"), 0)
                 value = shown(numbers(value)[: last + 1]) if int(field[9]) < lists else "not in use"
+            elif re.fullmatch("num_ref_idx_l[01]_active_minus1", field):
+                lists = {"0": 2, "1": 1}.get(fields.get("slice_type"), 0)
+                value = value if int(field[13]) < lists else "not in use"
+            elif name.endswith("_pps") and field == "flags" and "TILES_ENABLED" in value:
+                # libva gives each tile's size, never that they follow from the count. The sizes are
+                # compared, so this says nothing more.
+                value = "|".join(it for it in value.split("|") if it != "UNIFORM_SPACING")
             values[field] = value
         out.append((name, values))
-    entries = [(it.get("pic_order_cnt_val"), it.get("flags"), it.get("field_pic")) for it in known[:active]]
-    return out + [("the earlier pictures", {"all": sorted(entries, key=str)})]
+    # Those that this picture uses, and those that only wait for a later one.
+    used = set()
+    for field, value in decode.items():
+        if field.startswith("poc_"):
+            used.update(numbers(value)[: int(decode.get("num_" + field, "0"), 0)])
+    entries = [[], []]
+    for at, it in enumerate(known[:active]):
+        entries[at in used].append((it.get("pic_order_cnt_val"), it.get("flags"), it.get("field_pic")))
+    kept, now = (sorted(it, key=str) for it in entries)
+    return out + [("the earlier pictures", {"used now": now, "kept for later": kept})]
 
 
 # For each format: whether a request joins the picture before it, and what a request means.
@@ -139,7 +163,7 @@ def main(format, ours, theirs, *only):
     print(f"fields: {len(compared)}, compared {sum(compared.values())} times")
     wrong = 0
     for (event, field), cases in sorted(different.items()):
-        reason = MAY_DIFFER.get(field)
+        reason = MAY_DIFFER.get(field) or (field == os.environ.get("OPEN_FIELD") and OPEN) or None
         wrong += reason is None
         at, one, other = cases[0]
         print(f"{'may differ' if reason else 'DIFFERENT'}: {event} {field}, {len(cases)} times")
