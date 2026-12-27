@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T23:50Z
+updated: 2026-12-27T23:57Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -132,3 +132,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - In the window review, cover a lock outlasting Finish and two hidden conflicts together. Keep Cancel Finish and Stop reachable. The trial did not exercise real shutdown or change the queue.
 - 2026-12-27T23:50Z T2247 reproduced four cases where the conflict came back after a brief database lock, but the success or failure of its neighbor stayed unknown on reopen. One delayed save per live claim recovered both results with no extra copy.
   - A queued third transfer can miss its initial claim during the same lock. Keep that separate from recovery of completed results.
+- 2026-12-27T23:57Z T2249 is with Kit for the joint Linux checks at 77ccc47ff. T2250 showed that opening a slot during the same lock could strand a copy before it starts. Keep recovery of a missed claim separate from saving a completed result.

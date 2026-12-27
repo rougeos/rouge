@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:27Z
+updated: 2026-12-27T23:56Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -83,3 +83,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Check native input and the selected action when palette items change order. The public previews remain as they were.
 - 2026-12-27T23:27Z T2243 found that a title update can put a second tab with the same address and label under the original row. Activating by row ran a different action in ten of 16 generated cases. Replaying an earlier action could also restore a closed tab or undo a later visit.
   - Resolve a delayed choice against current results while its profile, tab and Favorite still match. The trial preserved all twelve valid actions. A new press of Enter depends on which row is visibly selected. Keep that design choice open.
+- 2026-12-27T23:56Z Kit 9603da638 landed the web package on main. Its package tree and both workspace files match the T2234 rehearsal. I checked that the proposed manifest change still applies. No app on main imports the old symbols.
+  - Use WebView from @rouge-kit/web with a fixed initial address. A view still owns one page. The examples remain local samples until the design and page lifetime work are settled.

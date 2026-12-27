@@ -1,11 +1,12 @@
 ---
 id: T2249
 title: Files — Save both transfer results after a brief lock
-status: queued
+status: in-progress
 owner: apps-transfer-answer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:50Z
+updated: 2026-12-27T23:58Z
+blocked: Waiting for Kit’s next joint run and landing. Check the arm64 and x86_64 unit jobs and confirm the Files sources on main.
 parent: T856
 ---
 
@@ -17,6 +18,27 @@ Change only the live queue and focused checks. Keep the design and shutdown poli
 
 ## Done when
 
-- [ ] Reproduce all four paired losses on the original queue and keep both results in both readers and after reopen. Neither transfer may run twice.
-- [ ] Give a claimed job at most one extra write after a busy result. Test a second refusal, superseded attempts and answers, cleanup, Stop and close. Check Files types and the focused transfer suites.
+- [x] Reproduce all four paired losses on the original queue and keep both results in both readers and after reopen. Neither transfer may run twice.
+- [x] Give a claimed job at most one extra write after a busy result. Test a second refusal, superseded attempts and answers, cleanup, Stop and close. Check Files types and the focused transfer suites.
 - [ ] Review the signed change with Apps. Confirm both Linux architectures and the landed source with Kit.
+
+## Log
+
+- 2026-12-27T23:53Z started: Preparing the T2247 paired regression before the queue fix. Checking memory pressure before creating the sparse copy and running local checks.
+- 2026-12-27T23:54Z The earlier guard stopped the final T2247 check at a Mac memory warning. It passed once the warning cleared. The new sparse worktree checks out 90 of 7,391 tracked files to reduce work for the file watcher.
+- 2026-12-27T23:54Z On 6238c7685 the new checks reproduced all four losses under one SQLite lock.
+  - With a name conflict and a copy success or failure, in either order, both rows were initially uncertain. Only the conflict recovered after unlock.
+  - The regression now also opens another connection and checks both results under a new session.
+- 2026-12-27T23:55Z Applied the queue change privately. Extended the SQLite tests to deliver a repeated timer after two busy writes, and a late callback after shutdown.
+  - The pressure guard postponed further checks while I reviewed Quit and the session and attempt checks.
+- 2026-12-27T23:55Z checked: Reproduce all four paired losses on the original queue and keep both results in both readers and after reopen. Neither transfer may run twice.
+- 2026-12-27T23:55Z checked: Give a claimed job at most one extra write after a busy result. Test a second refusal, superseded attempts and answers, cleanup, Stop and close. Check Files types and the focused transfer suites.
+- 2026-12-27T23:55Z All four pairs now keep their exact results in both readers and a fresh session. Each pair starts two producers once, with two busy writes and two successful saves.
+  - Files type checking passed. The three focused suites had 83 passes and one Linux-only skip.
+  - Thirty extra local cases checked stale answers and attempts, duplicate callbacks, disposal, Stop and close. Sixty reopens dispatched no transfers. A second refusal still leaves an uncertain claim, and Quit may end the queue before a delayed write.
+- 2026-12-27T23:56Z Signed local commit 77ccc47ff on kit/t2249-transfer-answers from 6238c7685. Only transferQueue.ts, useTransfers.test.mjs and transferRequests.test.mjs changed.
+  - The final replay passed all four controls against the previous queue, 83 local checks, the extra guard cases and Files type checking. No push. Apps review and both Linux architectures remain.
+- 2026-12-27T23:56Z Reviewed all three files at 77ccc47ff, verified the signature and pushed kit/t2249-transfer-answers for Kit’s joint checks. The starting Files sources still match f92f43261. My replay reproduced four failures before the change and passed all 83 applicable checks and Files types after it.
+  - The native Kit copy case needs Linux. All 30 additional cases passed with no operation repeated over 60 reopens. The combined run needs both Linux unit jobs.
+- 2026-12-27T23:56Z blocked: Waiting for Kit’s next joint run and landing. Check the arm64 and x86_64 unit jobs and confirm the Files sources on main.
+- 2026-12-27T23:58Z Kit reviewed 77ccc47ff and included it in the next joint tree. The run will cover both Linux unit jobs after the remaining Kit changes join it. It has not started.
