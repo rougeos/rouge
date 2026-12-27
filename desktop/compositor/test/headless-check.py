@@ -31368,14 +31368,16 @@ def desktops_elsewhere(renderer, target, work):
             return p(" ".join(("token last", *app))).split()[-1]
 
         def comes(t):
-            """A new app's window, whose token is shown before its first picture."""
+            """A new app's window, whose token is shown before its first picture, and what the app was told then."""
             before = {w["id"] for w in on.windows()}
             p = Probe(target, on.cenv)
             on.probes.append(p)
             p("toplevel 200 150 22aaaa nobuffer")
             p(f"activate {t}")
+            told = int(p("configures").split()[1])
             p("redraw")
-            return next((w["id"] for w in on.windows() if w["id"] not in before), None)
+            i = next((w["id"] for w in on.windows() if w["id"] not in before), None)
+            return i, (p("suspended"), int(p("configures").split()[1]) - told)
 
         one, two = row(), do("test_desktop_add")["desktop"]
         a, ia = on.opened(on.asked)
@@ -31416,15 +31418,16 @@ def desktops_elsewhere(renderer, target, work):
         press(ic)
         t = token(c)
         go(one)
-        i = comes(t)
+        i, told = comes(t)
         got = now(), where(i)
         say(got == ((one, [ia]), (two, True)), f"a new window opens where the person asked for it, takes nothing and is marked: {got}")
+        say(told == ("suspended 1", 1), f"and its app is told, once, that nobody sees it: {told[0]}, {told[1]} configures")
         go(two)
         press(ic)
         t = token(c)
         go(one)
         press(ia)
-        i = comes(t)
+        i, _ = comes(t)
         got = now(), where(i)
         say(got == ((one, [ia]), (two, True)), f"also once that press is not the last one: {got}")
         go(two)
@@ -31777,6 +31780,21 @@ def row_moves(renderer, target, work):
             as_at_rest = bool(wait_for(lambda: k.picture() == pictures[others[0]], 4))
             say(moving == [] and (sight(), k.keyboard()) == (others[0], "b") and as_at_rest, f"a lock on the way puts it at rest, on the desktop that was chosen: {moving}, {sight()}, {k.keyboard()}")
 
+            # Behind the lock, a window that the person went to just before it.
+            k.go(one)
+            k.click(x, y)
+            ps["a"]("pointer")  # what was sent to it is read first
+            t = ps["a"]("token last").split()[-1]
+            k.motion(W - 1, H - 1)
+            k.do("lock")
+            stage_is(k.ctl, "locked", 5)
+            ps["b"](f"activate {t}")
+            got = sight(), k.do("desktops")["moving"], k.keyboard()
+            k.do("unlock")
+            stage_is(k.ctl, "open")
+            as_at_rest = bool(wait_for(lambda: k.picture() == pictures[one], 4))
+            say(got == (one, [], None) and k.win("b")["attention"] and k.keyboard() == "a" and as_at_rest, f"behind the lock it does not bring its desktop, and is marked: {got}, {k.keyboard()}")
+
             # Gone on the way: the window, and the desktop it was alone on.
             k.go(one)
             k.key(k.RIGHT)
@@ -32086,7 +32104,8 @@ def desktops_long(renderer, target, work):
                 return r
 
             def go():
-                rows = k.rows()
+                on = k.do("desktops")
+                rows = on["rows"]
                 row = pick.choice(rows)
                 to = pick.choice(row["desktops"])
                 ws = k.windows()
@@ -32098,6 +32117,8 @@ def desktops_long(renderer, target, work):
                         wrong.append(f"{t} heard {heard(apps[t]['p'])} out of sight, had {h}")
                 r = k.go(to)
                 now = {w["title"]: (w["x"], w["y"], w["width"], w["height"]) for w in k.windows()}
+                if not r["ok"] and on["moving"] and not order[to] and all(to not in w["desktops"] for w in k.rows()):
+                    return row["output"], f"{to}, empty, went as the row came to rest"
                 if not r["ok"]:
                     wrong.append(f"not shown: {r}")
                 if was != now:
