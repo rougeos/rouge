@@ -62,11 +62,15 @@ def run(a):
           {"inspect": inside, "read": sorted(set(seen))[:12]})
 
 
-def arc(a, folder):
-    """(pieces, start, sweep) of the strong ink on the ring of the spinner `share`."""
-    path = os.path.join(folder, "ring.png")
+def shoot(a, folder, name="ring"):
+    path = os.path.join(folder, f"{name}.png")
     a.inspect.call("snapshot", path=path)
-    x, y, w, h = find(a.tree(), "share")["bounds"]
+    return path
+
+
+def read(path, box):
+    """(pieces, start, sweep) of the strong ink on the ring of the spinner at `box`."""
+    x, y, w, h = box
     width, _, rows = png.read(path)
     scale = width / 640
     cx, cy, r = (x + w / 2) * scale, (y + h / 2) * scale, 12 * scale
@@ -82,11 +86,18 @@ def arc(a, folder):
     return (len(starts), starts[0] if starts else 0, sum(strong))
 
 
+def arc(a, folder):
+    return read(shoot(a, folder), find(a.tree(), "share")["bounds"])
+
+
 def samples(a, folder, seconds):
-    end, out = time.time() + seconds, []
+    """The arc over `seconds`: all the pictures first, so that reading one delays no other."""
+    box = find(a.tree(), "share")["bounds"]
+    end, taken = time.time() + seconds, []
     while time.time() < end:
-        out.append(arc(a, folder))
-    return out
+        taken.append(shoot(a, folder, f"sample-{len(taken)}"))
+        time.sleep(0.05)
+    return [read(path, box) for path in taken]
 
 
 def told(a, to, folder):
@@ -101,15 +112,15 @@ def shares(a, folder):
     a.action("show")
     time.sleep(1.0)
     node = find(a.tree(), "share")
-    unknown = [node.get("role"), node.get("range")]
+    unknown = [node.get("role"), node.get("value")]
 
     a.action("to-42")
     taken = samples(a, folder, 2.5)
     check("spinner.handover", all(s[0] == 1 for s in taken) and from_twelve(taken[-1]) and 140 <= taken[-1][2] <= 168,
           {"samples": len(taken), "pieces": sorted({s[0] for s in taken}), "at rest": taken[-1]})
     node = find(a.tree(), "share")
-    known = [node.get("role"), (node.get("range") or {}).get("v")]
-    check("spinner.kind", unknown == ["status", None] and known == ["progressbar", 42], {"unknown": unknown, "known": known})
+    known = [node.get("role"), node.get("value")]
+    check("spinner.kind", unknown == ["status", None] and known == ["progressbar", "42"], {"unknown": unknown, "known": known})
 
     at = {42: taken[-1]}
     for to in (99, 100, 0, 0.4):
