@@ -198,7 +198,7 @@ view (the messages carry an offer that the app answers), and neither visits, dow
 
 | Prop | What it is |
 | --- | --- |
-| `src` | The first address. Changing it navigates. |
+| `src` | The first address, not the present one (below). Changing it navigates. |
 | `isTransparent` | The page's own background shows through where it is transparent. |
 | `label` | The accessible name. Default "Web page", in the person's language. |
 | `className`, `style` | The look of the box around the page. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
@@ -207,6 +207,25 @@ view (the messages carry an offer that the app answers), and neither visits, dow
 | `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
 | `onFirstFrame` | The milliseconds to the page's first frame. |
 | `onLoadError` | An address that failed to load, and why. |
+
+**`src` is the first address, not the present one.** A page goes on by itself: by a link, a redirect, a
+script. Show the address that the view reports, and never give it back as `src`: each step of the page would
+then be a visit of the app's too, and one that is told late takes the page back. The app's own visits are calls:
+
+```tsx
+const page = useRef<WebViewHandle>(null);
+const [address, setAddress] = useState(HOME);
+
+<Address>{address}</Address>
+<Button onPress={() => page.current?.navigate(HELP)}>Help</Button>
+<WebView ref={page} src={HOME} onStateChange={(state) => setAddress(state.url)} />
+```
+
+A new `src` is a visit also when it is the address that the view reported last. Leaving that one out would
+hide a real case: the address changes only when the next page answers. An app that shows B, asks for C and
+goes back to B before C came would be left with C, as the view still reported B. And it would not make the
+loop above right, only rarer. The same `src` again is no change, so it is no visit: ask with `navigate` or
+`reload`.
 
 **A page that stopped, or does not answer, is shown under a notice** (`webViewNotice.tsx`): "This page
 stopped." or "This page is not answering.", and a Reload button, over the last picture. Its look is a

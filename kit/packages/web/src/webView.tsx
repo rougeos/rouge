@@ -62,7 +62,7 @@ let next = 1;
 //
 
 export interface WebViewProps {
-  /** The first address. Changing it navigates. */
+  /** The first address, not the present one: never give it what `onStateChange` tells. Changing it navigates. */
   readonly src: string;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;

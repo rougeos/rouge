@@ -3,6 +3,15 @@
 A web page as an element of an app: `<WebView src="https://…"/>`. It is laid out, clipped, faded and
 animated like any other element, with the app's own elements above it.
 
+`src` is the first address, not the present one. The page goes on by itself, and `onStateChange` tells where
+it is: show that, and never give it back as `src`, or each step of the page is visited again. The app's own
+visits are calls:
+
+```tsx
+<WebView ref={page} src={HOME} onStateChange={(state) => setAddress(state.url)} />
+<Button onPress={() => page.current?.navigate(HELP)}>Help</Button>
+```
+
 The page is drawn by an engine in a program of its own on Linux, so a page that crashes or hangs takes
 nothing of the app with it. The view then shows a notice with a Reload button over the last picture.
 
