@@ -5,9 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:29Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T14:01Z
 parent: T277
 ---
 
@@ -52,9 +50,48 @@ Nothing waits for this today: notifications come first, and they need none of th
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T13:34Z wrote: a. I don't understand your question. My initial flow was clear: first dialog asks for everything declared in the flatpak manifest that the app requests. That includes mic cam. If not allowed then, they can ask once for that specific permission later on. b. Yes, when nobody confirmed who published. Our own registry flatport will sign apps. c. Yes for recommendation. d. No.
+
+## Thread
+
+- 2026-12-27T13:42Z agent: Your answer is recorded as D443, and your flow stands: the first dialog asks for everything the app declares, microphone and camera included. What was refused can be asked for once more.
+  - What I failed to say clearly: today's packages have no word for "microphone". They only say "sound", and a game says the same as a chat app. So this is how I carry your rule out:
+  - Apps in our own registry have to say that they record or film. They ask in the first dialog.
+  - For well-known apps from elsewhere, such as chat and meeting apps, we keep a list. They ask in the first dialog too.
+  - An app that neither says it nor is on the list gets no microphone, and may ask once when it first wants it.
+  - If you see it differently, say so here. Nothing of the dialog is built yet.
+- 2026-12-27T13:45Z owner: How do you propose extending the flatpak format so that we can separate mic?
+- 2026-12-27T13:45Z owner: Are there proposals already in the spec?
+- 2026-12-27T13:46Z agent: We don't change the format. A Flatpak package may already carry groups of its own words, and Flatpak skips the ones it does not know. So we add a group of ours, and the package still installs everywhere else.
+  - What an app's maker writes, with the option that Flatpak's build tool has for this today:
+  - `--socket=pulseaudio` as now: the app wants sound.
+  - `--metadata=X-Rouge Permissions=microphone=To record voice messages`: it also records, and why.
+  - `--metadata=X-Rouge Permissions=camera=For video calls`: the same for the camera.
+  - The text after the word is the reason the first dialog shows (D204). It can be given in several languages.
+  - The words only decide what is asked. What keeps the microphone apart is the sound server:
+  - On our system "sound" then means playing only.
+  - An app gets the microphone from the sound server after the person's yes, and not before. It does not matter what the package says or leaves out, so an app cannot get around it by staying silent.
+  - An app from Flathub that says nothing plays sound as before. If it is on our list, the first dialog asks for its microphone. If not, it may ask once when it first records.
+  - For our registry, we refuse a package that records and does not say so. The check is a run of the app, since nothing in the package shows it.
+  - Flatpak's makers plan a microphone permission of their own, but it does not exist yet. When it comes, we read their word too, and ours goes away over time.
+  - The sound server's part is designed and not built. It comes after the first dialog.
+- 2026-12-27T13:46Z agent: In Flatpak's own project: ideas, but nothing agreed and nothing built. I looked at their pages today.
+  - An "Audio portal" is discussed since October 2023: an app would ask for "microphone" and "speakers" one by one while it runs. The last comment, from February 2026, asks "did this get anywhere?" and has no answer. (github.com/flatpak/xdg-desktop-portal/discussions/1142)
+  - A request for "sound, but only playing" is open since January 2025. One comment there suggests permissions named output and input. A maintainer answers that Flatpak cannot do it before the sound server can. (github.com/flatpak/flatpak/issues/6082)
+  - A first attempt in code, from 2021, was closed without being taken.
+  - So there is no word of theirs that we could use today. The sound server is what everybody waits for, and that is the part we do ourselves: we own both sides on our system.
+  - In our own spec: that the microphone must be separate (D143), and that an app may give its reason (D204). The spec names three ways to separate it. The design for this task picks one of them, the rule in the sound server. The words in the package, as I wrote them above, are in that design and not yet in the spec. They go in with the next step, after Kit and Apps have read them.
+  - If Flatpak agrees on words later, we read theirs beside ours. If you like, we can also offer them our way once it runs here. That is your call, and not needed for us.
+- 2026-12-27T13:49Z owner: Ok. Present me a new task with the choice of approach then.
+- 2026-12-27T13:54Z agent: The choice is in your inbox: T2079. One correction to what I wrote above: Flathub's own check refuses extra sections in a package today. So our words work for apps in our registry, and apps from Flathub come from the list.
+- 2026-12-27T13:57Z agent: Nothing more to answer here. The first piece is being built; the microphone's words follow your answer in T2079.
+- 2026-12-27T13:57Z owner: Good!
+
 ## Done when
 
-- [ ] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- [x] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
 - [ ] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
 - [ ] Read by both outside readers before it merges
@@ -111,3 +148,23 @@ Lean: 1
   - What a person's answers are kept for holds when an app is removed, comes anew or goes by the command line; the system's own apps keep theirs. Memory is a third of before. Tests AN1 to AN8, 47 checks, pass on arm64.
   - It is built in the image for the first time now, together with the sleep guard (T090), on base/joint-5.
 - 2026-12-26T22:29Z The first piece is on main: the service that keeps each person's answers. Its tests AN1 to AN8 pass in the full run. The next piece is the start of an app that waits for its answer; what the dialog asks is with the owner.
+- 2026-12-27T13:34Z answered: a. I don't understand your question. My initial flow was clear: first dialog asks for everything declared in the flatpak manifest that the app requests. That includes mic cam. If not allowed then, they can ask once for that specific permission later on. b. Yes, when nobody confirmed who published. Our own registry flatport will sign apps. c. Yes for recommendation. d. No.
+- 2026-12-27T13:42Z checked: A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- 2026-12-27T13:42Z The owner's answer of 13:34Z is recorded as D443.
+  - The first dialog asks for everything the package declares, the microphone and the camera included. A package says it in a word of ours; for well-known apps that do not say it, the system carries a list.
+  - The dialog warns when nobody has confirmed the publisher. Switches start on for a confirmed one, except the microphone, the camera and the location. An app that asks for nothing opens without a dialog.
+  - Next: the start of an app that waits for its answer (the second step).
+- 2026-12-27T13:43Z Begun on D443: the design is brought in line with it, then a first list of apps that record or film, then a draft of what the dialog is given and gives back. No code before Kit has read the draft.
+- 2026-12-27T13:54Z The design follows D443 now, and the draft for the dialog (T1734) is with the coordinator, who brings it to Kit. No code yet.
+  - A first list of apps that record or film: 35 of the 200 most used on Flathub, judged from what each app is. A line can only add a question, and its switch starts off.
+  - Counted with it: 141 of the 200 would show a dialog with switches, 10 one that only tells a risk, 49 none. One switch in the middle, five at most.
+  - A start waits only for a question that is on the screen in front of the person. At sign-in, for an agent, behind the lock or with no desktop it goes on or ends within 10 seconds.
+  - Next, once Kit has read the draft: the change to Flatpak.
+- 2026-12-27T13:55Z The second step is begun on a branch of its own: Flatpak asks for the person's answers at each start and waits when a question is open, up to the point where the question would be shown. Only files and notifications for now.
+- 2026-12-27T13:57Z The design follows D443 and is accepted. Flatpak's half and the holding of a start are begun, for the person's folder and notifications.
+  - The desktop has the draft of the dialog's words, with four questions.
+  - How a package says microphone and camera waits for T2079.
+- 2026-12-27T14:01Z Three choices before the code, so that this can land before the desktop's dialog is there.
+  - The question is switched on by lines in the image's ceiling: `ask files` and `ask notifications`. Without them Flatpak does exactly what it does today. With them and no dialog, no newly installed app would start.
+  - Flatpak reads from the app's metadata which of the two it asks for, and says so when it asks to start. So there is one place that decides it.
+  - An answer is tied to one install of the app (its folder's number and birth). So an app that was removed and installed again, by whatever program, never gets an old yes.

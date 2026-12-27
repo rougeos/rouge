@@ -5,7 +5,7 @@ status: in-progress
 owner: t1632-small-writes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:57Z
+updated: 2026-12-27T14:06Z
 parent: T1207
 ---
 
@@ -34,3 +34,18 @@ T1632 tried the ways to do it. The only fast one that kept writing while another
 - 2026-12-27T12:57Z The page for the base's half is written (folder reserved/ in the app's folder, made by the launcher and by Flatpak, named in ROUGE_RESERVED_DIR; the app's state folder stays as it is). Tried on the Linux machine: an ordinary user can mark an empty subvolume no-copy-on-write, what is made in it inherits the mark, and a snapshot of the parent leaves it out. Waiting for the coordinator's word before building.
 - 2026-12-27T12:57Z The page stands and is accepted by the coordinator: a folder of its own in each app's folder, made before the app starts, without copy-on-write and without history. The state folder of an app stays as it is.
   - Sent to Kit and Apps; the build starts when Kit agrees to the name and the variable.
+- 2026-12-27T13:06Z Kit agrees to the folder's name and the variable; nothing in the plan changes. The build begins, on a branch of its own.
+- 2026-12-27T13:15Z Built: base/app-state at dec0ed787 (launcher, patch 0005, tests, docs). Base run 52114003437 is running.
+  - It runs every job: the commit message named none.
+  - Passed here: the guest test's launcher and full-account parts (27 of 27), on a 7.2.12 kernel with test paths.
+  - Cost of a start: median 1.69 ms to Node before, 2.09 ms after (no folders: 1.22).
+  - Not run here: the Flatpak and session checks. The run is their first.
+- 2026-12-27T13:16Z Built and pushed on base/app-state (dec0ed787); read by the coordinator and accepted, if its full run (52114003437) is green.
+  - One way of making the folders for apps of the image and for Flatpaks. An app always starts, also when its folder cannot be made.
+  - It costs a start 0.4 ms.
+  - The test fills an account to its last byte with another program still filling, checks that an ordinary write is refused, and then asks for 200 of 200 saved changes, while running and after a new start.
+- 2026-12-27T14:06Z Base run 52114003437 (dec0ed787, every job): all integrity jobs passed, and accounts but for short-5.
+  - G8 passed, the full account included: 200 of 200 while running and after a new start.
+  - F3, F5, F12 and DL4 passed (Flatpak's folders and a sub-sandbox's variable).
+  - The one failure is part CDE's harness (shrinkDied), which e8e2e594c on main mends; this branch is older than it.
+  - A program opened by Files gets no ROUGE_RESERVED_DIR.

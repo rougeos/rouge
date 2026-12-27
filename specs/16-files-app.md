@@ -24,6 +24,8 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
 
+**New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Start in the folder visible in the window that received the command. Each window can navigate independently. The preview tries an empty selection in the second window. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
@@ -349,7 +351,13 @@ The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524
 
 Before reuse, open the current entry by its exact name and check access, identity and freshness. Discard stale results after edits, replacement, removal or loss of access. If the check fails, show the ordinary icon. Rebuild only from a readable original. A missing or damaged cache must never prevent browsing. T758 measures the cost with generated images.
 
-**Decided in [D533](../decisions/D533-files-thumbnail-eviction.md) (T939).** Evict the least recently used entries as the cache fills. A missing original need not trigger a purge. An old entry can remain on disk but cannot supply a picture without a fresh check. Keep the cache in Files’ own cache directory, outside backups and history (D507, D513). The owner gave 32 MB and 100 MB as examples. The limit remains open in [Q539](open-questions.md) (T1742).
+**Decided in [D533](../decisions/D533-files-thumbnail-eviction.md) and [D558](../decisions/D558-files-thumbnail-budget.md) (T939, T1742).** List, Large Icons and Columns share up to 100 MB (100,000,000 bytes) per account, including database overhead. Grow the cache as needed and evict the least recently used entries first. A missing original need not trigger a purge. An old entry can remain on disk but cannot supply a picture without a fresh check.
+
+Use only `appFolders().cache` for persistent thumbnails. The OS keeps that folder in its own subvolume. A history snapshot contains an empty folder (T756). [Backups](20-backup.md) follow the same exclusion. After restoring an account, regenerate pictures on demand. Restoring a single original still requires a fresh check, even when the cache survives.
+
+- **Capacity trial (T1742).** In a private trial with 480 generated pictures, List took 1.59 MB. Opening the same folder in Large Icons and previewing 60 pictures in Columns brought the total to 78.37 MB. With a 100 MB limit, all 1,020 thumbnails were available on the return visit. With 32 MiB, 950 needed decoding again.
+  - Visiting 240 previews instead filled both caches. Returning through List, Large Icons and Columns missed 1,074 of 1,200 at 100 MB and all 1,200 at 32 MiB. Reopening Columns directly reused all 240 at 100 MB and 83 at 32 MiB.
+  - T1742 used the T1735 worker with uncompressed pixels at the sizes measured in T1433. It reopened the database between views and waited for each write. The size includes database overhead on a memory-backed filesystem. The live List can skip writes to keep browsing responsive. The trial measures capacity only.
 
 ### Window state
 
@@ -369,9 +377,11 @@ The desktop offers placement IDs from front to back (T426, T1509). Files current
 
 An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
 
-**Proposed in Kit T1771.** After startup, ask the desktop which saved placements it can no longer offer. Keep all rows if the answer is unknown. Before acting on an answer, recheck both the window key and the placement. Keep windows in use, loading or needed for recovery. The desktop can forget a placement even when Files itself still needs the folder after a crash.
+**Desktop restore (Kit T1771).** After startup, use `forgottenWindows` to ask the desktop which saved placements it can no longer offer. Keep all rows if the answer is unknown. Before acting on an answer, recheck both the window key and the placement. Keep windows in use, loading or needed for recovery. The desktop can forget a placement even when Files itself still needs the folder after a crash.
 
-**Open in [Q540](open-questions.md) (T1678).** When the person next opens Files after a crash, should Files offer to reopen the lost windows once, reopen them immediately or start fresh? The saved rows look the same after a quit, a session ending and a crash. Keep those rows when the reason is unknown. Explicitly closed windows stay closed. [Interrupted transfers](../decisions/D524-files-transfer-lifetime.md) have their own recovery rules.
+**Decided in [D559](../decisions/D559-files-crash-recovery.md) (T1678).** On the next manual launch after a confirmed Files crash, offer once to reopen the windows lost in that run. Never reopen an explicitly closed window. A background start must not use up the offer. If the desktop restores a window in the meantime, avoid opening it twice. [Interrupted transfers](../decisions/D524-files-transfer-lifetime.md) have their own recovery rules.
+
+Quit, sign-out, restart, forced close and an unknown exit do not trigger the offer. A saved row or a missing shutdown signal alone cannot establish a crash. Keep the rows when the reason is unknown. Kit T2075 investigates how to identify the affected run and the launch that should show the offer. T2077 checks the behavior with simulated evidence.
 
 ### Folder sort options
 
@@ -407,13 +417,10 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
 
 ## Open
 
-- **Thumbnail budget ([Q539](open-questions.md), T1742).** In a private trial with 480 generated pictures, List took 1.59 MB. Opening the same folder in Large Icons and previewing 60 pictures in Columns brought the total to 78.37 MB. With a 100 MB limit, all 1,020 thumbnails were available on the return visit. With 32 MiB, 950 needed decoding again.
-  - Visiting 240 previews instead filled both caches. Returning through List, Large Icons and Columns missed 1,074 of 1,200 at 100 MB and all 1,200 at 32 MiB. Reopening Columns directly reused all 240 at 100 MB and 83 at 32 MiB.
-  - T1742 used the T1735 worker with uncompressed pixels at the sizes measured in T1433. It reopened the database between views and waited for each write. The size includes database overhead on a memory-backed filesystem. The live List can skip writes to keep browsing responsive. The trial measures capacity only.
+- **Space for particular views.** The limit is shared across all views. Whether to reserve part of it for a particular view remains open.
   - **Earlier trials (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The earlier proposal reserved up to a quarter of 32 MiB for List, lending unused space to other views. Protection for particular views and reuse by Quick Look remain open.
   - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
-- **Thumbnail retention.** [D533](../decisions/D533-files-thumbnail-eviction.md) settles the eviction rule. The budget and the effect of reserving space for particular views remain under study.
 - **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.

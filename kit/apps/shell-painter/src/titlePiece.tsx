@@ -1,9 +1,18 @@
-// A window's title for a frame the compositor draws (docs/painter.md): the window frame's own
-// title (WindowTitle), centered in the width the compositor gives it and cut with an ellipsis when
-// it does not fit, over a clear ground (the compositor puts it over the bar).
-import { WindowTitle } from "@rouge-kit/components";
+// A window's title for a frame the compositor draws (docs/painter.md), over a clear ground (the
+// compositor puts it over the bar). The piece is the room from after the window's controls to 12
+// points before the bar's end, and the title stands in it by the window frame's own rule
+// (WindowTitleRow).
+import { WindowTitleRow } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
+
+//
+// Constants.
+//
+
+// What the bar keeps free before the piece, over what it keeps after it: the compositor's
+// TITLE_INSET less its TITLE_END (decorations.rs).
+const BALANCE = 60;
 
 //
 // Props.
@@ -23,7 +32,6 @@ const Layout = tiwi.view`
   w-full
   h-full
   items-center
-  justify-center
 `;
 
 //
@@ -35,7 +43,7 @@ export const TitlePiece: FC<TitlePieceProps> = props => {
 
   return (
     <Layout>
-      <WindowTitle title={title} isInactive={!isActive} />
+      <WindowTitleRow title={title} balance={BALANCE} controls="start" isInactive={!isActive} />
     </Layout>
   );
 };

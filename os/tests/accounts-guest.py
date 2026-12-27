@@ -30,6 +30,7 @@ last line.
 Every request goes through the account service's client (rouge-accounts).
 The checks read the kernel's view (mounts, device-mapper).
 """
+import base64
 import collections
 import contextlib
 import ctypes
@@ -3653,14 +3654,18 @@ def cmd_shrink_died():
     res = {"tries": []}
     for n in range(5):
         # 1 GiB of data above a large piece that is then deleted: the shrink
-        # has to move it.
+        # has to move it. What the try before left goes first, or it is
+        # counted as room that is taken.
         unfill(fillp)
+        run(f"cd {home} && rm -f below data && sync -f .")
         time.sleep(8)
         st = os.statvfs(home)
-        below = max((st.f_bavail * st.f_frsize) - (1500 << 20), 0)
-        run(f"cd {home} && rm -f below data && fallocate -l {below} below && head -c 1G /dev/urandom > data && "
+        below = (st.f_bavail * st.f_frsize) - (1500 << 20)
+        run(f"cd {home} && fallocate -l {below} below && head -c 1G /dev/urandom > data && "
             f"sync -f . && rm below && sync -f .")
-        whole = run(f"sha256sum {home}/data").split()[0]
+        whole = "".join(run(f"sha256sum {home}/data").split()[:1])
+        if not whole:
+            return {"error": f"try {n + 1}: the test's own data was not written, with {below} bytes for the piece below it"}
         time.sleep(3)
         t0, before = time.time(), size_mib()
         fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
@@ -5475,7 +5480,9 @@ def as_program(user, *args):
 def asks(user, message, how="ask"):
     rc, out = sh(as_program(user, how, message))
     try:
-        return json.loads(out.strip().splitlines()[-1])
+        # What the program printed: where the session ends under it, what
+        # started it has a line of its own after that.
+        return json.loads([l for l in out.splitlines() if l.startswith("{")][-1])
     except (ValueError, IndexError):
         return {"reply": f"no result: {rc} {out[-500:]}", "file": {}, "seconds": 999}
 
@@ -5512,10 +5519,10 @@ def changed(reply):
     return "error" not in reply and "revision" in reply.get("parameters", {})
 
 
-def changes_logged(start):
+def changes_logged(start, op="change"):
     """The changes in the service's log from byte `start` on: the starts, and
     how each one ended."""
-    of = [e for e in log_entries(ops_log(start).decode("utf-8", "replace")) if isinstance(e, dict) and e.get("op") == "change"]
+    of = [e for e in log_entries(ops_log(start).decode("utf-8", "replace")) if isinstance(e, dict) and e.get("op") == op]
     return sum(e["event"] == "start" for e in of), [(e["user"], e["ok"], e.get("error")) for e in of if e["event"] == "end"]
 
 
@@ -5546,8 +5553,10 @@ def ac1(say):
         and now[ACB]["all"]["version"] == 1 and ACC not in json.dumps(now[ACB]["all"]))
     say("an administrator has everybody's", now[ACA]["all"], [r["name"] for r in now[ACA]["all"]["accounts"]] == everybody
         and now[ACA]["all"]["complete"] is True)
-    say("one row is the reader's own, and only that one may be changed", now, all(
-        [r["name"] for r in v["all"]["accounts"] if r["own"]] == [u] and all(r["may"] == (["change"] if r["own"] else [])
+    # The one administrator is the last.
+    may = {ACA: ["change", "password"], ACB: ["change", "password", "remove"], ACC: ["change", "password", "remove"]}
+    say("one row is the reader's own, and only with that one may they do something", now, all(
+        [r["name"] for r in v["all"]["accounts"] if r["own"]] == [u] and all(r["may"] == (may[u] if r["own"] else [])
         for r in v["all"]["accounts"]) for u, v in now.items()))
     f, d = os.stat(list_file(ACB)), os.stat(LIST_DIR)
     uid = S["users"][ACB]["uid"]
@@ -5696,12 +5705,19 @@ def ac4(say):
 
 
 def held_change(say, user, what, step, name):
-    """A change of `user` stopped at `step` of `what`: the call goes on, in a
-    thread. Returns what to end it with, which gives its result."""
+    """A change of `user`, as `held_call` holds a call. Also the revision that
+    it was asked at."""
+    revision = list_read(user)["rows"][user]["revision"]
+    return revision, held_call(say, user, what, step, account_call("Change", revision=revision, display_name=name))
+
+
+def held_call(say, user, what, step, call):
+    """`call` of `user` stopped at `step` of `what`: it goes on, in a thread.
+    Returns what to end it with, which gives its result."""
     with open(PAUSE, "w") as f:
         f.write(f"{what} {user} {step}")
-    revision, out = list_read(user)["rows"][user]["revision"], {}
-    t = threading.Thread(target=lambda: out.update(asks(user, account_call("Change", revision=revision, display_name=name))))
+    out = {}
+    t = threading.Thread(target=lambda: out.update(asks(user, call)))
     t.start()
     end = time.time() + 30
     while not os.path.exists(PAUSED) and time.time() < end:
@@ -5713,7 +5729,7 @@ def held_change(say, user, what, step, name):
             os.unlink(PAUSED)
         t.join(120)
         return out
-    return revision, finish
+    return finish
 
 
 def service_killed():
@@ -5822,6 +5838,215 @@ def ac6(say):
     say("and are answered again after", back, changed(back["reply"]))
 
 
+def base64_of(text):
+    return base64.b64encode(text.encode()).decode()
+
+
+def tries_asked(user):
+    """The wrong passwords counted of what `user`'s own programs asked, and
+    those of the two screens."""
+    def count(folder):
+        try:
+            with open(f"{AREA}/{folder}/{user}.json") as f:
+                return json.load(f)["wrong"]
+        except FileNotFoundError:
+            return 0
+    return [count("tries-asked"), count("tries")]
+
+
+def two_wrong_tries(user):
+    """Counted on the screens and of what `user`'s own programs asked, as the
+    service finds them at its next start."""
+    with open("/proc/sys/kernel/random/boot_id") as f:
+        count = {"wrong": 2, "boot": f.read().strip(), "at": 1}
+    for folder in ("tries-asked", "tries"):
+        os.makedirs(f"{AREA}/{folder}", mode=0o700, exist_ok=True)
+        with open(f"{AREA}/{folder}/{user}.json", "w") as f:
+            json.dump(count, f)
+
+
+def ac7(say):
+    """One's own password."""
+    def call(old, new, revision=None):
+        revision = list_read(ACB)["rows"][ACB]["revision"] if revision is None else revision
+        return account_call("SetPassword", revision=revision, password=base64_of(old), new_password=base64_of(new))
+
+    def opens(password):
+        """Whether it signs the account in, which is signed out before."""
+        signout(ACB)
+        return _try(ACB, password)[0]
+
+    first, second, third = S["users"][ACB]["pw"], new_password(ACB), new_password(ACB)
+    before, log, revision = lists(), len(ops_log()), list_generation(ACB)
+    records = {u: list_record(u) for u in (ACA, ACC)}
+    old = asks(ACB, call("not it", second, revision - 1))
+    say("an old press: changed since, and no try of theirs", [old, tries_asked(ACB)], old["reply"] == refusal("changed") and tries_asked(ACB) == [0, 0])
+    key = asks(ACB, call(S["users"][ACB]["rk"], second))
+    say("the recovery key is not their password, and is not counted", [key, tries_asked(ACB)], key["reply"] == refusal("wrong", seconds=0)
+        and tries_asked(ACB) == [0, 0])
+    got = [asks(ACB, call("not it", second)) for _ in range(3)]
+    say("three tries are free, and the third says how long the next waits", got, [r["reply"] for r in got] == [refusal("wrong", seconds=s)
+        for s in (0, 0, 60)])
+    early = asks(ACB, call(first, second))
+    wait = early["reply"].get("parameters", {}).get("seconds", 0)
+    say("the right one is then too early", early, 1 <= wait <= 60 and early["reply"] == refusal("early", seconds=wait))
+    say("the screens' count is another", tries_asked(ACB), tries_asked(ACB) == [3, 0])
+    say("nothing was changed, and none of these is a change in the log", changes_logged(log, "set-password"), list_generation(ACB) == revision
+        and changes_logged(log, "set-password") == (0, []))
+    # Root's request, which does not wait: the way on for this test too.
+    ok, reply, _ = fe("passwd", ACB, env={"PASSWORD": first, "NEWPASSWORD": first})
+    say("a new password sets the count back", [reply, tries_asked(ACB)], ok and tries_asked(ACB) == [0, 0])
+
+    before, log, revision = lists(), len(ops_log()), list_generation(ACB)
+    one = asks(ACB, call("not it", second))
+    # The same text to a parser of JSON: their name's first letters.
+    unread = asks(ACB, call(first, second).replace('"YWNi', '"\\u0059WNi'))
+    say("a call with a backslash is not read", unread, unread["reply"] == {"error": CALLS + "BadRequest", "parameters": {}})
+    form = asks(ACB, call(first, NO_KEY))
+    say("a new password in a recovery key's form", form, form["reply"] == refusal("value", field="new_password"))
+    r = asks(ACB, call(first, second))
+    after = lists()
+    row = (r["file"].get("accounts") or [{}])[0]
+    say("set, and the file says so at the reply", [one, r], one["reply"] == refusal("wrong", seconds=0)
+        and r["reply"] == {"parameters": {"revision": revision + 1}} and row.get("revision") == revision + 1)
+    say("the count set back, the administrator's file written, and nobody else's", [tries_asked(ACB), rewritten(before, after)],
+        tries_asked(ACB) == [0, 0] and sorted(rewritten(before, after)) == [ACA, ACB] and {u: list_record(u) for u in (ACA, ACC)} == records)
+    say("one change in the log", changes_logged(log, "set-password"), changes_logged(log, "set-password") == (1, [(ACB, True, None)]))
+    S["users"][ACB].update(pw=second, alt=[])
+    got = [opens(first), opens(second)]
+    say("the new password signs in, and the old one does not", got, got == [False, True])
+
+    # Before the step that decides (spec 26 section 6.1), and after.
+    for step, done in ((3, False), (4, True)):
+        account_in(ACB)
+        t0, revision = time.time_ns(), list_generation(ACB)
+        old, new = S["users"][ACB]["pw"], third if done else new_password(ACB)
+        finish = held_call(say, ACB, "passwd", step, call(old, new))
+        two_wrong_tries(ACB)
+        service_killed()
+        got = finish()
+        note(t0, op="set-password", user=ACB, what=f"held at step {step}, then killed")
+        row = list_until(ACB, lambda r: ACB in r["rows"])["rows"].get(ACB, {})
+        say(f"killed at step {step}: no reply, and the next one's file says {'the change' if done else 'no change'}", [got, row],
+            got.get("reply") == {"closed": ""} and row.get("revision") == revision + done == list_generation(ACB))
+        say(f"and both counts are {'set back' if done else 'as they were'}", tries_asked(ACB), tries_asked(ACB) == ([0, 0] if done else [2, 2]))
+        S["users"][ACB].update(pw=new if done else old, alt=[])
+        got = [opens(old), opens(new)]
+        say(f"and the {'new' if done else 'old'} password alone signs in", got, got == [not done, done])
+    account_in(ACB)
+
+
+def left_of(user, uid):
+    """What there is of an account: nothing, once it is removed."""
+    paths = [f"{AREA}/{kind}/{user}.json" for kind in ("users", "intents", "tries", "tries-asked", "notes")] + [f"/run/rouge/notices/{uid}.json",
+             f"{IMAGES}/{user}.home", f"{LIST_DIR}/{uid}.json", f"/run/rouge-session/{user}.leaving"]
+    return [p for p in paths if os.path.exists(p)] + [f"open {user}"] * is_open(user) \
+        + [f"named {user}"] * (sh(["getent", "passwd", user])[0] == 0)
+
+
+def ac8(say):
+    """One's own account removed."""
+    def call(user, password=None, revision=None):
+        return account_call("RemoveOwn", revision=list_generation(user) if revision is None else revision,
+                            password=base64_of(password or S["users"][user]["pw"]))
+
+    def screen_runs():
+        return int(sh(["sh", "-c", f"journalctl --sync; journalctl -b -u rouge-screen@{ACC} -o cat --no-pager | grep -c ^Starting"])[1].split()[-1])
+
+    def one_left():
+        return list_until(ACA, lambda r: ACC not in r["rows"])["rows"]
+
+    begun = {"parameters": {}}
+    last = asks(ACA, call(ACA, "not it"))
+    say("the last administrator is refused, and it is no try", [last, tries_asked(ACA)], last["reply"] == refusal("last_administrator")
+        and tries_asked(ACA) == [0, 0])
+    log, uid = len(ops_log()), S["users"][ACC]["uid"]
+    old, wrong = asks(ACC, call(ACC, "not it", list_generation(ACC) + 1)), asks(ACC, call(ACC, "not it"))
+    say("an old press, and a wrong password", [old, wrong, tries_asked(ACC)], old["reply"] == refusal("changed")
+        and wrong["reply"] == refusal("wrong", seconds=0) and tries_asked(ACC) == [1, 0])
+    # Asked, and the program gone before its password was looked at.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "check", 1, call(ACC))
+    pids = [int(p) for p in sh(["pgrep", "-u", str(uid), "-f", "account-caller.py"])[1].split()]
+    for pid in pids:
+        os.kill(pid, signal.SIGKILL)
+    got = finish()
+    note(t0, op="check", user=ACC, what="held by the test")
+    time.sleep(2)
+    say("nobody there to be told: nothing removed", [pids, got], bool(pids) and is_open(ACC) and list_read(ACC)["rows"].get(ACC) is not None)
+    say("and nothing of a removal in the log", changes_logged(log, "remove-own"), changes_logged(log, "remove-own") == (0, []))
+
+    # Asked beside a new password that is being set: before their record has it,
+    # and after, while no reader's file does.
+    for step in (4, 7):
+        t0, revision, new = time.time_ns(), list_generation(ACC), new_password(ACC)
+        beside = call(ACC)
+        finish = held_call(say, ACC, "passwd", step, account_call("SetPassword", revision=revision,
+            password=base64_of(S["users"][ACC]["pw"]), new_password=base64_of(new)))
+        got = {}
+        t = threading.Thread(target=lambda: got.update(asks(ACC, beside)))
+        t.start()
+        t.join(3)
+        waits = t.is_alive()
+        first = finish()
+        t.join(60)
+        S["users"][ACC].update(pw=new, alt=[])
+        for op in ("set-password", "check"):
+            note(t0, op=op, user=ACC, what="held by the test")
+        row = (got.get("file", {}).get("accounts") or [{}])[0]
+        say(f"asked at step {step} of a new password: changed, no try, and by then the file says so", [waits, first, got, tries_asked(ACC)], waits
+            and first["reply"] == {"parameters": {"revision": revision + 1}} and got["reply"] == refusal("changed")
+            and row.get("revision") == revision + 1 and tries_asked(ACC) == [0, 0])
+
+    # Signed out, and nothing of the account gone yet.
+    write_note = as_account(ACC, "echo kept > /home/$(id -un)/user/kept")
+    runs, t0 = screen_runs(), time.time_ns()
+    finish = held_call(say, ACC, "signout-space", 1, call(ACC))
+    held = [os.path.exists(f"/run/rouge-session/{ACC}.leaving"), screen_runs() - runs]
+    say("before the folder closes the sign-in screen was asked to come, for a person who leaves", held, held == [True, 1])
+    service_killed()
+    got = finish()
+    note(t0, op="remove-own", user=ACC, what="held in its sign-out, then killed")
+    say("they were told as it began", got, got.get("reply") == begun and got["seconds"] < 6)
+    signout(ACC)
+    account_in(ACC)
+    kept = as_account(ACC, "cat /home/$(id -un)/user/kept")
+    say("killed before the removal is written down: the account is whole", [write_note, kept, list_read(ACC)["all"]], write_note[0] == 0
+        and kept == (0, "kept\n") and list(list_read(ACC)["rows"]) == [ACC])
+
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "wipe", 1, call(ACC))
+    two_wrong_tries(ACC)
+    os.makedirs(f"{AREA}/notes", mode=0o700, exist_ok=True)
+    with open(f"{AREA}/notes/{ACC}.json", "w") as f:
+        json.dump({"unsaved": True}, f)
+    service_killed()
+    got = finish()
+    note(t0, op="remove-own", user=ACC, what="held at step 1 of the wipe, then killed")
+    rest = one_left()
+    say("killed after: the next service has removed it", [got, left_of(ACC, uid), list(rest)], got.get("reply") == begun
+        and left_of(ACC, uid) == [] and list(rest) == [ACA, ACB])
+
+    # From start to end, with the recovery key and beside a person who stays.
+    # An administrator this time, which leaves one.
+    new = new_space_user(ACC) and fe("admin", ACC, "on")[0]
+    account_in(ACA)
+    account_in(ACB)
+    account_in(ACC)
+    uid, log, ben, two = S["users"][ACC]["uid"], len(ops_log()), list_read(ACB), list_read(ACA)["rows"][ACA]["may"]
+    done = asks(ACC, call(ACC, S["users"][ACC]["rk"]))
+    rest = one_left()
+    end = time.time() + 30
+    while not changes_logged(log, "remove-own")[1] and time.time() < end:
+        time.sleep(0.2)
+    say("removed", [new, done, left_of(ACC, uid), list(rest)], new and done["reply"] == begun and left_of(ACC, uid) == [] and list(rest) == [ACA, ACB])
+    say("of two administrators, the one who stays may not be removed any more", [two, rest[ACA]["may"]],
+        [two, rest[ACA]["may"]] == [["change", "password", "remove"], ["change", "password"]])
+    say("one removal in the log", changes_logged(log, "remove-own"), changes_logged(log, "remove-own") == (1, [(ACC, True, None)]))
+    say("nobody else signed out, or their file written", list_read(ACB), is_open(ACA) and is_open(ACB) and list_read(ACB) == ben)
+    S["users"].pop(ACC)
+
+
 def cmd_calls(*only):
     with open(f"{AG}/account-caller.py", "w") as f:
         f.write(ACCOUNT_CALLER)
@@ -5834,8 +6059,9 @@ def cmd_calls(*only):
         raise RuntimeError(f"admin {ACA}: {reply}")
     for user in (ACA, ACB, ACC):
         account_in(user)
-    got = run_checks([("AC1", ac1), ("AC2", ac2), ("AC3", ac3), ("AC4", ac4), ("AC5", ac5), ("AC6", ac6)], only)
-    for user in (ACA, ACB, ACC):
+    got = run_checks([("AC1", ac1), ("AC2", ac2), ("AC3", ac3), ("AC4", ac4), ("AC5", ac5), ("AC6", ac6), ("AC7", ac7),
+                      ("AC8", ac8)], only)
+    for user in (ACA, ACB):
         signout(user)
     return got
 

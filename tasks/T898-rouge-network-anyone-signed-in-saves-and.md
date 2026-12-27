@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T11:34Z
+updated: 2026-12-27T13:15Z
 blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
 waiting: the owner
 parent: T197
@@ -171,3 +171,5 @@ Lean: 1
   - The four Wi-Fi rules are still a question to the owner; the service is built so that each can be changed.
 - 2026-12-27T10:25Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T13:15Z The eleventh joint branch: its full run (52102315716) is good but for two test groups, both the shut-down that hangs (T2027), which main has too.
+  - The repeat of those groups never started on GitHub's side, so the account tests run once more by hand on the same image (52114071232). The rehearsal of the publishing is at 12 of 15 jobs, none failed.

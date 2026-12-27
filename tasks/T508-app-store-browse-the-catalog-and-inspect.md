@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T05:45Z
-blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
+updated: 2026-12-27T13:14Z
+blocked: Waiting for the owner to review Software iteration 5, including Back focus and download progress.
 waiting: the owner
 parent: T118
-preview: canvas kit/t1338-group-preview: Apps/Software/App catalog; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -45,6 +45,23 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-26T16:01Z agent, iteration 4: Open Automatic update while Tally is downloading. Choose Update Now and watch the percentage continue. Cancel appears once the Store gives you control of that update. Waveform is ready for its next launch throughout.
   - The separate Updates example still asks before closing Paperplane. Both examples are simulated.
   - Is it clear what Update Now does when a download is already running?
+- 2026-12-27T13:04Z owner: - In the library, one app has a different length.
+  - Update now in Updates should be update all.
+  - On a single app, the update now and remove buttons are messy.
+  - The maximize button on images is bad, let's just make the image clickable, and let's in a dialog, not full screen.
+  - Not sure we need the All Apps category.
+  - For the categories, let's show leaderboards maybe, and also selections (like 10 best apps for students, and so on). Full apps of all the apps are fairly useless (that's what search is for).
+  - On the homepage, make the collection titles part of the cards instead of under.
+  - Clicking back focuses search for some reason.
+- 2026-12-27T13:05Z agent, state: I’ll try rankings and picks by category, with search for the full catalog. I’ll also fix the uneven cards, update actions and Back focus, and try a dialog from a click on the image.
+- 2026-12-27T13:05Z owner: For a small window, the Browse/Done interaction is bad. Let's just have an icon button.
+- 2026-12-27T13:05Z agent, state: I’ll use a single icon to toggle the small window’s sidebar, too.
+- 2026-12-27T13:06Z owner: On the updates page, it's not visible enough that an app is currently updating. Let's have a spinner with progress or something (or new standard spinner supports progress).
+- 2026-12-27T13:06Z agent, state: I’ll show progress on the app that’s updating, including when the download size is unknown.
+- 2026-12-27T13:14Z agent, iteration 5: Reopen the preview to pick up the new branch. Discover puts titles on the cards. Education has a chart and 10 Apps for Students. Search covers the full catalog. The narrow window has a sidebar icon.
+  - From Library choose Paperplane to see Update and Remove. Click a screenshot to browse images in a dialog. Back should return focus to the page. The last row in Library matches the others.
+  - Updates has Update All. Automatic update shows a spinner and percentage on Tally. Kit is working on a ring that can show the percentage directly. These are sample downloads.
+  - your turn: How do the rankings, screenshot dialog and update controls feel? Does Back still put you in Search?
 
 ## Done when
 
@@ -233,3 +250,26 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - A change reported before the press blocked Install, even in the same turn. A change still unknown to Software reached the recording service. Keep the post-install comparison from T1773. Test with the installed service when the page is connected.
 - 2026-12-27T05:45Z In T1964 a private caller preserved the selected source through an index rebuild and refused incomplete records. In design review decide whether an unavailable saved page should stay in place for a new choice or return to results.
   - T1965 found that a retained job by itself grants no Cancel or source confirmation. Keep the original outcome separate from evidence about the copy installed now.
+- 2026-12-27T13:05Z The owner, 27 December 2026
+  - “In the library, one app has a different length.
+  - Update now in Updates should be update all.
+  - On a single app, the update now and remove buttons are messy.
+  - The maximize button on images is bad, let's just make the image clickable, and let's in a dialog, not full screen.
+  - Not sure we need the All Apps category.
+  - For the categories, let's show leaderboards maybe, and also selections (like 10 best apps for students, and so on). Full apps of all the apps are fairly useless (that's what search is for).
+  - On the homepage, make the collection titles part of the cards instead of under.
+  - Clicking back focuses search for some reason.”
+  - 2026-12-27T13:05Z agent, state: I’ll try rankings and picks by category, with search for the full catalog. I’ll also fix the uneven cards, update actions and Back focus, and try a dialog from a click on the image.
+- 2026-12-27T13:05Z unblocked: The owner asked for revisions to Software’s catalog, update buttons, screenshots and focus.
+- 2026-12-27T13:05Z The owner, 27 December 2026
+  - “For a small window, the Browse/Done interaction is bad. Let's just have an icon button.”
+- 2026-12-27T13:06Z The owner, 27 December 2026
+  - “On the updates page, it's not visible enough that an app is currently updating. Let's have a spinner with progress or something (or new standard spinner supports progress).”
+- 2026-12-27T13:07Z The library’s last row had an empty space without the card padding, making Files wider. I am matching the columns and moving the preview to kit/t508-software-design for Kit’s current progress controls. The previous design remains intact.
+- 2026-12-27T13:10Z The new drawings show equal Library columns and titles inside the three collection cards. Updates has one Update All action, with a progress bar and percentage on Tally’s row. The small window now uses a sidebar icon.
+  - The first category drawing showed duplicate sample icons. I am refining the selection and checking both sizes of the screenshot dialog.
+- 2026-12-27T13:10Z Kit T1925 is adding measured progress to Spinner. The draft will use Spinner with a percentage while that work is under design review.
+- 2026-12-27T13:14Z preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-27T13:14Z I reviewed Discover, Education, the ten student picks, the equal Library columns, Updates and both widths of the screenshot dialog at e3225d063. I drew the revised narrow dialog independently. All four edges fit. The automatic example shows a spinner and 44% next to Tally.
+  - Back now requests focus on the restored page. Real keyboard focus, resizing and input still need review. The listings, charts and updates are examples.
+- 2026-12-27T13:14Z blocked: Waiting for the owner to review Software iteration 5, including Back focus and download progress.

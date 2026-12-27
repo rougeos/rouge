@@ -47,14 +47,16 @@ pub fn look(area: &Area, state: impl Fn(&str) -> &'static str) -> Res<All> {
 
 /// What the file of `reader` says.
 fn list(all: &All, reader: &Record) -> Value {
+    let another = all.people.iter().any(|p| p.record.admin && p.record.user_name != reader.user_name);
     let rows = all.people.iter().filter_map(|p| {
         let own = p.record.user_name == reader.user_name;
-        (own || reader.admin).then(|| row(p, own))
+        (own || reader.admin).then(|| row(p, own, another))
     });
     json!({"version": 1, "complete": all.complete || !reader.admin, "accounts": rows.collect::<Vec<_>>()})
 }
 
-fn row(p: &Person, own: bool) -> Value {
+/// `another`: there is an administrator beside the reader.
+fn row(p: &Person, own: bool, another: bool) -> Value {
     let r = &p.record;
     let mut v = json!({"account": r.luks_uuid, "revision": r.generation, "own": own, "name": r.user_name, "administrator": r.admin,
                        "may": []});
@@ -70,7 +72,8 @@ fn row(p: &Person, own: bool) -> Value {
         v["display_name"] = json!(r.real_name);
     }
     if own {
-        v["may"] = json!(["change"]);
+        // The last administrator stays (D131).
+        v["may"] = if r.admin && !another { json!(["change", "password"]) } else { json!(["change", "password", "remove"]) };
         if let Some(language) = &r.language {
             v["language"] = json!(language);
         }
@@ -161,7 +164,7 @@ mod tests {
         for line in include_str!("../examples.jsonl").lines() {
             let e: Value = serde_json::from_str(line).unwrap();
             // The files of a later stage say what is not built yet.
-            let Some(want) = e.get("list").filter(|_| e.get("stage").is_none()) else { continue };
+            let Some(want) = e.get("list").filter(|_| e["stage"].as_u64().unwrap_or(1) <= 2) else { continue };
             let text = |v: &Value| v.as_str().map(String::from);
             let mut people: Vec<Person> = want["accounts"].as_array().unwrap().iter().map(|a| Person {
                 record: Record {
@@ -194,7 +197,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 9);
+        assert_eq!(seen, 10);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -203,17 +206,32 @@ mod tests {
     fn of_a_record_taken_back_in_nothing_is_said_that_is_not_known() {
         let mut p = person(1000, "ann", false, "active");
         (p.record.language, p.record.layout) = (Some("de_CH.UTF-8".into()), Some("ch".into()));
-        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true).get(k).is_some());
-        assert_eq!((said(&p), &row(&p, true)["may"]), ([true; 3], &json!(["change"])));
+        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true, false).get(k).is_some());
+        assert_eq!((said(&p), &row(&p, true, false)["may"]), ([true; 3], &json!(["change", "password", "remove"])));
         p.record.provisional = true;
-        assert_eq!((said(&p), &row(&p, true)["may"]), ([false; 3], &json!([])));
+        assert_eq!((said(&p), &row(&p, true, false)["may"]), ([false; 3], &json!([])));
+    }
+
+    /// Of two administrators one removes their own account: the other is the last
+    /// one, and their page has no "remove" from then on.
+    #[test]
+    fn who_is_left_as_the_only_administrator_may_not_be_removed() {
+        let two = [person(1000, "ann", true, "active"), person(1001, "ben", true, "active"), person(1002, "cat", false, "active")];
+        let mut all = All { people: two.into(), complete: true };
+        let may = |all: &All| {
+            let rows = list(all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
+            rows.into_iter().map(|r| r["may"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(may(&all)[0], json!(["change", "password", "remove"]));
+        all.people.remove(1);
+        assert_eq!(may(&all), [json!(["change", "password"]), json!([])]);
     }
 
     #[test]
     fn from_the_first_step_of_a_sign_in_to_the_last_of_a_sign_out() {
         for (state, want) in [("inactive", json!(false)), ("opening", json!(true)), ("active", json!(true)), ("closing", json!(true)),
                               ("unknown", Value::Null)] {
-            assert_eq!(row(&person(1000, "ann", false, state), false)["signed_in"], want, "{state}");
+            assert_eq!(row(&person(1000, "ann", false, state), false, false)["signed_in"], want, "{state}");
         }
     }
 
@@ -254,7 +272,7 @@ mod tests {
         all.people[3].record.generation += 1;
         let third = now(&all);
         assert_eq!(written(&second, &third), ["1000.json", "1003.json"]);
-        assert_eq!(third["1003.json"].1["accounts"], json!([row(&all.people[3], true)]));
+        assert_eq!(third["1003.json"].1["accounts"], json!([row(&all.people[3], true, true)]));
 
         // Somebody's record cannot be read: the administrators are told that
         // the list is not whole, with every revision as it was.

@@ -52,10 +52,10 @@ DISKS = {d["name"]: d for d in (
     disk("sdc", 14, 128, "Disk in use", mounted={"sdc1 on /mnt"}))}
 
 
-def verdict(t, running):
-    if t["size"] >= ri.MIN_BYTES and not t["mounted"]:
+def verdict(t, running, sold):
+    if t["size"] >= sold and not t["mounted"]:
         return t["may"][0], t["may"][1], None
-    return "not_offered", [], ri.check_target(t, running, 0, True)[1]
+    return "not_offered", [], ri.check_target(t, running, 0, True, sold=sold)[1]
 
 
 class Screens(s.Server):
@@ -103,7 +103,8 @@ def serve(path, ending, seconds):
     ri.describe, ri.verdict, ri.running_disks = describe, verdict, lambda: {"sda"}
     ri.check_image = lambda o, arch: {"self": True, "verity": "0" * 64, "digest": None, "shown": "stand-in"}
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
-    s.followed_name = lambda: "ghcr.io/example/stand-in:test"
+    s.smallest_disk = lambda: 64 * 10 ** 9
+    s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
     s.computer = lambda: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
                           "refusal": None}
     for old in (path, path + ".state"):

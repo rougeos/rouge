@@ -4,6 +4,8 @@
 
 JavaScript and TSX are available for quick iteration. Apps written in other languages need typed schema and migration tooling comparable to Drizzle (T392). A future Rust version of Files or the store could help keep Node inside Flatpak. The language, timing and packaging of each app are separate choices ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 
+**Decided by the owner, 2026-12-27 (T1868).** The desktop's own parts read one database in the same way, with the compositor outside it ([D258](../decisions/D258-the-desktop-draws-from-one-database.md), T1864). An app's database is its own: no other app and no service opens it, and a new version may change it in a way the version before cannot read ([D259](../decisions/D259-an-apps-database-is-its-own.md)). Whether a copy from before such a change is kept is open.
+
 ## What one click must do
 
 **Decided by the owner, 2026-12-21 ([D70](../decisions/D070-consistency-before-responsiveness.md), T396).** A successful local database write is visible synchronously in the **next render**. A click that commits several changes should update the whole screen in one cycle. A second frame that repairs a stale label or count is too late.

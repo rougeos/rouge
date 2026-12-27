@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T12:42Z
+updated: 2026-12-27T13:43Z
 parent: T863
 ---
 
@@ -183,3 +183,13 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - A removal is told as done only when the record, the open folder and the stored one are all gone. If it stopped half way, the answer is that it is not known.
   - Who the last administrator is counts a change that was cut off as finished.
   - Left: the image run's results, the exact answers one test allows, and a run with the repairs.
+- 2026-12-27T13:21Z The image run of stage 3 (52104604557), read while its last two parts ran: no fault of the service found.
+  - G20 and G23 passed, with G23's three new checks on a right that is taken in a running session.
+  - AC1 to AC8 passed. AC9 and AC10 failed, each on a fault of the test itself: AC9 counted a notice that only a person with a desktop gets, AC10 read the record of an account that had just been removed. Both tests are repaired, not pushed yet.
+  - Measured: a removal 0.31 s, a right given or taken 0.08 s. The limits of 3 s stay.
+  - Part B-frontend failed on a shut-down that hung; it was ordered 165.7 s after the start, which is the case of T2027.
+- 2026-12-27T13:27Z Review points repaired and pushed with the tests, once: base/account-others at 66c294345.
+  - Before the push, on the merged code: unit tests 313 (accounts), 56 (os/peer) and 9 (idle guard) passed, as did the 150 that run as the image's build runs them; clippy says nothing of the changed lines; the two root tests that GitHub leaves out passed, 298 MiB at most.
+  - Running now: the image run 52115351862 (accounts, G20, G23; the last one took 87 minutes) and the root tests 52115351834.
+- 2026-12-27T13:43Z Root tests on 66c294345: all 79 of the account service passed. 77 ran on GitHub (run 52115351834, 16.4 minutes), the two that its kernel cannot run passed in the build machine before the push.
+  - The image run 52115351862 still goes.

@@ -1,11 +1,11 @@
 ---
 id: T1988
 title: Our services: a log line that nobody reads never ends a program
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:53Z
+updated: 2026-12-27T14:08Z
 parent: T1888
 ---
 
@@ -22,3 +22,8 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 - [ ] Each of our programs that is built to stop at an internal error drops a line it cannot write, and goes on
 - [ ] A test for the account service and the apps service: their log's reader goes away in the middle of a change, and the change is finished
 - [ ] A check refuses a new program of ours without it
+
+## Log
+
+- 2026-12-27T14:08Z started
+- 2026-12-27T14:08Z All programs' print lines now drop what they cannot write, and the lint refuses a new one (red first: 421 lines). accounts/src/own.rs waits for two branches that change it. No test yet with a real reader going away in the account or apps service. A full run is under way.

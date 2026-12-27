@@ -5,10 +5,10 @@ status: in-progress
 owner: t1870-checkbox-depth
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T00:46Z
+updated: 2026-12-27T14:01Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t1870-checkbox-depth: Checkbox: a slight depth (compare)
+preview: canvas kit/t1870-checked-only: Checkbox: a slight depth (checked only)
 ---
 
 ## Goal
@@ -28,19 +28,18 @@ Radio buttons are drawn in the same language as checkboxes today. They are shown
 
 ## Choice
 
-Which checkbox do you want?
-Open Preview shows today's beside four options, in light and dark.
-(A) Raised: the toolbar buttons' short shadow. An off box keeps a faint line, since on white the shadow alone loses it.
-(B) Lit: raised, and the accent a little lighter at the top than at the bottom.
-(C) Well and key: an off box is sunk, an on box stands up.
-(D) Keycap: a crisp 1 pt lip along the bottom.
-You may also keep today's.
-And you may add whether radio buttons and switches should follow. Our advice: radio buttons yes, as they stand beside checkboxes; switches stay, their knob is raised already.
+Now only a checked box has depth; an unchecked one is today's. Which look?
+- (A) Raised: the toolbar buttons' short shadow.
+- (B) Lit: that shadow, and the accent a little lighter at the top than at the bottom.
+- (D) Keycap: a crisp 1 pt lip along the bottom.
+- (E) Inner edge: a light top edge and a darker bottom one, inside the box.
+E is new, and C went, since its point was the unchecked box.
+Radio buttons follow when chosen; switches stay.
 
 1. A: Raised
 2. B: Lit
-3. C: Well and key
-4. D: Keycap
+3. D: Keycap
+4. E: Inner edge
 5. Keep today's
 
 Lean: 2
@@ -51,6 +50,11 @@ Lean: 2
   - look at the settings page at the top first, in light and in dark; then click a few boxes; the states, the places and radio buttons and switches are below
   - your turn: which one, or keep today's; and whether radio buttons and switches should follow
 - 2026-12-27T00:45Z agent: B's unchecked box was corrected in dark: it looked muddy in a selected row.
+- 2026-12-27T13:53Z owner: Could the 3d look be mostly when checked? Keep the today look for unchecked? Let's try examples of that.
+- 2026-12-27T14:01Z agent, iteration 2: as you asked, depth only on a checked box; an unchecked one is today's: (A) Raised, (B) Lit, (D) Keycap, and a new one, (E) Inner edge
+  - look at the settings page at the top first, in light and in dark, and click a few boxes to watch each one change; the states on each background are below
+  - C is gone, since its point was the unchecked box
+  - your turn: which one, or keep today's
 
 ## Done when
 
@@ -75,3 +79,15 @@ Lean: 2
   - Preview set, iteration 1 posted, the question asked. Waiting on the owner.
 - 2026-12-27T00:45Z B's unchecked box in dark corrected (16473806c, pushed [skip ci]), looked at on the window, panel, sidebar and selected row. The cause was its own shadow showing through a box filled only by a gradient; it has a translucent fill under the gradient now.
 - 2026-12-27T00:46Z The options stand in the inbox: A Raised, B Lit, C Well and key, D Keycap, or today's look. I looked at every picture in light and dark, at both scales, before and after the repairs. Whether radio buttons and switches follow is part of the question.
+- 2026-12-27T13:53Z answered: Gave feedback.
+- 2026-12-27T13:57Z The owner in the thread, 2026-12-27T13:53Z:
+  - "Could the 3d look be mostly when checked? Keep the today look for unchecked? Let's try examples of that."
+  - A second round on a new branch from main: unchecked stays today's in every example, and only checked and mixed get depth.
+- 2026-12-27T14:00Z Second round built: "Checkbox: a slight depth (checked only)", branch kit/t1870-checked-only at 77f8c764f, pushed [skip ci].
+  - Today, A Raised, B Lit, D Keycap and a new E Inner edge; depth on checked and mixed only, radio buttons alike, switches left out. C fell away.
+  - Unchecked and unchecked pressed are today's to the pixel on the settings page, the window and a panel, at 1x and 2x, light and dark (60 places each); on the see-through sidebar they differ as the empty backdrop does, by 1 level.
+  - Type check and 23 structure and style tests pass. Pictures sent to kit-coordinator; the thread and the question wait for its yes.
+- 2026-12-27T14:01Z preview: canvas kit/t1870-checked-only: Checkbox: a slight depth (checked only)
+- 2026-12-27T14:01Z asked: Now only a checked box has depth; an unchecked one is today's. Which look? - (A) Raised: the toolbar buttons' short shadow. - (B) Lit: that shadow, and the accent a little lighter at the top than at the bottom. - (D) Keycap: a crisp 1 pt lip along the bottom. - (E) Inner edge: a light top edge and a darker bottom one, inside the box. E is new, and C went, since its point was the unchecked box. Radio buttons follow when chosen; switches stay. (1: A: Raised; 2: B: Lit; 3: D: Keycap; 4: E: Inner edge; 5: Keep today's)
+- 2026-12-27T14:01Z Iteration 2 posted and the question asked again, after kit-coordinator's yes. Preview set to kit/t1870-checked-only. Waiting on the owner.
+  - For the build: on a selected row today's checked box vanishes into the accent, only its mark left. The chosen look has to keep the box's shape there.
