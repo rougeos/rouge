@@ -12,7 +12,7 @@ for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.1; done
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 node=$(command -v node)
 # The launcher's Node is a later one than the runner's default may be.
-if ! "$node" -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22)'; then
+if ! "$node" -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
   node=$(ls -d /opt/hostedtoolcache/node/2[2-9]*/*/bin/node | sort -V | tail -1)
 fi
 "$node" "$kit/packages/react/test/crashed-run.units.mjs"
