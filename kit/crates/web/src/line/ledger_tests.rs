@@ -185,8 +185,8 @@ fn no_order_of_messages_goes_past_a_limit() {
                 0 => _ = l.open(),
                 1 => _ = l.adopt(page),
                 2 if chance.below(4) == 0 => _ = l.close(page),
-                3 => _ = l.done(page, n - 1),
-                4 => _ = l.answer(n - 1),
+                3 => _ = l.done(page, n.saturating_sub(1)),
+                4 => _ = l.answer(n.saturating_sub(1)),
                 _ => {}
             }
             let layer = if chance.below(4) == 0 { Layer::Popup } else { Layer::Main };
