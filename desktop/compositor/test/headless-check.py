@@ -24108,8 +24108,13 @@ def edge(renderer, target, work):
             """The largest difference, in points, between where the edge is and where it is to be."""
             return max((abs(p - w) if p is not None else 999) for (_, p), w in zip(seen, want))
 
-        for act, whole, left, back in ((d.say_in, 0.4, d.END, False), (lambda: d.say({"area": "back"}), 0.3, d.END, True)):
-            got = d.follow(act)
+        go_back = lambda: d.say({"area": "back"})
+        for act, other, whole, left, back in ((d.say_in, go_back, 0.4, d.END, False), (go_back, d.say_in, 0.3, d.END, True)):
+            for _ in range(3):  # (Read too late, the first says nothing of when it began: once more.)
+                got = d.follow(act)
+                if 1 in got:
+                    break
+                d.follow(other)
             seen, name = list(got.values()), "back" if back else "in"
             at = since(got)
             rest = [spring(left, 0, whole, t)[0] for t in at]
