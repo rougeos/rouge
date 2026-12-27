@@ -91,6 +91,7 @@ export const EN_MESSAGES = {
 
   'home.scene.wait': 'Wait',
   'home.scene.close': 'Close Film',
+  'home.scene.cellar': 'A detective in a dark coat opening a cellar door.',
   'home.scene.call': 'Your sister · 04:18',
   'home.scene.platform': 'Your sister and the baby smiling on a station platform.',
   'home.scene.off': 'Turn Off',
@@ -119,7 +120,7 @@ export const EN_MESSAGES = {
   'home.agents.consent': 'Let this Agent use Files?',
   'home.agents.hold': 'Hold it there.',
   'home.agents.progress':
-    'It’s doing well. Duplicates in one pile, sunsets in another, blurry shots off to Archive. Then one of the blurry ones catches your eye. You tap Space, and Peek shows it to you full size, no app to open. It’s Grandpa, mid-laugh, badly out of focus, the best picture of the weekend.',
+    'It’s doing well. Duplicates in one pile, sunsets in another, blurry shots off to Archive. Then one of the blurry ones catches your eye. You tap Space, and Peek shows it to you full size, no app to open. It’s Grandpa, mid-laugh, a little out of focus, the best picture of the weekend.',
   'home.agents.halt': 'You press Stop. It stops.',
   'home.agents.counter': 'Tidying Lake Weekend, {count} of 214',
   'home.agents.stop': 'Stop',

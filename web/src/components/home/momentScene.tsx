@@ -21,6 +21,10 @@ const Film = tiwi.div`
   hv-film
 `
 
+const Still = tiwi.img`
+  hv-film-still
+`
+
 const Progress = tiwi.div`
   hv-film-progress
 `
@@ -131,6 +135,7 @@ export const MomentScene: FC<MomentSceneProps> = props => {
       )}
       {moment === 'film' && state !== 'resolved' && (
         <Film data-windowed={!isInitial}>
+          <Still src="/home/film-cellar.webp" width={1152} height={864} loading="lazy" alt={t('home.scene.cellar')} />
           {!isInitial && <Default type="button" onClick={resolve}>{t('home.scene.close')}</Default>}
           <Progress aria-hidden="true" />
         </Film>
@@ -191,9 +196,11 @@ export const MomentScene: FC<MomentSceneProps> = props => {
           <p id={`question-${moment}`}>{t(`home.${moment}.dialog`)}</p>
           <Actions>
             {moment === 'film' && <Action type="button" onClick={() => setState('waiting')}>{t('home.scene.wait')}</Action>}
-            {moment === 'recipes' && <Action type="button" onClick={resolve}>{t('home.deny')}</Action>}
             {moment === 'recipes' ? (
-              <Default type="button" onClick={() => setState('allowed')}>{t('home.allow')}</Default>
+              <>
+                <Default type="button" onClick={resolve}>{t('home.deny')}</Default>
+                <Action type="button" onClick={() => setState('allowed')}>{t('home.allow')}</Action>
+              </>
             ) : (
               <Default type="button" onClick={resolve}>
                 {t(moment === 'film' ? 'home.scene.close' : moment === 'call' ? 'home.scene.off' : 'home.scene.show')}
