@@ -237,6 +237,9 @@ GROUPS = {
         # The same through restarts, a sleep and a sign-out, and with special
         # names (records NW8 and NW9): one start.
         "NW8",
+        # The Wi-Fi helper under its own user, through restarts, the switch and a
+        # sleep (T2201): one start.
+        "NW24",
     ],
     "network-quiet": [
         # The same when nobody looks, under a flood, for the apps' service, and

@@ -7,7 +7,7 @@ integrity.py's NW4 (T898).
         prepare (first), file, ends, who, secrets, restarts, names, looks,
         flood, room, costs (last), closed and after-closed (without the
         machine area), setup and after-setup (a computer with no account, and
-        its next start), or state. The last line is JSON: {"checks": {part:
+        its next start), helper and slept (the Wi-Fi helper), or state. The last line is JSON: {"checks": {part:
         {what: bool}}, "seen": [...]}.
     network-service-guest.py session NAME
         Inside a person's session: makes the calls it is asked to make, so
@@ -46,6 +46,8 @@ IDL = "/usr/share/rouge-network/com.rougeos.Network.varlink"
 SAVED, TRIED = "/var/lib/rouge/area/shared/networkmanager", "/run/NetworkManager/system-connections"
 RUN = "/run/nw"
 UNIT, SERVICE = "rouge-network.service", 857
+# The Wi-Fi helper, its user, and its two rights: CAP_NET_ADMIN and CAP_NET_RAW.
+HELPER, HELPER_USER, HELPER_RIGHTS = "wpa_supplicant.service", 860, 1 << 12 | 1 << 13
 NM, NM_PATH = "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"
 PEOPLE = {"bob": 8, "ann": 9}
 # The setup of a new computer (NW18), and the first account as it makes it.
@@ -1119,9 +1121,79 @@ def after_setup(check):
     cannot_read(check, "ann", home)
 
 
+def helper_is(check, when):
+    """The Wi-Fi helper's one process: under its own user, with its two rights
+    and no more, and with the switch for the radios open."""
+    pid = main_pid(HELPER)
+    with open(f"/proc/{pid}/status") as f:
+        said = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
+    group = must("systemctl", "show", "-P", "ControlGroup", HELPER)
+    with open(f"/sys/fs/cgroup{group}/cgroup.procs") as f:
+        pids = f.read().split()
+    seen = {k: said[k].split() for k in ("Uid", "Gid", "Groups", "CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb", "NoNewPrivs")}
+    check(f"{when}: one process, under its own user, with two rights and no more", pids == [str(pid)]
+          and set(seen["Uid"] + seen["Gid"] + seen["Groups"]) == {str(HELPER_USER)} and seen["NoNewPrivs"] == ["1"]
+          and {int(seen[k][0], 16) for k in seen if k.startswith("Cap")} == {HELPER_RIGHTS}, [pids, seen])
+    held = [os.readlink(f) for f in glob.glob(f"/proc/{pid}/fd/*")]
+    check(f"{when}: it has the switch for the radios open", "/dev/rfkill" in held, held)
+    return pid
+
+
+def nothing_refused(check):
+    """Nothing that it tried was refused, in its log since the start."""
+    log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
+    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|can(not|'t) open|fail|error", x)})
+    print("helper: its log's lines about something that failed:", *(lines or ["none"]), sep="\n  ", flush=True)
+    check("nothing that it tried was refused", log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill", x)])
+
+
+def helper(check):
+    at_home()
+    pid = helper_is(check, "on a network")
+
+    def back(what):
+        """On the network again, with another process than before."""
+        nonlocal pid
+        start = time.monotonic()
+        came = until(lambda: on() == HOME and main_pid(HELPER) not in (0, pid), 90)
+        print(f"helper: {what}: on the network again after {time.monotonic() - start:.1f} s", flush=True)
+        check(f"{what}: the network is joined again by itself", came, state())
+        pid = helper_is(check, what)
+    must("systemctl", "restart", HELPER)
+    back("started again")
+    os.kill(pid, signal.SIGKILL)
+    back("killed")
+    # Now it is NetworkManager that starts it, over the bus.
+    must("systemctl", "stop", "NetworkManager.service", HELPER)
+    must("systemctl", "start", "NetworkManager.service")
+    back("stopped, and NetworkManager starts anew")
+    off = ask("ann", "SetWifi", on=False)
+    check("the radio is off", end(off) == "done" and wifi(off["file"]) == {"on": False}, off)
+    time.sleep(3)
+    back_on = ask("ann", "SetWifi", on=True)
+    again()
+    check("off and on: the network is joined again by itself", end(back_on) == "done" and until(lambda: on() == HOME, 90), [back_on, state()])
+    check("and in the same process", helper_is(check, "off and on") == pid)
+    got = join("ann", HOME, RIGHT)
+    check("a join that a person asks for", end(got) == "done", got["said"])
+    nothing_refused(check)
+
+
+def slept(check):
+    """After a real sleep, which integrity.py ended."""
+    with open("/sys/power/suspend_stats/success") as f:
+        times = int(f.read())
+    check("the computer slept, and woke", times == 1, times)
+    # The base stations are radios of this computer: they slept too.
+    again()
+    check("the network is joined again by itself", until(lambda: on() == HOME, 90), state())
+    helper_is(check, "after a sleep")
+    nothing_refused(check)
+
+
 PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
          "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed,
-         "setup": setup, "after-setup": after_setup}
+         "setup": setup, "after-setup": after_setup, "helper": helper, "slept": slept}
 
 
 def main(parts):
