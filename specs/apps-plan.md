@@ -86,7 +86,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Files and Preview
 
-- **Exercise localization in Files (T1924).** Check the browser with long accented text, including counts and sizes. Repair app strings and send layout examples to Kit. Once T1921 lands, gather the messages and run the same screens in German and Korean.
+- **Exercise localization in Files (T1924).** The long test language and both draft catalogs fit the 12 offscreen browser cases. On Linux arm64, Files opened in German and Korean and kept the names on disk intact. Distinguish the File menu from the file kind for translators and stage both catalogs beside the bundle (T1969, OS T1966). Keep standard folder labels with T658 and T1690.
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Read the folder’s sort choice when a window enters it (T637). In the T1929 trial, other windows kept their order until the next visit. The folder identity survived a rename and distinguished a replacement. Check Date Modified with complete dates. List now shows visible thumbnails after the first listing (657851192, T524, Kit T642). The cache is still in memory.
   - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
