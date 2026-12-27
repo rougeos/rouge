@@ -391,7 +391,7 @@ pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
 }
 
 /// The folder of the account that holds the person's own files, which they see as Home.
-const HOME_FOLDER: &str = "user";
+pub(crate) const HOME_FOLDER: &str = "user";
 
 /// The one place an app opens files and folders in (`kit.opensWithin`), as the environment names
 /// it: absolute, its links not followed.
@@ -420,6 +420,26 @@ impl Within {
             "home" => Ok(Within(home.filter(is_plain).map(|h| h.join(HOME_FOLDER)))),
             other => Err(format!("{} names no place (home is the one there is)", launch::printable(other))),
         }
+    }
+
+    /// Whether the folder at `relative` in the place (empty: the place) leads nowhere outside it.
+    /// One that cannot be read is not said to: who looks at it next finds that out. None: the place
+    /// itself cannot be resolved, and nothing is said.
+    #[cfg(unix)]
+    pub(crate) fn holds(&self, relative: &[u8]) -> Option<bool> {
+        use std::os::unix::ffi::OsStrExt;
+        let place = self.0.as_deref()?;
+        let path = place.join(std::ffi::OsStr::from_bytes(relative));
+        #[cfg(feature = "test-hooks")]
+        wait_as_a_slow_disk(&path);
+        // A place that cannot be resolved says nothing of what is in it.
+        std::fs::canonicalize(place).ok()?;
+        Some(self.judge(&path) != Err(Refusal::NotInHome))
+    }
+
+    #[cfg(not(unix))]
+    pub(crate) fn holds(&self, _relative: &[u8]) -> Option<bool> {
+        None
     }
 
     /// Whether `path` (absolute) lies in the place: [`NotInHome`](Refusal::NotInHome) when not,

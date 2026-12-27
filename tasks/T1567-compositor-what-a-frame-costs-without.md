@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T03:58Z
+updated: 2026-12-26T14:51Z
 parent: T1566
 ---
 
@@ -88,3 +88,8 @@ First the reading and the list, no change to what is drawn.
   - an app's picture is shown only once it is finished (T1573), which is in the next build;
   - the second outside reading is done, which can start on the 26th;
   - it has run on a real card.
+- 2026-12-26T14:38Z The second outside reading has begun, on the code as it is on main today. The first condition is met: an app's picture is shown only once it is finished (T1573, on main).
+- 2026-12-26T14:51Z The second outside reading is done and judged, each point against our source and the library's. Nothing in it shows a wrong picture on the screen, and the switch stays off.
+  - Before it can be on:
+  - the points of both readings that are left are settled (the coordinator has them);
+  - it runs on a real card, a refused picture included.

@@ -32,7 +32,7 @@ use smithay::{
     },
     reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     desktop::{
-        LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
+        LayerMap, LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
             surface_primary_scanout_output, take_presentation_feedback_surface_tree, update_surface_primary_scanout_output,
@@ -56,8 +56,10 @@ use smithay::reexports::pixman;
 
 use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
+use crate::edge::{Beside, Black};
 use crate::damage::{App, Counted};
 use crate::screens::ScreenId;
+use crate::session;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -136,6 +138,10 @@ smithay::backend::renderer::element::render_elements! {
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// What a surface asked its material to be filled with, tinted (fill.rs).
     Fill=crate::fill::FillElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// What lies beside the desktop's end edge, as far as that uncovers it (edge.rs).
+    Beside=Counted<Beside<AppSurface<R>>>,
+    /// The black behind it.
+    Black=Black,
     /// A popup that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
@@ -176,6 +182,9 @@ pub struct SceneInput<'a> {
     /// at the output's top edge, where their area starts.
     pub corners: &'a crate::corners::DesktopCorners,
     pub corners_top: i32,
+    /// The end edge of that area, and what lies beside it (edge.rs): on the
+    /// main screen, while there is any.
+    pub edge: Option<&'a crate::edge::Edge>,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -244,6 +253,7 @@ macro_rules! scene_input {
             wallpaper: &$c.wallpaper,
             corners: &$c.screens[screen].desktop_corners,
             corners_top: $c.corners_top(screen),
+            edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -1512,8 +1522,8 @@ where
     outer
 }
 
-/// The lock's cover over a pass, front to back (lock.rs): a padlock in the
-/// middle of a plain color, in the output's own pixels.
+/// The lock's cover over a pass, front to back (lock.rs): the padlock and the
+/// password's field on a plain color, in the output's own pixels.
 fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -1521,13 +1531,12 @@ where
 {
     let mut out = Vec::new();
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
-    if let Some(buf) = c.padlock {
-        let at = c.padlock_at(px);
+    for (buf, at) in c.pictures(px) {
         let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
             Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
-            Err(e) => tracing::warn!("the lock's padlock: {e:?}"),
+            Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
     let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * c.strength;
@@ -1917,8 +1926,10 @@ where
     let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
         map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
     // The overlay above everything; the top layer above the windows, unless
-    // the front window is fullscreen (mode.rs): then below it.
-    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper.into_iter().partition(|l| l.layer() == Layer::Overlay);
+    // the front window is fullscreen (mode.rs): then below it. What lies
+    // beside the desktop's edge has its own place, whichever it asks for.
+    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
@@ -1947,6 +1958,20 @@ where
         for l in bar {
             layer(r, &mut out, l);
         }
+        // Its menus are seen whole.
+        if let Some((l, geo)) = s.edge.and_then(|e| e.shown()).and_then(|l| Some((l, map.layer_geometry(l)?))) {
+            let (before, app) = (out.len(), App::of(l.wl_surface()));
+            let corner: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
+            for (popup, offset) in PopupManager::popups_for_surface(l.wl_surface()) {
+                let from: Point<i32, Physical> = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
+                out.extend(
+                    render_elements_from_surface_tree::<_, AppSurface<R>>(r, popup.wl_surface(), corner + from, scale, 1.0, Kind::Unspecified)
+                        .into_iter()
+                        .map(|e| OutElems::Surface(Counted::new(app, e))),
+                );
+            }
+            tag(s, &out[before..], &format!("layer {}", l.namespace()));
+        }
         let before = out.len();
         for p in desktop_corners(s, scale) {
             let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
@@ -1958,6 +1983,9 @@ where
             }
         }
         tag(s, &out[before..], "desktop corner");
+        if let Some(e) = s.edge {
+            beside_the_edge(r, &mut out, s, e, &map, scale);
+        }
         for l in rest {
             layer(r, &mut out, l);
         }
@@ -2030,23 +2058,53 @@ where
     out
 }
 
+/// The surface beside the desktop's end edge, over black: at one place, and as
+/// far as the edge has uncovered it (edge.rs). A material of its own is not
+/// drawn: behind it is black.
+fn beside_the_edge<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, edge: &crate::edge::Edge, map: &LayerMap, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let Some(all) = under_the_bar(s, scale) else { return };
+    let black = edge.black(all, scale);
+    if let Some((l, geo)) = map.layers().find(|l| edge.is_it(l.wl_surface())).and_then(|l| Some((l, map.layer_geometry(l)?))) {
+        let (before, app) = (out.len(), App::of(l.wl_surface()));
+        let corner: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
+        out.extend(
+            render_elements_from_surface_tree::<_, AppSurface<R>>(r, l.wl_surface(), corner, scale, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Beside(Counted::new(app, Beside::new(e, black.seen(), scale)))),
+        );
+        tag(s, &out[before..], &format!("layer {}", l.namespace()));
+    }
+    out.push(OutElems::Black(black));
+}
+
 /// The desktop's corners for a pass composed at `scale`: their area in the
-/// pass's pixels, from the points reserved at the top edge to the screen's
-/// own sides and bottom (the shrink way's picture shows the screen in part
-/// of it, `shown`).
+/// pass's pixels, up to the desktop's end edge (edge.rs).
 fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece> {
     if s.corners.radius == 0 {
         return Vec::new();
     }
+    let Some(mut area) = under_the_bar(s, scale) else { return Vec::new() };
+    area.size.w -= s.edge.map_or(0, |e| e.px(scale, area.size.w));
+    s.corners.pieces(area, scale)
+}
+
+/// The pixels of a pass composed at `scale` from the points reserved at the top
+/// edge to the screen's own sides and bottom (the shrink way's picture shows the
+/// screen in part of it, `shown`).
+fn under_the_bar(s: &SceneInput<'_>, scale: f64) -> Option<Rectangle<i32, Physical>> {
     let outer = s.output.current_scale().fractional_scale();
     let px = if scale == outer {
         s.output.current_mode().map(|m| s.output.current_transform().transform_size(m.size)).map(|z| (z.w, z.h))
     } else {
         shrink_sizes(s).ok().flatten().map(|(_, p)| (p.shown.0.round() as i32, p.shown.1.round() as i32))
     };
-    let Some((w, h)) = px.filter(|(w, h)| *w > 0 && *h > 0) else { return Vec::new() };
+    let (w, h) = px.filter(|(w, h)| *w > 0 && *h > 0)?;
     let top = ((s.corners_top.max(0) as f64 * scale).round() as i32).min(h);
-    s.corners.pieces(Rectangle::new((0, top).into(), (w, h - top).into()), scale)
+    Some(Rectangle::new((0, top).into(), (w, h - top).into()))
 }
 
 /// A popup's surface from its window's surface, in points: `offset` is its
@@ -2861,6 +2919,7 @@ impl Comp {
         self.screens[screen].pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame(screen);
+        self.edge_frame(screen);
         self.send_frame_callbacks(screen);
     }
 
@@ -2868,15 +2927,20 @@ impl Comp {
     pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
+        } else {
+            self.hold_speed();
         }
         self.glide_next(screen, drawn);
         self.screens[screen].render_failures = 0;
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // A popup that leaves (leaving.rs), the cover that comes or goes
-        // (lock.rs): the next frame, at the next refresh (on the screen, once
-        // this one's page flip is done).
+        // The desktop's edge on its way (edge.rs), a popup that leaves
+        // (leaving.rs), the cover that comes or goes (lock.rs): the next frame,
+        // at the next refresh (on the screen, once this one's page flip is done).
+        if self.edge.moves() && screen == self.main_screen() {
+            self.schedule_redraw_on(screen.bit());
+        }
         if self.lock.moves() {
             self.schedule_redraw();
         } else if self.leaving.runs() && self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())) {
@@ -2886,11 +2950,33 @@ impl Comp {
         self.windows_passed(screen);
     }
 
+    /// A picture was drawn: the core's whole speed while pictures follow each other (speed.rs). A call
+    /// that fails changes nothing and is not said: the start's said whether the kernel takes any.
+    fn hold_speed(&mut self) {
+        if !self.speed.drew(Instant::now()) {
+            return;
+        }
+        let _ = session::ask_for_speed(session::SPEED_FULL);
+        let back = self.handle.insert_source(Timer::from_duration(crate::speed::HOLD), |_, _, state| match state.speed.due(Instant::now()) {
+            Some(left) => TimeoutAction::ToDuration(left),
+            None => {
+                let _ = session::ask_for_speed(session::SPEED_MIN);
+                TimeoutAction::Drop
+            }
+        });
+        if let Err(e) = back {
+            // Given back at once, so that nothing is held with no timer to give it back.
+            tracing::warn!("the wake-up that gives a core's speed back could not be set ({e})");
+            let _ = session::ask_for_speed(session::SPEED_MIN);
+            self.speed.is_full = false;
+        }
+    }
+
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
     /// pass sends them before. (Not where the frame just queued sends them as it is shown:
     /// pace.rs.)
-    fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
+    pub(crate) fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
         let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {

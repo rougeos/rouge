@@ -9,13 +9,14 @@
 # kit/packages/cli/node/package.mjs): an id of ours is refused there. Built
 # as delivery/test-app.bst is, from the commit kit/node-host.bst is pinned to:
 # the refs are moved together.
+# License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 5b92600d625214379a78549dfd6593d3573d39c0
+  ref: eed399c4134919481df6e72964e49cafc0b9098b
 - kind: local
   path: files/kit-launcher
   directory: os-launcher

@@ -38,6 +38,29 @@ program it starts has the slice (`SCHED_FLAG_RESET_ON_FORK`, which also starts t
 the app runs below it). A kernel that refuses, or one before 6.12, leaves everything as it was, and
 nothing is said. The check is `launcher-pools.image.turns-*`.
 
+### A fast core (T1586, Linux)
+
+On a computer with slow and fast cores the kernel puts a thread that has had little to do on a slow
+one, at a low speed, so an app at rest draws the first frames of a scroll or an animation slowly. While
+one of an app's windows is **the one in front**, the two threads that make a frame ask for the whole of
+a processor's speed (a least speed of 1024, `crates/core/src/turns.rs`), and give the request back when
+none is. It counts only while a thread runs, so an app at rest costs nothing. An app behind never asks:
+it would cost power for something nobody is looking at.
+
+- **In front** is the display server's word on a window, and where it says nothing, that the window or a
+  popup of it holds the keyboard (`crates/backend-rune/src/front.rs`). A menu of the app, and the front
+  going from one of its windows to another, change nothing. A window that is closed, hidden or minimized
+  is not in front; an app with no window never is.
+- **The drawing thread asks for both.** It alone knows the windows. The JavaScript thread gives it its
+  number, and takes it back as it ends.
+- **Nothing else gets it**: no other thread of the app and no program it starts.
+- **The desktop's own pieces never ask.** A bar is in front of nothing. A piece that should draw fast
+  while it is used (the open launcher) would need its own rule for when that is.
+- A kernel that refuses changes nothing, and nothing is said.
+
+The compositor asks for the same while it draws. Both were measured on real machines before being built;
+the figures of real machines are not on this page. The check is the `fast-core` behaviour part.
+
 ## The interface-thread model
 
 `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T03:50Z
-blocked: Waits for the owner's answer in T1186: may we keep a small fork of the program behind the power modes?
+updated: 2026-12-26T20:41Z
+blocked: Its answer came with T1620: the lean to speed is in our own power modes, on main. It is read on the test PC with the image that main builds now.
 parent: T274
 ---
 
@@ -82,3 +82,4 @@ Three ways to compare:
   - On the test PC the changed daemon found the processor's number and wrote half of it on every processor. It followed each change of mode and three restarts, and everything was put back.
   - The project's own tests pass with it, 165 of 165.
   - Nothing is pushed. After a yes in T1186: the fork, the element's pin, the page and spec 22, one full run.
+- 2026-12-26T20:41Z blocked: Its answer came with T1620: the lean to speed is in our own power modes, on main. It is read on the test PC with the image that main builds now.

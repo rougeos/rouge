@@ -10,7 +10,8 @@ with its next piece of work, and reads the result when it is ready. The workflow
 1. Work on a branch named `kit/<task id>-<slug>` (for example `kit/t061-menu-keys`), in your own
    worktree, and push it to `origin`. Only pushes that change something under `kit/` other than
    its prose, the repository's `package.json` or `package-lock.json`, an app under `apps/` other
-   than its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
+   than its prose, the portal service (`desktop/portal`, its prose aside), `tools/task` or its tests, or
+   the workflow start a run: a push that changes only
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
@@ -73,8 +74,8 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
-| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
-| unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
+| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
+| unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
 | behaviour-1 to -6 | the behaviour checks in six shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -314,6 +315,13 @@ The compositor's job also builds `rouge-touchpad-trace` and `rouge-touchpad-repl
 workspace, `desktop/touchpad`) and hands them over beside it, for the part `probe-log` (T510), which
 replays a made trace into the compositor. A change to `desktop/touchpad` alone starts no kit run.
 
+It builds the portal service (`desktop/portal`) too, and hands `rouge-portal` over in the same
+artifact, for the part `portal-dialogs` (T1747): the two steps of the file dialogs' check that run
+the service against the framework's Files, with no display. So a change to `desktop/portal` alone,
+its prose aside, starts a kit run as well as the `desktop` one, which says `UNJUDGED` for those two.
+The part takes 25 s of its shard (arm64 and x86_64, hosted runs 52012178699 and 52012189956), most of
+it the step that waits for a Files that stands still.
+
 So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
 in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
 skipped. The 25 parts take 653 s there: `lifetime` 129 s, `compositor-gone` 86, `material` 76,
@@ -448,7 +456,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `main` (the main test app: controls, menus, rings) | about 150 s | 1 |
 | `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 (`menus`), 2 (`desktop`) |
 | `tables` | about 30 s | 1 |
-| `prototypes` | 92 to 96 s | 1 |
+| `prototypes` | 92 to 96 s; 278 to 299 s on 2026-12-26 (hosted), 226 s since T1640 the same day; its limit 420 | 1; 6 now |
 | `settled`, `prototypes-settled` | 33 s and 40 s | 2 (`settled`, since T418), 1 |
 | `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
 | `caret` (the caret's height, from T048) | 24 s | 2 |
@@ -521,6 +529,7 @@ seconds either way; x86_64 gives the same order):
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 | `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
 | `older-bundle` (an app built as its interface was first published, on today's framework, and four copies spoiled on purpose; T427, added after the measure) | 28 (job gh-51419972221) | 4 |
+| `canvas-focus` (the window of a task's preview: a menu for more than three pages, and which page it opens on; T1616, added after the measure) | 21 on a hosted runner | 5 |
 
 Shard 2 then held about 590 s of parts and shard 3 about 520 s. Both came in under conformance once
 each job's set-up (about a minute) was added.
@@ -648,7 +657,8 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
-`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
+`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one;
+T1628: a padded area's padding kept in sight, `reveal_padding.py`)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
 `back-forward` (T548: the mouse's back and forward buttons as the app's Back and Forward) needs our
@@ -773,6 +783,25 @@ T359 also cut the caret checks' time without changing what they check. They had 
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
 They now send each list of keys in one call, 30 ms apart, in the same order. On the remote
 machine the part took 291.1 s before and 172.8 s after, with the same 84 PASS and no FAIL.
+
+T1640 cut the prototypes' part the same way: of its 299 s, 229 were fixed waits, and starting all
+its windows took 5. An input whose effect the check reads next now waits for the app instead
+(`Answered` in `apps/prototypes/test/behaviour.py`):
+
+- A frame asked for after the input is on the screen. The display system sends the app its input
+  and the word that a frame was shown in order, so the input has been read by then.
+- The app has answered it, nothing moves, and a second frame holds nothing newer.
+
+An input after which something must not happen keeps the fixed wait, as only time can say that. So
+does every recording of frames.
+
+On a hosted runner (arm64) it took 299.8 s before and 225.5 to 226.0 s in three rounds after, with
+the same 303 names, 298 PASS and 5 UNJUDGED in each. On the remote machine it took 270.8 s before
+and 191 s after, with 303 PASS each time. On the hosted runner with every processor kept busy it
+took 390.9 s before and 329.7 s after; there the fixed waits failed once (a key read before it had
+arrived), and the new ones did not.
+
+With eleven faults put into the apps, the same 34 checks fail in the old form and in the new one.
 
 Measured and left as they are:
 

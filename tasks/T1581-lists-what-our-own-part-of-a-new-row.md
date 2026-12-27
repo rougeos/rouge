@@ -1,11 +1,11 @@
 ---
 id: T1581
 title: Lists: what our own part of a new row costs in a fast scroll
-status: in-progress
-owner: t1581-row-cost
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T07:11Z
+updated: 2026-12-26T08:44Z
 parent: T1566
 ---
 
@@ -26,10 +26,10 @@ The bench that shows it has two faults of its own, which are repaired here:
 
 ## Done when
 
-- [ ] What our own part of a frame with new rows costs is counted, for both kinds of list, beside the renderer's: building a row, applying a batch, and waiting
-- [ ] Each cut that is made is shown by rounds of old and new by turns on one runner, and the rows look the same to the byte
-- [ ] The bench leaves out a start's first frames or tells them apart, and counts a window that grows by its own size
-- [ ] `kit/docs/proposals/app-frame-cost.md` says what was found, and what is left for the renderer's move in January
+- [x] What our own part of a frame with new rows costs is counted, for both kinds of list, beside the renderer's: building a row, applying a batch, and waiting
+- [x] Each cut that is made is shown by rounds of old and new by turns on one runner, and the rows look the same to the byte
+- [x] The bench leaves out a start's first frames or tells them apart, and counts a window that grows by its own size
+- [x] `kit/docs/proposals/app-frame-cost.md` says what was found, and what is left for the renderer's move in January
 
 ## Log
 
@@ -45,3 +45,21 @@ The bench that shows it has two faults of its own, which are repaired here:
 - 2026-12-26T06:37Z Rows' keys, hosted runner, 10,000 rows at 5120x2880, ten rounds by turns (gh-51907570213): React list frames over 4 ms 250 of 1745 to 17 of 1743, slowest hundredth 5.62 to 3.99 ms; template list unchanged. Unit tests 5 pass, three planted faults seen red (gh-51908924994); lint clean. The sampled key timer over-reads under planted costs (gh-51907560834), so its figure is not used.
 - 2026-12-26T06:42Z Changed after the coordinator's read: only a list drawn elsewhere (further window, shell surface, popup) gives up every row's key; the timers are removed; the inspect 'lists' answer counts row keys asked for and tall-list checks a flick asks for none. A hosted job checks it (gh-51910785165), and looks into one far-scroll difference left after the row height changed (150000 old, 149940 new).
 - 2026-12-26T07:11Z Checked on a hosted runner (gh-51911132065): the row keys' unit tests 5 of 5 and the three planted faults each seen fail; lint clean; lists, tall-list, list-ends and list-top 0 failures, also with overlays in surfaces of their own; a planted fault that renames keys on each batch fails tall-list's new key check. Old against new pictures: 23 of 24 the same. The far scroll after a row height change differs on purpose: the old build moved the rows on screen by 60 px one batch after landing, the new one holds them. Timing round now.
+- 2026-12-26T07:30Z checked: What our own part of a frame with new rows costs is counted, for both kinds of list, beside the renderer's: building a row, applying a batch, and waiting
+- 2026-12-26T07:30Z checked: Each cut that is made is shown by rounds of old and new by turns on one runner, and the rows look the same to the byte
+- 2026-12-26T07:30Z checked: The bench leaves out a start's first frames or tells them apart, and counts a window that grows by its own size
+- 2026-12-26T07:30Z checked: `kit/docs/proposals/app-frame-cost.md` says what was found, and what is left for the renderer's move in January
+- 2026-12-26T07:30Z Result, on the branch at b57ee6d3b (gh-51913807744, ten rounds of main and branch by turns, hosted runner, 5120x2880, 10,000 rows): React list frames over 4 ms went from 259 of 1830 to 8 of 1811, 99th 5.18 to 3.69 ms. Renderer's list unchanged (0 of 1707 and 1 of 1434).
+  - Pictures: 23 of 24 the same; the other is the accepted far scroll after a row height change.
+  - Video's slow uploads are a start's first frames only; cut 5 on the page is corrected.
+  - Not timed again: batch apply after its last rewrite. The whole kit run has not been run.
+- 2026-12-26T07:30Z assigned: kit-coordinator
+- 2026-12-26T07:30Z Read and accepted by the coordinator: the code, the checks' job, and the pictures of the one step that differs. It is in the next build's branch, kit/joint-cc, which is being compiled.
+- 2026-12-26T08:44Z done
+
+## Result
+
+On main in 859521b24, 6f8c51244, f938cae5d: a React list no longer has the renderer ask for the key of every row after each scroll; kit run 51917766697 and desktop run 51917092449, read job by job.
+- In a fast scroll through 10,000 rows in a 5120x2880 window, 8 of 1811 frames take over 4 ms of processor time on a hosted runner, where 259 of 1830 did.
+- No app we ship has such a list yet: ours use the renderer's own list, which was not slow this way.
+- A list in a further window, a shell surface or a popup still asks for all of them when rows go.

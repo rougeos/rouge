@@ -13,6 +13,7 @@
 // earlier counts in both. Each names the build it speaks of (`source` and `commit`).
 // Every name in them comes from a stranger's package: draw it as plain text, cut to a length.
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
+import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
 
 /** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
  *  file does not have yet. */
@@ -84,10 +85,15 @@ export function installationsOf(app: Pick<InstalledApp, "installation" | "otherB
 }
 
 export interface AppCatalogue {
-  /** The folder of its files, which a refresh replaces whole. */
+  /** The folder of its files: of this catalogue alone, and gone once another one is there. */
   readonly path: string;
   /** When the source last answered: seconds since 1970. */
   readonly askedAt: number;
+  /** Which catalogue it is. Only compare it. */
+  readonly mark: Given<string, never>;
+  /** The `mark` of the source that supplied it. The catalogue is the source's only when this is
+   *  there and equals the source's own `mark`. */
+  readonly sourceMark: Given<string, "not-known">;
 }
 
 export interface AppSource {
@@ -102,6 +108,9 @@ export interface AppSource {
    *  entry for a branch is the one whose flatpak bundle is app/ID/ARCH/BRANCH. */
   readonly branch: Given<string, "not-given">;
   readonly catalogue: Given<AppCatalogue, "never-fetched">;
+  /** Which source this is, under this name, on or off. Only compare it. Missing: it cannot be told,
+   *  so hold back what was read of it before. */
+  readonly mark: Given<string, never>;
 }
 
 export interface InstalledApps {
@@ -113,6 +122,12 @@ export interface InstalledApps {
   /** Bytes that the runtimes and extensions in the account take, all together. */
   readonly sharedDisk: Given<number, "not-measured">;
   readonly sources: readonly AppSource[];
+  /** A mark of the builds that are open now. When `watch` says another one, read `list` again. Only
+   *  compare it. Missing: it cannot be told, which does not mean that nothing is open. */
+  readonly openMark: Given<string, never>;
+  /** One mark of all the sources, their catalogues with them. When `watch` says another one, read
+   *  `list` again. Only compare it. */
+  readonly sourcesMark: Given<string, never>;
 }
 
 /** What else an app brings, as the machine lacks it. */
@@ -256,6 +271,10 @@ export interface AppJobs {
   /** Whether the service makes updates by itself. `not-readable`: what was saved cannot be read, and
    *  no updates are made until it is set again. Show what this says, not what was pressed. */
   readonly updates: Given<"on" | "off", "not-readable">;
+  /** As `list`'s `openMark`, of this moment. */
+  readonly openMark: Given<string, never>;
+  /** As `list`'s `sourcesMark`, of this moment. */
+  readonly sourcesMark: Given<string, never>;
 }
 
 const NAME = "com.rougeos.Apps";
@@ -320,43 +339,10 @@ export function appsServiceError(error: string): AppsServiceError {
 // The readers. Each throws at an answer without what the page promises.
 //
 
-type Fields = Record<string, unknown>;
-
-function fieldsOf(v: unknown): Fields {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error("not an object");
-  return v as Fields;
-}
-
-function listOf<T>(v: unknown, read: (item: unknown) => T): T[] {
-  if (!Array.isArray(v)) throw new Error("not a list");
-  return v.map(read);
-}
-
-function textOf(v: unknown): string {
-  if (typeof v !== "string") throw new Error("not a text");
-  return v;
-}
-
-/** A whole number, 0 or more: a size, a time, a percentage. */
-function countOf(v: unknown): number {
-  if (!Number.isSafeInteger(v) || (v as number) < 0) throw new Error("not a whole number");
-  return v as number;
-}
-
-function truthOf(v: unknown): boolean {
-  if (typeof v !== "boolean") throw new Error("not a yes or no");
-  return v;
-}
-
 function percentOf(v: unknown): number {
   const percent = countOf(v);
   if (percent > 100) throw new Error("not a percentage");
   return percent;
-}
-
-/** `v` if it is one of `known`. */
-function oneOf<T extends string>(v: unknown, known: readonly T[]): T | "not-known" {
-  return known.find((k) => k === v) ?? "not-known";
 }
 
 /** The field or its reason. Both at once is no answer. Neither is `not-known`: a service older than
@@ -389,6 +375,8 @@ function readInstalled(answer: unknown): InstalledApps {
     imageApps,
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
+    openMark: givenText(o, "open_mark", []),
+    sourcesMark: givenText(o, "sources_mark", []),
   };
 }
 
@@ -466,8 +454,9 @@ function readSource(item: unknown): AppSource {
     branch: givenText(o, "branch", ["not-given"]),
     catalogue: given(o, "catalogue", (v) => {
       const c = fieldsOf(v);
-      return { path: textOf(c.path), askedAt: countOf(c.asked) };
+      return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []), sourceMark: givenText(c, "source_mark", []) };
     }, ["never-fetched"]),
+    mark: givenText(o, "mark", []),
   };
 }
 
@@ -575,7 +564,7 @@ function readUpdates(o: Fields): AppJobs["updates"] {
 
 function readWatch(answer: unknown): AppJobs {
   const o = fieldsOf(answer);
-  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o) };
+  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o), openMark: givenText(o, "open_mark", []), sourcesMark: givenText(o, "sources_mark", []) };
 }
 
 function readJob(item: unknown): AppJob {

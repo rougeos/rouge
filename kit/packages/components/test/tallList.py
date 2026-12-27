@@ -6,6 +6,7 @@ At each, from the middle of the list, it is flicked down and then up by finger m
 own times (vinput `flick`), at two speeds, and the lists probe counts the frames' waits for rows.
 
 - No waits may be counted, and no presented frame may show an empty row slot.
+- No row key is asked for: a scroll that changes no data leaves them as they are (T1581).
 - The list comes to rest: a flick renders no more rows than it travels past plus two windows. A list
   whose answers drop each other's rows renders without end (by count, not by a time running out).
 
@@ -41,17 +42,20 @@ def rest(a):
 def flick(a, dy, n):
     """One flick's record: the probe's, and the rows the app says it rendered."""
     at = os.path.getsize(a.err_path)
+    keys = a.inspect.call("lists")["lists"][0]["keys"]
     a.inspect.call("lists", record=True)
     pointer("flick", dy, n, 8)
     time.sleep(3.0)
     is_at_rest = rest(a)
     r = a.inspect.call("lists", record=False)
+    keys = a.inspect.call("lists")["lists"][0]["keys"] - keys
     with open(a.err_path) as f:
         f.seek(at)
         said = [(int(x), int(y)) for x, y in re.findall(r"tall-rows rendered=(\d+) mounted=(\d+)", f.read())]
     offsets = [x["offset"] for fr in r["frames"] for x in fr["lists"]]
     return {
         "at_rest": is_at_rest,
+        "keys": keys,
         "waits": len(r["waits"]),
         "waited_ms": round(sum(w["ms"] for w in r["waits"]), 1),
         "asked": [w["last"] - w["first"] for w in r["waits"]][:6],
@@ -77,6 +81,9 @@ def main():
             a.inspect.idle(5)
             x, y = centre(a, "tall-list")
             pointer("move", int(x), int(y))
+            # The first frame asked for every row's: the count below is not of nothing.
+            asked = a.inspect.call("lists")["lists"][0]["keys"]
+            check(f"tall-list.{in_view}.keys-counted", asked >= COUNT, {"asked": asked})
             for name, dy, n in SPEEDS:
                 a.inspect.call("scroll", id="tall-list", y=HEIGHT / in_view * COUNT / 2)
                 time.sleep(1.0)
@@ -86,6 +93,7 @@ def main():
                     # The flick reached the list and went the way meant.
                     moved = got["travel"] * sign > HEIGHT / 4
                     check(f"tall-list.{in_view}.{name}.{way}", moved and got["waits"] == 0 and got["empty_frames"] == 0, got)
+                    check(f"tall-list.{in_view}.{name}.{way}.keys", got["keys"] == 0, {"asked": got["keys"]})
                     most = abs(got["travel"]) / (HEIGHT / in_view) + 2 * max(200, 5 * (in_view + 1))
                     check(f"tall-list.{in_view}.{name}.{way}.rests", got["at_rest"] and got["rendered"] <= most,
                           {"rendered": got["rendered"], "at-most": round(most), "at_rest": got["at_rest"]})

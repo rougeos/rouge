@@ -9,7 +9,7 @@
 //
 // The icons are filled (the owner, 2026-12-22: "Let's try using filled icons for the
 // speaker/brightness/keyboard/mic/screen."): the icon set's filled twin where it has one (the
-// speaker with two waves, the sun, the microphone); for the others, until the set has their twins,
+// speaker by its level, the sun, the microphone); for the others, until the set has their twins,
 // a stand-in drawn here in layers by the twins' rules (kit/design/icons/lucide-filled): the shape's
 // inside filled under its outline, so the outline's edge is the filled shape's edge, lines outside
 // a shape kept as strokes, details inside a shape drawn as cuts in the black of what holds them.
@@ -18,9 +18,9 @@ import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
-import { arrowBigUp, arrowBigUpDash, headphones, keyboard, laptop, mic, micOff, monitor, speaker, sun, volume1, volume2, volumeX } from "@rouge-kit/icons";
+import { arrowBigUp, arrowBigUpDash, headphones, keyboard, laptop, mic, micOff, monitor, speaker, sun, volumeLevel } from "@rouge-kit/icons";
 import { Icon, Row } from "@rouge-kit/components";
-import { BAR_STEPS, type OutputDevice, type SystemChange } from "./bar-center.ts";
+import type { OutputDevice, SystemChange } from "./bar-center.ts";
 
 //
 // Constants.
@@ -37,12 +37,7 @@ interface Filled {
   readonly over?: string;
 }
 
-const SPEAKER_BODY = "M11 4.702a0.705 0.705 0 0 0 -1.203 -0.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0 -1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 0.997 0.413l3.383 3.384A0.705 0.705 0 0 0 11 19.298z";
-
 const GLYPHS = {
-  volumeX: { fill: SPEAKER_BODY, outline: volumeX },
-  volume1: { fill: SPEAKER_BODY, outline: volume1 },
-  volume2: { twin: volume2 },
   sun: { twin: sun },
   keyboard: {
     fill: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z",
@@ -210,12 +205,10 @@ export const OverlayContent: FC<OverlayContentProps> = props => {
   let announcement: Text;
   let words: ReactNode = undefined;
   switch (change.kind) {
-    case "volume": {
-      const steps = Math.round(change.level * BAR_STEPS);
-      glyph = isMuted || steps === 0 ? GLYPHS.volumeX : steps <= 6 ? GLYPHS.volume1 : GLYPHS.volume2;
+    case "volume":
+      glyph = { twin: volumeLevel(change.level, isMuted) };
       announcement = isMuted ? t`Volume, muted` : t`Volume, ${percent}%`;
       break;
-    }
     case "brightness":
       glyph = GLYPHS.sun;
       announcement = t`Brightness, ${percent}%`;

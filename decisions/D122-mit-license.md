@@ -6,7 +6,7 @@ date: 2026-12-11
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D193, D195, D221]
+refined_by: [D193, D195, D221, D423]
 specs:
   - specs/02-desktop-environment.md
 ---

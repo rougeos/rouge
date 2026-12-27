@@ -5,8 +5,8 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T14:06Z
-blocked: The owner's answer in T826: how apps and development environments are linked.
+updated: 2026-12-26T08:09Z
+blocked: The new design of T826: how a dev environment is given the display. The owner's answer is in (D420), and the design is in work.
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ Starts when the protocol is on main and in a pin of the desktop's elements.
   - A rule that such a path can never be listed comes with the next change of our Flatpak patches (T527).
   - Left: a development environment that is given the display. How apps and environments are linked is with the owner (T826).
 - 2026-12-25T14:06Z blocked: The owner's answer in T826: how apps and development environments are linked.
+- 2026-12-26T08:09Z blocked: The new design of T826: how a dev environment is given the display. The owner's answer is in (D420), and the design is in work.

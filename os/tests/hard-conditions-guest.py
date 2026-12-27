@@ -276,6 +276,7 @@ class Wrong:
 
     def __init__(self):
         self.replies, self.faults, self.asked, self.threads = [], [], {}, []
+        self.answered = []  # (user, when)
         self.stop = threading.Event()
 
     def once(self, user):
@@ -286,6 +287,7 @@ class Wrong:
         except Exception as e:  # noqa: BLE001 (a thread that dies must fail the part)
             self.faults.append(f"{user}: {e!r}")
         finally:
+            self.answered.append((user, time.time()))
             del self.asked[me]
 
     def again(self, user):
@@ -355,10 +357,17 @@ def at_once():
         # Enough others that the sign-out would pass its limit if it waited
         # for one check of each.
         t1 = time.time_ns()
-        w.start(w.again, rest + [right])
+        # Three at once for the account that signs out, so that several of its
+        # checks wait for its lock when the sign-out asks for it.
+        w.start(w.again, rest + [right] * 3)
         time.sleep(3)
         checking = right in list(w.asked.values())
+        asked = time.time()
         signout = request("signout", right)
+        # The page promises one at most.
+        done = time.time()
+        ahead = sum(u == right and max(asked, done - signout["seconds"]) < t < done for u, t in list(w.answered))
+        signout["the account's checks that went before the sign-out"] = ahead
     finally:
         w.stop.set()
         w.join()

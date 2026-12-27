@@ -6,3 +6,4 @@ Every task belongs to one of these areas; each has a coordinator, the agent that
 - kit: Kit; coordinator: kit coordinator
 - apps: Apps; coordinator: apps coordinator
 - mac: Mac; coordinator: mac coordinator
+- branding: Branding; coordinator: branding coordinator

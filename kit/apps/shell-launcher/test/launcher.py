@@ -76,7 +76,7 @@ BAR = (200, 14)
 class Desktop:
     """Our compositor with the desktop's program as its one piece, and a folder of apps."""
 
-    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None):
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None):
         self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir="/tmp")
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
@@ -112,6 +112,7 @@ class Desktop:
                    FLATPAK_USER_DIR=self.flatpaks["persons"], XDG_DATA_DIRS=":".join([*exports, "/usr/local/share", "/usr/share"]))
         for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
             env.pop(name, None)
+        env.update(compositor_env or {})
         self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", "%dx%d" % SCREEN, "--scale", "1", "--renderer", renderer, "--socket", "desktop",
                                    "--control", "--shell-folders", self.at("shell.d"), "--wallpaper", "none"], cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl = self.at("desktop.control")

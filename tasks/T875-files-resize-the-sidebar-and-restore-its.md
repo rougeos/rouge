@@ -2,12 +2,10 @@
 id: T875
 title: Files — Resize the sidebar and restore its width with the window
 status: in-progress
-owner: Files sidebar design agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:45Z
-blocked: Waiting for the sidebar design review. After approval, check the keyboard, focus, cancelled drags and saved widths with Kit T822 on both Linux targets.
-waiting: the owner
+updated: 2026-12-26T16:40Z
 parent: T822
 preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
 ---
@@ -20,6 +18,10 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 
 - 2026-12-23T15:59Z agent, iteration 1: Drag the divider next to Favorites, then hide and show the sidebar with the toolbar button. The narrow and hidden examples start with Documents selected.
   - At 680 × 360 the sidebar can use up to 200 points, leaving 480 for the list. These examples use sample files and reset when closed. Does the divider feel easy to find, and does the narrow layout leave enough room for filenames?
+- 2026-12-26T09:16Z owner: That works.
+  - When the sidebar items are longer, we'll need a standard way to truncate, as part of the base controls. I'd like to try doing this with a fade, like in [the reference app].
+  - Also take inspiration on [the reference app] to materialize windows in the SQLite db, and save sidebar sizes per window + restore from most recent window when opening a new one.
+- 2026-12-26T12:02Z agent, state: I’ll use each saved window’s width and inherit the most recent one for a new window. I’ve asked Kit about the shared fade for long labels.
 
 ## Done when
 
@@ -78,3 +80,14 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
   - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
 - 2026-12-23T19:03Z The later x86_64 Files suite passed in 51398035679. The current divider and the design review still need separate checks.
 - 2026-12-23T19:45Z T997 confirmed the separate T822 split view is still needed on b7b300fd6. Retain the registered design until integrating that control.
+- 2026-12-26T14:19Z started: The owner approved sizing. Follow D530 for each window’s width and use the most recent window for the initial value.
+- 2026-12-26T14:19Z blocked: The shared long label treatment is in Kit T1626. Apply it to the approved sidebar alongside the saved widths and divider checks.
+- 2026-12-26T16:36Z unblocked: The owner approved sizing and collapse. T1720 now supplies the saved width. Check their integration while the shared fade design stays with Kit on T1626.
+- 2026-12-26T16:36Z started: Apply the approved T875 layout on the T1720 candidate, retain the current launcher and check saved dimensions and keyboard behavior separately from long names.
+- 2026-12-26T16:36Z Reviewing the approved e80972007 sizing and collapse on 51b1cafe4 against the saved layout and the current Kit split view. The registered preview stays separate.
+  - The owner said on 26 December 2026, “That works.” Shared fade for long labels remains with Kit T1626.
+- 2026-12-26T16:38Z 51b1cafe4 and main do not export SplitView. T822’s panel iteration f98feda13 still awaits review. Its two-pane API keeps the approved sizing, so the Files patch can proceed, with that exact Kit change in a private check copy only.
+  - T1720 preserves hidden state in each restored row. A fresh browser inherits view and width only and starts visible. The current Browse Home fixture must also fake the saved sidebar controller to render.
+- 2026-12-26T16:40Z Ported the 160–320 pt sidebar, 480 pt listing minimum and toolbar control. The current reveal, listing, navigation, shortcuts and launcher stay in place. Added only a sidebar fake to the existing Browse Home entry.
+  - With T822 in a private copy, the Files types and five existing table checks passed. A first headless trace saw 200 → 252 → cancel restore 200 without a save. Release at 280 saved 280 and Return on the focused divider produced a focus request for the file table.
+- 2026-12-26T16:40Z As in T161, the private app’s name in the owner’s words appears here as “[the reference app]”.

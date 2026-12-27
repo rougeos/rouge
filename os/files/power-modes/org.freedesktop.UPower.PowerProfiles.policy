@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  The one thing to be allowed of the power modes (T1620): changing the mode,
+  by the person in front. The action keeps the name programs know.
+-->
+<policyconfig>
+  <action id="org.freedesktop.UPower.PowerProfiles.switch-profile">
+    <description>Change the power mode</description>
+    <message>Authentication is required to change the power mode</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

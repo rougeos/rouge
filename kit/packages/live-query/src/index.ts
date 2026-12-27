@@ -22,7 +22,7 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { openSqlite, watchFile, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { openSqlite, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 
 interface Entry {
   readonly key: string;
@@ -78,8 +78,11 @@ export class LiveDb {
     this.dataVersion = this.version();
   }
 
-  static async open(path: string) {
-    return new LiveDb(await openSqlite(path));
+  /** Opens the database file `path` for this process alone, on any number of connections; with
+   *  `isShared`, also for others. Nothing else in the process may open the file, not even to copy it:
+   *  as it closes it, the system takes the lock away that keeps other processes out. */
+  static async open(path: string, options?: OpenOptions) {
+    return new LiveDb(await openSqlite(path, options));
   }
 
   private version() {
@@ -379,9 +382,6 @@ export class LiveDb {
     this.pending = new Set();
     this.stats.publishes++;
     this.revision++;
-    if (isEverything) {
-      this.everything = this.revision;
-    }
     for (const t of changed) {
       this.written.set(t, this.revision);
     }
@@ -391,10 +391,17 @@ export class LiveDb {
     // another connection's lock does that, but every database the framework opens is in WAL.
     this.raw.exec("BEGIN");
     try {
-      // Read first: a commit by another process after it moves it again, and is published then.
-      this.dataVersion = this.version();
+      // Read first: a commit by another process after it moves it again, and is published then. One
+      // that came before this write and was not checked for yet is published with it: only commits by
+      // other connections move the version (T1699).
+      const version = this.version();
+      const isAll = isEverything || version !== this.dataVersion;
+      this.dataVersion = version;
+      if (isAll) {
+        this.everything = this.revision;
+      }
       for (const e of this.entries.values()) {
-        if ((isEverything || e.tables.some((t) => changed.has(t))) && this.rerun(e)) {
+        if ((isAll || e.tables.some((t) => changed.has(t))) && this.rerun(e)) {
           notify.add(e);
         }
       }
