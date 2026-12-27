@@ -1649,7 +1649,20 @@ def t_network_helper():
     """NW24: the Wi-Fi helper under its own user (T2201)."""
     with vm(overlay("NW24"), "NW24") as v:
         v.login(300)
-        checks, said = network_parts(v, "prepare", "helper")
+        checks, said = network_parts(v, "prepare")
+        # Not to land: lab/wifi-card.sh over the virtual radios.
+        lab = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../lab/wifi-card.sh")
+        with tempfile.NamedTemporaryFile("w", suffix=".sh") as f:
+            f.write(subprocess.run(["bash", lab, "print"], stdout=subprocess.PIPE, text=True, check=True).stdout)
+            f.flush()
+            push_file(v, f.name, "/run/wifi-card.sh")
+        rc, card = v.run("bash -s < /run/wifi-card.sh 2>&1; echo \"exit status $?\"; ls /run/systemd/system/wpa_supplicant.service.d /etc/dbus-1/system.d; "
+                         "bash -s < /run/wifi-card.sh 2>&1; echo \"exit status $?\"", timeout=600)
+        print(card, flush=True)
+        checks["card"] = {"the lab script says yes, twice": card.count("the same networks under its own user: yes") == 2 and card.count("put back: ") == 2}
+        more, rest = network_parts(v, "helper")
+        checks.update(more)
+        said += f"\n[the lab script]\n{card}\n{rest}"
         # A sleep asked of the login service, which NetworkManager listens to,
         # and ended by a key on the serial port (SR1 says why).
         v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup; systemd-run -q --on-active=3 systemctl suspend")
@@ -1664,7 +1677,7 @@ def t_network_helper():
                    "The program that does the handshake (wpa_supplicant) is one process under the user rouge-wifi, with two rights and no more. The "
                    "computer is on its network again by itself after that program was started again, killed, or stopped and started by NetworkManager, "
                    "after the radio was off and on, and after a real sleep. Nothing that the program tried was refused, by its own log",
-                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}", "prepare", "helper", "slept")
+                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}", "prepare", "card", "helper", "slept")
 
 
 def t_network_quiet():
