@@ -15,13 +15,28 @@
 // texts and asked whether the app may send any. One of an app that is not installed is not shown. One is
 // told from another by the app and the app's id for it: a second one of both takes the first one's place.
 import type { AppEnd, AppNoticeEntry, Battery, SessionNotices, StorageReport, StoredNotices } from "@rouge-kit/system";
-import type { Row, Store } from "./store.ts";
+import type { Row, Store, Table } from "@rouge-kit/shell-db";
 
 //
 // Types.
 //
 
 export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery";
+
+/** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
+ *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
+ *  picture come later (T1599, step 4). The desktop's own keep their kind and their values, never their
+ *  words: the text is made as it is drawn, in the language of that moment. */
+export const NOTICE_TABLES: readonly Table[] = [
+  {
+    name: "notices",
+    columns: `id INTEGER PRIMARY KEY, kind TEXT, app TEXT NOT NULL, appKey TEXT NOT NULL, title TEXT, body TEXT,
+      actions TEXT, picture BLOB, data TEXT NOT NULL, posted INTEGER NOT NULL, isSeen INTEGER NOT NULL`,
+    file: "notices",
+  },
+  { name: "told", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "notices" },
+  { name: "settings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "notices" },
+];
 
 /** A row of the table `notices`. */
 export type NoticeRow = Row & {
