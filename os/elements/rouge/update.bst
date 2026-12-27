@@ -34,7 +34,7 @@ config:
   # The notices that withdraw a signing key (os/files/update/dbx/README): the
   # folder, and whatever *.auth it holds.
   - install -d "%{install-root}%{indep-libdir}/rouge/update/dbx"
-  - find dbx -name '*.auth' -exec install -m644 -t "%{install-root}%{indep-libdir}/rouge/update/dbx" {} +
+  - for f in dbx/*.auth; do if [ -e "$f" ]; then install -m644 -t "%{install-root}%{indep-libdir}/rouge/update/dbx" "$f"; fi; done
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-update.service rouge-update.timer rouge-update-then.service
   # The versions no computer may skip (task T1489): sealing reads this copy.
   - install -Dm644 steps "%{install-root}%{indep-libdir}/rouge/update/steps"
