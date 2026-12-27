@@ -3,16 +3,23 @@
 # kit/docs/ci.md, "The module main keeps"). What a worktree accepts is in
 # kit/apps/canvas/dev/addon-prebuilt.
 #
-# It runs on main only: on a push that changes what the module is made of, or started by hand
-# (`kit/tests/tools/ci module`, after a landing whose commit says [skip ci]). It has no
-# pull_request trigger and must never get one: its result runs on a person's own machine. It may
-# read the repository and its artifacts, and nothing more. A state whose module is kept already
-# ends in seconds.
+# It runs on main, on a push that changes what the module is made of or started by hand
+# (`kit/tests/tools/ci module`, after a landing whose commit says [skip ci]); and on a kit/ branch
+# only when started by hand (`ci module --branch kit/NAME`, T2087), so that the branch's preview
+# compiles nothing on the owner's Mac. No push of a branch starts it, and it has no pull_request
+# trigger and must never get one: its result runs on a person's own machine, with their rights. It
+# may read the repository and its artifacts, and nothing more. A state whose module is kept
+# already ends in seconds.
 #
-# The renderer build it unpacks is one that an earlier run of this repository's main kept
-# (kit/tests/ci/renderer.sh, find: on main, main's alone). So what runs on the Mac is as trusted
-# as whoever may push to this repository. That is today's trust; it must be looked at again the
-# day someone from outside may push.
+# A branch's module adds no new source of code to that machine: the branch's code is compiled and
+# run there already, by an agent's hand, for its preview. Who may take it, and that it is taken for
+# no other branch and never by the main checkout, is in kit/apps/canvas/dev/addon-prebuilt.
+#
+# The renderer build it unpacks is one that an earlier run of this repository kept
+# (kit/tests/ci/renderer.sh, find: on main, main's alone; on a branch, main's or that branch's own).
+# A branch's run keeps none. So what runs on the Mac is as trusted as whoever may push to this
+# repository. That is today's trust; it must be looked at again the day someone from outside may
+# push.
 name: kit-mac-module
 
 on:
@@ -43,30 +50,37 @@ defaults:
   run:
     shell: bash
 
-# One at a time, the newest state next: a landing that waited while two more came is passed over.
+# One line for main and one for each branch, so that a branch never holds up main. On main one at a
+# time, the newest state next: a landing that waited while two more came is passed over. On a branch
+# a second start cancels the first.
 concurrency:
-  group: kit-mac-module
-  cancel-in-progress: false
+  group: kit-mac-module-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   module:
     name: module (macos arm64)
-    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'rougeos/rouge' }}
+    if: >-
+      ${{ github.repository == 'rougeos/rouge' && (github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/kit/'))) }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+        # A branch's module kept already counts only if its commit is in the branch's history.
+        fetch-depth: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
     - name: Is this state's module kept already
       id: kept
       env:
         GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}
       run: |
         name=$(kit/apps/canvas/dev/addon-prebuilt name "$GITHUB_WORKSPACE")
         echo "name=$name" >> "$GITHUB_OUTPUT"
         # A question GitHub did not answer (3) is a no: the module is made again.
-        if run=$(kit/apps/canvas/dev/addon-prebuilt exists "$GITHUB_WORKSPACE"); then
+        if run=$(kit/apps/canvas/dev/addon-prebuilt exists "$GITHUB_WORKSPACE" ${BRANCH:+--branch "$BRANCH"}); then
           echo "make=no" >> "$GITHUB_OUTPUT"; echo "$name: kept already, $run" | tee -a "$GITHUB_STEP_SUMMARY"
         else
           echo "make=yes" >> "$GITHUB_OUTPUT"; echo "$name: to be made"
@@ -128,10 +142,10 @@ jobs:
         if-no-files-found: error
         retention-days: 3
     - name: Pack the renderer build for later runs
-      if: steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run == ''
+      if: github.ref == 'refs/heads/main' && steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run == ''
       run: kit/tests/ci/renderer.sh pack "$RUNNER_TEMP/renderer-out"
     - name: Keep that too
-      if: steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run == ''
+      if: github.ref == 'refs/heads/main' && steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run == ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.renderer.outputs.key }}
