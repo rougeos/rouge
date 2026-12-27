@@ -31326,14 +31326,16 @@ def desktops_elsewhere(renderer, target, work):
             return p(" ".join(("token last", *app))).split()[-1]
 
         def comes(t):
-            """A new app's window, whose token is shown before its first picture."""
+            """A new app's window, whose token is shown before its first picture, and what the app was told then."""
             before = {w["id"] for w in on.windows()}
             p = Probe(target, on.cenv)
             on.probes.append(p)
             p("toplevel 200 150 22aaaa nobuffer")
             p(f"activate {t}")
+            told = int(p("configures").split()[1])
             p("redraw")
-            return next((w["id"] for w in on.windows() if w["id"] not in before), None)
+            i = next((w["id"] for w in on.windows() if w["id"] not in before), None)
+            return i, (p("suspended"), int(p("configures").split()[1]) - told)
 
         one, two = row(), do("test_desktop_add")["desktop"]
         a, ia = on.opened(on.asked)
@@ -31374,15 +31376,16 @@ def desktops_elsewhere(renderer, target, work):
         press(ic)
         t = token(c)
         go(one)
-        i = comes(t)
+        i, told = comes(t)
         got = now(), where(i)
         say(got == ((one, [ia]), (two, True)), f"a new window opens where the person asked for it, takes nothing and is marked: {got}")
+        say(told == ("suspended 1", 1), f"and its app is told, once, that nobody sees it: {told[0]}, {told[1]} configures")
         go(two)
         press(ic)
         t = token(c)
         go(one)
         press(ia)
-        i = comes(t)
+        i, _ = comes(t)
         got = now(), where(i)
         say(got == ((one, [ia]), (two, True)), f"also once that press is not the last one: {got}")
         go(two)

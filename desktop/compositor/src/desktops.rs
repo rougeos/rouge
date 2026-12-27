@@ -314,6 +314,8 @@ impl Comp {
         if parent_of(w).is_none() && desktop != self.screens[screen].row.in_sight() {
             tracing::debug!("window {}: opens on desktop {}, where the person asked for it", crate::state::win_id(w), desktop.0);
             self.hide(std::slice::from_ref(w), desktop);
+            // (Nothing that follows need send it.)
+            self.configure_all(std::iter::once(w));
         }
     }
 
