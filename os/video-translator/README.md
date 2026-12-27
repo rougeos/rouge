@@ -5,12 +5,12 @@ reached another way: through the kernel's stateless V4L2 interface, with one req
 This library stands between the two. It is a VA-API driver: a player loads it through libva, and
 it hands each picture to the kernel's decoder.
 
-**State:** in work. HEVC (Main and Main 10): nine films of our own decode on a Mac with an M1 with every
-picture right. 8-bit H.264 (Constrained Baseline, Main, High) is right on the same laptop; 10-bit
-H.264 is not yet, and High 10 is not offered. The kernel's virtual decoder, which decodes nothing,
-checks the way through and the parameters of 8-bit films on every change. The public conformance films
-are checked that way too, or listed with the reason (`tests/conformance`). None of them has been on a
-real decoder yet.
+**State:** in work. HEVC (Main and Main 10) and H.264 (Constrained Baseline, Main, High and High 10)
+decode on a Mac with an M1: every picture of our own films is right. The public conformance films that
+are not refused were played there too, and nearly all are right; the rest is to be played again. The
+kernel's virtual decoder, which decodes nothing, checks the way through and the parameters of 8-bit
+films on every change, with the public films too (`tests/conformance` lists each, with the reason where
+it is refused or cannot be tried that way).
 
 ## Rules
 
@@ -110,9 +110,12 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   second lists the first as a reference. Interlaced films are refused for now (the sequence says
   `frame_mbs_only_flag` = 0): the driver does not take them yet. Nothing before the first picture
   tells a player's interlaced film from another.
-- What a person sees then: mpv (`--hwdec=vaapi-copy`) tries three pictures, goes on with its own
-  decoder and gives out every frame. FFmpeg's program ends with 0 and was not seen to do the same. mpv
-  drawing with the decoder's pictures on a screen was not tried, nor was VLC.
+- A film may cut a strip off at its left and top. FFmpeg leaves that strip in the pictures of a VA-API
+  driver, and libva does not tell the driver of it, so a person sees it (`CONFWIN_A_Sony_1`,
+  `CVFC1_Sony_C`). What is cut off at the right and bottom is gone.
+- What a person sees of a refused interlaced film: mpv (`--hwdec=vaapi-copy`) tries three pictures, goes
+  on with its own decoder and gives out every frame. FFmpeg's program ends with 0 and was not seen to do
+  the same. mpv drawing with the decoder's pictures on a screen was not tried, nor was VLC.
 
 ## Tests
 
@@ -144,13 +147,16 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER DECODER` makes a folder for a computer with a real decoder, and
   `tests/real-decoder` is the script in it (`run`): each film is decoded by the processor and by the
-  decoder, and every picture must have the same checksum. Then a film of each format is opened ten times
-  in a row, two are played at once, and films are ended in the middle. With `KILL=1` the player is also
-  killed in the middle: only when somebody is beside the computer who can start it again. Nothing is
-  installed there. The plainest film goes first, and a fault of the kernel or a decoder that does not
-  answer ends the try. The
-  folder names the decoder's kernel driver, and the script opens that driver's two files only: on
-  such a computer another video file may be a camera.
+  decoder, and every picture must have the same checksum, compared without what a film cuts off at its
+  sides. The processor's pictures come from FFmpeg. For HEVC they were held against the checksum that is
+  published with each film: 143 of the 147 agree. FFmpeg does not read two of the others as they are
+  meant (`tests/conformance/hevc.tsv`), and gets two wrong (`SAODBLK_A_MainConcept_4`,
+  `SAODBLK_B_MainConcept_4`): the judge of those two is the published checksum. Then a film of each
+  format is opened ten times in a row, two are played at once, and films are ended in the middle. With
+  `KILL=1` the player is also killed in the middle: only when somebody is beside the computer who can
+  start it again. Nothing is installed there. The plainest film goes first, and a fault of the kernel or
+  a decoder that does not answer ends the try. The folder names the decoder's kernel driver, and the
+  script opens that driver's two files only: on such a computer another video file may be a camera.
 
 **Recordings.** The build with the feature `record` writes down what a player sends, one file a film, in
 the folder that `VIDEO_TRANSLATOR_RECORD` names. `RECORDINGS=FOLDER cargo test --test replay -- --ignored`
@@ -216,9 +222,8 @@ These too, for the same reason as HEVC's:
 
 ### H.264: what is refused, and when
 
-At the opening: a profile that is not Constrained Baseline, Main or High; High 10, which is written and
-not right on a real decoder yet, so it is offered for no decoder (`NOT_USED` in `src/formats/mod.rs`,
-which the feature `all-profiles` skips, for tests); a decoder without the controls; and a decoder that
+At the opening: a profile that is not Constrained Baseline, Main, High or High 10; High 10 where the
+decoder does not list it, or has no layout for 10 bits; a decoder without the controls; and a decoder that
 takes whole pictures only without start codes (nothing would say where a slice begins).
 
 At a picture, because nothing before it says: interlaced pictures, colour other than 4:2:0 and
@@ -241,7 +246,7 @@ On the virtual decoder, by `tests/compare-traces`.
 | `PFRAME` and `BFRAME`, which the documentation does not define | Every film |
 | Sizes of a header's parts leave out the bytes added against start codes | The conformance film `BASQP1_Sony_C`: the first picture's slice headers hold such a byte |
 | `frame_idx` is the number of a long-term reference | Open: no film here has one |
-| Whether a decoder does without order count type 1's offsets | Open: `BAMQ1_JVC_C` and `MR1_BT_A` are such films |
+| Whether a decoder does without order count type 1's offsets | Not by this, but by a real decoder (below): it does |
 | Whether `header_bit_size` would count a start code | Open: slices are given without one |
 
 "Full" support of a format means that each public conformance film either passes or is refused,
@@ -266,14 +271,16 @@ The 16 others: 10 have 10 bits and 4 have a side above 4096 samples, which the v
 take. FFmpeg itself reads only a part of `VPSSPSPPS_A_MainConcept_1`, and does not take
 `TSUNEQBD_A_MAIN10_Technicolor_2`, which has two depths in one film.
 
-## What only a decoder can show
+## Shown by a real decoder
 
 - **HEVC: `data_byte_offset` of a slice whose header holds bytes added against start codes.** The
   kernel's page says "offset (in byte) to the video data in the current slice data". The slice's data is
-  handed over with its added bytes, so we count them. GStreamer leaves them out, as libva does in its own
-  field of the like (`va_dec_hevc.h`). None of the public conformance films that we could read has such a
-  header, so nobody may have noticed. `tests/widen-entries` makes a film that has (`added`), and the build with the feature
-  `offset-as-read` has the other reading. `tests/real-decoder` tries both.
+  handed over with its added bytes, so we count them, and on the Mac every picture is right so. GStreamer
+  leaves them out, as libva does in its own field of the like (`va_dec_hevc.h`). None of the public
+  conformance films that we could read has such a header. `tests/widen-entries` makes a film that has
+  (`added`). The build with the feature `offset-as-read` leaves the bytes out too: with it the virtual
+  decoder's test sees that nothing else differs.
+- **H.264: order count type 1 without its offsets** (`BAMQ1_JVC_C`, `MR1_BT_A`): every picture is right.
 
 ## Not done
 

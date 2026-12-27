@@ -3,9 +3,12 @@
 # processor, with nothing to install: the driver, FFmpeg with every library that it needs, and the
 # films. Usage, where FFmpeg with libx264 and libx265 is installed:
 #   tests/pack LIBRARY FOLDER DECODER [FORMAT...]
-# Beside LIBRARY, offset-as-read/translator_drv_video.so may be the build with that feature.
-# With FILMS=FOLDER in the environment, also the public conformance films that tests/conformance/fetch
-# put there, all but those that tests/conformance/FORMAT.tsv says are refused.
+# In the environment:
+#   FILMS=FOLDER     also the public conformance films that tests/conformance/fetch put there, all but
+#                    those that tests/conformance/FORMAT.tsv says are refused
+#   OWN='NAME...'    of our own films only these, and `plain`; without it, all
+#   OTHER=LIBRARY    another build of the driver, to hold beside this one, and
+#   BESIDE='FILM...' the films to do it with, by their file's name
 # DECODER: the name of the decoder's kernel driver, as /sys has it. FORMAT: hevc, h264; without one,
 # all that the library was built with (tests/formats).
 #
@@ -21,8 +24,11 @@ formats=("$@")
 rm -rf "$out"
 mkdir -p "$out"/{bin,lib,driver,films}
 cp "$library" "$out/driver/translator_drv_video.so"
-other=$(dirname "$library")/offset-as-read
-[ ! -d "$other" ] || cp -r "$other" "$out/driver-other"
+if [ -n "${OTHER:-}" ]; then
+    mkdir "$out/driver-other"
+    cp "$OTHER" "$out/driver-other/translator_drv_video.so"
+    printf '%s\n' $BESIDE >"$out/films/beside"
+fi
 echo "$decoder" >"$out/decoder"
 for it in ffmpeg awk; do cp "$(readlink -f "$(command -v $it)")" "$out/bin/$it"; done
 ldd "$out"/bin/* "$library" | grep -o '/[^ ]*\.so[^ ]*' | grep -v ':$' | sort -u |
@@ -41,6 +47,7 @@ film() { # NAME SIZE PIXELS PICTURES WHAT ENCODER ARGUMENTS...
     # Moving shapes under noise: something for every kind of block.
     local name=$1 size=$2 pixels=$3 pictures=$4 what=$5
     shift 5
+    [ -z "${OWN:-}" ] || [[ " plain $OWN " = *" $name "* ]] || return 0
     ffmpeg -v error -y -f lavfi -i "testsrc2=size=$size:rate=25,noise=alls=9:allf=t:all_seed=7" \
         -frames:v "$pictures" -pix_fmt "$pixels" -c:v "$@" "$out/films/$name.$suffix"
     local layout=nv12
@@ -60,8 +67,10 @@ deblock=2,-1:ref=5:bframes=6:open-gop=1:scaling-list=default"
     x265 tools 1918x1078 yuv420p 50 "HEVC, 8 bits, many tools, an odd size" "$tools"
     x265 lists 1280x720 yuv420p 25 "HEVC, 8 bits, scaling lists of its own" "scaling-list=$out/films/lists.txt"
     # The same pictures as `pairs`, in slice headers with bytes added against start codes.
-    tests/widen-entries "$out/films/pairs.$suffix" "$out/films/added.$suffix"
-    echo "added.$suffix nv12 HEVC, 8 bits, slice headers with added bytes" >>"$out/films/list"
+    if [ -s "$out/films/pairs.$suffix" ]; then
+        tests/widen-entries "$out/films/pairs.$suffix" "$out/films/added.$suffix"
+        echo "added.$suffix nv12 HEVC, 8 bits, slice headers with added bytes" >>"$out/films/list"
+    fi
     x265 deep 1280x720 yuv420p10le 50 "HEVC, 10 bits, usual settings" keyint=30
     x265 deeptools 1918x1078 yuv420p10le 50 "HEVC, 10 bits, many tools, an odd size" "$tools"
     x265 large 3840x2160 yuv420p10le 25 "HEVC, 10 bits, large" ""
@@ -93,13 +102,16 @@ done
 for format in "${formats[@]}"; do
     [ -n "${FILMS:-}" ] || break
     . "tests/formats/$format"
-    while IFS=$'\t' read -r _ file _ _ profile depth size tools expected _; do
+    while IFS=$'\t' read -r _ file _ _ profile depth size tools expected reason; do
         name=${file%.zip}
         [ "$expected" != refused ] && [ -s "$FILMS/$name.film" ] || continue
         cp "$FILMS/$name.film" "$out/films/$name.$suffix"
         layout=nv12
         case $depth in *"10 bit") layout=p010le ;; esac
         echo "$name.$suffix $layout public film: $profile, $depth, $size, $tools" >>"$out/films/list"
+        # What FFmpeg gets wrong is judged by the film's own checksum.
+        judge=$(sed -n 's/.*checksum published with it, \([0-9a-f]\{32\}\).*/\1/p' <<<"$reason")
+        [ -z "$judge" ] || echo "$name.$suffix $judge" >>"$out/films/published"
     done < <(grep -v '^#' "tests/conformance/$format.tsv")
 done
 cp tests/real-decoder "$out/run"

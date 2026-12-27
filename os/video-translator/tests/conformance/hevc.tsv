@@ -100,8 +100,8 @@ HEVC_v1	RQT_D_HHI_4.zip	b388926a52db194ffd5850f19881daa4d9cdac05defedf22d0effd23
 HEVC_v1	RQT_E_HHI_4.zip	025675b85ef5e10fa8ca7f995ed8cecf93ef9cc35e348d5d1b47a4d389b5d866	RQT_E_HHI_4/RQT_E_HHI_4.bit	Main	8 bit	832x480	-	passes
 HEVC_v1	RQT_F_HHI_4.zip	1c83c4de3818e827e106083c381aa4f8ed179a086f928e3f139605be74df9e03	RQT_F_HHI_4/RQT_F_HHI_4.bit	Main	8 bit	832x480	-	passes
 HEVC_v1	RQT_G_HHI_4.zip	43f05990af976fbd49ee454bc6fcc8c872cff1d9e424bef16a775b98e4133912	RQT_G_HHI_4/RQT_G_HHI_4.bit	Main	8 bit	832x480	-	passes
-HEVC_v1	SAODBLK_A_MainConcept_4.zip	2ca335887ff3262f4a1a2653b5feaa34d2fd313e0f268966ce316549e654e1e0	SAODBLK_A_MainConcept_4/SAODBLK_A_MainConcept_4.bin	Main	8 bit	1016x760	PCM, 24 slices	passes
-HEVC_v1	SAODBLK_B_MainConcept_4.zip	575165fe6d0a474abdbfb2a628e8c1c2399827fca9f9f47c11aaf71976b51441	SAODBLK_B_MainConcept_4/SAODBLK_B_MainConcept_4.bin	Main	8 bit	1016x760	tiles, 27 slices	passes
+HEVC_v1	SAODBLK_A_MainConcept_4.zip	2ca335887ff3262f4a1a2653b5feaa34d2fd313e0f268966ce316549e654e1e0	SAODBLK_A_MainConcept_4/SAODBLK_A_MainConcept_4.bin	Main	8 bit	1016x760	PCM, 24 slices	passes	FFmpeg's own decoder gets it wrong (7.1.6): right is the checksum published with it, b9c98937bcb6be445348fdc89c208f1e
+HEVC_v1	SAODBLK_B_MainConcept_4.zip	575165fe6d0a474abdbfb2a628e8c1c2399827fca9f9f47c11aaf71976b51441	SAODBLK_B_MainConcept_4/SAODBLK_B_MainConcept_4.bin	Main	8 bit	1016x760	tiles, 27 slices	passes	FFmpeg's own decoder gets it wrong (7.1.6): right is the checksum published with it, 031043495e9b9f4ce120afa316aa5705
 HEVC_v1	SAO_A_MediaTek_4.zip	e0b5c8f4ab4fb592971f06469db630d9e7ef72b4d37d729604e2fdaa9df706c9	SAO_A_MediaTek_4.bit	Main	8 bit	416x240	-	passes
 HEVC_v1	SAO_B_MediaTek_5.zip	f8d4c91e443b02d13ee180c5ca02769048766a338993bb90d97fbe683cbb979f	SAO_B_MediaTek_5.bit	Main	8 bit	832x480	tiles	passes
 HEVC_v1	SAO_C_Samsung_5.zip	6152998e7dfa1aa0933437201b5abbc319d949cf13411d60ae324f2f407ef243	SAO_C_Samsung_5/SAO_C_Samsung_5.bin	Main	8 bit	1920x1080	-	passes

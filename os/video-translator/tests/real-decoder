@@ -1,7 +1,8 @@
 #!/bin/bash
 # Whether this computer's video decoder gives the right pictures through the translator. Each film
 # is decoded twice, by the processor and by the decoder, and the two checksums of every picture
-# must be the same.
+# must be the same. A film that FFmpeg's own decoder gets wrong is held against the checksum that was
+# published with it (the folder's file `films/published`).
 #
 #   ./run       in the folder that tests/pack made: nothing to install or build
 #
@@ -29,6 +30,9 @@ awk() { "${ours[@]}" "$here/bin/awk" "$@"; }
 hardware=(-hwaccel vaapi -hwaccel_output_format vaapi)
 # Every picture once, in the size that it has: a film may change its size.
 as_is=(-fps_mode passthrough -noautoscale)
+# And whole, without what the film cuts off at its sides: FFmpeg cuts a decoder's pictures otherwise
+# than its own (README.md, "What players were seen to do").
+uncut=(-apply_cropping 0)
 
 # What is said and kept names neither the computer nor its owner.
 machine=$(uname -n)
@@ -59,20 +63,29 @@ seconds() { sed -n 's/.*bench: utime=\([0-9.]*\)s.*rtime=\([0-9.]*\)s.*/\1 s of 
 
 passed=0 failed=0 refused=0 got=0 reason=
 right() { # FILM PIXELS: what the processor makes of it, once
-    [ -s "$out/$1.right" ] || ffmpeg -v info -benchmark -i "$here/films/$1" -pix_fmt "$2" "${as_is[@]}" \
+    [ -s "$out/$1.right" ] || ffmpeg -v info -benchmark "${uncut[@]}" -i "$here/films/$1" -pix_fmt "$2" "${as_is[@]}" \
         -f framemd5 "$out/$1.right" >"$out/$1.processor.log" 2>&1
     clean_file "$out/$1.processor.log"
 }
 ours() { # FILM PIXELS NAME ARGUMENTS...: the same by the decoder, into NAME.ours and NAME.decoder.log
     local film=$1 pixels=$2 name=$3
     shift 3
-    ffmpeg -v verbose -benchmark -hwaccel_device "$card" "${hardware[@]}" -i "$here/films/$film" \
+    ffmpeg -v verbose -benchmark -hwaccel_device "$card" "${hardware[@]}" "${uncut[@]}" -i "$here/films/$film" \
         -vf "hwdownload,format=$pixels" "${as_is[@]}" "$@" -f framemd5 "$out/$name.ours" >"$out/$name.decoder.log" 2>&1
 }
 # The numbers of the pictures that differ, of as many as the decoder gave.
 wrong() { # FILM NAME
     paste -d' ' <(sums "$out/$1.right") <(sums "$out/$2.ours") | head -n "${3:-1000000}" |
         awk '$1 != $2 { print NR - 1 }'
+}
+# published FILM PIXELS: whether the decoder's pictures have the checksum that was published with the
+# film. It is of all pictures in one, as they are shown, brightness and both colours one after another.
+published() {
+    local planes=yuv420p
+    [ "$2" != p010le ] || planes=yuv420p10le
+    ffmpeg -v error -hwaccel_device "$card" "${hardware[@]}" -i "$here/films/$1" \
+        -vf "hwdownload,format=$2,format=$planes" "${as_is[@]}" -f md5 "$out/$1.md5" 2>/dev/null
+    grep -qx "$1 $(sed 's/^MD5=//' "$out/$1.md5")" "$here/films/published"
 }
 # watch NAME STATUS: sets `reason` if nothing more should be tried.
 watch() {
@@ -84,9 +97,9 @@ watch() {
     [ "$(faults)" -le "$before" ] || reason="The kernel spoke of a fault at $1."
     clean_file "$out/$1.decoder.log"
 }
-verdict() { # NAME WHAT_WAS_WRONG
+verdict() { # NAME WHAT_WAS_WRONG [WHAT_IS_RIGHT]
     if [ -z "$2" ] && [ -z "$reason" ]; then
-        echo "   PASSED: every picture is the same"
+        echo "   PASSED: ${3:-every picture is the same}"
         passed=$((passed + 1))
     else
         echo "   FAILED: ${2:-$reason}"
@@ -96,7 +109,7 @@ verdict() { # NAME WHAT_WAS_WRONG
 
 # try FILM PIXELS WHAT: one film, whole.
 try() {
-    local film=$1 pixels=$2 status=0 all differ said=
+    local film=$1 pixels=$2 status=0 all differ said= good=
     echo
     echo "== $film: $3"
     right "$film" "$pixels"
@@ -112,21 +125,27 @@ try() {
         refused=$((refused + 1))
         return
     fi
+    if grep -q "^$film " "$here/films/published" 2>/dev/null; then
+        echo "   FFmpeg's own decoder gets this film wrong: the judge is the checksum published with it"
+        differ= good="the pictures have the published checksum"
+        [ "$got" = 0 ] || [ -n "$reason" ] || published "$film" "$pixels" ||
+            said="the pictures do not have the published checksum (exit $status)"
+    fi
     if [ "$got" = 0 ]; then
         said="no picture from the decoder (exit $status)"
     elif [ -n "$differ" ]; then
         said="$(wc -w <<<"$differ") of $all pictures differ, the first is number $(head -1 <<<"$differ") (exit $status)"
-    elif [ "$got" != "$all" ] || [ $status != 0 ]; then
+    elif [ -z "$said" ] && { [ "$got" != "$all" ] || [ $status != 0 ]; }; then
         said="the pictures are right, but not the end (exit $status)"
     fi
-    verdict "$film" "$said"
+    verdict "$film" "$said" "$good"
     if [ -n "$said" ]; then
         if [ -n "$differ" ] && [ "$got" != 0 ] && [ -z "$reason" ]; then
             # The first wrong picture, and what it should be.
             local pick
             pick="select=eq(n\\,$(head -1 <<<"$differ"))"
-            ffmpeg -v error -i "$here/films/$film" -vf "$pick" -frames:v 1 "$out/$film.right.png" 2>/dev/null
-            ffmpeg -v error -hwaccel_device "$card" "${hardware[@]}" -i "$here/films/$film" \
+            ffmpeg -v error "${uncut[@]}" -i "$here/films/$film" -vf "$pick" -frames:v 1 "$out/$film.right.png" 2>/dev/null
+            ffmpeg -v error -hwaccel_device "$card" "${hardware[@]}" "${uncut[@]}" -i "$here/films/$film" \
                 -vf "hwdownload,format=$pixels,$pick" -frames:v 1 "$out/$film.ours.png" 2>/dev/null
         fi
         grep -a 'video-translator: \|rror' "$out/$film.decoder.log" | sort | uniq -c | sort -rn | head -12 | cut -c1-240
@@ -141,6 +160,30 @@ whole() {
     if [ $status != 0 ] || [ "$(sums "$out/$1.right")" != "$(sums "$out/$3.ours")" ]; then
         echo "$3: exit $status, $(sums "$out/$3.ours" | wc -l) pictures, wrong: $(wrong "$1" "$3" | wc -l)"
     fi
+}
+
+# beside FILM PIXELS: with this driver and with another build of it, five times each. Only to know: it
+# is no part, and changes no verdict.
+beside() {
+    local which round now last like
+    echo
+    echo "== $1 with this driver and with another build of it, five times each (to know, not a part)"
+    right "$1" "$2"
+    for which in driver driver-other; do
+        last=
+        for round in 1 2 3 4 5; do
+            LIBVA_DRIVERS_PATH=$here/$which ours "$1" "$2" "$1-$which-$round" || true
+            watch "$1-$which-$round" 0
+            [ -z "$reason" ] || return
+            now=$(sums "$out/$1-$which-$round.ours")
+            like='the first time'
+            [ $round = 1 ] || like='every picture as the time before'
+            [ $round = 1 ] || [ "$now" = "$last" ] || like='NOT as the time before'
+            last=$now
+            wrong "$1" "$1-$which-$round" >"$out/said"
+            echo "   $which $round: $(sums "$out/$1-$which-$round.ours" | wc -l) pictures, $(wc -l <"$out/said") wrong, $like: $(head -40 "$out/said" | tr '\n' ' ')"
+        done
+    done
 }
 
 again() { # FILM PIXELS
@@ -287,18 +330,6 @@ main() {
         [ -z "$reason" ] || break
     done 3<"$here/films/list"
 
-    # What the kernel's page leaves open: both readings, and what each gives. Only for us to know.
-    local said
-    while read -r film pixels what <&3; do
-        case $film in added.*) ;; *) continue ;; esac
-        [ -z "$reason" ] && [ -d "$here/driver-other" ] || continue
-        echo
-        echo "== $film again, with the other reading of the offset to a slice's data"
-        LIBVA_DRIVERS_PATH=$here/driver-other whole "$film" "$pixels" "$film-other" >"$out/said"
-        said=$(cat "$out/said")
-        echo "   to know, not a part: ${said:-every picture is the same}"
-    done 3<"$here/films/list"
-
     # The film named "plain" of each format, in the order from harmless to rough.
     local at how
     for ((at = 0; at < ${#firsts[@]}; at += 2)); do
@@ -315,6 +346,10 @@ main() {
             [ -n "$reason" ] || ended "${firsts[at]}" "${firsts[at + 1]}" "$how"
         done
     done
+    while read -r film pixels what <&3; do
+        [ -z "$reason" ] && [ -d "$here/driver-other" ] || break
+        ! grep -qx "$film" "$here/films/beside" || beside "$film" "$pixels"
+    done 3<"$here/films/list"
     # What is right needs no keeping.
     [ $failed != 0 ] || rm -f "$out"/*.right "$out"/*.ours
     rm -f "$out/said"
