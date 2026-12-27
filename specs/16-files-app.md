@@ -34,6 +34,8 @@ Show a shortcut only for a configured folder that exists inside Home. Skip Home 
 
 Downloads starts as a removable favorite for the account’s standard Downloads folder (T658, 26 December 2026). People can replace it with another favorite. Each app chooses where it downloads files. Changing that app’s choice leaves the Files sidebar and existing files alone.
 
+**Favorites design (T1690, 27 December 2026).** The owner chose context menus for adding and removing a shortcut and asked for drag reordering through Kit (T2060). In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. An unavailable folder keeps its menu so the person can still remove it. The preview uses temporary shortcuts. Reordering and the treatment of narrow rows are still under review.
+
 ## External disks
 
 **Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032.

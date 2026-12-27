@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:20Z
+updated: 2026-12-27T20:54Z
 blocked: The helper worked in an OS test app. Waiting for Software’s signed package with T516 stage C access to catalog data on both Linux architectures.
 parent: T1003
 ---
@@ -50,3 +50,5 @@ Verify the display and search against a known catalog, including the language an
   - Five failed attempts each retried once on restart. Readers and counts came from a private trial with generated catalogs. The storage choice and installed checks remain open.
 - 2026-12-27T20:20Z T2188 reproduced a missing catalog on return. Removing only its rows left a completion record that hid 25 results. Retiring both together fixed both removal and replacement in the generated trial.
   - On the installed package, check returning to a previous generation and removing a verified empty catalog. Storage and eviction choices remain open.
+- 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde. The launcher supplies the packaged catalog reader through appHelper(). A checkout without a built helper can still return undefined.
+  - The signed Software package, access to catalog data in T516 stage C and installed readings on both Linux architectures remain open.

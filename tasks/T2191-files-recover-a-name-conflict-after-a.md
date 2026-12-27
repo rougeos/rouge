@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:36Z
+updated: 2026-12-27T20:48Z
 blocked: Waiting for Kit to run both Linux unit jobs and land the reviewed change in the joint group.
 parent: T856
 ---
@@ -42,3 +42,4 @@ Advance the saved state only after a matching write. Give the original live job 
   - Signed 0624e12c1 has the same tree as 26284ad2b. Pushed kit/t2191-conflict-save for Kit’s next joint run. A second busy write leaves the outcome uncertain. The window and shutdown policy are unchanged.
 - 2026-12-27T20:35Z blocked: Waiting for Kit to run both Linux unit jobs and land the reviewed change in the joint group.
 - 2026-12-27T20:36Z Kit read 0624e12c1 and accepted it as the first change for joint 45. Both Linux unit jobs are planned.
+- 2026-12-27T20:48Z Kit confirmed 0624e12c1 is in the tree for group 45. The completed run 52166184257 covers group 44 only.
