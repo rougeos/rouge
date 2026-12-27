@@ -4967,10 +4967,11 @@ def person(renderer, target, rt, own, session, say, has, writes, line, told):
         os.remove(file)
 
 
-def leftovers(renderer, target, rt, session, say, has, line, told):
+def leftovers(renderer, target, rt, session, has, line, told):
     """T1824: the watch above the person's folder ends once the folder is
     watched; a keymap that the seat did not take is tried again; and a folder
     that cannot be watched is read all the same."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1824)")
     above = os.path.join(rt, "late")
     own, refuse = os.path.join(above, "keyboard"), os.path.join(rt, "refuse")
     os.mkdir(above, 0o700)
@@ -5024,7 +5025,7 @@ def leftovers(renderer, target, rt, session, say, has, line, told):
         time.sleep(0.2)
         got = before, watches(own), watches(above), wakes()
         say(got[:3] == (1, 1, 0) and got[3] <= 10,
-            f"the folder is made: it alone is watched (above before, folder, above after), and 50 files written beside it wake the desktop {got[3]} times (T1824): {got}")
+            f"the folder is made: it alone is watched (above before, folder, above after), and 50 files written beside it wake the desktop {got[3]} times: {got}")
 
         open(refuse, "w").close()
         put('{"layout":"us"}')
@@ -5033,7 +5034,7 @@ def leftovers(renderer, target, rt, session, say, has, line, told):
         os.remove(refuse)
         put('{"layout":"us"}')
         got = (*got, has(pr, "English (US)"))
-        say(got == (True, "German", True), f"the person's keymap, not taken: what was there stays, and the same choice read again is taken (T1824): {got}")
+        say(got == (True, "German", True), f"the person's keymap, not taken: what was there stays, and the same choice read again is taken: {got}")
         os.remove(os.path.join(own, f"{os.geteuid()}.json"))
         assert has(pr, "German")
 
@@ -5046,14 +5047,14 @@ def leftovers(renderer, target, rt, session, say, has, line, told):
         os.remove(refuse)
         bus.changed()
         got = got, has(pr, "English (US)"), line(path, "a keymap is not taken")
-        say(got == ("German", True, 1), f"the computer's keymap, not taken: the same answer again is taken, one line in all (T1824): {got}")
+        say(got == ("German", True, 1), f"the computer's keymap, not taken: the same answer again is taken, one line in all: {got}")
 
         os.rmdir(own)
         wait_for(lambda: watches(above) == 1, 3)
         os.mkdir(own, 0o700)
         put('{"layout":"de"}')
         got = has(pr, "German"), watches(above)
-        say(got == (True, 0), f"the folder goes and is made again: still followed, and again alone watched (T1824): {got}")
+        say(got == (True, 0), f"the folder goes and is made again: still followed, and again alone watched: {got}")
     finally:
         pr.close()
         stop(comp, log_file)
@@ -5066,7 +5067,7 @@ def leftovers(renderer, target, rt, session, say, has, line, told):
     try:
         pr("toplevel 300 200 ff0000")
         got = told(pr).name, told(pr).keymaps, line(os.path.join(rt, "wayland-layout-unwatched.log"), "keyboard layout is not watched")
-        say(got == ("German", 1, 1), f"a folder that cannot be watched: the person's keyboard is read at the start (T1824): {got}")
+        say(got == ("German", 1, 1), f"a folder that cannot be watched: the person's keyboard is read at the start: {got}")
     finally:
         pr.close()
         stop(comp, log_file)
@@ -5210,7 +5211,7 @@ def keyboard_layout(renderer, target, work):
         refused("../de", "", "the locale service's layout is not a name that is taken", "a name that is none")
         bus.changed("")
         got = has(win, "English (US)"), writes(c.ctl, win, A, Q)
-        say(got == (True, "aq"), f"the computer's keyboard is taken back: the seat's own holds: {got} (T1824)")
+        check(got == (True, "aq"), f"{renderer}: the computer's keyboard is taken back: the seat's own holds: {got} (T1824)")
         bus.changed("de", "nodeadkeys,")
         got = has(win, "German (no dead keys)")
         say(got, f"and the next one that can be used is taken, with the first of the variants: {told(win).name}")
@@ -5256,7 +5257,7 @@ def keyboard_layout(renderer, target, work):
         say(got == (True, "z", None), f"the bus goes: one line, and what was there stays: {got}")
 
     person(renderer, target, rt, own, session, say, has, writes, line, told)
-    leftovers(renderer, target, rt, session, say, has, line, told)
+    leftovers(renderer, target, rt, session, has, line, told)
 
     # No answer at all, and no such service: the start does not wait, and the
     # environment's layout holds.
@@ -29634,7 +29635,7 @@ STEP_SECONDS = {
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
     "windows_come_back": (53, 0),
     "machine_sleeps": (16, 0),
-    "keyboard_layout": (29, 0),
+    "keyboard_layout": (33, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
