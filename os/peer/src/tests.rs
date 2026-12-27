@@ -1065,6 +1065,11 @@ pub(crate) mod secret {
                 if mem.read_exact_at(&mut some[..size], at).is_err() {
                     continue;
                 }
+                // Nothing but one byte, as in a stack that was never used: a build
+                // that is not optimized took minutes for those of the other tests.
+                if some[1..size] == some[..size - 1] {
+                    continue;
+                }
                 let is_it = |w: &[u8]| (0..8).any(|turn| (0..8).all(|i| w[i] ^ MASK == masked[(i + turn) % 8]));
                 if (0..size - 8).step_by(8).any(|i| some[i..i + 8] == some[i + 8..i + 16] && is_it(&some[i..i + 8])) {
                     return true;
