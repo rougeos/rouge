@@ -67,9 +67,18 @@ test("close ends new uses at once and waits for the last one", { skip: linux }, 
   const fd = a.fd;
   let end;
   let isAborted = false;
+  let isEnded = false;
   const using = a.use((path, signal) => {
     signal.addEventListener("abort", () => { isAborted = true; });
-    return new Promise((resolve) => { end = () => resolve(readdir(path)); });
+    return new Promise((resolve) => {
+      // Once: after the close, the path leads nowhere.
+      end = () => {
+        if (!isEnded) {
+          isEnded = true;
+          resolve(readdir(path));
+        }
+      };
+    });
   });
   // A check that fails below ends the use too, rather than leave it to the time limit.
   t.after(() => end());
