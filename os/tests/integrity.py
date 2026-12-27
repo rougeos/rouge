@@ -4367,7 +4367,7 @@ def g12_starts(v, uid, mgr, rcrun, checks, ev):
         f.get("podman_in_app") == "2" and f.get("podman_outside") == "2")
 
 
-def g14_picture(v, user, checks, ev):
+def g14_picture(v, user, checks, ev, asked_to_crash):
     """G14: os/tests/now-playing-guest.py, with the tests' Flatpak app that G10 installed."""
     t0 = time.time()
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "now-playing-guest.py"), "/run/g7/now-playing-guest.py")
@@ -4376,6 +4376,7 @@ def g14_picture(v, user, checks, ev):
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
         ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+        asked_to_crash.update(r["seen"].get("a crash", {}).get("killed", []))
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
@@ -4956,22 +4957,25 @@ def cores_drive():
                   "-device", "virtio-blk-pci,drive=cores,serial=cores"]
 
 
-def crashes(v, drive):
+def crashes(v, drive, asked, checks):
     """What the people's programs that crashed in this boot leave (task
-    T1888): the text for the report, "" with no crash, and the cores of ours
-    in OUT/cores (os/tests/crash-guest.py, which says which)."""
+    T1888): the text for the report, "none" with no crash, the cores of ours
+    in OUT/cores (os/tests/crash-guest.py, which says which), and the check
+    that none of ours crashed but those a test `asked` for, by process ID."""
     # systemd-coredump may still be at work on the last one.
     _, out = v.run("for i in $(seq 60); do systemctl list-units -q --plain --state=activating,active "
                    "'systemd-coredump@*' | grep -q . || break; sleep 1; done; journalctl -b -q -o cat "
                    "--output-fields=COREDUMP_PID MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 | head -1", timeout=90)
     if not out.strip():
-        return ""
+        checks["none of our programs crashed"] = True
+        return "none"
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash-guest.py"), "/run/crash-guest.py")
     _, out = v.run("python3 -I /run/crash-guest.py /dev/disk/by-id/virtio-cores 2>&1", timeout=300)
     with contextlib.suppress(tarfile.ReadError), tarfile.open(drive) as tar:
         for m in tar:
             if m.isfile() and re.fullmatch(r"core-\d+\.zst", m.name):
                 tar.extract(m, os.path.join(A.out, "cores"), filter="data")
+    checks["none of our programs crashed"] = set(re.findall(r"^ours: (\d+)$", out, re.M)) <= asked
     return out
 
 
@@ -5014,7 +5018,8 @@ def t_play():
     not here."""
     import random
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
-    crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
+    crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but the one G14 "
+            "ends itself (os/tests/crash-guest.py). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
             "one of com.rougeos.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
@@ -5354,6 +5359,7 @@ def t_play():
         main_was = f"not fetched: {type(e).__name__}: {e}"
     d = overlay("G7")
     cores, cores_args = cores_drive()
+    asked_to_crash = set()      # by process ID: G14 ends the artwork's program with SIGABRT
     v = vm(d, "G7", extra_args=[*cores_args, "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                                 "-qmp", f"unix:{qsock},server=on,wait=off", *main_disk])
@@ -6668,7 +6674,7 @@ def t_play():
             and str(f10a.get("NRestarts", "")).isdigit())
 
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
-        g14_picture(v, u, checks14, ev14)
+        g14_picture(v, u, checks14, ev14, asked_to_crash)
         g18_awake(v, u, checks18, ev18)
         g19_compositor(v, u, checks19, ev19)
         g21_offered(v, u, checks21, ev21)
@@ -7034,13 +7040,13 @@ def t_play():
         _, so = v.run("tail -3 /run/g7/so | cut -c1-300")
         checks["sign-out"] = rc2 == 0
         ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
-        ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores) or 'none'}")
+        ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores, asked_to_crash, checks)}")
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
         checks["harness"] = False
         with contextlib.suppress(Exception):
-            ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores) or 'none'}")
+            ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores, asked_to_crash, checks)}")
         with contextlib.suppress(Exception):
             v.stop()
         checks8["harness"] = False

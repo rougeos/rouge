@@ -72,10 +72,12 @@ for n, e in enumerate(crashed):
     print(f"=== process {pid} ({text(e.get('COREDUMP_COMM'))}), {text(e.get('COREDUMP_SIGNAL_NAME'))}, "
           f"{text(e.get('COREDUMP_USER_UNIT'))}: {command[:240]}")
     print(*re.findall(r"^Max core file size.*$", text(e.get("COREDUMP_PROC_LIMITS")), re.M))
-    # Ours that hold no key. Not the compositor, which holds the lock's password.
-    ours = exe.startswith("/usr/lib/rouge/") or exe == "/usr/bin/node" and " /usr/lib/rouge/" in command
+    # Ours, and of them those that hold no key: not the compositor, which holds the lock's password.
+    keyless = exe.startswith("/usr/lib/rouge/") or exe == "/usr/bin/node" and " /usr/lib/rouge/" in command
+    if keyless or exe == "/usr/libexec/rouge-compositor":
+        print(f"ours: {pid}")
     core = text(e.get("COREDUMP_FILENAME"))
-    if ours and os.path.isfile(core):
+    if keyless and os.path.isfile(core):
         if size + os.path.getsize(core) <= CORES_MAX:
             size += os.path.getsize(core)
             cores.append((core, f"core-{pid}.zst"))
