@@ -50,6 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         machine: [ubuntu-24.04, ubuntu-24.04-arm]
+        format: [hevc]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 10
     steps:
@@ -57,4 +58,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Play films through the translator, and compare what the virtual decoder got
-        run: os/video-translator/tests/virtual-decoder "$RUNNER_TEMP/results"
+        run: os/video-translator/tests/virtual-decoder ${{ matrix.format }} "$RUNNER_TEMP/results"
