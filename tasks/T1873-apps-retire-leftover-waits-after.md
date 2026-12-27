@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T07:13Z
+updated: 2026-12-27T07:16Z
 parent: T118
 ---
 
@@ -57,6 +57,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T07:07Z A Files trial stopped before starting at the host’s warning level at 07:04 UTC. By 07:04:48 swap writes had increased by 2.83 GiB since 06:58. Pressure was normal again and writes held steady through 07:06:41. The trial then passed.
   - OS identified an older test disk builder for T1980. I found no 6 GiB threshold in effect. OS will use the updated builder on its remaining branches before unpacking the next image. The comparison with the threshold remains pending.
 - 2026-12-27T07:13Z At 07:12 UTC 38 shared listeners used about 609 MiB combined, including compressed memory. Both Apps subscription pairs were listening. The running virtual machine shared its parent with an active test in the heavy queue. Pressure was normal. No further cleanup indicated.
+- 2026-12-27T07:16Z At 07:13 UTC the first virtual machine lost its parent when T1980 ran again. The new job had another overlay and firmware file under the same names. The old machine retained 2,379 MiB, mostly compressed. I sent the file and process checks to OS for confirmation before it stops anything.
+  - The Mac file event service used about one core and 4.2 GiB through 07:16 UTC. I am checking whether it subsides when the short-lived clients leave. The operating system owns that service.
 
 ## Result
 
