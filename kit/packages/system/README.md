@@ -364,6 +364,33 @@ In a test, `startFakePower` of `@rouge-kit/system/testing` is a stand-in for the
 made elsewhere, `canSave: false` refuses the app's, `end` and `start` are the service going and coming back.
 Start the app under test with its `folder` as `XDG_RUNTIME_DIR`. A canvas entry fakes the controller.
 
+### `accounts.list`
+
+The computer's accounts, as the accounts service writes them for the person the app runs as
+([com.rougeos.Accounts](../../../os/accounts/com.rougeos.Accounts.varlink), "The file"): an
+administrator gets everybody, anyone else their own account alone. It is read in the app's own
+process, and one watch serves every window.
+
+| Field | |
+| --- | --- |
+| `own` | the reader's account: `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
+| `others` | everybody else, by sign-in name: the same fields but the last three |
+| `isComplete` | false: somebody may be missing, and the screen says so |
+| `canAdd` | whether the reader may add an account |
+
+`may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
+`remove`, `setAdministrator`. Offer what is in it and nothing else.
+
+- **`unknown` and `noService` both mean that no row is shown.** A screen may say why; Settings
+  treats them alike. A file that is missing, unreadable, of another version or not of the service's
+  form is `unknown`, and the rows before it go at once: never an empty list in their place.
+- **Draw this, never what a call said.** The service writes the file before it answers.
+- **Replace what is drawn as a whole.** `may` and `isComplete` change with every revision as it was.
+- A `displayName` is what a person typed: plain text, on one line, unchanged. Names are private:
+  log none.
+
+A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
 ### `storage.report`
 
 Where the disk's space is, for the person signed in (`StorageReport`), as the system's account

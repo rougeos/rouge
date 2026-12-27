@@ -7,6 +7,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { accountsAt, type Accounts } from "./accountsList.ts";
 import { networkAt, type Network } from "./network.ts";
 import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
@@ -417,4 +418,29 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
       await rm(folder, { recursive: true, force: true });
     },
   };
+}
+
+export interface FakeAccounts {
+  /** `accounts`, read from this stand-in's file. */
+  readonly accounts: Accounts;
+  readonly file: string;
+  /** The file is put in its place whole: a list as the service writes it, or a text as it is.
+   *  `undefined` removes it. */
+  readonly setList: (list: Readonly<Record<string, unknown>> | string | undefined) => Promise<void>;
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the accounts service's file. With no `list`, not even its folder is there, as on a
+ *  system without the service. */
+export async function startFakeAccounts(list?: Readonly<Record<string, unknown>> | string): Promise<FakeAccounts> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const file = join(folder, "accounts-list", "1000.json");
+  const setList: FakeAccounts["setList"] = async (next) => {
+    if (next === undefined) return rm(file, { force: true });
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(`${file}.new`, typeof next === "string" ? next : JSON.stringify(next));
+    await rename(`${file}.new`, file);
+  };
+  if (list !== undefined) await setList(list);
+  return { accounts: accountsAt(file), file, setList, stop: () => rm(folder, { recursive: true, force: true }) };
 }
