@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:12Z
+updated: 2026-12-27T02:15Z
 ---
 
 ## Goal
@@ -99,3 +99,9 @@ Lean: 1
   - An app with a window pastes as every app does, right after a press in it (D247): one that is linked to the environment, and later a window opened from inside it.
   - The page on the desktop's branch changes with it: no question, no switch in Settings, and the reading half of our small tools ends with a message.
 - 2026-12-27T02:12Z checked: What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
+- 2026-12-27T02:15Z The owner has answered: option 2, never (D435). In the owner's words: "Wait... it's fine if it doesn't work for scripts, for graphical apps should still work like other apps, where they can paste after user interaction."
+  - In Terminal: the person's own paste always works, programs may copy, and a program that asks for what was copied gets an empty answer at once.
+  - An app with a window: the rule of every app (D247), for a linked app and later for a window opened from inside an environment.
+  - Next: the page is brought in line, on kit/t1031-never.
+  - Tried now with a stand-in for Terminal (Neovim 0.13): an editor whose settings send every copy to the desktop cannot put back its own copy when the answer is empty. A line it moves (dd, then p) is gone from the document. With Neovim's own defaults the same move works.
+  - A way out, tried with the stand-in and for the coordinators to judge: Terminal gives a session back only what a program in that same session copied last.

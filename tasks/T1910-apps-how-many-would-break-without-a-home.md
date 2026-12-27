@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:09Z
+updated: 2026-12-27T02:13Z
 parent: T1071
 ---
 
@@ -39,3 +39,8 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - Refusing: a save that fails must leave the work open, so that another folder can be chosen. Files never hears of it and cannot help.
   - A Home of its own: a folder apart in the app's storage. It stays when only the app is removed, and Files can show it. Removing the app with its data warns that documents may go too. Settings counts it once, as app data.
   - Its cost: large downloads and leftovers stay, and settings cannot be told from documents for certain.
+- 2026-12-27T02:13Z How it is measured. The sample: the 150 most used apps that are free software and built for x86_64, which are among the 175 most used of all. One is left out because it fetches a program that is not free by itself.
+  - Each app starts twice with each of three Homes: in memory as today, refusing to be written, and a folder of the app's own. The data stays between the two starts.
+  - A window counts, looked at after 40 s. Then its windows are asked to close, and the app is ended if it stays.
+  - A second sample stands apart: 15 apps of the 82 that Apps listed, those that ask to write in a hidden folder of the Home and declare nothing as their own (T1909). Its numbers are not mixed with the first.
+  - The pilot of ten apps runs on a hosted machine: gh-52042868668.

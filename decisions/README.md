@@ -259,6 +259,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D433](D433-organizations-set-up-and-manage-computers-easily.md) | Setting up and managing the computers of a company or a school is very easy | decided | 2026-12-27 |
 | [D434](D434-rich-parental-controls.md) | Rich parental controls for accounts that are not administrators | decided | 2026-12-27 |
 | [D435](D435-an-environments-programs-never-read-the-clipboard.md) | A program in a dev environment never reads what was copied by itself; an app with a window pastes after a press | decided | 2026-12-27 |
+| [D436](D436-accessories-are-set-up-in-settings.md) | Accessories can be customized in Settings, first those that lack good support on Linux | decided | 2026-12-27 |
 
 ### App state and integrations
 
