@@ -475,11 +475,13 @@ fn answer_of(r: &Res<()>) -> Answer {
     let is = |kind: &str| e.starts_with(kind);
     if is(steps::BAD_PASSWORD) {
         Answer::Wrong(0)
-    } else if is("Busy") {
+    } else if space::passes(e) {
+        // A lock, or a resize or balance of the folder's file system: a try a
+        // little later gets past it.
         Answer::Busy
     } else if *e == turns::NO_MEMORY {
         Answer::Unavailable("memory")
-    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) {
+    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) || is(space::IMAGE_UNSAFE) {
         Answer::Unavailable("image")
     } else if is(steps::NEEDS_REPAIR) {
         Answer::Unavailable("repair")
@@ -2402,6 +2404,8 @@ mod tests {
             (format!("{}: crypt_load", steps::NOT_LUKS), Unavailable("image")),
             (format!("{}: ann.home is a link", steps::NOT_AN_IMAGE), Unavailable("image")),
             (steps::NEEDS_REPAIR.to_string(), Unavailable("repair")),
+            (format!("{}: the image shares its blocks with another file", space::IMAGE_UNSAFE), Unavailable("image")),
+            ("an exclusive operation (balance) is under way on the folder's file system".to_string(), Busy),
             ("ann: no such account".to_string(), Unavailable("account")),
             ("open ann.home: Input/output error".to_string(), Unavailable("error")),
         ] {
