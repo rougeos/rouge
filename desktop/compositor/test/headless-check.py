@@ -31150,9 +31150,16 @@ def desktops(renderer, target, work):
         held = k.do("info")["grabs"]
         k.go(one)
         got = k.do("info")["grabs"], c("popup-done").split()[1], k.keyboard()
-        c("popup-destroy")
         say(opened.endswith("done 0") and held["keyboard"] and got == ({"pointer": False, "keyboard": False}, "1", "a"), f"a menu closes, and lets go of the keyboard: {opened}, {held}, then {got}")
+        # (The app of the first has not taken its own away yet.)
         w = k.win("a")
+        k.click(w["x"] + 5, w["y"] + 5)
+        a("serial")
+        other = a("popup-at 10 10 100 60 22aa22 grab last")
+        held = k.do("info")["grabs"]
+        a("popup-destroy")
+        c("popup-destroy")
+        say(other.endswith("done 0") and held["keyboard"], f"another app's menu opens while the app of the first is slow to close it: {other}, {held}")
         k.button(w["x"] + 5, w["y"] + 5, "press")
         r, shown = k.go(two), k.shown()
         k.button(w["x"] + 5, w["y"] + 5, "release")
@@ -31197,14 +31204,14 @@ def desktops(renderer, target, work):
         got = k.shown(), k.shown(other), k.keyboard(), [r["in_sight"] for r in k.rows()]
         say(lies == (True, other) and got == (["a"], ["d", "far"], "a", [one, third]),
             f"one screen's row moves alone: its window goes, with the dialog that lies on the other screen, and the keyboard stays on that one: {lies}, {got}")
+        was = at(k.win("d"))
         k.do("test_screen_remove", output="HEADLESS-2")
         time.sleep(0.3)
         rows = k.rows()
         k.go(other)
-        w = k.win("d")
-        got = k.shown(), at(w)
-        say(rows == [{"output": "HEADLESS-1", "in_sight": one, "desktops": [one, two, other]}] and got[0] == ["d", "far"] and 0 <= w["x"] <= SIZE[0] - w["width"],
-            f"a screen that goes leaves its other desktops at the end of the main one's row, whole: {rows}, {got}")
+        got = k.shown(), at(k.win("d"))
+        say(rows == [{"output": "HEADLESS-1", "in_sight": one, "desktops": [one, two, other]}] and got == (["d", "far"], (was[0] - SIZE[0], *was[1:])),
+            f"a screen that goes leaves its other desktops at the end of the main one's row, each window where it was on it: {rows}, {was}, then {got}")
         r = k.do("test_lookup", step=40)
         say(r["misplaced"] == [] and r["differ"] == 0, f"and each window's place is kept: {r}")
 
