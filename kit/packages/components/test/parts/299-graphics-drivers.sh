@@ -1,6 +1,6 @@
 # An app that starts programs while the graphics libraries are opened does not meet a driver that
 # is being closed (T1887). FAIL on main.
-part graphics-drivers 4
+part graphics-drivers 6
 build() {
   # The build job's driver, or this machine's own build of it where there is a compiler.
   if command -v gcc >/dev/null; then
