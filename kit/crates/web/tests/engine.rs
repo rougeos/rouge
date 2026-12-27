@@ -182,7 +182,7 @@ fn engine_named(name: &str) -> Engine {
         std::os::unix::fs::symlink(real, &link).unwrap();
         link
     };
-    Engine::new(program, env!("CARGO_TARGET_TMPDIR").into())
+    Engine::new(program, Some(env!("CARGO_TARGET_TMPDIR").into()))
 }
 
 fn engine() -> Engine {
@@ -654,7 +654,7 @@ fn an_offer_that_nobody_can_answer_is_refused() {
 #[ignore = "started by nothing_is_left_when_the_app_is_gone"]
 fn an_app_that_ends() {
     let how = std::env::var("KIT_TEST_ENDS").unwrap();
-    let engine = engine();
+    let engine = Engine::new(PathBuf::from(env!("CARGO_BIN_EXE_kit-web-stand-in")), None);
     let mut p = open(&engine, if how == "hung" { "hangs" } else { "animates" });
     let pid = p.loaded();
     match how.as_str() {
@@ -706,7 +706,12 @@ fn nothing_is_left_when_the_app_is_gone() {
                     app.kill().unwrap();
                 }
                 app.wait().unwrap();
-                (how, gone_after(pid, Duration::from_secs(5), how))
+                let after = gone_after(pid, Duration::from_secs(5), how);
+                // Nor the folder made for it. One that is stopped is ended by the kernel, and cleans up nothing.
+                let its = format!("kit-web-{}-", app.id());
+                let left = std::fs::read_dir(std::env::temp_dir()).unwrap().filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().starts_with(&its)).count();
+                assert_eq!(left, usize::from(how == "stopped"), "{how}: folders");
+                (how, after)
             })
         })
         .collect();
@@ -717,4 +722,38 @@ fn nothing_is_left_when_the_app_is_gone() {
         slowest[at] = slowest[at].max(after);
     }
     println!("the slowest of ten each: {WAYS:?} {slowest:?}");
+}
+
+/// Without a folder of the app's: one for each program, made for the person alone and gone with it,
+/// however it ends.
+#[test]
+fn a_folder_of_one_run_goes_with_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_kit-web-stand-in"));
+    let (a, b) = (Engine::new(program.clone(), None), Engine::new(program, None));
+    let folder = |p: &mut Page| {
+        p.loaded();
+        PathBuf::from(p.state.title.split_once(' ').unwrap().1)
+    };
+    let (mut one, mut two) = (open(&a, "folder"), open(&b, "folder"));
+    let (first, other) = (folder(&mut one), folder(&mut two));
+    assert_ne!(first, other);
+    assert_eq!(first.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+    let is_gone = |folder: &PathBuf, how: &str| {
+        let start = Instant::now();
+        while folder.exists() {
+            assert!(start.elapsed() < LIMIT, "{how}: its folder is still there");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    // Killed: the app removes it, and the next program has another.
+    signal(one.pid(), libc::SIGKILL);
+    one.stands(Standing::Stopped, "killed");
+    is_gone(&first, "killed");
+    one.view.reload();
+    one.until("back", |p| p.state.standing == Standing::Live && !p.state.is_loading);
+    let next = folder(&mut one);
+    assert!(next.exists() && other.exists());
+    b.quit();
+    is_gone(&other, "quit");
 }

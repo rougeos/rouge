@@ -10,7 +10,7 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
     const MODS: &str = r#""mods":{"shift":true,"ctrl":false,"alt":false,"meta":false}"#;
     let input = |input: Input, words: String| (ToEngine::Input { page: 1, input }, &*format!(r#"{{"is":"input","page":1,"input":{words}}}"#).leak());
     vec![
-        (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into() }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f"}"#),
+        (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into(), is_new: true }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f","is_new":true}"#),
         (
             ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size },
             r#"{"is":"new-page","page":1,"address":"https://a.example/","transparent":true,"rate":60,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#,
@@ -177,7 +177,7 @@ fn every_limit_holds() {
     let typed = |input: Input| ToEngine::Input { page: 1, input };
     for (what, m) in [
         ("address", ToEngine::Go { page: 1, address: long(ADDRESS) }),
-        ("folder", ToEngine::Hello { number: 1, can: vec![], folder: long(ADDRESS) }),
+        ("folder", ToEngine::Hello { number: 1, can: vec![], folder: long(ADDRESS), is_new: false }),
         ("width", size(-1.0, 1.0, 1.0)),
         ("height", size(1.0, f32::NAN, 1.0)),
         ("scale", size(1.0, 1.0, 0.0)),

@@ -12,6 +12,7 @@ kit-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# Their socket, and the memory and buffers that pictures come in (src/line/channel.rs, picture.rs).
+[target.'cfg(unix)'.dependencies]
+# Whose a folder is (src/folder.rs); the messages' socket, and the memory and buffers that pictures come
+# in (src/line/channel.rs, picture.rs).
 libc = "0.2"

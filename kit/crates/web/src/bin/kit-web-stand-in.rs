@@ -10,7 +10,7 @@
 //!   one back when the next has come.
 //! - `asks`, `asks-9`: asks for the camera, once or so many times. Every answer stays in the title, after
 //!   the steps.
-//! - `itself`: the title is what the program got from the app.
+//! - `itself`: the title is what the program got from the app, and `folder`: where its files are.
 //! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `hangs`: a press keeps the engine's thread for good.
@@ -45,6 +45,7 @@ mod linux {
     use std::sync::mpsc::sync_channel;
 
     use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
+    use kit_web::folder::Folder;
     use kit_web::line::message::{Answer, Asks, Command, Life, ToApp, ToEngine, Want};
     use kit_web::line::{Picture, Pixels};
     use kit_web::serve::{Lender, Served, serve};
@@ -73,12 +74,13 @@ mod linux {
         pages: BTreeMap<u32, Page>,
         offered: u32,
         given: u64,
+        folder: Folder,
     }
 
     pub fn engine() {
         let (wake, woken) = sync_channel(1);
-        let Ok((served, _)) = serve(vec![], move || _ = wake.try_send(())) else { return };
-        let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0 };
+        let Ok((served, folder)) = serve(vec![], move || _ = wake.try_send(())) else { return };
+        let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0, folder };
         for () in woken {
             for message in it.served.hear() {
                 if message == ToEngine::End {
@@ -153,7 +155,7 @@ mod linux {
             p.words = address.trim_start_matches("stand-in:").split(',').map(String::from).collect();
             p.address = address.clone();
             let has = |word: &str| p.has(word);
-            let (dies, animates, is_itself, fourth, large) = (has("dies"), has("animates"), has("itself"), has("a-fourth-picture"), has("a-large-picture"));
+            let (dies, animates, is_itself, is_folder, fourth, large) = (has("dies"), has("animates"), has("itself"), has("folder"), has("a-fourth-picture"), has("a-large-picture"));
             let (far, far_unheard) = (has("far"), has("far-unheard"));
             let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
             self.state(page, None, Life::Live, true);
@@ -161,7 +163,8 @@ mod linux {
                 std::process::abort();
             }
             self.say(ToApp::Visit { page, address: address.clone() });
-            self.state(page, is_itself.then(itself), Life::Live, false);
+            let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)) };
+            self.state(page, title, Life::Live, false);
             self.draw(page);
             if animates {
                 self.step(page);

@@ -162,6 +162,7 @@ jobs:
           kit/target/addon/kit-system-fake-power
           kit/target/addon/kit-system-fake-player
           kit/target/release/vinput
+          kit/target/release/kit-web-stand-in
           kit/target/release/examples/scroll_trace
         retention-days: 7
         if-no-files-found: error
@@ -609,7 +610,7 @@ jobs:
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
-        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/kit-system-fake-{helper,units,power,player}
+        chmod +x kit/target/release/vinput kit/target/release/kit-web-stand-in kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/kit-system-fake-{helper,units,power,player}
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-* kit/target/compositor/probe-client; fi
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).

@@ -32,8 +32,9 @@ const MISCOUNTED: End = End::Broken("a number of descriptors that the message do
 #[serde(tag = "is", rename_all = "kebab-case")]
 pub enum ToEngine {
     /// The first message, once. `can`: what this side takes beyond the number's own messages.
-    /// `folder`: where the engine keeps its files.
-    Hello { number: u32, can: Vec<String>, folder: String },
+    /// `folder`: where the engine keeps its files. `is_new`: made for this run of it, which removes it at
+    /// its end.
+    Hello { number: u32, can: Vec<String>, folder: String, is_new: bool },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
     NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
     /// Takes a page that was offered. What it did meanwhile is told after this, in order.

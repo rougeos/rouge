@@ -61,13 +61,13 @@ pub fn main() {
         }
     };
     let _ = SERVED.set(served);
-    let engine = crate::engine(EngineConfig { post_ui: Arc::new(|task| _ = on_ui(task)), data_dir: folder.clone() });
+    let engine = crate::engine(EngineConfig { post_ui: Arc::new(|task| _ = on_ui(task)), data_dir: folder.path.clone() });
     let settings = Settings {
         no_sandbox: 1,
         windowless_rendering_enabled: 1,
         resources_dir_path: CefString::from(beside.as_str()),
         locales_dir_path: CefString::from(format!("{beside}/locales").as_str()),
-        root_cache_path: CefString::from(folder.as_str()),
+        root_cache_path: CefString::from(folder.path.as_str()),
         // Its lines hold addresses and what pages write to their console.
         log_severity: LogSeverity::DISABLE,
         ..Default::default()
@@ -83,6 +83,7 @@ pub fn main() {
     run_message_loop();
     ENGINE.with(|e| e.borrow_mut().take());
     shutdown();
+    drop(folder);
 }
 
 thread_local! {

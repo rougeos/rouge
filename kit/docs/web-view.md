@@ -8,14 +8,16 @@ the frames come from the Chromium Embedded Framework's off-screen mode for now, 
 our own embedding of Chromium, which will hand over the same kind of shared texture.
 
 Status: a prototype. It works on macOS (Apple Silicon) and on Linux, with a page at one pixel a point there.
+On Linux the engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)); on macOS it is
+in the app's process still.
 
 ## Layers
 
 ```
-React            <WebView src=…>  (packages/react/src/webView.tsx)
+React            <WebView src=…>  (packages/web/src/webView.tsx)
                    └─ <surface source=NAME>  an element of ours, plus calls to the engine
-node-host        webOpen / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
-                   feature `web`; the one line that chooses the engine)
+node-host        webOpen / webHear / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
+                   feature `web`; chooses the engine)
 core             Kind::Surface, prop `source`  (protocol: "surface")
                  kit_core::surface: SurfaceHost (what a producer may do to a surface) and
                    SurfaceClient (what the surface reports back: size and input)
@@ -72,8 +74,7 @@ as with the Embedded Framework today, and what the renderer reads later may have
 
 ## The engine in a program of its own
 
-Being built (T2054), on Linux first. `<WebView>` still uses the engine in the app's process; what
-follows is what stands so far, and only the checks and `web-probe` use it.
+What `<WebView>` uses on Linux. macOS follows (T2054).
 
 | | |
 | --- | --- |
@@ -146,27 +147,49 @@ in order never meets the app's limits; they are for one that a page has taken ov
 - **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
   one by one, each by its own reload.
 
-The program is told where it is by `KIT_WEB_ENGINE` until it has a package (T1662). It finds its library
-and resources beside itself.
+The app is told where the program is by `KIT_WEB_ENGINE` until it has a package (T1662). The program finds
+its library and resources beside itself.
+
+### Where the engine keeps its files
+
+In `web` in the app's own cache folder (`~/apps/<id>/cache`), which only the person can open. It is not
+used when it is a link or somebody else's. Two apps never share a folder.
+
+Where an app has no folders, as in a checkout, each start of the engine makes a new one in the system's
+folder for files of the moment, and it goes with the engine: the engine removes it at its end, and the app
+does when the engine was killed. On macOS, where the engine is in the app's process still, it is left
+to the system to clear. `KIT_WEB_DATA` names another place.
+
+Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
 
 What today's engine does not do yet, so nobody builds on it: a page that opens another gets it in the same
 view (the messages carry an offer that the app answers), and neither visits, downloads nor questions are told.
 
 ## In React
 
-`<WebView>` (`packages/react/src/webView.tsx`) takes these props and no others:
+`<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes these props and no others:
 
 | Prop | What it is |
 | --- | --- |
 | `src` | The first address. Changing it navigates. |
 | `isTransparent` | The page's own background shows through where it is transparent. |
-| `label` | The accessible name. Default "Web page". |
-| `className`, `style` | Its look. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
+| `label` | The accessible name. Default "Web page", in the person's language. |
+| `className`, `style` | The look of the box around the page. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
 | `testID` | |
 | `ref` | A `WebViewHandle`: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. |
 | `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
 | `onFirstFrame` | The milliseconds to the page's first frame. |
 | `onLoadError` | An address that failed to load, and why. |
+
+**A page that stopped, or does not answer, is shown under a notice** (`webViewNotice.tsx`): "This page
+stopped." or "This page is not answering.", and a Reload button, over the last picture. Its look is a
+proposal. The rest of the window goes on, and the keyboard is the app's again, so Tab goes from the page to
+Reload. The notice of a page that answers again goes by itself.
+
+What the page says is asked for by JavaScript when it gets to it (`webHear`), so an app that is busy is not
+sent more than the limits above.
+
+The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
 
 ## Threads and processes
 
@@ -237,5 +260,4 @@ launcher must account for it (and the reason should be found).
 - **Input methods.** Composition and commit are forwarded; not tested with a real input method.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
-- **Shutdown.** The engine must be shut down before the process exits (`webShutdown`); the React
-  launcher does not do it yet.
+- **Shutdown** on macOS: the engine in the app's process is not shut down before that ends.

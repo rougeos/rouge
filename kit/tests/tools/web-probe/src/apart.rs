@@ -17,7 +17,7 @@ struct ApartView(Arc<OnceLock<View>>);
 
 impl Apart {
     pub fn new(program: PathBuf, folder: String) -> Apart {
-        Apart(Engine::new(program, folder))
+        Apart(Engine::new(program, Some(folder)))
     }
 }
 

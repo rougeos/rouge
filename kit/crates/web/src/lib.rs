@@ -8,6 +8,8 @@
 
 #[cfg(target_os = "linux")]
 pub mod engine;
+#[cfg(unix)]
+pub mod folder;
 pub mod line;
 #[cfg(target_os = "linux")]
 pub mod serve;

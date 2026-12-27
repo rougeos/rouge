@@ -237,6 +237,11 @@ pub trait SurfaceClient: Send + Sync {
     /// its next frame arrives the backend keeps the last one in place (it does not stretch).
     fn resized(&self, size: SurfaceSize);
     fn input(&self, input: Input);
+    /// Whether a key pressed on the element is for the producer. If not, it does in the app what a key
+    /// does that no element uses: Tab moves on.
+    fn takes_keys(&self) -> bool {
+        true
+    }
 }
 
 /// Runs a task on the drawing thread. Producers whose platform ties them to that thread (a

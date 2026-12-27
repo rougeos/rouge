@@ -820,6 +820,9 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     let s6 = s.clone();
     e = e.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
         let Some((key, text)) = key(k) else { return false };
+        if s6.client().is_some_and(|c| !c.takes_keys()) {
+            return false;
+        }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
         s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: 0, text });
         tx.live_only();

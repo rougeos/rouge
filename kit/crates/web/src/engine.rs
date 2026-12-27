@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
 
 use crate::ViewOptions;
+use crate::folder::{self, Folder};
 use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, ToApp, ToEngine, lets_go};
 use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, WAITING_BYTES, pair};
 
@@ -112,7 +113,7 @@ pub struct View {
 
 struct Shared {
     program: PathBuf,
-    folder: String,
+    folder: Option<String>,
     /// Read once, by the thread that makes the engine: another could be setting one meanwhile.
     variables: Vec<(&'static str, OsString)>,
     shows_errors: bool,
@@ -209,8 +210,8 @@ impl PageState {
 
 impl Engine {
     /// `program` is looked up at each start, so one that was replaced is used from the next start on.
-    /// `folder`: where the engine keeps its files.
-    pub fn new(program: PathBuf, folder: String) -> Engine {
+    /// `folder`: where the engine keeps its files. Without one each start makes its own, which is gone with it.
+    pub fn new(program: PathBuf, folder: Option<String>) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some();
         Engine(Arc::new(Shared { program, folder, variables, shows_errors, state: Mutex::default(), minder: Condvar::new() }))
@@ -404,6 +405,30 @@ struct Client {
     shared: Arc<Shared>,
 }
 
+impl crate::WebView for View {
+    fn navigate(&self, url: &str) {
+        self.go(url);
+    }
+    fn back(&self) {
+        self.command(Do::Back);
+    }
+    fn forward(&self) {
+        self.command(Do::Forward);
+    }
+    fn reload(&self) {
+        View::reload(self);
+    }
+    fn stop(&self) {
+        self.command(Do::Stop);
+    }
+    fn eval(&self, script: &str) {
+        self.script(script);
+    }
+    fn close(&self) {
+        View::close(self);
+    }
+}
+
 impl SurfaceClient for Client {
     fn resized(&self, size: SurfaceSize) {
         let size = within(size);
@@ -418,6 +443,10 @@ impl SurfaceClient for Client {
                 run.line.send(ToEngine::Resize { page, size }, vec![]).ok();
             }
         });
+    }
+
+    fn takes_keys(&self) -> bool {
+        self.shared.lock().views.get(&self.id).is_some_and(|v| v.state.standing == Standing::Live)
     }
 
     fn input(&self, input: Input) {
@@ -624,15 +653,23 @@ impl Shared {
 
     /// Its line is there at once and the program a moment later: what is said meanwhile waits in the socket.
     fn start(self: &Arc<Self>, s: &mut State) -> io::Result<Run> {
+        let folder = match &self.folder {
+            Some(path) => Folder { path: path.clone(), is_new: false },
+            None => folder::new()?,
+        };
+        let hello = ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new };
         let (ours, theirs) = pair()?;
         let line = Arc::new(Line::new(ours)?);
         s.runs += 1;
         let number = s.runs;
         let (me, its, before) = (self.clone(), line.clone(), s.before.take());
-        s.before = Some(Builder::new().name("kit-web-minder".into()).spawn(move || me.mind(number, &its, theirs, before))?);
+        s.before = Some(Builder::new().name("kit-web-minder".into()).spawn(move || {
+            me.mind(number, &its, theirs, before);
+            drop(folder);
+        })?);
         let (me, its) = (self.clone(), line.clone());
         Builder::new().name("kit-web-reader".into()).spawn(move || me.read(number, &its))?;
-        line.send(ToEngine::Hello { number: NUMBER, can: vec![], folder: self.folder.clone() }, vec![]).ok();
+        line.send(hello, vec![]).ok();
         Ok(Run {
             number,
             line,

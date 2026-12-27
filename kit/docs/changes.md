@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
+  `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
+  An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
+  person's language without one. `className` and `style` go to the box around the page.
+- **New: a page that stopped, or does not answer, says so** (T2054). `WebView` shows a notice with a
+  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
+  Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
+  ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

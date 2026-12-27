@@ -17,6 +17,7 @@ use std::thread::{Builder, sleep};
 use kit_core::surface::Layer;
 
 use crate::engine::{GRACE, POPUP};
+use crate::folder::Folder;
 use crate::line::message::{ADDRESS, Message, ToApp, ToEngine, WORDS, lets_go};
 use crate::line::{LENT, Line, NUMBER, PAGES, WAITING, WAITING_BYTES};
 
@@ -53,10 +54,10 @@ struct Unheard {
 }
 
 /// Takes the line from standard input, exchanges hellos, and reads from then on. Gives back the folder
-/// for the engine's files too. `wake` is called when something has come; [`Served::hear`] gives it.
+/// for the engine's files too: one of this run alone goes when it is dropped. `wake` is called when something has come; [`Served::hear`] gives it.
 /// The last message is always [`ToEngine::End`]: the app asked for it, or is gone, or broke a rule. A
 /// program that is still there [`GRACE`] after its app went is killed, with all that it started.
-pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, String)> {
+pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
     // SAFETY: standard input, which the framework made the line. The copy is ours alone and goes to no
     // program that is started; in its place there is nothing to read.
     let socket = unsafe {
@@ -69,15 +70,17 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
     let served = Arc::new(Served::new(Line::new(socket)?));
     served.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).ok();
     // The app says its own before anything else, and before this program was started.
-    let Ok((ToEngine::Hello { number: NUMBER, folder, .. }, _)) = served.line.next(&mut Vec::new()) else {
+    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, .. }, _)) = served.line.next(&mut Vec::new()) else {
         return Err(io::Error::other("no app of this number at standard input"));
     };
-    let me = served.clone();
+    let folder = Folder { path: folder, is_new };
+    let (me, again) = (served.clone(), Folder { path: folder.path.clone(), is_new });
     Builder::new().name("line".into()).spawn(move || {
         me.read(&wake);
         me.keep(ToEngine::End);
         wake();
         sleep(GRACE);
+        drop(again);
         // SAFETY: a signal to the group that this program leads; without one there is no such group.
         unsafe { libc::kill(-(std::process::id() as libc::pid_t), libc::SIGKILL) };
         std::process::abort();
