@@ -24,6 +24,8 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
 
+**New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Start in the folder visible in the window that received the command. Each window can navigate independently. The preview tries an empty selection in the second window. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.

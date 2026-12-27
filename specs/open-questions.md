@@ -535,3 +535,4 @@ Questions that were answered by a finding, not by a choice.
 | D553 | [Remember grouping per folder and start Applications grouped by status](../decisions/D553-files-folder-grouping.md) (T771, T1957). | 2026-12-27 | Owner |
 | D554 | [Reserve space for app window state outside history and backups](../decisions/D554-window-state-reserve.md) (Q538, T1207). Refines D513. | 2026-12-27 | Owner |
 | D555 | [Design Cosmos with independent tab placement and address controls, and swipe between profiles in the sidebar](../decisions/D555-cosmos-window.md) (T2058, T2059). Refines D92. | 2026-12-27 | Owner |
+| D556 | [Open a new Files window in the current folder](../decisions/D556-files-new-window-folder.md) (T1709). | 2026-12-27 | Owner |

@@ -1,11 +1,11 @@
 ---
 id: T2059
 title: Cosmos — Study Arc and offer a choice of features
-status: in-progress
+status: done
 owner: Apps browser research agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:09Z
+updated: 2026-12-27T13:10Z
 parent: T503
 ---
 
@@ -37,3 +37,10 @@ Study the public desktop documentation. Separate the owner’s choices, options 
 - 2026-12-27T13:09Z I checked the saved-home example, the way profiles span Spaces and the Chrome comparison against the documentation. The study in specs/cosmos-comparison.md links 35 sources and separates the trial from open choices.
   - The comparison starts with one Favorite in three designs. It also covers switching accounts, recovery, links from other apps, windows, extensions, media, imports and the features that went away. T2064 collects the owner’s choices.
 - 2026-12-27T13:09Z checked: Explain how Favorites, pinned and temporary tabs, Spaces and profiles interact through worked examples. Give the owner a short list of choices.
+- 2026-12-27T13:10Z done
+
+## Result
+
+The Arc and Chrome comparison landed in a8bc596ce. It covers three ways to save a tab, how Spaces and profiles differ, and the workflows to consider when moving browsers.
+
+The owner can try one model in T2058 and choose in T2064. This was a study of documentation and historical examples. A live Arc comparison was unavailable.
