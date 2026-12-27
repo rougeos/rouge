@@ -479,7 +479,7 @@ Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, pa
 Updates test I16 (`os/tests/updates.py --stick-second`, workflow `updates`, part IG; task T1759) starts a stick with a second system in its store, under Secure Boot and with no network. The image `two` plays the system for Nvidia cards. The test's script lays a made-up card, a `follow` with two lines and the size of 64 GB over the real files before the service starts.
 
 - A disk of 62 GB is offered, and one of 60 GB is refused as too small.
-- With the store's names of images hidden, the computer is refused.
+- With that system's name in the store hidden, the computer is refused.
 - The stick is read whole, and only then the second system is installed. Its disk starts alone with Secure Boot on, has the composefs digest that the stick's command line gives, and follows the second name.
 
 Updates tests I17 and I18 (same part; task T2016) start that stick with one bit flipped on its disk, below the file system. It is a USB stick there that gives 30 MB/s.
