@@ -1,6 +1,7 @@
 # Faint text: two grays, and one fade for what cannot be used (T862)
 
-Answered in part; nothing in the library has changed yet. The second look is in the canvas
+Answered: "Yes to all the proposed" (the owner, 2026-12-27), with two remarks below. The library
+changes on `kit/t862-build`. The drawings are in the canvas
 (`Foundations/Faint text`, three entries, branch `kit/t862-faint-text`).
 
 The owner, 2026-12-26:
@@ -11,7 +12,11 @@ The owner, 2026-12-26:
   accents' darker shades are dropped.
 - "For when a window is in background, I think the sidebar text too should move to 2nd gray." Added.
 
-Open: the stronger second gray on the see-through material, asked with the second look.
+- 2026-12-27: "These colors need to be standard tokens, not just arbitrary values used in
+  components." Each is a name in `design/theme.css`.
+- 2026-12-27: "The shortcut color for a disabled item in a menu is too close to the enabled color."
+  A disabled item now fades whole, so its shortcut is as much lighter than its label as an enabled
+  one's. Drawn again, and waiting for the owner's yes.
 
 ## In short
 
@@ -94,9 +99,8 @@ so there are two ways to look disabled.
 (90%) at 40%. The 2.4 and 3.0 the owner asked about are not two colors: they are this one's contrast on
 a button, in light and in dark.
 
-- **A word or an icon** with no surface of its own takes the color: a disabled row, a link, a menu's
-  item with its icon and its shortcut.
-- **A control with a surface** (a button, a checkbox, a switch) fades whole, by the same 40%, because
+- **A word or an icon** with no surface of its own takes the color: a disabled row, a link.
+- **A control with a surface** (a button, a checkbox, a switch), **and a menu's item,** fades whole, by the same 40%, because
   its fill has to fade too. Its label ends within 0.2 of the color's contrast.
 
 Read from the pictures at scale 2, light / dark:
@@ -107,7 +111,7 @@ Read from the pictures at scale 2, light / dark:
 | A checkbox's label | 2.5 / 7.0 | 2.5 / 3.2 |
 | A sidebar's row, a link | 2.1 / 2.5 | 2.5 / 3.2 |
 | A menu's item | 2.5 / 6.4 | 2.5 / 3.3 |
-| Its shortcut | 1.3 / 1.9 | 2.5 / 3.3 |
+| Its shortcut | 1.3 / 1.9 | 1.8 / 2.2 |
 
 ## The accent, never on words
 

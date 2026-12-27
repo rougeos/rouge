@@ -1,5 +1,6 @@
 // A menu for the faint text comparison (T862): a copy of the library's menu (menuList.tsx) whose
-// shortcuts, group label and disabled item take the look given.
+// shortcuts, group label and disabled item take the look given. A disabled item fades whole, so its
+// shortcut stays as much lighter than its label as an enabled one's.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Tr, t } from "@rouge-kit/intl";
@@ -55,10 +56,7 @@ const Item = tiwi(Row)`
   ${{
     off: {
       today: "opacity-disabled",
-      proposed: `
-        text-black/36
-        dark:text-white/36
-      `,
+      proposed: "opacity-40",
     },
   }}
 `;
@@ -82,7 +80,6 @@ const Faint = tiwi.text`
     look: {
       today: "text-tertiary",
       proposed: "text-secondary",
-      off: "",
     },
     group: `
       px-3.5
@@ -105,7 +102,7 @@ export const FaintMenu: FC<FaintMenuProps> = props => {
         <Item key={item.key} role="menuitem" $off={item.isDisabled ? look : undefined}>
           <Slot><Icon icon={item.icon} size={14} /></Slot>
           <Label>{item.label}</Label>
-          <Faint $look={item.isDisabled && look === "proposed" ? "off" : look}>{formatShortcut(item.shortcut)}</Faint>
+          <Faint $look={look}>{formatShortcut(item.shortcut)}</Faint>
         </Item>
       ))}
     </Surface>
