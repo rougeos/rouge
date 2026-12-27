@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T09:41Z
+updated: 2026-12-27T10:25Z
+blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
 waiting: the owner
 parent: T197
 ---
@@ -162,3 +163,10 @@ Lean: 1
   - G22 was another service's: the account service's folder is now out of reach of the idle guard and of the journal of outside programs.
   - A fault of the service's own, found in the log: started before NetworkManager, it ended and was started again up to three times. It now waits; a check holds it.
   - Four commits (dccee1480) read and accepted. Their run is the last before the joint branch.
+- 2026-12-27T10:23Z Run 52089600414 on dccee1480 is green: the network's tests and the play group, G22 among them.
+  - The service is there before NetworkManager and waits for it in one process.
+  - The branch is ready for the next joint branch, whose full run holds the rest.
+- 2026-12-27T10:25Z Run 52089600414 is green on dccee1480: NW4, NW8, NW10, G22 and the rest of its groups. Nothing restarts before NetworkManager is there any more.
+  - Joined to the eleventh joint branch as one commit, together with NetworkManager itself (T897).
+  - The four Wi-Fi rules are still a question to the owner; the service is built so that each can be changed.
+- 2026-12-27T10:25Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.

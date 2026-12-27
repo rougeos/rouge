@@ -1,11 +1,11 @@
 ---
 id: T2016
 title: Installer: read the whole stick before the disk is erased
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1759-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T09:14Z
+updated: 2026-12-27T10:51Z
 parent: T1759
 ---
 
@@ -22,3 +22,16 @@ The check covers whichever system is to be installed, the stick's own or the one
 - [ ] A stick with one damaged file, in either system, is refused before anything is written, and says that it must be made again
 - [ ] The check runs while the person answers the questions; the time it adds after that is measured on a slow stick
 - [ ] It works with 1 GiB of memory
+
+## Log
+
+- 2026-12-27T10:41Z assigned: t1759-installer
+- 2026-12-27T10:41Z started
+- 2026-12-27T10:48Z The design is written and with the coordinator; nothing is built yet.
+  - Tried on a small disk: after one flipped byte the kernel still gives the file's old digest when asked, and refuses only when the file is read. So everything has to be read once, before the erase.
+  - The real sizes: 3.07 GB for the standard system, about 3.8 GB where the one for Nvidia cards is needed.
+  - Calculated from assumed speeds, not measured: about 40 s from an ordinary USB 3 stick, 2 minutes and more from a USB 2 one.
+- 2026-12-27T10:49Z The design is accepted: every byte is read layer by layer, idle priority, from the screens' first call; Start waits for it. Both systems are copied the same way and compared with the signed digests before the erase. The three new uses of the interface are with Kit.
+- 2026-12-27T10:49Z The design is accepted. The building starts: first a trial that the store gives the stick's own system by its digest, then one way of copying for both systems. Both are compared with the signed digests before the erase.
+- 2026-12-27T10:51Z Kit and Apps agree to the three uses of the interface. The session is not copied into memory: nothing is erased before every byte was read.
+  - Still to answer in this task: what a person sees when the screens' own program ends because the stick is damaged. It has to be a sentence, not an empty screen.

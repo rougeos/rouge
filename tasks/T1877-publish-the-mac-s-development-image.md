@@ -5,7 +5,8 @@ status: in-progress
 owner: t1546-signature
 area: os
 created: 2026-12-27
-updated: 2026-12-27T09:16Z
+updated: 2026-12-27T10:56Z
+blocked: the eleventh joint branch's landing; then the first publication from main
 parent: T1546
 ---
 
@@ -41,3 +42,5 @@ Publishing a Mac image for development is decided (D187), and publishing under r
 - 2026-12-27T09:16Z The rehearsal is green (run 52079493582, 57 minutes): the Mac's image is sealed, read for firmware that must not be in it, started under emulation, signed and tagged against a registry on the runner.
   - Read by the coordinator and merged into the eleventh joint branch.
   - Left: the first real publication, a run of main started by hand after the landing.
+- 2026-12-27T10:56Z The work is finished and joined to base/joint-11 (7fd966975). After the landing the coordinator starts the first publication from main by hand.
+- 2026-12-27T10:56Z blocked: the eleventh joint branch's landing; then the first publication from main
