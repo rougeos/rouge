@@ -5,7 +5,6 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
-import { Preview } from "./preview.tsx";
 import { ProgressBar } from "./progressBar.tsx";
 import { Row } from "./row.tsx";
 import { Spinner, type SpinnerSize, type SpinnerTone } from "./spinner.tsx";
@@ -173,4 +172,4 @@ const Progress: FC = () => {
   );
 };
 
-export const Shares = entry("Spinner: progress", () => <Preview><Progress /></Preview>, { group: "Components/Spinner", size: "content", moving: true });
+export const Shares = entry("Spinner: progress", () => <Progress />, { group: "Components/Spinner", size: "content", moving: true });

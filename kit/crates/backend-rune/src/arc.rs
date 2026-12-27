@@ -33,6 +33,8 @@ const TURNING: f32 = 115.0 / 360.0;
 /// How much wider than asked the renderer draws a stroke, in device pixels: taken off, so that
 /// the arc is as heavy as the icons' (measured, T1925).
 const SPREAD: f32 = 0.5;
+/// The gap, in grid units of the ring, left open between the two round ends while not done.
+const GAP: f32 = 1.5;
 /// The least share that is drawn when the share is more than none: its two round ends, a dot.
 const DOT: f32 = 0.002;
 /// The turns of one track: longer than anything waits (17 hours at 0.96 s a turn).
@@ -128,7 +130,10 @@ fn resting(share: f32) -> Travel {
 /// The element for `share` of the ring. Takes the turn's loop out of `st` where the arc turns by
 /// its own track.
 pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke: f32, color: rune::Color) -> El {
-    let share = if share > 0.0 { share.clamp(DOT, 1.0) } else { 0.0 };
+    // The round ends reach half the line past each end: short of done, the arc stops where the
+    // ring still shows a gap, so that 99% does not read as done.
+    let most = 1.0 - (stroke + GAP) / (RADIUS * TAU);
+    let share = if share >= 1.0 { 1.0 } else if share > 0.0 { share.clamp(DOT, most) } else { 0.0 };
     let is_reduced = paint::is_motion_reduced();
     let period = st.loop_.as_ref().filter(|l| l.kind == LoopKind::Turn && !is_reduced).map(|l| l.period);
     if period.is_some() {
