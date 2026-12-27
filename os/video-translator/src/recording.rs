@@ -76,7 +76,8 @@ impl Recording {
     }
 }
 
-/// A decoder that takes whole pictures and offers these controls, each with room for `entries`.
+/// A decoder that takes whole pictures of up to a MiB and offers these controls, each with room for
+/// `entries`.
 pub fn decoder(controls: &[u32], entries: u32) -> Abilities {
     let ability = Ability {
         minimum: 0,
@@ -86,6 +87,7 @@ pub fn decoder(controls: &[u32], entries: u32) -> Abilities {
     };
     Abilities {
         controls: controls.iter().map(|it| (*it, ability.clone())).collect(),
+        room: 1 << 20,
     }
 }
 
