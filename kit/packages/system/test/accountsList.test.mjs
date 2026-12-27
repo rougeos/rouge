@@ -60,16 +60,19 @@ function follow(t, source) {
 function holdOpen(t, file) {
   const open = fsp.open;
   let release, isArmed = false, isHeld = false;
+  const opened = Promise.withResolvers();
   const gate = new Promise((resolve) => { release = resolve; });
+  t.after(release);
   t.mock.method(fsp, "open", async (path, ...rest) => {
     const handle = await open(path, ...rest);
     if (path === file && isArmed && !isHeld) {
       isHeld = true;
+      opened.resolve();
       await gate;
     }
     return handle;
   });
-  return { release, arm: () => { isArmed = true; }, isHeld: () => isHeld };
+  return { release, arm: () => { isArmed = true; }, isHeld: () => isHeld, opened: opened.promise };
 }
 
 const at = (revision) => listOfRows({ ...ANN, revision });
@@ -328,3 +331,194 @@ test("one watch serves every window, one of which closes as a reading arrives", 
   assert.deepEqual(current(list), { kind: "unknown" });
 });
 
+// Keep the ordinary watch behind the file, as when a different process writes it.
+function delayNotices(t, file) {
+  const watch = fs.watch;
+  let directory;
+  t.mock.method(fs, "watch", (folder, options) => {
+    const watcher = watch(folder, options, () => {});
+    if (folder === dirname(file)) directory = watcher;
+    return watcher;
+  });
+  return () => directory;
+}
+
+const editing = (revision, hasAppDataChanges) => listOfRows({ ...ANN, revision, app_data_changes: hasAppDataChanges });
+
+test("read checks the file for each dispatch while both windows still see the earlier list", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const { list, read } = fake.accounts;
+  const reads = t.mock.method(fsp, "open");
+  const a = follow(t, list);
+  const b = follow(t, accountsAt(fake.file).list);
+  await until(() => a.revision() === 8, "the first reading");
+  await settle();
+  const original = a.now().value.own;
+  async function canSend() {
+    const result = await read();
+    assert.equal(result.kind, "value");
+    const { own } = result.value;
+    assert.deepEqual(result, a.now());
+    assert.equal(a.now(), b.now());
+    return own.id === original.id && own.revision === original.revision && original.hasAppDataChanges && own.hasAppDataChanges;
+  }
+  const before = reads.mock.callCount();
+  const cached = current(list);
+  assert.equal(await canSend(), true);
+  assert.equal(current(list), cached);
+  assert.equal(reads.mock.callCount(), before + 1);
+  await fake.setList(editing(9, false));
+  assert.equal(current(list), cached);
+  assert.equal(await canSend(), false);
+  assert.equal(b.revision(), 9);
+  await fake.setList(editing(10, true));
+  assert.equal(await canSend(), false);
+  assert.equal(a.revision(), 10);
+  await fake.setList(editing(11, false));
+  await fake.setList(editing(12, true));
+  assert.equal(b.revision(), 10);
+  assert.equal(await canSend(), false);
+  assert.deepEqual(b.seen.map((one) => one.value.own.revision), [8, 9, 10, 12]);
+  await fake.setList(listOfRows({ ...ANN, account: BEN.account, revision: 8, app_data_changes: true }));
+  assert.equal(await canSend(), false);
+});
+
+test("a new check passes a slow watch reading and the older one cannot replace it", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const held = holdOpen(t, fake.file);
+  held.arm();
+  const window = follow(t, fake.accounts.list);
+  await until(held.isHeld, "watch reading on");
+  await fake.setList(editing(9, false));
+  const checked = await fake.accounts.read();
+  assert.equal(checked.value.own.hasAppDataChanges, false);
+  assert.deepEqual(window.now(), checked);
+  // No change notices. The follow-up after the overlap must pick up this replacement.
+  await fake.setList(editing(10, true));
+  held.release();
+  await until(() => window.revision() === 10, "the latest list after the overlap");
+  assert.deepEqual(window.seen.map((one) => one.value.own.revision), [9, 10]);
+});
+
+test("a superseded check cannot report on or overwrite a newer check", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const held = holdOpen(t, fake.file);
+  const window = follow(t, fake.accounts.list);
+  await until(() => window.revision() === 8, "the initial row");
+  held.arm();
+  const earlier = fake.accounts.read();
+  await until(held.isHeld, "check reading on");
+  await fake.setList(editing(9, false));
+  const later = await accountsAt(fake.file).read();
+  assert.equal(later.value.own.hasAppDataChanges, false);
+  assert.deepEqual(await earlier, { kind: "unknown" });
+  held.release();
+  await settle();
+  assert.deepEqual(window.seen.map((one) => one.value.own.revision), [8, 9]);
+});
+
+test("a fresh check refuses an absent or invalid list and withdraws the old row", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const window = follow(t, fake.accounts.list);
+  await until(() => window.revision() === 8, "the initial row");
+  await settle();
+  for (const invalid of [undefined, "{", { ...ALONE, version: 2 }, listOfRows(BEN), listOfRows({ ...ANN, app_data_changes: 1 })]) {
+    await fake.setList(invalid);
+    assert.equal(window.now().value.own.hasAppDataChanges, true);
+    assert.deepEqual(await fake.accounts.read(), { kind: "unknown" });
+    assert.deepEqual(window.now(), { kind: "unknown" });
+    await fake.setList(editing(8, true));
+    assert.equal((await fake.accounts.read()).value.own.hasAppDataChanges, true);
+  }
+});
+
+test("leaving or losing a watch during a check gives no answer even with a readable file", async (t) => {
+  const fake = await start(t, editing(8, true));
+  const directory = delayNotices(t, fake.file);
+  const { list, read } = fake.accounts;
+  assert.deepEqual(await read(), { kind: "unknown" });
+  const window = follow(t, list);
+  await until(() => window.revision() === 8, "the initial row");
+  const lost = read();
+  directory().emit("error", new Error("watch lost"));
+  assert.deepEqual(await lost, { kind: "unknown" });
+  const pending = read();
+  window.leave();
+  assert.deepEqual(await pending, { kind: "unknown" });
+  assert.deepEqual(await read(), { kind: "unknown" });
+  assert.deepEqual(current(list), { kind: "unknown" });
+});
+
+test("a timed-out check never gives the cached on value or publishes its late reading", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const held = holdOpen(t, fake.file);
+  const window = follow(t, fake.accounts.list);
+  await until(() => window.revision() === 8, "the initial row");
+  await settle();
+  await fake.setList(editing(9, true));
+  held.arm();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = fake.accounts.read();
+  await held.opened;
+  t.mock.timers.tick(2000);
+  assert.deepEqual(await pending, { kind: "unknown" });
+  t.mock.timers.reset();
+  held.release();
+  await settle();
+  assert.equal(window.revision(), 8);
+});
+
+test("an earlier watch that opens later can see off before the check finishes", async (t) => {
+  const fake = await start(t, editing(8, true));
+  delayNotices(t, fake.file);
+  const open = fsp.open;
+  const watchOpen = Promise.withResolvers();
+  const opened = Promise.withResolvers();
+  const checkRead = Promise.withResolvers();
+  t.after(watchOpen.resolve);
+  t.after(checkRead.resolve);
+  let opens = 0;
+  t.mock.method(fsp, "open", async (path, ...args) => {
+    if (path !== fake.file) return open(path, ...args);
+    const order = ++opens;
+    if (order === 1) await watchOpen.promise;
+    const handle = await open(path, ...args);
+    if (order === 2) {
+      opened.resolve();
+      await checkRead.promise;
+    }
+    return handle;
+  });
+  const window = follow(t, fake.accounts.list);
+  await until(() => opens === 1, "watch waiting to open");
+  const check = fake.accounts.read();
+  await opened.promise;
+  await fake.setList(editing(9, false));
+  watchOpen.resolve();
+  await until(() => window.revision() === 9, "watch seeing off");
+  checkRead.resolve();
+  assert.deepEqual(await check, { kind: "unknown" });
+  await until(() => opens >= 3, "a reading after the overlap");
+  await settle();
+  assert.deepEqual(window.seen.map((one) => one.value.own.revision), [9]);
+});
+
+test("a last window leaving as it hears a checked reading also retires the check", async (t) => {
+  const fake = await start(t, editing(8, false));
+  delayNotices(t, fake.file);
+  const { list, read } = fake.accounts;
+  const leave = watch(list, () => {
+    if (current(list).value?.own.revision === 9) leave();
+  });
+  t.after(leave);
+  await until(() => current(list).kind === "value", "the initial row");
+  await settle();
+  await fake.setList(editing(9, true));
+  assert.deepEqual(await read(), { kind: "unknown" });
+  assert.deepEqual(current(list), { kind: "unknown" });
+});

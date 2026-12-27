@@ -525,7 +525,7 @@ export async function startFakeAccounts(
   );
   const source = listAt(file);
   return {
-    accounts: { list: source.list },
+    accounts: { list: source.list, read: source.read },
     service: accountsServiceOver({ path: join(folder, "service") }, undefined, source.reread),
     file, calls: service.calls, setList,
     stop: async () => {

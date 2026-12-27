@@ -405,6 +405,39 @@ If the reading goes away, discard the old row.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
 
+### Checking the account before a file change
+
+Keep `accounts.list` watched while work is pending. `current(accounts.list)` returns the last
+observation. A change made in another process can already be in the file when that observation
+still shows editing enabled. `await accounts.read()` starts a separate read immediately, even if
+one is in progress. It returns an `AccountReading`. A checked list has `kind: "value"` and changes
+reach every window watching the list.
+
+The result is `{ kind: "unknown" }` if the watch is absent or lost, the read takes two seconds,
+or another reading or a change notice supersedes it. A missing, unreadable or malformed file,
+an unsupported version or a missing own row also gives `unknown`. Stop the action in all these
+cases, even if the cached list still has a row.
+
+In Files, keep the original `own` row from the person's confirmation. Cancel pending work in
+all windows when that reading goes away, the account or revision changes, or editing turns off.
+Check again after preparation, immediately before sending **each** file change.
+
+```ts
+for (const file of files) {
+  const change = await prepare(file);
+  const checked = await accounts.read();
+  if (signal.aborted || checked.kind !== "value") return;
+  const { own } = checked.value;
+  if (own.id !== original.id || own.revision !== original.revision ||
+      !original.hasAppDataChanges || !own.hasAppDataChanges) return;
+  await sendChange(change);
+}
+```
+
+Turning editing off and on can leave only a new revision. A canceled action stays canceled.
+The account can still change between the read and dispatch. The OS checks revisions when
+changing the setting. A file operation already sent can finish or fail. Keep its actual result.
+
 ### `storage.report`
 
 Where the disk's space is, for the person signed in (`StorageReport`), as the system's account

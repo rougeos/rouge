@@ -57,6 +57,10 @@ Each entry says what changed, and one of:
   to change it. Call `accountsService.setAppDataChanges({ id, revision, hasAppDataChanges })`
   with the desired value. Use the [latest list](../packages/system/README.md#accountslist)
   for the current setting even when a successful reply arrives late.
+- **New. `await accounts.read()` checks the watched account file again** (T2154).
+  In Files, [check each change](../packages/system/README.md#checking-the-account-before-a-file-change)
+  against the original account, revision and saved switch. Stop if the result is `unknown`.
+  `current(accounts.list)` still returns the cached observation.
 - **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
   "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
 - **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a

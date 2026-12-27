@@ -11,7 +11,7 @@
 //
 // The names are people's: they are in no log line and no error.
 import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
-import { followStateFile, reread, type FollowedState } from "./stateFile.ts";
+import { followStateFile, reread, type FollowedState, type StateReading } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
 /** What the reader may do with an account. `remove` is of one's own on the reader's own account, and of
@@ -123,9 +123,13 @@ export function readAccountList(text: string): AccountList {
   };
 }
 
+export type AccountReading = StateReading<AccountList>;
+
 export interface Accounts {
   /** `noService`: there is no accounts service here. It and `unknown` both mean that no row is shown. */
   readonly list: OwnSource<AccountList>;
+  /** Read again immediately. Unknown if the watch is gone or the check failed, timed out or was superseded. */
+  readonly read: () => Promise<AccountReading>;
 }
 
 export interface ListAt extends Accounts {
@@ -133,32 +137,39 @@ export interface ListAt extends Accounts {
   readonly reread: () => Promise<void>;
 }
 
+// As in family.ts, every window watching the same file shares one observer.
+const following = new Map<string, FollowedState<AccountList>>();
+
 export function listAt(file: string): ListAt {
-  const following = new Set<FollowedState>();
   return {
     list: {
       family: `accounts ${file}`,
       name: "accounts.list",
       observe: (onValue, onNoService, onUnknown) => {
         const followed = followStateFile({ file, maxBytes: MAX_FILE, read: readAccountList }, onValue, onNoService, onUnknown);
-        following.add(followed);
+        following.set(file, followed);
         return () => {
-          following.delete(followed);
+          following.delete(file);
           followed.end();
         };
       },
     },
-    reread: () => reread(following),
+    read: () => following.get(file)?.readNow() ?? Promise.resolve({ kind: "unknown" }),
+    reread: () => {
+      const followed = following.get(file);
+      return reread(followed ? [followed] : []);
+    },
   };
 }
 
 /** The accounts as `file` lists them: for a test, a stand-in's (`startFakeAccounts`). An app takes
  *  `accounts`. */
 export function accountsAt(file: string): Accounts {
-  return { list: listAt(file).list };
+  const { list, read } = listAt(file);
+  return { list, read };
 }
 
 /** The list of the person the app runs as, with what `accountsService` reads it again by. */
 export const ownList: ListAt = listAt(`/run/rouge/accounts-list/${process.getuid?.()}.json`);
 
-export const accounts: Accounts = { list: ownList.list };
+export const accounts: Accounts = { list: ownList.list, read: ownList.read };
