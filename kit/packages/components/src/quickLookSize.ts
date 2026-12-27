@@ -21,6 +21,14 @@ export interface QuickLookSizes {
   readonly picture: Size;
 }
 
+export interface QuickLookPagesSizes {
+  readonly panel: Size;
+  /** The place of each page, whatever its own shape. */
+  readonly page: Size;
+  /** How much of the column is seen at once. */
+  readonly height: number;
+}
+
 //
 // Constants.
 //
@@ -28,6 +36,13 @@ export interface QuickLookSizes {
 /** The largest a picture is drawn, whatever the look: also what it is decoded for, so that a resize
  *  decodes nothing again. */
 export const LARGEST_PICTURE: Size = { width: 520, height: 400 };
+
+/** The largest a page of a PDF is drawn: also what it is decoded for. As wide as a picture, so that
+ *  text can be read; the column scrolls. */
+export const LARGEST_PAGE: Size = { width: 520, height: 1040 };
+
+/** Around the pages and between them. */
+export const PAGE_GAP = 12;
 
 /** The narrowest panel: room for the close control and a name. */
 const SMALLEST_WIDTH = 260;
@@ -62,4 +77,15 @@ export function quickLookSizes(look: QuickLookLook, room: Size, shape: Size | un
     picture,
     panel: { width: Math.max(Math.min(SMALLEST_WIDTH, room.width), picture.width + beside), height: picture.height + above },
   };
+}
+
+/** The sizes for a PDF of `count` pages, the first one of `shape`, in `room`: the panel is as tall as
+ *  the pages, or as the room where they do not fit. */
+export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number): QuickLookPagesSizes {
+  const beside = 2 * PAGE_GAP + (look === "inset" ? 2 * INSET : 0);
+  const above = BAR_HEIGHT + (look === "inset" ? INSET : 0);
+  const scale = Math.min(Math.max(1, Math.min(LARGEST_PAGE.width, room.width - beside)) / shape.width, LARGEST_PAGE.height / shape.height);
+  const page = { width: Math.max(1, Math.round(shape.width * scale)), height: Math.max(1, Math.round(shape.height * scale)) };
+  const height = Math.max(1, Math.min(room.height - above, count * (page.height + PAGE_GAP) + PAGE_GAP));
+  return { page, height, panel: { width: Math.max(Math.min(SMALLEST_WIDTH, room.width), page.width + beside), height: height + above } };
 }

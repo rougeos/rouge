@@ -26,6 +26,9 @@ await build({
       export { QuickLook } from "./src/quickLook.tsx";
       export { usePictureReadBy, useQuickLookPicture } from "./src/useQuickLookPicture.ts";
       export { quickLookSizes } from "./src/quickLookSize.ts";
+      export { usePagesReadBy, useQuickLookPages } from "./src/useQuickLookPages.ts";
+      export { pagesInView } from "./src/quickLookPages.tsx";
+      export { quickLookPagesSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
       export { fake, Fakes, useViewSize } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
@@ -49,6 +52,7 @@ const m = await import(pathToFileURL(join(dir, "quickLook.mjs")).href);
 const KEYMAP = m.defineShortcuts([m.CloseQuickLook], { "file.closeQuickLook": "Escape" });
 // Decoded pixels are only named by the panel: any object stands for them here.
 const THUMBNAIL = { width: 1, height: 1 };
+const ROOM = { width: 900, height: 600 };
 const STAND_IN = fileURLToPath(new URL("../../pictures/test/standIn.mjs", import.meta.url));
 let written = 0;
 
@@ -114,7 +118,7 @@ function shown(item, read = reader().read) {
   const said = [];
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
   // No host lays the panel out here: the room it has is given.
-  const fakes = [m.fake(m.useViewSize, () => ({ width: 900, height: 600 })), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [])];
+  const fakes = [m.fake(m.useViewSize, () => ROOM), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read)), m.fake(m.useQuickLookPages, (it, inView) => m.usePagesReadBy(it, inView, read))] : [])];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
     item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
   })));
@@ -659,4 +663,76 @@ test("none of the panel's controls takes the focus", () => {
     assert.equal(p.part(id).props.focusable, false, id);
   }
   p.unmount();
+});
+
+const LETTER = { width: 612, height: 792, unit: "points" };
+
+/** A reader of a PDF of 12 pages; `other(page)` answers in a page's place. */
+const pagesReader = (other = () => {}) => async (request) => other(request.page) ?? ({
+  kind: "picture", image: { width: 10, height: 10, page: request.page, release() {} }, format: "pdf", original: LETTER, page: request.page, pages: 12,
+});
+/** The file is looked at and the pages near the view are read, none of it in the test's hands. */
+const read = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise((done) => setTimeout(done, 2)); });
+
+test("a PDF: the last item stays until its first page is there, then its pages and where one is", async () => {
+  const f = files();
+  const pdf = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  const pictures = reader().read;
+  const pages = pagesReader();
+  const p = shown(f.item("a"), (request) => (request.formats.includes("pdf") ? pages : pictures)(request));
+  await f.asked[0].opens("A");
+  p.show(pdf);
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  await f.asked[1].opens("PDF", { isLong: true });
+  await read();
+  assert.equal(p.name(), "Report.pdf");
+  assert.equal(p.part("page-1").props["aria-label"], "Report.pdf, page 1 of 12");
+  assert.match(p.text("size"), /^Page 1 of 12$/);
+  // The view is moved to the middle of the third page.
+  const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12);
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 12) }));
+  await read();
+  assert.match(p.text("size"), /^Page 3 of 12$/);
+  assert.ok(p.has("page-3"));
+  assert.ok(!p.has("page-12"), "far from the view, not mounted");
+  // Another item, and back: at the start again, from a file opened again.
+  p.show(f.item("b"));
+  assert.equal(p.name(), "Report.pdf");
+  await f.asked[2].opens("B");
+  assert.deepEqual([p.name(), p.picture()], ["b.png", "B"]);
+  await read();
+  assert.equal(f.held, 0, "the PDF is closed");
+  p.unmount();
+});
+
+test("a PDF that needs a password, and a page that is damaged", async () => {
+  const f = files();
+  const locked = shown(f.item("locked", { kind: "application/pdf", thumbnail: undefined }), pagesReader(() => ({ kind: "locked" })));
+  await f.asked[0].opens("PDF");
+  await read();
+  assert.match(locked.text("failure"), /password/);
+  assert.equal(f.held, 0);
+  locked.unmount();
+  const p = shown(f.item("torn", { kind: "application/pdf", thumbnail: undefined }), pagesReader((page) => page === 2 ? { kind: "damaged" } : undefined));
+  await f.asked[1].opens("PDF", { isLong: true });
+  await read();
+  assert.match(p.text("page-2"), /damaged/);
+  assert.ok(!p.has("failure"), "the others are shown");
+  p.unmount();
+  await read();
+  assert.equal(f.held, 0);
+});
+
+test("the pages: which are in view, and the panel's size", () => {
+  // Places of 112 points after a gap of 12, in a view of 200.
+  const at = (y, count = 12) => Object.values(m.pagesInView(y, 200, 112, count));
+  assert.deepEqual(at(0), [1, 2, 1]);
+  assert.deepEqual(at(112), [1, 3, 2]);
+  assert.deepEqual(at(130), [2, 3, 2]);
+  assert.deepEqual(at(5000), [12, 12, 12], "past the end, as a scroll that springs back");
+  assert.deepEqual(at(-40), [1, 2, 1]);
+  const large = { width: 1200, height: 900 };
+  assert.deepEqual(m.quickLookPagesSizes("flush", large, LETTER, 12), { page: { width: 520, height: 673 }, height: 862, panel: { width: 544, height: 900 } });
+  assert.deepEqual(m.quickLookPagesSizes("inset", large, LETTER, 1), { page: { width: 520, height: 673 }, height: 697, panel: { width: 560, height: 743 } }, "one page: no taller than it");
+  assert.deepEqual(m.quickLookPagesSizes("flush", { width: 300, height: 328 }, LETTER, 12).panel, { width: 300, height: 328 });
 });

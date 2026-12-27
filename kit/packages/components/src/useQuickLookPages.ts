@@ -10,6 +10,7 @@ import { readPicture, type PictureResult } from "@rouge-kit/pictures";
 import { controller, useDisplayScale, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
 import { useEffect, useRef, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
+import { LARGEST_PAGE } from "./quickLookSize.ts";
 import { FAILURES, isUnchanged, statOf, type PictureSize } from "./useQuickLookPicture.ts";
 
 //
@@ -54,9 +55,6 @@ export interface QuickLookPagesReading {
 //
 
 const WAITING: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), failure: undefined };
-
-/** The largest a page is drawn, in points: also what it is decoded for. */
-const LARGEST_PAGE = { width: 520, height: 1040 };
 
 /** The most memory the pages of a showing take, the one being read included. The app may hold
  *  256 MiB of pictures in all (`decodedImage`). */

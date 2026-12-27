@@ -9,6 +9,7 @@ import { useState, type FC } from "react";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
 import type { QuickLookShown } from "./quickLook.tsx";
+import { QuickLookPages, type QuickLookPagesView } from "./quickLookPages.tsx";
 import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
 import { Row } from "./row.tsx";
 import { WindowControl } from "./windowControl.tsx";
@@ -21,11 +22,15 @@ import { WindowTitle } from "./windowTitle.tsx";
 interface QuickLookContentProps {
   readonly shown: QuickLookShown;
   readonly look: QuickLookLook;
-  /** The picture's, in points. */
+  /** The picture's, or the place of a PDF's page, in points. */
   readonly size: Size;
+  /** How much of a PDF's pages is seen at once. */
+  readonly height: number;
+  readonly inView: QuickLookPagesView;
   /** The picture waited for, this item's or the next one's, is taking long. */
   readonly isSlow: boolean;
   readonly testID: string | undefined;
+  readonly onLook: (inView: QuickLookPagesView) => void;
   readonly onClose: () => void;
 }
 
@@ -122,12 +127,14 @@ const Reason = tiwi.text`
 //
 
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
-  const { shown, look, size, isSlow, testID, onClose } = props;
+  const { shown, look, size, height, inView, isSlow, testID, onLook, onClose } = props;
   const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
+  const { pages } = shown;
   const [isOver, setIsOver] = useState(false);
   const detail = isSlow ? <Tr>Loading…</Tr>
     : picture ? <Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr>
+    : pages?.count !== undefined && !failure ? <Tr>Page {inView.page} of {pages.count}</Tr>
     : undefined;
   const box = { w: size.width, h: size.height };
 
@@ -158,10 +165,13 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
                 unsupported: "There is no preview for this file.",
                 corrupt: "This picture is damaged.",
                 tooLarge: "This picture is too large to preview.",
+                locked: "This PDF needs a password.",
                 other: "This file can’t be read.",
               })}`}
             </Reason>
           </>
+        ) : pages ? (
+          <QuickLookPages key={shown.item.id} name={name} pages={pages} size={size} height={height} inView={inView} testID={testID} onLook={onLook} />
         ) : picture ? (
           <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
         ) : thumbnail ? (

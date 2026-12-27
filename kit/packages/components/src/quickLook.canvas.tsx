@@ -1,6 +1,7 @@
 // Quick Look over a list of files (T102), with pictures drawn in code: a small one at once and the
 // file's own after a delay the entry sets, a damaged file, one that is no picture, a very tall and
 // a very wide picture. Its two looks are side by side here until the owner has chosen (T650).
+import { closeSync, openSync } from "node:fs";
 import { useEffect, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import {
@@ -13,8 +14,10 @@ import { Column } from "./column.tsx";
 import { List } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { QuickLook, type QuickLookItem } from "./quickLook.tsx";
+import { readLockedSample, readSamplePage } from "./quickLookSamplePages.ts";
 import { LARGEST_PICTURE, type QuickLookLook } from "./quickLookSize.ts";
 import { SegmentedControl } from "./segmentedControl.tsx";
+import { usePagesReadBy, useQuickLookPages } from "./useQuickLookPages.ts";
 import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 
 //
@@ -31,6 +34,7 @@ interface Sample {
 // Constants.
 //
 
+const LOCKED = "Contract.pdf";
 const GROUP = "Components/Quick Look";
 const SIZE = [980, 560] as const;
 
@@ -85,6 +89,22 @@ function pictured(name: string, kind: string, width: number, height: number, hue
   });
 }
 
+/** A PDF, whose pages come from `quickLookSamplePages.ts`. The panel keeps a file open while it reads
+ *  one, so there is one, which nothing reads: the running program's own. */
+function documented(name: string): Sample {
+  const { item, result } = sample(name, "application/pdf", undefined, {});
+  return {
+    item: {
+      ...item,
+      open: async () => {
+        const fd = openSync(process.execPath, "r");
+        return { fd, close: async () => closeSync(fd) };
+      },
+    },
+    result,
+  };
+}
+
 let made: readonly Sample[] | undefined;
 
 /** The files, their pictures drawn when an entry first asks: the canvas's start does not wait. */
@@ -97,7 +117,9 @@ const samples = () => made ??= [
   pictured("Small stamp.png", "image/png", 160, 120, 300),
   pictured("No thumbnail yet.png", "image/png", 1200, 1200, 330, false),
   sample("Damaged.jpg", "image/jpeg", undefined, { failure: "corrupt" }),
-  sample("Garden plan.pdf", "application/pdf", undefined, { failure: "unsupported" }),
+  documented("Garden plan.pdf"),
+  documented(LOCKED),
+  sample("Notes.txt", "text/plain", undefined, { failure: "unsupported" }),
 ];
 
 const sampleOf = (id: string) => samples().find(({ item }) => item.id === id);
@@ -106,6 +128,8 @@ const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
 });
+/** In place of the reading of a PDF. */
+const PAGES = fake(useQuickLookPages, (item, inView) => usePagesReadBy(item, inView, item.name === LOCKED ? readLockedSample : readSamplePage));
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 
 /** In place of the reading of a file: the sample's result, `delay` ms after the item is shown. */
@@ -214,7 +238,7 @@ const Stepping: FC<SteppingProps> = props => {
           <Note>Press a file, then the arrows. Space shows and dismisses the panel, Escape dismisses it. The file’s own picture comes after:</Note>
           <SegmentedControl label="Delay" options={DELAYS} value={delay} onChange={setDelay} testID="ql-delay" />
         </Controls>
-        <Fakes fakes={[fake(useQuickLookPicture, item => useDelayedPicture(item, Number(delay)))]}>
+        <Fakes fakes={[PAGES, fake(useQuickLookPicture, item => useDelayedPicture(item, Number(delay)))]}>
           <CommandScope name="files">
             <Browser look={look} selected={selected} testID="ql" onSelect={setSelected} />
           </CommandScope>
@@ -231,7 +255,7 @@ const Still: FC<StillProps> = props => {
   return (
     <CommandWindow registry={registry}>
       <Room>
-        <Fakes fakes={[fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
+        <Fakes fakes={[PAGES, fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
           <QuickLook item={sampleOf(name)!.item} look={look} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
         </Fakes>
       </Room>
@@ -261,3 +285,6 @@ export const InsetTall = entry("Picture in a Panel: Very Tall", () => <Preview><
 export const InsetWide = entry("Picture in a Panel: Very Wide", () => <Preview><Still look="inset" name="Desert hills.png" /></Preview>, settings);
 export const InsetSmall = entry("Picture in a Panel: Small", () => <Preview><Still look="inset" name="Small stamp.png" /></Preview>, settings);
 export const InsetDamaged = entry("Picture in a Panel: Damaged", () => <Preview><Still look="inset" name="Damaged.jpg" /></Preview>, settings);
+export const FlushPages = entry("Picture to the Edges: PDF", () => <Preview><Still look="flush" name="Garden plan.pdf" /></Preview>, { ...settings, keywords: ["pages", "document"] });
+export const FlushLocked = entry("Picture to the Edges: Locked PDF", () => <Preview><Still look="flush" name={LOCKED} /></Preview>, settings);
+export const InsetPages = entry("Picture in a Panel: PDF", () => <Preview><Still look="inset" name="Garden plan.pdf" /></Preview>, { ...settings, keywords: ["pages", "document"] });

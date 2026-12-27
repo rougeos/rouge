@@ -19,9 +19,12 @@ import { Column } from "./column.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
+import { FIRST_VIEW, type QuickLookPagesView } from "./quickLookPages.tsx";
+import { QuickLookPagesReading } from "./quickLookPagesReading.tsx";
 import { QuickLookReading } from "./quickLookReading.tsx";
-import { quickLookSizes, type QuickLookLook } from "./quickLookSize.ts";
+import { quickLookPagesSizes, quickLookSizes, type QuickLookLook } from "./quickLookSize.ts";
 import { Row } from "./row.tsx";
+import type { QuickLookPageFailure, QuickLookPagesController } from "./useQuickLookPages.ts";
 import type { QuickLookPictureController } from "./useQuickLookPicture.ts";
 import { WindowControl } from "./windowControl.tsx";
 
@@ -51,7 +54,9 @@ export interface QuickLookItem {
 /** What the panel draws: an item, and what its file turned out to hold. */
 export interface QuickLookShown {
   readonly item: QuickLookItem;
-  readonly result: QuickLookPictureController;
+  readonly result: Omit<QuickLookPictureController, "failure"> & { readonly failure: QuickLookPageFailure | undefined };
+  /** A PDF's, in place of a picture. */
+  readonly pages?: QuickLookPagesController;
 }
 
 //
@@ -60,6 +65,8 @@ export interface QuickLookShown {
 
 /** How long a picture is waited for before the panel says that it is loading. */
 const SLOW_MS = 500;
+
+const PDF = "application/pdf";
 
 //
 // Props.
@@ -179,6 +186,8 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const hasClosed = useRef(false);
   const [last, setLast] = useState<QuickLookShown | undefined>(item.thumbnail && { item, result: { picture: undefined, failure: undefined } });
   const [slowId, setSlowId] = useState<string>();
+  // Of the PDF with this id; any other is at its start.
+  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: QuickLookPagesView }>();
   const roomRef = useRef<HostNode>(null);
   const room = useViewSize(roomRef);
   const isPreview = useInPreview();
@@ -192,7 +201,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
 
   // The item chosen, as the caller describes it now, once its picture is there.
   const shown = last?.item.id === item.id ? { ...last, item } : last;
-  const isWaiting = shown?.item.id !== item.id || (!shown.result.picture && !shown.result.failure);
+  const isWaiting = shown?.item.id !== item.id || (!shown.result.picture && !shown.pages && !shown.result.failure);
   const isSlow = isWaiting && slowId === item.id;
 
   useEffect(() => {
@@ -209,19 +218,42 @@ export const QuickLook: FC<QuickLookProps> = props => {
   }
   const picture = shown?.result.picture;
   const shape = shown?.result.failure ? undefined : picture?.originalSize ?? shown?.item.thumbnail;
-  const sizes = shown && room && quickLookSizes(look, room, shape, picture !== undefined);
+  const pages = shown?.result.failure ? undefined : shown?.pages;
+  const inViewOf = (id: string) => viewOf?.id === id ? viewOf.inView : FIRST_VIEW;
+  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count) : undefined;
+  const pictureSizes = shown && room && quickLookSizes(look, room, shape, picture !== undefined);
+  const sizes = pagesSizes ? { panel: pagesSizes.panel, picture: pagesSizes.page } : pictureSizes;
   // The reading that holds the picture on screen stays while the next one goes on.
-  const readings = shown && picture && shown.item.id !== item.id ? [shown.item, item] : [item];
+  const readings = shown && (picture || pages) && shown.item.id !== item.id ? [shown.item, item] : [item];
   return (
     <Center role="none" overlay={isPreview ? undefined : { modal: false }} onDismiss={isPreview ? undefined : close}>
       <Room ref={roomRef} role="none" />
-      {readings.map(read => <QuickLookReading key={read.id} item={read} onRead={result => setLast({ item: read, result })} />)}
+      {readings.map(read => read.kind === PDF ? (
+        <QuickLookPagesReading
+          key={read.id}
+          item={read}
+          inView={inViewOf(read.id)}
+          onRead={pages => setLast({ item: read, result: { picture: undefined, failure: pages.failure }, pages })}
+        />
+      ) : (
+        <QuickLookReading key={read.id} item={read} onRead={result => setLast({ item: read, result })} />
+      ))}
       {shown && sizes ? (
         <Entrance key="panel" role="none">
           <Panel style={{ w: sizes.panel.width, h: sizes.panel.height }} isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID}>
             <Frame $look={look} role="none">
               <OnMaterial.Provider value={look === "inset"}>
-                <QuickLookContent shown={shown} look={look} size={sizes.picture} isSlow={isSlow} testID={testID} onClose={close} />
+                <QuickLookContent
+                  shown={shown}
+                  look={look}
+                  size={sizes.picture}
+                  height={pagesSizes?.height ?? 0}
+                  inView={inViewOf(shown.item.id)}
+                  isSlow={isSlow}
+                  testID={testID}
+                  onLook={inView => setViewOf({ id: shown.item.id, inView })}
+                  onClose={close}
+                />
               </OnMaterial.Provider>
             </Frame>
           </Panel>
