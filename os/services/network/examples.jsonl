@@ -26,8 +26,10 @@
 {"name":"look-not-complete","answer":{"parameters":{"networks":[{"name":{"text":"Home","bytes":"SG9tZQ=="},"security":"password","bars":3,"network":"7f3a90c2"},{"name":{"text":"Cafe","bytes":"Q2FmZQ=="},"security":"open","bars":2}],"is_looking":false,"is_complete":false},"continues":true}}
 {"name":"join-password","request":{"method":"com.rougeos.Network.Join","parameters":{"name":"SG9tZQ==","security":"password","password":"Y29ycmVjdCBob3JzZSBiYXR0ZXJ5IHN0YXBsZQ=="}}}
 {"name":"join-open","request":{"method":"com.rougeos.Network.Join","parameters":{"name":"Q2FmZQ==","security":"open"}}}
-{"name":"join-done","answer":{"parameters":{"network":"7f3a90c2"}}}
-{"name":"join-done-not-saved","answer":{"parameters":{}}}
+{"name":"join-done","answer":{"parameters":{"network":"7f3a90c2","password_saved":true}}}
+{"name":"join-done-saved-already-password-not-saved","answer":{"parameters":{"network":"7f3a90c2","password_saved":false}}}
+{"name":"join-done-not-saved","answer":{"parameters":{"password_saved":false}}}
+{"name":"join-done-open-not-saved","answer":{"parameters":{"password_saved":true}}}
 {"name":"join-saved","request":{"method":"com.rougeos.Network.JoinSaved","parameters":{"network":"7f3a90c2"}}}
 {"name":"join-saved-new-password","request":{"method":"com.rougeos.Network.JoinSaved","parameters":{"network":"c41d07be","password":"Y29ycmVjdCBob3JzZSBiYXR0ZXJ5IHN0YXBsZQ=="}}}
 {"name":"join-saved-done","answer":{"parameters":{"password_saved":true}}}

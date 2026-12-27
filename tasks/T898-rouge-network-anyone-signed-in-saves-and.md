@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:29Z
+updated: 2026-12-27T02:34Z
 parent: T197
 ---
 
@@ -62,3 +62,9 @@ The setup user of a new computer uses the same service (T863).
 - 2026-12-27T02:29Z The interface and an example of every line go on main ahead of the service, so that the Wi-Fi menu (T1897) can start.
   - The test bed is read: one virtual radio for the computer, base stations of the test's own.
   - Its first run, NW0, answers what a wrong password, a refused join and leaving look like. The service's reasons are written from it.
+- 2026-12-27T02:30Z Merged T897's 27f3bb40d and pushed once, for NW0 alone (b2a00d09f): how a wrong password shows, what leaving does, how fast the old network is back.
+  - Meanwhile, without waiting for it: the service's part that no answer changes, in local commits.
+- 2026-12-27T02:30Z T897's finished rules (57c71a34c) came a minute after the push, so they are merged on top and pushed at once: the run of b2a00d09f is replaced in its first minutes, and the one that counts has both.
+- 2026-12-27T02:34Z The interface, one gap closed after a reading by Apps: Join says `password_saved` too.
+  - It matters when the network was saved already, by somebody else a moment before or under a hidden name typed again, and the new password could not be kept.
+  - Two examples more (70 in all), and the file passes systemd's own reader now.

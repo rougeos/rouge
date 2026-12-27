@@ -117,8 +117,10 @@ type HeldBy (switch)
 type Joined (
   name: Name,
   security: Security,
-  bars: int,            # 1 to 3
-  network: ?string      # as in Saved; absent: it is not saved
+  # 1 to 3
+  bars: int,
+  # as in Saved; absent: it is not saved
+  network: ?string
 )
 
 type Joining (
@@ -135,8 +137,10 @@ type Joining (
 type Seen (
   name: Name,
   security: Security,
-  bars: int,            # 1 to 3, of the nearest of its base stations
-  network: ?string,     # as in Saved; absent: it is not saved
+  # 1 to 3, of the nearest of its base stations
+  bars: int,
+  # as in Saved; absent: it is not saved
+  network: ?string,
   # Only of a saved one, and as in Saved: true when the password that is kept
   # did not work at the last try. Ask for a new one, and send it with JoinSaved.
   wrong_password: ?bool
@@ -186,9 +190,14 @@ method Look() -> (networks: []Seen, is_looking: bool, is_complete: bool)
 # One that is not saved. `name` is Name.bytes of a network near by, or base64
 # of a name that was typed. One that is not seen is called by its name, as
 # hidden networks need. `password` with security password, and only then.
-# If it is saved already, this is JoinSaved.
-# The reply has no `network` when it was joined and could not be saved.
-method Join(name: string, security: Security, password: ?string) -> (network: ?string)
+# If it is saved already (somebody else has just saved it, or a hidden name was
+# typed again), it is joined as JoinSaved does it, with the password sent here;
+# the reply is still the one of this call.
+# network: absent when it was joined and could not be saved.
+# password_saved: false when the password sent here is not the one that is kept:
+# the network could not be saved, or it was saved already and its old password
+# is still there. Otherwise true, also without a password.
+method Join(name: string, security: Security, password: ?string) -> (network: ?string, password_saved: bool)
 
 # One that is saved, with the password that is kept, or with a new one.
 # password_saved: false when it was joined with the new password and that could
