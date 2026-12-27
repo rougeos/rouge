@@ -513,11 +513,34 @@ function loadOwn(raw: any, entry: string) {
   }
 }
 
+/** The `user_version` of the database at `path`, what its log holds included, with the file, its log
+ *  and their folder left as they are. Undefined where there is no file. */
+export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // A log that is there is left: the close would write it into the file.
+    if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
+    raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
+    return userVersion(raw);
+  } finally {
+    raw.close();
+  }
+}
+
+/** It stands in the file's header, and is read where the list of tables cannot be. */
+function userVersion(raw: any): number {
+  return Number(raw.prepare("PRAGMA user_version").get().user_version);
+}
+
 /** Empties the database at `path` if it is damaged, in the file it is in: no file is removed or
  *  renamed, so a program that has the database, or has just made it, keeps the same one. SQLite does it
- *  under its own locks, all of it or nothing. Throws SQLite's "busy" where anyone else is at it. Does
- *  nothing under Bun, which has no way to it. */
-export async function emptyIfDamaged(path: string, waitMs: number): Promise<void> {
+ *  under its own locks, all of it or nothing. One whose `user_version` is above `newest` is never emptied:
+ *  a newer SQLite may have written what this one cannot read, and calls damage. Throws SQLite's "busy"
+ *  where anyone else is at it. Does nothing under Bun, which has no way to it. */
+export async function emptyIfDamaged(path: string, waitMs: number, newest?: number): Promise<void> {
   if (isBun) return;
   const { DatabaseSync } = await import("node:sqlite");
   const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
@@ -528,12 +551,23 @@ export async function emptyIfDamaged(path: string, waitMs: number): Promise<void
     // nobody can write, or empty it, between the look and the emptying. Two that look at once are both
     // refused the emptying, and try again.
     raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
-    if (isSound(raw)) return;
+    if (isSound(raw) || isNewer(raw, newest)) return;
     raw.enableLoadExtension(true);
     loadOwn(raw, "sqlite3_kit_reset");
     raw.exec("VACUUM");
   } finally {
     raw.close();
+  }
+}
+
+/** Whether a damaged one's `user_version` is above `newest`; one that is no database has none. */
+function isNewer(raw: any, newest: number | undefined): boolean {
+  if (newest === undefined) return false;
+  try {
+    return userVersion(raw) > newest;
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
   }
 }
 

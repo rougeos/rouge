@@ -83,6 +83,10 @@ Each entry says what changed, and one of:
   - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
   - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
   - The rules: [app-structure.md](app-structure.md), "The app's small state".
+- **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
+  `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
+  `openState` takes the same option. Without it, nothing changes
+  ([app-structure.md](app-structure.md), "A database that a newer version made").
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
