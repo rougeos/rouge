@@ -123,6 +123,64 @@ type Rect = Rectangle<i32, Physical>;
 /// against that; the shared steps made to fail; and the limit of the working pictures, in
 /// bytes (0: the real one).
 pub static ALONE: AtomicBool = AtomicBool::new(false);
+/// What is behind a blur drawn at half size at once, in place of at full size and then halved
+/// (T1803; the step `half_behind`). The same to sight, not to the byte. Off until the two have
+/// been seen side by side; `set_material` `half` switches it.
+pub static HALF_BEHIND: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// While such a picture is drawn: its size, and whether it is yet to be cleared.
+    static HALF: std::cell::Cell<Option<(Size<i32, Physical>, bool)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether what a blur of `region` reads is drawn at half size (`HALF_BEHIND`). Not with an odd
+/// side, whose last row would be half clear color, nor with one halving only, whose picture is
+/// written by the step that would be left out.
+fn draws_half(region: Size<i32, Physical>, n: usize, level: usize) -> bool {
+    HALF_BEHIND.load(Ordering::Relaxed) && n >= 2 && level < n && region.w % 2 == 0 && region.h % 2 == 0
+}
+
+/// While it lives, the frames that draw what is behind a blur are of a picture of half `size`
+/// (`keep_half`): their elements are given `size`, and keep their own places in it.
+struct Halving;
+
+impl Halving {
+    fn new(size: Size<i32, Physical>) -> Self {
+        HALF.set(Some((halved(size, 1), true)));
+        Halving
+    }
+}
+
+impl Drop for Halving {
+    fn drop(&mut self) {
+        HALF.set(None);
+    }
+}
+
+/// The viewport of the half-size picture, set anew before a draw: a frame starts with that of
+/// the size it was given, and the library puts it back after each use of the renderer within a
+/// frame. The frame's clears are made before the first element, at that size, and so miss parts
+/// of the picture: all of it is cleared then. Nothing while no such picture is drawn.
+pub(crate) fn keep_half(frame: &mut GlesFrame<'_, '_>) {
+    let Some((size, is_new)) = HALF.get() else { return };
+    HALF.set(Some((size, false)));
+    let drawn = frame.with_context(|gl| {
+        // SAFETY: the context is current; state the library sets anew in every frame.
+        unsafe {
+            gl.Viewport(0, 0, size.w, size.h);
+            if is_new {
+                gl.Disable(ffi::SCISSOR_TEST);
+                gl.ClearColor(BG[0], BG[1], BG[2], BG[3]);
+                gl.Clear(ffi::COLOR_BUFFER_BIT);
+                gl.Enable(ffi::SCISSOR_TEST);
+            }
+        }
+    });
+    if let Err(e) = drawn {
+        tracing::warn!("material: the half-size viewport could not be set: {e:?}");
+    }
+}
+
 pub static FAIL_SHARE: AtomicBool = AtomicBool::new(false);
 /// And the blurs that waited fail on their own too. Such a frame is not counted as failing, so
 /// that no further one is asked for and the picture is of it.
@@ -763,6 +821,7 @@ impl MaterialDraw for GlesRenderer {
         let sat = if is_level_one { SATURATION } else { 1.0 };
         if is_level_one {
             frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+            keep_half(frame);
         }
         let saturating = frame.egl_context().user_data().get::<Programs>().filter(|_| is_level_one).map(|p| p.sat.clone());
         let inputs: Vec<_> = saturating.as_ref().map(|_| Uniform::new("sat", sat)).into_iter().collect();
@@ -886,7 +945,7 @@ impl<E: Element> Element for Moved<'_, E> {
     }
 }
 
-impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
+impl<R: crate::render::RoundDraw, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
     fn draw(
         &self,
         frame: &mut R::Frame<'_, '_>,
@@ -896,6 +955,7 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
+        R::keep_half(frame);
         self.inner.draw(frame, src, dst, damage, opaque_regions, cache)
     }
 
@@ -1343,6 +1403,8 @@ pub struct Stats {
     pub shared: [u64; 3],
     /// The shared steps failed, and each blur is made on its own.
     pub sharing_off: bool,
+    /// Blurs since start whose backdrop was drawn at half size (`HALF_BEHIND`).
+    pub halved: u64,
     /// The bytes of the working pictures held, the shared one among them.
     pub working_bytes: usize,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
@@ -2689,7 +2751,7 @@ fn level_of(region: Rect, at: Rect, level: usize) -> Rect {
 /// What each step of one blur writes and reads, in pixels: the backdrop drawn (what it reads
 /// is what is behind, not known here), then the filter's steps, a pixel written by a halving
 /// reading five and by a doubling eight. `picture`: the size of what the last of them writes.
-fn cost(region: Size<i32, Physical>, picture: Size<i32, Physical>, n: usize, level: usize) -> Vec<(CardStep, u64, u64)> {
+fn cost(region: Size<i32, Physical>, picture: Size<i32, Physical>, n: usize, level: usize, is_half: bool) -> Vec<(CardStep, u64, u64)> {
     let area = |s: Size<i32, Physical>| s.w.max(0) as u64 * s.h.max(0) as u64;
     let of = |pass: Pass| {
         let (step, taps, dst) = match pass {
@@ -2702,7 +2764,8 @@ fn cost(region: Size<i32, Physical>, picture: Size<i32, Physical>, n: usize, lev
         };
         (step, area(dst), taps * area(dst))
     };
-    [(CardStep::Behind, area(region), 0)].into_iter().chain(passes(n, level).into_iter().map(of)).collect()
+    let behind = area(halved(region, u32::from(is_half)));
+    [(CardStep::Behind, behind, 0)].into_iter().chain(passes(n, level).into_iter().skip(usize::from(is_half)).map(of)).collect()
 }
 
 /// The blur of what is behind (`behind`, front to back) within `region`,
@@ -2815,13 +2878,17 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
         Ok(v)
     })?;
     mark(Part::Pictures);
+    let is_half = draws_half(size, n as usize, level);
+    stats.halved += u64::from(is_half);
     if let Some(t) = &times {
-        for (step, written, read) in cost(size, picture, n as usize, level) {
+        for (step, written, read) in cost(size, picture, n as usize, level, is_half) {
             t.pixels(step, written, read);
         }
         t.begin_on(r, CardStep::Behind);
     }
-    let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
+    let halving = is_half.then(|| Halving::new(size));
+    let drawn = r.bind(&mut levels[usize::from(is_half)]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
+    drop(halving);
     if let Some(t) = &times {
         t.end_on(r, CardStep::Behind);
     }
@@ -2835,6 +2902,8 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
     let cut = |k: f64| Rectangle::<f64, BufferCoords>::new((under.loc.x as f64 * k, under.loc.y as f64 * k).into(), (under.size.w as f64 * k, under.size.h as f64 * k).into());
     let draws: Vec<Draw<'_>> = passes(n as usize, level)
         .into_iter()
+        // Drawn at half size, what is behind is the first halving's picture already.
+        .skip(usize::from(is_half))
         .map(|pass| match pass {
             Pass::Halve { from } => {
                 let (src, dst) = (&levels[from], &levels[from + 1]);
@@ -2948,6 +3017,13 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
     if queue.iter().any(|q| q.level >= n as usize) {
         return Ok(false);
     }
+    // All of them at half size or none: a halving into the shared picture clears all of it, and
+    // would clear the parts drawn there. Mixed, each is on its own.
+    let halves = |q: &Pending| draws_half(q.region.size, n as usize, q.level);
+    let is_half = queue.iter().all(halves);
+    if !is_half && queue.iter().any(halves) {
+        return Ok(false);
+    }
     let g = grid(scale);
     let up = |v: i32| (v + g - 1) / g * g;
     let sizes: Vec<Size<i32, Physical>> = queue.iter().map(|q| Size::from((up(q.region.size.w), up(q.region.size.h)))).collect();
@@ -3001,7 +3077,7 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
     let level = queue.first().ok_or("nothing queued")?.level;
     if let Some(t) = &times {
         for q in queue {
-            for (step, written, taken) in cost(q.region.size, q.under.size, n as usize, level) {
+            for (step, written, taken) in cost(q.region.size, q.under.size, n as usize, level, is_half) {
                 t.pixels(step, written, taken);
             }
         }
@@ -3009,7 +3085,10 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
         t.begin_on(r, CardStep::Behind);
     }
     // What each reads, drawn as a picture of it alone has it, moved to its place. One frame.
-    let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| {
+    // (The shared picture's sides are multiples of `ATLAS_STEP`: even.)
+    stats.halved += if is_half { queue.len() as u64 } else { 0 };
+    let halving = is_half.then(|| Halving::new(size));
+    let drawn = r.bind(&mut levels[usize::from(is_half)]).map_err(|e| format!("{e:?}")).and_then(|mut target| {
         let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
         frame.clear(BG.into(), &[Rectangle::from_size(size)]).map_err(|e| format!("{e:?}"))?;
         for (q, place) in queue.iter().zip(&places) {
@@ -3025,6 +3104,7 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
         }
         frame.finish().map(|_| ()).map_err(|e| format!("{e:?}"))
     });
+    drop(halving);
     if let Some(t) = &times {
         t.end_on(r, CardStep::Behind);
         t.mark(Part::Behind);
@@ -3042,7 +3122,7 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
     let from = |x: f64, y: f64, w: f64, h: f64| Rectangle::<f64, BufferCoords>::new((x, y).into(), (w, h).into());
     let n = n as usize;
     let mut draws: Vec<Draw<'_>> = Vec::new();
-    for k in 0..n {
+    for k in usize::from(is_half)..n {
         for i in 0..queue.len() {
             let (src, part) = (at_level(i, k), at_level(i, k + 1));
             let shown = from(src.loc.x.into(), src.loc.y.into(), f64::from(part.size.w) * 2.0, f64::from(part.size.h) * 2.0);
@@ -3991,9 +4071,13 @@ mod tests {
             let n = levels(sigma_px(scale)).0 as usize;
             for (level, want) in want.into_iter().enumerate() {
                 let picture = if level == 0 { out.size } else { level_of(region, out, level).size };
-                let c = cost(region.size, picture, n, level);
+                let c = cost(region.size, picture, n, level, false);
                 let got = (c.len(), c.iter().map(|s| s.1).sum::<u64>(), c.iter().map(|s| s.2).sum::<u64>());
                 assert_eq!(got, want, "scale {scale}, the picture at level {level}: passes, pixels written, pixels read");
+                // Drawn at half size: a pass fewer, and the region's pixels fewer written.
+                let half = cost(region.size, picture, n, level, true);
+                let area = region.size.w as u64 * region.size.h as u64;
+                assert_eq!((half.len() + 1, half.iter().map(|s| s.1).sum::<u64>() + area), (got.0, got.1), "scale {scale}, level {level}: at half size");
             }
         }
     }

@@ -52,6 +52,9 @@
 //!                       fail, "fail_waiting" the blurs that waited too, and
 //!                       "scratch_limit" sets the working pictures' limit in
 //!                       bytes (0: the real one)
+//!   {"cmd":"set_material","on":true,"half":true,"reblur":true}  what is behind
+//!                       each blur drawn at half size at once (blur.rs,
+//!                       `HALF_BEHIND`); false: at full size. Only with test input on
 //!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
 //!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"set_material","on":true,"stops_at_two":false}  the blur's picture
@@ -195,7 +198,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool>, alone: Option<bool>, fail_share: Option<bool>, fail_waiting: Option<bool>, scratch_limit: Option<u64> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool>, alone: Option<bool>, fail_share: Option<bool>, fail_waiting: Option<bool>, scratch_limit: Option<u64>, half: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -1078,7 +1081,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two, alone, fail_share, fail_waiting, scratch_limit } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two, alone, fail_share, fail_waiting, scratch_limit, half } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1116,6 +1119,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     }
                     if let Some(alone) = alone {
                         crate::blur::ALONE.store(alone, Ordering::Relaxed);
+                    }
+                    if let Some(half) = half.filter(|_| state.test_input) {
+                        crate::blur::HALF_BEHIND.store(half, Ordering::Relaxed);
                     }
                     if let Some(steps) = steps {
                         state.backend.set_fills_in_steps(steps);

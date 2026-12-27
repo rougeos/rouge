@@ -27714,6 +27714,115 @@ def blur_look(renderer, target, work):
             stop(comp, log)
 
 
+def half_behind(renderer, target, work):
+    """T1803: what is behind a blur drawn at half size at once (`set_material` `half`) against
+    full size and then halved, in one compositor: noise, small text and one-pixel lines behind a
+    blurred window that lies over another, at scales 1 and 2. Still, no channel is more than 4
+    of 255 apart and 0.5 in the middle. As what is behind moves a pixel a frame, a frame differs
+    from the last by at most 1 more than the full way's does (0.1 more in the middle). On a
+    screen with odd sides, a material over all of it is drawn at full size whatever is asked."""
+    if renderer != "gles":
+        return
+    global SIZE
+
+    def apart(a, b):
+        most, total, n = 0, 0, 0
+        for ra, rb in zip(a, b):
+            for c in (0, 1, 2):
+                d = [abs(p - q) for p, q in zip(ra[c::4], rb[c::4])]
+                most, total, n = max(most, max(d)), total + sum(d), n + len(d)
+        return most, total / n
+
+    for scale, size in ((1, (800, 600)), (2, (1600, 1200)), (1, (801, 601))):
+        odd = size[0] % 2 == 1
+        name = f"{renderer} s{scale} {size[0]}x{size[1]}"
+        rt = os.path.join(work, f"{renderer}-half-behind-s{scale}-{size[0]}")
+        os.mkdir(rt, 0o700)
+        size0, SIZE = SIZE, size
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-half-behind-s{scale}-{size[0]}",
+                                         {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders", "--scale", str(scale)))
+        finally:
+            SIZE = size0
+        probes = []
+        try:
+            def told(cmd, **words):
+                r = ask(ctl, {"cmd": cmd, **words}, timeout=120)
+                assert r["ok"], (cmd, words, r)
+                return r
+
+            def stats():
+                return told("material")["stats"]
+
+            def opened(line, rect=None):
+                pr = Probe(target, cenv)
+                probes.append(pr)
+                before = {w["id"] for w in told("windows")["windows"]}
+                pr(line)
+                assert wait_for(lambda: any(w["id"] not in before and w["mapped"] for w in told("windows")["windows"]), 5), line
+                if rect:
+                    pr(f"material win rects {rect} 0")
+                    pr("material win commit")
+                return pr
+
+            def taken(half, keep=None):
+                """The screen's rows with what is behind drawn `half` or full, and the blurs of
+                the two frames that were drawn at half size."""
+                told("set_material", on=True, reblur=True, half=half)
+                told("bench", frames=2)
+                before = stats()["halved"]
+                told("bench", frames=2)
+                halved = stats()["halved"] - before
+                png = told("picture")["png"]
+                if PICTURES[0] and keep:
+                    with open(os.path.join(PICTURES[0], keep + ".png"), "wb") as f:
+                        f.write(png)
+                return [bytes(row) for row in png_rgba(png)[2]], halved
+
+            behind = opened("toplevel 700 500 202020")
+            if odd:
+                opened("toplevel 801 601 03000000 fullscreen", "0 0 801 601")
+                materials = 1
+            else:
+                opened("toplevel 380 300 30ffffff", "0 0 380 300")
+                opened("toplevel 420 320 03000000", "0 0 420 320")
+                materials = 2
+            assert wait_for(lambda: stats()["materials"] == materials, 5), stats()
+            for kind in ("noise",) if odd else ("noise", "text", "lines"):
+                behind(f"paint {kind} 0")
+                tag = f"half-{kind}-s{scale}-{size[0]}"
+                full, none = taken(False, tag + "-full")
+                half, halved = taken(True, tag + "-half")
+                lit = max(max(max(r[c::4]) for r in full) for c in (0, 1, 2))
+                assert lit > 20, f"{name}: {kind}: nothing to see: {lit}"
+                most, mean = apart(full, half)
+                if odd:
+                    check(none == 0 and halved == 0 and most == 0,
+                          f"{name}: an odd side: {halved} blurs drawn at half size (want 0), the picture {most} of 255 from the full way's (want 0)")
+                    continue
+                check(none == 0 and halved >= 4, f"{name}: {kind}: drawn at half size when asked and not else: {halved} blurs and {none}")
+                check(most <= 4 and mean <= 0.5, f"{name}: {kind}: the same to sight: {most} of 255 apart at most (want 4), {mean:.3f} in the middle (want 0.5)")
+            for kind in () if odd else ("text", "lines"):
+                changes = {}
+                for way in (False, True):
+                    seen = []
+                    for shift in range(5):
+                        behind(f"paint {kind} {shift}")
+                        seen.append(taken(way)[0])
+                    pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
+                    changes[way] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
+                check(changes[False][1] > 0, f"{name}: {kind} moving a pixel a frame: the full way's picture moves with it ({changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle)")
+                check(changes[True][0] <= changes[False][0] + 1 and changes[True][1] <= changes[False][1] + 0.1,
+                      f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[True][0]} of 255 at most, {changes[True][1]:.3f} in the middle; "
+                      f"the full way {changes[False][0]} and {changes[False][1]:.3f}")
+        finally:
+            if probes:
+                ask(ctl, {"cmd": "set_material", "on": True, "reblur": False, "half": False})
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+
 def material_shared(renderer, target, work):
     """T1590: materials whose blurs read none of each other's pictures share the filter's steps,
     in one picture. OpenGL ES: what is seen is, to the byte, what each blur on its own gives
@@ -27881,6 +27990,16 @@ def material_shared(renderer, target, work):
         same("at the edges")
         st = counted(False)[1]
         say(st["shared"][0] == 3, f"at the edges the three share their steps: {st['shared']}")
+        # What is behind drawn at half size (T1803): shared or alone, the same bytes still.
+        told("set_material", on=True, half=True)
+        same("at the edges, drawn at half size")
+        before = stats()["halved"]
+        st = counted(False)[1]
+        say(st["shared"][0] == 3 and st["halved"] - before >= 18, f"and they share their steps at half size: {st['shared']}, {st['halved'] - before} drawn at half size")
+        for (_, wid), at in zip(wins, ((60, 90), (160, 160), (420, 130))):
+            place(wid, *at)
+        same("one over another, drawn at half size")
+        told("set_material", on=True, half=False)
 
         # 6. The limit: the shared picture does not fit, and each is on its own, within it.
         for (_, wid), at in zip(wins, ((60, 90), (540, 90), (1010, 90))):
@@ -29664,6 +29783,8 @@ STEP_SECONDS = {
     "material_shared": (0, 30),
     "card_times": (5, 60),
     "blur_look": (0, 55),
+    # T1803: gles alone; not yet measured on a runner.
+    "half_behind": (0, 30),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
@@ -30993,7 +31114,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, half_behind, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

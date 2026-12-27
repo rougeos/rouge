@@ -1008,6 +1008,9 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
 /// How a renderer draws a client's element: cut to a rounded rectangle, and
 /// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// Before a draw into what is behind a blur (blur.rs, `keep_half`).
+    fn keep_half(_frame: &mut Self::Frame<'_, '_>) {}
+
     /// Whether it shrinks with the filter set for enlarging: Smithay's pixman
     /// renderer at our pin never reads the other one.
     const ONE_FILTER: bool;
@@ -1437,6 +1440,10 @@ pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::G
 impl RoundDraw for GlesRenderer {
     const ONE_FILTER: bool = false;
 
+    fn keep_half(frame: &mut Self::Frame<'_, '_>) {
+        crate::blur::keep_half(frame);
+    }
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1465,7 +1472,11 @@ impl RoundDraw for GlesRenderer {
                 clip.squares(),
                 dst,
                 &inside,
-                |f, at| corner_picture::<E, Self, GlesTexture>(e, f.renderer().as_mut(), src, dst, at, clip, cache),
+                |f, at| {
+                    let made = corner_picture::<E, Self, GlesTexture>(e, f.renderer().as_mut(), src, dst, at, clip, cache);
+                    crate::blur::keep_half(f);
+                    made
+                },
                 |f, part| e.draw(f, src, dst, part, &[], cache),
             );
         };

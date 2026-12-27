@@ -1435,8 +1435,8 @@ fn map_files() {
 }
 
 /// One pixel of `paint`'s pictures, XRGB: thin stripes of two widths and colors; noise; white
-/// strokes a pixel and two wide on black, as small text is; a smooth dark gradient; a red half beside a
-/// blue one, and red bands above and below blue.
+/// strokes a pixel and two wide on black, as small text is; slanted lines a pixel wide; a smooth dark
+/// gradient; a red half beside a blue one, and red bands above and below blue.
 fn painted(kind: &str, x: i32, y: i32, w: i32) -> u32 {
     let hash = |a: i32, b: i32| (a as u32).wrapping_mul(0x9e37_79b1) ^ (b as u32).wrapping_mul(0x85eb_ca77).rotate_left(13);
     match kind {
@@ -1445,6 +1445,10 @@ fn painted(kind: &str, x: i32, y: i32, w: i32) -> u32 {
         }
         "stripes" => {
             if x.rem_euclid(94) < 47 { 0xe0_2020 } else { 0x10_30c0 }
+        }
+        // White lines one pixel wide on black, slanted so that a move sideways moves them.
+        "lines" => {
+            if (x + y / 3).rem_euclid(7) == 0 { 0xff_ffff } else { 0x00_0000 }
         }
         "noise" => hash(x, y).wrapping_mul(0x2545_f491) >> 8,
         "text" => {
