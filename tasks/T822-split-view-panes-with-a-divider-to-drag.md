@@ -5,8 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T09:14Z
-waiting: the owner
+updated: 2026-12-27T02:14Z
 preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
@@ -39,6 +38,10 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - The gap is 8 pt, the same as the window's margin around the panels. A hidden sidebar leaves no gap: the first panel moves to the margin
   - Not built: a panel at the end with a width of its own. Today the last panel takes the room that is left, so when the window grows in Files, the preview grows and the list stays. I would build it, so that a preview or a thread can keep its width and the list or the conversation grows
   - Waiting for: is the panels' look right, and do you want that last point?
+- 2026-12-27T01:47Z owner: Yeah that's better. For the sidebar resizer, the area might be too much to the right. It should be more between the sidebar item and the panel. Or is that not possible because of scrollbars?
+- 2026-12-27T01:47Z agent, state: seen
+- 2026-12-27T01:47Z agent, state: seen: I look at where the sidebar's scroll bar and the resizer can both fit
+- 2026-12-27T01:51Z agent, state: trying it: the whole room between the items and the panel resizes, except while the scroll bar shows
 
 ## Done when
 
@@ -114,3 +117,25 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - The four entries are looked at in pictures, light and dark between them, and the focus outline in the gap.
   - Not seen: the preview window on the owner's Mac. Not tried: pressing a divider while it slides, x86_64.
   - Asked in the thread: a panel at the end with a width of its own.
+- 2026-12-27T01:48Z The owner on iteration 2 (2026-12-27, in the thread): "Yeah that's better. For the sidebar resizer, the area might be too much to the right. It should be more between the sidebar item and the panel. Or is that not possible because of scrollbars?"
+  - The panels are the layout; the sidebar's press area is to move left. I am reading what the scroll bar takes there.
+- 2026-12-27T01:51Z Head e1cdfdd0b: the sidebar's divider is now the 10 points between its items and the panel (it was 4 before the panel's edge to 3 after it).
+  - The scroll bar is in that same room (6 points wide, 3 from the panel). A bar that is not showing takes no press, so the two meet only while it shows: then the divider steps aside to the panel's edge, from 3 points before it to 3 after.
+  - A trial runs (gh-52040517629): which place takes a drag with the bar hidden and shown, and whether the wheel still scrolls the sidebar with the pointer on the divider.
+- 2026-12-27T01:59Z The trial gh-52040796171 (Linux arm64, e1cdfdd0b), a sidebar 200 wide with its panel at 200:
+  - Bar hidden: a press at 191, 194, 197 or 199 resizes; at 187, 189 (the items) and 201 (the panel) it does not. A drag of 20 is 20 wider or narrower on every step, from each place.
+  - Bar showing: a press at 191, 194 or 196 is the bar's; at 198 and 201 it resizes.
+  - Not shown yet: the wheel with the pointer on the divider (the list was already at its end, so that step proves nothing). Asked again in gh-52041287941.
+  - An earlier run that hid the sidebar was the trial's own fault: the input tool reads a fractional coordinate as 0.
+- 2026-12-27T02:02Z The first arrangement (e1cdfdd0b, the divider over the sidebar's list) has two faults, seen in gh-52041287941: the wheel does nothing with the pointer on the divider, and the divider comes back over the scroll bar while the pointer rests on it.
+  - Changed in 3fc781130: the divider lies under the sidebar's list, whose rows now end where it begins. The wheel and a bar that shows are then the list's own, with no timers. Trial: gh-52041649733.
+- 2026-12-27T02:06Z gh-52041649733 (3fc781130): the wheel over the divider now scrolls the sidebar as over a row, but no press reached the divider. The sidebar's box takes the keyboard's focus, and such a box takes the presses over all of its area.
+  - Changed in c20e0e2e6: the box ends with the rows, and only the list inside it goes on to the panel, for its scroll bar. Trial: gh-52042129539.
+- 2026-12-27T02:11Z gh-52042129539 (c20e0e2e6, Linux arm64): the sidebar's divider is the 10 points between its items and the panel.
+  - Bar hidden: a press at 191, 194, 197 or 199 of 200 resizes, exactly with the pointer; at 187, 189 and 201 it does not.
+  - Bar showing: none of the presses there resizes, and a press at 194 pages the list, so it is the bar's. It widens and stays while the pointer rests on it (2.5 s).
+  - The wheel over the divider scrolls the sidebar as over a row (the same picture).
+  - The four entries' pictures are the same as before, byte for byte.
+  - The older entries without panels are removed (44da049e4). A last trial grabs the bar itself: gh-52042631662.
+- 2026-12-27T02:14Z gh-52042631662: the scroll bar can be grabbed at every place tried from 188 to 199, and the list follows. A double press in the room hides the sidebar, and the arrow keys on the divider change the width.
+  - Found before posting: a List in a sidebar (the Messages entry) had the old fault, its divider out of reach. It gets the same arrangement now. The Files entry's sidebar is long enough to scroll.

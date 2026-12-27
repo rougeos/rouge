@@ -5,8 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-26T11:05Z
-waiting: the owner
+updated: 2026-12-27T02:14Z
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -92,6 +91,9 @@ Lean: 1
   - The window had reopened on the last page you looked at, and the new one was out of reach in a row of nine tabs. The tabs not scrolling is a fault of the canvas itself: I have passed it to the coordinator.
   - On the page: the same text fields with emoji at the old size, the new size and the Mac's size, and a 28 pt title below.
   - your turn: old, new, or the Mac's?
+- 2026-12-27T02:12Z owner: As close as possible to Mac size is what we're aiming for.
+- 2026-12-27T02:13Z agent: Understood: the Mac's size, in small text and in large. Next is the change in how we draw text; the coordinator places it. The third column shows what you will get. Nothing for you to do here.
+- 2026-12-27T02:14Z agent: One thing to know about the Mac's size, no question: it is one more change that we carry in the drawing library, and bring along at each of its updates.
 
 ## Done when
 
@@ -307,3 +309,12 @@ Lean: 1
   - The preview now names the one entry with the three sizes: it opens on it, with no tabs. Drawn off-screen again today; its fonts and native module are in place. Iteration 4 is posted.
   - The tabs are a fault of the focused canvas, not of this change: passed to the coordinator.
   - Not settled: the size.
+- 2026-12-27T02:13Z The owner chose the size, in the thread (2026-12-27T02:12Z): "As close as possible to Mac size is what we're aiming for."
+  - That was the answer to old, new or the Mac's: the third column of the preview, "Emoji: old, new and the Mac's size, in text fields" (branch kit/t131-emoji-render, 83c962174).
+  - The values: an emoji is 1.25 times the text's size up to 16 pt, half a point larger for each point of text after that, and the text's own size from 24 pt. Its middle stays 0.375 em above the baseline.
+  - What it takes: the font at 84% as made today, and the renderer's rule by text size (kit/docs/proposals/emoji-size.md). The font alone gives the Mac's size only from 24 pt up.
+  - Not started: the renderer's part waits for the coordinator's word.
+- 2026-12-27T02:14Z The coordinator gave the go-ahead for the renderer's rule (2026-12-27): one patch file against the present pin, with a check.
+  - The check: seven text sizes, line height, caret and selection unchanged, monospace text left out, an emoji made of several signs keeps one width, a line that ends in an emoji breaks where it should.
+  - The font at 84% and the rule go into the same image, never the font alone.
+  - Started: the patch.

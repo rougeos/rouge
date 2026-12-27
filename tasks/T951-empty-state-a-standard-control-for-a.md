@@ -5,8 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:02Z
-waiting: the owner
+updated: 2026-12-27T02:16Z
 preview: canvas kit/t951-empty-state: Empty state: in Files (compare); Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
 ---
 
@@ -40,6 +39,10 @@ A design round comes first.
   - Files also needs two things the first cases did not: a title without a sentence, and two buttons side by side
   - the entry is "Empty state: in Files (compare)"; the entries of iteration 2 are as they were, and its two questions still stand: the spacing, and what a pane shows while it loads
   - your turn: does Quiet work for the empty folder and the search, and which look for the folder that failed? Titles are written both ways here, "No Notes Yet" and "This folder is empty": which one for all apps?
+- 2026-12-27T02:16Z owner: - The spacing tweaks are good.
+  - Let's maybe make the icon just a little bit brighter, so that we can also use this same quiet style for the files app states.
+- 2026-12-27T02:16Z agent, state: seen
+- 2026-12-27T02:16Z agent, state: Making the icon a little stronger, and Quiet the one style for Files too.
 
 ## Done when
 
@@ -91,3 +94,9 @@ A design round comes first.
   - Waiting for the owner's answer in the thread.
 - 2026-12-26T12:02Z The owner on 26 December in T866, “the "quiet" look that I liked for the others, might not work as well here”.
   - Include the approved Files empty folder and failed folder with Retry from T866. The same control should handle a friendly absence and an error with a way forward.
+- 2026-12-27T02:16Z The owner answered iterations 2 and 3, in the thread, on 2026-12-27 at 02:16Z:
+  - "- The spacing tweaks are good.
+  - Let's maybe make the icon just a little bit brighter, so that we can also use this same quiet style for the files app states."
+  - Settled: the spacing; one quiet style for every app, Files included, so the third look (a darker title for a failure) goes.
+  - Next: the icon a step stronger, in light and dark.
+  - Not answered yet: the loading rule, and which way titles are written.

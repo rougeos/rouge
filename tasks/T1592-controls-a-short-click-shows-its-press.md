@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:37Z
+updated: 2026-12-27T02:03Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -75,3 +75,4 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T01:27Z Build handed to t1592-press by the coordinator: the renderer's shortest press first (a five-line plan before code), then the framework, the menu's blink, checks and docs.
 - 2026-12-27T01:28Z Plan for the renderer's part sent to the coordinator: the element asks for a shortest pressed look; the runtime keeps node and end time, woken once by its input timers. Waiting for the answer.
 - 2026-12-27T01:37Z Build: renderer commit 5f77b87f written (El::press_hold) and framework on kit/t1592-press at c1ecd0d4d (library asks for the hold; menu blink; new check part press-hold). Hosted jobs gh-52039101239 (arm64) and gh-52039118326 (x86_64) compile it with the proposed patch and run the menu and press parts.
+- 2026-12-27T02:03Z Renderer commit 3f21b0cb ready for the coordinator to read (compiled; press-hold checks passed on arm64, gh-52040005067). Found and fixed: an action run after the menu's blink was no longer the press's (mayConfirm false, a focus it asked for taken back); new keepInput in @rouge-kit/react, 8e4275def. Running: arm64, x86_64 and fault jobs.

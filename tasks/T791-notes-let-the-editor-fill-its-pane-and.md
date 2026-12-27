@@ -5,8 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:10Z
-waiting: the owner
+updated: 2026-12-27T02:08Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -39,6 +38,9 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - New Note is an icon and the save warning is gone. The search field only shows where it will be: searching is the app's part. The look of the sidebar's rows is worked on in its own task, T1593.
   - Tested on Linux with a real keyboard and pointer: lists, tasks, undo, cut, copy and paste. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
   - your turn: do the lists feel right? Is a round bullet right for a dash? And is the caret alone enough to show that you are in the note? I recommend yes for both: a bullet is what other notes apps draw, and a page has no edge to put a ring around.
+- 2026-12-27T02:07Z owner: Yeah that's much better. For numbered lists: allow them to start at other numbers than 1.
+- 2026-12-27T02:07Z agent, state: seen
+- 2026-12-27T02:08Z agent, state: Read. A numbered list will start at any number you type: working on it
 
 ## Done when
 
@@ -234,3 +236,5 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-26T12:10Z readDocument is checked: the core and the TypeScript side read all the shared cases alike (hosted job gh-51945546565, 13 core tests, 2 of the function's, lints clean).
   - Branch head `d8a2607a8`. Apps and the kit coordinator are told how to use it.
   - Still waiting for the owner's answer to iteration 2.
+- 2026-12-27T02:08Z Owner, in the thread (2026-12-27T02:07Z), on iteration 2: "Yeah that's much better. For numbered lists: allow them to start at other numbers than 1."
+  - Next: iteration 3, where the number typed is the number the list starts at. It needs a change in the renderer's editor, which counts every list from 1 today.
