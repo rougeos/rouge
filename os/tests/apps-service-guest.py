@@ -112,11 +112,13 @@ for call, do in calls.items():
     said[call] = "done" if do() >= 0 else errno.errorcode.get(ctypes.get_errno(), "?")
 os.write(0, json.dumps(said).encode())
 """
-# Kills the service six times, and each time calls it; the same with the
-# rules' unit, which is killed while it waits for a question. Then 300
-# connections at once to the rules' socket, far past its places.
+# Kills the service six times, and each time calls it once the killed process
+# is gone: a call that the dying process had already taken ends with it, which
+# says nothing of the next one. The same with the rules' unit, which is killed
+# while it waits for a question; each call to it has a process of its own. Then
+# 300 connections at once to the rules' socket, far past its places.
 KILLED = r"""
-import json, socket, subprocess, sys, time
+import json, os, socket, subprocess, sys, time
 def connect(path):
     s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(path)
     return s
@@ -132,10 +134,17 @@ def ask(path, message):
 def kill(units):
     subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
 apps, rules = sys.argv[1:]
+# Kills the unit's process, and waits until it is gone.
+def gone(unit):
+    pid = subprocess.run(["systemctl", "--user", "show", "-P", "MainPID", unit], check=True, capture_output=True, text=True).stdout.strip()
+    kill(unit)
+    until = time.time() + 10
+    while pid != "0" and os.path.exists(f"/proc/{pid}") and time.time() < until:
+        time.sleep(0.01)
 call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
-    kill("rouge-apps.service"); said["apps"].append(ask(apps, call))
+    gone("rouge-apps.service"); said["apps"].append(ask(apps, call))
 said["seconds"] = round(time.time() - start, 1)
 for _ in range(6):
     waits = connect(rules); time.sleep(0.2)

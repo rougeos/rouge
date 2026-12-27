@@ -3717,7 +3717,7 @@ def main():
             record_times(part, host, disk)
         disk.stop()
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
-               person_times.CRITERION, *person_times.report(A.out, host))
+               person_times.CRITERION, *person_times.report(A.out, host, disk))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)
