@@ -102,6 +102,18 @@ async function openApp(bundle) {
       }
       return said;
     },
+    /** Every row changed in one transaction, with the log part used: more pages than it has room for. */
+    bulk() {
+      db.raw.exec("PRAGMA wal_checkpoint(RESTART)");
+      write(50);
+      const before = logLength();
+      try {
+        db.transaction(() => db.run("UPDATE win SET n = -1", [], ["win"]));
+        return { refused: "never" };
+      } catch (error) {
+        return { refused: kind(error), changed: db.get("SELECT count(*) AS n FROM win WHERE n = -1").n, grew: logLength() - before };
+      }
+    },
     /** Where the database and its log stand: a checkpoint that cannot finish keeps the log from starting over. */
     look() {
       let checkpoint;
@@ -375,6 +387,11 @@ async function others(work, bundle) {
       const check = await running.ask("check");
       say("new-rows.then-full", added.refused === "full" && added.added > 500 && added.rows === added.added + 20, added);
       say("new-rows.old-rows-still-written", all(after, WRITES) && check.integrity === "ok" && check.rows === added.rows, { longer, after, check });
+      // A transaction over the log's room fails whole, and the next small write is made.
+      const bulk = await running.ask("bulk");
+      const next = await running.ask("rewrite", { count: WRITES });
+      const sound = await running.ask("check");
+      say("new-rows.too-large-a-transaction", bulk.refused === "full" && bulk.changed === 0 && all(next, WRITES) && sound.integrity === "ok" && sound.rows === added.rows, { bulk, next, sound });
     } finally {
       await running.finish("SIGKILL");
       volume.drop();
