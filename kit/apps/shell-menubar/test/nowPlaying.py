@@ -204,6 +204,8 @@ def player_checks():
 
         # The level beside the song.
         dots, still = [3, 3, 3, 3], [7, 12, 9, 6]
+        # (The play key above paused it.)
+        player.tell(status="Playing")
         x = round(drawn(bar, "bar-now-playing-level")[0])
 
         def bars(want):
