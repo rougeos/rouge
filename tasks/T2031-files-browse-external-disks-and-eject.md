@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T11:43Z
+updated: 2026-12-27T11:52Z
+blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
 
@@ -21,7 +22,7 @@ Start with a focused design round and the interface with the system. Check the i
 
 ## Done when
 
-- [ ] Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
+- [x] Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
 - [ ] Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
 - [ ] Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
 - [ ] Exercise a busy disk, interrupted copy, surprise unplug and reconnect with disposable media. A failed move keeps the original. A successful eject requires confirmation for the entire disk.
@@ -35,3 +36,15 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T11:43Z OS confirmed on-demand disk detection and will try the service with disposable media. Kit plans a shared disk interface for Files and the chooser. The desktop owns the explanation of a busy disk.
   - A sandboxed editor needs access only to the selected document. T2036 asks when to mount an unlocked volume. T2032 and T2033 can proceed under either choice.
 - 2026-12-27T11:43Z The existing file identity check excludes FAT and exFAT. Even a disk copied block for block can have its predecessor’s file identities. Asked OS and Kit to check an open directory and document handoff on removable media, including a renewed mount on the same device.
+- 2026-12-27T11:45Z OS will exercise one FAT and one exFAT volume on the same device. The planned interface distinguishes each connection from each mount and signals closing before attempting to unmount.
+  - Kit T2037 is testing how to hold the selected item during an action. Kit already allows an unproven identity in the chooser. Copy and Move require stronger proof.
+  - The Files session shares its transfer queue across windows. Give up idle handles when a disk starts closing without interrupting a write on another disk.
+- 2026-12-27T11:49Z The first design draws two volumes called Archive on different drives. Each drive has an eject action.
+  - The accessibility tree announces the same generic action twice. Asked Kit for a per-row name in T2038. The toolbar can name the device now.
+- 2026-12-27T11:50Z Reviewed the proposed OS interface. A volume can reopen at the same path while a drive stays connected. Requested proof of the current mount when Kit opens the folder and a way to check a missed eject reply.
+  - D239 covers a chosen document or subfolder. The whole external volume as a grant is a separate question. D504 still governs folder requests from another app.
+- 2026-12-27T11:52Z OS and Kit agree to check the active mount on both sides of opening the root. A new service run invalidates old state. A numbered result lets Files recover a missed reply. The desktop resolves busy holders through T113.
+  - T2033 reproduced stale data on path reuse. The model kept Home and the second drive usable. Both transfer endpoints need the current mount throughout the queue.
+  - I reviewed all eight design states. The four focused entries rendered in both appearances in 856 ms. The disk names, access rights and eject outcomes are simulated.
+- 2026-12-27T11:52Z checked: Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
+- 2026-12-27T11:52Z blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.

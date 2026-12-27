@@ -96,7 +96,8 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Files and Preview
 
-- **[External disks](16-files-app.md#external-disks) (T2031).** Show each permitted disk and its volumes. Check the sidebar, read-only access, busy devices and removal with the owner in T2032. In T2033 check that an old window or transfer cannot act on a replacement at the same location. Coordinate access and safe eject with OS T2034 and Kit T2035. T2036 asks when to mount an unlocked volume.
+- **[External disks](16-files-app.md#external-disks) (T2031).** Review the sidebar, read-only access, busy devices and removal with the owner in T2032. Name the disk in each eject action (Kit T2038). T2036 asks when to mount an unlocked volume.
+  - T2033 reproduced an old listing at a reused path with generated disks. Tie each view and both ends of a transfer to the current mount. Check reconnect, partial eject and interrupted writes with disposable media through OS T2034 and Kit T2035. Use Kit T2037 for a selection on FAT or exFAT.
 
 - **Exercise localization in Files (T1924).** The long test language and both draft catalogs fit the 12 offscreen browser cases. On Linux arm64, Files opened in German and Korean and kept the names on disk intact. The File menu and file kind now have separate translator context (T1969, c5eeac4b6). Verify that OS T1966 installs both catalogs beside the bundle. In T1972 a nested favorite could have the same label as a translated standard folder. Try the shortest parent hint that distinguishes the displayed names, including folders with the same parent name (T1975, T658, T1690). Keep an unavailable shortcut recognizable beside its status and action (Kit T1974).
 

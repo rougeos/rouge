@@ -1,0 +1,26 @@
+---
+id: T2038
+title: Sidebar — Announce which disk an Eject button affects
+status: in-progress
+owner: t2038-action-names
+area: kit
+created: 2026-12-27
+updated: 2026-12-27T11:50Z
+parent: T2031
+---
+
+## Goal
+
+In the Files design T2032, Field SSD and USB Drive share the same Eject action. Both buttons announce “Eject Disk” in the accessibility tree. Someone navigating by button needs to know which whole disk they would eject.
+
+SidebarAction has one label for every row. SidebarItem selects action ids and the template draws at most four actions. Allow an app to supply the localized accessible name for each row’s action. Keep one shared Eject action even with five disks.
+
+## Done when
+
+- [ ] The same action announces “Eject Field SSD” and “Eject USB Drive” on their respective rows. Reordering or removing rows keeps the right name with the right action target.
+- [ ] An existing sidebar that supplies a fixed label still works. Tell Apps how to adopt the change in T2032.
+
+## Log
+
+- 2026-12-27T11:50Z assigned: t2038-action-names
+- 2026-12-27T11:50Z started
