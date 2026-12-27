@@ -35,9 +35,13 @@ shares no build with the renderer.
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
     `X11Layout` and `X11Variant` of the system's `org.freedesktop.locale1`, the first of each, compiled from `/usr/share/X11/xkb`
-    alone, and followed as it changes. Model and options stay. Until the service has answered, and
-    when what it says cannot be used, the keymap of `XKB_DEFAULT_*` or the last one holds, with one
-    line in the log for each kind of trouble. **It is asked only in a session's start**, which is
+    alone, and followed as it changes. Model and options stay. Until the service has answered, the
+    keymap of `XKB_DEFAULT_*` holds; when what it says cannot be used, the last one does, with one
+    line in the log for each kind of trouble. A computer's keyboard that is taken back (an empty
+    layout) is none here too. A keymap that the seat does not take is tried again at the next
+    reading of a source. The person's folder is the only one watched once it is there, and one that
+    cannot be watched is still read at the start (T1824). The check's `ROUGE_KEYBOARD_REFUSE`, with
+    test input on, names a file while whose being there no keymap is taken. **It is asked only in a session's start**, which is
     `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
     the first-start setup or a session has to be one. The service's address is the system bus's
     (`DBUS_SYSTEM_BUS_ADDRESS` if set).
