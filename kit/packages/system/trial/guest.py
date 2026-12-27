@@ -14,6 +14,9 @@ with trial/program.mjs, trial/guest.py and src/firstAccountOperation.ts of one
 tree. A drop-in has the setup's unit start `/usr/bin/node .../program.mjs` as
 the compositor's --shell, and changes nothing else.
 
+The program is ended with SIGABRT: SIGKILL never leaves a dump, and the search
+for one would prove nothing.
+
 Each check is a line `check NAME: True|False ...`. No line has the password or
 the key: they are read from the program's one file, kept in this process and
 only counted.
@@ -232,7 +235,7 @@ def search(when):
 
 
 def kill_program():
-    """At the key, by a signal that would leave a dump. The number of states before."""
+    """At the key. The number of states before."""
     since = len(states())
     os.kill(shown[-1]["pid"], signal.SIGABRT)
     return since
