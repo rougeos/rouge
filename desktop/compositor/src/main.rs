@@ -521,6 +521,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TAKEN_MS").ok().and_then(|v| v.parse().ok()) {
             state.feed.taken_within = Some(std::time::Duration::from_millis(ms));
         }
+        // The longest the person's hour may be (awake.rs, MOST_HELD), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_HOLD_MS").ok().and_then(|v| v.parse().ok()) {
+            state.awake.most_held = std::time::Duration::from_millis(ms);
+        }
         // How long the launcher's key waits for a panel (launcher.rs, PATIENCE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
             state.launcher.patience = std::time::Duration::from_millis(ms);

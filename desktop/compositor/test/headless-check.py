@@ -2771,6 +2771,59 @@ def kept_awake(renderer, target, work):
         check(wrote == "wrote" and ok, f"{renderer}: what the bar says last before it ends is done: {r} (T868)")
         say("allow", FILM)
         then({FILM: False, SLIDES: True}, True)
+
+        # The person's own hour (T868): the bar says how long, the compositor
+        # keeps the end, and the state line says when that is.
+        say("stop", FILM)
+        then({FILM: True, SLIDES: True}, False)
+
+        def hold(seconds):
+            return bar("feed-write " + (json.dumps({"awake": "hold", "seconds": seconds}) + "\n").encode().hex())
+
+        def left():
+            """Seconds to the end the bar was told, or None."""
+            states = [l for l in lines(bar) if "focus" in l]
+            until = states[-1].get("awakeUntil") if states else None
+            return None if until is None else until / 1000 - time.time()
+
+        def holds(want, awake):
+            """An end this many seconds away (None: none), and the screen kept on or not."""
+            fits = lambda: (left() is None) if want is None else (left() is not None and want - 5 < left() <= want + 1)
+            wait_for(lambda: fits() and on() == awake, 5)
+            return fits() and on() == awake, (left(), on())
+
+        hold(7200)
+        ok, r = holds(3600, True)
+        hold(0)
+        ok2, r2 = holds(None, False)
+        check(ok and ok2, f"{renderer}: the person's hour keeps the screen on, one hour at most: {r}; 0 ends it: {r2} (T868)")
+        t0 = time.monotonic()
+        hold(2)
+        ok, r = holds(2, True)
+        off = bool(wait_for(lambda: not on() and left() is None, 6))
+        t = time.monotonic() - t0
+        check(ok and off and 1.9 < t < 5, f"{renderer}: it ends by itself, and the bar is told: {r}, gone after {t:.1f} s (T868)")
+        hold(3600)
+        ok, r = holds(3600, True)
+        ask(ctl, {"cmd": "lock"})
+        locked = bool(wait_for(lambda: lock_state(ctl)["stage"] == "locked" and not on(), 5))
+        ask(ctl, {"cmd": "unlock"})
+        ok2, r2 = holds(3600, True)
+        check(ok and locked and ok2, f"{renderer}: behind the lock the hour holds nothing ({locked}), and open again it does: {r}, {r2} (T868)")
+        hold(4)
+        then({FILM: True, SLIDES: True}, True)
+        t0 = time.monotonic()
+        bar("exit 1 again")
+        time.sleep(0.2)
+        kept = on()
+        off = bool(wait_for(lambda: not on(), 8))
+        t = time.monotonic() - t0
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = holds(None, False)
+        check(kept and off and t > 2 and ok, f"{renderer}: with the bar gone the hour goes on ({kept}) and still ends, after {t:.1f} s: {r} (T868)")
+        say("allow", FILM)
+        then({FILM: False, SLIDES: True}, True)
         bar("exit 69 enough")
         time.sleep(0.3)
         check(not on(), f"{renderer}: with the bar left stopped no app keeps the screen on: {on()} (T868)")
