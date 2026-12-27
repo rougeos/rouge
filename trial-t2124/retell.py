@@ -36,6 +36,7 @@ front_end = next(p for p in c.FRONT_ENDS if os.access(p, os.X_OK))
 with tempfile.TemporaryDirectory(prefix="t2124-") as work:
     work = Path(work)
     bus = c.Bus(work, program, front_end)
+    bus.folder.mkdir()
     keys_file = bus.folder / "keyboard.json"
     dark, control = False, False
 
