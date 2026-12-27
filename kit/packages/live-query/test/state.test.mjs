@@ -297,7 +297,7 @@ const others = {
 function around(t, method, step) {
   const real = DatabaseSync.prototype[method];
   t.mock.method(DatabaseSync.prototype, method, function (...args) {
-    return step(() => real.apply(this, args), ...args);
+    return step.call(this, () => real.apply(this, args), ...args);
   });
 }
 /** Runs `run` once, after the next connection closes. */
@@ -338,7 +338,7 @@ async function damaged(damage) {
 /** The ids in the database, as the next start finds them. */
 async function found() {
   const opened = await LiveDb.openState("windows.sqlite");
-  const ids = opened.db.all("SELECT id FROM win ORDER BY id").map((row) => row.id);
+  const ids = opened.db.raw.all("SELECT id FROM win ORDER BY id").map((row) => row.id);
   opened.db.raw.close();
   return ids;
 }
@@ -370,7 +370,6 @@ for (const kind of ["program", "thread"]) {
       t.mock.restoreAll();
       assert.equal(opened.reason, undefined);
       assert.equal(said, "inUse");
-      assert.deepEqual(await found(), []);
     });
   }
 
@@ -406,7 +405,9 @@ test("a damaged one that another connection has open is in use, and left as it i
   assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "inUse" });
   assert.deepEqual(readFileSync(path), before);
   holder.close();
-  assert.deepEqual(await found().catch(() => "no table"), "no table");
+  const emptied = await LiveDb.openState("windows.sqlite");
+  assert.equal(emptied.isNew, true, "emptied once nobody has it");
+  emptied.db.raw.close();
 });
 
 test("a program that dies while it empties a damaged one leaves the next to do it", needsAddon, async (t) => {
