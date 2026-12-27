@@ -5,7 +5,8 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-27T01:20Z
+updated: 2026-12-27T03:05Z
+blocked: the eighth joint branch on main: its second full run is under way
 parent: T1117
 ---
 
@@ -50,3 +51,4 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-27T00:26Z Accepted, and in the eighth joint branch (local). The image run 52024074436 passed every test but SV11, whose repair is on `main` since.
   - Two unit tests of the account service no longer depend on how busy the machine is: 100 repeats, none failed.
 - 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
+- 2026-12-27T03:05Z blocked: the eighth joint branch on main: its second full run is under way

@@ -140,7 +140,7 @@ const NarrowArea = tiwi.view`
 
 const GrowNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[1160px]
 `;
@@ -205,7 +205,7 @@ const SelectionCell = tiwi(Column)`
 
 const SelectionHint = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mb-1
 `;
@@ -245,7 +245,7 @@ const AutocorrectNote = tiwi(Column)`
 
 const NoteLine = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

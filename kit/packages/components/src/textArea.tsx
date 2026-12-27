@@ -69,7 +69,7 @@ const Area = tiwi.input`
   focus:ring-2
   ring-focus-ring
 
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
   disabled:opacity-disabled
 

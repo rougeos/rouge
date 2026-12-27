@@ -75,7 +75,7 @@ const Coordinator = tiwi.text`
   w-0
   truncate
   text-xs
-  text-tertiary
+  text-secondary
   text-end
 `;
 

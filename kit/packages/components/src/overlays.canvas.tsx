@@ -209,7 +209,7 @@ const StageView = tiwi.view`
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[520px]
 `;
@@ -535,7 +535,7 @@ export const Dropdowns = entry("Dropdowns", () => (
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
-    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and an end column for a check or a submenu's chevron; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
+    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and an end column for a check or a submenu's chevron; a separator, a group label, a disabled row and a destructive one. Shortcuts in the secondary text tone, lighter than the label; a disabled row fades whole. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
         trigger={<Button>File</Button>} />

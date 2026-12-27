@@ -177,7 +177,7 @@ interface WindowProps extends Pick<TasksWindowProps, "folder" | "initialView" | 
 const Note = tiwi.text`
   w-[1100px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:37Z
+updated: 2026-12-27T02:14Z
 parent: T426
 ---
 
@@ -38,3 +38,5 @@ The same test passed with the same desktop in the full run before it (5201786795
   - Run 51929058946 (first attempt, desktop 23) also lost Tasks before its first picture, but with no such line: that program ended by itself, so it is not this crash.
 - 2026-12-27T01:37Z Proof done on hosted x86_64 (runs 52036925522, 52038178453): a SIGSEGV sent to the app's WorkerThread gives a gdb stack of every thread with our function names. Four lanes started, 29 min each: idle, two processors busy, four busy loops, glibc malloc checking (52038988060, 52038996087, 52039004692, 52039011759).
   - Seen in the reading: between "showing" and the first render, the app's thread runs git synchronously three times (taskTool in answerWith, createWith, replyWith).
+- 2026-12-27T02:14Z First round, hosted x86_64, no crash: 7,898 starts of Tasks and 7,898 of the demo beside it (runs 52038988060 idle 2,258; 52038996087 two processors busy 1,861; 52039004692 four busy loops 1,681; 52039011759 malloc checking 2,098). Every one drew its first frame.
+  - Second and last round started: files dropped from the page cache before each start, no git on the path, three more apps starting beside them, V8 collecting far more often.

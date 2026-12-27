@@ -93,7 +93,7 @@ const Stage = tiwi.view`
   gap-3
   w-full
   h-[325px]
-  text-tertiary
+  text-secondary
 `;
 
 const Picture = tiwi(Image)`

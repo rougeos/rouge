@@ -12,7 +12,7 @@ The palette is small and almost entirely neutral. Three ideas carry it:
 - **Interaction is a ladder of fills.** A control's background steps up one rung per state: rest, hover, pressed. A selected control starts one rung higher, so its hover and pressed states are one rung higher too. An open popup's trigger looks pressed.
 - **One accent.** A warm yellow, used sparingly: the switch when on, the focus ring, the caret of an emphasised field, selected text, the drop target's frame, and the primary icon button. The primary text button is not accented: it is the monochrome inverse (near-black in light, near-white in dark).
 
-Dark mode is not an inversion. Lines and text keep their opacity steps in white; fills step wider (white on near-black reads fainter than black on white at the same opacity); disabled controls fade less (65% instead of 40%), for the same reason.
+Dark mode is not an inversion. Lines and text keep their opacity steps in white; fills step wider (white on near-black reads fainter than black on white at the same opacity). What cannot be used fades by the same 40% in both (T862, D250; it was 65% in dark, where a disabled button read like ordinary gray text).
 
 ## Colours
 
@@ -63,19 +63,28 @@ canvas entry, "Buttons on a material", gives the sources). The owner's choice, 2
 
 ### Text
 
-Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and has opaque twins (`-solid`) that match it over `surface-1`. The reference switches a whole subtree to the opaque set on solid surfaces (fields, dialogs, tooltips) because translucent ink lets a solid grey show through and reads slightly off; over materials and tints the translucent set keeps contrast constant.
+Text is translucent by default (`text-primary`, `-secondary`, `-disabled`) and the first two have opaque twins (`-solid`) that match it over `surface-1`. The reference switches a whole subtree to the opaque set on solid surfaces (fields, dialogs, tooltips) because translucent ink lets a solid grey show through and reads slightly off; over materials and tints the translucent set keeps contrast constant.
 
 | Token | Light | Dark |
 | --- | --- | --- |
 | `primary` | black 90% | white 90% |
 | `secondary` | black 58% | white 58% |
-| `tertiary` | black 30% | white 30% |
+| `secondary-material` | black 58% | white 68% |
+| `disabled` | black 36% | white 36% |
 | `primary-solid` | `#1a1a1a` | `#e7e7e7` |
 | `secondary-solid` | `#6b6b6b` | `#9b9b9b` |
-| `tertiary-solid` | `#b3b3b3` | `#595959` |
-| `placeholder` | `#767676` | `#8c8c8c` | A field's placeholder: solid, about 4.5:1 on surface-2 (review, ours; the reference used tertiary at 30%) |
 
-Roles: primary for labels and content; secondary for supporting text, resting icons (but not an icon button's, primary since T180), check marks; tertiary for placeholders, group labels, shortcuts in menus (since T125: the owner asked for them lighter), empty states, the lightest icon buttons.
+What each name is for (the owner, 2026-12-27, T862: "These colors need to be standard tokens, not just arbitrary values used in components."; the record is [D250](../../decisions/D250-text-has-two-grays.md)):
+
+- `text-primary`: what is read first. A label, a name, content, an action's words.
+- `text-secondary`: the one gray. What supports it (a detail, a date, a count, a section's title, a menu's shortcut, a placeholder, an empty list's words) and an icon at rest; not an icon button's, which is primary (T180).
+- `text-secondary-material`: the same gray on the see-through material, where the other falls to 3.8 to 1 in dark over a white window and this one keeps 4.5. The library's components take it by themselves, in a menu and on a window's bar and sidebar. Write it only for words of your own that stand on `bg-material`.
+- `text-disabled`: words alone that cannot be used. A control or a row has `isDisabled`, which fades it whole: it is not given this color by hand.
+- `text-primary-solid`, `text-secondary-solid`: the first two on an opaque surface, where the translucent ones would let it show through.
+
+Words are never in the accent (the owner, 2026-12-26: "I don't think we should use the accent as text for now. Let's go with black/white."): an action's words are primary, and a count on the accent is `on-accent`. Icons, marks and fills keep it. `packages/components/test/text-colors.test.mjs` refuses a text color that has no name here, and the accent on words.
+
+There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 to 1), and a third gray that reads is black at 54% or more, which is the second one.
 
 ### Accent, inverse, status
 
@@ -399,7 +408,8 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 - **Selection:** text is not selectable by default anywhere in the UI; fields are, and content areas opt in. Selected text uses `selection` (accent at 35%) instead of the system highlight. Its highlight has square corners everywhere, in fields and in selectable text (T207; the owner, 2026-12-22: "Let's not round text selection."; [docs/caret.md](../docs/caret.md), "Selection"). That is a constant of the core (`theme::SELECTION_RADIUS`), not a token, so that no theme rounds it again.
 - **Caret:** the insertion point of every text field, matched to macOS (measured: [docs/caret.md](../docs/caret.md)). Plain properties in `theme.css`, read by the core, not classes: `--caret-width` 2px, `--caret-radius` 1px (fully round ends), `--caret-extent` 1 (the whole line box, centred; a smaller number is a share of it, `1.21em` a height in em), and the blink: `--caret-on` 500ms, `--caret-fade-out` 150ms, `--caret-off` 200ms, `--caret-fade-in` 150ms, `--caret-fade-steps` 4 (each fade in four held steps), solid while typing and for fade-in + on after any key. `--caret-ink` is `var(--color-accent)` (macOS's accent caret), or `currentColor` (the field's text colour); a field's `caret-*` class still wins. A system asking for no blinking or for reduced motion gets a solid caret.
 - **Focus:** one treatment for every component (owner, 2026-12-15: the field's own focus look was "very different from the yellow glow on the other components"): a 2 px `focus-ring`, no offset, following the control's shape. Controls show it for keyboard focus only (focus-visible); text fields show it however focus arrived, as on classic macOS, and their border does not change. An invalid field keeps its `danger` border under the ring (the ring's colour on an invalid field is put to the owner in the canvas). This replaces the reference's field treatment (the border darkening from `line-0` to `line-2`), which came from the reference app and not from the owner. Defined once in `packages/components/src/focus.ts`; checked by `test/style-rules.test.mjs` and measured by `test/checks.mjs`. Menu rows show keyboard position as the same `fill-2` highlight as hover. When focus is restored after a popup or dialog closes, it is restored without showing the ring.
-- **Disabled:** 40% opacity in light, 65% in dark, and no input, on the whole control (`disabled:opacity-disabled`; both style compilers give the dark value from the theme's dark block). Nothing else changes colour when disabled.
+- **Disabled:** 40% opacity, the same in light and dark, and no input (T862, D250). A thing with parts fades whole with `opacity-disabled`: a control, a row of a list, a table or a sidebar, a menu's item, so that its count or its shortcut stays as much lighter than its label as it was. Words alone, in a line of text or in one segment of a control, take `text-disabled`, which is primary faded by the same amount. Nothing else changes colour when disabled.
+  Its contrast is low on purpose, and is not a fault to repair: a label reaches about 2.4 to 1 in light and 3.0 in dark, a menu item's shortcut about 1.8 and 2.2, always fainter than its own label. It is meant to look out of reach, and the contrast guidance (WCAG 2, 1.4.3) leaves inactive controls out.
 
 ## Fonts and icons, and their licences
 
@@ -416,5 +426,5 @@ Translucent icons are composited as one layer (the strokes are drawn opaque and 
 
 - **The font on our OS** (owner): candidates that can be shipped include Inter, Geist, IBM Plex Sans and Noto Sans (all under the SIL Open Font Licence), with a matching monospace (Geist Mono, JetBrains Mono, IBM Plex Mono). Metrics differ from San Francisco; the 13 / 18 scale should be checked against whichever is chosen.
 - **The accent** (owner): the reference's yellow, or another; and whether users can choose it (the derivation of hover and pressed shades then belongs in the core).
-- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for decoration, not for anything that must be read. Placeholders use the solid `placeholder` ink. Of the edges the review found faint, the owner took the stronger edge on the window lights only (T124); the others stay as they are.
+- **Contrast:** secondary text is 4.6 to 5.3 to 1 in light and 4.7 to 6.9 in dark on every opaque surface of ours, where small text needs 4.5 (T862). What cannot be used is below that on purpose ("Disabled", above). Of the edges the review found faint, the owner took the stronger edge on the window lights only (T124); the others stay as they are.
 - **High contrast and increased-contrast modes** are not covered by the reference.
