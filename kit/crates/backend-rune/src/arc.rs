@@ -1,12 +1,16 @@
 //! An icon with the style's `arc`: a share of a ring, from twelve o'clock, clockwise (T1925). It
-//! is the spinner's arc, both while it goes around (a `turn` loop) and while it shows how far
-//! something is, so that going from one to the other is one movement of one drawing.
+//! is how far something is on the spinner.
+//!
+//! While nothing is known the spinner is two plain icons, the arc's on a `turn` loop. When the
+//! arc's icon gets an `arc` this takes it over: from where the loop has it, on forward to twelve
+//! as it takes its length, so the two drawings meet with no hop. The renderer does not say where
+//! a loop is, so the time each turning icon began is kept here ([`saw_icon`]).
 //!
 //! The renderer moves both on its drawing thread: the arc's length as a trim of the whole ring,
-//! the turn as a rotation of the element. Its loop would turn it too, but does not say where it
-//! is, so the turn is a track of ours whose start we know: when the loop goes, the arc turns on
-//! from where it is to twelve. With reduced motion the loop stays, which is then the fade in place
-//! (paint.rs, `turn`), and the arc rests.
+//! the turn as a rotation of the element, each a track of ours whose start we know. With an `arc`
+//! and a `turn` loop together it turns by the same track (a spinner that knew and no longer
+//! does). With reduced motion there is no turn: the loop stays, which is then the fade in place
+//! (paint.rs, `turn`), and every share lands at once.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
 use kit_core::style::{LoopKind, Style};
-use rune::{Easing, El, LineCap, Live, Shape, Tween, canvas_with};
+use rune::{El, LineCap, Shape, Tween, canvas_with};
 
 use crate::paint;
 
@@ -24,6 +28,11 @@ const RADIUS: f32 = 9.0;
 const GRID: f32 = 24.0;
 /// The straight pieces of the whole ring.
 const PIECES: usize = 128;
+/// The turning spinner's arc (spinner.tsx, its glyph): 115 degrees.
+const TURNING: f32 = 115.0 / 360.0;
+/// How much wider than asked the renderer draws a stroke, in device pixels: taken off, so that
+/// the arc is as heavy as the icons' (measured, T1925).
+const SPREAD: f32 = 0.5;
 /// The least share that is drawn when the share is more than none: its two round ends, a dot.
 const DOT: f32 = 0.002;
 /// The turns of one track: longer than anything waits (17 hours at 0.96 s a turn).
@@ -31,19 +40,35 @@ const TURNS: f32 = 65536.0;
 /// The shortest time the arc takes to its share when it stops turning.
 const HANDOVER: f32 = 0.2;
 
+/// A trim's way from one share to the next.
+#[derive(Clone, Copy)]
+struct Travel {
+    from: f32,
+    to: f32,
+    since: Instant,
+    seconds: f32,
+}
+
+impl Travel {
+    fn now(&self) -> f32 {
+        let done = if self.seconds > 0.0 { (self.since.elapsed().as_secs_f32() / self.seconds).min(1.0) } else { 1.0 };
+        self.from + (self.to - self.from) * done
+    }
+}
+
 struct Arc {
-    share: f32,
-    trim: Live<[f32; 2]>,
+    travel: Travel,
+    trim: Tween<[f32; 2]>,
     /// The turn's track; none for an arc that has not turned.
     turn: Option<Tween<f32>>,
-    /// The period and when the track began, while it turns.
+    /// The period and when the turn began, while it turns.
     turning: Option<(f64, Instant)>,
-    /// How long the trim takes to the share it was last given; 0 lands at once.
-    seconds: f32,
 }
 
 thread_local! {
     static ARCS: RefCell<HashMap<NodeId, Arc>> = RefCell::new(HashMap::new());
+    /// The icons on a `turn` loop with no `arc` yet: the loop's period and when it began.
+    static LOOPS: RefCell<HashMap<NodeId, (f64, Instant)>> = RefCell::new(HashMap::new());
 }
 
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
@@ -51,6 +76,35 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
         let mut a = a.borrow_mut();
         for id in gone {
             a.remove(id);
+        }
+    });
+    LOOPS.with(|l| {
+        let mut l = l.borrow_mut();
+        for id in gone {
+            l.remove(id);
+        }
+    })
+}
+
+/// Told of every icon drawn from its glyph.
+pub(crate) fn saw_icon(id: NodeId, st: &Style) {
+    let period = st.loop_.as_ref().filter(|l| l.kind == LoopKind::Turn).map(|l| l.period);
+    LOOPS.with(|l| {
+        let mut l = l.borrow_mut();
+        match period {
+            Some(p) => {
+                l.entry(id).or_insert_with(|| (p, Instant::now()));
+            }
+            None if !l.is_empty() => {
+                l.remove(&id);
+            }
+            None => {}
+        }
+    });
+    ARCS.with(|a| {
+        let mut a = a.borrow_mut();
+        if !a.is_empty() {
+            a.remove(&id);
         }
     })
 }
@@ -63,6 +117,14 @@ fn endless(period: f64) -> Tween<f32> {
     track(0.0, TURNS * TAU, f64::from(TURNS) * period)
 }
 
+fn trim(travel: Travel) -> Tween<[f32; 2]> {
+    Tween::linear([0.0, travel.from], [0.0, travel.to], Duration::from_secs_f32(travel.seconds))
+}
+
+fn resting(share: f32) -> Travel {
+    Travel { from: share, to: share, since: Instant::now(), seconds: 0.0 }
+}
+
 /// The element for `share` of the ring. Takes the turn's loop out of `st` where the arc turns by
 /// its own track.
 pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke: f32, color: rune::Color) -> El {
@@ -72,14 +134,14 @@ pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke:
     if period.is_some() {
         st.loop_ = None;
     }
+    let came_from = LOOPS.with(|l| l.borrow_mut().remove(&id));
     let (trim, turn) = ARCS.with(|arcs| {
         let mut arcs = arcs.borrow_mut();
-        let arc = arcs.entry(id).or_insert_with(|| Arc {
-            share,
-            trim: Live::new([0.0, share]),
-            turn: period.map(endless),
-            turning: period.map(|p| (p, Instant::now())),
-            seconds: 0.0,
+        let arc = arcs.entry(id).or_insert_with(|| {
+            // An icon that was turning goes on as this arc, as if it had been one.
+            let travel = resting(if came_from.is_some() { TURNING } else { share });
+            let turning = came_from.or(period.map(|p| (p, Instant::now())));
+            Arc { travel, trim: trim(travel), turn: turning.map(|(p, _)| endless(p)), turning }
         });
         let mut handover = None;
         match (arc.turning, period) {
@@ -91,7 +153,8 @@ pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke:
             (Some((p, since)), None) => {
                 arc.turning = None;
                 if is_reduced {
-                    arc.turn = arc.turn.is_some().then(|| track(0.0, 0.0, 0.0));
+                    arc.turn = None;
+                    handover = Some(0.0);
                 } else {
                     // On from where it is to twelve, at the speed it has.
                     let done = (since.elapsed().as_secs_f64() / p).fract();
@@ -102,19 +165,15 @@ pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke:
             }
             _ => {}
         }
-        if arc.share != share || handover.is_some() {
-            arc.share = share;
-            arc.seconds = if is_reduced { 0.0 } else { handover.or(st.motion.as_ref().map(|m| m.duration)).unwrap_or(0.0) };
-            if arc.seconds > 0.0 {
-                arc.trim.set([0.0, share]);
-            } else {
-                arc.trim.snap([0.0, share]);
-            }
+        if arc.travel.to != share || handover.is_some() {
+            let asked = handover.or(st.motion.as_ref().map(|m| m.duration)).unwrap_or(0.0);
+            let seconds = if is_reduced { 0.0 } else { asked };
+            arc.travel = Travel { from: arc.travel.now(), to: share, since: Instant::now(), seconds };
+            arc.trim = trim(arc.travel);
         }
-        let trim = arc.trim.smooth_with(rune::Curve::tween(arc.seconds, Easing::LINEAR));
-        (trim, arc.turn.clone())
+        (arc.trim.clone(), arc.turn.clone())
     });
-    let e = canvas_with(move |[w, h], _| {
+    let e = canvas_with(move |[w, h], scale| {
         let (k, center) = (w.min(h) / GRID, [w / 2.0, h / 2.0]);
         let points: Vec<[f32; 2]> = (0..=PIECES)
             .map(|i| {
@@ -122,10 +181,10 @@ pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke:
                 [center[0] + RADIUS * k * cos, center[1] + RADIUS * k * sin]
             })
             .collect();
-        Shape::new().stroke_with(points, false, stroke * k, LineCap::Round, color)
+        Shape::new().stroke_with(points, false, stroke * k - SPREAD / scale, LineCap::Round, color)
     })
     .size(size, size)
-    .live_trim(trim);
+    .live_trim(&trim);
     match turn {
         Some(t) => e.live_rotation(&t),
         None => e,

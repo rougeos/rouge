@@ -2,9 +2,9 @@
 // and on it an arc. While how long it takes is not known, the arc is a third of the ring and goes
 // around once in 0.96 s; where motion is reduced it fades in place. With a `value` it shows that
 // share instead, from twelve o'clock (T1925), moving as the progress bar does (useShareMotion.ts).
-// One drawing for both: the arc turns on to twelve as it takes its length, so an app that learns
-// the share later swaps nothing. It appears after 0.3 s, so that something quick shows none.
-import type { FC } from "react";
+// The arc turns on to twelve as it takes its length, so an app that learns the share later swaps
+// nothing. It appears after 0.3 s, so that something quick shows none.
+import { useRef, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
@@ -23,11 +23,13 @@ export type SpinnerTone = "text" | "accent";
 // Constants.
 //
 
-// In the icons' 24 unit grid: a ring of radius 9.
+// In the icons' 24 unit grid: a ring of radius 9, and the 115 degrees of it from twelve o'clock.
 const RING: Icon = { name: "spinner-ring", o: "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0 -18" };
 
 /** The arc's share of the ring while the total is not known: 115 degrees. */
 const TURNING = 115 / 360;
+
+const ARC: Icon = { name: "spinner-arc", o: "M12 3A9 9 0 0 1 20.157 15.804" };
 
 // The line's width in grid units: heavier where the spinner is small.
 const STROKES: Record<SpinnerSize, number> = { 12: 2.4, 16: 2.1, 20: 2, 32: 1.9 };
@@ -92,13 +94,18 @@ export const Spinner: FC<SpinnerProps> = props => {
   const side = { w: size, h: size };
   const { share, seconds } = useShareMotion(value);
   const isTurning = share === undefined;
+  // Once it has known, it goes on drawing its arc as a share while it does not know again, so
+  // that the way back is one movement too.
+  const hasKnown = useRef(false);
+  hasKnown.current ||= !isTurning;
+  const arc = share ?? (hasKnown.current ? TURNING : undefined);
 
   return (
     <Box $tone={tone} style={side} role={isTurning ? "status" : "progressbar"} aria-label={label}
       range={isTurning ? undefined : { v: Math.floor(share * 100), min: 0, max: 100 }} testID={testID}>
       <Track glyph={RING} filled={false} stroke={STROKES[size]} style={side} role="none" />
-      <Arc $turning={isTurning} glyph={RING} filled={false} stroke={STROKES[size]} role="none"
-        style={{ ...side, arc: share ?? TURNING, motion: seconds === undefined ? undefined : { d: seconds, e: [0, 0, 1, 1] } }} />
+      <Arc $turning={isTurning} glyph={ARC} filled={false} stroke={STROKES[size]} role="none"
+        style={{ ...side, arc, motion: seconds === undefined ? undefined : { d: seconds, e: [0, 0, 1, 1] } }} />
     </Box>
   );
 };

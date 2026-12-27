@@ -487,9 +487,10 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 in place of its glyph, from twelve o'clock, clockwise, the ring of radius 9 in the glyphs' 24 unit
 grid and its line the icon's `stroke` wide (the spinner, T1925). A share above none is at least a
 dot. In a later batch the arc travels to a new share at one speed for the element's `motion`
-duration, and lands at once without one. With a `turn` loop it goes around; when the loop goes it
-turns on to twelve as it takes its length. With reduced motion it fades in place while it has the
-loop, and every share lands at once.
+duration, and lands at once without one. An icon that was on a `turn` loop and gets an `arc` goes
+over to it from where the loop has it, turning on to twelve as it takes its length. With an `arc`
+and a `turn` loop together the arc goes around, and turns on to twelve when the loop goes. With
+reduced motion it fades in place while it has the loop, and every share lands at once.
 
 ### Bindings on the drawing thread
 
