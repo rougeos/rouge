@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (spec 34; task T1980): the session of %i has ended
+# A person's session (spec 34; task T1980): the session of %i has ended
 # (OnSuccess= and OnFailure= of its unit). Root's mark of it, which
 # rouge-screen-ended.path watches. One unit a person, so that two that end at
 # once leave two marks.

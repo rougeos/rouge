@@ -6,6 +6,10 @@ What the screen says and why is decided in D425 (task T1540). This is the progra
 
 The signed program is `EFI/Linux/rouge-cannot-start.efi` on the EFI partition. systemd-boot lists what lies there by itself: the program's `.osrel` section gives it the sort key `rouge-cannot-start`, so it comes after bootc's entries, and first only once they are all out of tries.
 
+It also carries a `.linux` section of a few bytes, though there is no kernel in it. systemd's own readers of `EFI/Linux` (`bootctl`, the login service) take a program as readable only with `.osrel` and `.linux`; without the second they try it 256 times and write a line each, for every question (T2113). With it they read it once and list it as a unified kernel entry, "Help with starting", after bootc's. systemd-boot does not look at the section, bootc looks in `EFI/Linux/bootc` alone, and `rouge-update` counts versions from `loader/entries`. A `systemctl kexec` that found the screen to be the default, which is only when every version is out of tries, would refuse it as no kernel.
+
+The login service therefore lists the screen, as "Help with starting", among the entries a restart can choose: a later "restart into…" choice in Settings has to leave it out or name it on purpose.
+
 So a person who opens the loader's menu sees one entry more, "Help with starting", also beside another system. It is in our loader's menu only: the firmware's own list of systems has no entry for it.
 
 It is not an entry in `loader/entries`, because bootc takes that folder as its own: it replaces it whole at every update and going back, and its rollback asserts that there are exactly two entries.
@@ -61,7 +65,7 @@ In the initramfs a failure ends in dracut's emergency script, which restarts (`r
 
 Until a screen has been in front, `rouge-update boot check` does not call the start good (`rouge-screen --waiting`). Without that, the counter would come off before the two minutes were up, and the versions would never run out of tries.
 
-The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login`, so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
+The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login` (`test/session.bst`), so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
 
 The journal says when the first screen was in front: `rouge-screen: NAME is in front N s after the start`.
 

@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (spec 34; task T1980): sessions that have ended. Looked at
+# A person's session (spec 34; task T1980): sessions that have ended. Looked at
 # again when its service has ended, so that a mark left while it ran is not
 # lost.
 [Unit]

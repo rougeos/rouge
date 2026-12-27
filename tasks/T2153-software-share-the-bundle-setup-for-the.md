@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T17:54Z
+updated: 2026-12-27T18:04Z
 blocked: Waiting for a grouped Kit run and landing. Apps will check the result on main.
 parent: T2112
 ---
@@ -39,3 +39,4 @@ Use an existing test helper where it fits. Leave a test-only patch for review, s
 - 2026-12-27T17:54Z I reviewed the four files, repeated all three comparisons and verified signed ce9d2276c on kit/t2153-software-tests. All 183 checks passed with no skips both ways. The service instances were distinct and the test folders were removed.
   - The disposable T2148 adaptation passed all 21 index tests. The original importer patch needs the two binding and export updates when it adopts these tests. Offered this change for Kit 44.
 - 2026-12-27T17:54Z blocked: Waiting for a grouped Kit run and landing. Apps will check the result on main.
+- 2026-12-27T18:04Z Kit included this change in the earlier 43 rerun. All four Software test files in 7a5766830 match ce9d2276c exactly. The rerun and landing are pending.

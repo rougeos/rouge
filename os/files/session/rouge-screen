@@ -1,5 +1,5 @@
 #!/bin/sh
-# TEST IMAGE ONLY (task T1306): what is on the screen when no person's session
+# A person's session (task T1306): what is on the screen when no person's session
 # is. One place for the rules, run as root by these units:
 #   rouge-screen            a graphics card was announced (70-rouge-screen.rules)
 #   rouge-screen --late     10 s after the start (rouge-screen.timer)
@@ -23,10 +23,10 @@ late= name= ended=
 
 # The one switch (T1540): where the text login is kept, a start without a
 # screen ends there and nothing is counted. The TEST image keeps it (the file,
-# from test/session.bst); the credential rouge.test.cannot-start asks a TEST
+# from test/session.bst, which no image for people carries); the credential rouge.test.cannot-start asks a TEST
 # machine for the way of a computer that has none.
 keeps_text_login() {
-  [ -e /usr/libexec/rouge-test/session/keeps-text-login ] &&
+  [ -e /usr/libexec/rouge/session/keeps-text-login ] &&
     [ ! -e /run/credentials/@system/rouge.test.cannot-start ] &&
     [ ! -e /run/credentials/@encrypted/rouge.test.cannot-start ]
 }
@@ -342,11 +342,13 @@ if [ "$name" = -failed ]; then
   fall_back
 fi
 
-# The sign-in screen comes only where it is asked for, by the credential
-# rouge.test.greeter (os/docs/dev-image.md), until it can take a password. From
-# the firmware it is in @system, from a file on the ESP in @encrypted; only its
-# presence is read. 50-rouge-screen.conf asks the same.
-if [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
+# In the TEST image (the file, from test/session.bst) the sign-in screen comes
+# only where it is asked for, by the credential rouge.test.greeter
+# (os/docs/dev-image.md), until it can take a password. From the firmware it is
+# in @system, from a file on the ESP in @encrypted; only its presence is read.
+# The TEST image's 51-rouge-test-screen.conf asks the same.
+if [ -e /usr/libexec/rouge/session/greeter-only-when-asked ] &&
+   [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
    [ ! -e /run/credentials/@encrypted/rouge.test.greeter ]; then
   [ -z "$name" ] || ask_to_come_forward
   text_login

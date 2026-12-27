@@ -103,7 +103,7 @@ fn failed(what: &str, e: impl std::fmt::Display) -> Error {
     static N: AtomicU64 = AtomicU64::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed) + 1;
     if n <= 20 || n % 1000 == 0 {
-        eprintln!("rouge-answers: {what}: {e} ({n} failed so far)");
+        rouge_peer::log!("rouge-answers: {what}: {e} ({n} failed so far)");
     }
     Error::Failed
 }
@@ -220,20 +220,20 @@ impl Store {
         }
         let entries = match std::fs::read_dir(&self.dir) {
             Ok(entries) => entries,
-            Err(e) => return eprintln!("rouge-answers: the state folder: {e}"),
+            Err(e) => return rouge_peer::log!("rouge-answers: the state folder: {e}"),
         };
         for name in entries.flatten().filter_map(|e| e.file_name().into_string().ok()) {
             let gone = match name.strip_suffix(".json").and_then(|n| n.parse().ok()) {
                 Some(uid) => match self.folders.account(uid) {
                     Ok(a) => a == Account::Gone,
-                    Err(e) => return eprintln!("rouge-answers: uid {uid}: whether the account is there: {e}"),
+                    Err(e) => return rouge_peer::log!("rouge-answers: uid {uid}: whether the account is there: {e}"),
                 },
                 None => false,
             };
             if gone {
                 match std::fs::remove_file(self.dir.join(&name)) {
-                    Ok(()) => eprintln!("rouge-answers: {name}: the account is gone, and its answers with it"),
-                    Err(e) => eprintln!("rouge-answers: {name}: {e}"),
+                    Ok(()) => rouge_peer::log!("rouge-answers: {name}: the account is gone, and its answers with it"),
+                    Err(e) => rouge_peer::log!("rouge-answers: {name}: {e}"),
                 }
             }
         }
@@ -542,7 +542,7 @@ mod tests {
         s.read(ANN, None).unwrap();
         mode(0o300);
         if std::fs::File::open(&s.dir).is_ok() {
-            return eprintln!("not tested: this user opens every folder");
+            return rouge_peer::log!("not tested: this user opens every folder");
         }
         assert_eq!(save(&s, ANN, MAPS, Origin::Alone, true, None), Err(Error::Failed));
         assert!(std::fs::read_to_string(s.dir.join("1000.json")).unwrap().contains("yes-asked"));

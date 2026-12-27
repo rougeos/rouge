@@ -1,11 +1,11 @@
 ---
 id: T2113
 title: The "can't start" screen: the login service writes the same line 256 times for each question
-status: in-progress
+status: done
 owner: t1540-cannot-start
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:46Z
+updated: 2026-12-27T18:37Z
 parent: T1540
 ---
 
@@ -40,3 +40,9 @@ Our screen has the section `.osrel` and not `.linux`; systemd's check wants both
 - 2026-12-27T16:46Z checked: The screen still comes when no version starts, and only then: the tests of T1540 are green, and bootctl, bootc and rouge-update count the same versions as before
 - 2026-12-27T16:46Z checked: A computer that has the old file gets the new one with an update, once
 - 2026-12-27T16:46Z Waits for the thirteenth joint branch (run 52138384319). The page now says a restart's choice of entries includes the screen.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+- 2026-12-27T18:37Z done
+
+## Result
+
+Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record.

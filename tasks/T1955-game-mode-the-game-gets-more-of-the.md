@@ -1,11 +1,11 @@
 ---
 id: T1955
 title: Game mode: the game gets more of the computer, other programs less
-status: in-progress
+status: done
 owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:21Z
+updated: 2026-12-27T18:37Z
 parent: T274
 ---
 
@@ -23,10 +23,10 @@ This task is the base's half: the game's share of the processor, the memory and 
 
 ## Done when
 
-- [ ] Measured on the test PC with a real game or a stand-in for one, beside a build that takes every core: the game's frames with and without the mode
-- [ ] The words between the desktop and the base are agreed: a game is in front, it has ended
-- [ ] Other programs get less while it is on, and everything is as before when it ends, also when the game or the desktop crashes
-- [ ] Preparing an update waits while it is on
+- [x] Measured on the test PC with a real game or a stand-in for one, beside a build that takes every core: the game's frames with and without the mode
+- [x] The words between the desktop and the base are agreed: a game is in front, it has ended
+- [x] Other programs get less while it is on, and everything is as before when it ends, also when the game or the desktop crashes
+- [x] Preparing an update waits while it is on
 
 ## Log
 
@@ -51,3 +51,13 @@ This task is the base's half: the game's share of the processor, the memory and 
   - The screen not dimming or locking in a pad-only game is the desktop's part; the page and spec 34 say so.
 - 2026-12-27T16:21Z Run 52132190224: the image check passed, all 13 of its checks (the weight set, the rest idle, no idle sleep, given back after a stop, a kill, the game's end and the desktop's death, an update put off and then run after 24 hours).
   - Its lint found the two units missing from the reserved list and not refusing one group of calls; fixed, and the check renamed G31. Pushed as 5b82f95dc, run 52136594610.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+- 2026-12-27T18:37Z checked: Measured on the test PC with a real game or a stand-in for one, beside a build that takes every core: the game's frames with and without the mode
+- 2026-12-27T18:37Z checked: The words between the desktop and the base are agreed: a game is in front, it has ended
+- 2026-12-27T18:37Z checked: Other programs get less while it is on, and everything is as before when it ends, also when the game or the desktop crashes
+- 2026-12-27T18:37Z checked: Preparing an update waits while it is on
+- 2026-12-27T18:37Z done
+
+## Result
+
+Lands with the thirteenth joint branch (run 52138384319, green; test G31). The desktop's half, which starts the unit for the app in front, is T1961.

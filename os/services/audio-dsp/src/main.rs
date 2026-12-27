@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rouge_audio_dsp::log;
 use rouge_audio_dsp::profiles::{load_profiles, match_profile, read_system_machine_ids};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,20 +43,21 @@ fn main() -> ExitCode {
     let (mode, profiles_dir) = match parse_args() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("rouge-audio-dsp: {e}");
+            log!("rouge-audio-dsp: {e}");
             return ExitCode::from(2);
         }
     };
     if mode == Mode::Help {
-        println!(
-            "Usage: rouge-audio-dsp [--profiles-dir PATH] [--check-profile | --check] [-h|--help]"
+        _ = std::io::Write::write_all(
+            &mut std::io::stdout(),
+            b"Usage: rouge-audio-dsp [--profiles-dir PATH] [--check-profile | --check] [-h|--help]\n",
         );
         return ExitCode::SUCCESS;
     }
     let profiles = match load_profiles(profiles_dir.as_deref()) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("rouge-audio-dsp: {e}");
+            log!("rouge-audio-dsp: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -63,32 +65,32 @@ fn main() -> ExitCode {
     let machine_ids = match read_system_machine_ids() {
         Ok(ids) => ids,
         Err(e) => {
-            eprintln!("rouge-audio-dsp: {e}");
+            log!("rouge-audio-dsp: {e}");
             return ExitCode::FAILURE;
         }
     };
     let matched = match match_profile(&profiles, &machine_ids) {
         Ok(m) => m,
         Err(e) => {
-            eprintln!("rouge-audio-dsp: {e}");
+            log!("rouge-audio-dsp: {e}");
             return ExitCode::FAILURE;
         }
     };
     if mode == Mode::CheckProfile {
         match matched {
-            Some(p) => println!("matched={} guard={}", p.id, p.kernel_guard.kind),
-            None => println!("none"),
+            Some(p) => _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("matched={} guard={}\n", p.id, p.kernel_guard.kind)),
+            None => _ = std::io::Write::write_all(&mut std::io::stdout(), b"none\n"),
         }
         return ExitCode::SUCCESS;
     }
     let Some(profile) = matched else {
         if mode == Mode::Check {
-            eprintln!(
+            log!(
                 "rouge-audio-dsp: check failed: no matching speaker protection profile for this machine"
             );
             return ExitCode::FAILURE;
         }
-        eprintln!(
+        log!(
             "rouge-audio-dsp: no matching speaker protection profile for this machine; exiting"
         );
         return ExitCode::SUCCESS;
@@ -110,7 +112,7 @@ fn main() -> ExitCode {
         match res {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("rouge-audio-dsp: {e}");
+                log!("rouge-audio-dsp: {e}");
                 ExitCode::FAILURE
             }
         }
@@ -123,7 +125,7 @@ fn main() -> ExitCode {
         any(target_arch = "x86_64", target_arch = "aarch64")
     )))]
     {
-        eprintln!(
+        log!(
             "rouge-audio-dsp: profile {} requires Linux x86_64/aarch64 glibc backend",
             profile.id
         );
