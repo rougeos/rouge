@@ -316,11 +316,17 @@ REPRO_CASES = [
 
 def push_file(v, src, dst):
     """Copy a small file into the guest through the serial console."""
-    data, unpack = vmtest.packed(open(src, "rb").read(), dst)
+    raw = open(src, "rb").read()
+    data, unpack = vmtest.packed(raw, dst)
     v.run(f": > {dst}.b64")
     for i in range(0, len(data), 3000):
         v.run(f"printf '%s' '{data[i:i + 3000]}' >> {dst}.b64")
     v.run(unpack, check=True)
+    # A guest script that imports guest_lib.py finds it in its own folder.
+    if b"\nimport guest_lib" in raw:
+        lib = os.path.join(os.path.dirname(dst), "guest_lib.py")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "guest_lib.py"), lib)
+        v.run(f"chmod 644 {lib}", check=True)
 
 
 def t_verity_repro():
