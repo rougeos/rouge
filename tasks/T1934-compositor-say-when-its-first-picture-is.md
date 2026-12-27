@@ -5,7 +5,8 @@ status: in-progress
 owner: t1934-shown
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T05:05Z
+updated: 2026-12-27T06:07Z
+blocked: Its last item needs an image with this desktop version (67e6c0310): the setup's test G26 signs a person in with the desktop's own word. The base pins it next.
 parent: T1276
 ---
 
@@ -23,8 +24,8 @@ The place that writes "the first frame after the session's return is on the scre
 
 ## Done when
 
-- [ ] The compositor says shown N after its first frame each time it comes to the front, and after its first frame when it starts in front
-- [ ] A check sees N go up over two switches between two sessions, and sees no word while the session is behind
+- [x] The compositor says shown N after its first frame each time it comes to the front, and after its first frame when it starts in front
+- [x] A check sees N go up over two switches between two sessions, and sees no word while the session is behind
 - [ ] On an image, the setup's test G26 signs a person in with the desktop's own word
 
 ## Log
@@ -37,3 +38,7 @@ The place that writes "the first frame after the session's return is on the scre
 - 2026-12-27T03:23Z Runs started: hosted unit tests, clippy and four faults (gh-52050107873), and the card job alone with shown-check clean and three faults (desktop run 52050160609 on the never-to-land branch kit/t1934-shown-trial, whose desktop.yml holds only that job).
 - 2026-12-27T05:05Z Taken for the thirty-seventh build of the desktop, which is on its whole run. The check on a virtual card passes there: 16 of 16.
   - The last item waits for an image with that build in it.
+- 2026-12-27T05:42Z checked: A check sees N go up over two switches between two sessions, and sees no word while the session is behind
+- 2026-12-27T05:42Z blocked: Its last item needs an image with this desktop version (67e6c0310): the setup's test G26 signs a person in with the desktop's own word. The base pins it next.
+- 2026-12-27T06:07Z checked: The compositor says shown N after its first frame each time it comes to the front, and after its first frame when it starts in front
+- 2026-12-27T06:07Z On main (3eecc0e78): the check in the scanout job sees the word at a start in front and over two switches. What is left is the setup's test on an image: the thirty-seventh is being put into one (T1966).

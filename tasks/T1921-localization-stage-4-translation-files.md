@@ -1,11 +1,11 @@
 ---
 id: T1921
 title: Localization, stage 4: translation files, the tool that makes them, and a first real language
-status: in-progress
+status: done
 owner: t1921-catalogs
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T05:05Z
+updated: 2026-12-27T05:42Z
 parent: T165
 ---
 
@@ -61,3 +61,14 @@ The owner, 2026-12-27, in the chat: "By the way, how are we doing on the kit loc
   - Hosted x86_64 job gh-52059008815: typecheck, npm test and the image-fonts part green, the three language checks PASS.
 - 2026-12-27T05:05Z The whole run of the thirty-seventh found one fault of this piece: an app that has no Japanese, Chinese or Korean texts told the text engine it was in English, and Han characters lost the forms the person reads.
   - Repaired: the text engine is told the person's own Japanese, Chinese or Korean in such an app. The three checks that were red pass on x86_64, and the second whole run is under way.
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (9ece74624, 67e6c0310).
+
+A package's texts are gathered into one file for each language, checked, and built into the app. German and Korean drafts exist for the library and Files.
+
+- Not in yet: changing the language while an app runs, sentences with links or bold, texts written in Rust, the desktop's own pieces.
+- The drafts have not been read by a native reader.
+- Files uses it in T1924. The languages of the first release are T1923, with the owner.

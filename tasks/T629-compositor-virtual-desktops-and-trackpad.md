@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T04:32Z
+updated: 2026-12-27T06:56Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -189,3 +189,39 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
 - 2026-12-27T04:32Z kit/t629-menu-ends (8f469c3f4) is handed in.
   - Its check is green on arm64 and x86_64, on both renderers, and red with the change taken out.
   - Pieces 3 and 5: three red lines were the checks' own. The test app showed a press of its own where it was to ask by itself. Corrected in both, to be run again.
+- 2026-12-27T05:33Z Piece 3 (a screen has a row of desktops and shows one) is handed in: `kit/t629-desktops-model`, 5c712008f, on top of piece 2.
+  - On arm64 and x86_64: clippy clean, 466 unit tests, the new steps and the older ones they touch without a failure.
+  - The random run, 200 steps with each of 12 seeds, is right on both. On the way it found one gap in the check's own model: a window that lies on a screen that came beside. The model knows it now.
+  - Nobody can reach a second desktop yet but by the check's commands.
+  - Pieces 4 to 6 are in their runs. Piece 7 (a desktop as a picture, at any place in the row) passes its own new step on both renderers. Piece 8 (the motion by keys) moves and is being checked.
+- 2026-12-27T05:50Z Pieces 4, 5 and 6 are ready, each on a branch of its own on the one before.
+  - 4: an app whose window is out of sight is told so, and may stop drawing.
+  - 5: a new window opens on the desktop where the person asked for it; going to a window brings its desktop into sight.
+  - 6: Super and Control with the arrow keys, and the dots in the menu bar.
+  - Piece 6 on arm64 and x86_64: clippy clean, 469 unit tests, ten random runs of 200 steps and 915 lines of older checks, none red. Pieces 4 and 5 by themselves on arm64.
+  - Not tried: a real screen.
+  - Piece 7 (a desktop as a picture) is in its runs. Pieces 8 (the motion by the keys) and 9 (three or four fingers) are written and pass their own checks. Piece 10 (a window taken along) is being written.
+- 2026-12-27T06:00Z Pieces 7 and 8 have passed their runs, piece 10 is written, and the trial for the frame time is made.
+  - Piece 7, a desktop as a picture (kit/t629-row-picture, 93a9423a9): green on both processor types, gh-52063417156 and gh-52063422467. 1414 older lines right. Not checked: a real card.
+  - Piece 8, the motion by the keys (kit/t629-row-moves, 817751d3b): green on arm64 one commit before the head, gh-52063489813.
+  - Piece 9, the swipe (kit/t629-row-swipe, fc55e207a): in its run.
+  - Piece 10, a window taken along (kit/t629-window-along, 61096764e): a window that is moved, or something dragged out of an app, goes along by a key, a swipe, or held at the side of the screen. In its runs.
+  - The speed trial has a row of desktops (kit/t629-row-pack, 4ebc63436): one desktop, two at rest, held half way, and moving. Hosted jobs under way; then it goes to the real machines.
+- 2026-12-27T06:18Z The timing pack for the row of desktops is ready for both processor types (kit/t629-row-pack, hosted runs 52066006457 and 52066017010, both passed). The base's and the Mac's coordinators are asked for one reading on each real machine: one desktop as today, two at rest, the row half way, the row moving. The hosted machines have no card, so nothing of this is measured on one yet.
+- 2026-12-27T06:22Z Both real machines have been read with the pack of kit/t629-row-pack: the card's way was had and all four scenes were measured on each. Two desktops at rest cost no more than one. The first picture of each movement costs more than those after it, and on one of the two machines with a large display it comes late. That is looked at before the pieces land. The figures stay off the board.
+- 2026-12-27T06:45Z The first picture of a movement: its cause is found, and two corrections are written.
+  - A change of who is active made both windows' shadows anew, in the first picture. It does so on main today too, at any click on another window.
+  - `kit/t629-shadows` 32d7b9110, a commit of its own from main: windows share their shadows' pictures, and the eight used last are kept. Three windows clicked in turn make 2 (or 4 with the painter's) at first and none after. Seen red with none kept. Its hosted checks run on both processor types: gh-52069794569, gh-52069799811.
+  - `kit/t629-row-moves` 7a10f53b6, in piece 8: the step after a movement's first picture is one refresh, however late that picture was, so the row does not jump. The desktop's end edge and the fade of reduced motion use the same rule. 472 unit tests right.
+  - Pieces 9 and 10 have it too: 5d2a1252c and e9e97ab49. Piece 10's head runs on both processor types: gh-52070633029, gh-52070641891.
+- 2026-12-27T06:45Z Before that:
+  - Piece 5 was repaired after its review (e385a4661): a window opened on a desktop out of sight is told at once that it is hidden, and the check asks the app itself.
+  - Piece 10's random run went red with two of ten seeds. The fault was in the run's own model (an empty last desktop goes as the row comes to rest), not in the compositor; corrected, and both seeds are right.
+  - One line was red once on the build machine: `popup_exit` on GLES at scale 1.5, the picture after a popup's fade. Three repeats alone were right. It is not explained; the hosted run repeats that step three times.
+- 2026-12-27T06:53Z Hosted jobs that ended, all green:
+  - Piece 8 on x86_64 at 6e370215c (gh-52068503779): 471 unit tests, 280 lines of the new steps, 747 of the older ones, ten seeds of the random run.
+  - Piece 10 on arm64 at 681a04c5f (gh-52068512411): 475 unit tests, 372 and 1108 lines, ten seeds.
+  - The trial's pack with the parts of each picture timed (`kit/t629-first-picture` 280461618, not to land): gh-52070740553 and gh-52070750675. No shadow is made while the row moves.
+  - Both pieces ran from before the clock's correction. The heads with it still run.
+- 2026-12-27T06:56Z The shared shadows are handed in: 32d7b9110 on `kit/t629-shadows`, a commit of its own from main.
+  - Green on both processor types (gh-52069794569, gh-52069799811): 468 unit tests and 963 lines in the 20 steps that draw shadows, frames and corners, on both renderers. Not checked: a real screen, and the old build's pictures against the new ones pixel by pixel.

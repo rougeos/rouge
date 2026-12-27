@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """What starts the workflow `kit` is what its `plan` job counts as its own. `on.push.paths` names the files, and
 the step's `kit()` repeats them: one that is there alone starts a run that builds and checks nothing, and is green.
+And what the build job puts beside the native module is what the test jobs are handed (T555).
 
     python3 kit/tests/ci/unittest-lines.py ci.plan kit/tests/ci/plan_test.py
 """
 import os, re, subprocess, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-with open(os.path.join(HERE, "../../../.github/workflows/kit.yml"), encoding="utf-8") as f:
-    WORKFLOW = f.read()
+
+
+def text_of(path):
+    with open(os.path.join(HERE, path), encoding="utf-8") as f:
+        return f.read()
+
+
+WORKFLOW = text_of("../../../.github/workflows/kit.yml")
 
 
 def filter_of(workflow):
@@ -47,6 +54,41 @@ def starts(path, entries):
         if re.fullmatch("".join({"**/": "(.*/)?", "**": ".*", "*": "[^/]*"}.get(p, re.escape(p)) for p in parts), path):
             said = takes
     return said
+
+
+def braces(words):
+    """What bash makes of `a{b,c}`, for each of the words."""
+    out = set()
+    for word in words:
+        head, _, rest = word.partition("{")
+        inner, _, tail = rest.partition("}")
+        out |= {head + part + tail for part in inner.split(",")} if rest else {word}
+    return out
+
+
+def programs(text, folder):
+    """The system helper's programs that a text names in a folder."""
+    return {os.path.basename(p) for p in braces(re.findall(rf"{folder}/(kit-system[\w{{}},-]*)", text))}
+
+
+def without_player(text):
+    return re.sub(r"^ +\S+-fake-player\n", "", text, flags=re.M).replace("power,player}", "power}")
+
+
+class Programs(unittest.TestCase):
+    def handed(self, workflow, job):
+        """The programs that the hand-over names, that the test jobs may run, and that a hosted job may."""
+        upload = re.search(r"name: kit-bin-.*?retention-days", workflow, re.S).group(0)
+        return [programs(upload, "addon"), programs(re.search(r"chmod \+x kit/target/release/vinput.*", workflow).group(0), "addon"),
+                programs(re.search(r"for f in release/vinput.*", job).group(0), "addon")]
+
+    def test_what_the_build_makes_is_handed_on(self):
+        built = programs(re.search(r"install -m 755 (target/release/kit-system.*) \.\./target/addon/", text_of("suite.sh")).group(1), "release")
+        self.assertGreater(len(built), 4)
+        job = text_of("../../../.github/workflows/kit-job.yml")
+        self.assertEqual(self.handed(WORKFLOW, job), [built] * 3)
+        missing = built - {"kit-system-fake-player"}
+        self.assertEqual(self.handed(without_player(WORKFLOW), without_player(job)), [missing] * 3)
 
 
 class Plan(unittest.TestCase):

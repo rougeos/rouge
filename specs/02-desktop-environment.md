@@ -1529,7 +1529,7 @@ The base is built from source on freedesktop-sdk (D18), so the desktop can link 
 
 - fontconfig and FreeType
 - Vulkan loader and Mesa Vulkan drivers, with lavapipe as the software fallback
-- Fonts covering Latin, Arabic, Hebrew, CJK, Devanagari, Thai and colour emoji (Noto was used)
+- Fonts covering Latin, Arabic, Hebrew, CJK, Devanagari, Thai and colour emoji (Noto was used; the emoji font is Noto 3D, D253)
 - AT-SPI (at-spi2-core) for screen readers and for bridging third-party apps
 - An input-method framework; the proofs used fcitx5 with its Chinese add-ons
 - SQLite, unless the framework bundles its own

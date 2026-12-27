@@ -1,12 +1,11 @@
 ---
 id: T1978
 title: Files — Trace the repeated timeout waiting for edited file details
-status: in-progress
+status: done
 owner: Files cache reviewer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:58Z
-blocked: Waiting for the combined checks in 52069364401 and the matching test on main.
+updated: 2026-12-27T07:09Z
 parent: T1648
 ---
 
@@ -41,3 +40,11 @@ Trace whether the edit was observed, the callback was delivered and the listing 
 - 2026-12-27T06:33Z checked: Review the trace with Kit. Identify any justified repair, or record the missing evidence if the cause remains uncertain.
 - 2026-12-27T06:33Z blocked: Waiting for the combined checks in 52069364401 and the matching test on main.
 - 2026-12-27T06:58Z The macOS arm64 job passed in 22 minutes 31 seconds at 55c3119db. This run did not reproduce a failing poll. The original cause remains unknown. The combined run is still active.
+- 2026-12-27T07:07Z The same detail check passed in the Linux unit logs for 52069364401 in 81 ms on arm64 and 78 ms on x86_64. The macOS job also passed. These results do not explain the original timeout.
+- 2026-12-27T07:09Z unblocked: Kit’s combined run 52069364401 passed and the diagnostic landed.
+- 2026-12-27T07:09Z I verified the signature of 0a4ee3a16 on main and matched the test with both 0f6073938 and the tested branch. The cache and timeout remain unchanged.
+- 2026-12-27T07:09Z done
+
+## Result
+
+The edited file check records the state of the last incomplete poll on timeout. Both Linux unit jobs and macOS passed. The cause of the earlier intermittent failure remains unknown.

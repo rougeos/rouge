@@ -5,7 +5,7 @@ status: in-progress
 owner: t868-tile
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:41Z
+updated: 2026-12-27T06:07Z
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -61,9 +61,9 @@ A closed lid, or choosing Sleep, always wins.
 ## Done when
 
 - [ ] A covered, minimized or locked-away window does not hold the screen; the checks see each of them, and see the time start again when it is covered
-- [ ] The session knows which app holds it, and can stop that app alone
-- [ ] The sign in the menu bar, seen by the owner in a design round, then checked
-- [ ] The portal's request follows the same rule
+- [x] The session knows which app holds it, and can stop that app alone
+- [x] The Control Center's Keep Awake tile names the app that keeps the screen on, as the owner chose in the design round in place of a sign in the menu bar (D241), and is checked
+- [x] The portal's request follows the same rule
 - [ ] A browser playing a video, tried on the laptop: the screen stays on, and turns off after the video is stopped or stopped by the person
 
 ## Log
@@ -184,3 +184,8 @@ A closed lid, or choosing Sleep, always wins.
   - Apps of ours cannot ask to keep the screen on yet: the framework has no call for it.
 - 2026-12-27T02:57Z A tile's menu now ends where the tile ends (54abeea63, gh-52046671489: column check 0 failures, the fault seen). The head waits for the thirty-sixth build to be on main.
 - 2026-12-27T03:41Z main (2446c6049) merged into kit/t868-tile, head 0f46ddbbd; post-merge checks pass (gh-52050958349). Handed in for the thirty-seventh build.
+- 2026-12-27T06:07Z checked: The session knows which app holds it, and can stop that app alone
+- 2026-12-27T06:07Z checked: The portal's request follows the same rule
+- 2026-12-27T06:07Z reworded item 3 of 'Done when'; it was: The sign in the menu bar, seen by the owner in a design round, then checked
+- 2026-12-27T06:07Z checked: The Control Center's Keep Awake tile names the app that keeps the screen on, as the owner chose in the design round in place of a sign in the menu bar (D241), and is checked
+- 2026-12-27T06:07Z On main since the thirty-seventh (4f569dfb7), both types green (52063484842, 52063482435). Open: the check for a minimized window and one behind the lock, and a browser's video on the laptop.
