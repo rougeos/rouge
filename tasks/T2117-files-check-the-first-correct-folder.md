@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-structure-review
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T15:41Z
+updated: 2026-12-27T15:51Z
+blocked: Waiting for the coordinated OS slot and installed review by the Apps coordinator. No installed session used in preparation.
 parent: T2111
 ---
 
@@ -17,7 +18,7 @@ Compare cold starts with reactivation and small folders with a 12,000-entry fold
 
 ## Done when
 
-- [ ] Verify that cold and retained launches can record the requested and old rows on a common clock with no personal names. Check the procedure with controlled data.
+- [x] Verify that cold and retained launches can record the requested and old rows on a common clock with no personal names. Check the procedure with controlled data.
 - [ ] Run on an installed image, record the actual renderer and report both first presentation and first correct listing, including misses. State what the observation cannot prove.
 
 ## Log
@@ -26,3 +27,14 @@ Compare cold starts with reactivation and small folders with a 12,000-entry fold
 - 2026-12-27T15:40Z started
 - 2026-12-27T15:40Z Tracing the installed Files launcher and T1441 timing path. Preparing an offline check with generated inputs and existing T2003 evidence. The installed slot stays with OS and Apps coordination.
 - 2026-12-27T15:41Z OS can run one reviewed script inside the test account on an installed image. Use one disposable folder with no network or elevated permissions. Finish within eight minutes including cleanup. Separate verdicts from private measurements. OS will record the machine state before and after.
+- 2026-12-27T15:45Z The installed kit-react launcher preserves KIT_FIRST_ROWS. Files is a kept service and a caller does not pass this variable to its running owner. The record must begin on the Files unit itself.
+  - T2003 used a headless compositor close operation. Installed sessions refuse that operation. Checking an isolated route without enabling test input.
+- 2026-12-27T15:48Z The offline reader reproduced 8 cold and 8 retained hosted openings from T2003. It kept 64 frame records including 4 without display time and one sequence gap. Five final frames arrived after the settle check.
+  - Generated 4 and 12,000 entry examples distinguish old and mixed rows, invisible rows, empty slots and missed presentation. Foreign keys, extra openings and reversed clocks are rejected.
+  - OS can close via the normal control. Preparing an isolated Files-only runtime environment with generated Home and a private app database.
+- 2026-12-27T15:51Z Prepared build/t2117/rows.py for OS. Mac replay matched all T2003 openings, with generated positive and negative controls. The separate offline rehearsal passed success, stale rows, a pre-existing override and interruption without calling a service.
+  - Both requests use the installed Open call. The check measures from just before each caller starts on the same wall clock, with a monotonic cross-check. It checks the saved target in a copy of the generated database, the owner across a normal close and the new opening.
+  - The recorder checks visible whole keys and the total count. It cannot verify glyphs, occlusion or rows offscreen. Logging adds cost. Renderer changes are recorded separately from frame times. Installed verification remains open.
+- 2026-12-27T15:51Z checked: Verify that cold and retained launches can record the requested and old rows on a common clock with no personal names. Check the procedure with controlled data.
+- 2026-12-27T15:51Z blocked: Waiting for the coordinated OS slot and installed review by the Apps coordinator. No installed session used in preparation.
+- 2026-12-27T15:51Z I read the launcher, checked how the generated app folders are resolved, replayed 16 recorded launches and verified the stale, pre-existing override, interruption and normal rehearsals. Sent the reviewed script to OS. Only the installed check is outstanding.
