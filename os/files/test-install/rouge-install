@@ -1882,7 +1882,7 @@ def stored_data(what, name, digest):
 def own_system():
     """The system that runs, as this stick's store has it: (its name there, the
     composefs digest on the signed command line, its config's sha256, what it
-    is called). bootc knows its manifest."""
+    is called). bootc knows its manifest, and names it by that in the store."""
     r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
     try:
         image = json.loads(r.stdout)["status"]["booted"]["image"]
@@ -1893,10 +1893,11 @@ def own_system():
     except (ValueError, KeyError, TypeError):
         raise Refuse("this system's own image cannot be read, so it cannot be installed without the network",
                      detail=(r.stderr or r.stdout).strip()[-400:])
-    data, why = stored_data("manifest", f"@{manifest}", manifest.removeprefix("sha256:"))
+    name = f"localhost/bootc-{manifest}"
+    data, why = stored_data("manifest", name, manifest.removeprefix("sha256:"))
     if data is None:
         raise Refuse(STICK_DAMAGED, detail=why)
-    return f"@{manifest}", said[0][1], json.loads(data)["config"]["digest"].removeprefix("sha256:"), \
+    return name, said[0][1], json.loads(data)["config"]["digest"].removeprefix("sha256:"), \
         f"this system's own ({printable(called)})"
 
 
@@ -1922,8 +1923,8 @@ def check_stored(name, verity, digest, called, arch):
     ok, why = check_image_info({"Architecture": c.get("architecture"), "Labels": c.get("config", {}).get("Labels")}, None, arch)
     if not ok:
         raise Refuse(STICK_DAMAGED, detail=f"{called}: {why}")
-    # Here a digest means the config's, not the manifest's as above.
-    r = sh("bootc", *STORE, "compute-id", "--bootable", f"@sha256:{digest}", check=False, limit=PROXY_SECONDS)
+    # By its name: given the config's digest, this would read every layer whole.
+    r = sh("bootc", *STORE, "compute-id", "--bootable", name, check=False, limit=PROXY_SECONDS)
     if r.returncode or r.stdout.strip() != verity:
         raise Refuse(STICK_DAMAGED, detail=f"{called}, in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
                                            f"the command line's digest: {verity}")

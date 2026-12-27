@@ -432,8 +432,10 @@ def damaged():
     """One byte of the standard system is damaged, and the person is quick."""
     got, why = call("Probe")
     disk = {d["serial"]: d for d in (got or {}).get("disks", [])}.get("i17-t", {}).get("id")
+    began = time.monotonic()
     got, why = call("Plan", disk=disk)
-    say("a quick person gets a plan", got is not None, why or "planned")
+    took = time.monotonic() - began
+    say("a quick person gets a plan", got is not None and took < 60, f"after {took:.0f} s: {why or 'planned'}")
     _, why = call("Start", plan=(got or {}).get("plan", {}).get("plan", ""))
     s, seen, took = watched(2400)
     percents = [p for _, _, p in seen if p is not None]

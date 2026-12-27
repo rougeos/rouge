@@ -730,7 +730,7 @@ import tempfile
 LAYER = "sha256:" + hashlib.sha256(b"a layer").hexdigest()
 CONFIG = json.dumps({"architecture": "amd64", "config": {"Labels": {"containers.bootc": "1"}},
                      "rootfs": {"diff_ids": [LAYER]}}).encode()
-OWN = {"stored": f"@sha256:{'a' * 64}", "called": "this system's own (x)", "verity": "v" * 64,
+OWN = {"stored": f"localhost/bootc-sha256:{'a' * 64}", "called": "this system's own (x)", "verity": "v" * 64,
        "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
 
 
@@ -2101,7 +2101,7 @@ with tempfile.TemporaryDirectory() as d:
     asked.clear()
     got = second(**own)
     check("the system that runs is known by the command line's digest and its manifest's", got["verity"] == D1
-          and got["config"] == OWN["config"] and got["stored"] == f"@{AT}" and asked == [f"@sha256:{OWN['config']}"]
+          and got["config"] == OWN["config"] and got["stored"] == f"localhost/bootc-{AT}" and asked == [got["stored"]]
           and "this system's own (ghcr.io/x/y:z)" in got["shown"], (got, asked))
     CANNOT = "this system's own image cannot be read"
     for what, change, want in (
