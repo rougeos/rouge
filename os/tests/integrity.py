@@ -9004,13 +9004,13 @@ def t_external_disks():
     data = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"  # what other systems give a data partition
     for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
-                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n", "in": ""}.items():
+                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n", "in": "", "plain": ""}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
         if table:
             sh("sfdisk", "-q", img[name], input=table)
-    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01"}
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
         "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01"])
@@ -9050,7 +9050,7 @@ def t_external_disks():
         push_file(v, guest, "/run/g29/external-disks-guest.py")
         g("setup", timeout=600)
         for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET"),
-                              ("bad", "exfat:BAD")):
+                              ("bad", "exfat:BAD"), ("plain", "whole:PLAIN")):
             plug(name)
             g(f"make {serial[name]} {volumes}")
             v.unplug(name)
@@ -9124,6 +9124,17 @@ def t_external_disks():
         # The text files of the design, laid over this start.
         g("setup-again")
         g("files")
+        # The whole eject with the service's own rights, on a good disk and on
+        # one that fails to write.
+        plug("a")
+        g("sequence AAA01 60")
+        v.unplug("a")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("sequence BAD01 80")
+        v.unplug("bad")
+        plug("plain")
+        g("plain")
+        v.unplug("plain")
         plug("a")
         g("form")
         # Single files handed to an app: they end with the opening.
@@ -9171,6 +9182,13 @@ def t_external_disks():
         "grant-works": r"reads: .*", "grant-unread-next": r"ended: .*", "grant-read-next": r"ended: .*",
         "grant-fresh-works": r"reads: .*", "grant-unread-after-fresh": r"ended: .*", "grant-read-after-fresh": r"ended: .*",
         "grant-reopen-name": "new", "grant-fresh-reopened": r"ended: .*", "grant-kept-reopened": r"ended: .*", "grant-newest-works": r"reads: .*",
+        **{f"sequence-{x}-while-open": r"user 850, capabilities 0+; not alone: Device or resource busy" for x in ("aaa01", "bad01")},
+        # A disk with a cache of its own is told to empty it.
+        **{f"{x}-last": rf"user 850, capabilities 0+; alone on number \d+; {end} in .*; (write back, .*: [1-9]\d*|write through, .*)"
+           for x, end in (("sequence-aaa01", "written out"), ("plain", "written out"), ("sequence-bad01", "(not )?written out.*"))},
+        "plain-known": "filesystem", "plain-open": r"ok: .*-p0-\d+.*", "plain-reads": "PLN01-1", "plain-close": r"ok.*", "plain-eject": r"ok.*",
+        "sequence-aaa01-errors": "0", "sequence-bad01-errors": r"[1-9]\d*",
+        "sequence-aaa01-eject": r"ok: .*", "sequence-bad01-eject": r"ok: .*",
         "sleep-rule": "0", "sleep-slept": "1", "swap-slept": "1", "swap-number": r".*: a new attachment", "swap-folder": r"gone; .*",
         "swap-held": r"who.txt from the held folder: (?!BBB01).*",
     }

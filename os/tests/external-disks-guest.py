@@ -393,7 +393,7 @@ def make(serial, *volumes):
     d = disk_of(serial)
     for n, v in enumerate(volumes, 1):
         kind, label = v.split(":")
-        dev = f"/dev/{d}{n}"
+        dev = f"/dev/{d}" if kind == "whole" else f"/dev/{d}{n}"  # whole: no table of partitions
         wait(lambda: os.path.exists(dev))
         if kind == "luks":
             rc, o = sh(f"printf secret | cryptsetup luksFormat -q --label {label} --pbkdf pbkdf2 "
@@ -427,6 +427,10 @@ def internal():
     """A disk inside the computer that nothing uses yet."""
     d = os.path.basename(os.path.realpath("/dev/disk/by-id/virtio-IN01"))
     rc, o = sh(f"mkfs.exfat -L INTERNAL /dev/{d} && udevadm settle")
+    time.sleep(1)
+    known = [props(d).get("ID_FS_USAGE"), sh(f"udevadm trigger --settle /dev/{d}") and props(d).get("ID_FS_USAGE")]
+    say("internal-known", "what is on it, before and after udev looks again", f"{known[0]}, {known[1]}; "
+        + sh(f"blkid -p -o export /dev/{d}")[1].replace("\n", " "))
     wait(lambda: FS in objects().get(f"{UD}/block_devices/{d}", {}), 10, 0.2)
     say("internal-listed", "a disk inside the computer", f"made {rc}, system={objects()[f'{UD}/block_devices/{d}'][BLOCK]['HintSystem']}")
     ask("internal-open", ANN, d, "Mount")
@@ -841,7 +845,9 @@ ENV{{DEVTYPE}}=="disk", ENV{{ID_PART_GPT_AUTO_ROOT_DISK}}!="1", ATTR{{../../../.
 ENV{{ID_FS_USAGE}}!="filesystem", GOTO="g29_end"
 PROGRAM!="/usr/bin/head -c 8 /proc/sys/kernel/random/boot_id", GOTO="g29_end"
 ENV{{G29_LABEL}}="$env{{ID_FS_LABEL_ENC}}"
-ENV{{ID_FS_LABEL_ENC}}="%c-$env{{DISKSEQ}}-p$env{{PARTN}}-$env{{SEQNUM}}"
+ENV{{G29_PLACE}}="0"
+ENV{{PARTN}}=="?*", ENV{{G29_PLACE}}="$env{{PARTN}}"
+ENV{{ID_FS_LABEL_ENC}}="%c-$env{{DISKSEQ}}-p$env{{G29_PLACE}}-$env{{SEQNUM}}"
 LABEL="g29_end"
 ''',
         "/run/polkit-1/rules.d/10-g29.rules": f'''polkit.addRule(function(action, subject) {{
@@ -916,6 +922,47 @@ def form():
     form_close("form-close", f"{d}1")
     again = form_open("form-again", f"{d}1")[1]
     say("form-again-name", "the folder's name at the second opening of the same disk", "new" if again != p else "the same")
+
+
+# What the service's unit will have: its own user, no capability, no root, and of
+# the devices only the disks, to read.
+UNIT = ("-p CapabilityBoundingSet= -p AmbientCapabilities= -p NoNewPrivileges=yes -p ProtectSystem=strict -p PrivateTmp=yes "
+        "-p PrivateNetwork=yes -p RestrictAddressFamilies=AF_UNIX -p DevicePolicy=closed -p 'DeviceAllow=block-sd r' "
+        "-p SystemCallFilter=@system-service -p 'SystemCallFilter=~@privileged' -p SystemCallErrorNumber=EPERM")
+
+
+def last(name, d):
+    """The last step before a disk may be taken out, as the service would do it."""
+    rc, o = sh(f"systemd-run --quiet --wait --pipe --collect --uid={SERVICE} --gid={SERVICE} {UNIT} -- python3 -I {ME} last {d}")
+    say(name, "service: alone on the disk, writes out what is left", o or rc)
+
+
+def sequence(serial, megabytes):
+    """A whole eject as the service would do it, with nothing but its own rights."""
+    d, name = ready(serial), f"sequence-{serial.lower()}"
+    p = form_open(f"{name}-open", f"{d}1")[1]
+    before = errors(d)
+    person(ANN, "sh", f"rm -f {p}/*.bin; sync -f {p}")
+    say(f"{name}-write", f"ann: {megabytes} MB", person(ANN, "big", f"{p}/last.bin", megabytes)[1])
+    last(f"{name}-while-open", d)
+    form_close(f"{name}-close", f"{d}1")
+    last(f"{name}-last", d)
+    say(f"{name}-errors", "errors the disk has reported since it was opened", errors(d) - before)
+    ask(f"{name}-eject", "service", d, "PowerOff")
+    left = wait(lambda: not os.path.exists(f"/sys/block/{d}"), 5)
+    say(f"{name}-gone", "the disk's name after it", "still there" if left is None else "gone")
+
+
+def plain():
+    """A stick without a table of partitions, as many are."""
+    d = ready("PLN01", 0)
+    say("plain-known", "what is on the disk itself", props(d).get("ID_FS_USAGE"))
+    end, p = form_open("plain-open", d)
+    if end == "ok":
+        say("plain-reads", "ann: reads it", person(ANN, "sh", f"cat {p}/who.txt")[1])
+        form_close("plain-close", d)
+    last("plain-last", d)
+    ask("plain-eject", "service", d, "PowerOff")
 
 
 def hand(name, path):
@@ -1166,6 +1213,25 @@ def role_receive(sock, path):
             c.sendall(b"x")
     print(text, flush=True)
     time.sleep(600)
+
+
+def role_last(d):
+    def flushes():
+        return int(read(f"/sys/block/{d}/stat").split()[15])
+    rights = re.search(r"CapEff:\s+(\S+)", read("/proc/self/status"))[1]
+    who, cache = f"user {os.getuid()}, capabilities {rights}", read(f"/sys/block/{d}/queue/write_cache").strip()
+    try:
+        fd = os.open(f"/dev/{d}", os.O_RDONLY | os.O_EXCL)
+    except OSError as e:
+        print(f"{who}; not alone: {os.strerror(e.errno)}")
+        return
+    before, t = flushes(), time.monotonic()
+    try:
+        os.fsync(fd)
+        end = "written out"
+    except OSError as e:
+        end = f"not written out: {os.strerror(e.errno)}"
+    print(f"{who}; alone on number {number(fd)}; {end} in {time.monotonic() - t:.2f} s; {cache}, flushes sent: {flushes() - before}")
 
 
 def role_keep(device):
