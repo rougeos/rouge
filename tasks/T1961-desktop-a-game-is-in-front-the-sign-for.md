@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T05:05Z
+updated: 2026-12-27T15:31Z
 parent: T1668
 ---
 
@@ -34,3 +34,9 @@ It comes after the desktop's first pieces. A game that holds the pointer (T1672)
 - [ ] The desktop knows when a game is in front and tells the base system, and says when it has ended, also when the game or the desktop stops by itself
 - [ ] While it is on, notifications wait and a sign shows it, with a way to turn it off that the owner has seen in a design round
 - [ ] A full screen game's pictures go straight to the screen, measured on a real machine
+
+## Log
+
+- 2026-12-27T15:31Z What the base's half looks like, agreed with its team on 2026-12-27:
+  - The desktop starts one unit of the person's service manager when a game is in front, and stops it when it is not, or when the person turns it off. If the start fails, no sign is shown.
+  - A game pad is no input for the compositor, so somebody who plays with a pad alone would see the screen dim and lock after ten minutes. While the mode is on, the game counts as an app that keeps the screen on, by name in the Keep Awake tile.

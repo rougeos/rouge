@@ -1,11 +1,11 @@
 ---
 id: T2047
 title: Window frame: a title is centered in a window that shows no controls
-status: in-progress
+status: done
 owner: t2024-narrow-title
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T13:23Z
+updated: 2026-12-27T16:40Z
 ---
 
 ## Goal
@@ -33,3 +33,10 @@ Found with T2024, not new: an app's own window with no controls in it (full scre
 - 2026-12-27T13:23Z checked: In an app's own window that shows no controls (full screen, or a title bar of the platform's), a title without a toolbar is centered in the window; with controls it stays as it is
 - 2026-12-27T13:23Z checked: The case own- in the part title-room says so, seen red first
 - 2026-12-27T13:23Z Read whole at 2be1d0a14 and accepted for the forty-second version. The room that balances the controls is kept only while the window shows them; the backend decides it, so that an app renders nothing for it. Full screen and back is checked on our compositor. Not run: full screen on macOS.
+- 2026-12-27T16:40Z done
+
+## Result
+
+On main with the forty-second version (c8de522f3): in a window that shows no controls of its own, a title is centered in the window.
+
+Not run: full screen on macOS.

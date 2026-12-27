@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T14:05Z
+updated: 2026-12-27T16:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,9 @@ Lean: 1
 - 2026-12-27T13:46Z D257 read. Page kit/docs/proposals/command-key.md rewritten on kit/t1796-choice (the switch, Control in our apps, the desktop's shortcuts, steps). No code. Plan sent to kit-coordinator.
 - 2026-12-27T13:58Z Tried (run 52118734277): the portal front end passes a settings namespace of ours and its change signal to an app, also from a Flatpak sandbox. The choice can be told that way. Now the renderer's switch both ways, on the fork's popup-release-grab.
 - 2026-12-27T14:05Z Built on kit/t1796-keyboard-choice (head 97d2864d2): keyboard.json, the helper family and its source in JavaScript, the portal's namespace, the compositor's reading of it; and the renderer's switch both ways as a proposed patch. Being tried now on hosted runners, faults included.
+- 2026-12-27T14:23Z Found: on popups and layer surfaces, with Command chosen, Control with a letter delivers no key (in today's pin). A small renderer patch is proposed beside the switch; its proof is running.
+- 2026-12-27T15:57Z Steps 1 and 2 handed to the coordinator: kit/t1796-keyboard-choice faf1a6ed5 (desktop run 52130785048 green on arm64). The renderer's switch is proven on a window, a popup, a layer surface and with a key held (hosted run 52126330196). Step 3 waits for the coordinator's reading.
+- 2026-12-27T16:03Z Step 1 changes asked for: the compositor reads the key's file on a thread of its own (957cdcdf5), with a check in the keyboard layout step. Desktop run 52134490069 and the fault trial gh-52134521934 are under way. Plan for step 3 sent to the Kit coordinator.
+- 2026-12-27T16:08Z Fault seen caught: with the file also read on the loop (gh-52134521934), the step fails 1, 'the start does not wait for the file' (got control after 1.46 s); the other four T1796 lines pass. Step 3 is written on kit/t1796-live-key (2c702b60c), on the switch's pin for trial; kit run 52135214990.
+- 2026-12-27T16:28Z Desktop run 52134490069 on 957cdcdf5 is green on arm64: compositor parts, portal, scanout and touchpad each end with 0 failed, and the five lines about the key's file pass. x86_64 started by hand: run 52137638682.
+- 2026-12-27T16:44Z Step 2 is on kit/t1796-keyboard-choice (51699f8b0): the pin at command-switches 904cb592, the one call passes true, the license index moved (the new commit changes .rs files only, so no notice changed). Runs: kit 52139605329, switch proof gh-52139586566 (arm64) and gh-52139602421 (x86_64). Step 3 merged with it (3a0eba91d), kit run 52139682590; its first run had not run command-key at all (I had put the part in a shard that does not exist).
