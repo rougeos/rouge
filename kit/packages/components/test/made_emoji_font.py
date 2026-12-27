@@ -1,7 +1,7 @@
 """An emoji font made as a check runs, for the checks that need one with known glyphs and colors:
 simple outlines of our code font (or polygons in their place) as colored layers, under the family
 name the renderer looks for. Its writer, `environment`, gives the app no other system font."""
-import os, struct, tempfile
+import math, os, struct, tempfile
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 FAMILY = "Noto Color Emoji"
@@ -68,7 +68,8 @@ def write(path, chars, layers, colors, polygons={}, ligatures={}, extent=None):
     t[b"glyf"], t[b"hmtx"] = bytes(glyf), bytes(hmtx)
 
     if extent:
-        up, down = (round(v * upem) for v in extent)
+        # Upwards: one that ends on half a pixel in the font it is taken from must round the same way.
+        up, down = (math.ceil(v * upem) for v in extent)
         t[b"hhea"] = t[b"hhea"][:4] + struct.pack(">3h", up, -down, 0) + t[b"hhea"][10:]
         t[b"OS/2"] = t[b"OS/2"][:68] + struct.pack(">3h2H", up, -down, 0, up, down) + t[b"OS/2"][78:]
     if ligatures:

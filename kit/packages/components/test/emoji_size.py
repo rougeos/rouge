@@ -33,8 +33,8 @@ import made_emoji_font  # noqa: E402
 SHOTS = os.path.join(KIT, "tests", "results", "emoji-size")
 SIZES = (12, 13, 14, 16, 20, 24, 28)
 INK = (0, 90, 240)
-SIDE, MIDDLE, WIDE = 0.7, 0.375, 0.6  # in em: how high it is, its middle, and how far to the next
-CELL = 0.6  # in em: a character's width in our code font
+# In em: how high an emoji is, its middle, and how far to the next: our code font's width, as made.
+SIDE, MIDDLE, WIDE = 0.7, 0.375, 1200 / 1950
 
 
 def emoji(size):
@@ -47,7 +47,7 @@ def font():
     face, woman, joiner, rocket, thumb, tone = glyphs
     chars = {0x1F600: face, 0x1F469: woman, 0x200D: joiner, 0x1F680: rocket, 0x1F44D: thumb, 0x1F3FD: tone}
     low, high = MIDDLE - SIDE / 2, MIDDLE + SIDE / 2
-    rectangle = [(0.05, low), (0.05, high), (0.55, high), (0.55, low)]
+    rectangle = [(0.1, low), (0.1, high), (0.5, high), (0.5, low)]
     joined = {(woman, joiner, rocket): face, (thumb, tone): face}
     return chars, {g: [(g, 0)] for g in glyphs}, [(*INK, 255)], {face: rectangle}, joined, (caret_height.ASCENT, caret_height.DESCENT)
 
@@ -124,7 +124,7 @@ def main():
             here, there = letters(rows), letters(plain)
             check(f"emoji-size.line-{n}", high == plain_high and len(rows) == len(plain) and bool(there) and here == there,
                   {"height": high, "without": plain_high, "pixels of the letter": len(there), "differing": len(set(here.items()) ^ set(there.items()))})
-            drawn(f"emoji-size.mono-{n}", f"es-mono-{n}", n, 2 * CELL * n)
+            drawn(f"emoji-size.mono-{n}", f"es-mono-{n}", n, 2 * WIDE * n)
 
         joined, line = seen("es-joined"), seen("es-line-14")
         check("emoji-size.joined", joined == line, {"size": joined[0], "wanted": line[0], "emoji": len(emojis(joined[1]))})

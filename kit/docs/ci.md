@@ -528,6 +528,7 @@ seconds either way; x86_64 gives the same order):
 | `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 | `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
+| `emoji-size` (emoji larger than small text, as the Mac draws them, with the line, the caret and the selection unchanged; T131, added after the measure) | 3 (job gh-52045525758) | 4 |
 | `older-bundle` (an app built as its interface was first published, on today's framework, and four copies spoiled on purpose; T427, added after the measure) | 28 (job gh-51419972221) | 4 |
 | `canvas-focus` (the window of a task's preview: a menu for more than three pages, and which page it opens on; T1616, added after the measure) | 21 on a hosted runner | 5 |
 
