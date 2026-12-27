@@ -3717,6 +3717,20 @@ def comp_log(uid):
     return f"journalctl -b -t rouge-compositor _UID={uid}"
 
 
+def g32_portal_connections(v, user, checks, ev):
+    """G32: os/tests/portal-connection-guest.py, in G3's machine after G24."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "portal-connection-guest.py"),
+              "/run/g3/portal-connection-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/portal-connection-guest.py {user} 2>&1 | tail -1", timeout=200)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:6000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -3826,6 +3840,15 @@ except (ValueError, KeyError, TypeError):
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
+    title32 = "What the portal's front end set for a connection that it made for an app stands"
+    crit32 = ("os/tests/portal-connection-guest.py, as root beside the person's sound servers (task T2057). WirePlumber runs "
+              "with the rule of os/files/sound/50-rouge-portal.conf, whose two files are root's. Two connections with the front "
+              "end's words and rights, one for a picture and one for the cameras, stood in for, as the image's front end offers "
+              "neither yet: the first knows of the made-up source that it was given and of what it needs to read it, the second "
+              "of no source. Both lists are the same with a second source, and after the session manager was started again. The "
+              "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
+              "their no takes it back. Then the sound servers run as the image has them")
+    ev32, checks32 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
@@ -4123,6 +4146,8 @@ except (ValueError, KeyError, TypeError):
         checks24["a program outside the app is refused one too"] = (
             "load=1" in o and "denied" in o.lower() and "g24-host" not in o and "g24-asked" not in o)
         ev24.append(f"--- outside the app\n{o}")
+        # G32, beside the same sound servers.
+        g32_portal_connections(v, user, checks32, ev32)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
@@ -4611,6 +4636,8 @@ except (ValueError, KeyError, TypeError):
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
+    ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
+    record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
 def t_session_anvil():
