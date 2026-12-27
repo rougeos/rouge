@@ -11,6 +11,7 @@ import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { endRun, noteWindows } from "./runs.ts";
 import { handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
@@ -640,7 +641,14 @@ export function releaseWindow(claim: WindowClaim) {
   scheduleFlush();
 }
 
+/** The windows that are open, for a crash of this run (runs.ts): one the person has pressed to close
+ *  is not, even while the app is still asked about it. */
+function noteOpenWindows() {
+  noteWindows([...thread.windows].flatMap((c) => (c.isOpen && !c.isTold && c.id != null ? [c.id] : [])));
+}
+
 function syncWindow() {
+  noteOpenWindows();
   if (process.env.NODE_ENV !== "production" && !saidLoose && loose.size && [...thread.windows].filter((c) => c.isOpen).length > 1) {
     log("[react] an element at the top of the tree is in no <Window>, and the app has several: it is drawn in the first (docs/app-structure.md, \"Several windows\")");
     saidLoose = true;
@@ -691,6 +699,7 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (dropped) traceWindow("dropped", { launches: dropped });
   if (hold === "asked" && claim) {
     claim.isTold = true;
+    noteOpenWindows();
     claim.told();
     return;
   }
@@ -699,6 +708,8 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (claim) {
     claim.isOpen = false;
     claim.isClosed = true;
+    // Before the app's code hears of the close.
+    noteOpenWindows();
   }
   if (keepsProcess && ![...thread.windows].some((c) => c.isOpen)) {
     thread.windowShown = false;
@@ -1229,6 +1240,7 @@ function handle(m: any, traced = false) {
     holdRelease();
     thread.windowClosed = true;
     traceWindow("closing", { reason: m.reason });
+    endRun();
     return runClosing(m.reason, () => host.closingDone?.());
   }
   if (m.t === "error") {
