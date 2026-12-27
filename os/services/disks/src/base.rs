@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT
+//! What the service asks of the computer, and what it gets back. The rules
+//! (disks.rs) know only this; real.rs is the computer, and the tests have one
+//! of their own.
+
+use crate::messages::{Kind, Name, State};
+
+/// Why something that was asked of udisks was not done.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// Something still holds the volume.
+    Busy,
+    NotOpen,
+    /// It said no. The error's name; never its text, which can have a label or
+    /// a folder in it.
+    Refused(String),
+    /// No answer: whether it was done is not known.
+    Lost(String),
+}
+
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Fault::Busy => write!(f, "busy"),
+            Fault::NotOpen => write!(f, "not open"),
+            Fault::Refused(why) => write!(f, "refused: {why}"),
+            Fault::Lost(why) => write!(f, "no answer: {why}"),
+        }
+    }
+}
+
+/// An external disk as it is now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Disk {
+    /// The kernel's number for this plugging in, or this card. None is given
+    /// twice until the computer starts again.
+    pub seq: u64,
+    /// The kernel's name for it, such as sdb: another disk can have it later.
+    pub device: String,
+    pub name: Option<Name>,
+    pub kind: Kind,
+    pub size: u64,
+    /// Where udisks switches it off. None: it cannot, or other disks would go
+    /// with it.
+    pub switch: Option<String>,
+    /// Where udisks opens the tray of an optical drive.
+    pub tray: Option<String>,
+    /// Part of something of the computer's own, such as a RAID, or opened by
+    /// somebody who is no person.
+    pub is_machines: bool,
+    /// In the order of their places. Never empty.
+    pub volumes: Vec<Volume>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Volume {
+    /// The partition's number; 0: the disk itself.
+    pub place: u32,
+    /// udisks' name for it.
+    pub path: String,
+    pub name: Option<Name>,
+    pub file_system: Option<String>,
+    pub size: u64,
+    pub content: Content,
+    /// A switch on the card or the stick, or the disk as a whole.
+    pub is_locked: bool,
+    pub mount: Option<Mount>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    Files,
+    Encrypted,
+    Unreadable,
+}
+
+/// Where a person has it open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mount {
+    /// The short name of their account.
+    pub person: String,
+    pub folder: String,
+    pub is_read_only: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Person {
+    pub uid: u32,
+    /// The short name of the account.
+    pub name: String,
+}
+
+/// Who is there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct People {
+    /// Those with a session that has not ended.
+    pub signed_in: Vec<Person>,
+    pub at_screen: Option<u32>,
+    pub is_locked: bool,
+    /// The computer is being switched off or started again.
+    pub is_shutting_down: bool,
+}
+
+/// How the last of a disk went out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flushed {
+    /// Nothing uses the disk, and it has said that it wrote everything.
+    Done,
+    /// Something still uses it, though no volume is open.
+    Used,
+    Failed,
+}
+
+/// `Held` keeps the disk's name from going to another disk, for as long as it
+/// is there.
+#[allow(async_fn_in_trait)]
+pub trait Base: 'static {
+    type Held;
+
+    /// Until something may be different.
+    async fn changed(&self);
+    /// Every external disk, but the one that the system runs from.
+    async fn disks(&self) -> Result<Vec<Disk>, Fault>;
+    async fn people(&self) -> Result<People, Fault>;
+
+    /// None: that disk is not there any more.
+    async fn hold(&self, disk: &Disk) -> Option<Self::Held>;
+    /// Whether it is that disk still, and not only its name.
+    fn is_there(&self, disk: &Disk, held: &Self::Held) -> bool;
+
+    /// Has a volume looked at again, which gives its next folder a new name.
+    async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
+    /// The folder.
+    async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault>;
+    /// It writes out first, for as long as that takes.
+    async fn close(&self, volume: &Volume) -> Result<(), Fault>;
+    /// Has the disk write out what it holds, with nobody else using it.
+    async fn flush(&self, disk: &Disk) -> Flushed;
+    async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
+    async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
+
+    /// What the disk could not do, counted since it was plugged in. None: this
+    /// kind does not count.
+    fn errors(&self, disk: &Disk) -> Option<u64>;
+    /// Bytes written to it since it was plugged in.
+    fn written(&self, disk: &Disk) -> u64;
+    /// Whether the volume at this folder can only be read now. None: there is
+    /// none.
+    fn is_read_only(&self, folder: &str) -> Option<bool>;
+    /// The number of the kernel's last event about any device.
+    fn last_event(&self) -> u64;
+    /// How long the computer has slept, in milliseconds since its start.
+    fn slept(&self) -> u64;
+    /// A number above every one that an earlier process gave.
+    fn first_number(&self) -> u64;
+
+    /// One person's file, replaced whole. None: not known.
+    fn say(&self, uid: u32, state: Option<&State>);
+}

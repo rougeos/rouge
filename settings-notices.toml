@@ -29,6 +29,7 @@ text = [
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/disks/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
@@ -454,6 +455,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/audio-dsp/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/disks/Cargo.lock"
 ships = true
 keeper = "os"
 

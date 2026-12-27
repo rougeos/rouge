@@ -1,0 +1,88 @@
+# External disks, for the person at the screen (os/services/disks/README.md).
+# The skeleton's unit (os/docs/service.md), without a state folder: it keeps
+# nothing. Where it differs, a line says why.
+[Unit]
+Description=External disks
+Requires=rouge-disks.socket
+After=rouge-disks.socket
+# Each sign-in starts it (os/files/disks-rights), so that its files are there
+# before anybody calls. udisks is started by the first look at it.
+# Without this line, five quick failures leave the service and its socket
+# down until the next start of the machine.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-disks/rouge-disks
+# This start of the computer, for the names of what is plugged in. (The
+# kernel's own file of it is hidden by ProcSubset=.)
+Environment=ROUGE_BOOT=%b
+# Its many threads wait nearly always and need next to nothing. Newer C libraries
+# give each of them a memory area of its own with a page of 2 MB: 64 MB, for a
+# service that uses 2.
+Environment=GLIBC_TUNABLES=glibc.malloc.arena_max=1:glibc.malloc.hugetlb=0
+# However it ended: a file that nobody keeps true says nothing.
+ExecStopPost=/usr/bin/sh -c "rm -f /run/rouge/disks/*/state.json"
+# Its own system user, with a fixed number (os/files/services/users). What
+# this user may do beyond nothing is the base's: os/files/disks-rights.
+User=rouge-disks
+Group=rouge-disks
+UMask=0077
+# No capability at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The file system: read-only; no users' folders; a /tmp of its own.
+ProtectSystem=strict
+# The run folder is read-only but for the one that holds its files. That one
+# is the base's (tmpfiles.d) and not a RuntimeDirectory=, which goes and
+# comes with the service: whoever watches it would be left with nothing.
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge/disks
+ProtectHome=yes
+PrivateTmp=yes
+# Not PrivateDevices=: it opens external disks, to read. The list lets it do
+# that with any disk of these kinds; which ones are external is said by their
+# rights, which udev gives to this group on those alone.
+DevicePolicy=closed
+DeviceAllow=block-sd r
+DeviceAllow=block-sr r
+DeviceAllow=block-mmc r
+# No network, no other IPC, no keyrings of others. It reaches the system bus
+# by its Unix socket.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Only processes in /proc. Not ProtectProc=invisible: the caller check reads
+# the caller's /proc/PID/cgroup, which that hides.
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+# It makes every openat2 fail (os/docs/service.md). Nothing here calls that.
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+# No label or folder of anybody's in a core file.
+LimitCORE=0
+# Its numbers: 50 threads. 34 are made at the start (the main one, the
+# accepting one, and PER_UID + TOTAL = 8 + 24 that serve); up to 16 come and go
+# (FOR_DISKS), each waiting for a disk. And a few to spare, so that one of a
+# library's would not end it. It starts no program.
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=56
+Restart=on-failure
+RestartSec=1

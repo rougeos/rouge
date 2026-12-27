@@ -26,6 +26,10 @@ fn cannot_be_shown(c: char) -> bool {
 }
 
 impl Name {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
     /// None: there is nothing in it to be shown.
     pub fn of(bytes: &[u8]) -> Option<Name> {
         // A label is filled up with spaces or zeros on some file systems.
