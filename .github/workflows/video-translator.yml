@@ -8,6 +8,8 @@ on:
   push:
     branches: [main, 'base/**']
     paths: [os/video-translator/**, '!os/video-translator/**/*.md', .github/workflows/video-translator.yml]
+  # By hand: every conformance film, also those that a push leaves out.
+  workflow_dispatch:
   pull_request:
     paths: [os/video-translator/**, '!os/video-translator/**/*.md', .github/workflows/video-translator.yml]
 
@@ -83,8 +85,9 @@ jobs:
             ${{ runner.temp }}/results/*.stuck
           retention-days: 3
 
-  # Every public conformance film, whole and slice by slice, against what GStreamer gives the virtual
-  # decoder for it. tests/conformance/FORMAT.tsv says how each film ends.
+  # The public conformance films, whole and slice by slice, against what GStreamer gives the virtual
+  # decoder for them. tests/conformance/FORMAT.tsv says how each film ends, and which of them only a run
+  # by hand plays.
   conformance:
     strategy:
       fail-fast: false
@@ -100,14 +103,16 @@ jobs:
         id: films
         run: |
           list=os/video-translator/tests/conformance/${{ matrix.format }}.tsv
-          echo "key=$(grep -v '^#' "$list" | cut -f1-4 | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
-      # H.264's films are some 4 GB, too much of the shared cache: they are fetched each time.
-      - if: matrix.format != 'h264'
+          echo "key=$(grep -v '^#' "$list" | cut -f1-4,11 | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      # Not for a run by hand: H.264's whole list is some 4 GB, too much of the shared cache.
+      - if: github.event_name != 'workflow_dispatch'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/films
           key: conformance-films-${{ matrix.format }}-${{ steps.films.outputs.key }}
       - name: Play them
+        env:
+          ALL: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: os/video-translator/tests/conformance/run ${{ matrix.format }} "$RUNNER_TEMP/results" "$PWD/build/films"
       - name: Keep the results, and what was said of films that did not end as the list says
         if: always()

@@ -11,7 +11,8 @@
 #
 # For a machine that is thrown away afterwards (tests/on-visl).
 # Usage: tests/conformance/run FORMAT FOLDER_FOR_RESULTS FOLDER_OF_FILMS [NAME...]
-# Both folders by their whole path.
+# Both folders by their whole path. ALL=1 plays the whole list; without it, and without names, the
+# films that the list marks "by hand" are left out, and the number of them is printed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 format=$1 out=$2 films=$3
@@ -67,6 +68,12 @@ tried() {
     reason=$(decoded "$name-whole")
 }
 
+all=${ALL:-}
+[ $# = 0 ] || all=1
+# The films to play, and how many the list leaves to a run by hand.
+films() { awk -F'\t' -v all="$all" '!/^#/ && (all || $NF != "by hand")' "tests/conformance/$format.tsv"; }
+left=$(awk -F'\t' -v all="$all" '!/^#/ && !all && $NF == "by hand"' "tests/conformance/$format.tsv" | wc -l)
+
 echo "== films"
 other=0
 declare -A count=()
@@ -86,7 +93,8 @@ while IFS=$'\t' read -r _ file _ _ _ _ _ _ expected _ <&3; do
     printf '%s %-34s %-8s %s\n' "$mark" "$name" "$result" "$reason"
     printf '%s\t%s\t%s\n' "$name" "$result" "$reason" >>"$out/results.tsv"
     [ "$result" = fails ] || rm -f "$out/$name"-*.{trace,log,compared}
-done 3< <(grep -v '^#' "tests/conformance/$format.tsv")
+done 3< <(films)
 for it in "${!count[@]}"; do echo "${count[$it]} $it"; done
 echo "$other not as the list says"
+[ "$left" = 0 ] || echo "$((left)) films of the list were NOT played: a run by hand plays them all"
 exit $((other > 0))

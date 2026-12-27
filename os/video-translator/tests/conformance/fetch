@@ -1,7 +1,8 @@
 #!/bin/bash
 # Fetches the public conformance films of a format that its list names (FORMAT.tsv), each held
 # against its checksum, and takes the film out: tests/conformance/fetch FORMAT FOLDER [NAME...]
-# With names, only those. The folder is outside the repository: a film is never kept in it.
+# With names, only those. Without, and without ALL=1, not those that the list leaves to a run by hand.
+# The folder is outside the repository: a film is never kept in it.
 set -euo pipefail
 list=$(cd "$(dirname "$0")" && pwd)/$1.tsv
 mkdir -p "$2"
@@ -33,6 +34,12 @@ one() { # FOLDER FILE DIGEST STREAM
     fi
 }
 
+films() {
+    awk -F'\t' -v all="$all" '!/^#/ && (all || $NF != "by hand")' "$list"
+}
+all=${ALL:-}
+[ $# = 0 ] || all=1
+
 # Four at a time: one alone takes three quarters of an hour for H.264's films.
 rm -f "$into/.failed"
 running=0
@@ -43,6 +50,6 @@ while IFS=$'\t' read -r folder file digest stream _; do
     one "$folder" "$file" "$digest" "$stream" </dev/null || touch "$into/.failed" &
     running=$((running + 1))
     [ $((running % 4)) != 0 ] || wait
-done < <(grep -v '^#' "$list")
+done < <(films)
 wait
 [ ! -e "$into/.failed" ]

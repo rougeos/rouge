@@ -21,6 +21,16 @@ import sys
 NOT_IN_LIBVA = "libva does not carry it; it is for the order of display, which the player keeps"
 KEPT = "GStreamer leaves out some pictures that this one does not use; we name all that the player lists"
 NOT_LOOKED_UP = "libva does not carry it. Given: 0. The sequence goes with each picture and is not looked up"
+DEFAULT_COUNT = ("libva carries each slice's count only, so the default is known from a slice that states "
+                 "none of its own. Given: 0 where every slice states one, and then it is not used")
+ORDER_CYCLE = ("libva does not carry how order count type 1 works out; the order counts come worked out, in "
+               "the decode parameters. Given: 0. Only a decoder can show that it does not need them")
+# Of these, ours may only be 0, as what is not known.
+NOT_GIVEN = {
+    "num_ref_idx_l0_default_active_minus1", "num_ref_idx_l1_default_active_minus1",
+    "num_ref_frames_in_pic_order_cnt_cycle", "offset_for_ref_frame", "offset_for_non_ref_pic",
+    "offset_for_top_to_bottom_field",
+}
 MAY_DIFFER = {
     "hevc": {
         "sps_max_num_reorder_pics": NOT_IN_LIBVA + ". Given: the most there can be",
@@ -36,8 +46,14 @@ MAY_DIFFER = {
         "level_idc": "libva does not carry it. Given: the least level for the size and the references",
         "constraint_set_flags": "libva does not carry them. Given: what makes the profile Constrained Baseline",
         "seq_parameter_set_id": NOT_LOOKED_UP,
-        "num_ref_idx_l0_default_active_minus1": "libva carries each slice's count only, so it is known "
-        "from a slice that states none of its own; where every slice states one, it is not used",
+        "num_ref_idx_l0_default_active_minus1": DEFAULT_COUNT,
+        "num_ref_idx_l1_default_active_minus1": DEFAULT_COUNT,
+        "num_ref_frames_in_pic_order_cnt_cycle": ORDER_CYCLE,
+        "offset_for_ref_frame": ORDER_CYCLE,
+        "offset_for_non_ref_pic": ORDER_CYCLE,
+        "offset_for_top_to_bottom_field": ORDER_CYCLE,
+        ("v4l2_ctrl_h264_decode_params", "flags"): "the kernel's page does not say what makes a picture a P "
+        "or a B one. Given: by all its slices; GStreamer says neither where the first slice is an I slice",
     },
 }
 # Of these, ours may only be more than theirs.
@@ -219,8 +235,14 @@ def pictures(path, format):
     return [picture for picture, _ in found]
 
 
-def is_reason_true(field, one, other):
+def is_reason_true(format, event, field, one, other):
     """Whether the reason in MAY_DIFFER fits these two values."""
+    if format == "h264" and field in NOT_GIVEN:
+        return one is not None and not any(numbers(one))
+    if format == "h264" and field == "flags" and event.endswith("decode_params"):
+        ours, theirs = ({it for it in (text or "").split("|") if it} for text in (one, other))
+        kinds = {"PFRAME", "BFRAME"}
+        return not theirs & kinds and len(ours & kinds) == 1 and ours - kinds == theirs
     if field not in AT_LEAST:
         return True
     if one is None or other is None:
@@ -254,8 +276,8 @@ def main(format, ours, theirs, *only):
     print(f"fields: {len(compared)}, compared {sum(compared.values())} times")
     wrong = 0
     for (event, field), cases in sorted(different.items()):
-        reason = MAY_DIFFER[format].get(field) or (field == os.environ.get("OPEN_FIELD") and OPEN) or None
-        if unfit := [it for it in cases if not is_reason_true(field, *it[1:])]:
+        reason = MAY_DIFFER[format].get((event, field)) or MAY_DIFFER[format].get(field) or (field == os.environ.get("OPEN_FIELD") and OPEN) or None
+        if unfit := [it for it in cases if not is_reason_true(format, event, field, *it[1:])]:
             reason, cases = None, unfit
         wrong += reason is None
         at, one, other = cases[0]

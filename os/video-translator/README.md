@@ -131,7 +131,9 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - `tests/conformance/run FORMAT FOLDER FILMS`: every public conformance film of a format through the same
   way, whole and slice by slice. `tests/conformance/FORMAT.tsv` names each film with its checksum and says
   how it ends: it passes, it is refused, or it cannot be tried in this way, with the reason.
-  `tests/conformance/fetch` gets the films; none is kept here.
+  `tests/conformance/fetch` gets the films; none is kept here. A push leaves out the refused films that
+  the list marks "by hand", keeping two of each reason, and says how many; a run of the workflow by hand
+  plays the whole list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 - `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER DECODER` makes a folder for a computer with a real decoder, and
@@ -203,7 +205,8 @@ These too, for the same reason as HEVC's:
 | --- | --- |
 | `level_idc` | The least level for the size and the number of references |
 | `constraint_set_flags` | Only what makes the profile Constrained Baseline |
-| `num_ref_idx_l0_default_active_minus1` | The count of a slice that states none of its own, or 0 |
+| `num_ref_idx_l0_default_active_minus1`, `l1` | The count of a slice that states none of its own, or 0 |
+| `num_ref_frames_in_pic_order_cnt_cycle`, `offset_for_ref_frame` and its two like (order count type 1) | 0: the order counts come worked out |
 
 ### H.264: what is refused, and when
 
@@ -232,6 +235,7 @@ On the virtual decoder, by `tests/compare-traces`.
 | `PFRAME` and `BFRAME`, which the documentation does not define | Every film |
 | Sizes of a header's parts leave out the bytes added against start codes | The conformance film `BASQP1_Sony_C`: the first picture's slice headers hold such a byte |
 | `frame_idx` is the number of a long-term reference | Open: no film here has one |
+| Whether a decoder does without order count type 1's offsets | Open: `BAMQ1_JVC_C` and `MR1_BT_A` are such films |
 | Whether `header_bit_size` would count a start code | Open: slices are given without one |
 
 "Full" support of a format means that each public conformance film either passes or is refused,
