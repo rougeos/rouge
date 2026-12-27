@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T10:41Z
+updated: 2026-12-27T11:34Z
 blocked: the eleventh joint branch's full run and landing
 parent: T1558
 ---
@@ -82,3 +82,4 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
   - Not shown: a real Nvidia card, and the product's two images on one stick.
 - 2026-12-27T10:41Z Branch base/one-stick (74e967601) joined to base/joint-11; its run 52088969266 is green: I1 to I9, I15 and I16. Lands with the eleventh.
 - 2026-12-27T10:41Z blocked: the eleventh joint branch's full run and landing
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).

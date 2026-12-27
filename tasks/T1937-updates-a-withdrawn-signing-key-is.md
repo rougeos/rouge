@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T10:18Z
+updated: 2026-12-27T11:34Z
 blocked: In the eleventh joint branch; its full run and the landing are the coordinator's.
 parent: T246
 ---
@@ -52,3 +52,4 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
   - Falling back and going back still work after it, and the machine starts after a power cut at each write.
   - In the eleventh joint branch. What the spec says of when a notice waits is complete now.
 - 2026-12-27T10:18Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).

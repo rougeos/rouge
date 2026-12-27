@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T10:25Z
+updated: 2026-12-27T11:34Z
 blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
 waiting: the owner
 parent: T197
@@ -170,3 +170,4 @@ Lean: 1
   - Joined to the eleventh joint branch as one commit, together with NetworkManager itself (T897).
   - The four Wi-Fi rules are still a question to the owner; the service is built so that each can be changed.
 - 2026-12-27T10:25Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).

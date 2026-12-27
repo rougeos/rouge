@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T11:08Z
+updated: 2026-12-27T11:34Z
 parent: T863
 ---
 
@@ -149,3 +149,10 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Unit tests: 306 passed for the accounts, 54 for the callers' check, 9 for the idle guard.
   - 33 faults put in on purpose: 31 caught, two missed. One has its test since; both are being run again.
   - The root tests are running. Nothing of stage 3 has run on an image yet.
+- 2026-12-27T11:33Z Stage 3 is whole and has the eleventh joint branch in it, with the resizer of T178. The merge had no conflicts.
+  - On the merged code: 306 unit tests of the accounts, 54 of the callers' check and 9 of the idle guard pass, also in a sandbox like the image build's.
+  - All 33 faults put in on purpose are caught.
+  - Two repairs came out of it. One new test asked for root in the accounts file, which the image build's sandbox does not have: it would have failed the build.
+  - An older test of what a secret leaves behind took minutes in a build that is not optimized. It takes seconds now.
+  - The root tests run once on the merged code. Then the branch is pushed for its run.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
