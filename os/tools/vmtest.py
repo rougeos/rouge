@@ -247,10 +247,11 @@ class VM:
             raise RuntimeError(f"{command}: {r['error'].get('desc')}")
         return r["return"]
 
-    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None):
+    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None, disc=False):
         """Plug a USB stick in: IMAGE (raw) with that serial number. With
         WRITE_RATE it takes no more than so many bytes a second; writing to
-        BAD_SECTOR fails. Needs usb=True."""
+        BAD_SECTOR fails. DISC: a drive for optical discs, with IMAGE in it.
+        Needs usb=True."""
         disk = {"driver": "raw", "read-only": read_only,
                 "file": {"driver": "file", "filename": image, "read-only": read_only}}
         if bad_sector:
@@ -261,6 +262,11 @@ class VM:
                                       "limits": {"bps-write": write_rate}})
             disk = {"driver": "throttle", "throttle-group": f"{name}-rate", "read-only": read_only, "file": disk}
         self.qmp("blockdev-add", **{"node-name": name, **disk})
+        if disc:
+            self.qmp("device_add", driver="usb-bot", id=f"{name}-usb", bus="plug.0", serial=serial)
+            self.qmp("device_add", driver="scsi-cd", id=f"{name}-disc", bus=f"{name}-usb.0", drive=name)
+            self.qmp("qom-set", path=f"/machine/peripheral/{name}-usb", property="attached", value=True)
+            return
         self.qmp("device_add", driver="usb-storage", id=f"{name}-usb", bus="plug.0", drive=name,
                  serial=serial, removable=True)
 

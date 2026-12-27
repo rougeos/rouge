@@ -2,10 +2,11 @@
 
 Task T2034. How Files and the desktop see the disks that a person plugs in, open a volume, and eject a disk so that it can be taken out.
 
-**Status: being built.** The interface stands, and so do the base's rules around it. The service `rouge-disks` does not answer yet. It comes to the TEST and dev images first.
+**Status: being tried.** The interface, the base's rules around it and the service `rouge-disks` are written. It is in the TEST and dev images only, until both outside readings are done.
 
 - The interface, with every field and every end: `os/services/disks/com.rougeos.Disks.varlink`. It is the truth where this page and it differ.
 - One line for each of its states and answers, for tests on both sides: `os/services/disks/examples.jsonl`.
+- How the service works, and its threat list: `os/services/disks/README.md`.
 - What the base gives the service: `os/files/disks-rights/`.
 
 ## What to do
@@ -59,6 +60,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - **An eject has no limit in time.** Everything is written out first, which can take minutes on a slow stick. `closing.written` goes up meanwhile. How much is left is not known, so there is no percentage.
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
+- **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. The disk stays on. Say that not everything may be on it; the person can still take it out.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
@@ -69,7 +71,9 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - No formatting, no unlocking of an encrypted disk, no repair.
 - No program can be started from an external disk (`noexec`).
 - A disk in a Thunderbolt or USB4 case is not listed: the disk service under ours counts it as inside the computer. One line in the udev rule would change that. It is left out until there is such a device to try it on.
-- Not tried with real devices yet: card readers, optical discs, the power of USB ports in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
+- An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there.
+- A card in some USB readers looks like a stick. An eject then switches its reader off, and the reader has to be plugged in again.
+- Not tried with real devices yet: card readers, optical drives, the power of USB ports in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
 
 ## Who may do what
 
