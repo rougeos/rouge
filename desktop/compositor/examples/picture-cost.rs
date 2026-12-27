@@ -300,10 +300,10 @@ impl Drop for Folder {
 // ------------------------------------------------------------------ the rounds
 
 /// The first round, the middle one and the worst.
-fn told(mut all: Vec<f64>) -> String {
+fn tell(what: &str, mut all: Vec<f64>) {
     let first = all.first().copied().unwrap_or_default();
     all.sort_by(f64::total_cmp);
-    format!("{:7.1} {:7.1} {:7.1}", first, all[all.len() / 2], all[all.len() - 1])
+    println!("{what:<52}{first:8.1}{:8.1}{:8.1}", all[all.len() / 2], all[all.len() - 1]);
 }
 
 fn pack(px: &[u8]) -> Vec<u8> {
@@ -377,7 +377,7 @@ fn renderer() -> Fails<(GlesRenderer, bool)> {
 fn main() -> Fails<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
-    let rounds: usize = arg("--rounds").map_or(Ok(7), |v| v.parse())?;
+    let rounds: usize = arg("--rounds").map_or(Ok(5), |v| v.parse())?;
     let rest = Duration::from_millis(arg("--rest").map_or(Ok(700), |v| v.parse())?);
     let mut counts: Vec<usize> = arg("--counts").unwrap_or("1,5,20".into()).split(',').map(str::parse).collect::<Result<_, _>>()?;
     let (w, h) = arg("--size").unwrap_or("2976x1956".into()).split_once('x').map(|(w, h)| Ok::<_, std::num::ParseIntError>((w.parse::<i32>()?, h.parse::<i32>()?))).ok_or("--size WxH")??;
@@ -408,7 +408,9 @@ fn main() -> Fails<()> {
 
     let half: Size<i32, Buffer> = (w / 2, h / 2).into();
     for shows in [Shows::Text, Shows::Photo] {
-        let what = if shows == Shows::Text { "text" } else { "photographs" };
+        let what = if shows == Shows::Text { "text" } else { "photographs, the worst case" };
+        // Fewer of what writes much.
+        let rounds = if shows == Shows::Text { rounds } else { rounds.min(3) };
         for &count in &counts {
             let mut windows = vec![];
             for n in 0..count {
@@ -428,7 +430,7 @@ fn main() -> Fails<()> {
             }
             // SAFETY: the context is current.
             r.with_context(|gl| unsafe { gl.Finish() })?;
-            println!("\n== {count} window{} of {what}{:>25} first  middle   worst (ms)", if count == 1 { "" } else { "s" }, "");
+            println!("\n{:<52}{:>8}{:>8}{:>8}", format!("== {count} window{} of {what} (ms)", if count == 1 { "" } else { "s" }), "first", "middle", "worst");
 
             // The copy says the same whatever is shown, so once.
             let mut px: Vec<Vec<u8>> = vec![];
@@ -450,10 +452,10 @@ fn main() -> Fails<()> {
                                 return Err(format!("{whose}, {how}: another picture than before").into());
                             }
                         }
-                        println!("copy, {how}, {whose:<22}{:>4}{}", "", told(all.iter().map(|t| t.all).collect()));
+                        tell(&format!("copy, {how}, {whose}"), all.iter().map(|t| t.all).collect());
                         if order == Order::AllAtOnce {
-                            println!("    handed to the card {:>27}{}", "", told(all.iter().map(|t| t.asked).collect()));
-                            println!("    the first one here {:>27}{}", "", told(all.iter().map(|t| t.first).collect()));
+                            tell("    handed to the card", all.iter().map(|t| t.asked).collect());
+                            tell("    the first one here", all.iter().map(|t| t.first).collect());
                         }
                     }
                 }
@@ -468,7 +470,7 @@ fn main() -> Fails<()> {
                     packed = on_threads(&px, threads, |_, p| pack(p));
                     all.push(ms(from));
                 }
-                println!("pack, {threads} thread{:<39}{}", if threads == 1 { " " } else { "s" }, told(all));
+                tell(&format!("pack, {threads} thread{}", if threads == 1 { "" } else { "s" }), all);
             }
             println!("    in all {:.1} MB, from {:.0} MB", packed.iter().map(Vec::len).sum::<usize>() as f64 / 1e6, (count * bytes(half)) as f64 / 1e6);
 
@@ -488,8 +490,8 @@ fn main() -> Fails<()> {
                     folder.sync()?;
                     syncs.push(ms(from));
                 }
-                println!("write, {what:<39}{}", told(writes));
-                println!("    its sync {:>37}{}", "", told(syncs));
+                tell(&format!("write, {what}"), writes);
+                tell("    its sync", syncs);
             }
 
             for (is_synced, how) in [(true, "with its sync"), (false, "without a sync")] {
@@ -501,8 +503,8 @@ fn main() -> Fails<()> {
                     frees.push(free);
                     alls.push(all);
                 }
-                println!("ALL OF IT, {how:<35}{}", told(alls));
-                println!("    the desktop's thread is free after {:>11}{}", "", told(frees));
+                tell(&format!("ALL OF IT, {how}"), alls);
+                tell("    the desktop's thread is free after", frees);
             }
         }
     }

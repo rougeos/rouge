@@ -9,8 +9,8 @@ Unpack the pack that `job.sh` makes, and as the person who is signed in:
     ./run.sh
 
 About three minutes. No root, nothing installed; no screen, session or setting is touched. It draws
-with this machine's card into pictures of its own, and writes at most 100 MB into a folder of its own
-in the person's cache folder, which it removes at the end. Close what else is heavy, and keep the
+with this machine's card into pictures of its own, and writes into a folder of its own in the person's
+cache folder, at most 100 MB at a time and about 2 GB in all, and removes it at the end. Close what else is heavy, and keep the
 machine on mains power.
 
 Send back `out/report.txt`, by message only. It names the card and the processor, and no person,
