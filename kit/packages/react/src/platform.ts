@@ -491,19 +491,40 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   return db;
 }
 
-/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). node:sqlite cannot set it, so
- *  our native module does, loaded into this one connection as SQLite's extension
- *  (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before anyone has the database.
- *  Throws if the switch could not be set. */
+/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). */
 function keepLog(mod: any, raw: any) {
   if (isBun) {
     raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
     return;
   }
+  loadOwn(raw, "sqlite3_extension_init");
+}
+
+/** Sets what node:sqlite cannot: our native module, loaded into this one connection as SQLite's
+ *  extension, does at `entry` (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before
+ *  anyone has the database. Throws if it could not be set. */
+function loadOwn(raw: any, entry: string) {
   try {
-    raw.loadExtension(addonPath());
+    raw.loadExtension(addonPath(), entry);
   } finally {
     raw.enableLoadExtension(false);
+  }
+}
+
+/** The `user_version` of the database at `path`, what its log holds included, with the file, its log
+ *  and their folder left as they are. Undefined where there is no file. */
+export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // A log that is there is left: the close would write it into the file.
+    if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
+    raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
+    return Number(raw.prepare("PRAGMA user_version").get().user_version);
+  } finally {
+    raw.close();
   }
 }
 
