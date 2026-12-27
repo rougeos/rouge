@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:52Z
+updated: 2026-12-27T07:13Z
 parent: T118
 ---
 
@@ -54,6 +54,9 @@ Check which background jobs still serve current work when memory pressure delays
   - The warning cleared before the job ended. By 06:50 UTC the VM helper’s footprint was 4.0 GiB. The 42 shared listeners used about 650 MiB. No stalled job found. Compare the next real unpack with the soft threshold.
 - 2026-12-27T06:52Z Two finished Kit jobs appeared live at 06:51 UTC because their recorded process numbers were in use again. One belonged to an active Kit listener, the other to a different program. Neither old job occupied memory. I verified the programs and listener names, left both running and alerted Kit.
   - A listener entry alone is insufficient evidence for cleanup. All four current Apps subscriptions matched their programs and names.
+- 2026-12-27T07:07Z A Files trial stopped before starting at the host’s warning level at 07:04 UTC. By 07:04:48 swap writes had increased by 2.83 GiB since 06:58. Pressure was normal again and writes held steady through 07:06:41. The trial then passed.
+  - OS identified an older test disk builder for T1980. I found no 6 GiB threshold in effect. OS will use the updated builder on its remaining branches before unpacking the next image. The comparison with the threshold remains pending.
+- 2026-12-27T07:13Z At 07:12 UTC 38 shared listeners used about 609 MiB combined, including compressed memory. Both Apps subscription pairs were listening. The running virtual machine shared its parent with an active test in the heavy queue. Pressure was normal. No further cleanup indicated.
 
 ## Result
 

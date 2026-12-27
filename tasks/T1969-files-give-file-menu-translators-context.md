@@ -1,12 +1,11 @@
 ---
 id: T1969
 title: Files — Give File menu translators context and stage the language files
-status: in-progress
+status: done
 owner: Files catalog agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:33Z
-blocked: Waiting for Kit’s joint run on both targets and comparison with main.
+updated: 2026-12-27T07:09Z
 parent: T1924
 ---
 
@@ -19,7 +18,7 @@ Update the offline instructions to include the generated catalogs. Keep both tra
 ## Done when
 
 - [x] Generate both catalogs from the current sources. Preserve all existing translations, check that the menu and kind have distinct IDs and useful context and that no message is stale, missing or broken.
-- [ ] Stage a private copy from the documented commands and verify that the bundle can find both catalogs. Check the result with Kit and verify the change on main.
+- [x] Stage a private copy from the documented commands and verify that the bundle can find both catalogs. Check the result with Kit and verify the change on main.
 
 ## Log
 
@@ -40,3 +39,11 @@ Update the offline instructions to include the generated catalogs. Keep both tra
   - The name column kept the initial book emoji and final.txt visible in every window. The accessibility tree had the same full generated name each time. The build took 363 ms and the command took three seconds after 33 seconds of preparation. The full run and main comparison are separate.
 - 2026-12-27T06:28Z The arm64 unit checks passed on 5bf396b51. The combined run remains open. The Now Playing check could not find its test player on arm64. I notified Kit.
 - 2026-12-27T06:33Z The signed change 7ee572619 in Kit’s second combined run matches the Files tree I reviewed. Only T1978’s test diagnostic follows it. Run 52069364401 at 55c3119db includes the repair for the missing test player.
+- 2026-12-27T07:09Z unblocked: Kit run 52069364401 passed both Linux targets. The reviewed Files catalogs are on main.
+- 2026-12-27T07:09Z I verified c5eeac4b6’s signature. The Files tree there matches 515e8492a. The only later Files change in this group is T1978’s test diagnostic. Both apps on main at 0a4ee3a16 match the tested branch.
+- 2026-12-27T07:09Z checked: Stage a private copy from the documented commands and verify that the bundle can find both catalogs. Check the result with Kit and verify the change on main.
+- 2026-12-27T07:09Z done
+
+## Result
+
+Translators can distinguish the File menu from the file kind. The staging instructions include both draft catalogs. Verified the private staging and the three Linux arm64 language examples. Installed image delivery is separate in T1966.

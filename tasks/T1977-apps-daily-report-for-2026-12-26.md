@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:57Z
+updated: 2026-12-27T07:13Z
 parent: T118
 ---
 
@@ -25,6 +25,8 @@ Compare today’s board with what reached main. Put the visible changes, decisio
 - 2026-12-27T06:20Z checked: Check the day’s evidence, the order of the inbox and the distinction between landed work and proposals. Publish the report and verify the signed change.
 - 2026-12-27T06:20Z done
 - 2026-12-27T06:57Z Updated the evening results for Favorites, the stopped copy comparison, Software icon reads and the measured cost of unpacking an image. I verified all 25 decision references and the 22 waiting entries against the board again. The trial and pending Kit check stay in progress.
+- 2026-12-27T07:13Z Verified the three Apps changes in Kit’s 38th group on main. Updated the report to separate these from the simulated Files and Settings checks and the pending Software icon work.
+  - All 25 decision references and 22 waiting entries match the board and main. Each task in the landed section has a result for today.
 
 ## Result
 
