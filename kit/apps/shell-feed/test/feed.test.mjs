@@ -25,6 +25,16 @@ if (process.argv[2] === "area") {
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   sayMotion(true);
   askForDesktopEdge(392);
+} else if (process.argv[2] === "lock") {
+  globalThis.__kitShellFeed = 3;
+  const { askForLock, watchCanLock } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  // Before any line: nothing is ordered.
+  say("sent", askForLock());
+  say("at first", watchCanLock((canLock) => {
+    say("canLock", canLock);
+    say("sent", askForLock());
+  }).now ?? null);
 } else if (process.argv[2] === "desktops") {
   globalThis.__kitShellFeed = 3;
   const { askForDesktop, watchDesktops } = await import("../src/index.ts");
@@ -159,6 +169,13 @@ if (process.argv[2] === "area") {
       ["awake", null],
     ]);
     assert.equal(back, '{"awake":"stop","id":"org.example.Film"}\n{"awake":"allow","id":"org.example.Film"}\n{"awake":"hold","seconds":3600}\n{"awake":"hold","seconds":0}\n');
+  });
+
+  test("the screen is ordered locked only while the compositor says it can be (T2200)", async () => {
+    const lines = [{ feed: 1 }, { focus: null }, { focus: null, canLock: true }, { focus: null, canLock: false }].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "lock");
+    assert.deepEqual(saw, [["sent", false], ["at first", null], ["canLock", false], ["sent", false], ["canLock", true], ["sent", true], ["canLock", false], ["sent", false]]);
+    assert.equal(back, '{"lock":"now"}\n');
   });
 
   test("a feed of another version is not read", async () => {

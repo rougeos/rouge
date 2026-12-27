@@ -11,12 +11,17 @@
 // Cut takes away the space the context menu is on, and so the menu with it.
 // With APP_STRIPES set it is instead the window behind (test/popup_blur.py): narrow stripes of red
 // and blue, sharp where nothing blurs them. With APP_SCROLL set, the button at the bottom right opens a popover with a
-// list that scrolls instead (a menu cannot scroll yet).
+// list that scrolls instead (a menu cannot scroll yet). With APP_FIELD set, it opens a popover with
+// text fields: one there at once, a secure one that arrives a moment later, and some in the rows
+// of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
+// one that closes as the focus leaves it, from which Inner, as it closes, opens a second popover with a field.
+// Plain opens one whose two fields ask for no focus. The window has a field of its own. Buttons and
+// Listed open one each whose first focus is a button, and a list.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, usePassword } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, Popover, Select, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, Popover, Select, TextInput, List, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -39,6 +44,11 @@ const WIDER_AFTER_MS = 4500;
 const STRIPES = Array.from({ length: 100 }, (_, i) => i);
 // The popover's list: more than it shows, so that a flick glides.
 const ROWS = Array.from({ length: 200 }, (_, i) => i);
+// The second field of APP_FIELD's popover is there this long after the press that opens it.
+const LATE_AFTER_MS = 2000;
+const FIELD_ROWS = [0, 1, 2];
+const LISTED = [{ id: "a", title: "Ash" }, { id: "b", title: "Birch" }];
+const SECRET = "b".repeat(20);
 // Tick counts TICKS times, one every TICK_MS.
 const TICK_MS = 50;
 const TICKS = 80;
@@ -111,6 +121,12 @@ const Top = tiwi.view`
   gap-2
 `;
 
+const FocusArea = tiwi.view`
+  flex
+  flex-col
+  gap-2
+`;
+
 const Target = tiwi.view`
   flex
   flex-col
@@ -165,6 +181,11 @@ const Blue = tiwi.view`
   bg-[#0000ff]
 `;
 
+const Tall = tiwi.view`
+  h-32
+  w-48
+`;
+
 //
 // Component.
 //
@@ -183,6 +204,23 @@ const App: FC = () => {
   const [isCut, setIsCut] = useState(false);
   const [ticks, setTicks] = useState(0);
   const [isScrollOpen, setIsScrollOpen] = useState(false);
+  const [isFieldOpen, setIsFieldOpen] = useState(false);
+  const [isLate, setIsLate] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [isBareOpen, setIsBareOpen] = useState(false);
+  const [isOuterOpen, setIsOuterOpen] = useState(false);
+  const [isInnerOpen, setIsInnerOpen] = useState(false);
+  const [inner, setInner] = useState("");
+  const [told, setTold] = useState("");
+  const [isPlainOpen, setIsPlainOpen] = useState(false);
+  const [plain, setPlain] = useState("");
+  const [windowTyped, setWindowTyped] = useState("");
+  const [isButtonsOpen, setIsButtonsOpen] = useState(false);
+  const [buttonsTold, setButtonsTold] = useState("");
+  const [isListedOpen, setIsListedOpen] = useState(false);
+  const [listedTold, setListedTold] = useState("");
+  const [innerTold, setInnerTold] = useState("");
+  const asked = usePassword();
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
     clearInterval(timer.current);
@@ -201,6 +239,11 @@ const App: FC = () => {
     setPicked(value);
     setIsCut(value === "cut");
   };
+  const openFields = (): void => {
+    setTold("");
+    setIsFieldOpen(true);
+    setTimeout(() => setIsLate(true), LATE_AFTER_MS);
+  };
   return (
     <Page>
       <Top>
@@ -214,6 +257,21 @@ const App: FC = () => {
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
+      {process.env.APP_FIELD && (
+        <Top>
+          <Button testID="bare" onPress={() => setIsBareOpen(true)}>Bare</Button>
+          <Button testID="outer" onPress={() => setIsOuterOpen(true)}>Outer</Button>
+          <Button testID="plain" onPress={() => setIsPlainOpen(true)}>Plain</Button>
+          <Out id="out-window" v={windowTyped} />
+        </Top>
+      )}
+      {process.env.APP_FIELD && (
+        <Top>
+          <Button testID="buttons" onPress={() => setIsButtonsOpen(true)}>Buttons</Button>
+          <Button testID="listed" onPress={() => setIsListedOpen(true)}>Listed</Button>
+        </Top>
+      )}
+      {process.env.APP_FIELD && <TextInput label="Window" testID="field-window" spelling="off" onChange={setWindowTyped} />}
       {!isCut && (
         <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
           <Target>
@@ -225,7 +283,85 @@ const App: FC = () => {
         <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Button testID="tick" onPress={tick}>Tick</Button>
         <Out id="out-ticks" v={ticks} />
-        {process.env.APP_SCROLL ? <Button testID="edge" onPress={() => setIsScrollOpen(true)}>Edge</Button> : <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />}
+        {process.env.APP_FIELD ? (
+          <Button testID="edge" onPress={openFields}>Edge</Button>
+        ) : process.env.APP_SCROLL ? (
+          <Button testID="edge" onPress={() => setIsScrollOpen(true)}>Edge</Button>
+        ) : (
+          <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />
+        )}
+        {isFieldOpen && (
+          <Popover label="Fields" anchor="edge" onClose={() => setIsFieldOpen(false)}>
+            {/* Inside: what is outside a popover is not in the tree while it is open. */}
+            <Out id="out-typed" v={typed} />
+            {/* What the app is told of the first field's focus: + as it takes it, - as it loses it. */}
+            <Out id="out-told" v={told} />
+            <FocusArea onFocusWithin={(isWithin) => setTold((before) => before + (isWithin ? "+" : "-"))}>
+              <TextInput label="Name" testID="field-first" shouldAutoFocus spelling="off" onChange={setTyped} />
+            </FocusArea>
+            {/* What is typed here is never shown: only whether it is what the check types. */}
+            {isLate && <TextInput label="Secret" isSecure testID="field-late" onChange={(v) => setTyped(`secret:${v.length}:${v === SECRET}`)} />}
+            <Scroller>
+              <Rows>
+                {FIELD_ROWS.map((i) => <TextInput key={i} label={`Row ${i}`} testID={`field-row-${i}`} spelling="off" onChange={setTyped} />)}
+              </Rows>
+            </Scroller>
+            {/* Asked for by the app, as `Tx::focus` does. */}
+            <Button testID="focus-asked" onPress={() => asked.focus()}>Ask</Button>
+            <TextInput label="Asked" isSecure password={asked} testID="field-asked" />
+            <Out id="out-asked" v={asked.isEmpty ? "empty" : "some"} />
+          </Popover>
+        )}
+        {isPlainOpen && (
+          <Popover label="Plain" anchor="plain" onClose={() => setIsPlainOpen(false)}>
+            <Out id="out-plain" v={plain} />
+            <TextInput label="One" testID="field-one" spelling="off" onChange={(v) => setPlain(`one:${v}`)} />
+            <TextInput label="Two" testID="field-two" spelling="off" onChange={(v) => setPlain(`two:${v}`)} />
+          </Popover>
+        )}
+        {isButtonsOpen && (
+          <Popover label="Buttons" anchor="buttons" onClose={() => setIsButtonsOpen(false)}>
+            <Out id="out-buttons-told" v={buttonsTold} />
+            <FocusArea onFocusWithin={(isWithin) => setButtonsTold((before) => before + (isWithin ? "+" : "-"))}>
+              <Button testID="in-buttons">In</Button>
+            </FocusArea>
+          </Popover>
+        )}
+        {isListedOpen && (
+          <Popover label="Listed" anchor="listed" onClose={() => setIsListedOpen(false)}>
+            <Out id="out-listed-told" v={listedTold} />
+            <FocusArea onFocusWithin={(isWithin) => setListedTold((before) => before + (isWithin ? "+" : "-"))}>
+              {/* A list takes its height from what is around it, and one of no height no focus. */}
+              <Tall>
+                <List testID="listed-list" label="Trees" items={LISTED} shouldAutoFocus />
+              </Tall>
+            </FocusArea>
+          </Popover>
+        )}
+        {isBareOpen && (
+          <Popover label="Bare" anchor="bare" onClose={() => setIsBareOpen(false)}>
+            <Readout>Bare</Readout>
+          </Popover>
+        )}
+        {isOuterOpen && (
+          <Popover label="Outer" anchor="outer" onClose={() => setIsOuterOpen(false)}>
+            <FocusArea onFocusWithin={(isWithin) => !isWithin && setIsOuterOpen(false)}>
+              <TextInput label="Outer" testID="field-outer" shouldAutoFocus spelling="off" />
+              {/* It leaves as the other opens: in a surface of its own it does not lose its focus to another
+                  popover, which would not get the keyboard while this one holds it. */}
+              <Button testID="open-inner" onPress={() => { setIsOuterOpen(false); setIsInnerOpen(true); }}>Inner</Button>
+            </FocusArea>
+          </Popover>
+        )}
+        {isInnerOpen && (
+          <Popover label="Inner" anchor="edge" onClose={() => setIsInnerOpen(false)}>
+            <Out id="out-inner" v={inner} />
+            <Out id="out-inner-told" v={innerTold} />
+            <FocusArea onFocusWithin={(isWithin) => setInnerTold((before) => before + (isWithin ? "+" : "-"))}>
+              <TextInput label="Inner" testID="field-inner" shouldAutoFocus spelling="off" onChange={setInner} />
+            </FocusArea>
+          </Popover>
+        )}
         {isScrollOpen && (
           <Popover label="Rows" anchor="edge" onClose={() => setIsScrollOpen(false)}>
             <Scroller>
