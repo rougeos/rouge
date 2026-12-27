@@ -5,8 +5,8 @@ status: in-progress
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T02:20Z
-blocked: the eighth joint branch on main: the branch is read and accepted, and pushes after it
+updated: 2026-12-27T05:17Z
+blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 parent: T322
 ---
 
@@ -38,3 +38,6 @@ It waits for the joint branch, since the updater's guess of the room it needs ch
   - The updater still insists on the compressed size only. That is enough: the disk keeps 4 GiB free for the system, and a whole new version writes 3.6 GB.
 - 2026-12-27T01:56Z Added: the job that moves the old lab name is taken out here, with its lines in the pages. The test PC follows the public development image since 2026-12-27; the tool that moves a name stays, for the public one.
 - 2026-12-27T02:20Z blocked: the eighth joint branch on main: the branch is read and accepted, and pushes after it
+- 2026-12-27T03:41Z Merged base/joint-9 into base/zstd-layers and removed base.yml's job lab tag, on the coordinator's word: nothing reads rouge-lab:lab since the test PC follows rouge-dev:latest. rouge-lab now gets commit tags only. Local checks pass; not pushed.
+- 2026-12-27T03:42Z Read and accepted (ea2f3d60f, local): the job that moved the lab's own tag goes, since the test PC follows the public signed image. The red check in the installer branch's lint was this branch's: it asked an older tool on the runner something that one cannot be asked. Repaired (c46ebe02c).
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.

@@ -41,7 +41,7 @@ if [ "${1:-}" = did-not-start ]; then
   [ $# -eq 2 ] || die "did-not-start takes the app's id"
   [ "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" != success:exited:0 ] || exit 0
   export KIT_ADDON="$KIT/kit_node_host.node"
-  exec /usr/bin/node "$KIT/kit-react.mjs" did-not-start "$2"
+  exec /usr/bin/node --disable-sigusr1 "$KIT/kit-react.mjs" did-not-start "$2"
 fi
 
 [ "${1:-}" = start ] || die "only 'start --app $APPS/NAME' runs on the image (got '${1:-}')"
@@ -185,4 +185,6 @@ id=""
 # environment, so that no program the app starts has it. A value someone has set stays.
 [ -n "${MALLOC_ARENA_MAX+set}" ] || export MALLOC_ARENA_MAX=2
 
-exec /usr/bin/node "$KIT/kit-react.mjs" "$@"
+# Without the debugger's signal: who wants the debugger starts the app with
+# --inspect, from a checkout.
+exec /usr/bin/node --disable-sigusr1 "$KIT/kit-react.mjs" "$@"

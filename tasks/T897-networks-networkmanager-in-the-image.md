@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:44Z
+updated: 2026-12-27T05:21Z
 parent: T197
 ---
 
@@ -101,3 +101,7 @@ The lab machine and every dev image are reached over the network, so a start wit
 - 2026-12-27T02:44Z A question from the network service's work, settled: while only the system may ask about networks, the apps service does not hear that data costs money.
   - That is as today: no image knows it now, and without the service nobody can join a Wi-Fi network or a phone's hotspot either.
   - The service tells it in its file, and the apps service reads it there (T898). The service goes into the images for people before any Wi-Fi does.
+- 2026-12-27T05:21Z Pushed for the full run, commit dbb78e72d, with main merged in (the eighth joint branch is in it; the ninth is not).
+  - One comment corrected: only the system reads and changes the networks until the service is there.
+  - The first job's checks pass locally on the merged tree, and the build graph loads.
+  - Next: the run's own results of G16 and NW1 to NW3, and anything red.

@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:13Z
+updated: 2026-12-27T05:28Z
 parent: T118
 ---
 
@@ -28,6 +28,20 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T00:45Z checked: Verify the two area subscriptions and the current task listeners. Report larger opportunities privately with their effects.
 - 2026-12-27T00:45Z done
 - 2026-12-27T03:13Z In a later check I found three more old mailbox waits inside restarting shells for T496, T497 and T797. The design agents had stopped and all three threads were covered by the primary and backup watches. I verified the jobs had empty queues and retired those three pairs. They held 8.6 MiB resident in total. Both coordinator subscriptions remained active.
+- 2026-12-27T03:47Z The OS coordinator retired a test stand-in that was still polling 31 hours after its worktree disappeared, and two build-machine waits matching their own commands for over two hours. I confirmed all three exited and both clients disappeared.
+  - Across areas, the original 4.3 GiB of task and message listeners now measures about 2.1 GiB. The remaining older task watches can pick up the lighter reader on their next wake. The area and preview watches remain active.
+- 2026-12-27T04:08Z A local kernel link overlapped a native Kit build. The system wrote another 2.6 GiB to swap between 03:53 and 04:08 UTC, with both workloads advancing. The Mac coordinator will use remote builds for future rebuilds. The Kit agent will hold new builds while pressure is elevated. Apps is deferring local drawings.
+- 2026-12-27T04:15Z The complete spike from 03:53 to 04:11 UTC wrote 5.1 GiB to swap. The kernel and native build both finished. A brief later link also finished. Pressure returned to normal and the swap-out count stayed flat through 04:15 UTC.
+  - The last comparable measurement of listener footprint across areas fell from 4.3 GiB to 2.1 GiB. Kit’s watches later stopped together. I asked for confirmation and excluded that extra drop. Apps has retired 125 redundant waits in total, with both pairs of area watches still active.
+- 2026-12-27T04:17Z The flat interval ended between the 04:14:54 and 04:15:16 UTC readings. A further 0.49 GiB was written to swap. At 04:16:58 memory pressure was still normal and swap in use was down to 10.4 GiB. No additional stall found.
+- 2026-12-27T04:22Z Kit’s area listeners are back. A local graphics module build unexpectedly recompiled a dependency outside the shared lock. The compiler reached 6.9 GiB and the machine briefly returned to warning. The command ended on its own. The Mac coordinator confirmed kernel and module builds will move off this machine.
+- 2026-12-27T04:38Z The compositor compiler and account tests finished. The virtual machine’s measured footprint fell from 9.0 to 5.5 GiB. The swap-out count held steady from 04:23 to 04:38 UTC while pressure still showed a warning.
+  - The next two local jobs are in the build queue. Its first job waits up to five minutes for memory pressure to clear. The second waits for the first to enter a slot. Neither wait needs stopping.
+- 2026-12-27T04:48Z After 864 MiB of additional swap writes, I asked OS to keep heavy jobs from starting alongside each other when pressure persists. OS changed the shared queue at 04:48 UTC. After five minutes of warning a heavy job now waits for an empty queue of running jobs or for normal pressure.
+  - OS checked continued pressure, normal pressure and recovery on a copy. I checked the installed script and shell syntax. Jobs already running were left alone.
+- 2026-12-27T05:22Z Found a Git log waiting 41 minutes for its pager in T1949. The Mac coordinator ended that pager. I confirmed that the pager, the Git command and the host client all exited. They held little memory. The larger compiler and test VM were progressing. Apps deferred a repeat check during the warning, then ran it at normal pressure.
+- 2026-12-27T05:23Z The Mac reached warning twice during consecutive compiles alongside a test VM with about 2.2 GiB resident. The swap-out count held steady. Pressure returned to normal after the second compile. Asked OS to include the VM in the shared queue for future runs.
+- 2026-12-27T05:28Z OS confirmed that the running VM started outside the shared queue. Further runs will use the heavy queue with a 30-minute limit. Memory pressure was normal and the swap-out count remained unchanged at 05:27 UTC.
 
 ## Result
 

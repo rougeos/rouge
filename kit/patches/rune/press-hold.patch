@@ -1,0 +1,555 @@
+commit e3ccc6ce6c91aab1c64675d0ced2ff739bd77e21
+Date:   Sat Dec 26 17:33:09 2026 -0800
+
+    press: an element may ask for a shortest time for its pressed look
+    
+    A click that is over before a frame is drawn, or nearly so, shows nothing: the press and the
+    release land in one turn. El::press_hold(seconds) keeps such an element drawn pressed until that
+    long after the press began, then wakes once to draw it at rest.
+    
+    The look alone waits. on_press runs where it did, at the release or on the key, and a press that
+    lasts longer ends at its release. A press that is cancelled or let go outside its element never
+    starts the wait. on_pressing_change(false) waits with the look, so what follows it agrees with
+    what is drawn; a new press on the same element sends it first.
+    
+    The wait is kept in the runtime by node id, so an element that takes another's place is not
+    pressed by it. A modal the click opened does not drop it; a disabled element is drawn at rest.
+
+diff --git a/changelog/unreleased/2026-12-26-press-hold.md b/changelog/unreleased/2026-12-26-press-hold.md
+new file mode 100644
+index 000000000..c3b5fc6f3
+--- /dev/null
++++ b/changelog/unreleased/2026-12-26-press-hold.md
+@@ -0,0 +1 @@
++- **Added `El::press_hold(seconds)`, a shortest time for a pressed look.** A click, a tap, Space or Return over sooner than `seconds` is still drawn pressed until that long after it began; the runtime wakes once to draw the element at rest. `on_press` runs when it did before, and `on_pressing_change(false)` waits with the look. Nothing changes for an element that does not ask.
+diff --git a/crates/rune-el/src/el/data.rs b/crates/rune-el/src/el/data.rs
+index ba7ec6f5d..316a299a6 100644
+--- a/crates/rune-el/src/el/data.rs
++++ b/crates/rune-el/src/el/data.rs
+@@ -17,7 +17,7 @@ use super::El;
+     #[doc(hidden)] pub directional_wrap: bool,
+ }
+ 
+-/// Additive press-group, inset-scale, and reduced-motion-snap metadata stored inside
++/// Additive press-group, inset-scale, reduced-motion-snap and press-hold metadata stored inside
+ /// `ElRare::data` so `VisualRare` stays struct-literal compatible.
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ #[doc(hidden)] pub struct PressVisualExtra {
+@@ -26,6 +26,8 @@ use super::El;
+     #[doc(hidden)] pub press_snap_reduced: bool,
+     /// `[dx.to_bits(), dy.to_bits()]` when `El::press_scale_inset` is active.
+     #[doc(hidden)] pub press_inset_bits: Option<[u32; 2]>,
++    /// `seconds.to_bits()` of `El::press_hold`.
++    #[doc(hidden)] pub press_hold_bits: Option<u32>,
+ }
+ 
+ impl PressVisualExtra {
+@@ -33,6 +35,11 @@ impl PressVisualExtra {
+     #[doc(hidden)] pub fn press_inset(self) -> Option<[f32; 2]> {
+         self.press_inset_bits.map(|[x, y]| [f32::from_bits(x), f32::from_bits(y)])
+     }
++
++    #[inline]
++    #[doc(hidden)] pub fn press_hold(self) -> Option<f32> {
++        self.press_hold_bits.map(f32::from_bits)
++    }
+ }
+ 
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+diff --git a/crates/rune-el/src/el/visuals/interaction.rs b/crates/rune-el/src/el/visuals/interaction.rs
+index 6288af1c4..16622bb72 100644
+--- a/crates/rune-el/src/el/visuals/interaction.rs
++++ b/crates/rune-el/src/el/visuals/interaction.rs
+@@ -274,6 +274,17 @@ impl El {
+         self.group_press().press_scale_inset(inset_x, inset_y)
+     }
+ 
++    /// The shortest time this element looks pressed: a click or a key press over sooner is still
++    /// drawn pressed until `seconds` have passed since it began, and then goes to rest. Its
++    /// `on_press` runs when it always did; `on_pressing_change(false)` waits with the look. A
++    /// press that lasts longer ends at its release, and one that is cancelled, or let go outside
++    /// the element, ends at once. Zero asks for nothing.
++    pub fn press_hold(mut self, seconds: f32) -> Self {
++        let bits = (seconds.is_finite() && seconds > 0.0).then(|| seconds.to_bits());
++        self.update_press_visual_extra(|p| p.press_hold_bits = bits);
++        self
++    }
++
+     /// Under Reduce Motion, snap [`Self::press_scale`] / [`Self::press_scale_xy`] /
+     /// [`Self::press_scale_inset`] directly to the pressed target while held (and back to `1.0` on
+     /// release) instead of keeping it at `1.0`. Defaults to `false`.
+diff --git a/crates/rune-runtime/src/runtime/frame/step.rs b/crates/rune-runtime/src/runtime/frame/step.rs
+index f10f9d129..922f30d8f 100644
+--- a/crates/rune-runtime/src/runtime/frame/step.rs
++++ b/crates/rune-runtime/src/runtime/frame/step.rs
+@@ -126,6 +126,7 @@ impl RuntimeCore {
+                 .pointer
+                 .mouse_long_press_deadline()
+                 .is_some_and(|d| d <= self.clock);
++        let due_linger = self.pointer.press_linger_deadline().is_some_and(|d| d <= self.clock);
+         let due_arena = self
+             .pointer
+             .gesture_arena_deadline()
+@@ -139,6 +140,7 @@ impl RuntimeCore {
+             polled
+                 || due.any()
+                 || due_touch
++                || due_linger
+                 || due_arena
+                 || due_help
+                 || due_repeat
+@@ -152,6 +154,7 @@ impl RuntimeCore {
+         let any_input_timer = due_repeat
+             || due_arena
+             || due_touch
++            || due_linger
+             || due_keymap
+             || due_paste
+             || self.pointer.hover_delays.waiting()
+diff --git a/crates/rune-runtime/src/runtime/frame/step/cold.rs b/crates/rune-runtime/src/runtime/frame/step/cold.rs
+index 767554d87..294d5fe91 100644
+--- a/crates/rune-runtime/src/runtime/frame/step/cold.rs
++++ b/crates/rune-runtime/src/runtime/frame/step/cold.rs
+@@ -77,6 +77,7 @@ impl RuntimeCore {
+             self.fire_touch_hold(app);
+         }
+         self.fire_mouse_long_press();
++        self.fire_press_lingers();
+         self.fire_keymap_timeout();
+         self.fire_paste_timeout();
+         let (wake, spell_marked) =
+diff --git a/crates/rune-runtime/src/runtime/frame/wakes.rs b/crates/rune-runtime/src/runtime/frame/wakes.rs
+index dd592aaeb..22201d152 100644
+--- a/crates/rune-runtime/src/runtime/frame/wakes.rs
++++ b/crates/rune-runtime/src/runtime/frame/wakes.rs
+@@ -548,6 +548,7 @@ impl RuntimeCore {
+         next_frame_wake.into_iter()
+             .chain(self.pointer.touch_hold_deadline())
+             .chain(self.pointer.touch_press_delay_deadline())
++            .chain(self.pointer.press_linger_deadline())
+             .chain(self.pointer.mouse_long_press_deadline())
+             .chain(self.pointer.gesture_arena_deadline())
+             .chain(self.pointer.help_wake_deadline(self.clock))
+diff --git a/crates/rune-runtime/src/runtime/input/capture.rs b/crates/rune-runtime/src/runtime/input/capture.rs
+index 8cffa6843..3cd101a55 100644
+--- a/crates/rune-runtime/src/runtime/input/capture.rs
++++ b/crates/rune-runtime/src/runtime/input/capture.rs
+@@ -12,7 +12,7 @@ use rune_motion::NodeId;
+ #[doc(hidden)] pub use stamp::InteractionStamp;
+ #[doc(hidden)] pub mod press;
+ mod pressing;
+-#[doc(hidden)] pub use press::{FirstClick, Held, Hit, HitEvent, Press};
++#[doc(hidden)] pub use press::{FirstClick, Held, Hit, HitEvent, Press, PressLinger};
+ 
+ use crate::PointerButton;
+ #[cfg(any(test, feature = "test-helpers"))]
+@@ -172,6 +172,10 @@ impl GestureOwners {
+     pressing_pending: Vec<(u64, u32)>,
+     /// `on_drag` handlers of cancelled drags, kept so the queued cancelled `Up` still reaches them.
+     drag_gone: Vec<(String, crate::el::DragFn)>,
++    /// Elements still drawn pressed after a press shorter than their `El::press_hold`.
++    #[doc(hidden)] pub press_lingers: Vec<PressLinger>,
++    /// When the Space now held was armed, for an element that presses on its release.
++    #[doc(hidden)] pub space_armed_at: f64,
+     /// The presses counted into `Drag::clicks` and `Tx::press_clicks`.
+     #[doc(hidden)] pub press_clicks: crate::runtime::press_run::ClickRuns,
+     /// The held press's drag repeat (`Tx::drag_repeat_after`).
+@@ -232,6 +236,7 @@ impl PointerState {
+         self.text_hover.rest();
+         shrink_vec(&mut self.pressing_gone, 8);
+         shrink_vec(&mut self.pressing_pending, 8);
++        shrink_vec(&mut self.press_lingers, 8);
+         shrink_vec(&mut self.other_buttons_down, 8);
+         self.hover_hold.rest();
+     }
+@@ -268,6 +273,8 @@ impl PointerState {
+             pressing_gone: Vec::new(),
+             pressing_bounds: None,
+             pressing_pending: Vec::new(),
++            press_lingers: Vec::new(),
++            space_armed_at: 0.0,
+             drag_gone: Vec::new(),
+             hover_delays: Default::default(),
+             hover_paused: false,
+@@ -707,6 +714,7 @@ impl PointerState {
+         self.pressing_gone.clear();
+         self.pressing_bounds = None;
+         self.pressing_pending.clear();
++        self.press_lingers.clear();
+         self.end_press_repeat();
+         self.secondary = Secondary::Up;
+         self.clear_buttons_down();
+diff --git a/crates/rune-runtime/src/runtime/input/capture/press.rs b/crates/rune-runtime/src/runtime/input/capture/press.rs
+index 33a08e585..89cd1fe06 100644
+--- a/crates/rune-runtime/src/runtime/input/capture/press.rs
++++ b/crates/rune-runtime/src/runtime/input/capture/press.rs
+@@ -55,6 +55,15 @@ impl Hit {
+     #[doc(hidden)] pub touch: bool,
+ }
+ 
++/// An element that goes on looking pressed after its press ended, until `until` (`El::press_hold`).
++#[derive(Debug)]
++#[doc(hidden)] pub struct PressLinger {
++    #[doc(hidden)] pub node: rune_motion::NodeId,
++    #[doc(hidden)] pub until: f64,
++    /// The `on_pressing_change` observer, path and id, whose `false` waits for `until`.
++    #[doc(hidden)] pub observer: Option<(crate::runtime::types::NodePath, u64)>,
++}
++
+ /// A press the pointer holds on element `path`.
+ #[derive(Clone)]
+ #[doc(hidden)] pub struct Held {
+diff --git a/crates/rune-runtime/src/runtime/input/capture/pressing.rs b/crates/rune-runtime/src/runtime/input/capture/pressing.rs
+index a2a3f6886..e9d10ba73 100644
+--- a/crates/rune-runtime/src/runtime/input/capture/pressing.rs
++++ b/crates/rune-runtime/src/runtime/input/capture/pressing.rs
+@@ -6,6 +6,13 @@ use super::{PointerState, PressingGone};
+ use crate::runtime::types::NodePath;
+ 
+ impl PointerState {
++    /// When the next element drawn pressed past its press (`El::press_hold`) goes to rest.
++    #[inline]
++    #[doc(hidden)]
++    pub fn press_linger_deadline(&self) -> Option<f64> {
++        self.press_lingers.iter().map(|l| l.until).min_by(f64::total_cmp)
++    }
++
+     #[inline]
+     #[doc(hidden)]
+     pub fn next_pressing_id(&mut self) -> u64 {
+diff --git a/crates/rune-runtime/src/runtime/input/capture/stamp.rs b/crates/rune-runtime/src/runtime/input/capture/stamp.rs
+index 612f9a412..a1cd533cb 100644
+--- a/crates/rune-runtime/src/runtime/input/capture/stamp.rs
++++ b/crates/rune-runtime/src/runtime/input/capture/stamp.rs
+@@ -186,6 +186,9 @@ impl crate::runtime::RuntimeCore {
+             false.hash(&mut hh);
+         }
+         self.kbd.armed_space.node().map(|id| id.0).hash(&mut hh);
++        for linger in &self.pointer.press_lingers {
++            linger.node.0.hash(&mut hh);
++        }
+         self.pointer
+             .hover_hold
+             .active_alone
+diff --git a/crates/rune-runtime/src/runtime/input/focus/keys.rs b/crates/rune-runtime/src/runtime/input/focus/keys.rs
+index bdcb0938c..bd9f8de81 100644
+--- a/crates/rune-runtime/src/runtime/input/focus/keys.rs
++++ b/crates/rune-runtime/src/runtime/input/focus/keys.rs
+@@ -201,6 +201,7 @@ impl RuntimeCore {
+         if tx.key_repeat { tx.local_only = true; return true; }
+         let f = self.tree.node(i).handlers.on_press.clone().unwrap();
+         log_event!(self, "default {}", self.tree.node(i).path);
++        self.linger_key_press(i);
+         f(app.states(), tx);
+         if self.is_node_local_only(i) { tx.local_only = true; }
+         true
+@@ -645,7 +646,12 @@ impl RuntimeCore {
+                 && let Some(f) = self.tree.node(i).handlers.on_press.clone()
+             {
+                 // Space held shows as a press until the key comes up (`begin_key_pressing`).
+-                if space { self.begin_key_pressing(i); }
++                if space {
++                    self.begin_key_pressing(i);
++                    self.linger_press(i, self.now_clock());
++                } else {
++                    self.linger_key_press(i);
++                }
+                 tx.with_physical_key(physical_key, |tx| f(app.states(), tx));
+                 if self.is_node_local_only(i) { tx.local_only = true; }
+                 return Handled;
+diff --git a/crates/rune-runtime/src/runtime/input/focus/keys/space.rs b/crates/rune-runtime/src/runtime/input/focus/keys/space.rs
+index 108c02b3b..05f173b26 100644
+--- a/crates/rune-runtime/src/runtime/input/focus/keys/space.rs
++++ b/crates/rune-runtime/src/runtime/input/focus/keys/space.rs
+@@ -52,6 +52,7 @@ impl RuntimeCore {
+             .and_then(|h| h.on_pressing_change.clone())
+             .map(|f| (f, self.is_node_local_only(i)));
+         let delivered = pressing_cb.is_some();
++        self.pointer.space_armed_at = self.now_clock();
+         self.kbd.armed_space = focus_machine::ArmedSpace::Held {
+             node,
+             path: Some(self.tree.node(i).path.to_string()),
+diff --git a/crates/rune-runtime/src/runtime/input/hover/carry.rs b/crates/rune-runtime/src/runtime/input/hover/carry.rs
+index cf9d663be..64d3a3b84 100644
+--- a/crates/rune-runtime/src/runtime/input/hover/carry.rs
++++ b/crates/rune-runtime/src/runtime/input/hover/carry.rs
+@@ -256,18 +256,13 @@ impl RuntimeCore {
+     }
+ 
+     fn carried_press_down(&self, i: usize) -> bool {
+-        if self.subtree_exiting(i)
+-            || !self.allowed(i)
+-            || (self.tree.has_disabled && self.node_disabled(i))
+-        {
++        if self.subtree_exiting(i) || (self.tree.has_disabled && self.node_disabled(i)) {
+             return false;
+         }
+         let target = if self.tree.node(i).is_group_press()
+             && let Some(g) = self.press_group_above(i)
+         {
+-            if self.subtree_exiting(g)
+-                || !self.allowed(g)
+-                || (self.tree.has_disabled && self.node_disabled(g))
++            if self.subtree_exiting(g) || (self.tree.has_disabled && self.node_disabled(g))
+             {
+                 return false;
+             }
+@@ -276,6 +271,12 @@ impl RuntimeCore {
+             i
+         };
+         let n = self.tree.node(target);
++        if self.pointer.press_lingers.iter().any(|l| l.node == n.id) {
++            return true;
++        }
++        if !self.allowed(i) || !self.allowed(target) {
++            return false;
++        }
+         let path = n.path.as_str();
+         let captured = self.pointer.captured_path() == Some(path);
+         let capture_inside = if !captured {
+diff --git a/crates/rune-runtime/src/runtime/input/hover/interaction.rs b/crates/rune-runtime/src/runtime/input/hover/interaction.rs
+index 97f489472..62f61ed14 100644
+--- a/crates/rune-runtime/src/runtime/input/hover/interaction.rs
++++ b/crates/rune-runtime/src/runtime/input/hover/interaction.rs
+@@ -159,13 +159,13 @@ impl RuntimeCore {
+     }
+ 
+     fn press_down_node(&self, i: usize, captured: Option<&str>) -> bool {
+-        if !self.allowed(i) || (self.tree.has_disabled && self.node_disabled(i)) {
++        if self.tree.has_disabled && self.node_disabled(i) {
+             return false;
+         }
+         let target = if self.tree.node(i).is_group_press()
+             && let Some(g) = self.press_group_above(i)
+         {
+-            if !self.allowed(g) || (self.tree.has_disabled && self.node_disabled(g)) {
++            if self.tree.has_disabled && self.node_disabled(g) {
+                 return false;
+             }
+             g
+@@ -173,6 +173,13 @@ impl RuntimeCore {
+             i
+         };
+         let n = self.tree.node(target);
++        // Before asking what a modal allows: the click that opened one is still shown.
++        if self.pointer.press_lingers.iter().any(|l| l.node == n.id) {
++            return true;
++        }
++        if !self.allowed(i) || !self.allowed(target) {
++            return false;
++        }
+         if self.kbd.armed_space.node() == Some(n.id) {
+             return true;
+         }
+diff --git a/crates/rune-runtime/src/runtime/input/key_releases.rs b/crates/rune-runtime/src/runtime/input/key_releases.rs
+index f6254a3bd..afd708bb5 100644
+--- a/crates/rune-runtime/src/runtime/input/key_releases.rs
++++ b/crates/rune-runtime/src/runtime/input/key_releases.rs
+@@ -710,6 +710,16 @@ impl RuntimeCore {
+                     .or(on_pressing_change)
+             })
+             .flatten();
++        // A release too soon to be seen leaves the look, and the observer's `false`, for later.
++        let pressing_cb = match target {
++            Some(i) if self.linger_press(i, self.pointer.space_armed_at) => {
++                if let Some((f, _)) = pressing_cb {
++                    self.defer_space_end(i, f);
++                }
++                None
++            }
++            _ => pressing_cb,
++        };
+         let saved = pressing_cb.map(|(f, node_local)| {
+             tx.with_physical_key(None, |tx| f(app.states(), false, tx));
+             if node_local {
+diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
+index 3a74e6e01..125967c98 100644
+--- a/crates/rune-runtime/src/runtime/input/pointer/press.rs
++++ b/crates/rune-runtime/src/runtime/input/pointer/press.rs
+@@ -617,6 +617,15 @@ impl RuntimeCore {
+             None
+         };
+         let Some(held) = self.pointer.press.release(first) else { return false };
++        // A click, even one over before a frame, is seen (`El::press_hold`).
++        if held.inside()
++            && held.button == crate::PointerButton::Primary
++            && held.modified_press.is_none()
++            && !(held.moved && held.drag_handler.is_some())
++            && let Some(i) = self.live_index(&held.path)
++        {
++            self.linger_press(i, held.down_at);
++        }
+         self.sync_pressing_observer(false);
+         let (inside, double) = (held.inside(), held.hit.second());
+         let capture::Held { path, drag: d, button, at, down_at, moved, left, link, pressed_on_down, drag_handler, modified_press, activation, vel, .. } = *held;
+diff --git a/crates/rune-runtime/src/runtime/input/pointer/pressing.rs b/crates/rune-runtime/src/runtime/input/pointer/pressing.rs
+index 2d42c1a87..1e3897369 100644
+--- a/crates/rune-runtime/src/runtime/input/pointer/pressing.rs
++++ b/crates/rune-runtime/src/runtime/input/pointer/pressing.rs
+@@ -3,6 +3,80 @@
+ use super::*;
+ 
+ impl RuntimeCore {
++    /// Draws node `i` pressed until its `El::press_hold` has passed since `from`, however soon
++    /// its press ends. False when it asks for none, or that time is over.
++    #[doc(hidden)] pub fn linger_press(&mut self, i: usize, from: f64) -> bool {
++        let Some(seconds) = self.tree.node(i).press_hold() else { return false };
++        let until = from + f64::from(seconds);
++        if until <= self.now_clock() || !self.allowed(i) || self.node_disabled(i) {
++            return false;
++        }
++        let node = self.tree.node(i).id;
++        match self.pointer.press_lingers.iter_mut().find(|l| l.node == node) {
++            Some(linger) => linger.until = until,
++            None => self.pointer.press_lingers.push(capture::PressLinger { node, until, observer: None }),
++        }
++        self.pointer.hover_dirty = true;
++        true
++    }
++
++    /// A press made by a key, over as soon as it is made.
++    #[doc(hidden)] pub fn linger_key_press(&mut self, i: usize) {
++        if self.linger_press(i, self.now_clock()) {
++            self.begin_key_pressing(i);
++            self.end_key_pressing();
++        }
++    }
++
++    /// Puts to rest the elements whose time is over, telling their observers.
++    #[doc(hidden)] pub fn fire_press_lingers(&mut self) {
++        let clock = self.clock;
++        while let Some(k) = self.pointer.press_lingers.iter().position(|l| l.until <= clock) {
++            let linger = self.pointer.press_lingers.remove(k);
++            if let Some((path, id)) = linger.observer {
++                self.queue_pressing_end(path, id);
++            }
++            self.pointer.hover_dirty = true;
++        }
++    }
++
++    fn queue_pressing_end(&mut self, path: types::NodePath, id: u64) {
++        self.pointer.note_pressing_queued(id);
++        self.frame.queue.push_press(Action::PressingChange(path, false, id), None);
++    }
++
++    fn press_linger_at(&mut self, path: &str) -> Option<&mut capture::PressLinger> {
++        let node = self.tree.node(self.node_index(path)?).id;
++        self.pointer.press_lingers.iter_mut().find(|l| l.node == node)
++    }
++
++    /// Before a new press on `path`: the `false` an earlier one still waits with goes first.
++    fn flush_press_linger(&mut self, path: &str) {
++        if let Some((path, id)) = self.press_linger_at(path).and_then(|l| l.observer.take()) {
++            self.queue_pressing_end(path, id);
++        }
++    }
++
++    /// Whether observer `id`'s `false` now waits for its element to stop looking pressed.
++    fn defer_pressing_end(&mut self, path: &types::NodePath, id: u64) -> bool {
++        match self.press_linger_at(path.as_str()) {
++            Some(linger) if linger.observer.is_none() => {
++                linger.observer = Some((path.clone(), id));
++                true
++            }
++            _ => false,
++        }
++    }
++
++    /// The same for the observer of a Space that presses on its release, which holds no id.
++    #[doc(hidden)] pub fn defer_space_end(&mut self, i: usize, handler: crate::el::WindowFocusFn) {
++        let path = self.tree.node(i).path.clone();
++        let id = self.pointer.next_pressing_id();
++        if self.defer_pressing_end(&path, id) {
++            self.pointer.push_pressing_gone(capture::PressingGone { id, path, handler, delivered: true });
++        }
++    }
++
+     #[inline]
+     fn share_pressing_path(&self, path: &str) -> types::NodePath {
+         self.tree
+@@ -42,6 +116,7 @@ impl RuntimeCore {
+             return;
+         };
+         let adopted = self.disarm_space_for_pointer(Some((node_id, link)));
++        self.flush_press_linger(node_path.as_str());
+         let id = self.pointer.next_pressing_id();
+         self.pointer.pressing_observer = Some(Box::new(capture::PressingObserver {
+             id,
+@@ -72,6 +147,9 @@ impl RuntimeCore {
+             handler,
+             delivered,
+         });
++        if self.defer_pressing_end(&path, id) {
++            return;
++        }
+         let queued = self.frame.queue.len();
+         let activation = (!observed).then_some(activation).flatten();
+         self.pointer.note_pressing_queued(id);
+@@ -102,6 +180,7 @@ impl RuntimeCore {
+             return;
+         };
+         let path = self.tree.node(i).path.clone();
++        self.flush_press_linger(path.as_str());
+         let id = self.pointer.next_pressing_id();
+         self.pointer.key_pressing = Some(Box::new(capture::PressingObserver {
+             id,
+@@ -120,8 +199,9 @@ impl RuntimeCore {
+         let Some(old) = self.pointer.key_pressing.take() else { return };
+         let capture::PressingObserver { id, path, handler, delivered, .. } = *old;
+         self.pointer.push_pressing_gone(capture::PressingGone { id, path: path.clone(), handler, delivered });
+-        self.pointer.note_pressing_queued(id);
+-        self.frame.queue.push_press(Action::PressingChange(path, false, id), None);
++        if !self.defer_pressing_end(&path, id) {
++            self.queue_pressing_end(path, id);
++        }
+     }
+ 
+     /// Follows a held press whose path shifted across an unkeyed ancestor's sibling change,
+@@ -192,6 +272,11 @@ impl RuntimeCore {
+     /// Clears transient pointer state when leaving a stage or recovering from a panic, queuing
+     /// `false` for any `El::on_pressing_change` observer that already delivered `true`.
+     #[doc(hidden)] pub fn clear_pointer_for_stage(&mut self) {
++        for linger in std::mem::take(&mut self.pointer.press_lingers) {
++            if let Some((path, id)) = linger.observer {
++                self.queue_pressing_end(path, id);
++            }
++        }
+         let mut pending_false: Vec<capture::PressingGone> = self.pointer
+             .take_all_pressing_gone()
+             .into_iter()
+diff --git a/crates/rune-runtime/src/runtime/motion/timer_wake.rs b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
+index 6aa76c40d..7ae5d69bc 100644
+--- a/crates/rune-runtime/src/runtime/motion/timer_wake.rs
++++ b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
+@@ -735,12 +735,14 @@ impl RuntimeCore {
+     }
+ 
+     /// Whether an input timer that only a frame fires is due (`fire_frame_input_timers_cold`): a
+-    /// finger's or the pointer's hold, a finger's delayed pressed look, a gesture arena's, a key
++    /// finger's or the pointer's hold, a finger's delayed pressed look,
++    /// the end of a press kept drawn, a gesture arena's, a key
+     /// sequence's or a paste's timeout. A poll alone leaves it due and not fired.
+     #[doc(hidden)] pub fn input_timer_due(&self) -> bool {
+         [
+             self.pointer.touch_hold_deadline(),
+             self.pointer.touch_press_delay_deadline(),
++            self.pointer.press_linger_deadline(),
+             self.pointer.mouse_long_press_deadline(),
+             self.pointer.gesture_arena_deadline(),
+             self.kbd.keymap.pending_deadline(),
+diff --git a/crates/rune-runtime/src/runtime/types/accessors.rs b/crates/rune-runtime/src/runtime/types/accessors.rs
+index 24c94ec9a..fdc4120cd 100644
+--- a/crates/rune-runtime/src/runtime/types/accessors.rs
++++ b/crates/rune-runtime/src/runtime/types/accessors.rs
+@@ -422,6 +422,11 @@ impl Node {
+             && self.has_a11y_text_action()
+     }
+ 
++    #[inline]
++    #[doc(hidden)] pub fn press_hold(&self) -> Option<f32> {
++        self.press_visual_extra().and_then(crate::el::data::PressVisualExtra::press_hold)
++    }
++
+     /// Whether its text is a secret: marked secure, redacted, or a secure field.
+     #[inline]
+     #[doc(hidden)] pub fn is_secure(&self) -> bool {

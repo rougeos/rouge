@@ -25,7 +25,7 @@ const EDITS: [FieldEdit; 6] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut,
 #[derive(Default)]
 pub(crate) struct FieldEdits {
     /// What had the focus when a field or a menu last gained or lost it.
-    focused: Option<NodeId>,
+    pub(crate) focused: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 6])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
@@ -117,12 +117,13 @@ impl Host {
 
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
+        crate::password::admits(self, id, "");
         let Some(e) = self.editors.get_mut(&id) else { return };
         let (key, shift) = match edit {
             // Read off this thread: it goes in once it is there.
             FieldEdit::Paste => {
                 return tx.read_clipboard(move |h: &mut Host, content, _tx| {
-                    if !content.has_plain() || !h.tree().takes_edits(id) {
+                    if !content.has_plain() || !h.tree().takes_edits(id) || !crate::password::admits(h, id, content.text()) {
                         return;
                     }
                     let Some(e) = h.editors.get_mut(&id) else { return };

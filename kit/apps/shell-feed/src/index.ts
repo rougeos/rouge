@@ -38,6 +38,12 @@
 //   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
 //   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
 //   says `"locked"`: whether the screen is locked (T1781).
+// - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
+//   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
+//   if they were not stopped, and `"awakeUntil"` while the person's own hour runs, in milliseconds
+//   since 1970. The program says `{"awake":"stop","id":"…"}`, `{"awake":"allow","id":"…"}` and
+//   `{"awake":"hold","seconds":3600}` (0 ends the hour), and shows only what comes back. A compositor
+//   that says no `awake` is told nothing.
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -66,6 +72,19 @@ export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "b
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
+
+/** An app that keeps the screen on, or would if the person had not stopped it. */
+export interface AwakeApp {
+  readonly id: string;
+  readonly isStopped: boolean;
+}
+
+/** What keeps the screen on. */
+export interface Awake {
+  readonly apps: readonly AwakeApp[];
+  /** When the person's own hour ends, in milliseconds since 1970; undefined while none runs. */
+  readonly until: number | undefined;
+}
 
 /** The desktop's end edge: how far in it is (0: not), how many asks for it are over, and what gave
  *  it back where the program did not (`asked` where it did). */
@@ -128,6 +147,8 @@ let isOver = false;
 let area: DesktopArea | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
+const awakeListeners = new Set<(awake: Awake | undefined) => void>();
+let awake: Awake | undefined;
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -188,6 +209,26 @@ function publishArea(next: DesktopArea | undefined): void {
   }
   area = next;
   areaListeners.forEach((listener) => listener(next));
+}
+
+function publishAwake(next: Awake | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(awake)) {
+    return;
+  }
+  awake = next;
+  awakeListeners.forEach((listener) => listener(next));
+}
+
+/** What a line says keeps the screen on, or undefined for one that says nothing of it. */
+function awakeOf(value: unknown, until: unknown): Awake | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const apps = value.flatMap((app: unknown) => {
+    const { id, stopped } = (app !== null && typeof app === "object" ? app : {}) as { id?: unknown; stopped?: unknown };
+    return typeof id === "string" ? [{ id, isStopped: stopped === true }] : [];
+  });
+  return { apps, until: typeof until === "number" ? until : undefined };
 }
 
 /** The area a line names, or undefined for one that is not understood. */
@@ -264,6 +305,7 @@ function openFeed(): void {
     if ("focus" in message) {
       publishLocked(message.locked === true);
       publishFocus(focusOf(message.focus));
+      publishAwake(awakeOf(message.awake, message.awakeUntil));
     }
     if (typeof message.capsLock === "boolean") {
       publishCapsLock(message.capsLock);
@@ -307,6 +349,7 @@ function openFeed(): void {
     publishFocus(undefined);
     publishCapsLock(undefined);
     publishArea(undefined);
+    publishAwake(undefined);
     publishAppsToStart([]);
   });
 }
@@ -454,6 +497,38 @@ export function watchLocked(listener: (isLocked: boolean) => void): { readonly n
   openFeed();
   lockedListeners.add(listener);
   return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
+}
+
+/** What keeps the screen on now (undefined: not known, and nothing can be done about it), and each
+ *  change of it; returns the way to stop. */
+export function watchAwake(listener: (awake: Awake | undefined) => void): { readonly now: Awake | undefined; readonly stop: () => void } {
+  openFeed();
+  awakeListeners.add(listener);
+  return { now: awake, stop: () => awakeListeners.delete(listener) };
+}
+
+/** Says a line about what keeps the screen on to a compositor that has said `awake`; to any other,
+ *  nothing. */
+function sayOfAwake(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || awake === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told what may keep the screen on: ${(e as Error).message}`);
+  }
+}
+
+/** Stops an app from keeping the screen on, or allows it again. */
+export function sayOfAwakeApp(word: "stop" | "allow", id: string): void {
+  sayOfAwake({ awake: word, id });
+}
+
+/** Keeps the screen on for the person for `seconds`, an hour at most; 0 ends it. */
+export function askToStayAwake(seconds: number): void {
+  sayOfAwake({ awake: "hold", seconds });
 }
 
 /** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know

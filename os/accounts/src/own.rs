@@ -13,6 +13,7 @@ use crate::first;
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
 use crate::greet;
+use crate::keyboard;
 use crate::memory_guard;
 use crate::mounts;
 use crate::procs;
@@ -146,8 +147,8 @@ fn record(name: &str) -> Result<Record, String> {
 }
 
 /// After any change: the records served to the rest of the system, the
-/// IDs given this boot, and the subordinate ID files (task T215). One at a
-/// time, so the last to run writes what it read last.
+/// IDs given this boot, the subordinate ID files (task T215) and the persons'
+/// keyboards. One at a time, so the last to run writes what it read last.
 fn refresh() {
     let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
@@ -163,9 +164,19 @@ fn refresh() {
                 Ok(notes) => notes.iter().for_each(|n| eprintln!("subordinate IDs: {n}")),
                 Err(e) => eprintln!("subordinate IDs: {e}; no account is created until they are written"),
             }
+            keyboard::publish(&v);
             *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
         }
         Err(e) => eprintln!("records: {e}"),
+    }
+}
+
+/// The persons' keyboards again, where the last writing left something undone.
+fn keyboards_again() {
+    if keyboard::due() {
+        let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let v = svc().snap.read().unwrap_or_else(|e| e.into_inner()).clone();
+        keyboard::publish(&v);
     }
 }
 
@@ -611,7 +622,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // used; then the volume is opened with the key it gave. Then, under
         // the space lock and before anything is mounted, the folder's file
         // system is given its space (D155): what it needs allocated, and
-        // its share of the free space (spec 26 section 6.5).
+        // what is free toward its share (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let slot = {
             let (slot, vk) = steps::authenticate(&rec, &dev, pw.secret())?;
@@ -677,6 +688,8 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             note_signin(name);
         }
         let signins = svc().area.read_note(name).signin;
+        // Its share comes with a pass: at once, not at the next tick.
+        space::wake();
         Ok(json!({"already": false, "signins": signins, "slot": slot, "activate_seconds": activated, "cleared": cleared,
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
@@ -749,7 +762,7 @@ pub(crate) fn screen_signins(name: &str) -> Option<u64> {
 /// next try waits for this one, and the next sign-out does it. False where it
 /// stays open. The caller holds the account's lock.
 pub(crate) fn screen_signout(name: &str) -> bool {
-    let r = logged("signout", name, || with_user_locked(name, true, || signout_locked(name, Duration::ZERO, false, false)));
+    let r = logged("signout", name, || with_user_locked(name, true, || signout_locked(name, Duration::ZERO, false)));
     if let Err(e) = &r {
         eprintln!("greet: the sign-out of {name} after a sign-in that did not end: {e}");
     }
@@ -967,7 +980,7 @@ fn show_screen(name: &str) {
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
 /// `asked`: somebody asked for this sign-out and will look at the screen (not
 /// every account at once, and not on the way to a wipe).
-fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_rebalance: bool) -> R {
+fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
@@ -1030,17 +1043,9 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_reb
     drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
-    // What it gave back goes to the folders still open: now if the space
-    // lock is free within 15 s, otherwise at the space manager's next tick
-    // (the reply does not wait without limit on another user's resize; the
-    // key has left already).
-    let t2 = Instant::now();
-    // A try taken back leaves that to the tick: the next one waits for it.
-    let given = then_rebalance.then(|| space::rebalance_within(std::time::Duration::from_secs(15))).flatten();
-    let rebalanced_in = t2.elapsed().as_secs_f64();
-    // The close's own time: the close without the shrink inside it (until
-    // T188 this field was the time after the close, which is the rebalance
-    // now reported on its own).
+    // What it gave back goes to the folders still open at the space manager's
+    // next pass.
+    // The close's own time: the close without the shrink inside it.
     let closing = ((t1 - ts).as_secs_f64() - shrink["seconds"].as_f64().unwrap_or(0.0)).max(0.0);
     if let Some(r) = &c.retired {
         eprintln!("{name:?}: signed out; the mapping was still held ({}) and is retired as {r}", c.holders.as_deref().unwrap_or("-"));
@@ -1056,9 +1061,9 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_reb
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
     Ok(json!({"already": false, "outcome": outcome, "told_seconds": told, "end_programs_seconds": ended, "processes_signalled": signalled,
-              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": closing, "rebalance_seconds": rebalanced_in,
+              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": closing,
               "seconds": t0.elapsed().as_secs_f64(),
-              "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
+              "shrink": shrink, "image_allocated": image_allocated,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
 }
@@ -1143,7 +1148,7 @@ fn signout_hurried(name: &str, budget: std::time::Duration, asked: bool) -> R {
     // (crash re-check, finding 4).
     with_user_as(name, true, || {
         let told = record(name).is_ok_and(|r| answer::told(Path::new(answer::NOTICES), r.uid));
-        let v = signout_locked(name, budget, asked, true)?;
+        let v = signout_locked(name, budget, asked)?;
         // Signed out in order after a session that had it to read. Not so a
         // try of the sign-in screen taken back (`screen_signout`), which
         // showed nothing.
@@ -1306,7 +1311,7 @@ fn op_wipe(req: &Value) -> R {
         let uid = svc().area.read_record(name).ok().flatten().map(|r| r.uid);
         if folder::is_open(name)? {
             // No time to give anything back: the image goes next.
-            shrink = signout_locked(name, std::time::Duration::ZERO, false, true)?["shrink"].take();
+            shrink = signout_locked(name, std::time::Duration::ZERO, false)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
         tries::shared().forget(name);
@@ -1433,6 +1438,7 @@ fn boot_ms() -> u64 {
 fn commit_and_publish() {
     space::commit_changes();
     publish();
+    keyboards_again();
 }
 
 /// Read the disk's space and write what changed. The caller holds no lock of a

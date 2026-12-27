@@ -7,10 +7,10 @@
 
 mod appearance;
 mod awake;
-mod bus;
 mod dialogs;
 mod settings;
 mod store;
+mod ways;
 
 use std::fmt::Display;
 use std::future::poll_fn;
@@ -21,6 +21,7 @@ use std::process::ExitCode;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use rouge_portal::{alive::alive, bus};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
@@ -28,8 +29,8 @@ use zbus::object_server::SignalEmitter;
 
 use crate::appearance::Appearance;
 use crate::awake::Awake;
-use crate::bus::Ways;
 use crate::dialogs::Dialogs;
+use crate::ways::Ways;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -83,6 +84,7 @@ fn start(folder: PathBuf) -> Result<(), Failure> {
 /// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
 /// and the service manager starts the program again.
 async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Failure> {
+    tokio::spawn(alive());
     // Past the wait it starts with the defaults, and what the file says is signaled when it is read.
     if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
         return Err(settings::UNREAD.into());
