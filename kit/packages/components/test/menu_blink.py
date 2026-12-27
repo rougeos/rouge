@@ -5,7 +5,7 @@ in its window (`menu-blink.window`) and in a surface of its own (`.surface`):
 - `.gone`: the menu is in no tree right after the choice;
 - `.picture` (window): the chosen row's lit copy is unseen, then seen, while the menu's picture stays;
 - `.stays` (surface): the popup is destroyed about 100 ms after it is told it is finished;
-- `.key`: a key right after Return is held, then goes to the trigger, which opens the menu again;
+- `.key`: Space right after Return is held, then goes to the trigger, which opens the menu again;
 - `.press`: a press beside it right after Return arrives after the choice, once;
 - `.click`: the same after a choice by the pointer;
 - `.again` (surface): the menu opened again at once ends the blink;
@@ -25,7 +25,7 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menu_blink.mjs")
-ENTER, DOWN, TAB = 28, 108, 15
+ENTER, DOWN, TAB, SPACE = 28, 108, 15, 57
 BLINK = "edge-menu-two-blink"
 
 
@@ -88,10 +88,10 @@ def place(work, surfaces):
         closed()
 
         # Opened by the keyboard, so that the trigger has the focus the menu gives back. It opens on
-        # its first row.
+        # its first row. (Space presses a button; Return is the default button's.)
         if "focused" not in (find(a.tree(), "edge").get("states") or []):
             o.key(ctl, TAB)
-        o.key(ctl, ENTER)
+        o.key(ctl, SPACE)
         if not wait_for(opened, 5):
             raise RuntimeError("the menu did not open from the keyboard")
         time.sleep(0.4)
@@ -99,7 +99,7 @@ def place(work, surfaces):
         time.sleep(0.3)
         n = len(said())
         o.key(ctl, ENTER)
-        o.key(ctl, ENTER)
+        o.key(ctl, SPACE)
         got = did(n)
         again = bool(wait_for(opened, 3))
         check(f"menu-blink.{path}.key", got == ["chose two"] and again, f"said {got}, open again {again}")
