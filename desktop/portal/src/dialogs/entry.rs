@@ -34,13 +34,29 @@ pub enum Entry {
     Unreadable,
 }
 
-/// The folders that entries are installed in, the person's own first.
+/// The image's folder of data.
+const IMAGE: &str = "/usr/share";
+
+/// The folders that entries are installed in. An id may have an entry in several: the image's counts
+/// first, then an installed app's, then one of the person's own folder, as in what lists and starts
+/// apps (`kit/crates/core/src/app_folders.rs`, T2164).
 pub fn folders() -> Vec<PathBuf> {
-    let own = filled(std::env::var_os("XDG_DATA_HOME")).map_or_else(|| account().join(".local/share"), PathBuf::from);
-    let mut folders = vec![own.clone(), own.join("flatpak/exports/share")];
-    let system = filled(std::env::var_os("XDG_DATA_DIRS")).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    folders.extend(std::env::split_paths(&system));
-    folders.push("/var/lib/flatpak/exports/share".into());
+    folders_of(Path::new(IMAGE), |name| std::env::var_os(name))
+}
+
+fn folders_of(image: &Path, variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    let said = |name: &str| filled(variable(name));
+    let own = said("XDG_DATA_HOME").map_or_else(|| account().join(".local/share"), PathBuf::from);
+    let system = said("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let flatpaks = [own.join("flatpak/exports/share"), "/var/lib/flatpak/exports/share".into()];
+    let mut folders = vec![image.to_path_buf()];
+    for folder in std::env::split_paths(&system).chain(flatpaks) {
+        // The person's own may be in the session's list too, and is the last wherever it stands.
+        if folder != own && !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    folders.push(own);
     folders
 }
 
@@ -205,6 +221,38 @@ mod tests {
             assert_eq!(read(app, &folders, &root, soon()), expected, "{app}");
         }
         std::fs::remove_dir_all(&root).expect("taken away");
+    }
+
+    /// The answer for `viewer`, which has an entry that only shows files in the first folder named and
+    /// a plain one in the second, with the folders that a session with these variables has.
+    fn which_counts(name: &str, shows: &str, plain: &str) -> Entry {
+        let root = std::env::temp_dir().join(format!("rouge-portal-{}-{name}", std::process::id()));
+        let put = |folder: &str, text: &str| {
+            let at = root.join(folder).join("applications");
+            std::fs::create_dir_all(&at).expect("a folder");
+            std::fs::write(at.join("viewer.desktop"), text).expect("an entry");
+        };
+        put(shows, "[Desktop Entry]\nX-Rouge-OpensReadOnly=true\n");
+        put(plain, "[Desktop Entry]\n");
+        let variables = |name: &str| match name {
+            "XDG_DATA_HOME" => Some(root.join("own").into_os_string()),
+            // The image's folder is named after the installed apps', and the person's own is in the list too.
+            "XDG_DATA_DIRS" => std::env::join_paths(["own", "installed", "image"].map(|folder| root.join(folder))).ok(),
+            _ => None,
+        };
+        let answer = read("viewer", &folders_of(&root.join("image"), variables), &root, soon());
+        std::fs::remove_dir_all(&root).expect("taken away");
+        answer
+    }
+
+    #[test]
+    fn an_installed_apps_entry_counts_over_the_persons_own() {
+        assert_eq!(which_counts("installed-over-own", "installed", "own"), Entry::Shows);
+    }
+
+    #[test]
+    fn the_images_entry_counts_over_an_installed_one_wherever_the_list_names_it() {
+        assert_eq!(which_counts("image-over-installed", "image", "installed"), Entry::Shows);
     }
 
     #[test]
