@@ -37,6 +37,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
+- **Note: an app's window state is saved on a full disk with several connections writing too** (T2063).
+  Before, two writing without a pause could let the log of `openState` outgrow its room, and a write was
+  then told "full". Nothing to change if you write through `run` and `transaction`; `raw` writes are not
+  covered. A read held open is the limit ([app-structure.md](app-structure.md), "The app's small state").
+
 - **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
   and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
   held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
@@ -60,6 +65,7 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
+
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes
