@@ -12,7 +12,11 @@ w=/tmp/t1887; rm -rf $w; mkdir -p $w/crashes $w/apps $KIT_JOB_FILES
 mkdir -p $w/rpms $w/gdb
 dnf download -q --resolve --setopt=cachedir=$w/dnf --destdir $w/rpms gdb-headless >/dev/null
 (cd $w/gdb && for r in $w/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done)
-echo "gdb: $(LD_LIBRARY_PATH=$w/gdb/usr/lib64 $w/gdb/usr/bin/gdb --version | head -1)"
+# Fedora's gdb-headless has the program in usr/libexec; usr/bin/gdb is another package's wrapper.
+gdb=$(find $w/gdb/usr/libexec $w/gdb/usr/bin -maxdepth 1 -name gdb -type f 2>/dev/null | head -1)
+ln -s "$gdb" $w/gdb/run
+LD_LIBRARY_PATH=$w/gdb/usr/lib64 $w/gdb/run --data-directory=$w/gdb/usr/share/gdb --version >$w/gdb.version
+head -1 $w/gdb.version
 
 gcc -shared -fPIC -O2 -Wall -o $w/onsegv.so $here/onsegv.c -ldl
 install -m755 $here/dump.sh $w/dump.sh
