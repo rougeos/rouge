@@ -44,6 +44,7 @@ use smithay::{
 };
 
 use crate::blur::{MaterialDraw, draw_onto, merge};
+use crate::card_times::Step;
 use crate::leaving::{CLEAR, ENDED, LeavingElement, Look, MOVING_MAX, PIXMAN_ORDER, Rect, SIZE, Start, pixels, placed, reach};
 use crate::render::{OutElem, OutElems, RoundDraw, SceneInput};
 use crate::screens::ScreenId;
@@ -191,6 +192,10 @@ impl Comp {
         if matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
             return Err("it is full screen");
         }
+        // A window of a desktop that is not seen has no frame to begin in.
+        if !self.windows_in_sight().any(|s| s == w) {
+            return Err("its desktop is out of sight");
+        }
         let screen = self.window_screen(w);
         if self.mode_front_fullscreen(screen) && self.windows_in_sight().next_back() != Some(w) {
             return Err("it is under a full-screen window");
@@ -228,6 +233,11 @@ impl Comp {
             if matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
                 return false;
             }
+            // Its desktop has gone out of sight: it is there when that one is seen again.
+            if !self.windows_in_sight().any(|s| s == w) {
+                return false;
+            }
+            // It is another screen's.
             if !self.windows_shown(screen).any(|s| s == w) {
                 return true;
             }
@@ -341,14 +351,28 @@ where
 
 /// `gather` with OpenGL ES, once the pass's materials have their blurs and its filter is set.
 pub fn gather_gles(r: &mut GlesRenderer, elems: &mut Vec<OutElem<GlesRenderer>>, s: &SceneInput<'_>, scale: f64, out: Size<i32, Physical>, kept: &mut Pictures<GlesTexture>) -> Option<RenderElementStates> {
+    let times = crate::card_times::of(r);
     gather(r, elems, s, scale, out, kept, |r, own, region| {
-        let mut tex = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, (region.size.w, region.size.h).into()).map_err(|e| e.to_string())?;
-        let states = {
-            let mut target = r.bind(&mut tex).map_err(|e| e.to_string())?;
-            draw_onto(r, &mut target, own, region, scale, CLEAR)?
-        };
-        Ok((tex, states))
+        if let Some(t) = &times {
+            t.begin_on(r, Step::Window);
+        }
+        let drawn = window_gles(r, own, region, scale);
+        // (Closed whether or not that worked.)
+        if let Some(t) = &times {
+            t.end_on(r, Step::Window);
+            t.pixels(Step::Window, pixels(Rect::from_size(region.size)), 0);
+        }
+        drawn
     })
+}
+
+fn window_gles(r: &mut GlesRenderer, own: &[OutElem<GlesRenderer>], region: Rect, scale: f64) -> Result<(GlesTexture, RenderElementStates), String> {
+    let mut tex = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, (region.size.w, region.size.h).into()).map_err(|e| e.to_string())?;
+    let states = {
+        let mut target = r.bind(&mut tex).map_err(|e| e.to_string())?;
+        draw_onto(r, &mut target, own, region, scale, CLEAR)?
+    };
+    Ok((tex, states))
 }
 
 /// `gather` with pixman, a large picture at its size of the moment (leaving.rs, `prepass_pixman`).

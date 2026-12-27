@@ -47,6 +47,8 @@ one that draws at every refresh and two still ones. Held halfway in and halfway 
 window at rest, by turns; then twelve times at its own pace, against as long with nothing coming or
 going: the slowest picture of each time, and the refreshes at 120 Hz that got none. Each turn says
 where the windows are and how many blurs a picture has, and leaves a picture of itself: two turns of
-one name are to be the same scene. Where one is not what it says, the report says `NOT AS MEANT`.
+one name are to be the same scene. The desktop's work on the card is one reading round the whole
+picture, so the drawing of the coming window into a picture of its own is in it (`card_times` with
+`steps` has it on its own, as `window`). Where one is not what it says, the report says `NOT AS MEANT`.
 
 The last scene of the first reads what the trial's own telling of the fence costs, with and without.

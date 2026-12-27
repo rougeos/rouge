@@ -29349,9 +29349,16 @@ def window_enter(renderer, target, work):
         # What it costs, recorded.
         cost = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=60)["ms"])[15]  # noqa: E731
         hold(on, 60)
+        if renderer == "gles":
+            ask(ctl, {"cmd": "card_times", "mode": "steps"})
         p, w = on.new("toplevel 700 500 dfe6ee")
         on.settled()
         with_ = cost()
+        if renderer == "gles":
+            wrote = ask(ctl, {"cmd": "card_times"})["times"]["px"].get("window", {}).get("written", 0)
+            ask(ctl, {"cmd": "card_times", "mode": "off"})
+            check(wrote >= 700 * 500, f"{name}: its own picture is a step of what a frame costs the card: {wrote} pixels written (step)")
+            with_ = cost()
         hold(on, None)
         there(on)
         print(f"    NOTE {name}: a whole frame with a window of 700x500 on its way in {with_:.2f} ms, with it at rest {cost():.2f} ms (recorded, not judged)", flush=True)

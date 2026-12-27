@@ -454,7 +454,9 @@ def motion(scene, kind, seconds, clocks):
             f.write(hc.ask(d.ctl, {"cmd": "picture"}, timeout=60)["png"])
         asked(d.ctl, cmd="card_times", mode="one")
         time.sleep(3)
-        times = asked(d.ctl, cmd="card_times", mode="off")["times"]
+        times = asked(d.ctl, cmd="card_times")["times"]
+        # (This forgets what was read.)
+        asked(d.ctl, cmd="card_times", mode="off")
         time.sleep(0.3)
         if len(run["passes"]) < 20:
             raise RuntimeError(f"only {len(run['passes'])} passes: not measured")
