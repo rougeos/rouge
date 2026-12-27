@@ -381,7 +381,7 @@ struct Answer {
 impl Answer {
     /// The app has answered `input`. Its own thread and the interface's both say so, and may at once: the
     /// batches are there before the input is, so whoever finds it answered finds them too. Each may write
-    /// them, as they only grow.
+    /// them, as they only grow: read late, it is at most what the app has handed over by now.
     fn is_to(&self, input: u64, submitted: &AtomicU64) {
         if self.input.load(Ordering::Acquire) < input {
             self.batches.fetch_max(submitted.load(Ordering::Acquire), Ordering::AcqRel);
