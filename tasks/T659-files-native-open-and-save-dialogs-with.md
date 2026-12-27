@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T19:26Z
+updated: 2026-12-27T19:34Z
 blocked: Waiting for the owner to review iteration 6 in Open Preview.
 waiting: the owner
 parent: T651
@@ -257,3 +257,5 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-27T19:16Z T2172 kept the selected files through confirmation. The prototype used one simulated volume. Combine with T2053 so removal of a disk does not discard the Save name, stop other dialogs or carry a Replace prompt into a new opening.
 - 2026-12-27T19:26Z In the T2174 trial an unavailable destination cleared the selection and Replace prompt but kept the name for another destination. A failure just after dismissal lost it.
   - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
+- 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
+  - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.

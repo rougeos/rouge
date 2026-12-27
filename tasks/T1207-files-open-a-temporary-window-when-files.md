@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T17:34Z
+updated: 2026-12-27T19:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -115,3 +115,5 @@ Lean: 1
 - 2026-12-27T16:59Z T2136 reproduced the journal change and found a second case. Opening with the old caller moved a later version out of its log into the main file before refusing it.
   - Kit c407b4445 with the private Files caller left all four newer databases unchanged in my replay. Handle the version error across open and initialization after T2102 lands. The launch fallback in Q545 stays open.
 - 2026-12-27T17:34Z T2151 prepares the T2136 open guard against Kit 43. Keep version refusal separate from an unavailable window store. This does not pick a fallback or change what appears on launch.
+- 2026-12-27T19:34Z Kit cleared openState on main at 993d12960 after 31 checks on each Linux target. An installed image test on a full disk remains.
+  - T2177 will try the migration alongside an older queue that is still finishing a copy. The launch choice stays open.
