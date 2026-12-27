@@ -20,6 +20,9 @@ export interface FirstAccountScript {
   readonly state?: readonly ("new" | "not-new" | "unavailable" | NoAnswer)[];
   /** `key` if not given. */
   readonly create?: readonly ("key" | "not-new" | Exclude<FirstAccountRefusal, "noAnswer"> | NoAnswer)[];
+  /** A key was shown before the program was started again: a computer that is `new` then begins with
+   *  `undone`. */
+  readonly isKeyShownBefore?: boolean;
   /** The connection ends while the key is shown, as it does after 30 minutes. */
   readonly held?: "closed";
   /** `done` if not given. */
@@ -71,7 +74,7 @@ function refusalOf(request: Readonly<Record<string, unknown>>, passwordLength: n
 }
 
 export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAccount {
-  const { state = ["new"], create = ["key"], held, confirm = ["done"], signin = ["done"], delayMs = 0, slowMs } = script;
+  const { state = ["new"], create = ["key"], isKeyShownBefore = false, held, confirm = ["done"], signin = ["done"], delayMs = 0, slowMs } = script;
   const sent: string[] = [];
   /** The script's word for the request that was just sent. */
   const next = <W extends string>(op: string, words: readonly W[]): W | "never" => {
@@ -151,6 +154,7 @@ export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAcco
   // Long enough for a script's third answer, and short enough to look at what comes when there is none.
   // `never` is waited for as long, so that one stands for a service that says nothing at all.
   const askForMs = Math.max(200, 10 * delayMs);
-  const operation = firstAccountOver(connect, { note: () => {}, pauseMs: delayMs, questionMs: askForMs, askForMs, slowMs });
+  const keyMark = { isThere: () => isKeyShownBefore, make: () => {} };
+  const operation = firstAccountOver(connect, { note: () => {}, keyMark, pauseMs: delayMs, questionMs: askForMs, askForMs, slowMs });
   return { sent, useFirstAccount: () => useSyncExternalStore(operation.subscribe, operation.current) };
 }

@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New, for the setup program only. `useFirstAccount` says after a start again that a key was shown before**
+  (T1817; [README](../packages/system/README.md#the-first-account-for-the-setup-program)). The first `ready` then has
+  `before` with `undone`, as in the same visit, so a page that shows `undone` needs no change. It is kept in an empty
+  file, `key-shown`, in the setup's folder: leave it there when you clear your own answers. `isKeyShownBefore` in
+  `fakeFirstAccount` shows it on the canvas.
 - **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
   gives the reader's own account, the others, whether the list is whole and what may be done with
   each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
