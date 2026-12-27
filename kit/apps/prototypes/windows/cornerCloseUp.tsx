@@ -14,9 +14,8 @@ interface CornerCloseUpProps {
   readonly isDark: boolean;
   /** One of our own windows; else one under the desktop's title bar. */
   readonly isOurs: boolean;
-  /** The other app's bar is as our own windows' with a toolbar: 44 high, the title beside the
-   *  controls. Else as our windows' with a title alone: 38 high, the title centered. */
-  readonly isBarAsOurs: boolean;
+  /** The height of the other app's bar, in points. */
+  readonly titleBarHeight: number;
   readonly testID: string;
 }
 
@@ -48,14 +47,14 @@ const Enlarged = tiwi.view`
 //
 
 export const CornerCloseUp: FC<CornerCloseUpProps> = props => {
-  const { isDark, isOurs, isBarAsOurs, testID } = props;
+  const { isDark, isOurs, titleBarHeight, testID } = props;
   const title = isOurs ? t`Our own window` : t`Another maker's app`;
 
   return (
     <Glass appearance={isDark ? "dark" : "light"} testID={testID}>
       <Enlarged>
-        <WindowFrame title={title} layout="unified" width={300} height={200}
-          toolbar={isOurs || isBarAsOurs ? <Toolbar label={title}><ToolbarTitle title={title} /></Toolbar> : undefined} />
+        <WindowFrame title={title} layout="unified" width={300} height={200} titleBarHeight={titleBarHeight}
+          toolbar={isOurs ? <Toolbar label={title}><ToolbarTitle title={title} /></Toolbar> : undefined} />
       </Enlarged>
     </Glass>
   );

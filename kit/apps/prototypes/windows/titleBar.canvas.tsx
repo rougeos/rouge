@@ -1,9 +1,10 @@
 // Title bar: a dark app under the desktop's own bar (compare), T828. An app that does not draw its
 // own header gets the desktop's title bar. The owner chose a dark bar for a dark app and the light
 // line all round the window, both exactly as on our own windows (2026-12-26: "I don't want 2
-// different versions"). So the entry shows such an app beside one of ours, each in front once, dark
-// and light, and both are the same component. The switch is the other app's bar: as our windows with a
-// toolbar have it (what the one beside it has), or as our windows with a title alone.
+// different versions"), and then a shorter bar for such an app (2026-12-27: "a shorter version of the
+// title bar when it's a 3rd party app window"). So the entry shows such an app beside one of ours,
+// each in front once, dark and light, and both are the same component. The switch is the height of the
+// other app's bar.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Column, Row, SegmentedControl, type SegmentOption } from "@rouge-kit/components";
@@ -17,8 +18,9 @@ import { CornerCloseUp } from "./cornerCloseUp.tsx";
 //
 
 const BARS: SegmentOption<string>[] = [
-  { value: "ours", label: t`1. Exactly as our own windows (44 high, title beside the controls)` },
-  { value: "title", label: t`2. As our windows with only a title (38 high, title centered)` },
+  { value: "28", label: t`1. 28 high` },
+  { value: "32", label: t`2. 32 high` },
+  { value: "38", label: t`3. 38 high, as our windows with only a title` },
 ];
 
 const SCENES: { id: string; name: Text; isDark: boolean; isOursInFront: boolean }[] = [
@@ -73,20 +75,20 @@ const Note = tiwi.text`
 //
 
 const TitleBarCompare: FC = () => {
-  const k = useKnobs({ bar: knob<string>("ours", ["ours", "title"]) });
-  const isBarAsOurs = k.bar === "ours";
+  const k = useKnobs({ bar: knob<string>("28", ["28", "32", "38"]) });
+  const titleBarHeight = Number(k.bar);
 
   return (
     <Page>
       <Note>
-        <Tr>An app that does not draw its own header gets the desktop's title bar. Here that window and our own are the same component: the same edge, corners, shadow, controls and bar color.</Tr>
+        <Tr>An app that does not draw its own header gets the desktop's title bar. Here that window and our own are the same component: the same edge, corners, shadow, controls and bar color. Only the height of its bar differs: ours is 44 high.</Tr>
       </Note>
-      <SegmentedControl label={t`The other app's bar`} options={BARS} value={k.bar} testID="tb-bar" onChange={v => setKnobs({ bar: v })} />
+      <SegmentedControl label={t`Height of the other app's bar`} options={BARS} value={k.bar} testID="tb-bar" onChange={v => setKnobs({ bar: v })} />
       <Scenes>
         {CORNERS.map(({ id, name, isDark, isOurs }) => (
           <Scene key={id}>
             <SceneName>{name}</SceneName>
-            <CornerCloseUp isDark={isDark} isOurs={isOurs} isBarAsOurs={isBarAsOurs} testID={id} />
+            <CornerCloseUp isDark={isDark} isOurs={isOurs} titleBarHeight={titleBarHeight} testID={id} />
           </Scene>
         ))}
       </Scenes>
@@ -94,7 +96,7 @@ const TitleBarCompare: FC = () => {
         {SCENES.map(({ id, name, isDark, isOursInFront }) => (
           <Scene key={id}>
             <SceneName>{name}</SceneName>
-            <BarScene isDark={isDark} isOursInFront={isOursInFront} isBarAsOurs={isBarAsOurs} testID={id} />
+            <BarScene isDark={isDark} isOursInFront={isOursInFront} titleBarHeight={titleBarHeight} testID={id} />
           </Scene>
         ))}
       </Scenes>
