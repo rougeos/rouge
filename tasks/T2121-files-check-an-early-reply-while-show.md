@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:03Z
+updated: 2026-12-27T16:06Z
 blocked: The fixture passed locally. Waiting for the combined Kit run and landing of 8cb69e828.
 parent: T1920
 ---
@@ -36,3 +36,4 @@ Determine which answer arrived and why. Separate test timing from an incorrect r
 - 2026-12-27T16:03Z checked: Show how to check both event orders and a replacement deterministically. Propose a focused correction if needed and preserve the original deadline and guarantees.
 - 2026-12-27T16:03Z assigned: apps-coordinator
 - 2026-12-27T16:03Z blocked: The fixture passed locally. Waiting for the combined Kit run and landing of 8cb69e828.
+- 2026-12-27T16:06Z A single replay from the signed branch at 8cb69e828 passed strict Files types, the new opening case, all 11 table checks, nine folder reading checks and 24 launch checks. No skips.

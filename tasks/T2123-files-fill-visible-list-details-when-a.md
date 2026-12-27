@@ -2,10 +2,11 @@
 id: T2123
 title: Files — Fill visible List details when a tall window returns
 status: in-progress
-owner: apps-tall-rows
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:03Z
+updated: 2026-12-27T16:09Z
+blocked: Kit build 43 will check both Linux targets. Check the tall window from an installed build too. The first 64 rows are the upper bound before measuring the viewport.
 parent: T2118
 ---
 
@@ -17,9 +18,24 @@ Use a bounded number of requests with one overall 16 ms wait. Use the existing r
 
 ## Done when
 
-- [ ] Compare a default, tall and very tall restore. Check descending order, the work bound, a delayed second batch and cancellation. Measure the change on a large generated list.
+- [x] Compare a default, tall and very tall restore. Check descending order, the work bound, a delayed second batch and cancellation. Measure the change on a large generated list.
 - [ ] Verify the reviewed change against the shared cache and full Linux checks. Record which visible rows remain outside the bound.
 
 ## Log
 
 - 2026-12-27T16:03Z started: Tracing the saved size and the opening metadata wait on the combined T2076 and T2118 Files tree.
+- 2026-12-27T16:05Z The regular Kit row and the native Files check both use 24 pt. Files already keeps a resize received while the folder loads.
+  - The shared cache groups requests in batches of 24, so one opening timer can cover every batch. Keep 24 requests through 600 pt and estimate taller windows from the full height, rounded up and capped at 64.
+- 2026-12-27T16:07Z In the private merged tree, the focused restore check failed against the previous implementation and passed with the height estimate.
+  - It saves real window rows in memory and supplies immediate details, so disk timing does not decide this check. The first descending records contain 24, 42 and 64 labels at heights of 600, 1,000 and 2,200 pt.
+- 2026-12-27T16:08Z I reviewed the saved and pending resize paths. On the branch with T2121 the tall-window candidate passed strict Files types and all 45 focused checks, including List, reading and launches. Shared cache measurements follow.
+- 2026-12-27T16:09Z With 1,000 generated entries, all ten warm 1,000 pt restores sent all 38 sampled rows on the first update, up from 24. Median time from open to first host records was 15.61 ms versus 13.02 ms.
+  - All ten default samples held at 24 reads. With an 88-row range at 2,200 pt, rows 65 through 88 filled on the range event. The range and the Kit host were simulated.
+  - A held 25th lookup left the first 24 labels in place. A controlled clock confirmed one 16 ms deadline across the batches and the 100 ms busy mark. An immediate close raced unmount and allowed another lookup. Releasing after the subscriptions ended held at 25 in both repeats.
+- 2026-12-27T16:09Z Sent signed c0fe8aef9 on kit/t2118-list-open to Kit for build 43 after 2f0bb6f4e and 8cb69e828. Verified the exact merge with 242d1c2ee. Strict Files types and 70 focused checks passed with no skips, including the delay, handoff and thumbnail checks. The native first-frame assertion is unchanged.
+- 2026-12-27T16:09Z Five immediate close repeats started 26, 27, 26, 26 and 26 lookups by the final release, from 25 at Close. One in-flight read finished afterward each time. There were no new lookups or late record updates in the following 115 ms.
+  - The launch harness passed a saved descending restore, a fresh early resize, a resize during restore and cancellation while lookup 25 waited. The first criterion is covered headlessly. Linux frame evidence remains with the combined run.
+- 2026-12-27T16:09Z checked: Compare a default, tall and very tall restore. Check descending order, the work bound, a delayed second batch and cancellation. Measure the change on a large generated list.
+- 2026-12-27T16:09Z assigned: apps-coordinator
+- 2026-12-27T16:09Z I checked five immediate closes. Between the close request and the table detaching, one or two further lookups started. One completed afterward. No new lookups started after detaching and no late records appeared. At 2,200 pt, rows 65 through 88 populated through the regular viewport callback.
+- 2026-12-27T16:09Z blocked: Kit build 43 will check both Linux targets. Check the tall window from an installed build too. The first 64 rows are the upper bound before measuring the viewport.
