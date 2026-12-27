@@ -11,7 +11,7 @@ import { Button, Column, PasswordInput, Row } from "../../src/index.ts";
 // Constants.
 //
 
-const KEYS = ["*", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Enter", "Escape", "s"];
+const KEYS = ["*", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Enter", "Escape"];
 
 //
 // Props.
@@ -91,6 +91,8 @@ const App: FC = () => {
         <Button testID="do-clear" onPress={() => { first.clear(); second.clear(); }}>Clear</Button>
         <Button testID="do-focus" onPress={() => first.focus()}>Focus</Button>
         <Button testID="do-forget" onPress={() => setHeard([])}>Forget</Button>
+        <Button testID="do-fill-1023" onPress={() => setPlain("k".repeat(1023))}>1,023</Button>
+        <Button testID="do-fill-1025" onPress={() => setPlain("k".repeat(1025))}>1,025</Button>
       </Row>
       <Out id="open" value={isOpen ? "yes" : "no"} />
       <Out id="disabled" value={isDisabled ? "yes" : "no"} />

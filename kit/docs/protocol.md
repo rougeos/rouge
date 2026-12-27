@@ -528,7 +528,7 @@ An `input` with `password` asks for a password that the client never has (D248,
   to nobody.
 - It takes 1,024 bytes. A letter or a paste that does not fit goes in not at all.
 - It is emptied by `cp`, when it leaves the tree or gets another `key`, and after five minutes without a
-  key in it.
+  key in it, the machine's sleep included.
 - While one holds something, the process's own limit for a core dump is zero.
 - The inspect tree says `empty` or `filled` among its states, and nothing else of it.
 

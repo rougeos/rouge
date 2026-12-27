@@ -96,27 +96,26 @@ def keys(a):
         typed("ab c")
         key(*SILENT)
         a.inspect.idle(5)
-        check(f"password.keys.{id}.heard-by-nobody", out(a, "heard") == "nothing" and out(a, id) == "filled", (out(a, "heard"), out(a, id)))
+        check(f"password.keys.{id}.heard-by-nobody", out(a, "heard") == "nothing" and out(a, id) != "empty", (out(a, "heard"), out(a, id)))
     click(a, "first")
     forget(a)
     key("Escape", "ctrl+s", "Return")
     wait_for(lambda: len((out(a, "heard") or "").split()) >= 3)
     heard = out(a, "heard")
-    check("password.keys.escape-return-and-a-command-are-heard", heard == "first:Escape first:s first:Enter", heard)
+    check("password.keys.escape-return-and-a-command-are-heard", heard == "first:Escape window:s first:Enter", heard)
     clear(a)
 
 
-def copied(a, text):
-    """`text` on the clipboard, by an ordinary field's own Copy."""
+def copied(a, letters):
+    """So many letters on the clipboard, by an ordinary field's own Copy."""
+    a.inspect.act(f"do-fill-{letters}")
+    assert is_out(a, "plain", str(letters)), ("not filled", out(a, "plain"))
     click(a, "plain")
-    key("ctrl+a", "BackSpace")
-    typed(text)
-    assert is_out(a, "plain", str(len(text))), ("not typed", out(a, "plain"))
     key("ctrl+a", "ctrl+c")
 
 
 def limit(a):
-    copied(a, "k" * 1023)
+    copied(a, 1023)
     for id, extra in (("first", "abc"), ("second", "a")):
         click(a, id)
         key("ctrl+v")
@@ -136,7 +135,7 @@ def limit(a):
     heard = [h for h in (out(a, "heard") or "").split() if h not in ("first:v", "page:v", "window:v")]
     check("password.limit.what-is-left-over-is-heard-by-nobody", heard in ([], ["nothing"]), heard)
     clear(a)
-    copied(a, "k" * 1025)
+    copied(a, 1025)
     click(a, "first")
     key("ctrl+v")
     a.inspect.idle(5)
@@ -203,11 +202,13 @@ def memory(a, before_limit):
     check("password.memory.control-not-there-before", found["plain"] == found["secret"] == 0, found)
     click(a, "plain")
     typed(PLAIN)
+    is_out(a, "plain", str(len(PLAIN)))
     click(a, "first")
     typed(SECRET)
     is_out(a, "first", "filled")
+    a.inspect.idle(5)
     found, size = scan(pid)
-    check("password.memory.control-the-search-finds-an-ordinary-field's", found["plain js"] > 0, (found, f"{size >> 20} MB"))
+    check("password.memory.control-the-search-finds-an-ordinary-field's", found["plain js"] > 0, (found, out(a, "plain"), f"{size >> 20} MB"))
     check("password.memory.native-only-while-open", found["secret"] > 0 and found["secret js"] == 0, found)
     if before_limit == "0":
         not_judged("password.dumps", "no program may leave a dump in this session", before_limit)

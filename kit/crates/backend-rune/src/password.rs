@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use kit_core::NodeId;
 use kit_core::props::{Password, told_from_password};
@@ -33,9 +33,23 @@ fn life() -> Duration {
 }
 
 thread_local! {
-    /// The fields that a thread waits for (`wait`), one thread each: when it was last touched, or
+    /// The fields that a thread waits for (`wait`), one thread each: when it is emptied, by [`now`], or
     /// None for one that holds nothing any more, which its thread finds and ends.
-    static TOUCHED: RefCell<HashMap<NodeId, Option<Instant>>> = RefCell::default();
+    static DUE: RefCell<HashMap<NodeId, Option<Duration>>> = RefCell::default();
+}
+
+/// The time since the machine started, its sleep included: a password typed before the lid was closed is
+/// not there the next morning.
+fn now() -> Duration {
+    // macOS's monotonic clock goes on while the machine sleeps, and Linux's does not.
+    #[cfg(target_os = "linux")]
+    const CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
+    #[cfg(not(target_os = "linux"))]
+    const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
+    let mut at = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `at` is a valid `timespec` to write to. Both systems have the clock.
+    unsafe { libc::clock_gettime(CLOCK, &mut at) };
+    Duration::new(at.tv_sec as u64, at.tv_nsec as u32)
 }
 
 fn of(h: &Host, id: NodeId) -> Option<Password> {
@@ -87,47 +101,53 @@ pub(crate) fn touch(h: &Host, id: NodeId) {
     if of(h, id).is_none() {
         return;
     }
-    let is_empty = h.editors.get(&id).is_none_or(|e| e.text.is_empty());
-    if is_empty {
+    if h.editors.get(&id).is_none_or(|e| e.text.is_empty()) {
         return untouch(id);
     }
-    let is_waited_for = TOUCHED.with_borrow_mut(|t| t.insert(id, Some(Instant::now()))).is_some();
+    let due = now() + life();
+    let is_waited_for = DUE.with_borrow_mut(|d| d.insert(id, Some(due))).is_some();
     if !is_waited_for {
-        wait(id, life());
+        wait(id, due);
     }
 }
 
 fn untouch(id: NodeId) {
-    TOUCHED.with_borrow_mut(|t| {
-        if let Some(at) = t.get_mut(&id) {
-            *at = None;
+    DUE.with_borrow_mut(|d| {
+        if let Some(due) = d.get_mut(&id) {
+            *due = None;
         }
     });
 }
 
-/// Looks at a field again once `left` has passed.
-fn wait(id: NodeId, left: Duration) {
+fn due(id: NodeId) -> Option<Duration> {
+    DUE.with_borrow(|d| d.get(&id).copied().flatten())
+}
+
+/// Looks at a field again when it is `due`. A thread's sleep stands still while the machine's own lasts, so
+/// it looks at the clock every few seconds, and soon after the machine wakes.
+fn wait(id: NodeId, due: Duration) {
     let waits = std::thread::Builder::new().name("kit-password".into()).spawn(move || {
-        std::thread::sleep(left);
+        while let Some(left) = due.checked_sub(now()).filter(|left| !left.is_zero()) {
+            std::thread::sleep(left.min(Duration::from_secs(5)));
+        }
         if let Some(handle) = crate::HANDLE.get() {
             handle.update_where(move |_| Some(id), move |h, _| look_again(h, id));
         }
     });
     if waits.is_err() {
         // The next key asks for one again.
-        TOUCHED.with_borrow_mut(|t| t.remove(&id));
+        DUE.with_borrow_mut(|d| d.remove(&id));
     }
 }
 
 fn look_again(h: &mut Host, id: NodeId) -> bool {
-    let at = TOUCHED.with_borrow(|t| t.get(&id).copied().flatten());
-    let left = at.map(|at| life().saturating_sub(at.elapsed()));
-    if let Some(left) = left.filter(|left| !left.is_zero()) {
-        wait(id, left);
+    let due = due(id);
+    if let Some(later) = due.filter(|due| *due > now()) {
+        wait(id, later);
         return false;
     }
-    TOUCHED.with_borrow_mut(|t| t.remove(&id));
-    left.is_some() && clear(h, id, true)
+    DUE.with_borrow_mut(|d| d.remove(&id));
+    due.is_some() && clear(h, id, true)
 }
 
 /// Whether `typed` fits in input `id` in the place of its selection: anything does, but in a password
@@ -141,8 +161,11 @@ fn fits(e: &TextEdit, typed: &str) -> bool {
 }
 
 /// A key pressed in password field `id`, before the field has it. Whether it ends here: a letter there
-/// is no room for.
-pub(crate) fn on_key(h: &Host, id: NodeId, k: &KeyEvent) -> bool {
+/// is no room for. The machine may have woken with it: what was typed too long ago goes first.
+pub(crate) fn on_key(h: &mut Host, id: NodeId, k: &KeyEvent) -> bool {
+    if due(id).is_some_and(|due| due <= now()) {
+        clear(h, id, true);
+    }
     touch(h, id);
     matches!(&k.key, Key::Text(t) if !k.mods.cmd && !k.mods.ctrl && !has_room(h, id, t))
 }
@@ -159,7 +182,6 @@ pub(crate) fn keeps(h: &Host, name: &str, k: &KeyEvent) -> bool {
 /// While a password is typed, a crash leaves no dump of the program's memory: its own limit for one is
 /// zero, and what it was again afterwards. (os/docs/sealing.md, 5.5: systemd-coredump keeps nothing
 /// then. A program started meanwhile has the same limit.)
-#[cfg(unix)]
 fn hold_dumps(is_held: bool) {
     static WAS: std::sync::Mutex<Option<libc::rlim_t>> = std::sync::Mutex::new(None);
     let mut was = WAS.lock().unwrap_or_else(|e| e.into_inner());
@@ -177,9 +199,6 @@ fn hold_dumps(is_held: bool) {
         *was = is_held.then_some(before);
     }
 }
-
-#[cfg(not(unix))]
-fn hold_dumps(_is_held: bool) {}
 
 #[cfg(test)]
 mod tests {
@@ -230,6 +249,19 @@ mod tests {
         // In the place of a selection there is that much more.
         h.editors.get_mut(&2).unwrap().set_selection(0, 4);
         assert!(has_room(&h, 2, "abcdef") && !has_room(&h, 2, "abcdefg"));
+    }
+
+    #[test]
+    fn a_key_after_its_time_finds_the_field_empty() {
+        let mut h = fields();
+        typed(&mut h, 2, "mzkq");
+        let key = KeyEvent { key: Key::Text("v".into()), mods: rune::Mods::default() };
+        assert!(!on_key(&mut h, 2, &key) && h.editors[&2].text == "mzkq");
+        // The machine slept over it.
+        DUE.with_borrow_mut(|d| d.insert(2, Some(Duration::ZERO)));
+        assert!(!on_key(&mut h, 2, &key) && h.editors[&2].text.is_empty());
+        assert_eq!((h.tree().inputs[&2].told, due(2)), (PasswordTold::default(), None));
+        assert!(now() > Duration::ZERO);
     }
 
     #[test]
