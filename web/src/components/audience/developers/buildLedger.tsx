@@ -8,7 +8,9 @@ import { useTranslations } from '../../../i18n'
 //
 
 // BuildStream cache key prefixes from verdicts.json in green main repro.yml
-// runs 51861419474 and 51668423135. Paths are relative to os/elements/.
+// run 51861419474 (nine elements) and the passing kernel job of run
+// 51668423135 (kernel/linux.bst, logged in verdicts.json of run 51861419474).
+// Paths are relative to os/elements/.
 const ELEMENTS = [
   ['kernel/linux.bst', '833410bb376c'],
   ['rouge/compositor.bst', 'aec05c61abfa'],
@@ -42,6 +44,10 @@ const Again = tiwi(Button)`
   av-again
 `
 
+const Match = tiwi.span`
+  av-match
+`
+
 const Result = tiwi.p`
   av-verdict
 `
@@ -64,7 +70,8 @@ export const BuildLedger: FC = () => {
   return (
     <Ledger>
       <Row>
-        <strong>{t('dev.build')}</strong>
+        <strong>{t('dev.element')}</strong>
+        <strong>{t('dev.cacheKey')}</strong>
         <Again onClick={() => setCount(matchMedia('(prefers-reduced-motion: reduce)').matches ? ELEMENTS.length : 0)}>
           {t('dev.again')}
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -76,11 +83,12 @@ export const BuildLedger: FC = () => {
         <Row key={path} data-matched={i < count}>
           <code>{path}</code>
           <Hash>{hash}</Hash>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <path d="m1.5 7 3.5 3.5 7-7" />
-          </svg>
-          <code aria-hidden="true">{path}</code>
-          <Hash aria-hidden="true">{hash}</Hash>
+          <Match aria-hidden={i >= count || undefined}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <path d="m1.5 7 3.5 3.5 7-7" />
+            </svg>
+            {t('dev.identical')}
+          </Match>
         </Row>
       ))}
       <Result aria-live="polite">{count === ELEMENTS.length ? t('dev.result') : undefined}</Result>

@@ -252,8 +252,10 @@ export const EN_AUDIENCE = {
   'dev.look': 'See what’s in a window',
   'dev.act': 'Use one control in it',
   'dev.wait': 'Wait for something, or stop waiting',
-  'dev.build': 'Build',
+  'dev.element': 'Element',
+  'dev.cacheKey': 'Cache key',
   'dev.again': 'Build again',
+  'dev.identical': 'Identical',
   'dev.result': 'Same files. Same contents.',
 
   'apple.space': 'Space',
