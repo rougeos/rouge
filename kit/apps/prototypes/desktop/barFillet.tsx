@@ -32,8 +32,10 @@ interface BarFilletProps {
   readonly y: number;
   /** Shown while the shape hangs below the bar; it fades out as the shape goes back into it. */
   readonly isShown: boolean;
+  /** How much of it shows at a held moment, 0 to 1 (T614's round). */
+  readonly heldOpacity?: number;
   /** How fast it fades, with its shape (T614's round); 0.15 s when absent. */
-  readonly pace?: NotchTitlePace;
+  readonly pace?: NotchTitlePace | "held";
 }
 
 //
@@ -51,6 +53,7 @@ const Box = tiwi.view`
       quick: `transition`,
       standard: `motion-resize`,
       slow: `spring-smooth`,
+      held: ``,
     },
     $defaultVariants: { pace: "quick" },
   }}
@@ -68,13 +71,13 @@ const Ring = tiwi.view`
 //
 
 export const BarFillet: FC<BarFilletProps> = props => {
-  const { side, x, y, isShown, pace } = props;
+  const { side, x, y, isShown, heldOpacity, pace } = props;
   const r = BAR_FILLET;
   // The hole's middle at the box's bottom corner away from the shape.
   const cx = side === "start" ? 0 : r;
 
   return (
-    <Box role="none" $pace={pace} style={{ abs: [x, y], w: r, h: r, opacity: isShown ? 1 : 0 }}>
+    <Box role="none" $pace={pace} style={{ abs: [x, y], w: r, h: r, opacity: heldOpacity ?? (isShown ? 1 : 0) }}>
       <Ring role="none" style={{ abs: [cx - 2 * r, r - 2 * r], w: 4 * r, h: 4 * r }} />
     </Box>
   );

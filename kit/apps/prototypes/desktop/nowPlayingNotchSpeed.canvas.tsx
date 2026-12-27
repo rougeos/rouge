@@ -1,10 +1,13 @@
 // How fast the black under the notch grows around a new song's title (T614): the three speeds to
 // choose from, one above the other, the same change of song on all three at once. The owner,
-// 2026-12-26: "Show me what you're talking about in a preview." The songs are made up.
+// 2026-12-26: "Show me what you're talking about in a preview." The slider holds all three at the
+// same moment (the owner, 2026-12-27: "Can you add a slider so that I can see a specific frame of
+// the animation?"), drawn from the numbers they move on (notch-title-moment.ts). The songs are
+// made up.
 import { useEffect, useState, type FC } from "react";
 import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Button, Column, Row, SegmentedControl, Slider } from "@rouge-kit/components";
 import type { NotchTitlePace } from "./barFillet.tsx";
 import { NowPlayingNotch } from "./nowPlayingNotch.tsx";
 import { NOW_PLAYING_NOTCH_GROW, NOW_PLAYING_RATE, NOW_PLAYING_TRACKS } from "./nowPlaying.ts";
@@ -19,6 +22,12 @@ const NOTCH_W = 200;
 /** Where the song is, in seconds. */
 const ELAPSED = 72;
 
+/** A step of the slider: a frame of a 120 Hz screen. The slowest of the three rests by the last. */
+const FRAME_MS = 1000 / 120;
+const LAST_FRAME = 90;
+/** Where the slider starts: the three are well apart. */
+const FIRST_SHOWN = 12;
+
 /** From one change of song to the next: the title shows for 3 s, then the bar rests. */
 const EVERY_MS = 5000;
 
@@ -31,6 +40,12 @@ const PACES: { pace: NotchTitlePace; name: string; note: string }[] = [
 const PLAYS = [
   { value: "on", label: "By itself" },
   { value: "off", label: "When I press" },
+  { value: "frame", label: "One frame" },
+];
+
+const WAYS = [
+  { value: "out", label: "Growing" },
+  { value: "back", label: "Going back" },
 ];
 
 //
@@ -51,6 +66,18 @@ const Intro = tiwi.text`
 const Controls = tiwi(Row)`
   items-center
   gap-3
+`;
+
+const SliderBox = tiwi.view`
+  grow
+`;
+
+const Moment = tiwi.text`
+  w-[132px]
+  shrink-0
+  text-xs
+  text-secondary
+  tabular-nums
 `;
 
 const Option = tiwi(Column)`
@@ -96,9 +123,16 @@ const Wallpaper = tiwi.view`
 const noop = () => {};
 
 const NotchSpeed: FC = () => {
-  const k = useKnobs({ plays: knob<string>("on", ["on", "off"]) });
+  const k = useKnobs({
+    plays: knob<string>("on", ["on", "off", "frame"]),
+    way: knob<string>("out", ["out", "back"]),
+    frame: knob<number>(FIRST_SHOWN),
+  });
   const [index, setIndex] = useState(0);
   const track = NOW_PLAYING_TRACKS[index % NOW_PLAYING_TRACKS.length];
+  const before = NOW_PLAYING_TRACKS[(index + NOW_PLAYING_TRACKS.length - 1) % NOW_PLAYING_TRACKS.length];
+  const isFrame = k.plays === "frame";
+  const title = { at: k.frame * FRAME_MS, isReturning: k.way === "back", from: before };
   const isLive = !isSnapshot();
   const isByItself = isLive && k.plays === "on";
   const next = () => setIndex(i => i + 1);
@@ -117,6 +151,13 @@ const NotchSpeed: FC = () => {
         <SegmentedControl label="The song changes" options={PLAYS} value={k.plays} size="small" testID="notch-speed-plays" onChange={v => setKnobs({ plays: v })} />
         <Button size="small" testID="notch-speed-next" onPress={next}>Next Song</Button>
       </Controls>
+      <Controls role="none">
+        <SegmentedControl label="Which way" options={WAYS} value={k.way} size="small" testID="notch-speed-way" onChange={v => setKnobs({ way: v, plays: "frame" })} />
+        <SliderBox role="none">
+          <Slider label="Frame" value={k.frame} min={0} max={LAST_FRAME} step={1} size="small" testID="notch-speed-frame" onChange={v => setKnobs({ frame: v, plays: "frame" })} />
+        </SliderBox>
+        <Moment>{`Frame ${k.frame}, at ${((k.frame * FRAME_MS) / 1000).toFixed(3)} s`}</Moment>
+      </Controls>
       {PACES.map(p => (
         <Option key={p.pace} role="group" aria-label={p.name}>
           <Heading role="none">
@@ -132,11 +173,11 @@ const NotchSpeed: FC = () => {
               screenWidth={CELL_W}
               notchWidth={NOTCH_W}
               hasOutline
-              isAnimated={isLive}
+              isAnimated={isLive && !isFrame}
               rate={NOW_PLAYING_RATE}
               grow={NOW_PLAYING_NOTCH_GROW}
               titlePace={p.pace}
-              still={isLive ? undefined : { isShowingTitle: true }}
+              still={isFrame ? { isShowingTitle: true, title } : isLive ? undefined : { isShowingTitle: true }}
               testID={`notch-speed-${p.pace}`}
               onPrevious={noop}
               onPlayPause={noop}
@@ -151,4 +192,4 @@ const NotchSpeed: FC = () => {
 
 // It plays by itself, so the first-frame check leaves it out.
 export const NowPlayingNotchSpeed = entry("Desktop: a new song's title under the notch, three speeds", () => <NotchSpeed />,
-  { group: "Prototypes/Desktop", size: [568, 520], padding: 24, background: "sunken", moving: true });
+  { group: "Prototypes/Desktop", size: [568, 560], padding: 24, background: "sunken", moving: true });

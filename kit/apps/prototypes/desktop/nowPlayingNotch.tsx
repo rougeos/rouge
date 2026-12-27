@@ -18,11 +18,13 @@
 // the bar's middle gives (the owner, 2026-12-22: "The expand now playing animation is completely
 // different in Notch mode, there's no reason why. It should be the same code.").
 import { useEffect, useRef, useState, type FC } from "react";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable, Row } from "@rouge-kit/components";
 import { BarFillet, BAR_FILLET, type NotchTitlePace } from "./barFillet.tsx";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
+import { notchTitleMoment, type NotchTitleHold } from "./notch-title-moment.ts";
 import { nowPlayingFades, nowPlayingGrown } from "./nowPlayingGrowth.tsx";
 import { NowPlayingAway } from "./nowPlayingAway.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
@@ -62,6 +64,8 @@ const SHOW_MS = 3000;
 /** How far the artwork and the level in the bar move down as they fade, and how much they blur. */
 const AWAY_Y = 8;
 const AWAY_BLUR = 5;
+/** How much the title blurs when faded out: `blur-fade`, an eighth of its smaller side. */
+const CONTENT_BLUR = DROP / 8;
 
 /** The box the pill is centered in: wide enough for the widest pill. */
 const BOX_W = 640;
@@ -93,6 +97,8 @@ interface NowPlayingNotchProps {
     readonly isShowingTitle: boolean;
     readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
     readonly hold?: { readonly at: number; readonly isReturning: boolean };
+    /** A moment of the title growing or going back, at its speed (T614's round). */
+    readonly title?: NotchTitleHold;
   };
   /** As a part of the bar's middle with the system overlays (T194); absent, as T313 left it. */
   readonly center?: NowPlayingInCenter;
@@ -137,6 +143,7 @@ const Shape = tiwi(Row)`
       quick: `transition`,
       standard: `motion-resize`,
       slow: `spring-smooth`,
+      held: ``,
     },
     $defaultVariants: { pace: "quick" },
   }}
@@ -162,6 +169,7 @@ const Pill = tiwi.view`
       quick: `transition`,
       standard: `motion-resize`,
       slow: `spring-smooth`,
+      held: ``,
     },
     $defaultVariants: { pace: "quick" },
   }}
@@ -171,11 +179,20 @@ const Content = tiwi(Row)`
   items-center
   gap-2.5
   px-3
-  enter-fade
-  exit-fade
-  blur-fade
-  duration-200
-  ease-out
+
+  ${{
+    motion: {
+      live: `
+        enter-fade
+        exit-fade
+        blur-fade
+        duration-200
+        ease-out
+      `,
+      held: ``,
+    },
+    $defaultVariants: { motion: "live" },
+  }}
 `;
 
 // While the panel is out: the bar above it and the space between the bar and it, which keep it out.
@@ -210,7 +227,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const hold = still?.hold;
-  const isExpanded = isShown && !isBlocked && (hold ? !hold.isReturning : isHovered);
+  const isExpanded = isShown && !isBlocked && !still?.title && (hold ? !hold.isReturning : isHovered);
 
   // As one system: whether the panel is asked for (it comes out only when nothing blocks it).
   const onPanelWanted = center?.onPanelWanted;
@@ -242,6 +259,30 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   useEffect(() => () => clearTimeout(showing.current), []);
   const isShowingTitle = isShown && !isExpanded && !isBlocked && (still ? still.isShowingTitle : isShowing);
 
+  // A held moment of the title (T614's round): the pill is part of the way from the notch's width
+  // to its content's, which is read once the content of this song has been drawn at its own width.
+  const titleHold = still?.title;
+  const moment = titleHold && notchTitleMoment(titleHold, titlePace ?? "quick");
+  const content = useRef<HostNode | null>(null);
+  const [measured, setMeasured] = useState<{ readonly id: string; readonly w: number } | undefined>(undefined);
+  const contentW = moment && measured?.id === track.id ? measured.w : undefined;
+  const isMeasuring = moment !== undefined && contentW === undefined;
+  useEffect(() => {
+    if (!isMeasuring) return undefined;
+    const t = setInterval(() => {
+      const r = content.current ? native.rect(content.current) : undefined;
+      if (r && r[2] > 0) setMeasured({ id: track.id, w: r[2] });
+    }, 16);
+    return () => clearInterval(t);
+  }, [isMeasuring, track.id]);
+  const pace = moment ? "held" : titlePace;
+  const pill = moment
+    ? { w: contentW && notchWidth + (contentW - notchWidth) * moment.grown, h: BAR + DROP * moment.grown }
+    : isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR };
+  const contentStyle = moment
+    ? { w: contentW, h: DROP, off: [0, BAR], opacity: moment.content, blur: CONTENT_BLUR * (1 - moment.content) }
+    : { h: DROP, off: [0, BAR] };
+
   const sides = notchWidth + 2 * SIDE;
   // The panel grows out of the notch with its two sides, as an island.
   const from = { x: mid - sides / 2, y: 0, w: sides, h: BAR };
@@ -253,11 +294,12 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   // little into it and fade instead.
   // Live, it starts when the shape does.
   const p = hold ? nowPlayingGrown(hold, grow) : isGrown && isShown ? 1 : 0;
-  const down = isShowingTitle ? 1 : 0;
-  const shown = Math.min(hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0, 1 - down);
+  const down = moment ? moment.drop : isShowingTitle ? 1 : 0;
+  const shown = moment ? 1 - moment.away : Math.min(hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0, 1 - down);
   // Their blur: a plain fade if the grow says so, but still a blur into the pill (the owner's
   // "crossblurfade").
   const fadeBlur = grow.hasBlur || down ? AWAY_BLUR : 0;
+  const barFlip = titleHold && moment && { from: titleHold.from, at: moment.flip };
   const art = { x: mid - notchWidth / 2 - GAP - ART, y: (BAR - ART) / 2 };
   const level = { x: mid + notchWidth / 2 + GAP, y: (BAR - LEVEL_H) / 2 };
 
@@ -282,13 +324,13 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
         />
       ) : null}
       <Center role="none" style={{ abs: [mid - BOX_W / 2, 0], w: BOX_W }}>
-        <Shape role="none" $pace={titlePace}>
+        <Shape role="none" $pace={pace}>
           <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
-            <BarFillet side="start" x={0} y={BAR} isShown={isShowingTitle} pace={titlePace} />
+            <BarFillet side="start" x={0} y={BAR} isShown={isShowingTitle} heldOpacity={moment?.grown} pace={pace} />
           </Corner>
-          <Pill role="none" $pace={titlePace} testID={`${testID}-title`} style={isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR }}>
+          <Pill role="none" $pace={pace} testID={`${testID}-title`} style={pill}>
             {isShowingTitle ? (
-              <Content role="none" style={{ h: DROP, off: [0, BAR] }}>
+              <Content key={moment ? track.id : "live"} ref={content} measure={moment !== undefined} role="none" $motion={moment ? "held" : "live"} testID={`${testID}-title-content`} style={contentStyle}>
                 <NowPlayingArtwork track={track} size={ART} flip={still?.change} />
                 <NowPlayingTitle track={track} lines="one" maxWidth={TITLE_MAX} change={still?.change} />
                 <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
@@ -296,7 +338,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
             ) : null}
           </Pill>
           <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
-            <BarFillet side="end" x={0} y={BAR} isShown={isShowingTitle} pace={titlePace} />
+            <BarFillet side="end" x={0} y={BAR} isShown={isShowingTitle} heldOpacity={moment?.grown} pace={pace} />
           </Corner>
         </Shape>
       </Center>
@@ -306,12 +348,12 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
       {isShown ? (
         <>
           <Place role="none" style={{ abs: [art.x, art.y], w: ART, h: ART }}>
-            <NowPlayingAway grow={grow} isMoving from={from} to={to} grown={p} shown={shown} blur={fadeBlur} center={[art.x + ART / 2, art.y + ART / 2]} size={[ART, ART]} drop={AWAY_Y * down}>
-              <NowPlayingArtwork track={track} size={ART} />
+            <NowPlayingAway grow={grow} isMoving={moment === undefined} from={from} to={to} grown={p} shown={shown} blur={fadeBlur} center={[art.x + ART / 2, art.y + ART / 2]} size={[ART, ART]} drop={AWAY_Y * down}>
+              <NowPlayingArtwork track={track} size={ART} flip={barFlip} />
             </NowPlayingAway>
           </Place>
           <Place role="none" style={{ abs: [level.x, level.y], w: LEVEL_W, h: LEVEL_H }}>
-            <NowPlayingAway grow={grow} isMoving from={from} to={to} grown={p} shown={shown} blur={fadeBlur} center={[level.x + LEVEL_W / 2, level.y + LEVEL_H / 2]} size={[LEVEL_W, LEVEL_H]} drop={AWAY_Y * down}>
+            <NowPlayingAway grow={grow} isMoving={moment === undefined} from={from} to={to} grown={p} shown={shown} blur={fadeBlur} center={[level.x + LEVEL_W / 2, level.y + LEVEL_H / 2]} size={[LEVEL_W, LEVEL_H]} drop={AWAY_Y * down}>
               <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
             </NowPlayingAway>
           </Place>
