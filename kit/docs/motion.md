@@ -58,7 +58,8 @@ gone, and its opacity rises there from nothing to its own in 180 ms.
   fades again after it has been still for 180 ms.
 - **While it enters** (`enter-*`), a change of place adds no second fade.
 - **A drag** follows the pointer as before, and so does everything a finger moves.
-- **Switched on while something moves**, what is under way lands.
+- **Switched on while something moves**, what is under way on Move lands at once. Anything else
+  finishes, and a person's own glide or drag goes on as it was.
 - No other purpose does this: Resize lands at once, and State is as above.
 
 Say the class on the element in every state that it travels between: one that gets `motion-move`
