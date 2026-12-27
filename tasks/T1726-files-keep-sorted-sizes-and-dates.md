@@ -5,8 +5,7 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:22Z
-blocked: Keep this private until the T1133 List design is settled. Connect the visible sort, decide how to show incomplete readings and verify the integrated change on both Linux architectures then.
+updated: 2026-12-27T12:59Z
 parent: T1133
 ---
 
@@ -41,3 +40,5 @@ Prepare the shared folder reading List needs for date and size order. Use T1479 
 - 2026-12-26T17:22Z I applied the four files independently to a3b50701b. Strict types and 49 folder checks passed, with 17 platform skips. In 17 trials on 12,000 files the two readers agreed with fresh measurements after 81, 130 and 114 ms for single, burst and steady edits. The controls missed 1, 8 and 1 changes.
   - One delivered name updated both hard links to 16 bytes. A group of 25 stopped without issuing repairs. A watch that delivers no event can still leave a stale reading.
 - 2026-12-26T17:22Z blocked: Keep this private until the T1133 List design is settled. Connect the visible sort, decide how to show incomplete readings and verify the integrated change on both Linux architectures then.
+- 2026-12-27T12:59Z unblocked: T1133 approved on 27 December. Bring the folder reader and the approved list together.
+- 2026-12-27T12:59Z T1133, T1479 and T1726 now need a common integration branch. Start from the current launcher and shared Table. Keep the sample branch unchanged.

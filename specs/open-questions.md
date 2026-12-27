@@ -125,6 +125,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q540 | When a person opens Files after it crashed, should it offer to reopen the lost windows, restore them immediately or start fresh? | owner | [Window state](16-files-app.md#window-state) (T1678) | D242 keeps the desktop from relaunching a crashed app. The desktop can forget a placement before Files has recovered the folder. |
 | Q541 | Should a drag to another disk always copy, or can a modifier request a move? | owner | [Files](16-files-app.md#copy-and-move-progress) (T1931) | D548 settles what an explicit Move does once the destination and source have been verified. |
 | Q542 | When should Files open an unlocked external volume, including after USB power loss during sleep? | owner | [Files](16-files-app.md#external-disks) (T2036) | Show the disk immediately. Open on first use, automatically on connection, or on first use with automatic reopening after wake if the trial succeeds. Backup drives have their own schedule. |
+| Q543 | Which Arc workflows should Cosmos keep? Should a Favorite return to its live tab, and can different tab sets share a profile? | owner | [Cosmos](17-first-party-apps.md#cosmos) (T2058, T2059, T2064) | D555 sets the controls for the design round. Compare the behavior before choosing the defaults. |
 
 ## Resolved without a decision
 
@@ -533,3 +534,4 @@ Questions that were answered by a finding, not by a choice.
 | D552 | [Call the app for finding and managing apps Software](../decisions/D552-software-name.md) (Q537, T1667). | 2026-12-27 | Owner |
 | D553 | [Remember grouping per folder and start Applications grouped by status](../decisions/D553-files-folder-grouping.md) (T771, T1957). | 2026-12-27 | Owner |
 | D554 | [Reserve space for app window state outside history and backups](../decisions/D554-window-state-reserve.md) (Q538, T1207). Refines D513. | 2026-12-27 | Owner |
+| D555 | [Design Cosmos with independent tab placement and address controls, and swipe between profiles in the sidebar](../decisions/D555-cosmos-window.md) (T2058, T2059). Refines D92. | 2026-12-27 | Owner |

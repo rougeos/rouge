@@ -10,7 +10,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
 | Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | [First setup](#first-setup) hands off to personal choices at first sign-in (D528). |
 | Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
-| Cosmos | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Browser built on the framework’s web view for this OS, macOS and Windows (D69, D544). |
+| [Cosmos](#cosmos) | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Browser built on the framework’s web view for this OS, macOS and Windows (D69, D544). |
 | Apple ecosystem support | A separate download alongside Cosmos (D544). | Product name and supported platforms remain open. |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
 | Messages | "With an adapter model so that we can have multiple backends (WhatsApp, iMessage, etc)." | One-time codes from the messaging app are offered for autofill (D148). |
@@ -39,6 +39,16 @@ Across the apps:
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
+
+## Cosmos
+
+**First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
+
+**In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
+
+**Open (Q543).** The owner wants to compare the relationship between Favorites and tabs before choosing. In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
+
+**Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
 ## Standalone apps
 

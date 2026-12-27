@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T15:28Z
-blocked: Waiting for the owner to compare the aligned Name heading and icons in iteration 2.
-waiting: the owner
+updated: 2026-12-27T12:59Z
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 ---
@@ -27,11 +25,13 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-26T13:41Z agent, state: I found a 3 pt difference between the start of the Name heading and the icon boxes, even with the standard rows. Kit is tracking the alignment in T1671.
 - 2026-12-26T13:55Z agent, iteration 2: The icons and the Name heading now start on the same edge. The icons moved 3 pt left and filenames moved 2 pt left. The column widths are unchanged.
   - In Open Preview, compare Field notes and City guide.pdf under Name. The Size example shows the same alignment in the narrowest window. Does that resolve the offset you saw?
+- 2026-12-27T12:58Z owner: Yes, that looks good. Ship it.
+- 2026-12-27T12:59Z agent, state: I’ll keep this layout and take it into the live list. The shared heading alignment is already on main. I’ll check sorting and selection with changing folders before landing it.
 
 ## Done when
 
 - [x] Try a focused design with a recent download, similar names, a directory, a missing reading and an empty file. Keep the name easy to read at narrow widths and keep the ordering clear.
-- [ ] Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
+- [x] Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
 - [ ] After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
 
 ## Log
@@ -68,3 +68,9 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-26T13:55Z preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 - 2026-12-26T15:28Z Kit T1671 landed in 4d1679ffb. Compared Table in the current design with main. They match byte for byte, so switching to the shared Table needs no change to the sample. The owner’s alignment comparison in iteration 2 is still open.
 - 2026-12-26T15:28Z blocked: Waiting for the owner to compare the aligned Name heading and icons in iteration 2.
+- 2026-12-27T12:59Z unblocked: The owner approved the second iteration.
+- 2026-12-27T12:59Z The owner, 27 December 2026
+  - “Yes, that looks good. Ship it.”
+  - Design approved on kit/t1133-name at 3b096eba4. List by name, List by modified date and List by size at minimum width. Keep the 24 pt rows, the 82 pt Kind column, 680 pt minimum width and the T1671 leading alignment.
+  - T1130 made 12,000 names available in 52 ms before details arrived. Keep exact name keys through the later sort. Check changing rows and selection in both orders.
+- 2026-12-27T12:59Z checked: Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
