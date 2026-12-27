@@ -5,7 +5,7 @@ status: in-progress
 owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:18Z
+updated: 2026-12-27T07:22Z
 ---
 
 ## Goal
@@ -24,3 +24,5 @@ Today no image for people carries the desktop at all: the list of what they must
 - 2026-12-27T07:18Z assigned: t1888-crashes
 - 2026-12-27T07:18Z Starts now, on top of the tenth joint branch, by the author of the crash check.
 - 2026-12-27T07:18Z started
+- 2026-12-27T07:21Z Check written: the test elements and paths are in product-absent, and the lint job reads each product image for test options; self-test passes locally; a branch run is under way.
+- 2026-12-27T07:22Z Read by the coordinator: the list and the check are accepted; its first run on real images is under way. The person's parts and the test's share one element today; their separation is a task of its own.

@@ -125,9 +125,11 @@ impl Comp {
     /// along with it.
     fn align_scene(&self, except: &Window) -> crate::align::Scene {
         let along = crate::dialogs::along(except);
+        // (While a row of desktops moves, none of them is where it is seen.)
+        let is_moving = self.screens.ids().any(|s| self.screens[s].row.is_moving());
         let others = self
             .windows_in_sight()
-            .filter(|w| *w != except && !along.contains(w))
+            .filter(|w| !is_moving && *w != except && !along.contains(w))
             .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
             .collect();
         let outputs = self.screens.ids().map(|s| (self.output_rect(s), self.usable_rect(s))).collect();
@@ -219,6 +221,7 @@ impl PointerGrab<Comp> for MoveGrab {
         crate::state::touch(&self.window);
         data.dialogs_along(&self.window, Point::from((loc.x.saturating_sub(was.x), loc.y.saturating_sub(was.y))));
         data.schedule_redraw_on(left | data.screens_of_group(&self.window));
+        data.dwells(event.location);
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
@@ -240,6 +243,7 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        data.dwell_ends();
         data.dialogs_inside(&self.window);
         // A material frozen during the move is made again in the next frame
         // (blur.rs).

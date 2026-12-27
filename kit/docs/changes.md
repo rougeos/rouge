@@ -33,6 +33,15 @@ Each entry says what changed, and one of:
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
   `undefined` for "nothing to watch now" and answers `unknown`. Nothing to change.
+- **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
+  gives the reader's own account, the others, whether the list is whole and what may be done with
+  each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
+  stands in for the service in tests.
+- **New: `accountsService` asks for the other changes of an account** (T1830): `change` (name,
+  language, keyboard; no password), and `remove`, `setAdministrator` and `add` for an administrator.
+  Every call, `setPassword` and `removeOwn` included, now ends only once `accounts.list` has been read
+  again (or after two seconds of reading), so an app needs no reading of its own after one
+  ([the package](../packages/system/README.md), "Changing an account").
 - **Note: emoji are larger in small text, as on the Mac** (T131; the owner, 2026-12-27: "As close as
   possible to Mac size is what we're aiming for."). 1.25 em up to 16 pt, half a point more for each point
   of text above that, one em from 24 pt; monospace text keeps one em. The line, the caret and the selection
@@ -91,8 +100,14 @@ Each entry says what changed, and one of:
   `isSame`); `clear()` empties the field and `focus()` gives it the keyboard. Of the keys pressed in it
   the app hears Return, Escape, Tab and those with Command or Control. It is emptied when it leaves and
   after five minutes without a key (`onExpire`: empty what belongs with it). One field for one handle, and
-  for good: a field for another is another element, with a `key`. Sending one to a service of
-  ours comes next; until then a page has nothing to do with what is typed.
+  for good: a field for another is another element, with a `key`.
+- **New. `accountsService` of `@rouge-kit/system` changes one's own password (`setPassword`) and removes one's
+  own account (`removeOwn`)** (T1825, T1813; [the package](../packages/system/README.md), "A call that takes a
+  password"). It is given the handles, and the text goes from the field into the call. It ends as `done`,
+  `refused` with a reason, or `notKnown`, and has no time limit. Call in the turn of the press, and keep the
+  fields and the button off while the call runs. A new password goes out only with a field there that repeats it.
+  The service does not have these calls yet: go by `may` in the accounts' file, and offer nothing that it does not
+  name.
 - **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
   pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
   go. `onPress` runs when it did. A `Pressable` that shows its click another way takes

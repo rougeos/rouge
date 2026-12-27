@@ -3,9 +3,11 @@
 // was typed and whether two fields hold the same, and a call to one of our services takes it in the
 // place of the text.
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import type { PasswordFieldName } from "./platform.ts";
 
-/** The field of a password, and what its handle can have it do (reconciler.ts). */
+/** The field of a password, and what its handle can have it do (reconciler.ts). `id`: its node. */
 export interface PasswordField {
+  readonly id: number;
   readonly password: Password;
   readonly clear: () => void;
   readonly focus: () => void;
@@ -18,6 +20,8 @@ interface State {
   isEmpty: boolean;
   isSame: boolean;
   field: PasswordField | undefined;
+  /** The passwords that repeat this one, of those with a field. */
+  readonly repetitions: Set<Password>;
   onExpire: (() => void) | undefined;
   readonly listeners: Set<() => void>;
 }
@@ -31,7 +35,10 @@ const stateOf = (password: Password) => states.get(password)!;
 /** A password as the app has it: `usePassword`. */
 export class Password {
   constructor(repeats?: Password) {
-    states.set(this, { key: ++lastKey, repeats, isEmpty: true, isSame: false, field: undefined, onExpire: undefined, listeners: new Set() });
+    if (repeats && stateOf(repeats).repeats) {
+      throw new Error("usePassword: `repeats` is a password that repeats another. Give the one that both are to repeat.");
+    }
+    states.set(this, { key: ++lastKey, repeats, isEmpty: true, isSame: false, field: undefined, repetitions: new Set(), onExpire: undefined, listeners: new Set() });
   }
 
   /** Nothing is typed in its field. Read now, not as of the last render. */
@@ -52,7 +59,8 @@ export class Password {
 }
 
 export interface UsePasswordOptions {
-  /** The password this one is typed to repeat: `isSame` is about the two. The first one given stays. */
+  /** The password this one is typed to repeat: `isSame` is about the two. The first one given stays, and
+   *  it repeats none itself. */
   readonly repeats?: Password;
   /** Its field was emptied because nobody had touched it for five minutes. The page empties what
    *  belongs with it. */
@@ -84,16 +92,21 @@ export function wirePassword(password: Password): object {
   return { key, repeats: repeats && stateOf(repeats).key };
 }
 
-/** The field of a password came, and holds nothing yet. Of two at once the newer one counts. */
+/** The field of a password came, and holds nothing yet. It takes the place of the one before for good: that
+ *  one is emptied, and does not count again when this one leaves. */
 export function setPasswordField(field: PasswordField): void {
   const state = stateOf(field.password);
   const before = state.field;
+  before?.clear();
   state.field = field;
+  if (state.repeats) {
+    stateOf(state.repeats).repetitions.add(field.password);
+  }
   setTold(field.password, true, false);
   if (before && process.env.NODE_ENV !== "production") {
     // It may leave in the commit that brings this one, which is no mistake.
     queueMicrotask(() => {
-      if (before.isMounted()) console.error("Two fields have the same password: only the newer one counts. Give each its own usePassword().");
+      if (before.isMounted()) console.error("Two fields have the same password: only the newer one counts, and no call goes out. Give each its own usePassword().");
     });
   }
 }
@@ -101,10 +114,14 @@ export function setPasswordField(field: PasswordField): void {
 /** Its field left, with what was typed in it, unless another has taken its place already. */
 export function leavePasswordField(field: PasswordField): void {
   const state = stateOf(field.password);
-  if (state.field === field) {
-    state.field = undefined;
-    setTold(field.password, true, false);
+  if (state.field !== field) {
+    return;
   }
+  state.field = undefined;
+  if (state.repeats) {
+    stateOf(state.repeats).repetitions.delete(field.password);
+  }
+  setTold(field.password, true, false);
 }
 
 /** What the native part tells of a field (docs/protocol.md, `password`). */
@@ -118,6 +135,22 @@ export function hearPassword(field: PasswordField, told: { readonly empty: boole
     state.onExpire?.();
   }
 }
+
+// ------------------------------------------------------------------ for a call (passwordCall.ts)
+
+/** Its field now, and after it all that have to hold the same: of each password its own field, and no other
+ *  that was given the same handle. None when it has no field itself. */
+export function fieldsOf(password: Password): readonly PasswordField[] {
+  if (!stateOf(password).field) {
+    return [];
+  }
+  const first = stateOf(password).repeats ?? password;
+  const alike = new Set([password, first, ...stateOf(first).repetitions]);
+  return [...alike].map((one) => stateOf(one).field).filter((field) => field !== undefined);
+}
+
+/** What the native part knows a field by. */
+export const nameOf = (field: PasswordField): PasswordFieldName => ({ id: field.id, key: stateOf(field.password).key });
 
 function setTold(password: Password, isEmpty: boolean, isSame: boolean): void {
   const state = stateOf(password);

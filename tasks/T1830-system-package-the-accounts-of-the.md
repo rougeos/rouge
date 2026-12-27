@@ -1,11 +1,11 @@
 ---
 id: T1830
 title: System package: the accounts of the computer, for Settings
-status: in-progress
+status: done
 owner: t1830-accounts
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T06:44Z
+updated: 2026-12-27T08:15Z
 parent: T1813
 ---
 
@@ -21,10 +21,10 @@ A password goes to these calls through the field of T1825, never through the app
 
 ## Done when
 
-- [ ] The package reads the accounts file as one reading for every window of an app; a missing, unreadable or half-known file is unknown and takes the old rows with it
-- [ ] An answer of an earlier reading, or of a watch that has ended, never replaces a newer one; seen red
-- [ ] Each call of the base's interface but the two of the new recovery key (stage 4, its own task) is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short
-- [ ] A stand-in for tests; the tests read the base's own interface file
+- [x] The package reads the accounts file as one reading for every window of an app; a missing, unreadable or half-known file is unknown and takes the old rows with it
+- [x] An answer of an earlier reading, or of a watch that has ended, never replaces a newer one; seen red
+- [x] Each call of the base's interface but the two of the new recovery key (stage 4, its own task) is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short
+- [x] A stand-in for tests; the tests read the base's own interface file
 
 ## Log
 
@@ -39,3 +39,22 @@ A password goes to these calls through the field of T1825, never through the app
 - 2026-12-27T06:31Z Piece 2 pushed (93d7eb6f6, kit/t1830-calls). Hosted job gh-52068775423 (Linux, arm64): types pass; 283 tests, 282 pass, 0 fail, 1 skipped; the 11 faults each turned their test red. Not on main; it goes after kit/t1825-calls, which is with outside readers.
 - 2026-12-27T06:38Z Piece 2 accepted with one change, made: a call waits two seconds at most for the list, through one reread() in stateFile.ts that the network's calls use too. 3 faults red on the Mac. One network test (folder gone) failed once in a loaded run of six files on the Mac, and passed 6 of 6 alone since. Waiting for kit/t1825-calls to settle, then merge and hosted job.
 - 2026-12-27T06:44Z reworded item 3 of 'Done when'; it was: Each call of the base's interface is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short
+- 2026-12-27T07:37Z Merged kit/t1825-calls (2a519c14e) into kit/t1830-calls and added the stage 2 words (types' comments, package README); head adaf5d7a6. Jobs gh-52076125497 (arm64) and gh-52076134618 (x86_64): types, the package's tests, parts password and password-call. On the Mac, under a loaded run of six test files, one folder-watch test fails now and then (piece 1's or the network's); alone each passes.
+- 2026-12-27T07:44Z Piece 2 is read after its merge with the password calls and joined for the thirty-ninth version: every change of an account, each call ending once the list has been read again. Its own jobs on both processor types and the whole runs are on the way.
+- 2026-12-27T07:49Z The whole run's first try was stopped: the password calls' check still expected the service's own field names. Repaired on the branch and joined; the whole runs go on kit/joint-39-4.
+- 2026-12-27T07:54Z Piece 2 ready at 8852670f1 (kit/t1830-calls). gh-52076927213 (arm64) and gh-52076937804 (x86_64) passed: types of the whole tree; 286 package tests, 285 pass, 0 fail, 1 skipped; parts password-call 36 PASS and password 34 PASS, no FAIL or UNJUDGED. The first run of both was red on one line: the parts' check expected the service's field names.
+- 2026-12-27T08:15Z checked: The package reads the accounts file as one reading for every window of an app; a missing, unreadable or half-known file is unknown and takes the old rows with it
+- 2026-12-27T08:15Z checked: An answer of an earlier reading, or of a watch that has ended, never replaces a newer one; seen red
+- 2026-12-27T08:15Z checked: Each call of the base's interface but the two of the new recovery key (stage 4, its own task) is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short
+- 2026-12-27T08:15Z checked: A stand-in for tests; the tests read the base's own interface file
+- 2026-12-27T08:15Z done
+
+## Result
+
+On main with the thirty-ninth version of the desktop (ae8d13980).
+
+An app of ours such as Settings reads the computer's accounts as one list for all its windows. A file that is missing or cannot be read is "not known", and the old rows go with it.
+
+Every change of an account is one call: names, language and keyboard, a password, removing somebody, administrators, adding somebody. Each call ends as done, refused with its reason, or not known, once the list has been read again. Nothing is sent again by itself.
+
+Not tried yet: the real service, which comes with the base's next stages, and a real Settings page. The new recovery key is a task of its own (T1984).

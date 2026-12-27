@@ -261,3 +261,4 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | listed by the coordinator as settled; not changed here |
 | The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
 | Our compositor's windows | `desktop/compositor` | no animation | the window animation, when it is built |
+| A screen's row of desktops | `desktop/compositor` (`row.rs`) | 0.3 s, no bounce, from the place and the speed it has; with reduced motion a fade in place, 0.18 s | on the set: Follow |

@@ -28,6 +28,7 @@ import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
+import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
@@ -197,8 +198,9 @@ const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
 };
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
- *  what plays, and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center, player: NowPlayingController, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
+ *  what plays, the desktops, and the middle of the bar at rest or showing a change. */
+const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
+  fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
@@ -229,6 +231,9 @@ interface ScreenProps {
   readonly center: Center;
   /** What plays. */
   readonly playing: Playing;
+  /** How many desktops there are, one if not said, and the one shown, from 1. */
+  readonly desktops?: number;
+  readonly inSight?: number;
 }
 
 //
@@ -433,7 +438,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras, center, playing } = props;
+  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight } = props;
   // The player's buttons work on the fake: next and previous go through the prototype's songs,
   // from the case's own.
   const [step, setStep] = useState(0);
@@ -467,7 +472,7 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
-      <Fakes fakes={fakesOf(state, center, player)}>
+      <Fakes fakes={fakesOf(state, center, player, desktops, inSight)}>
         <TopBar shape={PLAIN_BAR} status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
         <BarCenter shape={PLAIN_BAR} />
@@ -573,6 +578,18 @@ export const States = entry("Menu bar: every case", () => (
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+/** One desktop, which shows nothing; then the first, a middle one and the last of several. */
+const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];
+
+export const SeveralDesktops = entry("Menu bar: several desktops", () => (
+  <Page>
+    {ROWS.flatMap(([desktops, inSight]) => [
+      <Label key={`${desktops}-label`}>{`Desktop ${inSight} of ${desktops}`}</Label>,
+      <Screen key={`${desktops}-screen`} state={CASES.tasks} wallpaper="dark" height={64} hasExtras={false} center="rest" desktops={desktops} inSight={inSight} playing="none" />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, ROWS.length * (18 + 64 + 2 * 12) + 48], padding: 24, background: "sunken" });
 
 export const CapsLock = entry("Menu bar: Caps Lock overlay", () => (
   <Page>
@@ -711,7 +728,7 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
       onNext: () => go(1),
       onPrevious: () => go(-1),
       onSeek: seconds => moveTo(seconds, isPlaying),
-    }, VISUALIZERS[k.visualizer]),
+    }, 1, 1, VISUALIZERS[k.visualizer]),
     // The rules are the bar's own; only what tells them is made up.
     fake(useBarCenter, (hasNowPlaying, isPanelWanted) => {
       const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);

@@ -22,6 +22,8 @@ export { callService, followService } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { accountsService } from "./accountsService.ts";
+export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService } from "./accountsService.ts";
 export { answersService } from "./answersService.ts";
 export type {
   AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
@@ -33,6 +35,8 @@ export type {
   AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
+export { accounts, accountsAt } from "./accountsList.ts";
+export type { Account, AccountAction, AccountKeyboard, AccountList, Accounts, OwnAccount } from "./accountsList.ts";
 export { network, networkAt } from "./network.ts";
 export type {
   JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,

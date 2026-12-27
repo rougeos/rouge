@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T06:54Z
+updated: 2026-12-27T07:28Z
 parent: T197
 ---
 
@@ -130,3 +130,9 @@ The lab machine and every dev image are reached over the network, so a start wit
   - No limit and no verdict is changed. One reading takes 3 microseconds.
   - Tried in a container on one processor: alone, beside busy loops and beside a filler; the fields that machine does not have were tried on files.
   - Not tried yet: in the test's own machine. The next image build has it.
+- 2026-12-27T07:26Z Run 52070926658 on 5d1956ffe: SV13, G16 and F23 pass, and all accounts parts but one.
+  - F14 (the apps service) is red with all its checks held: the new check that the routes are back made them 74, and its verdict compares with 73. The slip is in the test's repair. Corrected in d53a5e474, which is committed and not pushed.
+  - On top of the tenth joint branch the number is 79, since that has 78.
+  - M1, the third of three on the red run's commit and image: 12 ms (run 52070857919). So 16, 15 and 12 after the 518, which stays open.
+- 2026-12-27T07:28Z The run of the repairs is read: 201 pass, 2 recorded, 1 red. The red one is F14, whose 74 checks all held while its verdict still counted 73; the number is corrected.
+  - Committed as one change on the eleventh joint branch, with specs 04, 24 and the plan brought up to it.

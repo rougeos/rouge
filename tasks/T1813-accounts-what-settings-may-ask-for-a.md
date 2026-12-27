@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T07:19Z
+updated: 2026-12-27T07:50Z
 parent: T863
 ---
 
@@ -118,3 +118,10 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Faults put into the code on purpose: 24 caught by the unit tests, 5 missed. Tests for three of those are written; the other two are the second count's folder, which AC7 looks at on the image.
   - Also done: the log line that nobody reads, in os/peer (53ae217d3, not pushed). T1988 has only to use it.
   - Next: the whole unit suite, the 73 tests that need root, then one push.
+- 2026-12-27T07:30Z Both calls are committed (53ae217d3, 70aec8497, 540946617, not pushed), read by the coordinator and accepted. The outside readings are under way.
+  - 296 unit tests pass; the 73 root tests are running.
+  - A correction to the count of faults in the entry before: 29 were put in, 22 caught at first, 6 missed, 1 did not compile. With the tests written since, 25 are caught.
+  - Next: one push with [accounts] and [integrity:G20] once the root tests are green.
+- 2026-12-27T07:32Z Stage 2 (one's own password, one's own account removed) is written and read; its run on the image follows, and both outside readings are running.
+- 2026-12-27T07:41Z Both outside readings of stage 2 are in and judged; the points are being repaired.
+- 2026-12-27T07:50Z Stage 2: the points of the review are repaired in the code, each with a unit test, and AC7 and AC8 have more cases. The unit, fault and root tests run now; then one push.

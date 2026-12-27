@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T07:22Z
+updated: 2026-12-27T08:12Z
 parent: T118
 ---
 
@@ -63,6 +63,16 @@ Check which background jobs still serve current work when memory pressure delays
   - At 07:19 the host was at normal pressure. The file event service was still using a core. The count of new clients without a bundle identifier fell from 1,079 in five minutes to zero during a later 45 seconds. This does not establish a cause. I asked OS and Kit about file watches.
 - 2026-12-27T07:22Z Kit identified a short round of local tests that follow file changes. These had finished before the file event service settled. OS reported no local file subscriptions from its tests. Kit will avoid overlapping its checks with heavy jobs.
   - Spotlight returned over 105,000 Rust files under the build folder. Excluding that folder is a possibility. No setting changed and the effect is unknown. By 07:22 UTC the file event service was down to 1.3 percent CPU with a footprint of about 4.3 GiB. Pressure was normal and the swap-out count had held steady for nine minutes.
+- 2026-12-27T07:30Z Between 07:23:00 and 07:27:51 UTC the host wrote 489,023 more 16 KiB pages to swap, about 7.46 GiB. Swap in use rose by 2,389 MiB. Pressure was normal again at the second reading.
+  - OS confirmed T1759 unpacked two images without a threshold while a 6 GiB test VM started. Mac reported no local image work. OS is limiting the T1759 work to one unpack at a time under a 6 GiB soft threshold. Its effect remains unmeasured.
+- 2026-12-27T07:47Z A five-minute Spotlight query returned 7,520 recently created entries under the build folder. A single new Files worktree accounted for 7,373. The Mac indexers reached 423 percent CPU during that interval. The sample cannot attribute all of their work to this checkout.
+  - In a disposable linked checkout of d99b044b4 I asked Git for just Files and the local tools. It wrote 155 of 6,853 tracked files. After staging the T1895 change only those two files differed and all paths remained in the tree.
+  - I shared the commands with the other five coordinators. This reduces the number of files created for a narrow hosted check. No indexing preference or live checkout changed. The effect on memory is unmeasured.
+- 2026-12-27T08:08Z From 08:04:53 to 08:07:41 UTC the Mac wrote 332,140 more 16 KiB pages to swap, about 5.07 GiB. Pressure reached warning then returned to normal. At 08:08:22 the file event service held 2.34 GiB resident. I left that system service alone.
+  - OS confirmed the account tests were advancing and no OS image unpack ran then. The root test fell from a 3.09 GiB peak to 32 MiB. Its whole session peaked at 6.43 GiB. At 08:08:22 the shared Linux VM had 2.7 GiB used and 8.4 GiB in buffers and cache. The host helper had 9.86 GiB resident and fell to 3.07 GiB eight seconds later. This does not identify a single cause. Asked OS about a measured soft limit for large tests.
+- 2026-12-27T08:10Z OS agreed to apply a 6 GiB soft threshold to the next root tests for T1813, T178 and T898. Its effect has yet to be measured. The swap-out count stayed flat from 08:07:41 to 08:09:57 UTC. Both Apps subscriptions and both backup subscriptions were active.
+- 2026-12-27T08:11Z Between 08:09:57 and 08:10:51 UTC the Mac wrote another 1.95 GiB to swap. At 08:11:35 the swap-out counter was unchanged and pressure was normal. The agreed threshold applies to future tests.
+- 2026-12-27T08:12Z Two Mac memory snapshots ten seconds apart at 08:12 UTC agreed. Twenty task listeners used 612 MiB in total and 23 message listeners about 36 MiB, measured with top’s MEM column. Both pairs of Apps subscriptions were active. The total is down from 4.3 GiB at the first check, including changes in active work across all areas.
 
 ## Result
 

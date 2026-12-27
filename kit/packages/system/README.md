@@ -371,6 +371,33 @@ In a test, `startFakePower` of `@rouge-kit/system/testing` is a stand-in for the
 made elsewhere, `canSave: false` refuses the app's, `end` and `start` are the service going and coming back.
 Start the app under test with its `folder` as `XDG_RUNTIME_DIR`. A canvas entry fakes the controller.
 
+### `accounts.list`
+
+The computer's accounts, as the accounts service writes them for the person the app runs as
+([com.rougeos.Accounts](../../../os/accounts/com.rougeos.Accounts.varlink), "The file"): an
+administrator gets everybody, anyone else their own account alone. It is read in the app's own
+process, and one watch serves every window.
+
+| Field | |
+| --- | --- |
+| `own` | the reader's account: `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
+| `others` | everybody else, by sign-in name: the same fields but the last three |
+| `isComplete` | false: somebody may be missing, and the screen says so |
+| `canAdd` | whether the reader may add an account |
+
+`may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
+`remove`, `setAdministrator`. Offer what is in it and nothing else.
+
+- **`unknown` and `noService` both mean that no row is shown.** A screen may say why; Settings
+  treats them alike. A file that is missing, unreadable, of another version or not of the service's
+  form is `unknown`, and the rows before it go at once: never an empty list in their place.
+- **Draw this, never what a call said.** The service writes the file before it answers.
+- **Replace what is drawn as a whole.** `may` and `isComplete` change with every revision as it was.
+- A `displayName` is what a person typed: plain text, on one line, unchanged. Names are private:
+  log none.
+
+A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
 ### `storage.report`
 
 Where the disk's space is, for the person signed in (`StorageReport`), as the system's account
@@ -683,6 +710,66 @@ const allow = async (isOn: boolean) => {
 Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
 save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
 a no.
+
+### Changing an account
+
+`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
+own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
+`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
+here: its calls come with the native part that shows the key (stage 4 of the service).
+
+- **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
+  or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is
+  so, or after two seconds of a slow disk will once it has been read: draw that, and nothing that was guessed
+  from the fields. `removeOwn` that is `done` ends at once: see below.
+- **`removeOwn` that is `done` has only begun.** The sign-in screen comes and the session ends after it. Say
+  "Removing your account…" and leave the window open until then. The reader's own `may` has no `remove` for
+  the last administrator; asked all the same, it is `lastAdministrator`.
+- **`wrong` and `early` give `seconds` until the next try.** These passwords have a count of their own: three
+  free, then 1 minute, 5, 15 and on. `memory` can end any call, `change` too.
+- **Nothing is asked again by itself,** and the service has no time limit to answer in.
+- **With `value` and `taken`, `field` is the parameter's name here,** such as `displayName` or `signInName`.
+- **`isSignedIn` of `remove` is what the page showed as the person pressed,** not what the list says by then.
+- `may` decides what a page offers. A call that it does not have still goes out, and ends as `notYet` or
+  `notAllowed`.
+
+In a test, `startFakeAccounts` (`@rouge-kit/system/testing`) is the file and the socket together: its
+`service` and `accounts` are the app's two, and `onCall` can lose a reply, refuse, or never answer.
+
+### A call that takes a password
+
+The app has no password, only the handle of its field (`usePassword`, D248;
+[the design](../../docs/proposals/password-field.md)). `accountsService` takes the handles, and the framework's
+native part puts what is typed into the call.
+
+```ts
+const change = async () => {
+  setIsPending(true); // The fields and the button are off.
+  const end = await accountsService.setPassword({ revision, password: current, newPassword: next });
+  setIsPending(false);
+  if (end.kind === "done") return close(); // The fields are empty by now, the repeated one too.
+  if (end.kind === "notKnown") return showUnsure(); // It may have been done: the list says what is so.
+  setRefusal(end); // `reason`, with `field` or `seconds` where it has one. What was typed stays.
+};
+```
+
+- **Go by `may`** in the accounts' file for what a page offers. `notYet` is a service that cannot do it yet: not an
+  error to show, but something not to offer.
+- **What goes out is what the fields hold as the call is made.** So call in the turn of the press, before the page
+  waits for anything, and keep the fields and the button off until the end: a second call would be sent too. It goes
+  out once or not at all: `busy` is for the person to press again.
+- **There is no time limit,** and a removal can take minutes. The page may close meanwhile: the call goes on,
+  and what was typed is wiped with the fields. Say what is under way where the person can see it. Abort `signal` to
+  stop waiting: the end is then `notKnown`.
+- **`done` empties the fields that the call took,** and those that repeat them. A page opened again since keeps its own.
+- **`noPassword` and `notSame` come from the fields at the moment of sending.** A page that checks `isEmpty` and
+  `isSame` first sees them only when a letter came in between: show the fields as they are, and let the person press
+  again. A new password with no field that repeats it is always `notSame`.
+- **Only an error that says by its name that nothing was done is `refused`.** Any other is `notKnown`.
+- **A mistake rejects:** a password given as a text, or a call that the native part does not list.
+- **A service for another password is a line of that list** (`crates/core/src/password_calls.rs`), and a client here
+  whose `ServiceMethod` has `passwords: passwordCalls`.
 
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
