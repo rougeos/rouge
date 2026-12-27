@@ -69,6 +69,7 @@ const App: FC = () => {
         <Button testID="count" onPress={() => setCount((n) => n + 1)}>Count</Button>
         <Button testID="other" onPress={() => setHasOther((has) => !has)}>Other</Button>
         <Button testID="flood" onPress={() => setSrc("stand-in:flips")}>Flood</Button>
+        <Button testID="variable" onPress={() => { process.env.KIT_WEB_DATA = "/nothing/here"; }}>Variable</Button>
         <Button testID="quit" onPress={() => quit()}>Quit</Button>
       </Line>
       <TextInput testID="field" label="Field" value={text} onChange={setText} />

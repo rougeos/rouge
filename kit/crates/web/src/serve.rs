@@ -54,7 +54,7 @@ struct Unheard {
 }
 
 /// Takes the line from standard input, exchanges hellos, and reads from then on. Gives back the folder
-/// for the engine's files too: one of this run alone goes when it is dropped. `wake` is called when something has come; [`Served::hear`] gives it.
+/// for the engine's files too, which it removes at its end ([`Folder::remove`]). `wake` is called when something has come; [`Served::hear`] gives it.
 /// The last message is always [`ToEngine::End`]: the app asked for it, or is gone, or broke a rule. A
 /// program that is still there [`GRACE`] after its app went is killed, with all that it started.
 pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
@@ -84,7 +84,7 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
         me.keep(ToEngine::End);
         wake();
         sleep(GRACE);
-        drop(again);
+        again.remove();
         // SAFETY: a signal to the group that this program leads; without one there is no such group. Then the
         // program ends as it is: an abort may leave a file with all that a person's pages held.
         unsafe {

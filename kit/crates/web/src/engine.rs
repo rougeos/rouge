@@ -120,9 +120,12 @@ pub struct View {
 struct Shared {
     program: PathBuf,
     keeps: Keeps,
-    /// Read once, by the thread that makes the engine: another could be setting one meanwhile.
+    /// These three are read from the app's variables once, by the thread that makes the engine: another could be
+    /// setting one later on.
     variables: Vec<(&'static str, OsString)>,
     shows_errors: bool,
+    /// The system's folder for files of the moment.
+    moment: PathBuf,
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
@@ -241,7 +244,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, state: Mutex::default(), minder: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -768,15 +771,20 @@ impl Shared {
         if let Some(before) = before {
             before.join().ok();
         }
-        // That took a while. The app may have quit since, or the page may be gone with a reload.
-        if self.lock().run.as_ref().is_none_or(|r| r.number != number) {
-            line.end(End::Closed);
-            return;
-        }
-        let folder = (self.keeps)().map_or_else(folder::new, |path| Ok(Folder { path, is_new: false }));
-        let Ok(folder) = folder else {
-            line.end(End::Broken("there is no folder for its files"));
-            return;
+        // That takes a while, and so may a folder. The app may have quit since, or the page may be gone with a
+        // reload.
+        let is_at_work = || self.lock().run.as_ref().is_some_and(|r| r.number == number);
+        let folder = is_at_work().then(|| (self.keeps)().map_or_else(|| folder::new(&self.moment), |path| Ok(Folder { path, is_new: false })));
+        let folder = match folder.filter(|_| is_at_work()) {
+            Some(Ok(folder)) => folder,
+            Some(Err(_)) => {
+                line.end(End::Broken("there is no folder for its files"));
+                return;
+            }
+            None => {
+                line.end(End::Closed);
+                return;
+            }
         };
         line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
         let Ok(program) = self.spawn(theirs) else {

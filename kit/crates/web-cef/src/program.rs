@@ -83,7 +83,7 @@ pub fn main() {
     run_message_loop();
     ENGINE.with(|e| e.borrow_mut().take());
     shutdown();
-    drop(folder);
+    folder.remove();
 }
 
 thread_local! {

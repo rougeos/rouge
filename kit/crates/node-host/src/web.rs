@@ -37,9 +37,13 @@ fn shown(id: u32) -> Result<Arc<Shown>> {
 
 /// Where the engine keeps its files: in the app's own cache, as nothing that a page keeps lasts yet. None
 /// where the app has no folders (docs/web-view.md, "Where the engine keeps its files").
-fn folder() -> Option<String> {
-    let of_the_app = || kit_web::folder::kept(&kit_core::app_data::cache(&std::env::var("KIT_APP_ID").ok()?)?);
-    std::env::var("KIT_WEB_DATA").ok().or_else(of_the_app)
+///
+/// The variables that say so are read here, on JavaScript's thread, which may write them later. What this gives
+/// back looks at the folder each time, on any thread.
+fn folder() -> impl Fn() -> Option<String> {
+    let named = std::env::var("KIT_WEB_DATA").ok();
+    let cache = std::env::var("KIT_APP_ID").ok().and_then(|id| kit_core::app_data::cache(&id));
+    move || named.clone().or_else(|| kit_web::folder::kept(cache.as_ref()?))
 }
 
 /// The engine in a program of its own.
@@ -58,7 +62,7 @@ mod engine {
     /// One an app. A package will say where the program is (T1662); without one a page has stopped.
     fn engine() -> &'static Engine {
         static ENGINE: OnceLock<Engine> = OnceLock::new();
-        ENGINE.get_or_init(|| Engine::new(std::env::var_os("KIT_WEB_ENGINE").unwrap_or_default().into(), Box::new(folder)))
+        ENGINE.get_or_init(|| Engine::new(std::env::var_os("KIT_WEB_ENGINE").unwrap_or_default().into(), Box::new(folder())))
     }
 
     pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> Result<Page> {
@@ -117,8 +121,8 @@ mod engine {
         static FOLDER: OnceLock<Option<String>> = OnceLock::new();
         // Only the engine's own program removes a folder of one run. Here it is left to the system, which
         // clears the person's folder for files of the moment.
-        let one_of_this_run = || Some(std::mem::ManuallyDrop::new(kit_web::folder::new().ok()?).path.clone());
-        let data_dir = FOLDER.get_or_init(|| folder().or_else(one_of_this_run)).clone().ok_or_else(|| Error::from_reason("no folder for the web engine"))?;
+        let one_of_this_run = || Some(std::mem::ManuallyDrop::new(kit_web::folder::new(&std::env::temp_dir()).ok()?).path.clone());
+        let data_dir = FOLDER.get_or_init(|| folder()().or_else(one_of_this_run)).clone().ok_or_else(|| Error::from_reason("no folder for the web engine"))?;
         Ok(kit_web_cef::engine(EngineConfig { post_ui, data_dir }))
     }
 

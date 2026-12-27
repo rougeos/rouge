@@ -84,7 +84,7 @@ mod linux {
         for () in woken {
             for message in it.served.hear() {
                 if message == ToEngine::End {
-                    return;
+                    return it.folder.remove();
                 }
                 it.take(message);
             }

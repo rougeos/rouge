@@ -455,6 +455,47 @@ fn a_start_that_nobody_waits_for_any_more_starts_nothing() {
     }
 }
 
+/// The same when it takes a while to have a folder.
+#[test]
+fn a_start_that_waited_for_its_folder_in_vain_starts_nothing() {
+    let (asked, was_asked) = mpsc::channel();
+    let (go, waits) = mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    let keeps = move || {
+        asked.send(()).ok();
+        waits.lock().unwrap().recv().ok();
+        None
+    };
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(keeps));
+    let _view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+    was_asked.recv().unwrap();
+    let line = app.0.lock().run.as_ref().unwrap().line.clone();
+    app.quit();
+    drop(go);
+    minder_ends(&app);
+    assert_eq!(line.ended(), Some(End::Closed), "it looked for its program");
+}
+
+#[test]
+fn the_apps_variables_are_read_once() {
+    alone("engine::tests::an_app_that_writes_its_variables");
+}
+
+/// In a process of its own, where no other thread reads one meanwhile.
+#[test]
+#[ignore = "started by the_apps_variables_are_read_once"]
+fn an_app_that_writes_its_variables() {
+    let app = Engine::new(PathBuf::from("/nothing/here"), Box::new(|| None));
+    // SAFETY: this process runs this one test.
+    unsafe { std::env::set_var("TMPDIR", "/nothing/here") };
+    let (go, _) = slow_to_end(&app);
+    let _view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+    let line = app.0.lock().run.as_ref().unwrap().line.clone();
+    drop(go);
+    minder_ends(&app);
+    assert_eq!(line.ended(), Some(End::Broken("its program does not start")), "it had a folder");
+}
+
 /// Where the files go is asked at each start, as a folder that was good may be somebody else's by now.
 /// Nobody waits for that.
 #[test]

@@ -14,7 +14,7 @@ number of steps it took, and its page is black.
 - `closed`: a view is closed at once, also while its engine does not answer;
 - `gone`: no engine is left when the app quits or is killed;
 - `folder`: two apps have two folders, each in the app's own cache; an app without folders has one for
-  this run, which goes with it;
+  this run, which goes with it, whatever the app writes into its variables later;
 - `none`: without an engine a page has stopped, and the app is there.
 
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
@@ -247,6 +247,16 @@ def folder():
     want = [os.path.join(root, id, "cache", "web") for id in ("org.example.Notes", "org.example.Photos")]
     check("web.folder.two-apps-two-folders", paths[:2] == want and [mode(p) for p in paths] == [0o700] * 3, (paths, [mode(p) for p in paths]))
     check("web.folder.none-of-its-own", paths[2] not in want and os.path.basename(paths[2]).startswith("kit-web-"), paths[2])
+    # The next engine of the last one, after it wrote another place into its variables.
+    a, pid, first = apps[2]
+    a.inspect.act("variable")
+    os.kill(pid, signal.SIGKILL)
+    within(5, lambda: notice(a) == STOPPED)
+    a.inspect.act("page-notice-reload")
+    is_new = lambda: (t := (out(a, "title") or "").partition(" "))[0].isdigit() and int(t[0]) != pid and "/" in t[2] and t
+    again = within(10, is_new)[0] or ("0", "", "")
+    apps[2], paths[2] = (a, int(again[0]), again[2]), again[2]
+    check("web.folder.is-where-it-was-at-first", os.path.basename(again[2]).startswith("kit-web-") and again[2] != first, (first, again[2]))
     for a, _, _ in apps:
         a.stop()
     ended = [is_gone_within(pid)[0] for _, pid, _ in apps]
