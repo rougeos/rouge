@@ -238,6 +238,20 @@ def visit(name, user, uid, own, more=None, change=None):
     check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
 
 
+# The whole screen, to a file.
+KEEP = r'''
+import json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+s = socket.socket(socket.AF_UNIX); s.settimeout(20)
+s.connect(os.path.join(rt, sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]))
+s.sendall(b'{"cmd":"picture"}\n')
+f = s.makefile("rb")
+r = json.loads(f.readline())
+with open(sys.argv[1], "wb") as out:
+    out.write(f.read(r["bytes"]))
+'''
+
+
 def shapes(user, uid, name, alone):
     """Two pictures of the list of files in a window of Files, on a folder that
     holds the one file: as the session has it, and then with `alone` as the one
@@ -264,9 +278,9 @@ def shapes(user, uid, name, alone):
         if len(windows()) != 1:
             return None, windows()
         w = windows()[0]
-        # Inside the window: clear of the column of places at the left and of
-        # what the window says below the list, such as the room that is left.
-        rect = [w["x"] + w["width"] // 3, w["y"], w["width"] * 2 // 3 - 8, w["height"] * 3 // 4]
+        # The whole window: the pictures that must be alike are of one session,
+        # and nothing but the letters of the name tells them apart.
+        rect = [w["x"], w["y"], w["width"], w["height"]]
         last = None
         for _ in range(30):
             time.sleep(1)
@@ -284,6 +298,10 @@ def shapes(user, uid, name, alone):
         rc, said = sh(f"{program} gdbus call --session --timeout 30 --dest {FILES} --object-path /{FILES.replace('.', '/')} "
                       f"--method org.freedesktop.Application.Open \"['file://{folder}']\" '@a{{sv}} {{}}' 2>&1")
         got, rect = picture()
+        # The screen as it was, for whoever reads the result.
+        kept = f"{os.path.dirname(os.path.abspath(__file__))}/{name}-{'alone' if 'alone' in label else 'session'}.png"
+        at = f"/run/user/{uid}/t2093.png"
+        sh(f"{program} python3 -I -c \"$KEEP\" {at} 2>&1 && mv {at} {kept}", env={"KEEP": KEEP})
         print(f"{name}, {label}: open rc {rc} {said[-200:]}; picture {got} of {rect}", flush=True)
         return got
 
