@@ -1657,9 +1657,9 @@ def t_network_helper():
             f.flush()
             push_file(v, f.name, "/run/wifi-card.sh")
         # What turns the computer's radio off turns the base station's off too.
-        v.run("cat > /run/keep.sh <<'E'\nread -r _ phy < /run/rouge-test-air/1\nwhile sleep 1; do for f in /sys/class/rfkill/*/name; do "
-              "[ \"$(cat $f)\" != $phy ] || [ \"$(cat ${f%name}soft)\" = 0 ] || python3 -I /run/network-radios.py station 1 Rouge-Home wpa2 'correct horse battery staple'; "
-              "done; done\nE\nsystemd-run -q --collect --unit=nw-keep bash /run/keep.sh")
+        v.run("cat > /run/keep.sh <<'E'\nwhile sleep 0.5; do if [ \"$(nmcli radio wifi)\" != enabled ]; then off=yes; elif [ -n \"$off\" ]; then off=; "
+              "python3 -I /run/network-radios.py station 1 Rouge-Home wpa2 'correct horse battery staple'; fi; done\nE\n"
+              "systemd-run -q --collect --unit=nw-keep bash /run/keep.sh")
         rc, card = v.run("bash -s < /run/wifi-card.sh 2>&1; echo \"exit status $?\"; ls /run/systemd/system/wpa_supplicant.service.d /etc/dbus-1/system.d; "
                          "bash -s < /run/wifi-card.sh 2>&1; echo \"exit status $?\"", timeout=600)
         print(card, flush=True)
