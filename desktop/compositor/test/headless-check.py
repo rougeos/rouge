@@ -24082,7 +24082,7 @@ def edge(renderer, target, work):
 
 def edge_ends(renderer, target, work):
     """T1731: what gives the desktop's end edge back besides the program and a press (edge.rs), each
-    told by its name: the launcher's key, a prompt, a window over the whole screen, the lock, the main
+    told by its name: the launcher's key, a prompt, a window over the whole screen, another desktop, the lock, the main
     screen that goes, the last one too, the surface, and the program's end or its last word. An ask that cannot be is over
     at once, and the program can tell it from one that came and went. A program that hangs does not hold
     the edge: a press on the desktop, or on another screen, brings it back."""
@@ -24138,6 +24138,27 @@ def edge_ends(renderer, target, work):
             f"an ask under it is refused, and told from one that came and went: {new}")
         d.window("fullscreen off")
         d.is_at(0)
+
+        # Another desktop, and back (T629). The column goes back over the row that moves.
+        d.do("test_desktop_add")
+        d.into()
+        backs = d.told()[-1]["backs"]
+
+        def to_desktop(arrow):
+            for code, state in ((29, "press"), (d.LOGO, "press"), (arrow, None), (d.LOGO, "release"), (29, "release")):
+                d.key(code, state)
+
+        to_desktop(106)
+        rows = []
+        while d.do("desktops")["moving"]:
+            rows.append(d.row())
+        there = [r["in_sight"] for r in d.do("desktops")["rows"]]
+        to_desktop(105)
+        wait_for(lambda: not d.do("desktops")["moving"], 3)
+        # (Beside its own edge as it was, and the edge between.)
+        kept = [r for r in rows if r[-4 * 10:] == d.inn[d.ROW][-4 * 10:]]
+        say(there == [2] and rows and kept and d.row()[strip:] != d.inn[d.ROW][strip:], f"on the way to another desktop the column goes back over it: seen in {len(kept)} of {len(rows)} pictures")
+        over("desktop", "another desktop gives it back")
 
         # The lock.
         d.into()

@@ -106,6 +106,8 @@ pub enum Why {
     Lock,
     /// A window is over the whole screen.
     FullScreen,
+    /// Another desktop is shown.
+    Desktop,
     /// The surface went or cannot be shown, or its piece is not heard any more.
     Surface,
     /// The main screen went.
@@ -118,6 +120,7 @@ impl Why {
         match self {
             Why::Asked => "asked",
             Why::Press => "press",
+            Why::Desktop => "desktop",
             Why::Keyboard => "keyboard",
             Why::Lock => "lock",
             Why::FullScreen => "fullScreen",

@@ -258,8 +258,8 @@ impl Comp {
             return Err("a button is held");
         }
         let was = self.screens[screen].row.place();
-        // What lies beside the desktop goes back, as at a press on it, and the keyboard with it.
-        self.edge_back(crate::edge::Why::Press);
+        // What lies beside the desktop goes back as at a press on it, and the keyboard with it.
+        self.edge_back(crate::edge::Why::Desktop);
         self.glide_end();
         // Menus on every screen: one left open would keep the keyboard.
         for s in self.screens.ids() {
