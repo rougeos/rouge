@@ -122,7 +122,7 @@ impl Held {
             Place::Identity(_) => identity(directory, name.as_deref()),
         };
         match found {
-            Ok(found) if found == item.place => Still::Same,
+            Ok(found) if found == item.place || matches!((&found, &item.place), (Place::Number(_, d, i), Place::Number(_, e, j)) if d == e && i == j) => Still::Same,
             Ok(_) => Still::Other,
             Err(e) if e.raw_os_error() == Some(libc::ENOENT) => Still::Missing,
             Err(e) => Still::Failed(e),
