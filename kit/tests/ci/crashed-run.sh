@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A crashed run in real user units (packages/react/test/crashed-run.units.mjs; T2075). On GitHub's
-# runner itself, after the unit suite, which has installed the packages: the runner's user has a service
+# runner itself, after the unit-rust suite, which has installed the packages: the runner's user has a service
 # manager once it lingers, and the suites' container has none.
 #
 #   kit/tests/ci/crashed-run.sh    # needs sudo, systemd and the packages installed

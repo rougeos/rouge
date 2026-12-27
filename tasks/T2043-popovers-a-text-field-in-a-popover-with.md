@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:33Z
+updated: 2026-12-27T20:12Z
 ---
 
 ## Goal
@@ -28,3 +28,7 @@ Who meets it today: nobody that we know. In the apps' windows popovers are drawn
 - 2026-12-27T17:32Z started
 - 2026-12-27T17:35Z On kit/t2043-popup-field (from kit/joint-43, 97fed79cc): the field declines while the window's state is not lent; check os.<path>.field.* in overlay-surfaces; docs/overlays.md. Running on both types: gh-52146033195 (arm64), gh-52146044842 (x86_64), each twice repaired and once with the fault put back. Nothing run yet.
 - 2026-12-27T18:33Z Letting the field decline was not enough (its focus handler ran next), so nothing declines: a popup whose content has a field opens at the next poll with the state lent. Branch head dd01824c6 (kit/joint-43c merged). Coordinator's point 1, read in the code: what runs inside that poll (the field's text, focus and focus-within handlers) calls nothing that borrows the popups' state. Point 3, read in the renderer: a popup focuses its first field before its first painted frame. Runs: gh-52153059438, gh-52153070367.
+- 2026-12-27T19:35Z Runs gh-52153059438 and gh-52153070367: the app no longer ends; first letter, typing through a content change, composing and closing pass in a popup of its own; with the fault put back it ends again (zst_cache.rs:513). Not working yet: in the popup, a click or Tab moves the focus to another field and it goes back to the first within 1 ms (secret, row and from-leaving checks fail). Looking for what moves it. Press to first frame: about 24 ms with a field against 3 ms without (in the window 17 against 15).
+- 2026-12-27T19:53Z Cause of the focus going back (read in the call trace, gh-52160696080): the popup is drawn again from the element it was built with, whose field still says it has the focus, so the renderer gives it back. Repair in our backend alone (view.rs): a field built for a popup says nothing of the focus. bc26e1471, running: gh-52162727449, gh-52162737828. Still open after it: at the opening, the renderer focuses and unfocuses the first field several times, and the app hears each; an outer popover that closes as the focus leaves it closes as it opens.
+- 2026-12-27T20:09Z The TypeScript/Rust repair of the focus going back does not work (gh-52162727449, gh-52162737828: secret, row, from-leaving still fail, 84 pass 3 fail). Taken back. It needs a change in the renderer (focus of a popup read from the runtime, not from the popup's static element); proposed to kit-coordinator (#14152), waiting for the answer.
+- 2026-12-27T20:12Z kit-coordinator agreed to repair it in the renderer (#14156). Trial running: gh-52165030183 (arm64), gh-52165040900 (x86_64), the check at d797f450f with new cases (one focus told at opening, no autofocus, Tx::focus, the window's own field), first with the renderer as pinned, then patched.

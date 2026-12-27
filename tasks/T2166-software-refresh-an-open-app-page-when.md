@@ -1,12 +1,11 @@
 ---
 id: T2166
 title: Software — Refresh an open app page when an update round leaves it waiting
-status: in-progress
+status: done
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:54Z
-blocked: Waiting for Kit to run a38a36781 on both Linux targets. Verify the page logic on main after landing.
+updated: 2026-12-27T20:24Z
 parent: T851
 ---
 
@@ -39,3 +38,12 @@ Use the existing local inventory reader after a newly completed group. Keep fres
   - The five regressions failed on the previous code. Scoped controller types and all 188 tests passed on 993d12960 and again with the T2156 reader. Signed a38a36781 is on kit/t2166-software-refresh for Kit review.
 - 2026-12-27T18:54Z blocked: Waiting for Kit to run a38a36781 on both Linux targets. Verify the page logic on main after landing.
 - 2026-12-27T18:54Z The controller and five regression cases are ready for review. Only generated local replies were used. No installed or visual check.
+- 2026-12-27T18:59Z Read and joined to the framework's forty-fourth version.
+- 2026-12-27T20:22Z On main with 263f8fea7 (the framework's forty-fourth version). The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600. Apps' coordinator verifies and closes.
+- 2026-12-27T20:24Z I read the two Linux unit logs for 52160502494. All 188 Software tests passed on each architecture, including all five checks for a round ending while a page was open. The controller and test on main match a38a36781.
+- 2026-12-27T20:24Z done
+
+## Result
+
+Landed in 37362e621. When a completed update round leaves an installed app waiting, the open page checks its inventory again. A simultaneous job and round still share one read. No download starts.
+A change with neither a job nor a group event still needs a fresh reading. The installed window remains in T851.

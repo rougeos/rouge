@@ -1,6 +1,6 @@
-// Node's own SQLite in the shape the store takes, and a store for the tests.
+// Node's own SQLite in the shape the store takes, and a database for the tests.
 import { DatabaseSync } from "node:sqlite";
-import { openStore } from "../src/store.ts";
+import { createDatabase } from "../src/store.ts";
 
 export function sqlite(path) {
   const raw = new DatabaseSync(path);
@@ -17,9 +17,13 @@ export function sqlite(path) {
   return db;
 }
 
-/** A store over the file at `path`: what it logged, what it put off (`later`), `file`, its connection,
- *  whose writes a test may make fail, and `counts`: how often the file was written and the screen told. */
-export async function store(path, options = {}) {
+/** A table of the tests, behind the file `file`. */
+export const table = (name, file = "notices") => ({ name, columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file });
+
+/** The store over the file at `path`, with `tables` given to it: what it logged, what it put off
+ *  (`later`), `file`, its connection, whose writes a test may make fail, `files` by name, and `counts`:
+ *  how often a file was written and the screen told. `others` are the paths of further files. */
+export async function store(path, { tables = [table("told")], others = {}, open = sqlite } = {}) {
   const counts = { written: 0, told: 0 };
   const memory = sqlite(":memory:");
   let isTogether = false;
@@ -51,18 +55,23 @@ export async function store(path, options = {}) {
   };
   const logged = [];
   const waits = [];
-  const made = { shown, logged, waits, counts, file: undefined };
-  made.store = await openStore({
+  const made = { shown, logged, waits, counts, file: undefined, files: {} };
+  const paths = { notices: path, ...others };
+  made.database = createDatabase({
     shown,
-    path,
-    open: async p => {
-      made.file = (options.open ?? sqlite)(p);
-      const { exec } = made.file;
-      made.file.exec = sql => {
+    files: Object.fromEntries(Object.entries(paths).map(([name, at]) => [name, { path: at, version: 1 }])),
+    open: async (p, newest) => {
+      const file = open(p, newest);
+      if ("reason" in file) {
+        return file;
+      }
+      const { exec } = file;
+      file.exec = sql => {
         counts.written += sql === "COMMIT" ? 1 : 0;
         return exec(sql);
       };
-      return made.file;
+      made.file = made.files[Object.keys(paths).find(name => paths[name] === p)] = file;
+      return file;
     },
     later: (run, ms) => {
       const wait = { run, ms, isOff: false };
@@ -73,5 +82,6 @@ export async function store(path, options = {}) {
     },
     log: line => logged.push(line),
   });
+  made.store = await made.database.give(tables);
   return made;
 }

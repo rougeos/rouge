@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:35Z
+updated: 2026-12-27T19:55Z
 blocked: The first stick made from published images, which needs the product's desktop, and the trial on real hardware. The look at the test PC without Nvidia's driver is done.
 parent: T1558
 ---
@@ -93,3 +93,4 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
   - So the start entry with simple graphics, thought of for a black screen, is not built: this look shows no need for it. It was one card.
   - Not shown: a program's own window in these two cases (the compositor draws the padlock itself), the installer's screens with a person, and that computer started from the stick. They belong to the trial on real hardware.
 - 2026-12-27T16:35Z blocked: The first stick made from published images, which needs the product's desktop, and the trial on real hardware. The look at the test PC without Nvidia's driver is done.
+- 2026-12-27T19:55Z Item 4: a proposal for the description of the published stick file is written and with the coordinator, for the app that writes sticks. Nothing is published.

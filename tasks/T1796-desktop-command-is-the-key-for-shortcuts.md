@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T18:41Z
+updated: 2026-12-27T20:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -88,3 +88,4 @@ Lean: 1
 - 2026-12-27T18:14Z Step 3 handed in: kit/t1796-live-key at 71f0e7042, kit run 52143225910 green on arm64 and x86_64 (command-key 52 PASS, 0 FAIL on each).
 - 2026-12-27T18:17Z Step 3 (our own apps follow the choice while they run) read and accepted for the forty-fourth version, at 71f0e7042: green on both processor types, 52 checks each. Steps 4 and 5 wait for the owner's answer.
 - 2026-12-27T18:41Z Steps 1 and 2 are on main with 993d12960: the kept choice, and a renderer that can switch while a program runs. Step 3 is joined to the forty-fourth's tree.
+- 2026-12-27T20:22Z Step 3 is on main with 263f8fea7: our own apps follow the choice of Command or Control while they run. Steps 4 and 5 wait for the owner's answer.

@@ -8,7 +8,7 @@ GitHub's hosted runners (kit/docs/remote.md, "Which place").
                                                        exits with its status
     kit/tests/tools/remote start BRANCH -- 'COMMAND'   the same, but returns at once with a run id
     kit/tests/tools/remote suite BRANCH JOB            runs what the workflow's job JOB runs (unit,
-                                                       behaviour, pictures, conformance), after its
+                                                       unit-rust, behaviour, pictures, conformance), after its
                                                        build job; waits like `run`
     kit/tests/tools/remote suite --start BRANCH JOB    the same, returning a run id
     kit/tests/tools/remote status ID                   queued, running, passed, failed, lost (its
@@ -68,7 +68,7 @@ import github_runs
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 COMMON = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                         capture_output=True, text=True).stdout.strip()
-SUITES = ("unit", "behaviour", "pictures", "conformance")
+SUITES = ("unit", "unit-rust", "behaviour", "pictures", "conformance")
 WAIT_CHUNK = 150          # seconds one remote call waits before handing back the output so far
 UNREACHABLE = 3
 BUSY = 5                  # the remote-access tool refused every try: no answer, try again later

@@ -218,15 +218,25 @@ def names():
     put(f"{persons}/tool-window.desktop", entry("Bank"))
     put(f"{persons}/tool.desktop", entry("Tool", "Hidden=true"))
     put(f"{persons}/other.desktop", entry("Bank", "StartupWMClass=com.rougeos.Files"))
-    put(f"{persons}/shared.desktop", entry("The Person's"))
-    want.update({"other": "Bank", "shared": "The Person's"})
-    del want["shared-window"]
+    want["other"] = "Bank"
     got, took, _ = h.names_once(lambda n: n == want)
     report(got, "the-images-ids-keep-their-names", json.dumps(got, ensure_ascii=False))
-    put(f"{persons}/shared.desktop", "[Desktop Entry]\nHidden=true\n")
-    del want["shared"]
+    # An installed app's entry is the one of its id: the person's says nothing of it, not a name, not that it is gone.
+    put(f"{persons}/shared.desktop", entry("The Person's"))
+    put(f"{persons}/gone.desktop", entry("Back"))
+    report(h.is_quiet(1.0), "the-installed-entry-over-the-persons")
+    # One that is installed later takes its id, and gives it back as it goes.
+    put(f"{persons}/late.desktop", entry("The Person's Late"))
+    want["late"] = "The Person's Late"
+    h.names_once(lambda n: n == want)
+    put(f"{site}/late.desktop", entry("Installed Late"))
+    want["late"] = "Installed Late"
     got, took, _ = h.names_once(lambda n: n == want)
-    report(got, "removed-by-the-person", f"{took:.2f} s")
+    report(got and took < 1, "installed-while-running", f"{took:.2f} s")
+    os.unlink(f"{site}/late.desktop")
+    want["late"] = "The Person's Late"
+    got, took, _ = h.names_once(lambda n: n == want)
+    report(got and took < 1, "and-gone-again", f"{took:.2f} s")
 
     # A Flatpak app, in either of the person's places: its entry is a link into the app's own folder.
     far = f"{root}/home/config/flatpak/app/org.example.Player/entry"
@@ -277,9 +287,8 @@ def names():
     got, took, _ = h.names_once(lambda n: n == want)
     report(got and took < 1, "an-entry-removed", f"{took:.2f} s")
     shutil.rmtree(persons)
-    for gone in ("other", "sub-in"):
+    for gone in ("other", "late", "sub-in"):
         del want[gone]
-    want.update({"shared": "The Site's", "shared-window": "The Site's"})
     got, took, _ = h.names_once(lambda n: n == want)
     report(got, "the-folder-removed", f"{took:.2f} s")
     put(f"{persons}/again.desktop", entry("Again"))

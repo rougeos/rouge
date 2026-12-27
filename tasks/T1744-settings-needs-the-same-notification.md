@@ -5,8 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T18:35Z
-blocked: the run on a TEST image (OS), and a change signal in the base's service
+updated: 2026-12-27T20:20Z
 parent: T1733
 ---
 
@@ -66,3 +65,18 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
   - It has the new number before the reply of a Save or a Forget that changed something. A refused call leaves it as it is.
   - It goes when the service starts again and at a sign-out; the next Read brings it back.
   - The whole text is at the head of com.rougeos.Answers.varlink.
+- 2026-12-27T19:03Z unblocked
+- 2026-12-27T19:03Z The base's change signal is public on base/first-dialog. The source that follows it is given to the agent that wrote the reader.
+- 2026-12-27T19:04Z Following the saved answers: branch kit/t1744-follow-answers from origin/main; plan sent to the coordinator, waiting for the answer.
+- 2026-12-27T19:38Z answers.list is built (kit/t1744-follow-answers, head 4916cb5b4), for the coordinator to read.
+  - Hosted arm64 and x86_64 (gh-52158493621, gh-52158500542): the two answers test files 29 of 29, five times; the package 306 tests, 305 passed, 0 failed, 1 skipped; 20 of 21 faults caught, and the one missed was a weak check, repaired.
+  - gh-52160494710 and gh-52160501607 on the repaired check: 14 of 14 five times, both faults caught.
+  - The trial file for a built system now also follows a change by another connection, the service started again, and a call held while it is stopped. It has not run on a built system.
+- 2026-12-27T19:53Z Branch kit/t1744-follow-answers at c269220a5.
+  - refresh() answers { isCurrent } (Apps' wish).
+  - An answer the file has passed on its way is not told; the third in a row is, so the list cannot stand still.
+  - Mac: types pass, the list's own checks 19 of 19.
+  - Hosted jobs running on both processor types.
+- 2026-12-27T20:20Z gh-52162710895 / gh-52162717394 at c269220a5: tests all pass on both types, 2 of 28 faults missed.
+  - Checks added for one; a dead condition removed for the other.
+  - Head 3a71b522e; short jobs gh-52166038159 and gh-52166047795 running.

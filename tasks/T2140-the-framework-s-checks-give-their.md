@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:29Z
+updated: 2026-12-27T20:22Z
 parent: T1394
 ---
 
@@ -22,7 +22,7 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
 ## Done when
 
 - [x] A table of kit.yml's jobs, read from two whole runs: what each waits for, builds, sleeps and tests, and the slowest shard with 8 and with 10 parts
-- [ ] The coordinator has chosen from it what is changed
+- [x] The coordinator has chosen from it what is changed
 - [ ] From the start of a whole run to its verdict, both processor types and macOS included: 18 minutes or less, read from three runs, with every check that was there before
 
 ## Log
@@ -62,3 +62,15 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
   - Unit is two jobs (unit, unit-rust). Behaviour is eight shards, 765 to 768 s of parts each by the times of runs 52132717139 and 52139055034 (longest of six: 1218 s).
 - 2026-12-27T18:29Z Hosted check gh-52151420981 (arm64 Linux): after the module's build (54 renderer crates), the scrolling tool and the backend's tests compile 0; 98 tests passed.
   - Whole run 52152576878 started (both types at once, macOS), head d90cd45d6.
+- 2026-12-27T18:59Z Run 52152576878 (d90cd45d6) passed, every job, both types and macOS. Renderer built cold, so were the reference's: 52149312574, the same tree without these commits.
+  - 28 min 13 s from start to end (reference 34 min 9 s); arm64 verdict at 21 min 46 s.
+  - Behaviour jobs 828 to 892 s (reference up to 1421). unit 304 and unit-rust 661 s (reference unit 957).
+  - macOS: the flick's window compiled kit-backend-rune alone, 0 renderer crates, 164 s.
+  - Same checks: counts equal per family with the reference's but for two new tests of the split; three x86_64 lines that were UNJUDGED there passed here.
+  - main (the forty-third) merged as 32f61f7cd, not run again.
+- 2026-12-27T18:59Z checked: The coordinator has chosen from it what is changed
+- 2026-12-27T18:59Z Read and accepted: all 6,979 check names of the forty-third's run are in the new one, and two more. Joined to the forty-fourth version; the times without a cold renderer are read from its runs.
+- 2026-12-27T19:00Z The cold case, for the performance review (not worked on). A new renderer pin has no carried build, so the first run builds it from nothing in three places before anything else:
+  - build (arm64) 401 to 608 s (warm about 290 s before commit 1), build (x86_64) 616 to 840 s (warm about 290 s), the macOS module 308 to 550 s (warm about 190 s). Runs 52152576878, 52149312574 and the table's cold runs.
+  - A run finds a carried build of main or of its own branch only, so a pin moved on a branch is built cold there and may be built cold again on main.
+- 2026-12-27T20:22Z On main with 263f8fea7. Main's first run with it is 52166184257 (both processor types, macOS). Its time and two more are read for item 3.

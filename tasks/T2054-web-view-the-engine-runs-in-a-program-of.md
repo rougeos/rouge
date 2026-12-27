@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:20Z
+updated: 2026-12-27T19:58Z
 ---
 
 ## Goal
@@ -106,3 +106,14 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-27T18:18Z Both outside readings and the coordinator's are judged; the list of what is to change before it merges went to the agent. The component and its package are read and accepted. After the repairs it is read once more. The notice for a stopped page gets a small design round of its own later.
 - 2026-12-27T18:20Z The readings of the line, the program and the package are in. The shape stays; a list of repairs comes before it merges, in commits by theme. Then the checks of the line and the program once more on both processors, and one whole run of the branch.
   - Hosted jobs on a Mac have their own branch, `kit/hosted-mac-job` (`3b42c4136`), to land by itself: tried on a Mac and on Linux (gh-52151178829, gh-52151186282).
+- 2026-12-27T18:51Z What the readings asked for is in the works, theme by theme, each a commit of its own on the branch: whose number a question has and what a page leaves behind; how long a text is on the line; a start that nobody waits for; a surface that is one producer's at a time; the line's room; a picture's files and a view's size.
+  - None of it is verified yet: the first two jobs were red on the checks' own mistakes and one line that did not compile (gh-52153046589, gh-52153853156), which are repaired. Running now: gh-52154552659, gh-52154566122 and the one for the newest commits.
+- 2026-12-27T19:49Z What the readings asked for is in the branch (head 2217e52be), by theme, and its page with it.
+  - Clean on x86_64 (gh-52160652620): 55 unit tests, 16 checks with the stand-in, clippy.
+  - Faults put back and seen: 56 for the readings' points, 2 for two repairs of my own, 42 of the line's older ones on both types, 47 of the framework side's older ones on x86_64; the last of those run on arm64.
+  - The real engine works as before on both types (gh-52157182063, gh-52157171021), and its program ran on a hosted Mac for the first time (gh-52158419167).
+  - Next: a look at today's engine on a hosted Mac, main merged once more, then the one whole run.
+- 2026-12-27T19:57Z Today's engine in the app's process crashes at some starts on macOS, on main as on this branch (gh-52159852456: 2 of 8 and 4 of 8 starts on a hosted Mac). It comes from main, not from this branch.
+  - Likely cause: the window tells the page's size before the engine's library is loaded. A repair of a few lines is being tried on a Mac (gh-52163184927).
+  - The macOS native module builds on the branch, and everything with the web view checks there.
+- 2026-12-27T19:58Z The framework side's 47 older faults are seen on arm64 too (gh-52159408675 and gh-52161212466). The first of the two jobs is marked failed: two faults in its older list no longer fitted the code, and were written anew for the second.
