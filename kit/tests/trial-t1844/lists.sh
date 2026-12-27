@@ -2,7 +2,7 @@
 # T1844, never to land: the check of GTK 3's lists, seen red and green; many kinds of lists with each wording of the rule; real apps.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); O=/src/build/t1844; mkdir -p "$O" "$KIT_JOB_FILES"
-export XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share
+export XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=Rouge XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share
 at() { echo; echo "=== $1 ($(date -u +%T))"; }; P=/src/desktop/portal; S=$P/src/bin/rouge-gtk-style.rs
 if [ "${1:-}" != in ]; then
   uname -m; rpm -q gtk3
@@ -12,6 +12,9 @@ if [ "${1:-}" != in ]; then
   at "values, measured by the check"; bash "$here/values.sh"
   mkdir -p ~/.local/share/fonts ~/.local/share/applications; cp /src/kit/fonts/files/*.ttf ~/.local/share/fonts/; fc-cache -f
   for n in Notes Letters; do printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true %%f\nIcon=accessories-text-editor\nMimeType=text/plain;\n' $n >~/.local/share/applications/org.example.$n.desktop; done; update-desktop-database ~/.local/share/applications 2>/dev/null
+  mkdir -p ~/.local/share/dbus-1/services ~/config/desktop
+  printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=/bin/sh -c "exec /src/desktop/portal/target/checked/rouge-portal --folder %s 2>>%s"\n' "$HOME/config/desktop" "$O/service.log" >~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge.service
+  cp /src/desktop/portal/units/rouge.portal /usr/share/xdg-desktop-portal/portals/; cp /src/desktop/portal/units/rouge-portals.conf /usr/share/xdg-desktop-portal/
   dbus-run-session -- bash "$here/lists.sh" in "$@"; exit
 fi
 quiet() { grep -avE "^dbus-daemon|WARNING \*\*|^$|SpiRegistry"; }
