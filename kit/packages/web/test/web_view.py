@@ -138,12 +138,12 @@ def killed(a):
     key("Tab")
     reached = focused(a)
     check("web.killed.tab-reaches-reload", reached == ["page-notice-reload"], reached)
-    key("Return")
+    key("space")
     new = loaded(a, but=pid)
     check("web.killed.reload", bool(new) and wait_for(lambda: notice(a) is None) and is_page(middle(a)), (pid, new, notice(a)))
     # A new page counts from the start.
     click(a, "page")
-    check("web.killed.input-again", wait_for(lambda: (t := title(a)) and t[1] == new[1] + 1), title(a))
+    check("web.killed.input-again", new and wait_for(lambda: (t := title(a)) and t[1] == new[1] + 1), title(a))
 
 
 def silent(a):
