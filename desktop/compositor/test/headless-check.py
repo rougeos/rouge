@@ -655,12 +655,29 @@ def popup_grabs(renderer, target, work):
             time.sleep(0.3)
             return r
 
+        def way_out():
+            w, o = (next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i) for i in (wa["id"], wb["id"]))
+            x, y = free(w, o)
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            r = ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            return r
+
+        def hides():
+            b("unmap")
+            return {"ok": True}
+
         for what, change, old, new, ids in (("a change of scale", lambda: ask(ctl, {"cmd": "set_scale", "scale": 1.25}), a, b, (wb["id"], wa["id"])),
-                                            ("a screen that goes", goes, b, a, (wa["id"], wb["id"]))):
+                                            ("a screen that goes", goes, b, a, (wa["id"], wb["id"])),
+                                            ("the person's way out", way_out, a, b, (wb["id"], wa["id"])),
+                                            ("its window that goes", hides, b, a, (wa["id"],))):
             was = int(old("popup-done").split()[1])
             did, closed = change(), int(old("popup-done").split()[1]) - was
             wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
-            x, y = free(*(wins[i] for i in ids))
+            w = wins[ids[0]]
+            x, y = free(w, wins[ids[1]]) if ids[1:] else (w["x"] + 2, w["y"] + 2)
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
             front = focused()
             new("popup-destroy")
@@ -16888,6 +16905,14 @@ def stuck(renderer, target, work):
         m = byid(ctl, i1)
         check(r == "ok done 0" and marked and d1 == str(int(d0) + 1) and (m["x"] - x, m["y"] - y) == (60, 30),
               f"{name}: a client holding a popup grab that stops answering: its popup dismissed ({r}, done {d0} -> {d1}) and the first press, with no motion before it, moves its window by {(m['x'] - x, m['y'] - y)} (S1, pass 2 fault 1)")
+        # Its menu has ended as at the lock, before it can take it away: the next one opens.
+        p2, i2 = new()
+        w = byid(ctl, i2)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 5, "y": w["y"] + 5})
+        r = p2("popup 100 60 22aa22 grab last")
+        check(r == "ok done 0" and byid(ctl, i1).get("answering") is False, f"{name}: the next menu opens after one whose app stopped answering: {r} (T629)")
+        p2.close()
+        wait_for(lambda: byid(ctl, i1)["focused"], 3)
         # S1, a grab asked while stuck, with the serial of a key it was sent.
         p1("popup-destroy")
         ask(ctl, {"cmd": "test_key", "code": 30})
@@ -31495,6 +31520,7 @@ def row_pictures(renderer, target, work):
     """T629: a row that stands between two desktops (row.rs), by the control socket: each desktop
     is moved whole, with its round corners and black between the two, and the bar and the dock stay.
     At 1, 2 and 1.5 in the shrink way."""
+    global SIZE
     BAR, DOCK, GAP = 28, 60, 24
     (W, H), POINTER = SIZE, 24
     say = lambda ok, what: check(ok, f"{renderer}{at_scale}: {what} (T629)")
@@ -31508,7 +31534,12 @@ def row_pictures(renderer, target, work):
             listener.bind(path)
             listener.listen(4)
             args = ("--no-shell-folders", "--shell", f"{os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}", "--scale", str(scale)) + (("--scale-way", way) if way else ())
-            with Desktops(renderer, target, rt, "wayland-row-pictures", args) as k:
+            try:
+                SIZE = px(W), px(H)
+                k = Desktops(renderer, target, rt, "wayland-row-pictures", args)
+            finally:
+                SIZE = W, H
+            with k:
                 shell = ShellProbe(listener)
                 shell(f"layer bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR} keyboard=none")
                 k.do("set_desktop_corners", radius=16)
@@ -31567,7 +31598,7 @@ def row_pictures(renderer, target, work):
                     return round(time.monotonic() - t, 2) if r == ["done 1"] * 3 else r
 
                 was = k.picture()
-                c("redraw")
+                c("paint text 0")
                 got = pace(c), k.picture() != was
                 k.do("test_row", at=None)
                 got += (pace(c),)
@@ -31582,8 +31613,12 @@ def row_pictures(renderer, target, work):
                         k.do("test_row", at=0.25 + n / 16)
                         time.sleep(0.05)
                     drew = k.do("card_times")["times"]["px"]
+                    # (A step that drew nothing is not in the answer. This one is, once a window there draws.)
+                    c("paint text 1")
+                    k.picture()
+                    then = k.do("card_times")["times"]["px"]
                     k.do("card_times", mode="off")
-                    say(drew["card"]["written"] == 0 < drew["frame"]["written"], f"while only the row moves nothing in the desktops' pictures is drawn: {drew}")
+                    say("card" not in drew and drew["frame"]["written"] > 0 and then.get("card", {}).get("written", 0) > 0, f"while only the row moves nothing in the desktops' pictures is drawn, and a window that draws is: {drew}, {then}")
                     k.do("test_row", at=None)
 
                 # Another screen shows nothing of it.

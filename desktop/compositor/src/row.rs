@@ -36,7 +36,7 @@ use crate::{
     state::Comp,
 };
 
-/// Between two desktops, in points (kit/design/theme.css).
+/// Between two desktops, in points: the design's (the page, section 5).
 pub const GAP: f64 = 24.0;
 /// How long it goes: the standard Follow (kit/docs/motion.md).
 const FOLLOW: f64 = 0.3;
