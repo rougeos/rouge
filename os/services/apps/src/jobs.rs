@@ -285,14 +285,14 @@ impl Jobs {
         let saved = Saved { jobs: jobs.collect(), pulled: board.pulled.clone(), is_unclean: board.is_unclean };
         let result = serde_json::to_vec(&saved).map_err(|e| e.to_string()).and_then(|b| state::save(&self.state, JOBS, &b, FILE_MAX).map_err(|e| e.to_string()));
         if let Err(e) = result {
-            eprintln!("rouge-apps: the jobs are not written down: {e}");
+            rouge_peer::log!("rouge-apps: the jobs are not written down: {e}");
         }
     }
 
     fn save_held(&self, board: &Board) {
         let result = serde_json::to_vec(&board.held).map_err(|e| e.to_string()).and_then(|b| state::save(&self.state, HELD, &b, FILE_MAX).map_err(|e| e.to_string()));
         if let Err(e) = result {
-            eprintln!("rouge-apps: the updates that wait are not written down: {e}");
+            rouge_peer::log!("rouge-apps: the updates that wait are not written down: {e}");
         }
     }
 
@@ -478,7 +478,7 @@ impl Jobs {
         let setting = Setting(board.updates);
         self.tell(board);
         saved.map(|()| setting).map_err(|e| {
-            eprintln!("rouge-apps: the setting is not saved: {e}");
+            rouge_peer::log!("rouge-apps: the setting is not saved: {e}");
             let is_full = matches!(&e, state::SaveError::NotSaved(e) if e.kind() == std::io::ErrorKind::StorageFull);
             if is_full { Reason::NoRoom } else { Reason::Failed }
         })
@@ -604,7 +604,7 @@ impl Jobs {
     }
 
     fn errand(&self, errand: &Errand) -> Option<bool> {
-        let said = bus::ask(&self.bus, errand).inspect_err(|e| eprintln!("rouge-apps: {e}")).ok().flatten();
+        let said = bus::ask(&self.bus, errand).inspect_err(|e| rouge_peer::log!("rouge-apps: {e}")).ok().flatten();
         if matches!(errand, Errand::IsIdle) {
             self.rule.lock().unwrap_or_else(PoisonError::into_inner).said(Clocks::now(), said);
             *self.looked.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
@@ -639,7 +639,7 @@ impl Jobs {
             if !wanted {
                 held = None;
             } else if held.is_none() {
-                held = UnixStream::connect(&socket).inspect_err(|e| eprintln!("rouge-apps: sleep does not wait, {}: {e}", socket.display())).ok();
+                held = UnixStream::connect(&socket).inspect_err(|e| rouge_peer::log!("rouge-apps: sleep does not wait, {}: {e}", socket.display())).ok();
             }
             // Until a job of the service's own begins, without a limit: a sleep
             // meanwhile is noted late, which only makes the rule stricter.
@@ -672,7 +672,7 @@ impl Jobs {
     fn keep_answers(&self) {
         match self.worker.answer(&Call::Installed, &|_| {}) {
             Said::Installed(ids) => drop(self.errand(&Errand::Keep(ids))),
-            said => eprintln!("rouge-apps: no answers are forgotten, what is installed is not known: {said:?}"),
+            said => rouge_peer::log!("rouge-apps: no answers are forgotten, what is installed is not known: {said:?}"),
         }
     }
 
@@ -739,7 +739,7 @@ impl Jobs {
             Word::Pulled(parts) if is_of(ask, &parts, &sources) => self.install(job, Pulled { ask: ask.clone(), parts, when: now() }),
             Word::Failed(error, too_old) => JobStep::Failed { error, too_old },
             word => {
-                eprintln!("rouge-apps: the first half of {ask:?} gave something else: {word:?}");
+                rouge_peer::log!("rouge-apps: the first half of {ask:?} gave something else: {word:?}");
                 failed(Reason::Failed)
             }
         }
@@ -884,7 +884,7 @@ impl Jobs {
                 }
                 self.tell(board);
             } else if let Err(why) = self.ask(Ask::Update { id: key.clone(), installations: None }, By::Itself) {
-                eprintln!("rouge-apps: the update of {key} that waited is not made: {why:?}");
+                rouge_peer::log!("rouge-apps: the update of {key} that waited is not made: {why:?}");
             }
             // Asked once, whatever came of it but a cut: the next round says
             // what still has something newer.
@@ -966,7 +966,7 @@ impl Jobs {
             board.round = Some(now);
             drop(board);
             if let Err(e) = state::save(&self.state, ROUND, now.to_string().as_bytes(), 64) {
-                eprintln!("rouge-apps: the round is not written down: {e}");
+                rouge_peer::log!("rouge-apps: the round is not written down: {e}");
             }
         }
         true
@@ -974,6 +974,6 @@ impl Jobs {
 }
 
 fn say_unread<T: Default>(name: &str, e: &dyn std::fmt::Display) -> T {
-    eprintln!("rouge-apps: the file {name} of the service's own cannot be read: {e}");
+    rouge_peer::log!("rouge-apps: the file {name} of the service's own cannot be read: {e}");
     T::default()
 }

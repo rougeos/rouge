@@ -1,5 +1,5 @@
 #!/bin/sh
-# TEST IMAGE ONLY (spec 34; task T1317): ExecStartPost= of
+# A person's session (spec 34; task T1317): ExecStartPost= of
 # rouge-session@USER.service, as root, after every READY=1 of the compositor,
 # restarts included.
 set -u

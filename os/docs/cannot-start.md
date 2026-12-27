@@ -61,7 +61,7 @@ In the initramfs a failure ends in dracut's emergency script, which restarts (`r
 
 Until a screen has been in front, `rouge-update boot check` does not call the start good (`rouge-screen --waiting`). Without that, the counter would come off before the two minutes were up, and the versions would never run out of tries.
 
-The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login`, so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
+The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login` (`test/session.bst`), so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
 
 The journal says when the first screen was in front: `rouge-screen: NAME is in front N s after the start`.
 

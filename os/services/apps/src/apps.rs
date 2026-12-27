@@ -71,7 +71,7 @@ impl Apps {
             Err(e) => Err(e.to_string()),
         };
         installed.map_err(|why| {
-            eprintln!("rouge-apps: the image's apps are left out: {why}");
+            rouge_peer::log!("rouge-apps: the image's apps are left out: {why}");
             "not-known"
         })
     }
@@ -132,7 +132,7 @@ impl Apps {
         let mut asked: Vec<String> = account.iter().map(|i| i.source.clone()).collect();
         asked.sort();
         asked.dedup();
-        asked.retain(|name| self.source(name).inspect_err(|e| eprintln!("rouge-apps: {} is not asked: {e:?}", name.escape_debug())).is_ok());
+        asked.retain(|name| self.source(name).inspect_err(|e| rouge_peer::log!("rouge-apps: {} is not asked: {e:?}", name.escape_debug())).is_ok());
         let (say, heard) = mpsc::channel();
         for name in &asked {
             let (say, name, account) = (say.clone(), name.clone(), self.account.clone());
@@ -247,7 +247,7 @@ impl Apps {
         let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
         let remote = remotes.into_iter().find(|r| r.name == name && !r.is_disabled).ok_or(Reason::SourceOff)?;
         sources::check(&source, &self.account).map_err(|why| {
-            eprintln!("rouge-apps: the source {name} is not used: {why}");
+            rouge_peer::log!("rouge-apps: the source {name} is not used: {why}");
             Reason::BadSignature
         })?;
         Ok((source, remote))
@@ -280,7 +280,7 @@ impl Apps {
                         Ok(all) => Ok(all.into_iter().map(|o| (o.piece, o.commit)).collect()),
                         Err(e) if is_never_asked(&e) => Err("never-asked"),
                         Err(e) => {
-                            eprintln!("rouge-apps: what {} offered cannot be read: {}", s.name, plain(&e));
+                            rouge_peer::log!("rouge-apps: what {} offered cannot be read: {}", s.name, plain(&e));
                             Err("not-known")
                         }
                     },
@@ -475,7 +475,7 @@ impl Apps {
                 Ok(true) => return Ok(Some(other.name)),
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("rouge-apps: {} could not be asked for {runtime}: {}", other.name, plain(&e));
+                    rouge_peer::log!("rouge-apps: {} could not be asked for {runtime}: {}", other.name, plain(&e));
                     failure.get_or_insert(e);
                 }
             }
@@ -492,7 +492,7 @@ impl Apps {
             (None, None) => return Err(Reason::UnknownApp),
         };
         let access = app.metadata().map_err(|e| {
-            eprintln!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
+            rouge_peer::log!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
         });
         Ok(AccessAnswer {
@@ -532,7 +532,7 @@ impl Apps {
             match why {
                 Some(e) => unanswered(&format!("Refresh {source}"), &e),
                 None => {
-                    eprintln!("rouge-apps: Refresh {source}: it publishes no catalogue");
+                    rouge_peer::log!("rouge-apps: Refresh {source}: it publishes no catalogue");
                     Reason::NoCatalogue
                 }
             }
@@ -571,7 +571,7 @@ pub fn has_more(i: &Installed, offered: Option<&String>, languages: Option<&[Str
 /// The person's languages. None when they cannot be read, which stops nothing
 /// else.
 pub fn languages(installation: &Installation) -> Option<Vec<String>> {
-    installation.languages().inspect_err(|e| eprintln!("rouge-apps: the account's languages cannot be read: {}", plain(e))).ok()
+    installation.languages().inspect_err(|e| rouge_peer::log!("rouge-apps: the account's languages cannot be read: {}", plain(e))).ok()
 }
 
 /// An install of a branch, told from any other of the same, and when it was
@@ -672,12 +672,12 @@ pub fn plain(e: &Error) -> String {
 }
 
 fn failed(what: &str, e: &Error) -> Reason {
-    eprintln!("rouge-apps: {what}: {}", plain(e));
+    rouge_peer::log!("rouge-apps: {what}: {}", plain(e));
     Reason::Failed
 }
 
 fn unanswered(what: &str, e: &Error) -> Reason {
     let reason = reason(e, is_offline);
-    eprintln!("rouge-apps: {what}: {reason:?}: {}", plain(e));
+    rouge_peer::log!("rouge-apps: {what}: {reason:?}: {}", plain(e));
     reason
 }

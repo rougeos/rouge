@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""A log line that nobody reads never ends a program (task T1988).
+
+    log-lines check [ROOT]
+        ROOT is os/ (default: beside this file). In every program of ours that
+        stops at an internal error (a Cargo.toml with `panic = "abort"`, and
+        the library `peer`), fails on `eprintln!`, `println!`, `eprint!` and
+        `print!` in src/: each panics when it cannot write, and the program
+        ends where it stands. `rouge_peer::log!` (or the program's own `log!`)
+        lets the error go.
+    log-lines self-test
+        the check against made-up trees: a good one, and each fault.
+"""
+import os
+import re
+import sys
+import tempfile
+
+PRINT = re.compile(r"(?<![A-Za-z0-9_])(e?print(ln)?)!\s*[(\[{]")
+# Left while two branches change it (T2027, T1813): their lines and these move to log! when both
+# have landed, and this entry goes.
+LATER = {"accounts/src/own.rs"}
+
+
+def programs(root):
+    """The folders whose src/ is judged."""
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(n for n in dirs if n not in ("target", "fixtures", "vendor") and not n.startswith("."))
+        if "Cargo.toml" not in files:
+            continue
+        with open(os.path.join(d, "Cargo.toml"), encoding="utf-8") as f:
+            stops = re.search(r'^\s*panic\s*=\s*"abort"', f.read(), re.M)
+        if stops or os.path.relpath(d, root) == "peer":
+            yield d
+
+
+def problems(root):
+    bad, seen = [], 0
+    for program in programs(root):
+        for d, _, files in os.walk(os.path.join(program, "src")):
+            for n in sorted(files):
+                if not n.endswith(".rs"):
+                    continue
+                seen += 1
+                path = os.path.join(d, n)
+                if os.path.relpath(path, root) in LATER:
+                    continue
+                with open(path, encoding="utf-8") as f:
+                    for number, line in enumerate(f, 1):
+                        found = PRINT.search(line)
+                        if found and not line.lstrip().startswith("//"):
+                            bad.append(f"{os.path.relpath(path, root)}:{number}: {found.group(1)}!")
+    if not seen:
+        bad.append(f"no source of a program under {root}: a failure, not \"nothing found\"")
+    return bad
+
+
+def check(root):
+    bad = problems(root)
+    for b in bad:
+        print(f"log-lines: {b}", file=sys.stderr)
+    if bad:
+        print("log-lines: use log! (rouge_peer::log!), which drops a line it cannot write", file=sys.stderr)
+        return 1
+    print("log-lines: no program of ours ends on a line it cannot write")
+    return 0
+
+
+def self_test():
+    ok = True
+    abort = '[profile.release]\npanic = "abort"\n'
+    cases = [
+        ("a clean tree", {"a/Cargo.toml": abort, "a/src/main.rs": '// println!("no")\nlog!("x");\n'}, 0),
+        ("eprintln! in a program", {"a/Cargo.toml": abort, "a/src/main.rs": 'eprintln!("x");\n'}, 1),
+        ("println! in a module", {"a/Cargo.toml": abort, "a/src/b/c.rs": 'println!("x");\n'}, 1),
+        ("eprint! in the library", {"peer/Cargo.toml": "", "peer/src/lib.rs": 'std::eprint!("x");\n'}, 1),
+        ("a program that does not stop is not judged, and nothing else is there", {"a/Cargo.toml": "", "a/src/main.rs": 'println!("x");\n'}, 1),
+        ("no source at all", {}, 1),
+    ]
+    for name, tree, want in cases:
+        with tempfile.TemporaryDirectory() as root:
+            for path, text in tree.items():
+                os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+                with open(os.path.join(root, path), "w", encoding="utf-8") as f:
+                    f.write(text)
+            got = 1 if problems(root) else 0
+        ok &= got == want
+        print(f"self-test: {name}: {'ok' if got == want else 'FAILED'}")
+    print(f"self-test: {'passed' if ok else 'FAILED'}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        sys.exit(self_test())
+    if sys.argv[1:2] == ["check"] and len(sys.argv) <= 3:
+        sys.exit(check(sys.argv[2] if len(sys.argv) == 3 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    print(__doc__, file=sys.stderr)
+    sys.exit(2)

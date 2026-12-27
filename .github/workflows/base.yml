@@ -212,6 +212,13 @@ jobs:
     - &src-image-absent
       name: Self-test of os/tools/image-absent
       run: python3 -I os/tools/image-absent self-test
+    # A log line that nobody reads ends no program of ours (os/tools/log-lines,
+    # task T1988).
+    - &src-log-lines
+      name: No program of ours ends on a log line
+      run: |
+        python3 -I os/tools/log-lines self-test
+        python3 -I os/tools/log-lines check
     # The absence list's own check (os/tools/product-absent, task T257): it
     # must pass a clean image and fail on a listed element carried, on a
     # failed listing and on a listed name that is not an element.
@@ -1697,6 +1704,7 @@ jobs:
     # a fault in the run's first minute.
     - *src-services-checker
     - *src-image-absent
+    - *src-log-lines
     - *src-product-absence-check
     - *src-keepers-check
     - *src-key-days

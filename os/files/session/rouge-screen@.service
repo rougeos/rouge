@@ -1,4 +1,4 @@
-# TEST IMAGE ONLY (task T1306): the screen for %i, who is being signed out or
+# A person's session (task T1306): the screen for %i, who is being signed out or
 # has just been shown.
 [Unit]
 Description=Show the sign-in screen after the session of %i
@@ -8,7 +8,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/rouge-test/session/rouge-screen %i
+ExecStart=/usr/libexec/rouge/session/rouge-screen %i
 # It may wait behind another of its callers, then ask the account service for
 # 30 s and wait 20 s for its screen, or, where a start without one has
 # failed, try for two minutes and more.
