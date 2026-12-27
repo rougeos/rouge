@@ -29,15 +29,20 @@ export function openedFolder(native: NativeOpenedFile, caller: string): Folder {
   const retired = new AbortController();
   let uses = 0;
   let onIdle: (() => void) | undefined;
+  const idle = new Promise<void>(resolve => {
+    onIdle = resolve;
+  });
   let closed: Promise<void> | undefined;
-  const close = async () => {
-    retired.abort();
-    if (uses > 0) {
-      await new Promise<void>(resolve => {
-        onIdle = resolve;
-      });
+  const close = () => {
+    if (!closed) {
+      // The promise is there before the signal is aborted: what listens to it can call `close`.
+      closed = idle.then(() => file.close());
+      retired.abort();
+      if (uses === 0) {
+        onIdle?.();
+      }
     }
-    await file.close();
+    return closed;
   };
   return {
     get fd() {
@@ -55,11 +60,11 @@ export function openedFolder(native: NativeOpenedFile, caller: string): Folder {
         return { kind: "used", value: await task(`/proc/self/fd/${file.fd}`, retired.signal) };
       } finally {
         uses -= 1;
-        if (uses === 0) {
+        if (uses === 0 && closed) {
           onIdle?.();
         }
       }
     },
-    close: () => (closed ??= close()),
+    close,
   };
 }

@@ -86,6 +86,23 @@ test("close ends new uses at once and waits for the last one", { skip: linux }, 
   await assert.rejects(lstat(`/proc/self/fd/${fd}/file`), "closed after it");
 });
 
+test("close from a use's own signal is the same close", { skip: linux }, async (t) => {
+  const d = await tree(t);
+  const a = await opened(t, d.handle, "a");
+  let end;
+  let inner;
+  const using = a.use((_, signal) => {
+    signal.addEventListener("abort", () => { inner = a.close(); }, { once: true });
+    return new Promise((resolve) => { end = resolve; });
+  });
+  t.after(() => end());
+  const outer = a.close();
+  assert.equal(inner, outer);
+  end();
+  await using;
+  await outer;
+});
+
 test("every call answers a closed folder as closed", { skip: linux }, async (t) => {
   const d = await tree(t);
   const gone = await opened(t, d.handle, "a");
