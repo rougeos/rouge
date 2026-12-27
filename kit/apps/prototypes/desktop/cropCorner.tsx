@@ -78,6 +78,6 @@ export const CropCorner: FC<CropCornerProps> = props => {
   const picture = pictureOf(side);
 
   return picture ? (
-    <Picture $side={side} source={{ pixels: picture }} fit="fill" isDecorative style={{ w: SIDE, h: SIDE + LAP }} />
+    <Picture $side={side} source={{ pixels: picture }} fit="fill" isDecorative testID={`full-screen-corner-${side}`} style={{ w: SIDE, h: SIDE + LAP }} />
   ) : null;
 };
