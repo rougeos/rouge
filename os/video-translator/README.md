@@ -9,6 +9,13 @@ it hands each picture to the kernel's decoder.
 decoder, which checks the way through and the parameters but decodes nothing. It has not yet
 played on a machine with a real decoder of this kind.
 
+## Not done yet
+
+- **High 4:2:2, H.264's and HEVC's:** comes after the first try on a Mac. libva has a profile for
+  H.264's (`VAProfileH264High422`, in the 2.24.1 that our base system pins); the pictures'
+  memory needs NV16 and P210 in the common part.
+- **Interlaced H.264:** refused at the sequence, as the decoder's driver does.
+
 ## Rules
 
 - **A film is written by a stranger, and this code runs inside the player.** A broken film ends as

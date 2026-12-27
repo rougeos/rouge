@@ -1,8 +1,7 @@
 //! H.264: Constrained Baseline, Main and High, and High 10 where the decoder lists it. Section
 //! numbers are those of ITU-T H.264.
 //!
-//! High 4:2:2 is not taken: the pictures' memory is 4:2:0, and nothing before the first picture
-//! says that a film is otherwise.
+//! High 4:2:2 comes after the first try on a Mac: the pictures' memory is 4:2:0 so far.
 //!
 //! libva leaves out much of what the kernel wants (the reference numbers, what the slice's header
 //! says about the order of pictures, the sizes of its parts), so each slice's header is read here
