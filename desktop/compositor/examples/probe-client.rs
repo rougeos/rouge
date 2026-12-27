@@ -157,6 +157,9 @@
 //!                                                wheel's angle sent follows as " v120 H V")
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
+//!   scrolled-units                               "units H V": of the same scroll, what wxWidgets counts:
+//!                                                whole 120ths of a wheel's click, 12 a point, what is
+//!                                                left of one dropped at each event
 //!   scrolled-reset                               the scroll received forgotten; "ok"
 //!   log FILE / log-stop                          the probe log (T478, desktop/touchpad/docs/probe-log.md):
 //!                                                every pointer event from now written to FILE, a line each
@@ -590,6 +593,7 @@ struct State {
     axis_stops: u32,
     axis_discrete: [i32; 2],
     axis_v120: [i32; 2],
+    axis_units: [i32; 2],
     axis_sources: Vec<String>,
     /// The holds received (T449): begins, ends, of them cancelled, and the
     /// last begin's fingers.
@@ -2966,6 +2970,10 @@ fn main() {
                     if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
                 ) + &std::env::var("PROBE_V120").map_or(String::new(), |_| format!(" v120 {} {}", st.axis_v120[0], st.axis_v120[1]))
             }
+            ["scrolled-units"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("units {} {}", cx.state.axis_units[0], cx.state.axis_units[1])
+            }
             ["hold"] if cx.state.hold.is_some() => "ok".into(),
             ["hold"] => {
                 match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 3..=3, ()), cx.state.pointer.clone()) {
@@ -3007,6 +3015,7 @@ fn main() {
                 cx.state.axis_stops = 0;
                 cx.state.axis_discrete = [0; 2];
                 cx.state.axis_v120 = [0; 2];
+                cx.state.axis_units = [0; 2];
                 cx.state.axis_sources.clear();
                 "ok".into()
             }
@@ -4933,6 +4942,7 @@ impl Dispatch<WlPointer, ()> for State {
             wl_pointer::Event::Axis { time, axis: WEnum::Value(a), value } => {
                 let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
                 st.axis[i] += value;
+                st.axis_units[i] += (120.0 * (value / 10.0)) as i32;
                 st.log_axis.time = Some(time);
                 st.log_axis.value[i] = Some(st.log_axis.value[i].unwrap_or(0.0) + value);
             }

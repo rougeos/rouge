@@ -13833,7 +13833,17 @@ def app_scaled(renderer, target, work):
                     clock += 8_000 if i < 10 else 400_000
                     ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10 if i < 10 else 0, "time_us": clock})
                 moved = float(pr("scrolled").split()[2]) * by * want
-                check(abs(moved - 100) < 0.2, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+                near = 0.2 + (by * want / 4 if "libwx_gtk3u_core-3.4.so.0" in files else 0)
+                check(abs(moved - 100) < near, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+                # A slow one moves it as far, for wxWidgets in the whole units it counts in (T1881).
+                pr("scrolled-reset")
+                clock += 1_000_000
+                for i in range(401):
+                    clock += 8_000 if i < 400 else 400_000
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0.25 if i < 400 else 0, "time_us": clock})
+                moved, units = float(pr("scrolled").split()[2]), int(pr("scrolled-units").split()[2])
+                check(abs(moved * by * want - 100) < near and (near == 0.2 or units == 12 * moved),
+                      f"{name}: {files[0]}: 100 slow points move it by {moved * by * want:.2f}, in units of wxWidgets {units} of {12 * moved:.1f} (which apps, scroll)")
             gone(pr)
 
         # Switched while an app runs: it stays as it is, its next window too, and the next app follows.
@@ -17675,13 +17685,15 @@ def toolkits(renderer, target, work):
 
     def got(p):
         r = p("scrolled").split()
+        units = tuple(int(u) for u in p("scrolled-units").split()[1:])
         p("scrolled-reset")
-        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12]))}
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12])), "units": units}
 
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+                                       (("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.2.so.0"), "wx", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
@@ -17707,11 +17719,16 @@ def toolkits(renderer, target, work):
             # KDE's desktop style gets the wheel's angle beside the distance, 2 units a point, in steps
             # of half a point; nothing else gets one.
             angle = 2 if toolkit == "qt-kde" else 0
-            near = 0.6 if angle else 0.1
+            # wxWidgets gets quarter points, so that nothing is dropped of the 120ths of a click it
+            # counts in, 12 a point (T1881). The last quarter may be left when the fingers lift.
+            rest = factor / 4 if toolkit == "wx" else 0
+            near = 0.6 if angle else 0.1 + rest
+            check(toolkit != "wx" or all(x["units"] == (12 * x["h"], 12 * x["v"]) for x in (g, s)),
+                  f"{name}: {toolkit}: all of a slow scroll counts in an app that keeps whole 120ths of a click: {g} {s}")
             check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
                   and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
                   f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
-            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
+            check(abs(g["v"] * factor - 60) < 0.06 + rest and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
                   f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
                   f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
             ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})

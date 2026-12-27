@@ -21,9 +21,11 @@
 //! finger's scroll is divided by its client's factor (`Toolkit::points`,
 //! toolkit.rs) after the feel, and the same stroke moves every app's content
 //! as far (D222, T755). Not a wheel's: its clicks are the toolkits' own to
-//! scale. The protocol carries 256ths of a point; what a step leaves out is
-//! sent with the next (`Rest`), as a slow stroke divided by 12 would
-//! otherwise come out short.
+//! scale. The protocol carries 256ths of a point, and one toolkit counts in
+//! less fine steps (`Toolkit::steps`); what a step leaves out is sent with
+//! the next (`Rest`), as a slow stroke divided by 12 would otherwise come out
+//! short. The steps are of the app's own points, where its window is shown at
+//! another size (app_scale.rs).
 //! A client that reads a wheel's angle beside the distance is sent both
 //! (`Toolkit::wheel_units`).
 //!
@@ -295,7 +297,7 @@ impl Comp {
                 (sent, Some(sent * units))
             }
             None if points == 1.0 => (v, None),
-            None => (self.scroll_rest.step(axis, v / points, 256.0), None),
+            None => (self.scroll_rest.step(axis, v / points, toolkit.steps() / crate::app_scale::of(&surface)), None),
         }
     }
 
