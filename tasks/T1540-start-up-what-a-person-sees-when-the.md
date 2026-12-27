@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T08:56Z
+updated: 2026-12-27T10:11Z
 blocked: The owner's answer on the picture and on the address for help.
 waiting: the owner
 parent: T054
@@ -134,3 +134,6 @@ Lean: 1
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
 - 2026-12-27T08:56Z On main (cea48e6ac): the screen, its codes A to E and the entry in the start menu. The owner's look at the picture and the address is still asked.
 - 2026-12-27T08:56Z blocked: The owner's answer on the picture and on the address for help.
+- 2026-12-27T10:11Z On main the lab's image was refused (run 52084267186): the check that no release shows the placeholder address took the lab's test key for a real one, so no new development image was published.
+  - It now goes by what every test key says of itself, and its test uses the lab's own certificate. No branch could see this, since only main signs with that key.
+  - The next landing publishes.
