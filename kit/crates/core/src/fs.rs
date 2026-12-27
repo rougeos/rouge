@@ -155,15 +155,29 @@ fn is_refused(directory: libc::c_int, name: &CStr) -> bool {
         if name.iter().any(is_bad) || name.ends_with(b".") || (file_system == held::MSDOS && name.ends_with(b" ")) {
             return true;
         }
-        // A name that is not text is for the mount to take or not: it says `EINVAL` to a look.
-        !is_text && CStr::from_bytes_with_nul(&[name, b"\0"].concat())
-            .is_ok_and(|name| stat_at(directory, name).is_err_and(|e| e.raw_os_error() == Some(libc::EINVAL)))
+        // A name that is not text is for the mount to take or not.
+        !is_text && takes_text_only(directory)
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (directory, name);
         false
     }
+}
+
+/// Whether the mount of `directory` reads names as UTF-8, and so takes none that is not text. Its
+/// options say it (`utf8`, or exFAT's `iocharset=utf8`); a look does not: FAT answers that no such
+/// item is there.
+#[cfg(target_os = "linux")]
+fn takes_text_only(directory: libc::c_int) -> bool {
+    let (Ok(mount), Ok(mounts)) = (held::mount_of(directory), std::fs::read("/proc/self/mountinfo")) else {
+        return false;
+    };
+    let mount = mount.to_string();
+    // A line begins with the mount's number and ends with the file system's options.
+    let line = String::from_utf8_lossy(&mounts);
+    let options = line.lines().find(|l| l.split(' ').next() == Some(&mount)).and_then(|l| l.rsplit(' ').next());
+    options.is_some_and(|o| o.split(',').any(|o| o == "utf8" || o == "iocharset=utf8"))
 }
 
 /// What a path from an open directory leads to, with a link at its end not followed.

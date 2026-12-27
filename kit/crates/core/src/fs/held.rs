@@ -793,14 +793,15 @@ mod tests {
             // A name that is not text, as the system answers for it on a disk mounted as a desktop does.
             let raw = OsStr::from_bytes(b"caf\xe9");
             let made = File::create_new(s.path(b"caf\xe9"));
-            assert_eq!(made.as_ref().err().and_then(errno), Some(libc::EINVAL), "{made:?}");
+            let why = made.as_ref().err().and_then(errno);
+            assert!(matches!(why, Some(libc::EINVAL | libc::EOVERFLOW)), "{on}: {made:?}");
             let renamed = rename_without_replacing(dir.as_fd(), name("b.txt"), raw);
             assert!(matches!(renamed, Err(RenameError::NameRefused(_))), "{renamed:?}");
             let moved = move_without_replacing(dir.as_fd(), name("b.txt"), None, inner.as_fd(), raw);
             assert!(matches!(moved, Err(MoveError::NameRefused(_))), "{moved:?}");
             let copied = copy_without_replacing(dir.as_fd(), name("b.txt"), None, inner.as_fd(), raw, &CopyControl::new());
             assert!(matches!(copied, Err(CopyError::NameRefused(_))), "{copied:?}");
-            say("a name that is not text: `invalidName` with `reason`");
+            say(&format!("a name that is not text: the system says {why:?} to making it; `invalidName` with `reason`"));
 
             // The Trash: none until somebody makes its folders.
             let b = hold(&s, "b.txt");
