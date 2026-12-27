@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T07:32Z
-blocked: Waits for the coordinator: the judged findings of both outside readings, and base/joint-11 pushed.
+updated: 2026-12-27T07:43Z
 waiting: the owner
 parent: T197
 ---
@@ -135,3 +134,7 @@ Lean: 1
 - 2026-12-27T07:32Z The coordinator accepted 19c773daf, also that a folder with no room for another reason joins and says that it is not saved. Both outside readings of it are under way.
   - Change of plan: the branch takes over base/joint-11 (with T897 as one commit) once it is pushed, not main. T897's files are then taken from there, and the comment on the room in network-area.conf is corrected here.
 - 2026-12-27T07:32Z blocked: Waits for the coordinator: the judged findings of both outside readings, and base/joint-11 pushed.
+- 2026-12-27T07:43Z Both outside readings are in and judged; the points are being repaired. Then the full run.
+- 2026-12-27T07:43Z unblocked
+- 2026-12-27T07:43Z started
+- 2026-12-27T07:43Z The coordinator's judgement of both outside readings has come. Review points are being repaired, each with a test where one can show it; nothing is pushed before the coordinator has seen the difference.

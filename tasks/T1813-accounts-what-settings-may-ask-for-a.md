@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T07:41Z
+updated: 2026-12-27T07:50Z
 parent: T863
 ---
 
@@ -124,3 +124,4 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Next: one push with [accounts] and [integrity:G20] once the root tests are green.
 - 2026-12-27T07:32Z Stage 2 (one's own password, one's own account removed) is written and read; its run on the image follows, and both outside readings are running.
 - 2026-12-27T07:41Z Both outside readings of stage 2 are in and judged; the points are being repaired.
+- 2026-12-27T07:50Z Stage 2: the points of the review are repaired in the code, each with a unit test, and AC7 and AC8 have more cases. The unit, fault and root tests run now; then one push.

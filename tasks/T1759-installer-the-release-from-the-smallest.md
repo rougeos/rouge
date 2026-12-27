@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T07:41Z
+updated: 2026-12-27T07:46Z
 parent: T1558
 ---
 
@@ -41,3 +41,8 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
   - then the rule for the card, the smallest disk, and two comments of the interface.
 - 2026-12-27T07:41Z The design is accepted: one stick with both systems (about 0.72 GB more on the stick, 0.25 GB more to download), the installer picks by the card, 64 GB is the smallest disk it names.
   - First to be built: a whole installation from the stick's own store.
+- 2026-12-27T07:46Z Written, not yet run: the second system from the stick's own store.
+  - The stick's signed command line gives its fingerprint; the installer works it out from the store before anything is written, and compares the installed disk with it again.
+  - A stick whose second system is missing or damaged is refused on a computer that needs it ("make the stick again"); the standard system is never installed in its place.
+  - The test I16, in part IG: such a stick installs its second system with no network, and the disk starts with Secure Boot on.
+  - Checked so far: the unit tests, and the unpacking on a tiny store. The whole installation needs a cloud run; it waits for the next joint branch to be pushed.
