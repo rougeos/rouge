@@ -133,6 +133,20 @@ test("the windows noted are those open, without the one closed before the app he
   assert.deepEqual(seen[1], ["onClose", "a", undefined]);
 });
 
+test("a list that was refused is written at the next commit, though nothing has changed", within, async () => {
+  clear();
+  mkdirSync(`${folder}/run.json.new`, { recursive: true });
+  show("e");
+  await until(() => elements.has("e"));
+  assert.equal(run(), undefined);
+  rmSync(`${folder}/run.json.new`, { recursive: true });
+  // Another commit, with the same ids.
+  show("e");
+  await until(() => run()?.windows.join() === "e");
+  show();
+  await until(() => run() === undefined);
+});
+
 test("a run that has begun to close notes nothing more", within, async () => {
   show("c");
   await until(() => run()?.windows.includes("c"));

@@ -42,16 +42,26 @@ export function readRecord(file) {
 }
 
 /** `folder`'s file `name` is this record, written whole; with no window, or too many, it is removed.
- *  A record that cannot be written leaves none: an older one would name windows that have closed. */
+ *  A record that cannot be written leaves none: an older one would name windows that have closed. False:
+ *  it could not be done, and is to be tried again. */
 export function writeRecord(folder, name, run, windows) {
   const file = `${folder}/${name}`;
   try {
-    if (!isWindows(windows)) return rmSync(file, { force: true });
+    if (!isWindows(windows)) {
+      rmSync(file, { force: true });
+      return true;
+    }
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     writeFileSync(`${file}.new`, JSON.stringify({ run, windows }), { mode: 0o600 });
     renameSync(`${file}.new`, file);
+    return true;
   } catch {
-    rmSync(file, { force: true });
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      // A folder that nothing can be done in: the next write tries again.
+    }
+    return false;
   }
 }
 
