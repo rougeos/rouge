@@ -142,6 +142,7 @@ pub struct KindsAnswer {
 pub struct KindAnswer {
     pub group: String,
     pub name: Option<String>,
+    pub name_language: Option<String>,
     pub extensions: Vec<String>,
     pub found: AppsAnswer,
 }
@@ -153,7 +154,8 @@ impl From<KindApps> for KindAnswer {
             Group::Mail => "mail",
             Group::File => "file",
         };
-        KindAnswer { group: group.into(), name, extensions, found: Ok(found).into() }
+        let (name, name_language) = name.map_or((None, None), |name| (Some(name.text), name.language));
+        KindAnswer { group: group.into(), name, name_language, extensions, found: Ok(found).into() }
     }
 }
 

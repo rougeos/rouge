@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. A kind's name says which language it is in: `KindApps.nameLanguage`** of `@rouge-kit/apps` (T1858;
+  [README](../packages/apps/README.md#kinds-of-file)). Settings' search: lower-case each row's name and the query
+  by that language, not by the interface's.
 - **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
   `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
   [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
