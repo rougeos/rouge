@@ -210,6 +210,8 @@ pub struct Jobs {
     looked: Mutex<Option<Instant>>,
     /// The kernel's list of the computer's power supplies.
     pub supplies: PathBuf,
+    /// Where rouge-network says how the computer's networks are.
+    pub network: PathBuf,
     /// How long until a round or an update that was cut is tried again.
     pub pause: Duration,
 }
@@ -257,6 +259,7 @@ impl Jobs {
             rule: Mutex::new(Rule::new(Clocks::now())),
             looked: Mutex::new(None),
             supplies: "/sys/class/power_supply".into(),
+            network: "/run/rouge/network/state.json".into(),
             pause: LOOK,
         }
     }
@@ -609,6 +612,19 @@ impl Jobs {
         said
     }
 
+    /// Whether the connection is paid for by what goes over it, in the words of
+    /// os/services/network/com.rougeos.Network.varlink. Not known is no: else a
+    /// network service that is not there would end all updates without a word.
+    fn is_metered(&self) -> bool {
+        #[derive(Deserialize)]
+        struct State {
+            version: u64,
+            metered: Option<bool>,
+        }
+        let state = std::fs::read(&self.network).ok().and_then(|b| serde_json::from_slice::<State>(&b).ok());
+        state.is_some_and(|s| s.version == 1 && s.metered == Some(true))
+    }
+
     /// Holds off the idle sleep while an update of the service's own runs, as
     /// the rule says (src/hold.rs): for as long as the connection is open.
     fn keep_awake(&self) {
@@ -846,7 +862,7 @@ impl Jobs {
             return true;
         }
         let busy = self.busy(&held);
-        if busy.len() == held.len() || self.errand(&Errand::IsMetered) == Some(true) {
+        if busy.len() == held.len() || self.is_metered() {
             return true;
         }
         for (key, uses) in held.iter().filter(|(key, _)| !busy.contains(*key)) {
@@ -929,9 +945,7 @@ impl Jobs {
         if last.is_some_and(|last| now - last < DAY.as_secs()) {
             return false;
         }
-        // Not known is no: else a network manager that does not say would end
-        // all updates without a word.
-        if self.errand(&Errand::IsMetered) == Some(true) {
+        if self.is_metered() {
             return false;
         }
         let Ok(job) = self.ask(Ask::All, By::Itself) else { return false };

@@ -6,10 +6,12 @@ os/files/test-install/rouge-install. Run by the lint jobs.
 """
 import importlib.machinery
 import importlib.util
+import errno
 import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import signal
 import subprocess
@@ -458,6 +460,19 @@ check("and on one sold as 128 GB", ri.swap_for(64 * GIB, 128_035_676_160) == 32 
 check("none on a 64 GB disk", ri.swap_for(64 * GIB, 64 * 10 ** 9) == 0)
 # With today's sizes every disk past the limit holds both; were the system's
 # smallest size to grow, the swap gives way.
+# The size the screens ask for (task T1759), as disks are sold.
+GB = 10 ** 9
+for what, size, sold, ok, told_ in (
+        ("a 60 GB disk where 64 GB is asked for", 60_022_480_896, 64 * GB, False, 64 * GB),
+        ("flash sold as 64 GB", 62 * GB, 64 * GB, True, None), ("5 % less", 60_800_000_000, 64 * GB, True, None),
+        ("a sector under 5 % less", 60_800_000_000 - 512, 64 * GB, False, 64 * GB),
+        ("a 64 GB disk", 64_023_257_088, 64 * GB, True, None),
+        ("24 GiB on the TEST image", 24 * GIB, 24 * GIB, True, None),
+        ("a sector under 24 GiB there: no 5 % off the engine's own", 24 * GIB - 512, 24 * GIB, False, 24 * GIB),
+        ("a file that says less than the engine", 20 * GB, 10 * GB, False, 24 * GIB)):
+    got, why = ri.check_target(disk(SDB, size=size), RUN, sold=sold)
+    check(f"the smallest disk: {what}", got == ok and (ok or why.names == {"needed_bytes": str(told_), "size_bytes": str(size)}), why)
+check("and in words", "at least 64 GB," in ri.check_target(disk(SDB, size=60 * GB), RUN, sold=64 * GB)[1])
 kept_min, ri.MIN_BYTES = ri.MIN_BYTES, 100 * GIB
 check("a disk that cannot hold both gets no swap", ri.swap_for(32 * GIB, 128 * 10 ** 9) == 0
       and ri.check_target(disk(SDB, size=128 * 10 ** 9), RUN, ri.swap_for(32 * GIB, 128 * 10 ** 9))[0])
@@ -713,7 +728,12 @@ import json
 import tempfile
 
 
-def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None):
+LAYER = "sha256:" + hashlib.sha256(b"a layer").hexdigest()
+CONFIG = json.dumps({"architecture": "amd64", "config": {"Labels": {"containers.bootc": "1"}},
+                     "rootfs": {"diff_ids": [LAYER]}}).encode()
+
+
+def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None):
     """execute() over the real Install: the tools and the disk are stand-ins.
     tool(name, args) may raise for a call; flush(named) for a flush, named
     saying whether the last write has been tried. given: the partitions given,
@@ -722,7 +742,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
     box = tempfile.mkdtemp(prefix="ri-run-")
     seen, named = [], [False]
 
-    def sh(name, *args, inp=None, **kw):
+    def sh(name, *args, inp=None, into=None, **kw):
         seen.append((name, args))
         if name == "sfdisk" and inp is not None and "finished" in inp:
             named[0] = True
@@ -743,8 +763,11 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
                 shutil.rmtree(entry.path) if entry.is_dir() else os.unlink(entry.path)
         if name == "sfdisk" and "--json" in args:
             out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
-        tool(name, args)
-        return ri.Ran(0, out, "")
+        if name == "bootc" and "inspect" in args:
+            out = CONFIG + b"\n"
+        if into:
+            into.write(b"a layer")
+        return ri.Ran(0, tool(name, args) or out, b"" if kw.get("binary") else "")
 
     def described(path):
         seen.append(("describe", ()))
@@ -796,7 +819,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
             t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
             o["into"] = {role: p["id"] for role, p in given.items()}
         try:
-            r = ri.execute(t, o, [], "x86_64", {"self": True, "verity": "v" * 64, "digest": None})
+            r = ri.execute(t, o, [], "x86_64", image or {"self": True, "verity": "v" * 64, "digest": None})
         except BaseException as e:  # noqa: BLE001
             r = e
     finally:
@@ -1922,6 +1945,111 @@ r, seen = drive(patches=[("table", lambda self, *a: None)],
                 tool=failing((lambda n, a: n == "rouge-metadata-room", ri.RoomShort("short"))))
 check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
       and r["why"] == ri.RoomShort.sentence, r)
+
+# A stick's second system (task T1759): taken from the stick's store, by the
+# two digests on the signed command line, and by nothing else.
+SECOND = {"self": False, "stored": "nvidia", "verity": "v" * 64, "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
+r, seen = drive(image=SECOND)
+check("the second system is installed from the folder made of the store's layers", told(r, failed=False)
+      and any(n == "unshare" and "--source-imgref=oci:/var/tmp/stored" in a for n, a in seen)
+      and not any(n == "bootc" and "copy-to-storage" in a for n, a in seen), r)
+r, _ = drive(image={**SECOND, "verity": "w" * 64})
+check("an installed system with another digest is a failure", told(r, failed=True, nothing_written=False, code=None), r)
+UNREAD = failing((lambda n, a: "layer" in a, ri.ToolFailed("x", detail="EIO")))
+wrong = json.dumps({"rootfs": {"diff_ids": ["sha256:" + "0" * 64]}}).encode()
+for what, tool, image in (
+        ("a layer that cannot be read", UNREAD, SECOND),
+        ("a layer that comes back changed", lambda n, a: wrong if n == "bootc" and "inspect" in a else None,
+         {**SECOND, "config": hashlib.sha256(wrong).hexdigest()}),
+        ("another config than the one checked", lambda n, a: wrong if n == "bootc" and "inspect" in a else None, SECOND)):
+    r, seen = drive(tool=tool, image=image)
+    check(f"{what}: the stick is damaged, said as before the erase", told(r, failed=True, nothing_written=False, code="source")
+          and r["why"].startswith(ri.STICK_DAMAGED) and not any(n == "unshare" for n, _ in seen), r)
+kept_refuses = ri.disk_refuses
+for what, number, code in (("a full disk", errno.ENOSPC, "room_short"), ("a disk that fails", errno.EIO, None)):
+    ri.disk_refuses = lambda fd, number=number: OSError(number, os.strerror(number))
+    r, _ = drive(tool=UNREAD, image=SECOND)
+    check(f"{what} is not told as a damaged stick", told(r, failed=True, nothing_written=False, code=code)
+          and ri.STICK_DAMAGED not in r["why"], r)
+ri.disk_refuses = kept_refuses
+with tempfile.TemporaryFile() as f:
+    f.write(b"x")
+    f.flush()
+    check("a disk that takes more", ri.disk_refuses(f.fileno()) is None and os.path.getsize(f.fileno()) == (1 << 20) + 1)
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    for what, most in (("takes only a part", (1 << 20) + 5000), ("takes nothing", (1 << 20) + 1)):
+        # A file that may not grow past that stands for the end of the room.
+        resource.setrlimit(resource.RLIMIT_FSIZE, (most, limits[1]))
+        try:
+            os.ftruncate(f.fileno(), (1 << 20) + 1)
+            got = ri.disk_refuses(f.fileno())
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+        check(f"a disk that {what} more", isinstance(got, OSError), got)
+if os.path.exists("/dev/full"):
+    with open("/dev/full", "wb", buffering=0) as f:
+        check("a full disk says so", ri.disk_refuses(f.fileno()).errno == errno.ENOSPC)
+with tempfile.TemporaryDirectory() as d:
+    kept = ri.CMDLINE, ri.sh, ri.PCI, ri.journal
+    ri.CMDLINE, D1, D2 = os.path.join(d, "cmdline"), "1" * 128, "2" * 128
+
+    def second(line, verity=ri.Ran(0, "1" * 128 + "\n", ""), config=CONFIG, status=0):
+        with open(ri.CMDLINE, "w") as f:
+            f.write(line + "\n")
+        ri.sh = lambda *a, **kw: ri.Ran(status, config + b"\n", b"none") if "inspect" in a else verity
+        try:
+            return ri.check_image({"stored": "nvidia", "self": False}, "x86_64")
+        except ri.Refuse as e:
+            return str(e)
+
+    def configured(**change):
+        data = json.dumps({**json.loads(CONFIG), **change}).encode()
+        return {"line": f"rouge.installer.nvidia={D1}:{hashlib.sha256(data).hexdigest()}", "config": data}
+
+    WORD = f"rouge.installer.nvidia={D1}:{SECOND['config']}"
+    LINE = f"composefs.digest=v1-sha512-12:{D2} rouge.installer=1 {WORD}"
+    got = second(LINE)
+    check("the second system is known by the command line's two digests", got["verity"] == D1 and got["stored"] == "nvidia"
+          and got["config"] == SECOND["config"], got)
+    for what, case in (("another system in the store", {"line": LINE, "verity": ri.Ran(0, D2 + "\n", "")}),
+                       ("one that cannot be worked out", {"line": LINE, "verity": ri.Ran(1, "", "no such")}),
+                       ("none in the store", {"line": LINE, "config": b"", "status": 1}),
+                       ("another config in the store", {"line": LINE, "config": wrong}),
+                       ("one for other computers", configured(architecture="arm64")),
+                       ("no image of a system", configured(config={})),
+                       ("none on the command line", {"line": "rouge.installer=1"}),
+                       ("two on the command line", {"line": f"{LINE} {WORD}"}),
+                       ("only one digest on the command line", {"line": f"rouge.installer.nvidia={D1}"}),
+                       ("no digest on the command line", {"line": "rouge.installer.nvidia=x"})):
+        got = second(**case)
+        check(f"refused: {what}", got == ri.STICK_DAMAGED, got)
+
+    said = []
+    ri.PCI, ri.journal = os.path.join(d, "pci"), said.append
+    check("no list of devices: no card, and it is said", ri.nvidia_card() is None and len(said) == 1, said)
+    INTEL, OLD, NEW = ("0x030000", "0x8086", "0x9a49"), ("0x030000", "0x10de", "0x1df6"), ("0x030000", "0x10de", "0x1e02")
+    for what, devices, want in (
+            ("no graphics card", [("0x010802", "0x144d", "0xa80a")], None), ("Intel's", [INTEL], None),
+            ("an old one of Nvidia's", [OLD], None), ("the first that the driver supports", [NEW], "1E02"),
+            ("a laptop's second one", [INTEL, ("0x030200", "0x10de", "0x2820")], "2820"),
+            ("an old and a new one", [OLD, NEW], "1E02"),
+            ("the sound of a new one alone", [("0x040300", "0x10de", "0x22ba")], None),
+            ("a new one after a device that cannot be read", [None, NEW], "1E02"),
+            ("a number that is none", [("0x030000", "0x10de", "?")], None)):
+        shutil.rmtree(ri.PCI, ignore_errors=True)
+        said.clear()
+        for n, values in enumerate(devices):
+            os.makedirs(f"{ri.PCI}/0000:0{n}:00.0")
+            for name, value in zip(("class", "vendor", "device"), values or ()):
+                with open(f"{ri.PCI}/0000:0{n}:00.0/{name}", "w") as f:
+                    f.write(value + "\n")
+        got = ri.nvidia_card()
+        check(f"the graphics card: {what}", got == want and len(said) == (None in devices or "?" in str(devices)), (got, said))
+with open(os.path.join(here, "..", "elements", "nvidia", "userspace.bst")) as f:
+    edge = re.findall(r'^ *edge="([0-9A-F]{4}) ([0-9A-F]{4})"$', f.read(), re.M)
+check("the driver's list, as its build holds it, parts at this rule",
+      len(edge) == 1 and int(edge[0][0], 16) < ri.NVIDIA_FIRST <= int(edge[0][1], 16), edge)
+ri.CMDLINE, ri.sh, ri.PCI, ri.journal = kept
 
 with tempfile.TemporaryDirectory() as d:
     signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")

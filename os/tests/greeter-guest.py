@@ -11,6 +11,7 @@ session says `shown N` as the compositor itself does on a screen (T1934).
 `ask` is one request by whoever runs it.
 """
 
+import base64
 import glob
 import json
 import os
@@ -181,7 +182,9 @@ def leaving():
 
     rc, took = signout()
     check("a sign-out leaves the greeter in front", rc == 0 and wait(greeter_front, 10), f"rc={rc} {took} s {state()}")
-    # What the wait adds is told against a screen's unit that returns at once.
+    # What the wait adds is told against a screen's unit that returns at once,
+    # in both runs with nothing done at the session's end (the marks wait).
+    sh("systemctl stop rouge-screen-ended.path")
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
     _, usual = signout()
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/sleep 60\n")
@@ -190,6 +193,7 @@ def leaving():
           rc == 0 and not open_folder() and 1.5 <= broken - usual <= 3.5, f"rc={rc} {broken} s, usual {usual} s")
     sh(f"systemctl stop rouge-screen@{USER}.service")
     undo("rouge-screen@.service", "g20")
+    sh("systemctl start rouge-screen-ended.path")
     sh("systemctl start rouge-screen.service")
     sh("chvt 1")
 
@@ -479,6 +483,20 @@ def helper():
     check("the recovery key signs in during the wait", a == {"answer": "done"}, a)
     sh(f"rouge-accounts signout {USER}")
     check("and its sign-out brings the greeter back", wait(greeter_front, 20), state())
+
+    # A person removes their own account from their session (T1813). What USER's
+    # session noted is USER's, and OTHER's could not write there.
+    sh(f"rm -f {RUN}/permit {RUN}/ended")
+    signed = sh(f"rouge-accounts signin {OTHER}", env={"PASSWORD": PASSWORD})[0] == 0 and sh(f"rouge-session start {OTHER}")[0] == 0
+    sh(f"systemctl start user@{other}.service")
+    here = wait(lambda: front() == "tty8", 10)
+    said = out(f"systemd-run -M {OTHER}@ --user --wait -q -P /usr/bin/python3 -I {me} remove 2>&1")
+    check("a person who removes their account is told as it begins", signed and here and '{"parameters":{}}' in said, f"{signed} {here} {said}")
+    gone = wait(lambda: greeter_front() and sh(f"getent passwd {OTHER}")[0] != 0, 20)
+    left = out("ls /home /run/rouge-session /var/lib/rouge/homes; rouge-accounts list")
+    ended = out(f"cat {RUN}/ended").split()
+    check("the greeter is in front before their session is told to end, and nothing of the account is left",
+          gone and ended[:1] == ["tty1"] and OTHER not in left, f"{ended} {left} {state()}")
     for unit in ("rouge-greeter.service", "rouge-session@.service"):
         undo(unit, "g20")
     # The stand-in still runs, and draws nothing: the image's own again, for the
@@ -503,6 +521,17 @@ def ask():
         print("answered" if s.recv(100) else "closed")
     except (ConnectionResetError, BrokenPipeError):
         print("closed")
+
+
+def remove():
+    """A person's own program: their account removed, and the reply."""
+    with open(f"/run/rouge/accounts-list/{os.getuid()}.json") as f:
+        revision = json.load(f)["accounts"][0]["revision"]
+    call = {"revision": revision, "password": base64.b64encode(PASSWORD.encode()).decode()}
+    s = socket.socket(socket.AF_UNIX)
+    s.connect("/run/rouge/accounts-ask")
+    s.sendall(json.dumps({"method": "com.rougeos.Accounts.RemoveOwn", "parameters": call}).encode() + b"\0")
+    print(s.recv(1000).rstrip(b"\0").decode(), flush=True)
 
 
 # --- the stand-ins ----------------------------------------------------------
@@ -620,4 +649,4 @@ def stand_session():
 
 if __name__ == "__main__":
     {"start": start, "kills": kills, "leaving": leaving, "failing": failing, "helper": helper,
-     "greeter": stand_greeter, "session": stand_session, "ask": ask}[sys.argv[1]]()
+     "greeter": stand_greeter, "session": stand_session, "ask": ask, "remove": remove}[sys.argv[1]]()

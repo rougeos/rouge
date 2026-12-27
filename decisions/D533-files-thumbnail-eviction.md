@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D558]
 refines: [D507]
 specs:
   - specs/16-files-app.md
@@ -37,7 +37,7 @@ Cached bytes can outlive the original. Missing or inaccessible sources must neve
 
 ## Relationship to earlier decisions
 
-This refines [D507](D507-files-thumbnail-storage.md) and keeps the backup exclusions of D513. It supersedes no decision.
+This refines [D507](D507-files-thumbnail-storage.md) and keeps the backup exclusions of D513. It supersedes no decision. [D558](D558-files-thumbnail-budget.md) later set the limit at 100 MB per account.
 
 ## Specifications
 

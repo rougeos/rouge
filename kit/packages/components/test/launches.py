@@ -135,7 +135,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import ctypes, faulthandler, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+import ctypes, faulthandler, fcntl, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, termios, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -172,6 +172,109 @@ RELEASE_GAPS_S = (0.0, 0.08, 0.3)
 RELEASE_TRIES = 6
 # When the log is told where a run that has not ended is (`say_if_stuck`).
 STUCK_AFTER_S = 225
+# How long Python's own start of a program may take before it is looked at, and how often after
+# that (`end_stuck_start`). A start takes milliseconds.
+START_LIMIT_S = 10
+# The starts of this run that stood still.
+STOOD_STILL = []
+
+
+def waiting(fd):
+    """The bytes that wait in the pipe."""
+    return struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, bytes(4)))[0]
+
+
+def end_stuck_start(frame, found):
+    """Now and then a runner's kernel goes on counting a writer of a pipe that no process holds
+    (T1633). Where that is the pipe by which Python learns whether a start worked, its read never
+    ends, though the program runs or has run. This ends that read, and only that one: Python is in
+    it, nothing waits in the pipe (a start that failed wrote why), and the child has ended, or runs
+    its program and has no output pipe here (one that has is looked at again once it has ended,
+    when what it wrote can be kept). /dev/null is put in the pipe's place, so the start returns as one that worked and
+    the run's own status and output are kept: a second run would deliver its launch twice. What was
+    found goes into `found`. Anything else is left alone, a start that just takes long included."""
+    while frame and frame.f_code is not subprocess.Popen._execute_child.__code__:
+        frame = frame.f_back
+    # `errpipe_data` is there once Python reads the pipe.
+    if not frame or "errpipe_data" not in frame.f_locals:
+        return
+    start, pipe = frame.f_locals["self"], frame.f_locals["errpipe_read"]
+    if frame.f_locals["errpipe_data"] or waiting(pipe):
+        return
+    with open(f"/proc/{start.pid}/stat") as f:
+        has_ended = f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    if not has_ended:
+        if start.stdout or start.stderr:
+            return
+        # Before its program begins the child has this process's command line.
+        with open(f"/proc/{start.pid}/cmdline", "rb") as theirs, open("/proc/self/cmdline", "rb") as ours:
+            if theirs.read() in (b"", ours.read()):
+                return
+
+    def is_written_to(fd):
+        """Of an empty pipe: whether somebody can still write to it."""
+        try:
+            return os.read(fd, 1) != b""
+        except BlockingIOError:
+            return True
+
+    second = os.open(f"/proc/self/fd/{pipe}", os.O_RDONLY | os.O_NONBLOCK)
+    seen = {"child": "ended" if has_ended else "running", "status_pipe_has_a_writer": is_written_to(second)}
+    os.close(second)
+    for name, out in (("stdout", start.stdout), ("stderr", start.stderr)):
+        if not out:
+            continue
+        fd = out.fileno()
+        seen[name] = {"bytes_waiting": waiting(fd)}
+        # All that an ended program wrote is here. Where the output's pipe has such a writer too,
+        # reading to its end would stand still next, so what waits is kept in a file in its place.
+        os.set_blocking(fd, False)
+        kept = os.memfd_create("kit-start")
+        while True:
+            try:
+                chunk = os.read(fd, 65536)
+            except BlockingIOError:
+                seen[name]["has_a_writer"] = True
+                break
+            if not chunk:
+                seen[name]["has_a_writer"] = False
+                break
+            os.write(kept, chunk)
+        os.lseek(kept, 0, os.SEEK_SET)
+        os.dup2(kept, fd)
+        os.close(kept)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, pipe, inheritable=False)
+    os.close(null)
+    found.append(seen)
+
+
+class Start(subprocess.Popen):
+    """Every start of a program here (`subprocess.run` makes one too), with a limit on Python's own
+    part of it and none on the program's run. The limit's signal reaches the main thread only, so a
+    start from another thread has none."""
+
+    def __init__(self, args, **kwargs):
+        if threading.current_thread() is not threading.main_thread():
+            super().__init__(args, **kwargs)
+            return
+        found = []
+        signal.signal(signal.SIGALRM, lambda _, frame: end_stuck_start(frame, found))
+        signal.setitimer(signal.ITIMER_REAL, START_LIMIT_S, START_LIMIT_S)
+        try:
+            super().__init__(args, **kwargs)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        if found:
+            STOOD_STILL.append({"program": [str(a)[-60:] for a in args[-4:]], **found[0]})
+            # Twice in one run is the kernel's fault gone round; more than that is not let by.
+            if len(STOOD_STILL) <= 2:
+                not_judged("launches.start.stood-still", "Python's start of a program did not return and was ended (T1633)", STOOD_STILL[-1])
+            else:
+                check("launches.start.stands-still", False, STOOD_STILL)
+
+
+subprocess.Popen = Start
 
 
 def env(**extra):

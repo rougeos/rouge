@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T12:42Z
+updated: 2026-12-27T14:33Z
 parent: T863
 ---
 
@@ -183,3 +183,24 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - A removal is told as done only when the record, the open folder and the stored one are all gone. If it stopped half way, the answer is that it is not known.
   - Who the last administrator is counts a change that was cut off as finished.
   - Left: the image run's results, the exact answers one test allows, and a run with the repairs.
+- 2026-12-27T13:21Z The image run of stage 3 (52104604557), read while its last two parts ran: no fault of the service found.
+  - G20 and G23 passed, with G23's three new checks on a right that is taken in a running session.
+  - AC1 to AC8 passed. AC9 and AC10 failed, each on a fault of the test itself: AC9 counted a notice that only a person with a desktop gets, AC10 read the record of an account that had just been removed. Both tests are repaired, not pushed yet.
+  - Measured: a removal 0.31 s, a right given or taken 0.08 s. The limits of 3 s stay.
+  - Part B-frontend failed on a shut-down that hung; it was ordered 165.7 s after the start, which is the case of T2027.
+- 2026-12-27T13:27Z Review points repaired and pushed with the tests, once: base/account-others at 66c294345.
+  - Before the push, on the merged code: unit tests 313 (accounts), 56 (os/peer) and 9 (idle guard) passed, as did the 150 that run as the image's build runs them; clippy says nothing of the changed lines; the two root tests that GitHub leaves out passed, 298 MiB at most.
+  - Running now: the image run 52115351862 (accounts, G20, G23; the last one took 87 minutes) and the root tests 52115351834.
+- 2026-12-27T13:43Z Root tests on 66c294345: all 79 of the account service passed. 77 ran on GitHub (run 52115351834, 16.4 minutes), the two that its kernel cannot run passed in the build machine before the push.
+  - The image run 52115351862 still goes.
+- 2026-12-27T14:26Z Image run 52115351862: AC1 to AC9 pass on an image, two reds in one group.
+  - The storage case with two folders is the test's own filler, which takes twice the level it is given; it had never had anything to fill there before.
+  - AC10's case of two administrators at each other: the second is refused at once where the test expects it to wait. Its author says which of the two is right.
+- 2026-12-27T14:29Z The image run of the repairs (52115351862) is red in one job; both causes are in the tests, and both are repaired in one commit, not pushed yet: the run still goes.
+  - AC10, two administrators at each other: the second is refused at once where the test let it wait. That is right. A right that is taken counts from the moment it is written down, and a change that is written down is always finished. The test now has both orders.
+  - Part C, two folders: the test's own filler went on past the level it was given. Tried by itself on a small file system: red before, green now.
+  - Next: the group short-5 by hand on the same image.
+- 2026-12-27T14:29Z Both reds were the tests' own: the second administrator's no at once is right, since a right counts as taken from the moment it is written down, and the filler took its level twice. Both repaired; the one group runs again on the same image.
+- 2026-12-27T14:33Z The image run 52115351862 has ended: every job is green but short-5, whose two reds (S-C, AC10) are the tests' and are repaired.
+  - Pushed: base/account-others at 15ad38bbf, tests and one sentence of spec 26, no code of the service.
+  - Running: the group short-5 by hand on the same image, run 52123326774, about 20 minutes.

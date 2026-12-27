@@ -79,7 +79,7 @@ With Option held: under the joined network, its addresses, router, channel and s
 
 **Base system.**
 
-- A network daemon with a D-Bus interface the shell can read and command: devices, their states, access points with signal and security, scan requests, connect and disconnect, the radio on and off, VPN profiles up and down, the connectivity check that detects a sign-in page. **The image today has systemd-networkd and wpa_supplicant, not NetworkManager** (checked `system.bst`: `vm/config/networkd.bst`, `components/wpa-supplicant.bst`), while spec 04 section 3.3 designs shared Wi-Fi profiles (D35) and per-user VPNs on NetworkManager. NetworkManager and ModemManager are elements of freedesktop-sdk. Choosing and adding the daemon is the OS coordinator's.
+- A network daemon with a D-Bus interface the shell can read and command: devices, their states, access points with signal and security, scan requests, connect and disconnect, the radio on and off, VPN profiles up and down, the connectivity check that detects a sign-in page. **In the image since 2026-12-27:** NetworkManager behind a service of our own ([D411](../../decisions/D411-networkmanager-now-our-own-later.md)). The desktop speaks only to that service; what it can do is in `os/services/network/com.rougeos.Network.varlink`. VPNs are not in it.
 - A **secret agent**: the shell must answer the daemon's password requests with the system's dialog (NetworkManager's `SecretAgent` interface, if that is the daemon).
 - Which VPN kinds are built in (WireGuard is in NetworkManager itself; OpenVPN and others are plugins, none in freedesktop-sdk by name: not checked further).
 - The radio switch for airplane mode (rfkill), shared with Bluetooth.
@@ -419,7 +419,7 @@ To be asked by the kit coordinator, not by this document's author.
 
 | Item | Service it reads and commands | In the image today? |
 | --- | --- | --- |
-| Network | A network daemon over D-Bus (spec 04 assumes NetworkManager), its secret agent answered by the shell, VPN plugins, connectivity check, rfkill | **No:** the image runs systemd-networkd and wpa_supplicant; NetworkManager and ModemManager are in freedesktop-sdk |
+| Network | Our network service, with NetworkManager behind it; VPN plugins later | Yes, without VPNs |
 | Sound | PipeWire, WirePlumber (default devices, volume, mute), pipewire-pulse | Yes |
 | Battery | UPower | Yes |
 | Power mode | A power-mode service and its policy (D119, D132) | **No**, and not in freedesktop-sdk |

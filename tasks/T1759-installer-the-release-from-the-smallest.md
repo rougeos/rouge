@@ -5,8 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T11:34Z
-blocked: the eleventh joint branch's full run and landing
+updated: 2026-12-27T14:12Z
 parent: T1558
 ---
 
@@ -20,9 +19,9 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 
 ## Done when
 
-- [ ] One smallest disk, held by the service and told to the screens as needed_bytes: a disk sold as 64 GB is accepted, a smaller one is refused (D428). The TEST image keeps its own number
+- [x] One smallest disk, held by the service and told to the screens as needed_bytes: a disk sold as 64 GB is accepted, a smaller one is refused (D428). The TEST image keeps its own number
 - [ ] Tests have shown whether 64 GB is roomy enough, or the owner is asked about 128 GB before the release
-- [ ] One stick holds the standard system and the one for Nvidia cards, and picks the right one
+- [x] One stick holds the standard system and the one for Nvidia cards, and picks the right one
 - [ ] The published file comes with its size, hash and signature in a form a program can read, and a finished stick can be checked (for the stick tool, T745)
 - [ ] Tried on real hardware with a person beside it: firmware settings, keys, the whole way to the first sign-in
 
@@ -83,3 +82,7 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T10:41Z Branch base/one-stick (74e967601) joined to base/joint-11; its run 52088969266 is green: I1 to I9, I15 and I16. Lands with the eleventh.
 - 2026-12-27T10:41Z blocked: the eleventh joint branch's full run and landing
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z checked: One smallest disk, held by the service and told to the screens as needed_bytes: a disk sold as 64 GB is accepted, a smaller one is refused (D428). The TEST image keeps its own number
+- 2026-12-27T14:12Z checked: One stick holds the standard system and the one for Nvidia cards, and picks the right one
+- 2026-12-27T14:12Z unblocked
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). One stick holds both systems and picks the right one (I16); the stick is read whole before a disk is erased with the next batch (T2016). Next: a look on the test PC without the Nvidia driver, once main's image is published.

@@ -47,11 +47,15 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 OS assigns each disk and volume a number. When names match, the design shows both numbers separately from the names. For example, two drives called “Atlas 7” get badges for Disk 1 and Disk 2. After ejecting Disk 1, the notice identifies Disk 1 and the open folder still says Disk 2. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Files then retires the notice. Access always depends on the actual connection and mount.
 
-When the system starts closing a disk, stop new work on it and release idle handles across windows and dialogs. Leave active writes alone. If eject fails, read the current volumes and access rights again. Some volumes may already be closed. If the reply was lost, check the result of that particular eject before reporting success.
+**Planned handoff (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
+
+On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
+
+Check the current system state after a reply or lost connection. Only `done` for that eject confirms that the disk can be removed, including a reader that remains powered. If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again.
 
 **Sleep and wake (planned in T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
 
-The system marks a removal during sleep with `duringSleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
+The proposed system interface marks a removal during sleep with `during_sleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
@@ -63,6 +67,7 @@ The system marks a removal during sleep with `duringSleep`. Avoid an unexpected 
 - In T2050, upgrading the database during a simulated transfer prevented the earlier version of Files from recording completion. Try the upgrade at startup after the previous process has exited. An interrupted transfer can remain in history without blocking the upgrade or starting again. The trial restored both Home windows without reading either unavailable disk location.
 - In T2051 the current List reader showed all 22 thumbnails correctly. Sharing the experimental T1735 cache across drives showed an earlier drive’s pictures four times after replacement and four more after restart. Limiting reuse to the same volume opening kept all 22 correct and still let Home reuse its pictures after restart.
 - In T2053 a failed folder read kept the Save draft and canceled Replace. Closing the cache alone did not tell the chooser the disk had gone. In the trial, notifying the chooser first kept a late confirmation from reaching a different drive with the same name. Saving required a fresh choice of writable folder and another confirmation.
+- In T2085 the old Size and Modified results stayed out of the replacement listing, but all four trials that kept the old selection selected a same-named file on the new disk. A fresh visit with a cleared selection prevented that in all four comparisons. The second disk stayed usable. A deliberately delayed lookup held one folder handle past a second on eject, sign-out and shutdown.
 
 **Open.** [Q542](open-questions.md) covers when to mount an unlocked volume, including after USB power loss during sleep (T2036). Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
@@ -351,7 +356,13 @@ The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524
 
 Before reuse, open the current entry by its exact name and check access, identity and freshness. Discard stale results after edits, replacement, removal or loss of access. If the check fails, show the ordinary icon. Rebuild only from a readable original. A missing or damaged cache must never prevent browsing. T758 measures the cost with generated images.
 
-**Decided in [D533](../decisions/D533-files-thumbnail-eviction.md) (T939).** Evict the least recently used entries as the cache fills. A missing original need not trigger a purge. An old entry can remain on disk but cannot supply a picture without a fresh check. Keep the cache in Files’ own cache directory, outside backups and history (D507, D513). The owner gave 32 MB and 100 MB as examples. The limit remains open in [Q539](open-questions.md) (T1742).
+**Decided in [D533](../decisions/D533-files-thumbnail-eviction.md) and [D558](../decisions/D558-files-thumbnail-budget.md) (T939, T1742).** List, Large Icons and Columns share up to 100 MB (100,000,000 bytes) per account, including database overhead. Grow the cache as needed and evict the least recently used entries first. A missing original need not trigger a purge. An old entry can remain on disk but cannot supply a picture without a fresh check.
+
+Use only `appFolders().cache` for persistent thumbnails. The OS keeps that folder in its own subvolume. A history snapshot contains an empty folder (T756). [Backups](20-backup.md) follow the same exclusion. After restoring an account, regenerate pictures on demand. Restoring a single original still requires a fresh check, even when the cache survives.
+
+- **Capacity trial (T1742).** In a private trial with 480 generated pictures, List took 1.59 MB. Opening the same folder in Large Icons and previewing 60 pictures in Columns brought the total to 78.37 MB. With a 100 MB limit, all 1,020 thumbnails were available on the return visit. With 32 MiB, 950 needed decoding again.
+  - Visiting 240 previews instead filled both caches. Returning through List, Large Icons and Columns missed 1,074 of 1,200 at 100 MB and all 1,200 at 32 MiB. Reopening Columns directly reused all 240 at 100 MB and 83 at 32 MiB.
+  - T1742 used the T1735 worker with uncompressed pixels at the sizes measured in T1433. It reopened the database between views and waited for each write. The size includes database overhead on a memory-backed filesystem. The live List can skip writes to keep browsing responsive. The trial measures capacity only.
 
 ### Window state
 
@@ -363,6 +374,18 @@ A clean close can remove the write-ahead log and prevent a later write. Check a 
 
 Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work. Migrate window state separately. A failed write must never cause Files to repeat a transfer.
 
+**Migration trial (T2090).** Give the reserved store a different filename from the existing `windows.sqlite`. On macOS the proposed Kit interface uses the ordinary data directory and can recreate a damaged state file. The existing file still holds transfer records.
+
+In a generated example, copying the windows first, recording the change in the original database and only then making the copy available survived all six interruptions. Changing the database version also prevents a running older app from recording a transfer result. Wait for it to finish before changing versions.
+
+Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version. In T2090 the previous window and transfer code both refused the newer database and left its bytes unchanged. Startup rethrows the error. A visible explanation is still missing.
+
+An older backup without the reserved file looks like a first upgrade. Importing missing rows from it brought a closed window back. The trial required separate evidence of an upgrade to import those windows. Today the system gives the app no indication that its data came from a backup. Whether to import those old windows remains open. Losing the reserved file after the move left the four transfer records intact and started with no saved windows.
+
+**Open in Q545 (T1207).** Even with a reserve, a first launch can lack the space to create it. Another process can hold the store. The proposed fallback for a fresh launch or a verified Open is a temporary window with a notice that Files will forget its folder and layout. It uses the same reactive database in memory. File changes are real. A later launch can try saving again. Leave existing windows alone and never substitute a new window for a failed Restore.
+
+In the Mac trial, a second process held the writer for the whole attempt. Kit took 5.27 seconds to report contention before Files could accept requests. In the same process, opening the database could succeed and the first write needed to initialize Files could still fail. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
+
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
@@ -371,9 +394,11 @@ The desktop offers placement IDs from front to back (T426, T1509). Files current
 
 An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
 
-**Proposed in Kit T1771.** After startup, ask the desktop which saved placements it can no longer offer. Keep all rows if the answer is unknown. Before acting on an answer, recheck both the window key and the placement. Keep windows in use, loading or needed for recovery. The desktop can forget a placement even when Files itself still needs the folder after a crash.
+**Desktop restore (Kit T1771).** After startup, use `forgottenWindows` to ask the desktop which saved placements it can no longer offer. Keep all rows if the answer is unknown. Before acting on an answer, recheck both the window key and the placement. Keep windows in use, loading or needed for recovery. The desktop can forget a placement even when Files itself still needs the folder after a crash.
 
-**Open in [Q540](open-questions.md) (T1678).** When the person next opens Files after a crash, should Files offer to reopen the lost windows once, reopen them immediately or start fresh? The saved rows look the same after a quit, a session ending and a crash. Keep those rows when the reason is unknown. Explicitly closed windows stay closed. [Interrupted transfers](../decisions/D524-files-transfer-lifetime.md) have their own recovery rules.
+**Decided in [D559](../decisions/D559-files-crash-recovery.md) (T1678).** On the next manual launch after a confirmed Files crash, offer once to reopen the windows lost in that run. Never reopen an explicitly closed window. A background start must not use up the offer. If the desktop restores a window in the meantime, avoid opening it twice. [Interrupted transfers](../decisions/D524-files-transfer-lifetime.md) have their own recovery rules.
+
+Quit, sign-out, restart, forced close and an unknown exit do not trigger the offer. A saved row or a missing shutdown signal alone cannot establish a crash. Keep the rows when the reason is unknown. Kit T2075 investigates how to identify the affected run and the launch that should show the offer. T2077 checks the behavior with simulated evidence.
 
 ### Folder sort options
 
@@ -409,13 +434,10 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
 
 ## Open
 
-- **Thumbnail budget ([Q539](open-questions.md), T1742).** In a private trial with 480 generated pictures, List took 1.59 MB. Opening the same folder in Large Icons and previewing 60 pictures in Columns brought the total to 78.37 MB. With a 100 MB limit, all 1,020 thumbnails were available on the return visit. With 32 MiB, 950 needed decoding again.
-  - Visiting 240 previews instead filled both caches. Returning through List, Large Icons and Columns missed 1,074 of 1,200 at 100 MB and all 1,200 at 32 MiB. Reopening Columns directly reused all 240 at 100 MB and 83 at 32 MiB.
-  - T1742 used the T1735 worker with uncompressed pixels at the sizes measured in T1433. It reopened the database between views and waited for each write. The size includes database overhead on a memory-backed filesystem. The live List can skip writes to keep browsing responsive. The trial measures capacity only.
+- **Space for particular views.** The limit is shared across all views. Whether to reserve part of it for a particular view remains open.
   - **Earlier trials (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The earlier proposal reserved up to a quarter of 32 MiB for List, lending unused space to other views. Protection for particular views and reuse by Quick Look remain open.
   - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
-- **Thumbnail retention.** [D533](../decisions/D533-files-thumbnail-eviction.md) settles the eviction rule. The budget and the effect of reserving space for particular views remain under study.
 - **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.

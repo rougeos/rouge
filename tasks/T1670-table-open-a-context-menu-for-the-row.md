@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T13:12Z
+updated: 2026-12-27T14:05Z
 parent: T771
 preview: canvas kit/t1670-row-menu: Table: a menu for its rows
 ---
@@ -85,3 +85,22 @@ Lean: 1
 - 2026-12-27T13:12Z started
 - 2026-12-27T13:12Z Begun on kit/t1670-on-41, cut from the forty-first version. My own changes are carried over as one patch: four places met others, all resolved by hand (key names beside the password field's, the pictures' exceptions, the changes page).
   - Found on the way: a menu's choice now runs a frame after it is made (T1592). If a row of the menu goes in that frame, the choice would still have been carried out; it is not any more.
+- 2026-12-27T13:16Z Pushed: kit/t1670-on-41, 4411ee947. Types and the plain tests of components, React, cli, intl and style pass here (207, 226, 99, 61, 42).
+  - Added to the check: the table takes the focus from another one, the selection keeps its color under the menu, and a row that goes in the frame a choice waits for is not acted on. A plain test holds that the open menu sends two rows and no other.
+  - Four hosted jobs run: checks (gh-52114065852 arm64, gh-52114087616 x86_64) and pictures (gh-52114076952 arm64, gh-52114099188 x86_64). I wait for them until 15:45Z at the latest, then ask the coordinator once. Meanwhile I write the job that puts each fault back.
+- 2026-12-27T13:29Z Pictures on x86_64 (gh-52114099188): 1325 checks pass, none fails, none unjudged.
+  - I looked at the four of this entry, light and dark at scale 1 and 2: the outline on the row alone, the selection in the accent under both menus, no other ring. As the owner approved it.
+- 2026-12-27T13:42Z The faults put back on arm64 (gh-52114197675, gh-52114208187, gh-52114218354): 22 of 27 are seen red by the check, the check passes before and after each round (39 of 39).
+  - Five were not seen:
+  - Two are gaps of the check, closed now: a selection asked about after the rows were reversed comes in the order shown (row-menu.reversed.the-order-shown), and a selected row gets no outline (in the plain test of the records, since the ring has the selection's own color and no picture can tell).
+  - Three were wrongly written faults (one crashed the app, one was put in both tables that are compared, one closed the menu before its own check). They are written again.
+  - The four that need the hosted job run again on the new head, once the two checks jobs have ended; the outline one is seen red here.
+- 2026-12-27T13:42Z A correction to the entry above: the fault that gives the rows at the same places after a change was seen, by its-row-goes.closes (the menu stayed, about the next row), and the check stopped there before its own line. It is written again so that both are read.
+- 2026-12-27T13:49Z Checks on arm64 (gh-52114065852, 4411ee947): types, 2573 plain tests, the interface test and the core's tests pass; row-menu 39 of 39; the tables' and lists' parts 392 pass; the menus' 104; the others 492 pass and 1 fail.
+  - The one that fails is the base's: assistive.tree.controls against a stored tree that kit/joint-41-4 has already written again, line for line the difference seen here.
+  - shell-menus, menu-blink and a part of kept-focus and edit-menu were not judged: the job had no compositor. They run again with one built in the job (gh-52118117411 arm64, gh-52118128869 x86_64), on the new head 8596ca761, with row-menu. The four faults run in gh-52118138991. I wait for these and for the x86_64 checks (gh-52114087616) until 15:45Z, then one question to the coordinator.
+- 2026-12-27T13:53Z Checks on x86_64 (gh-52114087616, 4411ee947): the same counts as on arm64, with the same one failure of the base (assistive.tree.controls).
+  - Seen while reading it: focus-dismiss was not judged either, for want of a compositor. It runs with one as soon as the two jobs that build it have shown that this works.
+- 2026-12-27T14:05Z With a compositor, on arm64 (gh-52118117411, 8596ca761): shell-menus 29, menu-blink 18, kept-focus 102, edit-menu 33, files-home 74, row-menu 40, all pass, none unjudged.
+  - The four faults again (gh-52118138991): three are seen red. The fourth, the order in which rows were selected, was still not seen: my new check asked by the menu key only, and that way has a line of its own. The check now asks both ways, and each way has its fault (4138bd907, a change of the check alone).
+  - Two last jobs: focus-dismiss and row-menu on both processors, with those two faults on arm64 (gh-52119963958 arm64, gh-52120003641 x86_64). I wait for them and for gh-52118128869 until 15:45Z.

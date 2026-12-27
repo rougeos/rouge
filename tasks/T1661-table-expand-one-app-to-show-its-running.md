@@ -5,7 +5,7 @@ status: in-progress
 owner: t1661-expand
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T04:49Z
+updated: 2026-12-27T13:16Z
 waiting: the owner
 parent: T506
 preview: canvas kit/t1661-expand: Table: rows that open
@@ -42,3 +42,5 @@ For example, a row with two copies expands into two indented rows with their own
   - Found and repaired at b58ca90df: a row that opens was named 'Collapse Alpha Alpha a' to assistive technology; now its cells only.
   - Open: a disabled row's chevron is disabled with it.
 - 2026-12-27T04:49Z A disabled parent row stays open or shut as it is (kit-coordinator); written in the prop's comment. Waiting for the owner's answer in the round.
+- 2026-12-27T13:16Z For the merge after the design round (from t642-table-pictures, T1670/T1671): build on kit/t1670-on-41 or the joint tree that has it. Two conflicts: selectable.ts (return commit and keep) and table.tsx.
+  - Keep in table.tsx: onContextMenu on RowFrame and on Line; MENU_KEY lines first in onKey; TREE_KEYS with a MENU_KEY form; isOutlined in Rec, the signature and the records' dependencies; useRowMenu gets the order of the rows shown.

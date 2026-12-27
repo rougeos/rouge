@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:06Z
+updated: 2026-12-27T13:32Z
 ---
 
 ## Goal
@@ -21,3 +21,12 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
 - [ ] A key brings the keyboard to the bar from any app, and Escape or the same key gives it back to the window that had it
 - [ ] The arrows go along the bar and open its menus with their first item chosen; a screen reader hears each by its name
 - [ ] No app can take that key, and it does nothing while the screen is locked
+
+## Log
+
+- 2026-12-27T13:32Z The owner, 2026-12-27, on T1639: "That key can also work outside of fullscreen mode, to maybe open the first menu to the left, so that left right up down keyboard nav is easy from there, and ESC closes the menu and restores focus where it was."
+  - So it is one key everywhere:
+  - Over an app in full screen, and in a game that has taken the pointer, it brings the bar with the first menu open.
+  - Anywhere else it opens the first menu at the left.
+  - Escape closes the menu, and the window that had the keyboard has it again.
+  - It can be tried in T1639's next preview with a stand-in key. Which key it really is, is asked here.

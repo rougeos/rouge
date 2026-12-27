@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T12:52Z
+updated: 2026-12-27T13:34Z
 blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
 ---
 
@@ -171,3 +171,8 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - The landing run 52091337789: 536 pass, and only GB3, GB4 and GB6 were red, by the test that is repaired since. It lands when the repeats of T2027 have shown that the hanging shut-down is not its doing.
 - 2026-12-27T11:12Z Lands on main: a resize that has to stop is cancelled in the file system and no longer ended by a signal. The landing run and part GB's own run are read. The shut-down that hung once (T2027) came back in none of six repeats; it is not proven to be another cause, and the search goes on there.
 - 2026-12-27T12:52Z blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
+- 2026-12-27T13:34Z A fault in this task's own test, found and repaired (on the eleventh joint branch, 27 December 2026).
+  - The test ends the service during a shrink, up to five times until one hits. A second try measured the free space with the first try's 1 GiB file still there, asked for a piece of 0 bytes, and stopped with its own file gone.
+  - It showed for the first time in run 52114071232: the first shrink had ended by itself, for want of room, before the service was ended.
+  - Nothing was lost: the file was the test's own, and it had deleted it.
+  - Now each try begins with an empty folder, and data that cannot be written is said plainly.

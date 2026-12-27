@@ -1,0 +1,59 @@
+# rouge-network: the computer's networks
+
+What the desktop, Settings and the setup of a new computer speak to about networks (task T898). They never speak to NetworkManager, which joins the networks underneath: only this service does ([D411](../../../decisions/D411-networkmanager-now-our-own-later.md); [os/files/network](../../files/network) closes it to everybody else).
+
+- `/run/rouge/network/state.json` says how things are. Everyone may read it.
+- `/run/rouge-network/socket` takes the calls, one a connection: look for networks near by, join, leave, turn Wi-Fi on and off.
+- [com.rougeos.Network.varlink](com.rougeos.Network.varlink) is the truth for names, limits and ends. [examples.jsonl](examples.jsonl) has one line for every one of them; the tests of this service and of the desktop read the same file.
+
+**Not written yet:** the calls for the list of saved networks (to change and to forget one), and whether the internet is there: `internet` says `unknown` while the computer is on a network. A company's network that root has saved is joined by NetworkManager itself and shown; `JoinSaved` says `unsupported` for it.
+
+## How it is made
+
+| File | What |
+| --- | --- |
+| `src/messages.rs` | The interface's words as types. A call is read straight into them. |
+| `src/screen.rs` | Who may call. |
+| `src/file.rs` | The file, replaced whole, and the count of changes. |
+| `src/hub.rs` | Where the threads that serve callers and the one that joins networks meet. |
+| `src/network.rs` | That one thread: what is under way, what the file says, when to look around. |
+| `src/manager.rs` | NetworkManager's calls, messages and numbers, and nothing of ours. What replaces it one day replaces this file. |
+
+1. The caller is checked, before anything it sent is read and once more after it.
+2. The call becomes an order to the one thread, which takes one at a time. It looks at how things are, asks once more whether that caller may, and refuses what cannot be done before it ends anything. The file is written before the call is answered.
+3. A caller that leaves takes its order along if that has not begun. After that it takes nothing back: a join goes on, and the file says how it ends.
+4. Nothing looks for networks by itself for a list: only while somebody has one open (`Look`).
+
+At every message of NetworkManager's the whole state is read again, so nothing rests on having heard each of them, or on their order. A success is said only by a state that was read after it.
+
+A join:
+
+1. A network that is not near by is looked for: first with a look at everything, then by its name, as one needs that hides it. Each takes about 3 s, and 10 s while the computer is on a network, which it stays on until the other one is found.
+2. It is tried in memory, and saved once it is joined. A join that fails leaves nothing behind.
+3. A new password for a saved network is tried in a second profile beside the saved one, under the same identifier. Once joined, it takes the saved one's place. Each new password is counted in the profile (`rouge.turn`, in the part that NetworkManager keeps for others): should both ever be saved, the one that is joined is used and stays, or else the one with the higher count.
+4. The reason of a join that ended is NetworkManager's, as it was heard with virtual radios (`os/tests/network-answers-guest.py`).
+
+After `Leave`, NetworkManager stays away from that network, also once Wi-Fi was turned off and on. The service then joins it again, once, when it is near and the computer is on no other.
+
+It stores nothing. The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
+
+## Threat list
+
+- **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
+- **What it can do that its caller cannot.** Join and leave networks, save them, and turn Wi-Fi off, for the whole computer. It has no capability, no network of its own and no state.
+- **Who gets what.** Every call: a program of the person at the screen or of the setup of a new computer while that is at the screen, outside a sandbox; and root. Everyone else: `not_allowed`, someone signed in behind another person or from afar and the sign-in screen included. The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)).
+- **Who can read the file.** Every program outside a sandbox: the name of the network that the computer is on, never the networks near by, which say where the computer is. Those go only to whoever has a list open.
+- **What it reads that others control.**
+  - From a caller, one message of at most 4096 bytes within 10 s, into its type. A name of 1 to 32 bytes, a password of 1 to 64, an identifier of letters and digits.
+  - From the air, the names of networks: any 32 bytes. Shown without control characters, unseen ones and those that turn the direction of writing. They are never logged and never become a file's name.
+  - From the system bus, messages that say they are NetworkManager's. Any program may send one, and the bus library does not check a sender that is known by name: only those of the connection that has the name now are heard.
+- **What NetworkManager lets it do.** The calls and messages listed by name in [rouge-network.conf](../../files/network/rouge-network.conf), and four of its rights in [60-rouge-network.rules](../../files/network/60-rouge-network.rules). The call that gives a kept password back is not among them.
+- **Passwords.** One comes in with a call and goes to NetworkManager. All memory of the service is overwritten when it is given back, the bus library's too, so no copy outlives the join. No reply, no file of the service's and no line of its log ever holds one, there is no core file and no swap, and no call gives a kept one back.
+- **When it cannot tell.** Who is at the screen is not known: `not_allowed`. How things are is not known: no file. How a join ended is not known: `NotKnown`, never a success.
+- **Limits.** Eight connections per user ID and 32 in all, root apart: 42 threads, made at the start (`TasksMax=48`). Four open lists per account. An order waits only as long as the thread of its caller does, so one account has eight at the most. `MemoryMax=64M`.
+  - Another account's call is answered before it is read, so a silent connection holds its place for that moment only.
+  - The programs of the person at the screen can fill their eight and end each other's joins; they could end the desktop too.
+
+## Tests
+
+`src/tests.rs` runs the calls against a list and a joining thread of its own, and holds every line of `examples.jsonl` to the code. `src/network/tests.rs` runs the joining thread against a NetworkManager of its own. On the TEST image: NW4 to NW10, NW13, NW14, NW16 and NW17 of `os/tests/integrity.py` (`os/tests/network-service-guest.py`), with virtual radios (`os/tests/network-radios.py`).
