@@ -28,9 +28,9 @@ B=$W/bin; mkdir -p "$B"
 for p in picture read; do
   gcc -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -O1 -g -o "$B/$p" "test/shown/$p.c" $(PKG_CONFIG_PATH= pkg-config --cflags --libs libpipewire-0.3)
 done
-ls -l /dev/dri; pipewire --version | sed -n 2,3p
+ls -l /dev/kit-card; pipewire --version | sed -n 2,3p
 echo "== the card's buffers, read by another program"
-timeout 300 python3 -I test/shown/card-check.py target/release "$B" 2>&1 | cut -c1-260 || bad=1
+ROUGE_SHOWN_CARD=/dev/kit-card timeout 300 python3 -I test/shown/card-check.py target/release "$B" 2>&1 | cut -c1-260 || bad=1
 echo "== the same in plain memory"
 timeout 300 python3 -I test/shown/card-check.py target/release "$B" --memory here 2>&1 | cut -c1-260 || bad=1
 P=$W/pack; S=$P/shown; rm -rf "${P:?}"; mkdir -p "$S/compositor/test/pack" "$S/compositor/test/shown/pack" "$S/compositor/target/examples"
@@ -45,11 +45,19 @@ tar -czf "$KIT_JOB_FILES/$name" -C "$P" shown; ls -l "$KIT_JOB_FILES"
 echo "newest C library asked for: $(objdump -T "$S/compositor/target/rouge-compositor" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"
 echo "== the pack tried here, away from the checkout: small, and for a moment"
 rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/$name" -C /var/tmp/try
-for windows in card shm; do
-  echo "-- windows by $windows"
-  (unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; timeout 600 /var/tmp/try/shown/run.sh --windows $windows --seconds 1 --size 1280x800) 2>&1 | cut -c1-420 || { [ $windows = card ] || bad=1; }
-  cp -r /var/tmp/try/shown/out "$KIT_JOB_FILES/out-$windows" || true
+for card in "" /dev/kit-card; do
+  echo "-- the pictures' buffers: ${card:-plain memory}"
+  (unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; [ -z "$card" ] || export ROUGE_SHOWN_CARD=$card
+   timeout 600 /var/tmp/try/shown/run.sh --windows shm --seconds 1 --size 1280x800) 2>&1 | cut -c1-420 || bad=1
+  cp -r /var/tmp/try/shown/out "$KIT_JOB_FILES/out${card:+-card}"
 done
+echo "== the card's way with no card: it must say so and fail"
+if (unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; timeout 300 /var/tmp/try/shown/run.sh --seconds 1 --size 1280x800) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
+grep -m1 "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }
+echo "== ended from outside: nothing of it stays"
+(unset XDG_RUNTIME_DIR LD_LIBRARY_PATH; exec python3 -I /var/tmp/try/shown/compositor/test/shown/pack/run.py --windows shm --size 1280x800) >"$W/ended.log" 2>&1 & p=$!
+sleep 8; pgrep -c rouge-composit || true; kill -TERM $p; wait $p || true; tail -1 "$W/ended.log"; sleep 1
+if pgrep rouge-composit; then echo "a compositor stayed"; bad=1; fi
 left=$(find /tmp /var/tmp -maxdepth 1 \( -name 'rouge-pack-*' -o -name 'pack.*' \) | wc -l); echo "left behind outside the pack: $left"; [ "$left" = 0 ] || bad=1
 echo "JOB: bad=$bad"
 exit $bad

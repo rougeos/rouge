@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
   pw_init(NULL, NULL);
   struct pw_main_loop *loop = pw_main_loop_new(NULL);
   stream = pw_stream_new_simple(pw_main_loop_get_loop(loop), "shown-read", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
-      PW_KEY_MEDIA_ROLE, "Screen", PW_KEY_TARGET_OBJECT, argv[1], NULL), &events, NULL);
+      PW_KEY_MEDIA_ROLE, "Screen", NULL), &events, NULL);
   spa_pod_builder_push_object(&b, &f, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat);
   spa_pod_builder_add(&b, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), 0);
   spa_pod_builder_prop(&b, SPA_FORMAT_VIDEO_modifier, SPA_POD_PROP_FLAG_MANDATORY);

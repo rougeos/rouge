@@ -134,7 +134,7 @@ def main():
     with open(os.path.join(PACK, "commit")) as f:
         say(f"commit {f.read().strip()}, {platform.machine()}, {a.size} at 120 Hz, windows by {a.windows}")
     say("ms, the middle one / the slowest in a hundred. screen: from a pass's start to the card's word that it is done;")
-    say("missed: that word came after the refresh it was for. card: the picture's own time on the card; till done: with")
+    say("missed: that word came after the refresh it was for; fewer than 120/s: refreshes with nothing new. card: the picture's own time on the card; till done: with")
     say("the screen's frame before it; thread: what the compositor's thread was busy with it.")
     for number in (signal.SIGALRM, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, over)

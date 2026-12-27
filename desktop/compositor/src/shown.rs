@@ -360,7 +360,9 @@ impl Comp {
         let full = self.picture_size(screen, what)?;
         let Backend::Headless(h) = &mut self.backend else { return Err("headless alone".into()) };
         let HeadlessGfx::Gles { renderer, node } = &mut h.gfx else { return Err("OpenGL ES alone".into()) };
-        let gbm = match node.and_then(|n| n.dev_path()) {
+        // A card that the compositor does not draw with, for the check with the kernel's own (test/shown/pack/job.sh).
+        let named = std::env::var_os("ROUGE_SHOWN_CARD").map(std::path::PathBuf::from);
+        let gbm = match named.or_else(|| node.and_then(|n| n.dev_path())) {
             Some(path) => {
                 let card = File::options().read(true).write(true).open(&path).map_err(|e| format!("the card's node: {e}"))?;
                 Some(GbmAllocator::new(GbmDevice::new(card).map_err(|e| format!("GBM: {e}"))?, GbmBufferFlags::RENDERING))

@@ -75,7 +75,6 @@ def main():
     d = speed.Desktop(("shown", 0, 2, 0, (1280, 800)), "shm")
     others = []
     try:
-        print(f"the compositor's {speed.Desktop.renderer}" if hasattr(speed.Desktop, "renderer") else "", flush=True)
         env = {**os.environ, "XDG_RUNTIME_DIR": d.rt, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={d.rt}/bus", "HOME": d.rt}
         env.pop("WAYLAND_DISPLAY", None)
         log = open(os.path.join(d.rt, "pipewire.log"), "ab")
