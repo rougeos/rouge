@@ -1446,7 +1446,11 @@ fn painted(kind: &str, x: i32, y: i32, w: i32) -> u32 {
         "stripes" => {
             if x.rem_euclid(94) < 47 { 0xe0_2020 } else { 0x10_30c0 }
         }
-        // White lines one pixel wide on black, slanted so that a move sideways moves them.
+        // White lines one pixel wide on black, moved by a move sideways: in bands, every other
+        // pixel, which a picture that skips pixels shows as all or nothing, and slanted ones apart.
+        "lines" if (y / 64) % 2 == 0 => {
+            if x.rem_euclid(2) == 0 { 0xff_ffff } else { 0x00_0000 }
+        }
         "lines" => {
             if (x + y / 3).rem_euclid(7) == 0 { 0xff_ffff } else { 0x00_0000 }
         }
