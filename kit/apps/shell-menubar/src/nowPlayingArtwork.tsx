@@ -73,18 +73,54 @@ const Art = tiwi.view`
       large: "rounded-[8px]",
     },
     cover: {
-      ember: "from-[#d9774a] to-[#6b2f4f]",
-      harbor: "from-[#3a6fb0] to-[#1d2a4a]",
-      orchard: "from-[#8fb35a] to-[#2f5a4b]",
-      rose: "from-[#d8688c] to-[#5a2a5c]",
-      amber: "from-[#dba545] to-[#7a3b2c]",
-      lagoon: "from-[#3fa79b] to-[#1c3f5a]",
-      iris: "from-[#8a74cf] to-[#33285e]",
-      brick: "from-[#c9574f] to-[#4a2436]",
-      moss: "from-[#a9a44c] to-[#3d4a2c]",
-      sky: "from-[#6aa6d6] to-[#3b3f7d]",
-      plum: "from-[#b065b8] to-[#3b2453]",
-      slate: "from-[#7f93a8] to-[#2c3646]",
+      ember: `
+        from-[#d9774a]
+        to-[#6b2f4f]
+      `,
+      harbor: `
+        from-[#3a6fb0]
+        to-[#1d2a4a]
+      `,
+      orchard: `
+        from-[#8fb35a]
+        to-[#2f5a4b]
+      `,
+      rose: `
+        from-[#d8688c]
+        to-[#5a2a5c]
+      `,
+      amber: `
+        from-[#dba545]
+        to-[#7a3b2c]
+      `,
+      lagoon: `
+        from-[#3fa79b]
+        to-[#1c3f5a]
+      `,
+      iris: `
+        from-[#8a74cf]
+        to-[#33285e]
+      `,
+      brick: `
+        from-[#c9574f]
+        to-[#4a2436]
+      `,
+      moss: `
+        from-[#a9a44c]
+        to-[#3d4a2c]
+      `,
+      sky: `
+        from-[#6aa6d6]
+        to-[#3b3f7d]
+      `,
+      plum: `
+        from-[#b065b8]
+        to-[#3b2453]
+      `,
+      slate: `
+        from-[#7f93a8]
+        to-[#2c3646]
+      `,
     },
   }}
 `;

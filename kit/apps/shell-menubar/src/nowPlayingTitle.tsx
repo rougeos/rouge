@@ -44,7 +44,7 @@ interface NowPlayingTitleProps {
 // box it is in).
 const Frame = tiwi.view`
   relative
-  spring-settle
+  motion-resize
 `;
 
 const Line = tiwi(Row)`

@@ -108,7 +108,7 @@ const Middle = tiwi.view`
   flex-row
   items-center
   justify-center
-  spring-settle
+  motion-resize
 `;
 
 // The item's place: it comes and goes with a blur fade; while the panel is out it is grown into
@@ -174,6 +174,7 @@ const LevelPlace = tiwi.view`
   flex-row
   shrink-0
   justify-center
+  motion-resize
 
   ${{
     dim: `opacity-60`,
