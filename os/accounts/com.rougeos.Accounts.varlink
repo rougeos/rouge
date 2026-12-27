@@ -98,8 +98,9 @@ type Account (
 
   # What the reader may do with this account: change (Change), password
   # (SetPassword), recovery_key (NewRecoveryKey), remove (RemoveOwn for one's
-  # own, Remove for another), administrator (SetAdministrator). A word is there
-  # only once its call is built.
+  # own, Remove for another), administrator (SetAdministrator). On the reader's
+  # own row also: add (Add), a new account. A word is there only once its call
+  # is built.
   may: []string,
 
   # ---- Of the reader's own account only ----
