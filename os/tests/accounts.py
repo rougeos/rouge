@@ -1843,11 +1843,16 @@ AN_TITLES = {
             "after an install of the app that was not there, and at the service's start for an app that was removed by the "
             "flatpak command; what is installed keeps its answer, and so does an app of the system's own; from inside "
             "rouge-apps.service there is no way to the answers' socket, from outside there is"),
+    "AN9": ("A change is told in /run", "fifty saves by the person, and at each reply their file has its revision already; "
+            "another person cannot read, write or remove it, nor can the person write it; a refused call leaves it as it is; "
+            "after a kill the folder is the same one and the file is back with the next answer; with no room for the file two "
+            "saves are kept, with one line in the journal, and the next call writes it; it goes at the sign-out and stays "
+            "gone when the account is removed"),
 }
 
 
 def part_an():
-    """AN1 to AN8: rouge-answers (os/services/answers, task T1733), with two
+    """AN1 to AN9: rouge-answers (os/services/answers, task T1733), with two
     people signed in and a third who is removed. The machine is cut while one
     of them saves, and started again."""
     t0 = time.time()
@@ -1870,7 +1875,7 @@ def part_an():
 
     try:
         b.boot()
-        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5"])
+        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5", "AN9"])
         phase = "AN-apps"
         take(guest("apps"), ["AN8"])
         phase = "AN-cut"
@@ -3735,7 +3740,7 @@ TABLE = [
     # and what each person said an app may do.
     stressed("F", part_f, "short-9", "F"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
-    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 8)),
+    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 9)),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))

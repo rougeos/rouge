@@ -1175,10 +1175,12 @@ fn tell_session(dir: &Path, name: &str, (uid, gid): (u32, u32), lost: Option<boo
     }
 }
 
-/// The session's file taken away: at a sign-out, a wipe and a creation.
+/// The session's files taken away: at a sign-out, a wipe and a creation.
 fn forget_notice(name: &str, uid: u32) {
-    if let Err(e) = answer::forget(Path::new(answer::NOTICES), uid) {
-        eprintln!("{name}: the notice for the session: {e}");
+    for dir in [answer::NOTICES, answer::ANSWERS] {
+        if let Err(e) = answer::forget(Path::new(dir), uid) {
+            eprintln!("{name}: the notice for the session: {dir}: {e}");
+        }
     }
 }
 

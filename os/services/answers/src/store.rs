@@ -2,6 +2,7 @@
 //! replaced whole at each change, so that a power cut leaves the old or the
 //! new. Nothing of it stays in memory: every call reads it.
 
+use crate::changed;
 use crate::folder::{is_uuid, Account, Folders};
 use crate::messages::{is_app_id, Answer, App, Asked, Error, Kept, Origin, State, REVISION_MAX};
 use rouge_peer::state::{self, SaveError};
@@ -99,6 +100,7 @@ pub struct Store {
     pub dir: PathBuf,
     pub words: Vec<String>,
     pub folders: Folders,
+    pub changed: changed::Files,
     people: Mutex<HashMap<u32, Arc<Mutex<Unsure>>>>,
     swept: AtomicBool,
 }
@@ -119,13 +121,15 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Store {
-    pub fn new(dir: PathBuf, words: Vec<String>, folders: Folders) -> Store {
-        Store { dir, words, folders, people: Mutex::default(), swept: AtomicBool::new(false) }
+    pub fn new(dir: PathBuf, words: Vec<String>, folders: Folders, changed: changed::Files) -> Store {
+        Store { dir, words, folders, changed, people: Mutex::default(), swept: AtomicBool::new(false) }
     }
 
     pub fn read(&self, uid: u32, app: Option<&str>) -> Result<(Vec<App>, u64), Error> {
         let person = lock(&self.people).entry(uid).or_default().clone();
-        let p = self.load(uid, &mut lock(&person))?;
+        let mut unsure = lock(&person);
+        let p = self.load(uid, &mut unsure)?;
+        self.changed.say(uid, p.revision);
         let apps = match app {
             Some(id) => vec![self.app(&p, id)],
             None => p.apps.keys().map(|id| self.app(&p, id)).collect(),
@@ -183,7 +187,8 @@ impl Store {
         .map(|_| ())
     }
 
-    /// A change of the person's answers, which is on the disk when this returns.
+    /// A change of the person's answers, which is on the disk when this returns,
+    /// and told to whoever shows them.
     fn change(&self, uid: u32, is_there: &dyn Fn() -> bool, change: impl FnOnce(&mut Person) -> Result<(), Error>) -> Result<Person, Error> {
         let person = lock(&self.people).entry(uid).or_default().clone();
         let mut unsure = lock(&person);
@@ -199,8 +204,12 @@ impl Store {
         }
         state::save(&self.dir, &format!("{uid}.json"), &p.bytes(), FILE_MAX).map_err(|e| {
             *unsure = matches!(e, SaveError::Unsure(_));
+            if *unsure {
+                self.changed.take_away(uid);
+            }
             failed("the answers", e)
         })?;
+        self.changed.say(uid, p.revision);
         Ok(p)
     }
 
@@ -271,6 +280,7 @@ impl Store {
                 std::fs::remove_file(e.path())?;
             }
         }
+        self.changed.clean();
         Ok(())
     }
 }
@@ -278,6 +288,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::changed::tests::nobody_else;
     use crate::folder::tests::{accounts, sys, ONE, TWO};
     use crate::messages::{read_reply, REPLY_MAX};
     use crate::words;
@@ -291,14 +302,25 @@ mod tests {
         let d = std::env::temp_dir().join(format!("rouge-answers-{}-store-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("state")).unwrap();
+        std::fs::create_dir(d.join("changed")).unwrap();
         let folders = Folders { accounts: d.join("accounts"), sys: d.join("sys") };
         accounts(&folders.accounts, &[(ANN, "ann"), (BOB, "bob")]);
         sys(&folders.sys, &[(ONE, ONE, "dm-1", Some("home-ann")), (TWO, TWO, "dm-2", Some("home-bob"))]);
-        Store::new(d.join("state"), words::of_the_image(), folders)
+        Store::new(d.join("state"), words::of_the_image(), folders, changed::Files::new(d.join("changed"), nobody_else))
     }
 
     fn again(s: &Store) -> Store {
-        Store::new(s.dir.clone(), s.words.clone(), Folders { accounts: s.folders.accounts.clone(), sys: s.folders.sys.clone() })
+        let folders = Folders { accounts: s.folders.accounts.clone(), sys: s.folders.sys.clone() };
+        Store::new(s.dir.clone(), s.words.clone(), folders, changed::Files::new(s.changed.dir.clone(), nobody_else))
+    }
+
+    /// What a program that shows the person's answers finds.
+    fn told(s: &Store, uid: u32) -> Option<String> {
+        std::fs::read_to_string(s.changed.dir.join(format!("{uid}.json"))).ok()
+    }
+
+    fn number(revision: u64) -> Option<String> {
+        Some(format!("{{\"version\":1,\"revision\":{revision}}}\n"))
     }
 
     /// A caller that waits for its answer.
@@ -617,6 +639,58 @@ mod tests {
         assert_eq!(s.read(ANN, None).unwrap().0.len(), 81);
     }
 
+    #[test]
+    fn a_change_is_told_before_the_reply() {
+        use std::os::unix::fs::MetadataExt;
+        let s = store("told");
+        assert_eq!(told(&s, ANN), None);
+        s.read(ANN, None).unwrap();
+        assert_eq!((told(&s, ANN), told(&s, BOB)), (number(0), None));
+        save(&s, ANN, MAPS, Origin::Alone, true, None).unwrap();
+        assert_eq!(told(&s, ANN), number(1));
+        s.forget(ANN, MAPS, &there).unwrap();
+        assert_eq!(told(&s, ANN), number(2));
+        save(&s, ANN, MAPS, Origin::Alone, true, None).unwrap();
+        // Nothing has changed, and nobody is woken: the file is the same one.
+        let file = || std::fs::metadata(s.changed.dir.join("1000.json")).unwrap().ino();
+        let was = file();
+        s.read(ANN, None).unwrap();
+        assert_eq!(save(&s, ANN, MAPS, Origin::Alone, false, None), Err(Error::AlreadyAsked));
+        assert_eq!(save(&s, ANN, MAPS, Origin::Settings, false, Some(1)), Err(Error::Changed));
+        assert_eq!(s.save(ANN, MAPS, Origin::Alone, &answer("network", true), None, None, &there), Err(Error::UnknownWord));
+        assert_eq!(s.forget(ANN, MAPS, &|| false), Err(Error::Failed));
+        save(&s, BOB, MAPS, Origin::Alone, true, None).unwrap();
+        assert_eq!((file(), told(&s, ANN), told(&s, BOB)), (was, number(3), number(1)));
+        // The service starts again: not known until the next answer.
+        let s = again(&s);
+        s.clean().unwrap();
+        assert_eq!((told(&s, ANN), told(&s, BOB)), (None, None));
+        s.read(ANN, None).unwrap();
+        assert_eq!(told(&s, ANN), number(3));
+    }
+
+    /// What is on the disk is kept, whether it can be told or not.
+    #[test]
+    fn a_change_that_cannot_be_told_is_kept() {
+        let s = store("not-told");
+        save(&s, ANN, MAPS, Origin::Alone, true, None).unwrap();
+        // Something in the way of the next file.
+        let in_the_way = s.changed.dir.join("1000.new");
+        std::fs::create_dir(&in_the_way).unwrap();
+        assert_eq!(save(&s, ANN, MAPS, Origin::Settings, false, Some(1)), Ok(2));
+        // Not the old number, which would say that nothing has changed.
+        assert_eq!(told(&s, ANN), None);
+        assert_eq!(now(&s, ANN, MAPS), (State::No, false, 2));
+        std::fs::remove_dir(&in_the_way).unwrap();
+        s.read(ANN, None).unwrap();
+        assert_eq!(told(&s, ANN), number(2));
+        // No folder at all.
+        std::fs::remove_dir_all(&s.changed.dir).unwrap();
+        assert_eq!(save(&s, ANN, MAPS, Origin::Settings, true, Some(2)), Ok(3));
+        again(&s).clean().unwrap();
+        assert_eq!(now(&s, ANN, MAPS), (State::Yes, false, 3));
+    }
+
     /// A folder that can be written and not opened: the save is in place, and
     /// cannot be made sure of.
     #[test]
@@ -631,11 +705,13 @@ mod tests {
         }
         assert_eq!(save(&s, ANN, MAPS, Origin::Alone, true, None), Err(Error::Failed));
         assert!(std::fs::read_to_string(s.dir.join("1000.json")).unwrap().contains("yes-asked"));
+        assert_eq!(told(&s, ANN), None);
         assert_eq!(s.read(ANN, None), Err(Error::Failed));
         assert_eq!(s.forget(ANN, MAPS, &there), Err(Error::Failed));
         assert_eq!(s.read(BOB, None), Ok((vec![], 0)));
         mode(0o700);
         assert_eq!(now(&s, ANN, MAPS), (State::Yes, false, 1));
+        assert_eq!(told(&s, ANN), number(1));
         assert!(!*lock(&lock(&s.people)[&ANN]));
     }
 }

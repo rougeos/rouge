@@ -6,6 +6,22 @@
 # Every call is about the caller's own answers: the kernel says who calls, and
 # no call names a person. New fields, words and errors may come: ignore a field
 # or a word you do not know, and take an error you do not know for "no".
+#
+# Changes: /run/rouge/answers/<user number>.json says {"version":1,"revision":N},
+# with N the `revision` of that person. The answers come from Read alone.
+#
+# Watch the folder, which is always there. Then Read. Then compare, and again
+# whenever the watch names your own file: any number but the one you have means
+# Read again. So does a file that goes, or that you cannot read: the number is
+# not known then. A file that is still not there after a Read says nothing: wait
+# for the watch.
+#
+# The file is for that person and root alone, and is replaced whole. It is there
+# after every Read that has an answer, and it has the new number before the
+# reply of a Save or a Forget that changed something. A call that is refused
+# leaves it as it is. It goes when the service starts again, at a sign-out and
+# with the account, and none is left after a start of the computer. One that
+# cannot be written fails no call: the next one writes it.
 interface com.rougeos.Answers
 
 # yes, no, or unanswered: the person was never asked.

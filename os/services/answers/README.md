@@ -25,6 +25,8 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 **Settings** saves with `origin: "settings"` and the last `revision` it was given, and shows what the reply says. Without a `revision` the call is a `BadRequest`. After `Changed` it reads again and shows that.
 
+**Whoever goes on showing the answers** watches `/run/rouge/answers`: the file `<user number>.json` there has the person's `revision` before the reply of each change. The rule for a reader is at the head of [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink). No connection is held for it: a person has four.
+
 **Whoever installs and removes apps** calls `Forget` when an app is removed, when one is installed that was not there, and for every app with answers that is no longer installed.
 
 **After `Failed`** it is not known whether a `Save` was kept: read again. A `Read` and a `Forget` may be repeated at any time. A repeated `Save` of the question alone says `AlreadyAsked`, and `Read` then gives the answer.
@@ -34,6 +36,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 | Where | What |
 | --- | --- |
 | `/var/lib/rouge/area/services/rouge-answers/<user number>.json` | one person's answers, replaced whole at each change. Limit: 128 KiB, 1,000 apps. With both words and `asked` for each app, the 128 KiB hold about 600 |
+| `/run/rouge/answers/<user number>.json` | the number of the person's last change, and nothing of the answers. The folder is the base's (`os/files/answers-rights`), there from the start of the computer |
 
 - **A user number can be given again** after an account is removed, from the machine's next start on: the account service keeps the numbers it gave since the last one (`subid::take` in `os/accounts`, `/run/rouge/accounts/ids-given`), so two accounts never have one number while this service runs. The answers carry the UUID of the file system in the person's encrypted folder, which is made with the account. With another UUID the old answers count for nothing. The service reads it from `/sys` and opens nothing of the person's.
 - **The files of removed accounts** go at the service's first call after a start.
@@ -49,10 +52,11 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
 - **Who gets what.** A person's programs outside a sandbox: that person's answers, all three calls. Root, services and sandboxed apps: `NotAllowed`, before anything of the call is read. No call names a person.
 - **What it cannot tell.** One of a person's unsandboxed programs from another ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Any of them can answer for the person. It already has what a yes gives.
-- **What it can do that its caller cannot.** Write its own folder in the machine area, and nothing else.
+- **What it can do that its caller cannot.** Write its own folder in the machine area and its own in `/run`, and nothing else.
 - **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type. An app's id is held to Flatpak's rule: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.
 - **What one person can do to another.** Fill 128 KiB of the folder's 1 MiB; it takes seven people at their limit to leave no room. Four connections a person and 32 in all, on 37 threads made at the start: eight people who hold all theirs keep others out.
-- **What another person can learn.** Nothing: the folder is open to the service alone.
+- **What another person can learn.** Nothing of the answers: the folder is open to the service alone. The folder in `/run` can be listed, so anyone sees whose answers were read since they signed in. Its files are each for one person and root, by an access list that the service sets on its own file: it has no right to give a file away.
+- **A full `/run`** fails no call. The old number is taken away, one line in the journal says so, and the next call writes the file.
 - **When it cannot tell** which folder is open for the caller, or whether the account service is right: `Failed`, and nothing is changed. An account's file is removed only when the account service has just named another account and says that this one is not there. It says so of an account whose record is damaged too: such an account cannot sign in until it is removed.
 - **A power cut** leaves the old answers or the new, never a part. A reply is sent when the new ones are on the disk. When that is not known, the call says `Failed`, and so do the person's next ones until it is.
 - **A caller that has gone** before its change is written changes nothing.
@@ -60,4 +64,4 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 ## Tests
 
-The unit tests run in the element's build. On the image: part `AN` of the accounts test (`os/tests/answers-guest.py`), `AN1` to `AN8`, with two people signed in, a folder closed and opened again, an account removed and its number given again, a power cut during saves, and `rouge-apps` that removes and installs apps. `AN6` is one cut, at one moment: that a file is replaced whole at any other is `rouge-peer`'s to show.
+The unit tests run in the element's build. On the image: part `AN` of the accounts test (`os/tests/answers-guest.py`), `AN1` to `AN9`, with two people signed in, a folder closed and opened again, an account removed and its number given again, a power cut during saves, and `rouge-apps` that removes and installs apps. `AN6` is one cut, at one moment: that a file is replaced whole at any other is `rouge-peer`'s to show.

@@ -6,6 +6,7 @@
 //! slot before anything of it is read. Only the person's own programs outside
 //! a sandbox get further than that.
 
+mod changed;
 mod folder;
 mod messages;
 mod store;
@@ -71,7 +72,8 @@ fn has_left(s: &UnixStream) -> bool {
 
 fn start() -> std::io::Result<std::io::Error> {
     let listener = rouge_peer::listen_activated()?;
-    let store = Store::new(state::state_dir()?, words::of_the_image(), folder::Folders::default());
+    let changed = changed::Files::new(changed::DIR.into(), changed::open_to);
+    let store = Store::new(state::state_dir()?, words::of_the_image(), folder::Folders::default(), changed);
     store.clean()?;
     let slots = Slots::new(PER_UID, TOTAL);
     Ok(rouge_peer::serve(&listener, &slots, Error::NotAllowed.reply().into_bytes(), move |s, c| handle(&store, s, c)))
