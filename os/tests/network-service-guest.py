@@ -387,7 +387,10 @@ def the_file(check):
     joining = until(lambda: wifi().get("joining") and "joined" not in wifi() and state(), 20)
     check("while it joins, it says so", joining and wifi(joining)["joining"] == {"name": {"text": WORK, "bytes": b64(WORK)}, "security": "password", "asked": True}, joining)
     left = ask("ann", "Leave")
-    check("Leave ends a join, and the reply comes after the file", end(left) == "done" and wifi(left["file"]) == {"on": True}
+    # It may be on its way back already to the network that is saved, by itself.
+    back = {"name": {"text": HOME, "bytes": b64(HOME)}, "security": "password", "network": network(got), "asked": False}
+    check("Leave ends a join, and the reply comes after the file", end(left) == "done"
+          and wifi(left["file"]) in ({"on": True}, {"on": True, "joining": back})
           and end(pending.result()) == "NotJoined replaced", [left, pending.result()])
     off = ask("ann", "SetWifi", on=False)
     check("off, right after the reply", end(off) == "done" and wifi(off["file"]) == {"on": False} and took(off) < 15, off)

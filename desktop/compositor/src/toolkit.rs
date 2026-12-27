@@ -128,8 +128,8 @@ struct Marks {
     embedded: bool,
     /// It draws its own windows, whatever else it maps.
     own_drawing: bool,
-    /// wxWidgets, drawing with GTK 3.
-    wx_gtk3: bool,
+    /// A library that brings SDL into apps whose windows are GTK's.
+    brings_sdl: bool,
 }
 
 impl Marks {
@@ -150,7 +150,8 @@ impl Marks {
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
             n if n.starts_with("libdecor") || n.starts_with("libSDL") => self.own_drawing = true,
-            n if n.starts_with("libwx_gtk3") => self.wx_gtk3 = true,
+            // wxWidgets plays sounds with SDL; GIMP's image library, GEGL, loads two plugins that need it.
+            n if n.starts_with("libwx_gtk3") || n.starts_with("libgegl-0") => self.brings_sdl = true,
             _ => {}
         }
     }
@@ -195,8 +196,7 @@ impl Marks {
         if self.gtk4 {
             return Toolkit::Gtk4;
         }
-        // wxWidgets asks for SDL to play sounds, and its windows are GTK's.
-        if self.gtk3 && (self.wx_gtk3 || !self.own_drawing) { Toolkit::Gtk3 } else { Toolkit::Unknown }
+        if self.gtk3 && (self.brings_sdl || !self.own_drawing) { Toolkit::Gtk3 } else { Toolkit::Unknown }
     }
 }
 
@@ -430,6 +430,11 @@ mod tests {
         assert_eq!(of_list(&list(&wx)), Toolkit::Gtk3);
         assert_eq!(of_list(&list(&wx[..2])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/app/lib/libwx_gtk2u_core-3.0.so.0", wx[1], wx[2]])), Toolkit::Unknown, "not drawing with GTK 3");
+        // GIMP, as it was at its first window.
+        let gimp = ["/app/lib/libgegl-0.4.so.0", "/usr/lib/libSDL2-2.0.so.0", "/usr/lib/libSDL3.so.0", "/usr/lib/libdecor-0.so.0", "/usr/lib/libgtk-3.so.0"];
+        assert_eq!(of_list(&list(&gimp)), Toolkit::Gtk3);
+        assert_eq!(of_list(&list(&gimp[..4])), Toolkit::Unknown, "without GTK 3");
+        assert_eq!(of_list(&list(&gimp[1..])), Toolkit::Unknown, "without its library");
     }
 
     #[test]

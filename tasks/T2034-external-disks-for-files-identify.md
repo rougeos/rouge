@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:33Z
+updated: 2026-12-27T16:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -124,3 +124,22 @@ Lean: 1
   - In it: the base's text files, each with and without; rouge-portal letting go of a disk's files at `closing` (b520d3b35, 2da76beb3); the service's messages with their tests.
   - The portal's check of what it holds at its end: my part of the late descriptor is fixed. Under a loaded machine main's version shows one too (10 at the start, 11 at the end), so that part was there before.
   - Next: the service itself.
+- 2026-12-27T16:04Z Run 52130863236 read. It is red, and not by the base's files.
+  - Each text file (bus, polkit, mount options, udev) shows a difference without it.
+  - An app that has looked at a disk's file keeps the volume busy (11 tries), and its grant given again lets it go at the first try, with the real document portal. The app's file works after it. The case without the call right before the call is written, not run yet.
+  - The order as a whole works as the service's own user: alone on the disk, flush, count of errors, switched off. The disk that fails writes shows 6 errors although every answer was ok.
+  - Three lines are the test's own faults. The internal disk had no file system in the disk service's eyes, so nothing was refused there: it gets a partition.
+  - Without the udev file the raw disk could still be read: the disk had not been plugged in again, so it may have kept its group from before. Not certain yet: the next run plugs it in again and says the group.
+- 2026-12-27T16:04Z The service rouge-disks is written, on the branch only (not pushed): 33 unit tests and clippy pass.
+  - Its unit started in a build machine, with another user: 34 threads, 4 MB. It was 64 MB first, from the C library's big pages; two settings in the unit turn them off.
+  - Against stand-ins for the disk service and the sign-in service it opened, said busy, refused who is behind, followed a sign-out and a restart. An eject that ends well could not be shown there: the stand-in disk refuses to be flushed. G29 has to show it.
+- 2026-12-27T16:15Z Pushed: the service rouge-disks with its units, element, licences and README (threat list), and G29 rewritten against it. A run with G29 alone has started.
+  - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
+  - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
+  - G29 has an optical disc now too, in a virtual USB drive.
+- 2026-12-27T16:37Z Run 52136015633 failed in the image build, before G29: one of the service's unit tests.
+  - It wrote an access list for user 1000. Where the image is built only one user is known, and the kernel refuses a list that names another. Shown with the list alone, outside our code.
+  - The test now names whoever runs it. All 33 pass in both surroundings.
+- 2026-12-27T16:37Z Pushed again with main merged; run 52138762326 has G29 alone.
+  - New in it: the bus lets the service make its six calls to the disk service and no other, and keeps signals of other programs from it. Tried on a private bus so far.
+  - The coordinator's sleep test on the test PC is in the design and in os/docs/external-disks.md: where the port kept its power, an open disk stayed the same one through two sleeps. That says nothing of a port that loses its power, or of a laptop.

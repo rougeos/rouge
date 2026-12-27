@@ -5,7 +5,7 @@ status: in-progress
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:31Z
+updated: 2026-12-27T17:12Z
 parent: T2098
 ---
 
@@ -19,8 +19,8 @@ Three small cuts of the weekly review (T2098).
 
 ## Done when
 
-- [ ] The lint jobs fail when /usr is over 3,100 MB or the packed layers are more than 3 % over a tracked figure; the commit that needs more raises it and says why
-- [ ] ci-wait waits for the attempt that was asked for, and says so when a rerun was never queued
+- [x] The lint jobs fail when /usr is over 3,100 MB or the packed layers are more than 3 % over a tracked figure; the commit that needs more raises it and says why
+- [x] ci-wait waits for the attempt that was asked for, and says so when a rerun was never queued
 - [ ] The three images are sealed side by side, with the time before and after
 
 ## Log
@@ -31,3 +31,13 @@ Three small cuts of the weekly review (T2098).
 - 2026-12-27T15:21Z Size limit committed (not pushed yet): os/tools/image-size-check with self-test, limits in os/files/image-size-limits. Packed sizes come from the manifest of the image re-compressed as published. The first run is meant to be red: one limit deliberately low, the Nvidia lines missing, to read the figures
 - 2026-12-27T15:30Z Sealing side by side committed (three at most; IG's A after two). Fault put in with a stand-in seal-image run over the step's own script: red, with that image's log, after the others ended
 - 2026-12-27T15:31Z Trial of the side-by-side sealing: updates parts I, MS, K, IG, G by hand on main run 52119376345's image
+- 2026-12-27T15:46Z Fourth cut (asked by the coordinator): os/tools/check-sources runs what 'lint (sources)' runs; the job calls it. On the Mac 27 pass, 2 need Linux, 62 s with the load at 25; red with a line taken out of settings-notices.toml. Committed, not pushed (the sealing trial is running)
+- 2026-12-27T16:02Z Sealing trial 52130586777 green but SLOWER side by side: seal step I 248 to 281 s, MS 249 to 305, G 273 to 413, IG 217 to 224; only K better (596 to 493). Memory was not the limit (8.9 GB free at the least). Kernel steps of one image went 36 to 77 s. Diagnosing with timed logs and vmstat; pushed with the fault run for the two other checks
+- 2026-12-27T16:24Z Run 52134474255: lint (sources) red on the job's own runner with the notices line out (28 others ok, the root and seal-image ones too). The lint jobs run the same check first, so they never reached the size check: cancelled my run, will push again without that fault
+- 2026-12-27T16:28Z Part 3 reverted: with timed logs and vmstat, three or two seals at once are bound by the disk (about 220 MB/s written, iowait to 90 %, CPU idle). Pushed again without the notices fault, for the size check (one limit deliberately low, the Nvidia lines missing)
+- 2026-12-27T17:02Z Size check seen red on real images (run 52137630734): x86_64 rouge /usr 2997 MB, packed 1154577202 (limit set low on purpose); rouge-nvidia 3565, 1317839598 (no line); aarch64 rouge 3495, 1465365217 (no line). Now trying ci-wait --rerun on that run
+- 2026-12-27T17:11Z Done and pushed (head c39507ee5, [skip ci]): ci-wait --rerun proven on the real run 52137630734 (attempt 2 queued and waited for, exit 1). Limits set from the figures: x86_64 3100 MB / 1189000000, Nvidia 3710 / 1357000000, aarch64 3620 / 1509000000. The sealing is left as it was. Open: the coordinator's full run before landing
+- 2026-12-27T17:11Z checked: The lint jobs fail when /usr is over 3,100 MB or the packed layers are more than 3 % over a tracked figure; the commit that needs more raises it and says why
+- 2026-12-27T17:11Z checked: ci-wait waits for the attempt that was asked for, and says so when a rerun was never queued
+- 2026-12-27T17:11Z Third 'Done when' item not met on purpose: sealing side by side measured slower (disk-bound), reverted. Merges cleanly with main; updates.yml is as main's. Waiting for the coordinator: the full run
+- 2026-12-27T17:12Z Sealing's limit on a build runner: the disk, about 220 MB/s written with up to 90 % iowait when two or three images are sealed at once, while memory had 8.9 GB free. Next: after joint-13 is on main, one commit on base/ci-small-2

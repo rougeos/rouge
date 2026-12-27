@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T15:34Z
+updated: 2026-12-27T16:38Z
 ---
 
 ## Goal
@@ -68,3 +68,9 @@ The OS owes:
 - 2026-12-27T15:34Z The fonts' full run (52122363377) has ended, and the coordinator counts it as read. One red check in all of it: NW4, the fault of that test which is repaired in the twelfth joint branch.
   - Everything else is green: images for both architectures, lint, integrity, updates and accounts.
   - Item 5 is ticked: Kit needs no more than these locales.
+- 2026-12-27T16:05Z The two fields: more languages without a language of one's own is now refused by the name of what is missing, language, as the coordinator asked. The interface's text says so. The account tests run again.
+- 2026-12-27T16:09Z The account tests pass with it: 308 ok, 79 left for GitHub (root). Committed in the worktree, not pushed; it waits for the twelfth on main.
+- 2026-12-27T16:38Z base/languages-account is up to date with main as of the twelfth joint branch, and pushed.
+  - The refusal for languages without one's own stays in a person's own change; setting an administrator's right does not ask it.
+  - Account tests: 315 ok, 79 left for GitHub. The list's tests: 13 of 13 on Linux. On the loaded Mac one of them waits over 5 s for a file notice, on main's copy too.
+  - Neither of the thirteenth's two language branches is needed: main's image has every locale that the test uses.

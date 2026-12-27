@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:19Z
+updated: 2026-12-27T17:00Z
 parent: T172
 ---
 
@@ -47,3 +47,19 @@ It lands before the region setting or together with it.
   - Chinese on top: 16 s, 14 MB, 43 MB.
   - All 15 translations had the new language after it. After the next start of the machine the session was in Chinese, with the files there already.
   - The test machine is stopped and removed.
+- 2026-12-27T15:57Z The full run (52127491934) has ended with three red checks. F28 and all 79 checks of F14 are green.
+  - NW4: the test's own fault, as in the fonts' run.
+  - PT-IC: one start took 18.65 s, the limit is 18 s, on a machine 1.2 times slower than usual.
+  - G20: "a session in front whose class cannot be asked is not come over" was false. Not explained yet; that job runs once more.
+- 2026-12-27T16:00Z The two reds of run 52127491934 that were still open are read.
+  - The slow start (18.65 s, limit 18) is the fifth start of the installer's test machine. 8.15 s of it are one silence, from 5.84 to 14.00 s, right after the switch to the real root and before the first unit starts. The other 15 starts in this run and the run before take 0.4 to 0.9 s there. What follows took 4.6 s in both runs.
+  - The cause is not proven: the report has nothing on the runner's disk. This start follows the test's copy of an installed disk, so a busy disk is likely.
+  - The change of this task adds nothing to that stretch: no unit, no generator, and its service belongs to a signed-in person.
+  - The kill check has a race in the test: a call sent at once can still reach the dying process. A stand-in service shows the same 2 times in 150, and 0 in 150 once the process is gone. The test now waits for that.
+  - A start over its limit now says where its console stood still and what the disk did. 137 tests of the harness pass; the changed checks have not run on GitHub yet. Pushed without a run.
+- 2026-12-27T16:05Z Commit 04efe4a8d: the test's note in the CI document. Run 52134381411 has the updates and accounts parts only, to see the changed checks before the thirteenth joint branch takes the branch.
+- 2026-12-27T16:50Z Run 52134381411 (updates and accounts parts) is green: every job that ran, PT-IC and the kill check among them.
+  - The silence after the switch to the real root is there again: 5.4 s in the installer machine's fourth start (14.5 s in all, limit 18). The other seven starts show none of a second there.
+  - Both long ones come right after the test cut the power and copied the disk of an installation. The disk's slowest small write in the part took 2.4 s, the middle one under 1 ms. When that write was is not in the report.
+  - So the test's own copy is the likely load. Proposed: write the copy out before the machine starts again. Not done.
+- 2026-12-27T17:00Z The copy of a cut disk is now written out before the installer's machine starts again: a commit of its own on base/languages-account, not pushed yet; it goes with what the outside readings bring.

@@ -43,6 +43,7 @@ mod apps;
 mod file_requests;
 mod password_calls;
 mod show_requests;
+mod sqlite_keep_log;
 mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;

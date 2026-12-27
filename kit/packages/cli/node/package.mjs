@@ -5,6 +5,7 @@
 // into a commit and adds nothing.
 //
 //   kit-react package --framework framework.json --arch x86_64|aarch64 --out DIR [--id ID]
+//                    [--helper FILE --helper-licenses DIR]
 //
 // `--id` is for a trial build of one of our apps (T883): on Rouge an id of ours starts from the
 // image alone (T527), so a build that a developer installs in an account needs another. The
@@ -16,6 +17,10 @@
 // network, reads no key and signs nothing. The same input gives the same bytes: no date, sorted
 // lists, fixed modes, and an architecture that is always named.
 //
+// `--helper` is the one compiled program an app may carry, which its declaration names (kit.helper,
+// T2067, docs/app-helper.md). It is compiled elsewhere, for `--arch`, and copied as it is. The
+// folder of its licenses goes along, whole.
+//
 // The names of the framework's extension, its branch and its paths are the base system's: they
 // are read from framework.json, which its element writes, and are spelled nowhere here.
 //
@@ -23,7 +28,7 @@
 // with the declaration; a folder that fails is removed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { APP_ID_NAMESPACE, appIdProblem, readDeclaration, refuseUnknownFields } from "./declaration.mjs";
+import { APP_ID_NAMESPACE, appIdProblem, helperPath, readDeclaration, refuseUnknownFields } from "./declaration.mjs";
 import { iconPath, readIcon } from "./icon.mjs";
 import { firstLine, needed } from "./interface-line.mjs";
 import { mimeTypes, oneLine, opensReadOnly } from "./service-files.mjs";
@@ -34,6 +39,11 @@ export const ARCHES = ["x86_64", "aarch64"];
 /** Where the app is, under /app. */
 const APP_DIR = "lib/app";
 const START = "files/bin/start";
+/** For each architecture, the number an ELF file has for it and the loader its programs name. */
+const ELF = {
+  x86_64: { machine: 62, loader: "/lib64/ld-linux-x86-64.so.2" },
+  aarch64: { machine: 183, loader: "/lib/ld-linux-aarch64.so.1" },
+};
 /** A path of framework.json: relative, of plain characters (it goes in a shell script). */
 const PATH = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 const BRANCH = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
@@ -214,6 +224,31 @@ function catalogProblem(name, text) {
   return "it is not a compiled catalog";
 }
 
+/** Why `bytes` are not a program for `arch`, or undefined. A program names its loader, which a
+ *  library does not. Which libraries it needs is the base system's to check: it knows the platform's. */
+export function programProblem(bytes, arch) {
+  if (bytes.length < 64 || bytes.readUInt32BE(0) !== 0x7f454c46 || bytes[4] !== 2 || bytes[5] !== 1) return "it is not a compiled program for Linux (ELF, 64 bits)";
+  const { machine, loader } = ELF[arch];
+  const its = bytes.readUInt16LE(18);
+  if (its !== machine) return `it is built for ${ARCHES.find((a) => ELF[a].machine === its) ?? `another processor (${its})`}, not ${arch}`;
+  try {
+    const [table, size, count] = [Number(bytes.readBigUInt64LE(32)), bytes.readUInt16LE(54), bytes.readUInt16LE(56)];
+    for (let i = 0, at = table; i < count; i++, at += size) {
+      if (bytes.readUInt32LE(at) !== 3) continue; // PT_INTERP
+      const [from, length] = [8, 32].map((field) => Number(bytes.readBigUInt64LE(at + field)));
+      const named = bytes.toString("latin1", from, from + length).replace(/\0$/, "");
+      return named === loader ? undefined : `it names the loader ${JSON.stringify(named)}, not ${loader}`;
+    }
+  } catch {
+    return "it is cut short";
+  }
+  return "it names no loader: a library, or a program linked in another way than the platform's";
+}
+
+/** Where the app's helper lies in a package, if it declares one. */
+const helperIn = (app) => app.helper && `files/${APP_DIR}/${helperPath(app.helper.name)}`;
+const modeOf = (app, path, stat) => (stat.isDirectory() || path === START || path === helperIn(app) ? 0o755 : 0o644);
+
 const licensesPath = (app) => `files/share/licenses/${app.id}/`;
 const localesPath = `files/${APP_DIR}/dist/app.locales/`;
 
@@ -259,7 +294,8 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
     const problem = catalogProblem(basename(path), readFileSync(join(out, path), "utf8"));
     if (problem) problems.push(`${path}: ${problem}`);
   }
-  const files = new Set([...Object.keys(written), ...Object.keys(copied), ...locales, bundle]);
+  const helper = helperIn(app);
+  const files = new Set([...Object.keys(written), ...Object.keys(copied), ...locales, bundle, ...(helper ? [helper] : [])]);
   const folders = new Set([mount, ...parents(mount), ...parents(`${licensesPath(app)}x`), ...[...files].flatMap(parents)]);
   const isLicense = (path) => path.startsWith(licensesPath(app));
 
@@ -267,7 +303,7 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   let licenses = 0;
   for (const { path, stat } of walk(out)) {
     const mode = stat.mode & 0o7777;
-    const want = stat.isDirectory() || path === START ? 0o755 : 0o644;
+    const want = modeOf(app, path, stat);
     if (stat.isSymbolicLink()) { problems.push(`${path} is a link: a package holds none`); continue; }
     if (!stat.isDirectory() && !stat.isFile()) { problems.push(`${path} is not a plain file or a folder`); continue; }
     if (mode !== want) problems.push(`${path} has the mode ${mode.toString(8)}, not ${want.toString(8)}`);
@@ -282,6 +318,12 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   for (const path of [...files].sort(byName)) if (!found.has(path)) problems.push(`${path} is missing`);
   if (!existsSync(join(out, mount))) problems.push(`${mount} is missing: the framework is mounted there`);
   if (!licenses) problems.push(`${licensesPath(app)} holds no license`);
+
+  if (helper && found.has(helper)) {
+    const problem = programProblem(readFileSync(join(out, helper)), arch);
+    if (problem) problems.push(`${helper}: ${problem}`);
+  }
+  if (helper && ![...found].some((path) => path.startsWith(`${licensesPath(app)}${app.helper.name}/`))) problems.push(`${licensesPath(app)}${app.helper.name}/ holds no license of the helper`);
 
   const text = (path) => (found.has(path) ? readFileSync(join(out, path), "utf8") : undefined);
   // The id first, by name: the difference that matters most, said plainly.
@@ -308,14 +350,36 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   if (problems.length) throw new Error(`the package of ${app.id} is refused:\n  ${problems.join("\n  ")}`);
 }
 
+/** The files of the app's helper: the program `file` and all that is in the folder `licenses`, as the
+ *  package holds them. What they are is checkPackage's to judge, in the package. */
+function readHelper(app, file, licenses) {
+  if (!app.helper) {
+    if (file !== undefined || licenses !== undefined) throw new Error("--helper: the app declares no helper (kit.helper)");
+    return {};
+  }
+  const { name } = app.helper;
+  if (!file) throw new Error(`--helper FILE is missing: the program ${name}, which kit.helper declares`);
+  if (!licenses) throw new Error(`--helper-licenses DIR is missing: the licenses of what ${name} is built from`);
+  if (!lstatSync(file).isFile()) throw new Error(`--helper ${file} is not a plain file`);
+  const files = { [helperIn(app)]: readFileSync(file) };
+  for (const { path, stat } of walk(licenses)) {
+    if (stat.isDirectory()) continue;
+    if (!stat.isFile()) throw new Error(`--helper-licenses ${licenses}: ${path} is not a plain file`);
+    files[`${licensesPath(app)}${name}/${path}`] = readFileSync(join(licenses, path));
+  }
+  return files;
+}
+
 /** `kit-react package`: the package of the app in `dir`, written in the new folder `out`. `id`:
- *  another id than the app's own, for a trial build. Returns the id it is packaged under. */
-export async function packageApp({ dir, out, framework: frameworkFile, arch, id }) {
+ *  another id than the app's own, for a trial build. `helper` and `helperLicenses`: the program that
+ *  the app declares and the folder of its licenses. Returns the id it is packaged under. */
+export async function packageApp({ dir, out, framework: frameworkFile, arch, id, helper, helperLicenses }) {
   if (!frameworkFile) throw new Error("--framework FILE is missing: the base system's framework.json");
   if (!ARCHES.includes(arch)) throw new Error(`--arch ${arch ?? ""}: name one of ${ARCHES.join(", ")}`);
   if (!out) throw new Error("--out DIR is missing: the folder to write");
   if (existsSync(out)) throw new Error(`--out ${out} exists: a package is written in a new folder`);
   const app = readApp(dir, id);
+  const helperFiles = readHelper(app, helper, helperLicenses);
   const framework = readFramework(frameworkFile);
   const icon = readIcon(dir, app.icon);
 
@@ -329,13 +393,17 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id 
     .filter(([, { bytesInOutput }]) => bytesInOutput > 0)
     .map(([path]) => resolve(path));
 
+  const licenses = licensesOf(inputs);
+  if (app.helper && Object.keys(licenses).some((path) => path.startsWith(`${app.helper.name}/`))) throw new Error(`kit.helper.name ${app.helper.name} is the name of a package in the bundle: their licenses would share a folder`);
+
   const files = {
     ...writtenFiles(app, framework, arch, needed(code.text.split("\n", 1)[0])),
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`files/${APP_DIR}/dist/app.mjs`]: code.contents,
     [`export/share/${iconPath(app.id)}`]: icon,
     ...catalogFiles(localesPath, built.catalogs),
-    ...Object.fromEntries(Object.entries(licensesOf(inputs)).map(([name, bytes]) => [licensesPath(app) + name, bytes])),
+    ...Object.fromEntries(Object.entries(licenses).map(([name, bytes]) => [licensesPath(app) + name, bytes])),
+    ...helperFiles,
   };
   try {
     mkdirSync(join(out, "files", framework.directory), { recursive: true });
@@ -345,7 +413,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id 
     }
     // Every mode is set, whatever the machine's umask.
     chmodSync(out, 0o755);
-    for (const { path, stat } of walk(out)) chmodSync(join(out, path), stat.isDirectory() || path === START ? 0o755 : 0o644);
+    for (const { path, stat } of walk(out)) chmodSync(join(out, path), modeOf(app, path, stat));
     checkPackage({ dir, out, framework, arch, id });
   } catch (e) {
     rmSync(out, { recursive: true, force: true });

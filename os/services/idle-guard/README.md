@@ -20,7 +20,7 @@ Units, udev rule and logind settings: `os/files/idle-guard`. Element: `rouge/idl
 ## Threats
 
 - **Who reaches it:** every local process may connect. Each caller is checked (rouge-peer) before a byte is read; one message of 4 KiB at most, in 10 s; 4 connections a user and 16 in all, and root's own 4 besides; 8 of them may watch, on threads that do nothing else.
-- **Who may set:** root, and a member of `wheel` outside a sandbox, by the groups the kernel gives for the connection (`SO_PEERGROUPS`): those of the sign-in. Any such program of an administrator may, without a password (D413: nothing but our own runs outside a sandbox).
+- **Who may set:** root, and an administrator outside a sandbox. Who is an administrator is asked anew at each call, and for each message to a watcher (`Caller::is_administrator`, rouge-peer). Where the answer does not come in 2 s it is no, and the same person's calls alone wait for it. Any such program of an administrator may, without a password (D413: nothing but our own runs outside a sandbox).
 - **What the worst caller gets:** the watchers' places, or its user's four connections. It cannot delay the sleep or the file.
 - **What it can do:** suspend the computer, write its two files in `/run/rouge/sleep`, save the setting.
 - **What it reads that others control:** logind's sessions, idle hint and inhibitors, and `/sys/class/power_supply`.

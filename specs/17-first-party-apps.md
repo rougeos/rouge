@@ -194,6 +194,10 @@ An app can close while its Software page stays open (T1652). Use the [open build
 
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
 
+**Integration in progress (OS T1607, Kit T2144).** Read the saved value and the permitted action separately. A missing value means off. Until the desktop can ask for an administrator’s password, a person without administrator rights can turn their own switch off and needs an administrator to turn it back on.
+
+Send one request at a time with the account, its displayed revision and the desired value. A delayed request to turn editing on could undo a more recent decision to turn it off. If the revision changed, read again and require a fresh press to enable editing. A revision change alone never blocks turning it off. After a lost reply, read again without repeating the request. The reply confirms the setting. [Files](16-files-app.md#apps-location-under-review) may still be finishing a change it already sent.
+
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.

@@ -32,7 +32,7 @@ const { render } = await import(pathToFileURL(join(dir, "index.mjs")).href);
 const { dropWaitingShows, onLaunch, runLaunch, waitingShows } = await import(pathToFileURL(join(dir, "launch.mjs")).href);
 
 const restore = { kind: "restore", windows: ["front", "behind"] };
-const activate = { kind: "activate" };
+const activate = { kind: "activate", isByPress: false };
 const action = { kind: "action", name: "new" };
 
 test("restore waits for the first handler ahead of the rest, and a close before the first render leaves it", async () => {

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T14:16Z
+updated: 2026-12-27T16:45Z
 parent: T497
 ---
 
@@ -125,3 +125,21 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-27T14:16Z G30 is written, on `base/t1817-g30` (local still, head `542a6258b`): the accepted half merged into main at 90c7e62ba, G30 in the group setup, and the faults' machine (G30F) in a last commit that does not land.
   - Two additions to `guest.py` since the coordinator read it: a red part shows the journal's last lines without the secrets, so that a red run can be read; and a part that ends early within a fault says so as its own result (seen wrong, then repaired).
   - The push waits for main's own image job (run 52119376345): the eleventh changed the framework's native module, and a branch that starts before main has saved it builds it again (os/docs/ci.md).
+- 2026-12-27T14:57Z G30 is pushed: `base/t1817-g30` at `542a6258b`, base run 52126286112, with the words integrity:setup. It runs the x86_64 TEST image, then G26, G30 and the faults' machine.
+  - The push waited 40 minutes for main's image job (run 52119376345, 56 minutes where 14 are usual), whose build of the framework's native module the branch now reads.
+- 2026-12-27T14:58Z The coordinator read the two changes to `guest.py` and found a fault: a line was cut before the secrets were taken out, so half of one could stay at the cut.
+  - Seen: 216 of the tried lines kept a part of a made-up secret; with the line cleaned first, none. Committed locally, pushed only once run 52126286112 has ended, since a push could cancel it.
+- 2026-12-27T15:49Z G30's first run (base run 52126286112, `542a6258b`) is red, and says nothing about the operation yet: its program never started.
+  - What held: the setup comes by itself, the drop-in is taken, and Node starts under the unit's locks. G26 is green beside it.
+  - Why it is red: the trial's files were on the machine area, which the image keeps for root alone, on purpose (`secure_dir` in rouge-machine-area). The setup's user could not read the program. I had taken the folder for readable.
+  - The repair: nothing is opened. A second credential (`tmpfiles.extra`, which the base's own tests use on this image) copies the files to `/run` at each start, before the setup. The drop-in still changes `ExecStart` only.
+  - With it: a part that gets no key ends there and says so, and the operation's `package.json` goes along.
+  - The faults' machine counted for nothing, as arranged ("inconclusive" without a green G30). It runs again with the next push.
+- 2026-12-27T15:53Z The repair is pushed: `baa28aeb6` on `base/t1817-g30`, base run 52133278691, with the words integrity:setup.
+  - G30's host side was run without a machine first (files, modes, credentials), and `guest.py` on the played computer: its four parts and its three faults are as wanted. The copy by tmpfiles itself is seen only on the image.
+- 2026-12-27T16:45Z G30's second run (base run 52133278691, `baa28aeb6`) ran the operation against the real service: 52 of 53 checks are green, and the red one was a wrong check.
+  - Seen on the image: the key after about 3 s, a new one after the program's death and after the power cut, the person signed in 2.8 s after confirming, and the shown key opens the folder later. No secret in the journal, the setup's folders or a dump.
+  - The wrong check: with the account's record written, it wanted the operation to say that it is over. The service ends the setup itself as soon as it is back (1.2 s after its end), before the program has asked. The sign-in screen came, with the account there.
+  - Now that case wants the sign-in screen, the account, and nothing else said before it; seen red with a fault on the played computer. The operation's own way to its end after the record is shown by our suite only.
+  - Times: G30 160 s (60 of them the wrong check's wait), the faults' machine 152 s. Its three faults were seen red, which counts only with a green G30.
+  - The third run is 52139747944 at `178e408d8`.

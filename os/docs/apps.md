@@ -102,6 +102,14 @@ A new global, or a new version of one, is not added to the list to make a check 
 
 The socket `inherit-wayland-socket`, which hands an app a connection its starter already had, is never given: no ceiling may list it (`os/tools/flatpak-ceiling-lint`), and G21 sees that an override and `flatpak run --socket=` do not give it.
 
+## The video decoder
+
+An app that may use the graphics card is also given the computer's video
+decoder, where the image's device rules list one, and never the camera
+(D442; `os/docs/flatpak-ceiling.md`). The decoder's files go with the person
+in front, as the camera does: a background person's app decodes new video
+with the processor.
+
 ## The folders of an app
 
 An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
@@ -111,6 +119,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 | `data/` | `XDG_DATA_HOME` | yes | the same |
 | `cache/` | `XDG_CACHE_HOME` | no | the same |
 | `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` | no | the same, but `/var/tmp` is the system's |
+| `reserved/` | `ROUGE_RESERVED_DIR` | no | the same |
 | `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
 | `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
 | `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes | none |
@@ -118,18 +127,25 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 ### An app of the image
 
 - **Whose they are.** The id is the image's (`app-id`, beside the bundle), whatever the environment or the arguments say. Every start goes through the launcher: the app's unit, its desktop entry, a terminal. The app has no sandbox, so the folders are a convention and not a barrier.
-- **How an app asks for them:** `appFolders()` of `@rouge-kit/system`, never the variables. It says when there is none.
-- **When one cannot be had** (no room for a subvolume, a link or a file in its place), the app starts all the same. That variable is as the session has it, `appFolders()` answers `undefined`, and the journal has a line that names the folder. No link is followed, and nothing in its place is changed. A `cache/` that history would keep is not given.
+- **How an app asks for them:** `appFolders()` of `@rouge-kit/system`, never the variables. It says when there is none (its answer for `reserved/` is the framework's half, T2063).
+- **When one cannot be had** (no room for a subvolume, a link or a file in its place), the app starts all the same. That variable is as the session has it (`ROUGE_RESERVED_DIR` is not set), `appFolders()` answers `undefined`, and the journal has a line that names the folder. No link is followed, and nothing in its place is changed. A `cache/` that history would keep is not given, and no plain folder stands in for `reserved/`.
 - **The session's own values** are beside the app's, in `HOST_XDG_DATA_HOME` and `HOST_XDG_CACHE_HOME` (empty where the session sets none). The session's data folder is also first in `XDG_DATA_DIRS`, so that the handlers, fonts and icons that the person added are found.
 - **What the app starts.** A helper for its own work inherits the app's folders. Another program must not: it would keep its files in the app's folder, and Flatpak would work out an app's `xdg-data` and `xdg-cache` permissions from it. So a file is opened with the framework's opener, which starts the program with the session's own values. An app that runs a person's commands, such as a terminal, gives them the two `HOST_` values back under their plain names, and no `TMPDIR`.
 - **What a library writes** in `XDG_DATA_HOME`, such as a handler that GIO adds, lands in the app's folder, where the session does not look.
-- **What it costs:** about 1.5 ms a start with all three there, 4 to 5 ms on a busy machine (300 starts each way on the build machine, 2026-12-23).
+- **What it costs:** with `data/`, `cache/` and `tmp/` there, about 1.5 ms a start, 4 to 5 ms on a busy machine (300 starts each way on the build machine, 2026-12-23). `reserved/` adds about 0.4 ms, the reading of its mark: a median of 1.69 ms to Node without it and 2.09 ms with it, against 1.22 ms for a piece with no folders (300 starts each, taken in turns, the build machine idle, 2026-12-27).
 
 ### Both
 
-- **What a Flatpak sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
 - **The app's own secret (D418, T1536).** `~/apps/<id>/secret`, 64 bytes, made by `rouge-secrets` when the app first asks the portal for it (`os/services/secrets/`). The app does not see the file. It goes where the folder goes: deleted with `--delete-data`, back with a restore. An Electron or Chromium app does not yet use it for its own cookies and passwords, which it locks with a key built into it: what protects those is that no other app can read the folder, and the folder's encryption.
-- **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
+- **Out of history.** `cache/`, `tmp/` and `reserved/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs `cache/` and `tmp/` are plain folders, and there is no `reserved/`. A Flatpak's start also replaces a link or a file at one of the three by the folder; a link's target is not touched.
+- **Room set aside (`reserved/`, T2062, [D554](../../decisions/D554-window-state-reserve.md)).** For the small database that remembers windows, which has to take a small change on a full account.
+  - The folder is marked no-copy-on-write, so that room set aside in a file there stays the file's own. The mark is set while the subvolume is empty and has another name: it is never at `reserved/` without it.
+  - One found without the mark, as a copied or restored account leaves, is made anew. What it held is deleted, and the journal says so.
+  - `ROUGE_RESERVED_DIR` not set is an ordinary answer: the framework says that no room is set aside, and does not fall back to `data/`. A value from another app is always cleared. A sub-sandbox started with `--sandbox` has none, as it has none of the app's folders.
+  - The folder has no checksums, so the framework checks the database as it opens it and starts a new one if it is damaged. Only what may be lost goes there.
+  - With the account's data space full the folder is still made, since a subvolume takes metadata. With that used up too it may not be, and the app starts without it; the next start tries again.
+  - Setting the room aside is the framework's. An app could keep other things there, out of history, as it can in `cache/`; nothing limits its size.
 - **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
 - **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
 - **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.

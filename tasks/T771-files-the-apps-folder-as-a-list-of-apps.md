@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:57Z
+updated: 2026-12-27T17:24Z
 blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -206,3 +206,8 @@ What the base brings, and points for the design (from the OS coordinator):
   - I also drew temporary copies starting with None and with a search for Music. None showed a single alphabetical list. The search showed only the Uninstalled heading. I did not exercise pointer input, live changes or preference storage.
 - 2026-12-27T05:57Z preview: canvas kit/t771-groups: Apps/Files/Apps
 - 2026-12-27T05:57Z blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
+- 2026-12-27T16:42Z Kit T1670 landed in 4cdf3c009. The preview already uses its proposed row menu. Check the submitted row keys again before dispatch, including during the menu delay in T1592. Leave iteration 8 unchanged during review.
+- 2026-12-27T17:11Z Agreed how to stop pending changes in Show App Data with OS T1607. Read the value on the current own account. End pending edits across windows if it turns off, the reading is lost or the account or revision changes. A quick off and on can look like a single revision change.
+  - Recheck before each file. Already sent work finishes or fails normally. Keep an authorized recovery copy on the original file under D535. No change to the preview.
+- 2026-12-27T17:24Z T2146 checked the transfer queue with two readers and simulated accounts. After a change reached Files, neither Retry nor the next waiting file could restart a retired edit. Already sent work kept its result.
+  - The switch can change before Files hears about it. Keep a final check after any preparation and before dispatch. No preview change.

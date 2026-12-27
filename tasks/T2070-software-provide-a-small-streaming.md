@@ -1,12 +1,11 @@
 ---
 id: T2070
 title: Software — Provide a small streaming reader for the package trial
-status: in-progress
+status: done
 owner: apps-reader-fixture
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:44Z
-blocked: Kit will include 9bfb635d2 in joint build 42 with T2067. Close once the checked version reaches main. T2069 covers the installed Flatpak.
+updated: 2026-12-27T16:40Z
 parent: T1003
 ---
 
@@ -51,3 +50,11 @@ Kit sets the package contract. OS builds each native binary from source and chec
 - 2026-12-27T13:43Z Kit reports eight checks passed on each Linux architecture with the reader at 9bfb635d2. These exercised helper discovery in a checkout and packaged app with a generated catalog. The installed Flatpak still needs T2069.
 - 2026-12-27T13:44Z unblocked
 - 2026-12-27T13:44Z blocked: Kit will include 9bfb635d2 in joint build 42 with T2067. Close once the checked version reaches main. T2069 covers the installed Flatpak.
+- 2026-12-27T16:25Z The whole Software folder in the second candidate for Kit 42 matches 9bfb635d2. The notices inventory at a8cd74c92 also includes the reader lock file. Still awaiting the checked landing.
+- 2026-12-27T16:40Z done
+
+## Result
+
+On main with the forty-second version (c8de522f3): the program that reads the store's catalog, with its lock file, licenses and a generated example, found through the declared path.
+
+The full check of an installed app on both processor types is T2069.
