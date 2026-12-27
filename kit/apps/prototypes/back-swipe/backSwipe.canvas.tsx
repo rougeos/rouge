@@ -1,7 +1,7 @@
 // Back and forward by a sideways swipe: how it looks (T973, a design round; the design is
-// docs/proposals/back-swipe.md). The first entry is to try with two fingers on a touchpad: the two
+// docs/proposals/back-swipe.md). The entries to try are for two fingers on a touchpad: the two
 // looks behind a switch, the arrow's two shapes behind another, and the distances and sizes on sliders.
-// The second is the looks held still, twice each on the way.
+// One entry opens on each look. The held ones show the looks still, twice each on the way.
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Column, Row, SegmentedControl, Slider } from "@rouge-kit/components";
@@ -174,8 +174,14 @@ export const PageFollows = entry("Back by a swipe: the page on top slides", () =
 
 export const BackSwipe = entry("Back by a swipe: to try", () => <Try look="arrow" />, { group: GROUP, size: [808, 860], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
 
-export const BackSwipeHeld = entry("Back by a swipe: the looks, held", () => (
+export const PageFollowsHeld = entry("Back by a swipe: the page on top, held", () => (
   <Layout>
-    {HELD.map(h => <Held key={h.label} look={h.look} shape={h.shape ?? "round"} label={h.label} swipes={h.swipes} />)}
+    {HELD.filter(h => h.look === "follow").map(h => <Held key={h.label} look={h.look} shape="round" label={h.label} swipes={h.swipes} />)}
   </Layout>
-), { group: GROUP, size: [1114, 1890], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
+), { group: GROUP, size: [1114, 790], padding: 24, keywords: ["swipe", "gesture", "touchpad", "card"] });
+
+export const BackSwipeHeld = entry("Back by a swipe: the arrow, held", () => (
+  <Layout>
+    {HELD.filter(h => h.look === "arrow").map(h => <Held key={h.label} look={h.look} shape={h.shape ?? "round"} label={h.label} swipes={h.swipes} />)}
+  </Layout>
+), { group: GROUP, size: [1114, 1140], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
