@@ -3029,6 +3029,8 @@ def app_states(renderer, target, work):
         copy("title Sunday")
         ok, r = comes(lambda: bool(program("Sunday")) and not program("Holiday"), True)
         expect(ok, f"its title is told as it changes: {now()['programs']}")
+        # A person's key first: before one, no window asks for attention (T1523).
+        ask(ctl, {"cmd": "test_key", "code": 30})
         lone = client(None)
         lone(f"toplevel 200 150 33aa55 app={SLIDES}")
         lone("title Alone")
