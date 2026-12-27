@@ -104,16 +104,21 @@ def facts(t):
                                  default=lambda v: sorted(v)))
 
 
-def options(diskseq, follow, swap=0):
-    return {"follow": follow, "from": None, "self": True, "keys": [], "proxy": None, "swap": swap,
-            "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
+def options(diskseq, follow, swap=0, stored=None):
+    return {"follow": follow, "from": None, "self": not stored, "stored": stored, "keys": [], "proxy": None,
+            "swap": swap, "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
 
 
-def followed_name():
-    """The name the installed system takes its updates from: one file the
-    image's build writes."""
+def system_for_here():
+    """(what this computer's system is called in the stick's store, or None for
+    the one the stick runs; the name it takes its updates from). One file, which
+    the image's build writes, has a line for each system: "standard NAME", and
+    "nvidia NAME" where there is one of its own for Nvidia's cards. A stick that
+    should hold that one and does not is refused later, never passed over."""
     with open(FOLLOW_FILE) as f:
-        return ri.check_ref(f.read().strip())
+        names = dict(line.split() for line in f)
+    stored = "nvidia" if "nvidia" in names and ri.nvidia_card() else None
+    return stored, ri.check_ref(names[stored or "standard"])
 
 
 def system_version():
@@ -373,11 +378,11 @@ class Service:
             if d["verdict"] == "not_offered":
                 raise Error("DiskRefused", note=d["note"])
             try:
-                follows = followed_name()
-                image = ri.check_image(options(disk, follows), os.uname().machine)
-            except (OSError, ri.Refuse) as e:
+                stored, follows = system_for_here()
+                image = ri.check_image(options(disk, follows, stored=stored), os.uname().machine)
+            except (OSError, ValueError, KeyError, ri.Refuse) as e:
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
-                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read."))
+                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"]}

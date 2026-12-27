@@ -103,7 +103,7 @@ def serve(path, ending, seconds):
     ri.describe, ri.verdict, ri.running_disks = describe, verdict, lambda: {"sda"}
     ri.check_image = lambda o, arch: {"self": True, "verity": "0" * 64, "digest": None, "shown": "stand-in"}
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
-    s.followed_name = lambda: "ghcr.io/example/stand-in:test"
+    s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
     s.computer = lambda: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
                           "refusal": None}
     for old in (path, path + ".state"):

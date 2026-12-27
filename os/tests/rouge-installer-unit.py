@@ -100,7 +100,7 @@ with open(ri.MEMINFO, "w") as f:
     f.write("MemTotal:    4000000 kB\n")
 s.FOLLOW_FILE = os.path.join(tmp, "follow")
 with open(s.FOLLOW_FILE, "w") as f:
-    f.write("ghcr.io/x/y:z\n")
+    f.write("standard ghcr.io/x/y:z\n")
 
 # The child: a stand-in that says what it was told and follows orders in files.
 CHILD = """

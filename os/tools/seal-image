@@ -61,6 +61,9 @@
 # kernel options (os/files/test-install/installer/stick-kargs) after the
 # image's, signed with the same key. It is not part of the image;
 # os/tools/make-stick puts it on a disk's ESP in place of the image's own.
+# SEAL_STICK_NVIDIA=DIGEST: the composefs digest of the system for Nvidia
+# cards that the stick holds too (task T1759), sealed before this one. The
+# stick's command line gives it, and the installer takes no other.
 #
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
@@ -357,6 +360,10 @@ if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity mad
 if [ -n "${SEAL_STICK:-}" ]; then
   [ -n "${SEAL_OUT:-}" ] || { echo "seal-image: SEAL_STICK needs SEAL_OUT" >&2; exit 1; }
   stick=$(cat "${here}/../files/test-install/installer/stick-kargs")
+  if [ -n "${SEAL_STICK_NVIDIA:-}" ]; then
+    [[ "${SEAL_STICK_NVIDIA}" =~ ^[0-9a-f]{128}$ ]] || { echo "seal-image: SEAL_STICK_NVIDIA is no composefs digest" >&2; exit 1; }
+    stick="${stick} rouge.installer.nvidia=${SEAL_STICK_NVIDIA}"
+  fi
   tool ukify build --linux "/work/kernel/${kver}/vmlinuz" --initrd "/work/kernel/${kver}/initramfs.img" \
     --uname "${kver}" --cmdline "${cmdline} ${stick}" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
     --output /work/out/stick.efi --signtool systemd-sbsign --no-sign-kernel \

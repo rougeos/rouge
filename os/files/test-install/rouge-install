@@ -115,6 +115,12 @@ MIN_BYTES = 24 << 30
 # measured 2026-12-25, without the installer's screens, which are not built).
 MIN_MEMORY = 900 << 20
 MEMINFO = "/proc/meminfo"
+CMDLINE = "/proc/cmdline"
+# The computer's PCI devices: a folder each, with its class and its numbers.
+PCI = "/sys/bus/pci/devices"
+# bootc's command for the images in this system's own store. An installer's
+# stick can hold a second system there (task T1759, os/tools/make-stick).
+STORE = ("internals", "cfs", "--no-upgrade", "--repo", "/sysroot/composefs", "oci")
 LOW_MEMORY = "this computer has too little memory: installing needs 1 GiB or more"
 ESP_BYTES = 1 << 30
 ROOT_TYPES = {"x86_64": "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "aarch64": "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"}
@@ -1212,12 +1218,13 @@ def kill_group(p):
         pass
 
 
-def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None):
+def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None, into=None):
     """Run a program by its resolved path, in a session and process group of
     its own (a signal typed at the terminal does not reach it; the group is
-    killed when it fails or when this command is stopped)."""
+    killed when it fails or when this command is stopped). into: an open file
+    that takes what it prints, for what is too large for memory."""
     p = subprocess.Popen([TOOL[name], *args], stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
+                         stdout=into or subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
                          start_new_session=True, text=not binary, errors=None if binary else "replace", cwd="/")
     limit = limit or LONG_SECONDS
     try:
@@ -1237,7 +1244,7 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, li
     if p.returncode:
         kill_group(p)
         if check:
-            e = err.decode("utf-8", "replace") if binary else (err or out)
+            e = err.decode("utf-8", "replace") if binary else (err or out or "")
             raise ToolFailed(f"{name} failed", detail=f"{name} {' '.join(args)} failed ({p.returncode}): {e.strip()[-800:]}")
     return Ran(p.returncode, out, err)
 
@@ -1817,11 +1824,73 @@ def show(t, image, follow, keys, swap=0):
     print()
 
 
+def nvidia_card():
+    """The PCI number of a graphics card that Nvidia's driver supports, or
+    None: also where the cards cannot be read."""
+    try:
+        for d in sorted(os.listdir(PCI)):
+            kind, vendor, number = (int(read(f"{PCI}/{d}/{f}"), 16) for f in ("class", "vendor", "device"))
+            if kind >> 16 == 0x03 and vendor == 0x10DE and number >= 0x1E00:
+                return f"{number:04X}"
+    except (OSError, ValueError) as e:
+        journal(f"the graphics cards cannot be read: {e}")
+    return None
+
+
+def check_stored(name):
+    """The image NAME of this stick's store. Like this system's own it is
+    known by its composefs digest alone, which the stick's signed command line
+    gives: the store must hold it now, and the installed disk in the end."""
+    word = f"rouge.installer.{name}="
+    said = [w.removeprefix(word) for w in read(CMDLINE).split() if w.startswith(word)]
+    if len(said) != 1 or not re.fullmatch(r"[0-9a-f]{128}", said[0]):
+        raise Refuse(STICK_DAMAGED, detail=f"the command line gives {len(said)} digests for the system {name}")
+    r = sh("bootc", *STORE, "compute-id", "--bootable", name, check=False, limit=PROXY_SECONDS)
+    if r.returncode or r.stdout.strip() != said[0]:
+        raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
+                                           f"the command line's digest: {said[0]}")
+    return {"self": False, "stored": name, "digest": None, "verity": said[0],
+            "shown": f"the system {name} of this stick, copied without the network\n             composefs digest {said[0]}"}
+
+
+def unpack_stored(name, to):
+    """The image NAME of this stick's store as an OCI folder: each layer is the
+    tar that it was, given back by the store. (bootc's own export only knows
+    images that are installed.)"""
+    kind, blobs = "application/vnd.oci.image", f"{to}/blobs/sha256"
+    os.makedirs(blobs)
+
+    def blob(what, data):
+        digest = hashlib.sha256(data).hexdigest()
+        with open(f"{blobs}/{digest}", "wb") as f:
+            f.write(data)
+        return {"mediaType": f"{kind}.{what}.v1+json", "digest": f"sha256:{digest}", "size": len(data)}
+
+    # The command prints a newline after the config that is not the config's.
+    config = sh("bootc", *STORE, "inspect", "--config", name, binary=True).stdout.removesuffix(b"\n")
+    layers = []
+    for d in json.loads(config)["rootfs"]["diff_ids"]:
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", d):
+            raise Refuse(STICK_DAMAGED, detail=f"a layer of the system {name} is called {d!r}")
+        path = f"{blobs}/{d.removeprefix('sha256:')}"
+        with open(path, "wb") as f:
+            sh("bootc", *STORE, "layer", d, into=f)
+        layers.append({"mediaType": f"{kind}.layer.v1.tar", "digest": d, "size": os.path.getsize(path)})
+    manifest = blob("manifest", json.dumps({"schemaVersion": 2, "mediaType": f"{kind}.manifest.v1+json",
+                                            "config": blob("config", config), "layers": layers}).encode())
+    for path, value in (("index.json", {"schemaVersion": 2, "manifests": [manifest]}),
+                        ("oci-layout", {"imageLayoutVersion": "1.0.0"})):
+        with open(f"{to}/{path}", "w") as f:
+            json.dump(value, f)
+
+
 def check_image(o, arch):
     """The image, resolved once to what will be installed, before anything is
     written: for the registry, one digest (the manifest for this machine),
     checked to be a bootc image for this architecture; for this system's own,
     its composefs digest, which the installed disk must have."""
+    if o.get("stored"):
+        return check_stored(o["stored"])
     if o["self"]:
         r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
         if r.returncode:
@@ -1866,6 +1935,8 @@ def check_image(o, arch):
             "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 
 
+STICK_DAMAGED = ("the system for this computer cannot be read from this stick: the stick is damaged or was not "
+                 "finished; make it again")
 NO_CHIP = ("this computer has no security chip (TPM 2.0), or it is switched off: switch it on in the firmware's "
            "settings, then start again")
 BAD_CHIP = ("the security chip does not work for this system, perhaps because another system set it up: clear it in "
@@ -2223,21 +2294,29 @@ class Install:
         self.doing = "copy the system to the disk"
         REPORT.step("copying")
         local = "localhost/rouge-install:latest"
+        source = f"containers-storage:{local}"
         t0 = time.time()
         # The copy needs the target's space, so it comes after the erase:
         # everything about the image that can be checked before was.
         if self.image["self"]:
             say("copying this system's own image")
             sh("bootc", "image", "copy-to-storage", "--target", local, tmp=tmp)
+        elif self.image.get("stored"):
+            say(f"copying the system {self.image['stored']} of this stick")
+            # Under /var/tmp, which is this folder too (above): a path with no
+            # sign in it that means something in an image's name.
+            unpack_stored(self.image["stored"], f"{tmp}/stored")
+            source = "oci:/var/tmp/stored"
         else:
             say(f"pulling {self.image['pinned']}")
             sh("skopeo", "copy", "--quiet", "--retry-times", "3", "--", f"docker://{self.image['pinned']}",
-               f"containers-storage:{local}", tmp=tmp, proxy=self.o["proxy"])
+               source, tmp=tmp, proxy=self.o["proxy"])
         # What is in the store is what was shown, for this machine, a bootc
         # image, before bootc reads anything from it. (This system's own
-        # image is exported anew by bootc, so its digest differs from the
-        # booted one; it is checked by its composefs digest after the install.)
-        r = sh("skopeo", "inspect", "--", f"containers-storage:{local}", tmp=tmp)
+        # image is exported anew by bootc, and the stick's other system by
+        # this command, so their digests differ from the published ones; each
+        # is checked by its composefs digest after the install.)
+        r = sh("skopeo", "inspect", "--", source, tmp=tmp)
         try:
             info = json.loads(r.stdout)
         except ValueError:
@@ -2262,7 +2341,7 @@ class Install:
         # on a TEST image, and as large as the largest layer on another)
         # instead of on the disk, where the mounts above put it.
         r = sh("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", "--",
-               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref=containers-storage:{local}",
+               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref={source}",
                f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False, tmp=tmp)
         if r.returncode:
             raise ToolFailed("bootc install failed",
@@ -2274,8 +2353,8 @@ class Install:
         deployed = sorted(os.listdir(f"{target}/state/deploy")) if os.path.isdir(f"{target}/state/deploy") else []
         if len(deployed) != 1:
             raise Refuse(f"the installed disk holds {len(deployed)} deployments, not one")
-        if self.image["self"] and deployed[0] != self.image["verity"]:
-            raise Refuse(f"the installed image's composefs digest is {deployed[0]}, not this system's {self.image['verity']}")
+        if self.image["verity"] and deployed[0] != self.image["verity"]:
+            raise Refuse(f"the installed image's composefs digest is {deployed[0]}, and must be {self.image['verity']}")
         if plan:
             self.table(plan)
         self.phase = "installed; cleaning up"
