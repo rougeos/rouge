@@ -9,6 +9,8 @@ This folder is the record of what each patch is for: one note per patch, and the
 
 `proposed/command-switches.patch` (on the fork's `popup-release-grab`, T1796, D257): the Command key's switch goes both ways while a program runs (`set_command_is_logo(bool)`), and a runtime that was given no set of keys follows it. The pin that takes it needs the framework's one call (`backend-rune/src/lib.rs`) to pass `true`, in the same commit.
 
+`proposed/control-letter-on-surfaces.patch` (same base, T1796): Control with a letter is a key on a popup and a layer surface where the logo key is Command. Without it no Control chord arrives there, which is so on the current pin.
+
 ## Building with a proposed patch
 
 A proposed patch is checked before it is carried: kit is built against the fork at its pin with
