@@ -1,0 +1,85 @@
+# External disks
+
+Task T2034. How Files and the desktop see the disks that a person plugs in, open a volume, and eject a disk so that it can be taken out.
+
+**Status: being built.** The interface stands, and so do the base's rules around it. The service `rouge-disks` does not answer yet. It comes to the TEST and dev images first.
+
+- The interface, with every field and every end: `os/services/disks/com.rougeos.Disks.varlink`. It is the truth where this page and it differ.
+- One line for each of its states and answers, for tests on both sides: `os/services/disks/examples.jsonl`.
+- What the base gives the service: `os/files/disks-rights/`.
+
+## What to do
+
+| What you want | How |
+| --- | --- |
+| Know what is plugged in | read `/run/rouge/disks/<user ID>/state.json`, and watch it |
+| Open a volume | `Open` with its `volume`, at the socket `/run/rouge-disks/disks` |
+| Have a disk ready to be taken out | `Eject` with its `attachment`. All its volumes are closed |
+| Let go in time | when a volume goes to `closing`, close what is open in it at once; leave a write under way alone |
+| Say that it can be taken out | when `ejected` has `done` for that attachment. For no other reason |
+| Say who still uses a disk | `ejected` has `busy` with the volumes. Who holds them, the person's own programs can find out; this service does not say |
+| Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true |
+
+**Show what the file says, never what a reply said.** The file comes before the reply, so after a lost reply it tells how things are.
+
+**No file means "not known",** not "no disks".
+
+## Three numbers
+
+| | New when | Used for |
+| --- | --- | --- |
+| `attachment` | a disk is plugged in, or a card is put in a reader | `Eject`. The same disk put back is another one |
+| `opening` | a volume is opened | whether what you hold is still good: caches, open folders |
+| `number` | another disk or volume with the same name comes | showing the two apart. Never to find something by |
+
+A label, a serial number and a file system's own number are only for showing. Two disks can have the same ones.
+
+## Holding a volume's folder
+
+Open the folder in these steps, and work from the open folder, never from its path again:
+
+1. Read the file: the volume is `open` with this `opening`.
+2. Open the folder, and check that it is the root of a mount.
+3. Read the file afresh: still this `opening`, `open` or `closing`.
+
+If the disk goes, what you hold gives errors. It never leads to another disk.
+
+The folder's name is new at each opening. So a path that was kept, or a file that was handed to an app, never leads to the next disk.
+
+## Files handed to an app
+
+One file goes through the document portal, as from anywhere else. An app gets no whole volume.
+
+- The app loses the file when the volume is closed, and has to be given it again after the next opening.
+- An app that has the file open keeps the volume busy. The document portal is then the one that holds it, so ask the portal which app it is.
+- When the app has let go, the portal still holds the file. `rouge-portal` sees to that at `closing`; nobody else need do anything.
+
+## What a person sees change
+
+- **An eject has no limit in time.** Everything is written out first, which can take minutes on a slow stick. `closing.written` goes up meanwhile. How much is left is not known, so there is no percentage.
+- **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then, the others stay open.
+- **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
+- **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
+- **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
+- **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
+- **After a sleep** in which the computer cut the power of its ports, an open disk is gone and comes back as a new attachment. `vanished` says `during_sleep`.
+
+## What is not there
+
+- No formatting, no unlocking of an encrypted disk, no repair.
+- No program can be started from an external disk (`noexec`).
+- A disk in a Thunderbolt or USB4 case is not listed: the disk service under ours counts it as inside the computer. One line in the udev rule would change that. It is left out until there is such a device to try it on.
+- Not tried with real devices yet: card readers, optical discs, the power of USB ports in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
+
+## Who may do what
+
+Only root and `rouge-disks` may speak to udisks, the disk service under ours. Each rule is a small file, and G29 (`os/tests/integrity.py`) tries the image with it and without it.
+
+| File in `os/files/disks-rights/` | Without it |
+| --- | --- |
+| `rouge-disks.conf` (bus) | every program reads the labels and folders of everybody's disks |
+| `60-rouge-disks.rules` (polkit) | the service may open nothing |
+| `mount_options.conf` | a request may ask for a volume from which programs run |
+| `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, and after a sleep the kernel can take another disk for the same one |
+
+The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
