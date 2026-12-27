@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:24Z
+updated: 2026-12-27T17:29Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -57,3 +57,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-27T16:50Z In T2133 all 64 simulated paths kept the article in Personal on Reload and opened the saved home after Close. A late reply did not change Studio. The trial keeps the live shortcut from T2058 for comparison. No Favorite behavior was chosen.
   - Kit confirmed the stale Reload issue on a silent engine and is adding a test. After engine loss Reload should use the last committed article. Reload during a live navigation still needs separate evidence.
 - 2026-12-27T17:24Z Kit’s first WebView is on its T2054 branch at 9c389265d. T2147 tries the component in the four existing layouts with a recording host, leaving Open Preview unchanged. The view still owns its page. Separate profile storage and a page that can outlive the view remain open.
+- 2026-12-27T17:26Z I read both x86_64 traces from T2054 run 52143033455 at 2fe737058. With the next page still silent, the address stayed on the article. Stop then Reload reopened that article. A direct Reload also requested the article again in both runs.
+  - The second case recorded request counts only. The run failed separate long title and address checks. A partially delivered page is a different case. Asked Kit to include it in the next planned check.
+- 2026-12-27T17:29Z T2147 kept the same page through all 16 changes of layout. Reusing a reported address as the first URL issued 32 unwanted visits. Keep the original address fixed and issue commands only on explicit choices.
+  - The draft mounted one page. Returning to a tab reopened its article with a new page ID. A single shared page gave no indication of switching profiles at the same site. The host was simulated.

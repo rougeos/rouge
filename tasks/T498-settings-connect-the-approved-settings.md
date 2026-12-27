@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:24Z
+updated: 2026-12-27T17:28Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -110,3 +110,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Show the saved state separately from whether the person can change it. Serialize requests and reread after a lost reply. The administrator prompt belongs to the desktop. The OS change is in development.
 - 2026-12-27T17:24Z T2145 passed all 23 generated cases. I checked the proposed call against a72bd1006. Keep an old success with its operation. A switch reading alone cannot settle a lost reply.
   - Kit T2144 has the OS examples. The installed service and desktop confirmation remain separate checks.
+- 2026-12-27T17:28Z D443 leaves the first permission request to the desktop. For a confirmed new installation, try showing when permissions will be requested in place of switches. Only give that explanation if the app requests access.
+  - An unreadable or missing service is not proof of a first start. Asked OS and Kit which reading confirms the state. The proposed wording is open.
