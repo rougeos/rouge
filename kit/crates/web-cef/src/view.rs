@@ -280,7 +280,7 @@ wrap_life_span_handler! {
             target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             _disposition: WindowOpenDisposition,
-            _user_gesture: ::std::os::raw::c_int,
+            user_gesture: ::std::os::raw::c_int,
             _features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
             _client: Option<&mut Option<Client>>,
@@ -288,9 +288,11 @@ wrap_life_span_handler! {
             _extra: Option<&mut Option<DictionaryValue>>,
             _no_js: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
-            // New windows open in this view (a browser would open a tab).
+            // New windows open in this view (a browser would open a tab), for a person's press and a site only.
             let _ = &self.view;
-            if let Some(f) = browser.and_then(|b| b.main_frame()) {
+            let address = text(target_url);
+            let is_site = ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme));
+            if user_gesture == 1 && is_site && let Some(f) = browser.and_then(|b| b.main_frame()) {
                 f.load_url(target_url);
             }
             1
