@@ -48,7 +48,7 @@ const AREA = { width: 520, height: 325 };
 const FORMATS = PICTURE_FORMATS.filter(format => format !== "pdf");
 
 /** What the panel says for each answer that is no picture. */
-const FAILURES: Readonly<Record<Exclude<PictureResult["kind"], "picture" | "canceled">, ImageErrorKind>> = {
+export const FAILURES: Readonly<Record<Exclude<PictureResult["kind"], "picture" | "canceled">, ImageErrorKind>> = {
   unsupported: "unsupported",
   damaged: "corrupt",
   tooLarge: "tooLarge",
@@ -157,8 +157,8 @@ function shownFor(result: PictureResult): QuickLookPictureController {
 
 const failed = (failure: ImageErrorKind): QuickLookPictureController => ({ picture: undefined, failure });
 
-const isUnchanged = (a: BigIntStats, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+export const isUnchanged = (a: BigIntStats, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 
-const statOf = (file: OpenFile) => new Promise<BigIntStats>((resolve, reject) => {
+export const statOf = (file: OpenFile) => new Promise<BigIntStats>((resolve, reject) => {
   fstat(file.fd, { bigint: true }, (error, stats) => error ? reject(error) : resolve(stats));
 });

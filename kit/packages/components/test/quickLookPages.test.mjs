@@ -1,0 +1,333 @@
+// The pages of a PDF in Quick Look (src/useQuickLookPages.ts): which page is read when, what is kept
+// in memory, and that every page and the file are let go. A reader of the test's own stands in for
+// the system's picture helper and answers when the test says so. The files are real ones, since the
+// code looks whether they change.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h } from "react";
+import { act, create } from "react-test-renderer";
+import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const pkg = fileURLToPath(new URL("..", import.meta.url));
+mkdirSync(join(pkg, "node_modules"), { recursive: true });
+const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+await build({
+  entryPoints: [join(pkg, "src/useQuickLookPages.ts")],
+  outfile: join(dir, "pages.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  jsxImportSource: "@rouge-kit/react",
+  define: { "process.env.NODE_ENV": '"development"' },
+  external: ["react", "react/*", "react-test-renderer", "bun:sqlite", "bun:jsc", "node:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [styleCompilerEsbuild()],
+  logLevel: "error",
+});
+const { readPages, usePagesReadBy, PAGES_LIMIT } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
+
+const LETTER = { width: 612, height: 792, unit: "points" };
+/** Long enough for the file to be looked at and the next page to be asked for: the code waits for
+ *  file calls alone, and each turn here waits for some of its own, so a busy machine slows both. */
+const settle = async () => {
+  for (let turn = 0; turn < 6; turn++) {
+    await Promise.all(Array.from({ length: 8 }, () => stat(dir)));
+    await new Promise(done => setImmediate(done));
+  }
+};
+
+let written = 0;
+
+/** A document of `count` pages, read as the panel reads one. `asked` has each request, in order. */
+function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}) {
+  const path = join(dir, `file-${++written}.pdf`);
+  writeFileSync(path, "content");
+  const d = { path, asked: [], held: new Set(), opened: 0, open: 0, states: [], most: 0, running: 0, together: 0, count };
+  const bytes = () => [...d.held].reduce((sum, image) => sum + image.width * image.height * 4, 0);
+  d.item = {
+    id: `item-${written}`, name: "Report.pdf", kind: "application/pdf", thumbnail: undefined,
+    open: async () => {
+      if (isMissing) throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      const fd = openSync(path, "r");
+      d.opened++;
+      d.open++;
+      return { fd, close: async () => { closeSync(fd); d.open--; } };
+    },
+  };
+  d.read = request => new Promise(resolve => {
+    d.together = Math.max(d.together, ++d.running);
+    let isAnswered = false;
+    const answer = result => { if (!isAnswered) d.running--; isAnswered = true; resolve(result); };
+    const ask = {
+      ...request,
+      /** The page, fitted in the size asked for, or another answer. */
+      gives: async (other) => {
+        const shape = shapes[request.page] ?? LETTER;
+        const fit = Math.min(request.size.width / shape.width, request.size.height / shape.height);
+        const image = { width: Math.round(shape.width * fit), height: Math.round(shape.height * fit), page: request.page, release: () => { assert.ok(d.held.delete(image), "released once"); } };
+        if (!other) {
+          d.held.add(image);
+          d.most = Math.max(d.most, bytes());
+        }
+        answer(other ?? { kind: "picture", image, format: "pdf", original: shape, page: request.page, pages: d.count });
+        await settle();
+      },
+    };
+    d.asked.push(ask);
+    request.signal.addEventListener("abort", () => answer({ kind: "canceled" }), { once: true });
+  });
+  d.start = async () => {
+    d.reading = readPages(d.item, d.read, () => scale, state => {
+      for (const page of state.pages.values()) {
+        assert.ok(page.kind !== "picture" || d.held.has(page.pixels), "nothing is told with a page that has gone");
+      }
+      d.states.push(state);
+    });
+    await settle();
+  };
+  /** Answers each page asked for, until none is; the numbers, in order. */
+  d.readAll = async () => {
+    const from = d.asked.length - 1;
+    let n = from;
+    for (; n < d.asked.length; n++) await d.asked[n].gives();
+    return d.asked.slice(from).map(ask => ask.page);
+  };
+  d.look = async (first, last = first) => { d.reading.look({ first, last }); await settle(); };
+  d.now = () => d.states.at(-1);
+  d.numbers = () => [...d.now().pages.keys()].sort((a, b) => a - b);
+  d.end = async () => {
+    d.reading.end();
+    await settle();
+    assert.deepEqual({ held: d.held.size, open: d.open, running: d.running }, { held: 0, open: 0, running: 0 }, "all is let go");
+  };
+  return d;
+}
+
+test("the first page comes first, whatever is in view, then the pages in view and around them, one at a time", async () => {
+  const d = document();
+  await d.start();
+  await d.look(1, 2);
+  assert.deepEqual(d.asked.map(ask => ask.page), [1]);
+  assert.equal(d.states.length, 0, "nothing to show yet");
+  await d.asked[0].gives();
+  assert.equal(d.now().count, 12);
+  assert.deepEqual(d.now().shape, LETTER);
+  assert.deepEqual(d.numbers(), [1]);
+  assert.deepEqual(await d.readAll(), [2, 3, 4], "two ahead, and no more until the view moves");
+  assert.equal(d.together, 1);
+  assert.equal(d.opened, 1, "one open for every page");
+  await d.end();
+});
+
+test("what is asked of the reader: a PDF alone, at the page's width, and no sharper than there is room for", async () => {
+  const d = document();
+  await d.start();
+  const { size, fit, formats, isBackground } = d.asked[0];
+  assert.deepEqual({ size, fit, formats, isBackground }, { size: { width: 1040, height: 2080 }, fit: "contain", formats: ["pdf"], isBackground: false });
+  await d.end();
+  const sharp = document({ scale: 8 });
+  await sharp.start();
+  const asked = sharp.asked[0].size;
+  assert.ok(asked.width * asked.height * 4 * 3 <= PAGES_LIMIT);
+  await sharp.end();
+});
+
+test("a page being read that is scrolled past is given up, and the one in view is next", async () => {
+  const d = document({ count: 200 });
+  await d.start();
+  await d.asked[0].gives();
+  assert.equal(d.asked[1].page, 2);
+  await d.look(90);
+  assert.equal(d.asked[1].signal.aborted, true);
+  assert.equal(d.asked[2].page, 90);
+  await d.look(91);
+  assert.equal(d.asked[2].signal.aborted, false, "still beside the view");
+  await d.asked[2].gives();
+  assert.equal(d.asked[3].page, 91);
+  await d.end();
+});
+
+test("the first page is not given up when the view moves before it is there", async () => {
+  const d = document();
+  await d.start();
+  await d.look(9);
+  assert.equal(d.asked[0].signal.aborted, false);
+  await d.asked[0].gives();
+  assert.equal(d.asked[1].page, 9);
+  await d.end();
+});
+
+test("memory: through a long document and back, never over the limit, with long pages too, and what is in view is there", async () => {
+  for (const [name, options] of [["letter", {}], ["long pages", { shapes: Object.fromEntries(Array.from({ length: 41 }, (_, n) => [n, { width: 300, height: 600, unit: "points" }])) }], ["a sharp display", { scale: 4 }]]) {
+    const d = document({ count: 40, ...options });
+    await d.start();
+    await d.readAll();
+    for (const page of [...Array.from({ length: 38 }, (_, n) => n + 1), 20, 3, 40, 1]) {
+      await d.look(page, Math.min(40, page + 1));
+      if (d.running) await d.readAll();
+      assert.ok(d.now().pages.has(page), `${name}: page ${page}`);
+      // Two pages in view, one before and two after: at this size there is room for them all, so the
+      // ones let go are always farther.
+      const near = name === "letter" ? [page - 1, page, page + 1, page + 2, page + 3].filter(each => each >= 1 && each <= 40) : [page];
+      assert.deepEqual(near.filter(each => !d.now().pages.has(each)), [], `${name}: around page ${page}`);
+      assert.equal(d.running, 0);
+    }
+    assert.ok(d.most <= PAGES_LIMIT, `${name}: ${d.most}`);
+    assert.ok(d.most > PAGES_LIMIT / 2, `${name}: the room is used`);
+    await d.end();
+  }
+});
+
+test("a page that was kept is there at once when the view comes back to it", async () => {
+  const d = document();
+  await d.start();
+  await d.readAll();
+  await d.look(2);
+  await d.readAll();
+  const asked = d.asked.length;
+  await d.look(1);
+  assert.equal(d.asked.length, asked);
+  assert.ok(d.now().pages.has(1));
+  await d.end();
+});
+
+test("a page that fails says why, is not asked for again, and the others go on", async () => {
+  const d = document();
+  await d.start();
+  await d.asked[0].gives();
+  await d.asked[1].gives({ kind: "damaged" });
+  assert.deepEqual(d.now().pages.get(2), { kind: "failure", failure: "corrupt" });
+  assert.equal(d.now().failure, undefined);
+  assert.equal(d.asked[2].page, 3);
+  await d.asked[2].gives();
+  await d.look(2);
+  assert.ok(d.asked.slice(3).every(ask => ask.page !== 2));
+  await d.end();
+});
+
+test("a first page that fails is the whole file's failure, and the file is closed", async () => {
+  for (const [kind, why] of Object.entries({ locked: "locked", damaged: "corrupt", tooLarge: "tooLarge", unsupported: "unsupported", outOfTime: "unreadable", noRoom: "unreadable", failed: "unreadable" })) {
+    const d = document();
+    await d.start();
+    await d.asked[0].gives({ kind });
+    assert.equal(d.now().failure, why, kind);
+    assert.equal(d.asked.length, 1);
+    assert.equal(d.open, 0);
+    await d.end();
+  }
+  const d = document({ isMissing: true });
+  await d.start();
+  assert.equal(d.now().failure, "notFound");
+  await d.end();
+});
+
+test("no room in the app: the pages out of view go and the page is asked for once more, then it says so", async () => {
+  const d = document();
+  await d.start();
+  await d.readAll();
+  await d.look(5);
+  assert.equal(d.asked.at(-1).page, 5);
+  await d.asked.at(-1).gives({ kind: "noRoom" });
+  assert.deepEqual(d.numbers(), []);
+  assert.equal(d.asked.at(-1).page, 5);
+  await d.asked.at(-1).gives({ kind: "noRoom" });
+  assert.deepEqual(d.now().pages.get(5), { kind: "failure", failure: "unreadable" });
+  await d.end();
+});
+
+test("the file changes: every page is read again, the ones in view first, and a second change in a row gives it up", async () => {
+  const d = document();
+  await d.start();
+  await d.readAll();
+  await d.look(6);
+  appendFileSync(d.path, "more");
+  d.count = 8;
+  await d.asked.at(-1).gives();
+  assert.deepEqual(d.numbers(), [], "nothing of the content before");
+  assert.equal(d.now().failure, undefined);
+  assert.equal(d.asked.at(-1).page, 6);
+  await d.asked.at(-1).gives();
+  assert.equal(d.now().count, 8);
+  assert.deepEqual(d.numbers(), [6]);
+  appendFileSync(d.path, "more");
+  await d.asked.at(-1).gives();
+  assert.equal(d.now().failure, undefined, "a page was read in between");
+  appendFileSync(d.path, "more");
+  await d.asked.at(-1).gives();
+  assert.equal(d.now().failure, "unreadable");
+  assert.equal(d.open, 0);
+  await d.end();
+});
+
+test("the file changed and is shorter: the count is the new one, and the last page is read", async () => {
+  const d = document();
+  await d.start();
+  await d.readAll();
+  await d.look(10);
+  appendFileSync(d.path, "more");
+  await d.asked.at(-1).gives();
+  await d.asked.at(-1).gives({ kind: "noSuchPage", pages: 4 });
+  assert.equal(d.now().count, 4);
+  await d.look(4);
+  assert.equal(d.asked.at(-1).page, 4);
+  await d.end();
+});
+
+test("ended while a page is read, while the file opens, or while nothing is asked: all is let go and nothing more is told", async () => {
+  const during = document();
+  await during.start();
+  await during.asked[0].gives();
+  const told = during.states.length;
+  await during.end();
+  assert.equal(during.asked[1].signal.aborted, true);
+  assert.equal(during.states.length, told);
+
+  const opening = document();
+  const start = opening.start();
+  opening.reading.end();
+  await start;
+  await opening.end();
+  assert.equal(opening.asked.length, 0);
+
+  const idle = document({ count: 1 });
+  await idle.start();
+  await idle.readAll();
+  await idle.end();
+});
+
+test("a page that arrives as the showing ends is let go", async () => {
+  const d = document();
+  await d.start();
+  const given = d.asked[0].gives();
+  d.reading.end();
+  await given;
+  await d.end();
+  assert.equal(d.states.length, 0);
+});
+
+test("the hook: a render opens nothing again, a moved view is told, and removing it closes the file", async () => {
+  const d = document();
+  let state;
+  const Pages = ({ first, last }) => { state = usePagesReadBy(d.item, { first, last }, d.read); return null; };
+  let r;
+  // The effects run as an `act` ends, so what they start is waited for in one of its own.
+  const render = async change => { await act(async () => change()); await act(settle); };
+  await render(() => { r = create(h(Pages, { first: 1, last: 1 })); });
+  await act(() => d.asked[0].gives());
+  assert.equal(state.count, 12);
+  await render(() => r.update(h(Pages, { first: 1, last: 1 })));
+  assert.equal(d.opened, 1);
+  await render(() => r.update(h(Pages, { first: 7, last: 8 })));
+  assert.equal(d.asked.at(-1).page, 7);
+  await render(() => r.unmount());
+  assert.deepEqual({ held: d.held.size, open: d.open }, { held: 0, open: 0 });
+});
