@@ -1,0 +1,23 @@
+<svg viewBox="0 0 200 170" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="back" x2="0" y2="1">
+      <stop stop-color="#ffbb30"/>
+      <stop offset=".32" stop-color="#bf5701"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2=".13" y2="1">
+      <stop stop-color="#ffe794"/>
+      <stop offset=".28" stop-color="#ffcb41"/>
+      <stop offset=".87" stop-color="#ffa412"/>
+      <stop offset="1" stop-color="#f99209"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#ffed97"/>
+      <stop offset="1" stop-color="#ee7906"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" stroke="url(#edge)" stroke-width="2" d="M6 143V26Q6 11 21 11H64C80 11 76 26 96 26H179Q194 26 194 41V143Q194 159 179 159H21Q6 159 6 143Z"/>
+  <rect x="14" y="33" width="172" height="101" rx="10" fill="#cec2ad"/>
+  <rect x="13" y="36" width="174" height="101" rx="10" fill="#fff"/>
+  <path fill="url(#front)" stroke="url(#edge)" stroke-width="2" d="M2 61Q1 45 17 45H183Q199 45 198 61L193 145Q192 161 177 161H23Q8 161 7 145Z"/>
+  <path fill="none" stroke="#fff5bf" stroke-width="2" d="M4 56Q5 46 17 46H183Q195 46 196 56"/>
+</svg>

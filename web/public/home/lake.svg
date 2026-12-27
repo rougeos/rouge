@@ -1,0 +1,44 @@
+<svg viewBox="0 0 1440 800" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#151a37"/>
+      <stop offset=".3" stop-color="#3a507b"/>
+      <stop offset=".52" stop-color="#9696b1"/>
+      <stop offset=".73" stop-color="#ffc689"/>
+      <stop offset="1" stop-color="#273558"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#ffecbe" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#ffd9c0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="peak" x2=".06" y2="1">
+      <stop stop-color="#fbc7aa"/>
+      <stop offset=".19" stop-color="#8d87a5"/>
+      <stop offset="1" stop-color="#444969"/>
+    </linearGradient>
+    <linearGradient id="shore" x2="0" y2="1">
+      <stop stop-color="#3c4162"/>
+      <stop offset="1" stop-color="#171d3d"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#c9b4bb"/>
+      <stop offset=".45" stop-color="#636e94"/>
+      <stop offset="1" stop-color="#303860"/>
+    </linearGradient>
+    <pattern id="waves" width="93" height="15" patternUnits="userSpaceOnUse">
+      <path d="M2 3h50M36 11h54" stroke="#fff" stroke-opacity=".1"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1440V800H0Z"/>
+  <circle fill="url(#halo)" cx="1160" cy="280" r="211"/>
+  <circle fill="#fff3da" cx="1160" cy="280" r="50"/>
+  <path fill="url(#peak)" d="M0 400L121 359 169 387 334 311 547 442 647 428 806 522 915 514 1053 478 1135 487 1328 367 1440 345V800H0Z"/>
+  <path fill="#484c70" d="M0 453L125 387 188 421 239 405 334 311 327 340 307 371 366 383 390 427 517 460 687 581H0Z"/>
+  <path fill="#555479" d="M1440 405L1368 437 1328 367 1232 467 1194 472 1140 498 1070 493 867 590H1440Z"/>
+  <path fill="url(#shore)" d="M0 271C134 385 219 430 398 459S590 610 978 567 1281 489 1440 451V800H0Z"/>
+  <path fill="#131833" d="M0 418C112 453 190 551 312 550S610 571 762 598H0Z"/>
+  <path fill="url(#lake)" d="M0 595H1440V800H0Z"/>
+  <ellipse fill="url(#halo)" cx="1160" cy="601" rx="120" ry="222"/>
+  <path fill="url(#waves)" d="M0 595H1440V800H0Z"/>
+  <path fill="#11152c" d="M0 501L111 541 251 590 469 605 585 628 313 640 192 678 0 697ZM1440 484L1305 553 1107 577 993 601 1257 616 1440 665Z"/>
+</svg>

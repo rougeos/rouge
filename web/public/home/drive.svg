@@ -1,0 +1,43 @@
+<svg viewBox="0 0 380 340" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="steel">
+      <stop stop-color="#383952"/>
+      <stop offset=".04" stop-color="#a1a0ae"/>
+      <stop offset=".09" stop-color="#575875"/>
+      <stop offset=".15" stop-color="#242333"/>
+      <stop offset=".84" stop-color="#171723"/>
+      <stop offset=".95" stop-color="#353445"/>
+      <stop offset="1" stop-color="#161723"/>
+    </linearGradient>
+    <linearGradient id="top" x1=".12" y1="0" x2=".65" y2="1">
+      <stop stop-color="#9192a7"/>
+      <stop offset=".2" stop-color="#63657c"/>
+      <stop offset=".77" stop-color="#393a50"/>
+      <stop offset="1" stop-color="#222236"/>
+    </linearGradient>
+    <linearGradient id="light" x2=".45" y2="1">
+      <stop stop-color="#dedaee"/>
+      <stop offset="1" stop-color="#4a485e"/>
+    </linearGradient>
+    <linearGradient id="lock" x2="0" y2="1">
+      <stop stop-color="#eeeef9"/>
+      <stop offset="1" stop-color="#a1a0bc"/>
+    </linearGradient>
+    <pattern id="grain" width="2" height="2" patternUnits="userSpaceOnUse">
+      <path stroke="#fff" stroke-opacity=".07" d="M0 0H2"/>
+    </pattern>
+  </defs>
+  <g transform="rotate(-15 190 170)">
+    <path d="M190 90V-20Q190 -84 277 -79" stroke="url(#steel)" stroke-width="15" fill="none"/>
+    <rect x="172" y="23" width="36" height="58" fill="url(#steel)" rx="7"/>
+    <rect x="103" y="68" width="174" height="230" rx="29" fill="url(#steel)"/>
+    <rect x="104" y="60" width="172" height="230" rx="28" fill="url(#top)" stroke="url(#light)" stroke-width="2"/>
+    <rect x="104" y="60" width="172" height="230" rx="28" fill="url(#grain)"/>
+    <path d="M177 167V156A13 13 0 0 1 203 156V167" fill="none" stroke="url(#lock)" stroke-width="6"/>
+    <rect x="168" y="163" width="44" height="36" fill="url(#lock)" rx="8"/>
+    <path d="M190 177V185" stroke="#48495e" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="190" cy="267" r="5" fill="#0f1222"/>
+    <circle cx="190" cy="267" r="3.5" fill="#4cfcbd"/>
+    <circle cx="190" cy="267" r="9" fill="#5cffeb" opacity=".16"/>
+  </g>
+</svg>

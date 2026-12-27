@@ -1,0 +1,55 @@
+<svg viewBox="0 0 1600 960" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="sky" cx="63%" cy="42%" r="76%">
+      <stop stop-color="#fffbe5"/>
+      <stop offset=".32" stop-color="#ffda85"/>
+      <stop offset=".64" stop-color="#ffac37"/>
+      <stop offset="1" stop-color="#d54d0e"/>
+    </radialGradient>
+    <linearGradient id="silk" x1="0" y1=".8" x2=".7" y2="0">
+      <stop stop-color="#b34a05"/>
+      <stop offset=".4" stop-color="#ff9408"/>
+      <stop offset=".68" stop-color="#ffcb47"/>
+      <stop offset="1" stop-color="#fff3b7"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1=".1" y1="0" x2=".28" y2="1">
+      <stop stop-color="#ffea8a"/>
+      <stop offset=".15" stop-color="#ffb222"/>
+      <stop offset=".38" stop-color="#f66704"/>
+      <stop offset=".72" stop-color="#932607"/>
+      <stop offset="1" stop-color="#45111a"/>
+    </linearGradient>
+    <linearGradient id="shadow" x1=".65" y1="0" x2=".48" y2="1">
+      <stop stop-color="#ffb228"/>
+      <stop offset=".24" stop-color="#da450b"/>
+      <stop offset=".7" stop-color="#65111b"/>
+      <stop offset="1" stop-color="#240b1b"/>
+    </linearGradient>
+    <linearGradient id="light" x1=".4" y1=".7" x2=".18" y2=".04">
+      <stop stop-color="#cc3100"/>
+      <stop offset=".5" stop-color="#ff8e00"/>
+      <stop offset=".91" stop-color="#ffd448"/>
+      <stop offset="1" stop-color="#fff5c4"/>
+    </linearGradient>
+    <linearGradient id="ember" x2=".2" y2="1">
+      <stop stop-color="#ffab21"/>
+      <stop offset=".4" stop-color="#e94d06"/>
+      <stop offset="1" stop-color="#872108"/>
+    </linearGradient>
+    <pattern id="lines" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(68)">
+      <path stroke="#fff5cc" stroke-opacity=".18" d="M0 0V8"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v960H0z"/>
+  <path fill="url(#silk)" d="M0 348C611 61 1004 557 1600 12V960H0Z"/>
+  <path fill="url(#ridge)" stroke="#ffedaf" stroke-width="2" d="M-4 71C341 127 313 480 824 423S1370 97 1604 205V965H-4Z"/>
+  <path fill="url(#shadow)" d="M0 132C271 177 367 624 941 420S1321 137 1600 315V960H0Z"/>
+  <path fill="url(#light)" stroke="#fff4be" stroke-width="2" d="M-4 892C418 457 1037 875 1604 59V965H-4Z"/>
+  <path fill="url(#ember)" d="M0 937C478 487 1243 915 1600 157V960H0Z"/>
+  <path fill="url(#ridge)" d="M1600 335C1272 914 676 757 325 960H1600Z"/>
+  <path fill="url(#shadow)" stroke="#ffbd56" stroke-width="2" d="M1604 512C1456 778 1045 884 718 965H1604Z"/>
+  <path fill="url(#silk)" stroke="#fff4ae" stroke-width="2" d="M-4 334C183 885 615 641 1036 965H-4Z"/>
+  <path fill="url(#lines)" d="M0 334C183 885 615 641 1036 960H0Z"/>
+  <path fill="url(#ridge)" d="M0 512C233 868 539 737 911 960H0Z"/>
+  <path fill="url(#shadow)" d="M0 665C142 887 499 845 637 960H0Z"/>
+</svg>
