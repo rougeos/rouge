@@ -10,7 +10,7 @@
 // plays (`sound.levels`) is not in it.
 import { useMemo } from "react";
 import { useLiveQuery } from "@rouge-kit/live-query";
-import { controller } from "@rouge-kit/react";
+import { controller, notifyOnNextCommit } from "@rouge-kit/react";
 import { current, sound, watch, type SoundOutput, type SystemValue } from "@rouge-kit/system";
 import { memoryTable } from "./index.ts";
 
@@ -55,6 +55,10 @@ function follow(): void {
   watch(sound.output, write);
   // What it says now, before it has changed.
   write();
+  // Once more when the frame is on screen, and never before: the way from a write to its readers costs
+  // a few milliseconds more the first time it is taken, and a change of the volume is not to be that
+  // time. Where nothing has changed, no reader is told.
+  void notifyOnNextCommit().then(write);
 }
 
 //
