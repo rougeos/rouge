@@ -63,7 +63,8 @@ def settled(a):
 
 
 def forget(a):
-    a.inspect.act("do-forget")
+    # A window shortcut: nothing behind the dialog can be pressed.
+    key("ctrl+f")
     is_out(a, "heard", "nothing")
 
 

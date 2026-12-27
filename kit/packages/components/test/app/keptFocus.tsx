@@ -76,6 +76,12 @@ const App: FC = () => {
       if (other.current) native.focus(other.current);
       return;
     }
+    if (e.cmd && e.key === "f") {
+      setHeard([]);
+      setField("");
+      setArea("");
+      return;
+    }
     hear(`window:${e.cmd ? "cmd+" : ""}${e.key}`);
   }), []);
 
@@ -102,7 +108,6 @@ const App: FC = () => {
       <Out id="field" value={field || "empty"} />
       <Out id="area" value={area || "empty"} />
       <Out id="heard" value={heard.join(",") || "nothing"} />
-      <Button testID="do-forget" onPress={() => { setHeard([]); setField(""); setArea(""); }}>Forget</Button>
       {isOpen ? (
         <Dialog title="Send" testID="dialog" isWide onConfirm={() => hear("confirm")} onCancel={() => close("cancel")}>
           <TextInput testID="field" label="Field" value={field} isDisabled={isOff} onChange={setField} onSubmit={sendField} />
