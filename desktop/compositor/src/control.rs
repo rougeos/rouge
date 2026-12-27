@@ -208,6 +208,8 @@ enum Request {
     /// of it, cut to the output (a check sampling frames quickly).
     Picture { rect: Option<[i32; 4]>, output: Option<String> },
     Frames { output: Option<String> },
+    /// The speed trial's (stamps.rs): each pass's times and counts since last asked.
+    Stamps,
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
     FrameCost { mode: Option<String>, age: Option<usize>, output: Option<String> },
@@ -1172,6 +1174,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::Stamps => {
+            let (names, rows) = crate::stamps::take();
+            json!({"ok": true, "names": names, "rows": rows})
+        }
         Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {
             Ok(screen) => state.frame_cost(screen, mode.as_deref(), age),
             Err(e) => json!({"ok": false, "error": e}),

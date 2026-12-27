@@ -59,6 +59,7 @@ mod pace;
 mod pasted;
 mod schedule;
 mod speed;
+mod stamps;
 mod screens;
 mod scroll;
 mod session;

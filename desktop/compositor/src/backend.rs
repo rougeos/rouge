@@ -916,11 +916,13 @@ impl Comp {
         if !self.pass_draws(screen) {
             return;
         }
+        crate::stamps::begin();
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);
         let input = scene_input!(self, screen, pointer);
         crate::cost::step(input.cost, "scene input", t);
+        crate::stamps::lap(crate::stamps::INPUT);
         let Backend::Headless(h) = &mut self.backend else { return };
         let head = head_of(&mut h.heads, screen);
         let age = head.age;
@@ -934,6 +936,7 @@ impl Comp {
                 is_measured = times.is_some();
                 let from = Instant::now();
                 let mut c = compose_gles(renderer, &input, &mut head.shrink, true);
+                crate::stamps::lap(crate::stamps::COMPOSE);
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
@@ -945,11 +948,14 @@ impl Comp {
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    crate::stamps::lap(crate::stamps::BIND);
                     let r = head.damage.render_output(renderer, &mut target, age, elems, BG).map_err(|e| format!("{e:?}"))?;
+                    crate::stamps::lap(crate::stamps::RENDER);
                     // When the card is done with it, asked only where it is measured.
                     if is_measured || is_told {
                         fence = r.sync.export();
                     }
+                    crate::stamps::lap(crate::stamps::EXPORT);
                     Ok::<_, String>((damaged(r.damage), r.states))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
@@ -992,6 +998,11 @@ impl Comp {
             }
             _ => Err("the buffer is not the renderer's".to_string()),
         } };
+        if crate::stamps::is_planted() && let HeadlessGfx::Gles { renderer, .. } = &mut h.gfx {
+            // SAFETY: the context is current.
+            let _ = renderer.with_context(|gl| unsafe { gl.Flush() });
+        }
+        crate::stamps::end();
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         head.age = if result.is_ok() { 1 } else { 0 };
         self.screens[screen].frames.sharp = head.shrink.sharp_seen();

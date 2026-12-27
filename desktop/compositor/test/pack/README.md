@@ -53,4 +53,14 @@ and whether the step timers can be believed where blurs share their steps (`thir
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
 how often goes by the number of hand-overs.
 
+`./run.sh --fourth` (under four minutes) reads each pass by its own stamps (src/stamps.rs):
+wall and processor time of the thread, of each part of the pass and of the blurs; every kind of
+call to the card with its time, inside the pass and between passes, counted by a copy of Smithay
+made for this build alone (test/stamps); render passes as those calls show them (a driver may join
+or split them otherwise). The long passes (over 1.2 ms past the middle one) are set against the
+others, with how far apart they are (`fourth.txt`; each pass in `fourth.json`). The everyday scene
+at both screen sizes, three windows all drawing, one window with no blur, and the everyday one
+once more with a second compositor drawing on the card beside it. One run with the stamps off is
+in it: the counting calls are in the build all the same.
+
 The last scene reads what the trial's own telling of the fence costs, with and without.

@@ -2018,6 +2018,7 @@ where
             entry.stirred.stir(t0);
         }
         cache.stats.find_us += finding.elapsed().as_secs_f64() * 1e6;
+        crate::stamps::blur(1, finding.elapsed().as_secs_f64() * 1e6);
         let moves = entry.last.is_some_and(|last| last != at);
         if moves {
             entry.moved_at = Some(t0);
@@ -2893,6 +2894,9 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
     };
     stats.behind_us += drawing.elapsed().as_secs_f64() * 1e6;
     stats.elements_us += ELEMENTS_NS.get() as f64 / 1e3;
+    crate::stamps::blur(0, 1.0);
+    crate::stamps::blur(2, drawing.elapsed().as_secs_f64() * 1e6);
+    crate::stamps::blur(3, ELEMENTS_NS.get() as f64 / 1e3);
     if let Some(t) = &times {
         t.end_on(r, CardStep::Behind);
     }
@@ -2934,6 +2938,7 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
     let filtering = Instant::now();
     let filtered = filter(r, &p, &draws, fail);
     stats.filter_us += filtering.elapsed().as_secs_f64() * 1e6;
+    crate::stamps::blur(4, filtering.elapsed().as_secs_f64() * 1e6);
     drop(draws);
     mark(Part::Filter);
     // Pictures of a chain that failed may not all have been looked at: made again.

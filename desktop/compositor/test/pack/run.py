@@ -53,6 +53,13 @@ SHARING = [(f"sharing-{n}blur-{size[0]}", 1, 0, 0, size, n) for size in (SMALL, 
 OURS = [(f"ours-{n}w-{b}blur-{size[0]}", n, 0, b, size) for n, b, size in
         [(n, b, LARGE) for b in (0, 1) for n in (1, 3, 6)] + [(3, 1, SMALL)]]
 SIDEBAR = 220
+# `--fourth`: scene, then its turns as (how long in --seconds, stamps, a load on the card).
+FOURTH = [
+    (("every-6w-2560", 1, 5, 1, SMALL), [(2.5, True, False)]),
+    (("every-6w-5120", 1, 5, 1, LARGE), [(2, False, False), (2.5, True, False), (2.5, True, True), (2, False, False)]),
+    (("cut-3w-5120", 3, 0, 1, LARGE), [(2.5, True, False)]),
+    (("none-1w-5120", 1, 0, 0, LARGE), [(5, True, False)]),
+]
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -125,7 +132,7 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True, glass=0, alpha=False, scale=2, colors=COLORS):
+    def __init__(self, scene, kind, fences=True, glass=0, alpha=False, scale=2, colors=COLORS, stamps=False):
         _, self.drawing, still, blur, size = scene[:5]
         self.kind, self.scale = kind, scale
         self.window = (size[0] // 2 * 25 // 32, size[1] // 2 * 7 // 8)
@@ -142,6 +149,8 @@ class Desktop:
                "ROUGE_COMPOSITOR_LOG": "warn,smithay::backend::renderer::gles=info"}
         if fences:
             env["ROUGE_COMPOSITOR_TEST_FENCES"] = "1"
+        if stamps:
+            env["ROUGE_STAMPS"] = "1"
         self.apps, self.logs, self.told = [], [], ""
         self.comp, self.ctl, cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
                                                        ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe} --connect {path}"))
@@ -590,6 +599,91 @@ def one_timer(scene, kind, seconds, clocks):
     return {"scene": f"timers-{scene[0]}", "runs": [], "one": one, "steps": steps}
 
 
+def middle(values):
+    return statistics.median(values) if values else 0.0
+
+
+def mean(values):
+    return statistics.fmean(values) if values else 0.0
+
+
+def reading(rows, run, clocks):
+    """The passes' stamps: the long ones (over 1.2 ms past the middle one) against the others,
+    how far apart the long ones are, and what that many passes hold of each count."""
+    walls = [r["wall_us"] for r in rows]
+    for r in rows:
+        r["long"] = r["wall_us"] > middle(walls) + 1200
+        a, b = r["start_ms"], r["start_ms"] + r["wall_us"] / 1000
+        for what in ("card", "cpu"):
+            got = [s[what] for t, s in clocks.samples if a - 10 <= t <= b + 10 and what in s]
+            r[f"{what}_mhz"] = max(got, default=None)
+    long, others = [r for r in rows if r["long"]], [r for r in rows if not r["long"]]
+    at = [i for i, r in enumerate(rows) if r["long"]]
+    gaps = [b - a for a, b in zip(at, at[1:])]
+    say(f"    the pass by its stamps, ms: {four(w / 1000 for w in walls)}; this thread's processor "
+        f"{four(r['cpu_us'] / 1000 for r in rows)}")
+    say(f"    long passes {len(long)} of {len(rows)}; apart, passes: middle {middle(gaps):.1f}, "
+        + (f"{min(gaps)}-{max(gaps)}" if gaps else "not told"))
+    say("    the mean of a pass, long / others (what is nought in both is left out):")
+    skip = ("start_ms", "long", "core_begin", "core_end", "card_mhz", "cpu_mhz")
+    cells = []
+    for name in (n for n in rows[0] if n not in skip):
+        a, b = mean([r[name] for r in long]), mean([r[name] for r in others])
+        if a >= 0.005 or b >= 0.005:
+            cells.append(f"{name} {a:.1f}/{b:.1f}")
+    for i in range(0, len(cells), 6):
+        say("      " + ", ".join(cells[i:i + 6]))
+    say(f"    moved to another core in a pass: long {sum(r['core_begin'] != r['core_end'] for r in long)}, "
+        f"others {sum(r['core_begin'] != r['core_end'] for r in others)}; MHz (middle) long / others: card "
+        + " / ".join(f"{middle([r['card_mhz'] for r in s if r['card_mhz']]):.0f}" for s in (long, others))
+        + ", CPU " + " / ".join(f"{middle([r['cpu_mhz'] for r in s if r['cpu_mhz']]):.0f}" for s in (long, others)))
+    per = {"render passes": ("passes", "between_passes"), "flushes": ("flush_n", "between_flush_n"),
+           "finishes": ("finish_n", "between_finish_n"), "syncs made": ("sync_make_n", "between_sync_make_n")}
+    total = {k: mean([r[a] + r[b] for r in rows]) for k, (a, b) in per.items()}
+    say("    a pass with what came before it: " + ", ".join(f"{k} {v:.2f}" for k, v in total.items()))
+    if gaps:
+        say("    in the middle gap: " + ", ".join(f"{k} {v * middle(gaps):.0f}" for k, v in total.items()))
+
+
+def stamped(scene, seconds, kind, clocks, stamps, load=False):
+    busy = Desktop(("load", 1, 0, 0, SMALL), kind) if load else None
+    try:
+        d = Desktop(scene, kind, glass=SIDEBAR, alpha=True, stamps=stamps)
+        try:
+            asked(d.ctl, cmd="stamps")
+            run = watch(d, seconds)
+            got = asked(d.ctl, cmd="stamps")
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+        finally:
+            d.close()
+    finally:
+        if busy:
+            busy.close()
+    passes = run["passes"]
+    say(f"\n  stamps {'on' if stamps else 'off'}{', with a second compositor loading the card' if load else ''}: {len(passes)} passes")
+    if bool(got["rows"]) != stamps:
+        say(f"  THE STAMPS ARE NOT AS MEANT in {scene[0]}: {len(got['rows'])} rows")
+    if len(passes) < 20:
+        raise RuntimeError(f"only {len(passes)} passes: not measured")
+    say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+    say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+    rows = [dict(zip(got["names"], row)) for row in got["rows"]]
+    if rows:
+        reading(rows, run, clocks)
+    run.update(stamps=stamps, load=load, rows=rows)
+    return run
+
+
+def fourth(plan, kind, seconds, clocks):
+    """The fourth trial (T1803): one scene, its runs in turn."""
+    scene, turns = plan
+    say(f"\n== {scene[0]}: {scene[1] + scene[2]} windows as ours and the dock{'' if scene[3] else ' with no blur'}, "
+        f"{scene[1]} drawing; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = [stamped(scene, seconds * long, kind, clocks, stamps, load) for long, stamps, load in turns]
+    return {"scene": scene[0], "runs": runs}
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -635,6 +729,7 @@ def main():
     ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
     ap.add_argument("--ours", action="store_true", help="windows as our apps make them against plain ones")
     ap.add_argument("--third", action="store_true", help="the everyday scene, cut 1 by turns, and the timers")
+    ap.add_argument("--fourth", action="store_true", help="each pass's stamps: processor time, calls, render passes")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -658,15 +753,18 @@ def main():
     elif a.third:
         wanted = [(third, s) for s in THIRD] + [(one_timer, s) for s in SHARING if s[5] == 8]
         a.seconds = min(a.seconds, 6.0)
+    elif a.fourth:
+        a.seconds = min(a.seconds, 6.0)
+        wanted = [(fourth, s) for s in FOURTH]
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
-    wanted = [(f, s) for f, s in wanted if a.only in (s[0] if f is not fences else "fences")]
+    wanted = [(f, s) for f, s in wanted if a.only in (s[0][0] if f is fourth else s[0] if f is not fences else "fences")]
     everything, failed = [], 0
     for how, scene in wanted:
         try:
             everything.append(how(scene, a.windows, a.seconds, clocks))
         except (RuntimeError, KeyError, OSError, AssertionError) as e:
-            say(f"\n== {scene[0]}: NOT MEASURED: {e}")
+            say(f"\n== {scene[0][0] if how is fourth else scene[0]}: NOT MEASURED: {e}")
             where = traceback.extract_tb(e.__traceback__)[-1]
             say(f"    at {os.path.basename(where.filename)}:{where.lineno}; the compositor's last lines:")
             for line in getattr(Desktop, "last_said", []):
@@ -682,7 +780,7 @@ def main():
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "ours" if a.ours else "third" if a.third else "report"
+    name = "sharing" if a.sharing else "ours" if a.ours else "third" if a.third else "fourth" if a.fourth else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
     with open(os.path.join(OUT, f"{'all' if name == 'report' else name}.json"), "w") as f:
