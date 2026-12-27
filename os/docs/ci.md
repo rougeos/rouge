@@ -263,7 +263,8 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
-| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest |
+| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.5 GB (task T2107; its export prints what each element adds) | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest |
+| Our large elements | `own-ARCH-blobs-<hash of their BuildStream keys>` (`os/tools/ci-blobs-key`) | the firmware and, on x86_64, Nvidia's user space (`own-elements ... blobs`), 1.1 GB unpacked on x86_64; a branch that changes neither saves none | when the key missed, and both are in the local cache |
 | Our kernel | `own-ARCH-kernel-<hash of what builds it>`, or with `-partial-<run>-<attempt>` as above (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed, also after a build step that failed or ran out of time |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
 | The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |

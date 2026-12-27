@@ -1,0 +1,16 @@
+#!/bin/bash
+# The name of the cache entry of our large elements (os/tools/own-elements,
+# blobs; task T2107): made of BuildStream's own keys of those elements, so
+# that it moves exactly when one of them does. Prints BLOBS_KEY=..., for
+# $GITHUB_ENV. Needs podman, as os/tools/bst does.
+#
+#   os/tools/ci-blobs-key ARCH KERNEL ACCOUNTS
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+arch="$1"; kernel="$2"; accounts="$3"
+mapfile -t elements < <("${here}/own-elements" "${arch}" "${kernel}" "${accounts}" blobs)
+keys="$(sudo -E "${here}/bst" --option arch "${arch}" --option kernel "${kernel}" --option accounts "${accounts}" \
+  show --deps none --format '%{full-key}' "${elements[@]}" | { grep -E '^[0-9a-f]{64}$' || true; })"
+[ "$(grep -c . <<<"${keys}")" -eq "${#elements[@]}" ] \
+  || { echo "ci-blobs-key: no key for each of ${elements[*]}: ${keys}" >&2; exit 1; }
+echo "BLOBS_KEY=own-${arch}-blobs-$(sha256sum <<<"${keys}" | cut -c1-20)"
