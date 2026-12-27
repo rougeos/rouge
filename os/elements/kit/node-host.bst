@@ -100,6 +100,10 @@ variables:
 environment:
   MAXJOBS: '%{max-jobs}'
   CARGO_HOME: '%{build-root}/.cargo-home'
+  # Cargo would remove the symbols as it links, and no copy would hold them.
+  # Left in, BuildStream's strip step moves them to the element's debug files,
+  # which no image has, so that a crash's offsets can be named (T1888).
+  CARGO_PROFILE_RELEASE_STRIP: 'none'
 
 environment-nocache:
 - MAXJOBS
