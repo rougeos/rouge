@@ -74,6 +74,14 @@ Each entry says what changed, and one of:
 - **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
   reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
   person's language as before.
+- **Act: keep an app's window state in `LiveDb.openState`, so that it is saved on a full disk** (T2063,
+  D554). Which state belongs there: what may be lost with the machine (windows, open folders, panel
+  sizes). Settings and drafts do not: they stay in `data/`, with their history.
+  - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
+    with its state in memory.
+  - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
+  - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
+  - The rules: [app-structure.md](app-structure.md), "The app's small state".
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
