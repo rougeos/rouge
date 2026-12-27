@@ -283,7 +283,7 @@ class Judged(Fresh):
                 self.assertEqual(json.load(f)[0]["host"], host)
         self.assertFalse(passed)
         self.assertIn("over its limit of 10 s", evidence.splitlines()[0])
-        self.assertIn("0.40 s before and 0.50 s after", evidence.splitlines()[0])
+        self.assertIn(P.request_times.speed(host), evidence.splitlines()[0])
 
     def test_a_job_that_saw_no_machine_fails(self):
         self.assertEqual(P.judge()[0], ["no machine was seen: nothing was timed"])

@@ -25,9 +25,9 @@ import time
 
 # The fixed piece of computing: this many turns of a loop, one thread.
 TURNS = 3_000_000
-# What it takes on a hosted runner, in seconds, to be read from the runs'
-# times files (`host`); until then the seconds are printed with no comparison.
-USUAL = None
+# What it takes on a hosted runner, in seconds: the middle of 70 readings in 35
+# parts of two runs, 2026-12-26, all between 0.09 and 0.19.
+USUAL = 0.15
 # The reading at the start of the part under way.
 BEFORE = None
 
@@ -133,13 +133,10 @@ def host_end():
     return {"before": round(seconds, 3), "after": round(compute(), 3), "steal": steal}
 
 
-def speed(host, usual=None):
-    """What is said of the machine beside a time over its limit."""
-    usual = USUAL if usual is None else usual
+def speed(host):
+    """What `host` says of the machine, in words."""
     steal = "" if host["steal"] is None else f", {host['steal']} % of its time taken away"
-    if usual:
-        return f"the machine was {max(host['before'], host['after']) / usual:.1f} times slower than usual{steal}"
-    return f"the machine's fixed computing took {host['before']:.2f} s before and {host['after']:.2f} s after{steal}"
+    return f"the machine's fixed computing took {max(host['before'], host['after']) / USUAL:.1f} times its usual time{steal}"
 
 
 class Box:

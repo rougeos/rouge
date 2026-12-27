@@ -1,12 +1,11 @@
 ---
 id: T1557
 title: Accounts: a sign-in does not wait for the resize of another person's folder
-status: in-progress
+status: done
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-27T03:05Z
-blocked: the eighth joint branch on main: its second full run is under way
+updated: 2026-12-27T03:55Z
 parent: T1117
 ---
 
@@ -22,9 +21,9 @@ It touches files that the joint branch changes, so it starts after that has land
 
 ## Done when
 
-- [ ] Measured: the slowest sign-in, sign-out and creation on a nearly full disk while another person's folder is being resized
-- [ ] A request somebody waits for goes before a resize that nobody waits for
-- [ ] A test of that case, held to the same limits as the others
+- [x] Measured: the slowest sign-in, sign-out and creation on a nearly full disk while another person's folder is being resized
+- [x] A request somebody waits for goes before a resize that nobody waits for
+- [x] A test of that case, held to the same limits as the others
 
 ## Log
 
@@ -52,3 +51,12 @@ It touches files that the joint branch changes, so it starts after that has land
   - Two unit tests of the account service no longer depend on how busy the machine is: 100 repeats, none failed.
 - 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
 - 2026-12-27T03:05Z blocked: the eighth joint branch on main: its second full run is under way
+- 2026-12-27T03:55Z unblocked
+- 2026-12-27T03:55Z checked: Measured: the slowest sign-in, sign-out and creation on a nearly full disk while another person's folder is being resized
+- 2026-12-27T03:55Z checked: A request somebody waits for goes before a resize that nobody waits for
+- 2026-12-27T03:55Z checked: A test of that case, held to the same limits as the others
+- 2026-12-27T03:55Z done
+
+## Result
+
+On main with the eighth joint branch. On a nearly full disk, with another person's folder being resized, the resize stops for whoever waits: the image test (GB9) holds a sign-in, a sign-out and a creation to the same limits as the others.
