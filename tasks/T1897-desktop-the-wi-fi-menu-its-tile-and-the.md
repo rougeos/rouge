@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:30Z
+updated: 2026-12-27T02:53Z
 parent: T193
 ---
 
@@ -38,3 +38,4 @@ It begins when the base's interface is written down.
 - 2026-12-27T02:29Z assigned: t1897-network
 - 2026-12-27T02:30Z started
 - 2026-12-27T02:30Z Read the interface and the package. Branch kit/t1897-network from main. Plan of piece 1 sent to kit-coordinator; waiting for a yes before code.
+- 2026-12-27T02:53Z Piece 1 written and pushed (f2a9b0bcf): network data in @rouge-kit/system, stand-in, 21 tests; 100 clean rounds on the Mac; 25 of 26 faults seen red there (the stale-watch one needs Linux). Hosted job gh-52047102898 runs it on Linux.

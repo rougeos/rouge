@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:50Z
+updated: 2026-12-27T02:53Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ T662's item isn't shipped with two apps in it before this is done.
   - The system's own menu on macOS says each heading as an item that cannot be chosen, in its place above its rows. So nothing is needed there.
   - Not done: a real screen reader has not been heard, on either system. Only arm64 was run; the change is not specific to an architecture.
   - It merges with main at 0021555bb without a conflict. Ready for the coordinator's review and landing.
+- 2026-12-27T02:53Z The coordinator read the change and the run: accepted. It lands with the thirty-seventh build.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:41Z
+updated: 2026-12-27T02:53Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -42,6 +42,7 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-27T02:07Z agent, state: seen
 - 2026-12-27T02:08Z agent, state: Read. A numbered list will start at any number you type: working on it
 - 2026-12-27T02:18Z agent, state: needs a rebuild: numbered lists that start at any number are written and being tested. Open Preview will not start until iteration 3 is posted; a preview that is already open keeps working
+- 2026-12-27T02:53Z agent, state: rebuilding now, about 7 minutes: iteration 3 follows when it is there
 
 ## Done when
 
