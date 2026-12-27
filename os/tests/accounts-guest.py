@@ -2078,12 +2078,12 @@ def _emptied(user):
 
 
 def _shrinking():
-    """Whether a `btrfs` program is resizing a folder now."""
+    """Whether a resizer of the service's (`rouge-accounts resize`) is at work."""
     for p in os.listdir("/proc"):
         if p.isdigit():
             try:
                 with open(f"/proc/{p}/cmdline", "rb") as f:
-                    if b"\0filesystem\0resize\x001:" in f.read():
+                    if f.read().startswith(b"rouge-accounts\0resize\0"):
                         return True
             except OSError:
                 continue
