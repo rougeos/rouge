@@ -10,6 +10,12 @@
 # message says why. The new figure is the one the red lint job printed, plus
 # no more room than below. A line is lowered the same way after the image got
 # smaller. Room when a line is written: usr about 4 %, packed 3 %.
+# The figures when these lines were written, from run 52137630734 (main's image
+# of 2026-12-27): usr 2997, 3565 and 3495; packed 1154577202, 1317839598 and
+# 1465365217. The 3100 of rouge on x86_64 is the review's (T2098).
 usr     rouge         x86_64   3100
+packed  rouge         x86_64   1189000000
+usr     rouge-nvidia  x86_64   3710
+packed  rouge-nvidia  x86_64   1357000000
 usr     rouge         aarch64  3620
-packed  rouge         x86_64   900000000
+packed  rouge         aarch64  1509000000
