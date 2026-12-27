@@ -228,6 +228,76 @@ fn read_in(dir: &OwnedFd, file: &str) -> io::Result<String> {
     Ok(s)
 }
 
+/// All that the guard reads and writes: a test gives it a kernel of its own.
+pub trait Kernel {
+    fn people(&self) -> Vec<u32>;
+    fn units(&self, uid: u32) -> Vec<Unit>;
+    fn is_frozen(&self, unit: &Unit) -> io::Result<bool>;
+    fn populated(&self, unit: &Unit) -> io::Result<bool>;
+    fn bytes(&self, unit: &Unit) -> io::Result<u64>;
+    fn freeze(&self, unit: &Unit, frozen: bool) -> io::Result<()>;
+    fn kill(&self, unit: &Unit) -> io::Result<()>;
+    /// Whether the person's slice is known to be gone, not only not seen.
+    fn slice_gone(&self, uid: u32) -> bool;
+    /// The list of what is paused, if there is one.
+    fn load(&self) -> io::Result<Option<String>>;
+    /// Replace the list, or remove it.
+    fn store(&self, list: Option<&str>) -> io::Result<()>;
+    /// Put aside a list that could not be read in full.
+    fn set_aside(&self, list: &str);
+}
+
+/// The running system: the control groups and the list's file.
+pub struct Host {
+    pub tree: Tree,
+    pub list: PathBuf,
+}
+
+impl Kernel for Host {
+    fn people(&self) -> Vec<u32> {
+        self.tree.people()
+    }
+    fn units(&self, uid: u32) -> Vec<Unit> {
+        self.tree.units(uid)
+    }
+    fn is_frozen(&self, u: &Unit) -> io::Result<bool> {
+        self.tree.is_frozen(u.uid, &u.path, u.id)
+    }
+    fn populated(&self, u: &Unit) -> io::Result<bool> {
+        self.tree.populated(u.uid, &u.path, u.id)
+    }
+    fn bytes(&self, u: &Unit) -> io::Result<u64> {
+        self.tree.bytes(u.uid, &u.path, u.id)
+    }
+    fn freeze(&self, u: &Unit, frozen: bool) -> io::Result<()> {
+        self.tree.freeze(u.uid, &u.path, u.id, frozen)
+    }
+    fn kill(&self, u: &Unit) -> io::Result<()> {
+        self.tree.kill(u.uid, &u.path, u.id)
+    }
+    fn slice_gone(&self, uid: u32) -> bool {
+        fs::metadata(self.tree.root.join(format!("user.slice/user-{uid}.slice"))).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    }
+    fn load(&self) -> io::Result<Option<String>> {
+        match fs::read_to_string(&self.list) {
+            Ok(t) => Ok(Some(t)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+    fn store(&self, list: Option<&str>) -> io::Result<()> {
+        let Some(text) = list else {
+            return fs::remove_file(&self.list).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+        };
+        let tmp = self.list.with_extension("new");
+        fs::write(&tmp, text)?;
+        fs::rename(tmp, &self.list)
+    }
+    fn set_aside(&self, list: &str) {
+        let _ = fs::write(self.list.with_extension("bad"), list);
+    }
+}
+
 /// Whether an error says that the control group is no longer there, and not
 /// only that it could not be looked at just now.
 pub fn is_gone(e: &io::Error) -> bool {

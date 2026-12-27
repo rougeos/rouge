@@ -85,7 +85,7 @@ pub struct Reading {
 
 /// The price of the moment: the bytes of memory that a byte going into zram
 /// costs now, from 0 to 1.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Price {
     /// `Reading::swapped` at earlier looks.
     seen: VecDeque<(Duration, u64, u64)>,
@@ -123,7 +123,7 @@ pub fn room(r: &Reading, now: f64) -> u64 {
 }
 
 /// The share of the last `STALL_WINDOW` in which everything was stalled.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Stall {
     seen: VecDeque<(Duration, u64)>,
 }
@@ -187,6 +187,8 @@ pub enum Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Over {
     Room,
+    /// The last paused unit left by itself.
+    Empty,
     WentOn,
     Ended,
     SignedOut,
@@ -194,7 +196,7 @@ pub enum Over {
 
 /// The rule's memory between looks: the stall's window, the minute after
 /// "go on", and when the next look is due.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Judge {
     stall: Stall,
     price: Price,
@@ -203,13 +205,21 @@ pub struct Judge {
     deaf_until: Duration,
     /// When a look last found memory short.
     short: Option<Duration>,
+    /// No look before this, whatever fires or is ordered.
+    hold: Duration,
 }
 
 impl Judge {
+    #[cfg(test)]
+    pub fn fingerprint(&self, at: Duration) -> String {
+        let left = |t: Duration| t.saturating_sub(at).as_millis();
+        format!("{} {} {} {}", left(self.next), left(self.cool_until), left(self.deaf_until), left(self.hold))
+    }
+
     /// Whether to look now: the interval is over, or the kernel's trigger
     /// fired. Anything else that wakes the loop is no reason.
     pub fn due(&self, at: Duration, fired: bool) -> bool {
-        fired || at >= self.next
+        at >= self.hold && (fired || at >= self.next)
     }
 
     pub fn wait(&self, at: Duration) -> Duration {
@@ -222,7 +232,7 @@ impl Judge {
     }
 
     pub fn listens(&self, at: Duration) -> bool {
-        at >= self.deaf_until
+        at >= self.deaf_until && at >= self.hold
     }
 
     /// The room and the stall's share of a reading; without one, or without
@@ -251,7 +261,7 @@ impl Judge {
 
     /// An order changed what is paused.
     pub fn ordered(&mut self, at: Duration) {
-        self.next = at + AFTER_ORDER;
+        self.next = (at + AFTER_ORDER).max(self.hold);
     }
 
     /// "Go on" ended the pause: the limits are halved for a while, and the
@@ -267,7 +277,8 @@ impl Judge {
     /// the whole limits.
     pub fn ended(&mut self, at: Duration) {
         self.stall = Stall::default();
-        self.next = at + AFTER_END;
+        self.hold = at + AFTER_END;
+        self.next = self.hold;
     }
 }
 

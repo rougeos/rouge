@@ -3,7 +3,7 @@
 //! it. Those of people who are not in front go first, the largest first
 //! within each. It takes from paused units only, never from a desktop, and
 //! waits while the desktop in front is stalled. A unit that gives nothing
-//! back is left, and there are limits of time. It stops where the swap the
+//! back is left, and there is a limit of time for each. It stops where the swap the
 //! rule does not count begins: past it systemd-oomd ends programs. On a
 //! thread of its own: one write can take seconds.
 
@@ -21,9 +21,8 @@ pub const ENOUGH: u64 = 1024 * MIB;
 /// finish: it can only take pages from a unit that was just thawed, and
 /// freezes nothing.
 const STEP: u64 = 16 * MIB;
-/// The longest spent on one unit, and on one walk over them all.
+/// The longest spent on one unit.
 const UNIT: Duration = Duration::from_secs(10);
-const WALK: Duration = Duration::from_secs(30);
 /// The share of the time since the last step in which the desktop in front
 /// was stalled, above which nothing is pushed out.
 const STALLED: f64 = 0.10;
@@ -49,6 +48,11 @@ fn want(r: &Reading) -> Want {
     }
 }
 
+/// Whether there is no swap to spare.
+pub fn no_swap(r: &Reading) -> bool {
+    r.swap_free <= (r.swap_total as f64 * SWAP_KEPT) as u64
+}
+
 /// What the walk sees and does.
 pub trait Machine {
     fn now(&self) -> Duration;
@@ -70,11 +74,10 @@ pub trait Machine {
 pub enum End {
     Enough,
     Cancelled,
-    /// Still short, and pushing out gives nothing more: every unit tried
-    /// gave nothing back, or there is no swap to spare. Only ending one
-    /// helps.
+    /// Still short, and pushing out gives nothing more: every unit was
+    /// looked at, and none gave anything back.
     Useless,
-    /// The units or the time ran out.
+    /// The units, the figures or the swap ran out.
     Done,
 }
 
@@ -84,8 +87,9 @@ pub fn order(units: &mut [Unit], front: Option<u32>) {
 }
 
 pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> End {
-    let began = m.now();
-    let (mut tried, mut useless) = (0, 0);
+    // Units written to, those of them that gave nothing, and whether one
+    // could not be looked at: of that one nothing is known.
+    let (mut tried, mut useless, mut unread) = (0, 0, false);
     for u in units {
         let mut unit_began = m.now();
         // Whether this unit was written to, and ever gave something.
@@ -94,16 +98,13 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
             if cancelled() {
                 return End::Cancelled;
             }
-            if m.now().saturating_sub(began) >= WALK {
-                return End::Done;
-            }
             if m.now().saturating_sub(unit_began) >= UNIT {
                 break;
             }
             let Some(r) = m.reading() else { return End::Done };
             let want = match want(&r) {
                 Want::Enough => return End::Enough,
-                Want::NoRoom => return End::Useless,
+                Want::NoRoom => return End::Done,
                 Want::Push(n) => n,
             };
             if m.front_stalled() {
@@ -112,7 +113,10 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
                 unit_began += WAIT;
                 continue;
             }
-            let Some(before) = m.current(u) else { break };
+            let Some(before) = m.current(u) else {
+                unread = true;
+                break;
+            };
             // Nothing of it is resident: nothing to ask for.
             if before == 0 {
                 break;
@@ -121,13 +125,17 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
                 if cancelled() {
                     return End::Cancelled;
                 }
+                unread = true;
                 break;
             }
             // Its own figures over this write, against what the compressed
             // copy took: what others did meanwhile says nothing about it.
             // A figure that cannot be read says nothing either.
             let used = |r: &Reading| r.zram.map(|z| z.1);
-            let (Some(now), Some(then), Some(after)) = (m.current(u), used(&r), m.reading().and_then(|a| used(&a))) else { break };
+            let (Some(now), Some(then), Some(after)) = (m.current(u), used(&r), m.reading().and_then(|a| used(&a))) else {
+                unread = true;
+                break;
+            };
             asked = true;
             if before.saturating_sub(now) < after.saturating_sub(then).saturating_add(before.min(want) / 4) {
                 break;
@@ -138,7 +146,7 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
         tried += usize::from(asked);
         useless += usize::from(asked && !gave);
     }
-    if tried > 0 && useless == tried {
+    if tried > 0 && useless == tried && !unread {
         End::Useless
     } else {
         End::Done
@@ -192,8 +200,9 @@ impl Machine for Real {
 struct Slot {
     next: Option<(u64, Vec<Unit>)>,
     busy: bool,
-    /// The units of the last walk, if it found pushing out useless.
-    useless: Option<Vec<u64>>,
+    /// The units of the last walk, if it found pushing out useless, and
+    /// when.
+    found: Option<(Vec<u64>, Duration)>,
 }
 
 #[derive(Default)]
@@ -235,8 +244,7 @@ impl Reclaim {
             let machine = machine();
             loop {
                 let (mine, mut units) = {
-                    let mut slot = theirs.lock();
-                    slot.busy = false;
+                    let slot = theirs.lock();
                     let mut slot = theirs.pushed.wait_while(slot, |s| s.next.is_none()).unwrap_or_else(|e| e.into_inner());
                     slot.busy = true;
                     slot.next.take().unwrap_or_default()
@@ -244,15 +252,18 @@ impl Reclaim {
                 order(&mut units, machine.front());
                 let cancelled = || now.load(Ordering::Acquire) != mine;
                 let end = walk(&units, &machine, &cancelled);
+                // Not busy before the loop is woken, and the line written
+                // without the lock.
                 let mut slot = theirs.lock();
+                slot.busy = false;
                 // What one walk found does not outlive the next, or the pause.
                 if !cancelled() {
-                    slot.useless = (end == End::Useless).then(|| ids(&units));
-                    if end == End::Useless {
-                        eprintln!("pausing does not free enough: the {} paused units give no more memory back", units.len());
-                    }
+                    slot.found = (end == End::Useless).then(|| (ids(&units), machine.now()));
                 }
                 drop(slot);
+                if end == End::Useless {
+                    note!("pausing does not free enough: the {} paused units give no more memory back", units.len());
+                }
                 crate::sys::wake(&wake);
             }
         })?;
@@ -270,7 +281,7 @@ impl Reclaim {
         self.round.fetch_add(1, Ordering::Release);
         let mut slot = self.shared.lock();
         slot.next = None;
-        slot.useless = None;
+        slot.found = None;
     }
 
     pub fn busy(&self) -> bool {
@@ -278,9 +289,8 @@ impl Reclaim {
         slot.busy || slot.next.is_some()
     }
 
-    /// Whether exactly these have been found to give nothing back.
-    pub fn useless(&self, units: &[Unit]) -> bool {
-        !units.is_empty() && self.shared.lock().useless.as_ref() == Some(&ids(units))
+    pub fn found(&self) -> Option<(Vec<u64>, Duration)> {
+        self.shared.lock().found.clone()
     }
 }
 

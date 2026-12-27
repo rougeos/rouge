@@ -3,6 +3,15 @@
 //! (`watch`); started with `pause` it pauses them, and the desktop asks the
 //! person what to end. It never ends anything by itself.
 
+/// A line for the journal. The tests run too many turns for one.
+macro_rules! note {
+    ($($line:tt)*) => {
+        if !cfg!(test) {
+            eprintln!($($line)*)
+        }
+    };
+}
+
 pub mod cgroups;
 pub mod guard;
 pub mod helper;

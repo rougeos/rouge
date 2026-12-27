@@ -19,22 +19,25 @@ The traces in `src/rule/` are readings recorded in trials; the unit tests replay
 
 Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
 
-`src/guard.rs` keeps one table of units, each in one state. A unit leaves it when its group is gone or has no process left, or when its thaw is finished.
+`src/guard.rs` keeps one table. An entry says what is wanted of a unit (paused, running or ended) and what is known of it (its file, its group, the last word to its manager and whether that was answered). "Go on", an end, a sign-out and an answer change only these; one function compares them and does what is next.
 
-| State | What it is | What moves it on |
-| --- | --- | --- |
-| frozen | Paused | "Go on" or a sign-out: thawing. End: ending |
-| starting | Its manager would not freeze it: let get on, 5 s at a time, 30 s in all | frozen again |
-| thawing | Thawed by its file or still to be | gone once the file says so and the manager has answered; tried every 5 s until then |
-| ending | Its manager thaws it first (1 s at most), so that a unit with a fixed name can be started again; then `cgroup.kill` | stays, never frozen again, until the group is empty |
+| Wanted | What is done until it is so |
+| --- | --- |
+| paused | Its file written, its manager told. One that its manager will not freeze is starting: let get on, 5 s at a time, 30 s in all |
+| running | Its file thawed and its manager told, tried again after 5 s where that failed |
+| ended | Its manager thaws it first (1 s at most; at once on "go on" or a sign-out), so that a unit with a fixed name can be started again; then `cgroup.kill`. A kill that fails leaves it running, and an empty group is not killed |
 
-The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A list that cannot be read is not written over.
+A unit leaves the table when its group is gone, or when its file reads thawed and its manager has answered the thaw.
+
+The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A list that cannot be read is not written over; one with a damaged line is kept beside it as `frozen.bad`.
 
 Each person's manager is told by a small process of its own (`rouge-memory tell UID`), which runs wholly as that person, with 8 MiB for its data, first in line for the out of memory killer, 5 s for a line and 20 s for a batch. The guard reads nothing from a person's bus. (It does load libsystemd, to ask logind about sessions.)
 
 ## Pushing memory out
 
-Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, 30 s for them all, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. When none gave anything, or no swap is left to spare while memory is still short, the state says `enough: false`. While memory is short and units are paused, it is tried again.
+Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
+
+`src/turn/explore.rs` tries every order of events, to a depth, over a kernel and managers of the test's own, and checks after each what must hold.
 
 ## Switching it on
 
@@ -54,7 +57,7 @@ Still to be settled when it is switched on:
 
 Varlink, interface `com.rougeos.MemoryGuard`, on two sockets. `/run/rouge/memory` is open to every local process and answered only to the leader of a session that our sign-in opened, which hands the connection to the compositor; a session holds two connections: one to watch, one for orders. `/run/rouge/memory-accounts` is root's own (0600), answered only to the account service, and takes `Release` alone.
 
-- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing does not free enough, only ending helps), at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
+- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
 - `End(id)`: ends one of the caller's own paused units (`cgroup.kill`).
 - `Resume()`: goes on. The limits are then halved for a minute.
 - `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (pausing off) it says nothing.

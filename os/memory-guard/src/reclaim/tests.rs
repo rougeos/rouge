@@ -98,9 +98,11 @@ fn a_unit_that_gives_nothing_back_is_left_at_once() {
     assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 1, 32)], &m, &|| false), End::Done);
     assert_eq!(*m.pushed.borrow(), [100, 1, 1]);
     let m = machine();
-    // One that is gone was not tried, and does not count.
-    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, GONE, 9), unit(1000, 101, 512)], &m, &|| false), End::Useless);
+    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 101, 512)], &m, &|| false), End::Useless);
     assert_eq!(*m.pushed.borrow(), [100, 101]);
+    // One that cannot be looked at is not known to give nothing.
+    let m = machine();
+    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, GONE, 9), unit(1000, 101, 512)], &m, &|| false), End::Done);
 }
 
 #[test]
@@ -110,10 +112,10 @@ fn a_small_unit_that_gives_all_it_has_is_not_useless() {
 }
 
 #[test]
-fn with_no_swap_to_spare_only_ending_helps() {
+fn with_no_swap_to_spare_nothing_is_written() {
     let m = machine();
     m.full.set(true);
-    assert_eq!(walk(&[unit(1000, 1, 512)], &m, &|| false), End::Useless);
+    assert_eq!(walk(&[unit(1000, 1, 512)], &m, &|| false), End::Done);
     assert!(m.pushed.borrow().is_empty());
 }
 
@@ -132,13 +134,13 @@ fn nothing_is_written_once_cancelled() {
 }
 
 #[test]
-fn a_unit_and_a_walk_have_their_time() {
-    // A write of 4 s: three a unit, and the walk ends at half a minute.
+fn each_unit_has_its_time() {
+    // A write of 4 s: three a unit.
     let m = Fake { step_takes: 4000, ..machine() };
     let units: Vec<Unit> = (1..=5).map(|i| unit(1000, i, 4096)).collect();
     assert_eq!(walk(&units, &m, &|| false), End::Done);
-    assert_eq!(visited(&m), [1, 2, 3]);
-    assert_eq!(m.pushed.borrow().len(), 8);
+    assert_eq!(visited(&m), [1, 2, 3, 4, 5]);
+    assert_eq!(m.pushed.borrow().len(), 15);
 }
 
 #[test]
@@ -163,8 +165,8 @@ fn enough_ends_it() {
 fn what_a_walk_found_does_not_outlive_it() {
     let round = Arc::new(AtomicU64::new(0));
     let wake = Arc::new(crate::sys::event().unwrap());
-    let full = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let theirs = full.clone();
+    let stuck = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let theirs = stuck.clone();
     let r = Reclaim::on(round, wake, move || Shifting(machine(), theirs)).unwrap();
     let units = vec![unit(1000, 1, 32)];
     let walked = |r: &Reclaim| {
@@ -174,16 +176,16 @@ fn what_a_walk_found_does_not_outlive_it() {
         }
     };
     walked(&r);
-    assert!(r.useless(&units));
+    assert_eq!(r.found().map(|f| f.0), Some(vec![1]));
     r.stop();
-    assert!(!r.useless(&units), "not of the next pause");
+    assert!(r.found().is_none(), "not of the next pause");
     walked(&r);
-    full.store(false, Ordering::Release);
+    stuck.store(false, Ordering::Release);
     walked(&r);
-    assert!(!r.useless(&units), "a walk that found otherwise");
+    assert!(r.found().is_none(), "a walk that found otherwise");
 }
 
-/// A fake whose swap is full while told so.
+/// A fake whose units give nothing back while told so.
 struct Shifting(Fake, Arc<std::sync::atomic::AtomicBool>);
 
 impl Machine for Shifting {
@@ -197,13 +199,16 @@ impl Machine for Shifting {
         None
     }
     fn reading(&self) -> Option<Reading> {
-        self.0.full.set(self.1.load(Ordering::Acquire));
         self.0.reading()
     }
     fn current(&self, unit: &Unit) -> Option<u64> {
         self.0.current(unit)
     }
     fn push(&self, unit: &Unit, bytes: u64, cancelled: &dyn Fn() -> bool) -> bool {
+        if self.1.load(Ordering::Acquire) {
+            self.0.zram.set(self.0.zram.get() + bytes);
+            return true;
+        }
         self.0.push(unit, bytes, cancelled)
     }
     fn front_stalled(&self) -> bool {

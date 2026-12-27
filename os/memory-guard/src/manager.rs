@@ -110,7 +110,7 @@ impl Line for Helper {
         match self.line(time)?.as_str() {
             "ok" => Ok(Answer::Done),
             "gone" => Ok(Answer::Gone),
-            "no" => Ok(Answer::NotNow),
+            "no" => Ok(Answer::Lost),
             _ => Err(io::ErrorKind::InvalidData.into()),
         }
     }

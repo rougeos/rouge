@@ -1,6 +1,6 @@
 //! The service's one loop.
 
-use crate::cgroups::Tree;
+use crate::cgroups::{Host, Tree};
 use crate::guard::Guard;
 use crate::journal::{self, Journal};
 use crate::manager::Teller;
@@ -10,7 +10,7 @@ use crate::rule::{Judge, Reading, Watch};
 use crate::server::{self, Server};
 use crate::session;
 use crate::sys;
-use crate::turn::Core;
+use crate::turn::{Core, Walk};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ fn pausing() -> std::io::Result<Pausing> {
     session::load();
     let teller = Teller::start()?;
     let wake = teller.wake.clone();
-    let mut guard = Guard::new(Tree::default(), teller, LIST.into());
+    let mut guard = Guard::new(host(), teller);
     // What a run that crashed left frozen goes on first. A list that cannot
     // be read ends the start: nothing is paused over it.
     guard.recover(sys::now())?;
@@ -49,14 +49,25 @@ fn pausing() -> std::io::Result<Pausing> {
     Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim, held: Vec::new(), wake })
 }
 
+fn host() -> Host {
+    Host { tree: Tree::default(), list: LIST.into() }
+}
+
 /// Thaw what the list holds: what the unit runs after the service stops,
-/// however it stopped.
+/// however it stopped. By file first, with or without anybody to tell.
 pub fn thaw() -> std::io::Result<()> {
     if Path::new(LIST).exists() {
-        let mut guard = Guard::new(Tree::default(), Teller::start()?, LIST.into());
+        let teller = Teller::start().map_err(|e| eprintln!("the managers cannot be told: {e}")).ok();
+        let mut guard = Guard::new(host(), teller);
         guard.recover(sys::now())?;
-        guard.manager.wait(STOP_WAIT);
-        guard.settle(sys::now())?;
+        // The managers' answers are waited for, and what failed is tried
+        // again, in this time and once at its end.
+        let until = sys::now() + STOP_WAIT;
+        while !guard.idle() && sys::now() < until {
+            std::thread::sleep(Duration::from_millis(200));
+            guard.tick(sys::now());
+        }
+        guard.settle(sys::now());
     }
     Ok(())
 }
@@ -137,7 +148,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             .into_iter()
             .map(|(i, call)| (p.server.connections[i].id, (p.server.connections[i].who.clone(), call)))
             .unzip();
-        p.core.pushing = p.reclaim.busy();
+        p.core.walk = Walk { busy: p.reclaim.busy(), found: p.reclaim.found() };
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();
@@ -164,9 +175,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             }
             !now
         });
-        // Of what is paused after the turn.
-        p.core.useless = p.reclaim.useless(&p.core.guard.frozen());
-        p.server.publish(p.core.guard.paused(), &p.core.guard.units(), !p.core.useless);
+        p.server.publish(p.core.guard.paused(), &p.core.guard.units(), turn.enough);
         // Counted from the turn's look, not from after the wait above.
         wait = turn.wait.saturating_sub(sys::now().saturating_sub(at));
     }

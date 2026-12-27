@@ -9,7 +9,7 @@ use std::time::Duration;
 /// At most one "memory is short" line in this long.
 const BETWEEN: Duration = Duration::from_secs(60);
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Journal {
     last: Option<Duration>,
     /// Whether the start of the shortage that is on was written.
@@ -49,6 +49,7 @@ impl Journal {
                 let what = match how {
                     _ if !pausing => "would go on",
                     Over::Room => "there is room again",
+                    Over::Empty => "nothing is left paused",
                     Over::WentOn => "go on was asked for",
                     Over::Ended => "the last paused app was ended",
                     Over::SignedOut => "nothing is paused after a sign-out",

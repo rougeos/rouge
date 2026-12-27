@@ -1,6 +1,9 @@
 //! One turn of the service's loop while pausing is on: the orders that came
-//! in, then the look at memory, without waiting for anything.
+//! in, then the look at memory, without waiting for anything. What is pushed
+//! out, when to look next and what the desktop is told are each decided once,
+//! at the end, from what is so then.
 
+use crate::cgroups::{Host, Kernel};
 use crate::cgroups::Unit;
 use crate::guard::{self, Guard, Manager};
 use crate::journal::{self, Journal};
@@ -15,22 +18,35 @@ use std::time::Duration;
 const SWEEP: Duration = Duration::from_millis(500);
 /// Between two walks that push memory out.
 const AGAIN: Duration = Duration::from_secs(5);
+/// How long a walk that gave nothing is believed.
+const BELIEVED: Duration = Duration::from_secs(30);
 
-pub struct Core<M> {
-    pub guard: Guard<M>,
+/// What is pushing memory out says of itself.
+#[derive(Clone, Default)]
+pub struct Walk {
+    /// One is under way.
+    pub busy: bool,
+    /// The units of the last walk that gave nothing back, in the order of
+    /// their IDs, and when it ended.
+    pub found: Option<(Vec<u64>, Duration)>,
+}
+
+#[derive(Clone)]
+pub struct Core<M, K = Host> {
+    pub guard: Guard<M, K>,
     judge: Judge,
     journal: Journal,
     swept: Duration,
     /// The last look's room and stall.
     figures: (u64, Option<f64>),
-    /// What was available at the last look.
+    /// What was available at the last look, and whether swap was spare.
     available: u64,
-    /// When memory was last pushed out.
+    no_swap: bool,
+    /// When memory was last pushed out, and whose: by ID, in their order.
     pushed: Duration,
-    /// Set by the caller before a turn: a walk is under way, and what is
-    /// paused now has been found to give nothing back.
-    pub pushing: bool,
-    pub useless: bool,
+    pushing: Vec<u64>,
+    /// Set by the caller before a turn.
+    pub walk: Walk,
 }
 
 /// What a turn leaves for the caller to do, in this order.
@@ -43,13 +59,16 @@ pub struct Turn {
     pub stop_reclaim: bool,
     /// Units whose memory to push out.
     pub reclaim: Option<Vec<Unit>>,
+    /// False: pausing does not free enough, only ending helps.
+    pub enough: bool,
     /// The longest to sleep.
     pub wait: Duration,
 }
 
-impl<M: Manager> Core<M> {
-    pub fn new(guard: Guard<M>) -> Self {
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: Duration::ZERO, figures: (u64::MAX, None), available: u64::MAX, pushed: Duration::ZERO, pushing: false, useless: false }
+impl<M: Manager, K: Kernel> Core<M, K> {
+    pub fn new(guard: Guard<M, K>) -> Self {
+        let zero = Duration::ZERO;
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), walk: Walk::default() }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -60,63 +79,57 @@ impl<M: Manager> Core<M> {
     /// `fired`: the pressure trigger did. `read` is asked for a reading only
     /// when a look is due.
     pub fn turn(&mut self, at: Duration, fired: bool, calls: &[(Who, Option<Call>)], read: impl FnOnce() -> Option<Reading>) -> Turn {
-        let mut turn = Turn { replies: Vec::new(), released: Vec::new(), stop_reclaim: false, reclaim: None, wait: Duration::ZERO };
+        let mut turn = Turn { replies: Vec::new(), released: Vec::new(), stop_reclaim: false, reclaim: None, enough: true, wait: Duration::ZERO };
         let was = self.guard.paused();
         self.guard.tick(at);
         if fired {
             self.judge.fired(at);
         }
-        let (mut ordered, mut over) = (false, Over::Room);
+        // How a pause that ends in this turn ended: by itself, unless an
+        // order did it.
+        let (mut ordered, mut over) = (false, Over::Empty);
+        let mut watching = Vec::new();
         for (index, (who, call)) in calls.iter().enumerate() {
-            let was = self.guard.paused();
+            let before = self.guard.paused();
+            let mut done = |by: Over, paused: bool| {
+                ordered = true;
+                if before && !paused {
+                    over = by;
+                }
+            };
             let reply = match (who, call) {
                 (Who::Person { uid, .. }, Some(Call::Watch { more })) => {
-                    // A watcher is told by publish().
-                    (!more).then(|| json!({"parameters": server::state(self.guard.paused(), &self.guard.units(), *uid, !self.useless)}))
+                    // A watcher that stays is told by publish().
+                    if !more {
+                        watching.push((index, *uid));
+                    }
+                    None
                 }
                 (Who::Person { uid, .. }, Some(Call::End(id))) => Some(match self.guard.end(*uid, *id, at) {
                     Ok(()) => {
-                        ordered = true;
-                        // What is being pushed out may be the ended one:
-                        // stopped, and begun again with what is left.
-                        turn.stop_reclaim = true;
-                        if self.guard.paused() {
-                            turn.reclaim = Some(self.guard.frozen());
-                        } else {
-                            self.judge.ended(at);
-                            (over, turn.reclaim) = (Over::Ended, None);
-                        }
+                        done(Over::Ended, self.guard.paused());
                         json!({"parameters": {}})
                     }
                     Err(guard::Refusal::Unknown) => server::error("NotFound"),
                     Err(guard::Refusal::NotYours) => server::error("NotAllowed"),
                 }),
                 (Who::Person { .. }, Some(Call::Resume)) => {
-                    if was {
-                        self.guard.resume(at);
+                    // Also with nothing paused: what waits to be ended is
+                    // ended at once.
+                    self.guard.resume(at);
+                    if before {
                         self.judge.went_on(at);
-                        (ordered, over) = (true, Over::WentOn);
-                        (turn.stop_reclaim, turn.reclaim) = (true, None);
+                        done(Over::WentOn, false);
                     }
                     Some(json!({"parameters": {}}))
                 }
                 (Who::Accounts, Some(Call::Release(uid))) => {
                     // One line a sign-out: what a test and a reader of the
                     // journal have to see that it arrived.
-                    eprintln!("uid {uid} is signing out: theirs is thawed and left alone");
+                    note!("uid {uid} is signing out: theirs is thawed and left alone");
                     self.guard.release(*uid, at);
                     turn.released.push((index, *uid));
-                    ordered = true;
-                    if was {
-                        // What is being pushed out may be theirs: stopped,
-                        // and begun again with what is still paused.
-                        turn.stop_reclaim = true;
-                        if self.guard.paused() {
-                            turn.reclaim = Some(self.guard.frozen());
-                        } else {
-                            (over, turn.reclaim) = (Over::SignedOut, None);
-                        }
-                    }
+                    done(Over::SignedOut, self.guard.paused());
                     Some(json!({"parameters": {}}))
                 }
                 (_, None) => Some(server::error("InvalidCall")),
@@ -124,60 +137,85 @@ impl<M: Manager> Core<M> {
             };
             turn.replies.push(reply);
         }
-
         if ordered {
+            if over == Over::Ended {
+                self.judge.ended(at);
+            }
             self.judge.ordered(at);
         }
+
         // Nothing is judged in the turn of an order: the figures are from
         // before it.
         let looked = !ordered && self.judge.due(at, fired);
         if looked {
             let reading = read();
             self.available = reading.map_or(u64::MAX, |r| r.available);
+            self.no_swap = reading.is_some_and(|r| reclaim::no_swap(&r));
             self.figures = self.judge.look(at, reading.as_ref()).unwrap_or((u64::MAX, None));
         }
         let (room, share) = self.figures;
+        let mut began = false;
         if self.guard.paused() {
             if at.saturating_sub(self.swept) >= SWEEP {
                 self.swept = at;
                 self.guard.sweep(at);
             }
-        } else if let Some(why) = self.judge.why(at, room, share).filter(|_| looked) {
+        } else if let Some(why) = self.judge.why(at, room, share).filter(|_| looked && !was) {
             // A pause that found nothing leaves the journal's state alone.
-            if self.guard.pause(at) {
+            began = self.guard.pause(at);
+            if began {
                 self.swept = at;
                 let units = self.guard.units();
                 if let Some(line) = self.journal.line(at, Event::Short(why), room, share, true, || journal::largest(&units)) {
-                    eprintln!("{line}");
+                    note!("{line}");
                 }
-                turn.reclaim = Some(self.guard.frozen());
             }
         }
-        // Still short, or short again, with units still paused: pushed out
-        // once more, unless they are known to give nothing back.
-        if self.guard.paused() && looked && self.available < reclaim::ENOUGH && !self.pushing && !self.useless && at.saturating_sub(self.pushed) >= AGAIN {
-            turn.reclaim.get_or_insert_with(|| self.guard.frozen());
-        }
-        if turn.reclaim.is_some() {
-            self.pushed = at;
-        }
-        if was && !self.guard.paused() {
-            turn.stop_reclaim = true;
-            turn.reclaim = None;
+
+        let paused = self.guard.paused();
+        if was && !paused {
             if let Some(line) = self.journal.line(at, Event::Over(over), room, share, true, String::new) {
-                eprintln!("{line}");
+                note!("{line}");
             }
+        }
+        // The push: stopped where one of its units is no longer there to be
+        // pushed, and begun with what is, also while short, unless a walk
+        // found just now that they give nothing.
+        let units = self.guard.frozen();
+        let mut ids: Vec<u64> = units.iter().map(|u| u.id).collect();
+        ids.sort_unstable();
+        let useless = self.walk.found.as_ref().is_some_and(|(of, when)| *of == ids && at.saturating_sub(*when) < BELIEVED);
+        let short = paused && self.available < reclaim::ENOUGH;
+        turn.stop_reclaim = self.pushing.iter().any(|id| !ids.contains(id));
+        let again = looked && short && !self.walk.busy && !useless && !self.no_swap && at.saturating_sub(self.pushed) >= AGAIN;
+        if ids.is_empty() {
+            self.pushing.clear();
+        } else if began || turn.stop_reclaim || again {
+            (self.pushed, self.pushing) = (at, ids);
+            turn.reclaim = Some(units);
+        }
+        turn.enough = !(short && (self.no_swap || useless));
+        for (index, uid) in watching {
+            turn.replies[index] = Some(json!({"parameters": server::state(paused, &self.guard.units(), uid, turn.enough)}));
         }
         turn.wait = self.judge.wait(at);
         if let Some(due) = self.guard.deadline() {
             turn.wait = turn.wait.min(due.saturating_sub(at));
         }
-        if self.guard.paused() {
+        if paused {
             turn.wait = turn.wait.min(SWEEP);
         }
         turn
     }
+
+    #[cfg(test)]
+    pub fn fingerprint(&self, at: Duration, rank: &std::collections::BTreeMap<u64, usize>) -> String {
+        let ago = |t: Duration| at.saturating_sub(t).min(BELIEVED).as_millis();
+        format!("{}|{}|{:?} {} {} {} {} {:?}", self.guard.fingerprint(at, rank), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), self.pushing)
+    }
 }
 
+#[cfg(test)]
+mod explore;
 #[cfg(test)]
 mod tests;
