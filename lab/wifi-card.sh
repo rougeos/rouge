@@ -45,17 +45,31 @@ again() {  # the unit's settings are read again, and the helper started again
   systemctl restart $unit || echo "  the helper did not start"
 }
 
+ask() {  # PATH INTERFACE PROPERTY...: of the helper itself
+  busctl get-property fi.w1.wpa_supplicant1 "/fi/w1/wpa_supplicant1$1" "fi.w1.wpa_supplicant1$2" "${@:3}" 2>/dev/null
+}
+
+paths() { grep -o '/[A-Z][A-Za-z]*/[0-9/A-Za-z]*'; }
+
 look() {  # NAME: every base station that three looks find, into a file; and what the log says
-  local i
+  local i path at begun=$SECONDS
   for i in $(seq 40); do
-    case "$(nmcli -g GENERAL.STATE device show "$card")" in 30*) break ;; esac
+    for at in $(ask '' '' Interfaces | paths); do
+      [ "$(ask "$at" .Interface Ifname)" != "s \"$card\"" ] || path=$at
+    done
+    [ -z "${path:-}" ] || break
     sleep 0.5
   done
   for i in 1 2 3; do
-    nmcli device wifi rescan ifname "$card" >/dev/null 2>&1
+    busctl call fi.w1.wpa_supplicant1 "/fi/w1/wpa_supplicant1$path" fi.w1.wpa_supplicant1.Interface Scan 'a{sv}' 1 Type s active >/dev/null 2>&1
     sleep 7
-    nmcli -t -e no -f BSSID,FREQ device wifi list ifname "$card" --rescan no
-  done | awk '{ f = substr($1, 19) + 0; print substr($1, 1, 17), (f < 3000 ? "2.4" : f < 5925 ? "5" : "6") }' | sort -u > "$found/$1"
+    # The kernel remembers what was near for a while: only what was heard
+    # since this look began counts.
+    for at in $(ask "$path" .Interface BSSs | paths); do
+      ask "$at" .BSS BSSID Frequency Age | tr '\n' ' ' | awk -v most=$((SECONDS - begun)) \
+        'NF == 12 && $12 < most { print $3 "." $4 "." $5 "." $6 "." $7 "." $8, ($10 < 3000 ? "2.4" : $10 < 5925 ? "5" : "6") }'
+    done
+  done | sort -u > "$found/$1"
   echo "$1: the helper runs as $(runs)"
   echo "  base stations: $(wc -l < "$found/$1"), by band: $(cut -d' ' -f2 "$found/$1" | sort | uniq -c | awk '{ printf "%s%s GHz %d", (NR > 1 ? ", " : ""), $2, $1 }')"
   echo "  the log's lines about something that failed:"
