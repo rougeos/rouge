@@ -37,7 +37,7 @@ export type {
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";
-export type { Account, AccountAction, AccountKeyboard, AccountList, Accounts, OwnAccount } from "./accountsList.ts";
+export type { Account, AccountAction, AccountKeyboard, AccountList, AccountReading, Accounts, OwnAccount } from "./accountsList.ts";
 export { network, networkAt } from "./network.ts";
 export type {
   JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,

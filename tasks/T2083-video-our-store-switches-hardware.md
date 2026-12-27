@@ -5,7 +5,7 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:19Z
+updated: 2026-12-27T20:23Z
 parent: T2071
 ---
 
@@ -81,3 +81,4 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
 - 2026-12-27T18:25Z Chromium, Chrome and Brave go in with AV1 left to the processor. An AV1 film beside one of another format can end the browser's graphics process on these cards; with AV1 left to the processor it did not happen in any try. Chrome and Brave were not played.
 - 2026-12-27T18:42Z base/video-settings: one line of why in the person's file, the thirteenth merged, and a first install's write added to the App Store's service test (F14). Pushed for the accounts tests.
 - 2026-12-27T19:19Z The accounts run on base/video-settings failed in the image build: the element that installs the settings list checks it with a tool it does not have. Checked in the shell instead, and pushed again.
+- 2026-12-27T20:23Z Run 52158539288: the apps test stopped on its own missing import (short-1); short-6 failed one password change at 8.2 s over its 8 s limit, unrelated. Import fixed and pushed again with [accounts].

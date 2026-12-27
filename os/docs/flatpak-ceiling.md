@@ -319,6 +319,27 @@ and the bus are asked whether they know the files, so a place that they
 stopped reading fails the test (PipeWire is not asked). The image's override
 closes the manifest's way; the ceiling closes the two others.
 
+## A screen or a camera through the portal
+
+An app never opens PipeWire itself. For a picture of the screen, or for the
+cameras, the portal's front end makes the connection, sets what it may see and
+hands it to the app (T2057). **What the front end set for such a connection
+stands, and nothing widens it later.**
+
+- A connection for a picture sees that picture and what is needed to read it.
+- A connection for the cameras sees the cameras while the person allows them to
+  this app, in the portal's permission store, and what is needed to read one.
+- The front end's own connections, and every other program's, are as
+  WirePlumber has them.
+
+The rule is WirePlumber's to keep, in every image: a setting and its script,
+`os/files/sound/50-rouge-portal.conf` and `rouge-portal-connections.lua`, both
+installed by `rouge/sound.bst`, whose build fails when one is there without the
+other. The setting requires the script. So WirePlumber does not start without
+it. G32 checks it in a signed-in person's session, for now with connections
+stood in for: the image's front end offers apps neither a screen nor a camera
+yet.
+
 ## The ceiling and the first-launch dialog
 
 The ceiling is the most any app can ever get; it is in the image and
