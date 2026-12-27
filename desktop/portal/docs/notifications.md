@@ -53,7 +53,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | **The desktop's program** | up to 100 are held for 10 minutes | the same; the next one gets them | `BadRequest`, and nothing is let go |
 | **The disk is full** | | the desktop keeps new rows in memory (T1781) | |
 
-**The program does not end by itself.** The proposal had it end a minute after the last notice. But the desktop's open call would start it again, and a notice that comes while it ends could be lost. `rouge-portal` needs 4 MB at rest (measured).
+**The program does not end by itself.** The proposal had it end a minute after the last notice. But the desktop's open call would start it again, and a notice that comes while it ends could be lost. At rest it has 1 MB of its own and does not wake (measured).
 
 **Who may connect to the socket:** the person's own programs outside a sandbox (`rouge-peer`). Sandboxed apps, other people and root's services are refused.
 
@@ -66,8 +66,8 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 
 | What comes | What holds | Seen by |
 | --- | --- | --- |
-| A flood of one app | the 20. It costs the reading alone, and never waits for the desktop or `rouge-answers` | a flood through the real front end: memory, the count, another app's notice still shown |
-| A flood of many | the 60. Of the 100 held, 50 at most are one app's, and its own oldest goes first. 256 apps counted at once; of one more nothing is shown until a minute has passed | 10 apps at once with the desktop away |
+| A flood of one app | the 20. It costs the reading alone, and never waits for the desktop or `rouge-answers` | 5,300 at once, 300 of them of 400 KB: 6 MB at most, another app's notice still shown, the newest at the minute's end. Sent to the program directly, which is faster than through the front end |
+| A flood of many | the 60. Of the 100 held, 50 at most are one app's, and its own oldest goes first. 256 apps counted at once; of one more nothing is shown until a minute has passed | five apps with 20 each while the desktop is away; made-up apps in the rules' own tests |
 | Apps that fill the column | 50 an app, 500 in all. **The desktop's own notices are not counted and never go for an app's** | 500 rows of apps, then a low battery |
 | A title of 1 MB (the front end passes it on, tried) | read past at 511 KB. Else 200 and 2,000 characters, cut with an ellipsis | lengths around each limit |
 | Markup | becomes plain text. The front end refuses broken markup and passes sound markup on (tried); the program does not rely on it | tags, entities, broken ones sent to the program directly |
@@ -103,7 +103,7 @@ I write nothing under `os/`. The three unit files are in `units/` here; `portal.
   - `TemporaryFileSystem=` in place of `ProtectHome=`: it sees nothing of the person's folder, as `rouge-secrets` does.
   - No link and no `Restart=`: the bus and the socket start it when somebody needs it.
   - `Before=xdg-desktop-portal.service`, and not `After=graphical-session.target`: the front end waits for this start, so it waits for nothing itself.
-- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`. The service names it in `Requires=` and `After=`. No line takes systemd's own limit away: it ends a program that dies at every start with a call still waiting. The desktop's program takes a socket where nobody answers for "gone", and asks again up to every 30 seconds. The bus starts the program and its socket again at the next notice.
+- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`. The service names it in `Requires=` and `After=`. No line takes systemd's own limit away: it ends a program that dies at every start with a call still waiting (seen: the call that waits is closed within a second, and the next one is refused at once). The desktop's program takes a socket where nobody answers for "gone", and asks again up to every 30 seconds. The bus starts the program and its socket again at the next notice.
 - **`org.freedesktop.impl.portal.desktop.rouge-notices.service`** for the bus.
 - **Last, and only after both outside readers: `rouge-notices.portal`**, with `DBusName=org.freedesktop.impl.portal.desktop.rouge-notices`, `UseIn=rouge`, `Interfaces=org.freedesktop.impl.portal.Notification;`, and `default=rouge;rouge-secrets;rouge-notices` in `rouge-portals.conf`.
 - **`service-check`** knows one portal name for each service today. It needs a second one for `rouge-portal`, and `allowed-paths` the new files. (Agreed by the base's coordinator, 2026-12-26: one element, one folder, a unit of its own.)
@@ -120,7 +120,7 @@ I write nothing under `os/`. The three unit files are in `units/` here; `portal.
 6. The `.portal` file on the TEST image, with a real Flatpak app. A product image after that.
 7. The question, once T1733's answers are there. It adds a call to the program, so it is read again.
 
-**Built: step 1**, with a watchdog for `rouge-portal` too.
+**Built: steps 1 and 2**, and a watchdog for `rouge-portal` too. `test/notices.py` and `test/unit.py` check them ([README](../README.md), "Checks").
 
 ## 7. Open
 

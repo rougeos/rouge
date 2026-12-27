@@ -5,8 +5,8 @@
 const LONGEST_TITLE: usize = 200;
 const LONGEST_BODY: usize = 2000;
 
-/// How much of a text is looked at, in bytes. The rest is past every limit, whatever is in it, so that a
-/// flood of long texts costs little.
+/// How much of a text is looked at, in bytes, so that a flood of long ones costs little. Whatever comes
+/// after that is not shown, also when all before it was spaces.
 const LOOKED_AT: usize = 64 * 1024;
 
 /// One line.

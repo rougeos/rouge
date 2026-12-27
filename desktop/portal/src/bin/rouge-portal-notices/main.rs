@@ -199,13 +199,13 @@ struct Reply<'a> {
 }
 
 fn give(notices: &mut Notices, desk: &mut Option<oneshot::Sender<Vec<u8>>>) -> Result<(), Failure> {
-    // One that went is given nothing, or it would count as given.
-    let Some(waiting) = desk.take().filter(|waiting| !waiting.is_closed()) else { return Ok(()) };
+    let Some(waiting) = desk.take() else { return Ok(()) };
     let parameters = notices.give();
     if parameters.entries.is_empty() {
         *desk = Some(waiting);
         return Ok(());
     }
+    // (If it went, the next one is given the same: all of it is held until it is stored.)
     let _ = waiting.send(serde_json::to_vec(&Reply { parameters })?);
     Ok(())
 }

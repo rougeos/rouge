@@ -28,6 +28,16 @@ def systemctl(*arguments):
     return subprocess.run(["systemctl", "--user", *arguments], env=ENVIRONMENT, capture_output=True, text=True).stdout.strip()
 
 
+def in_a_scope(command, *options):
+    """The command as a program that the person's service manager started."""
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", *options, *command]
+
+
+def titles(given):
+    """Of the notices in the program's answer. An answer without them is an error's."""
+    return [entry["notice"]["title"] for entry in given["parameters"]["entries"]] if isinstance(given, dict) and "error" not in given else given
+
+
 def runs(folder, program):
     try:
         return os.readlink(folder / "exe") == program
@@ -102,7 +112,10 @@ class Unit:
         """It lives past the time the watchdog allows, so its signs of life come; and without them it is ended."""
         old = self.pid()
         time.sleep(5)
-        portal.check("left alone for 5 s: the same process", old and self.pid() == old, old)
+        is_alive = old and self.pid() == old
+        portal.check("left alone for 5 s: the same process", is_alive, old)
+        if not is_alive:
+            return
         os.kill(old, signal.SIGSTOP)
         seconds = portal.timed(lambda: portal.until(lambda: comes_back(old), 15))
         portal.check("it stands still: ended, and started again", self.pid() not in (0, old), f"after {seconds:.1f} s")
@@ -161,6 +174,10 @@ def notices_of_apps(unit):
     except socket.timeout:
         seen = None
     portal.check("a program of the person's is let in: its call waits", seen is None, seen)
+    # (The scope alone, without the sandbox's mounts: `rouge-peer`'s own tests have those.)
+    ask = f"import sys; sys.path.insert(0, {str(Path(__file__).parent)!r}); import notices, socket; c = socket.socket(socket.AF_UNIX); c.connect({str(address)!r}); print(notices.error(notices.answer(c)))"
+    seen = subprocess.run(in_a_scope([sys.executable, "-B", "-c", ask], "--unit=app-flatpak-org.example.Chat-1"), env=ENVIRONMENT, capture_output=True, text=True)
+    portal.check("one in the scope of a sandboxed app is refused", seen.stdout.strip() == "com.rougeos.AppNotices.NotAllowed", (seen.stdout, seen.stderr))
 
     # As the front end, for an app that `rouge-answers`' stand-in has a yes for.
     is_ours = unit.call(BUS, BUS, "RequestName", GLib.Variant("(su)", (portal.FRONT, 4)), "/org/freedesktop/DBus") == (1,)
@@ -168,7 +185,7 @@ def notices_of_apps(unit):
     add = lambda id: unit.call(notices.NAME, notices.NOTIFICATION, "AddNotification", GLib.Variant("(ssa{sv})", (notices.CHAT, id, {"title": GLib.Variant("s", id)})))
     add("a")
     seen = notices.answer(waiting, 5)
-    portal.check("a notice of an app that is allowed answers it", isinstance(seen, dict) and [entry["notice"]["title"] for entry in seen["parameters"]["entries"]] == ["a"], seen)
+    portal.check("a notice of an app that is allowed answers it", titles(seen) == ["a"], seen)
 
     # The desktop asks again when its call has ended without an answer.
     def comes_back(old):
@@ -183,7 +200,7 @@ def notices_of_apps(unit):
     portal.check("killed: the front end's next call starts it", unit.pid() != 0, f"{seconds * 1000:.0f} ms")
     connection, answered = call()
     seen = answered()
-    portal.check("and it has its socket", isinstance(seen, dict) and "parameters" in seen, seen)
+    portal.check("and it has its socket", titles(seen) == ["b"], seen)
     print(f"      memory {int(unit.show('MemoryCurrent')) // 1024} KB, {unit.show('TasksCurrent')} threads")
 
     dies_at_every_start(unit, address, call, add)
@@ -215,7 +232,7 @@ def dies_at_every_start(unit, address, call, add):
     unit.write(("WatchdogSec=30", "WatchdogSec=2"))
     add("d")
     seen = call()[1]()
-    portal.check("mended: the next notice brings back the program and its socket", isinstance(seen, dict) and "parameters" in seen, seen)
+    portal.check("mended: the next notice brings back the program and its socket", titles(seen) == ["d"], seen)
 
 
 def main():
@@ -223,6 +240,10 @@ def main():
     parser.add_argument("--program", required=True, type=Path)
     parser.add_argument("--notices", required=True, type=Path)
     options = parser.parse_args()
+    # A program of the person's is one that their service manager started, and so must this be.
+    if f"/user@{os.getuid()}.service/" not in Path("/proc/self/cgroup").read_text():
+        command = in_a_scope([sys.executable, *sys.argv])
+        os.execvpe(command[0], command, ENVIRONMENT)
     # Ended from outside, it still takes its units away.
     for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(number, lambda *_: sys.exit(1))
@@ -232,7 +253,7 @@ def main():
     # Nothing that is somebody's is taken or replaced.
     if taken := [*first.is_there(), *second.is_there(), *[portal.FRONT] * first.has_owner(portal.FRONT), *[str(address)] * address.exists()]:
         sys.exit(f"it is here already, and not this script's: {', '.join(taken)}")
-    folders = [made for made in (folder, UNITS, SERVICES) if not made.exists()]
+    folders, is_whole = [made for made in (folder, UNITS, SERVICES) if not made.exists()], False
     try:
         for made in folders:
             made.mkdir(parents=True)
@@ -244,6 +265,7 @@ def main():
         answers.apps = {notices.CHAT: "yes"}
         with second:
             notices_of_apps(second)
+        is_whole = True
     finally:
         (address / "notices").unlink(missing_ok=True)
         shutil.rmtree(folder, ignore_errors=True)
@@ -254,7 +276,7 @@ def main():
         portal.until(lambda: not first.is_there() + second.is_there(), 5)
         left = [*first.is_there(), *second.is_there(), *[str(made) for made in (folder, address, *folders) if made.exists()]]
         portal.check("nothing of it is left: no file, unit, name, socket or process", not left, left)
-        print(f"\n{len(portal.failures)} failed" if portal.failures else "\nall passed", flush=True)
+        print(f"\n{len(portal.failures)} failed" if portal.failures else "\nall passed" if is_whole else "\nit did not come to its end", flush=True)
     sys.exit(bool(portal.failures))
 
 

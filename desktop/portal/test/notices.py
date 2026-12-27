@@ -370,8 +370,11 @@ def fetched(desk):
         until(lambda: False, 0.05)
         waiting.close()
         until(lambda: False, 0.05)
+    waiting = desk.call(stays=True)
+    check("twelve that waited and went keep nobody out", answer(waiting, 0.5) is None)
+    waiting.close()
     desk.add(CHAT, "c", "three")
-    check("one that waited and went keeps nobody out, and takes nothing", desk.take() == ["three"])
+    check("and take nothing with them", desk.take() == ["three"])
     take = "com.rougeos.AppNotices.Take"
     desk.add(CHAT, "d", "four")
     for what, message, expected in [
