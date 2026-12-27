@@ -10,6 +10,7 @@ One file per area. Each spec separates decisions from open questions.
 | [branding-plan.md](branding-plan.md) | The Branding part's plan, in order: the public website (`web/`, TanStack Start on Cloudflare Workers) and RFD portal | Working plan |
 | [apps-work-log.md](apps-work-log.md) | Earlier Apps work, measurements and proposals through 24 December 2026 | Background |
 | [apps-review-2026-12-23.md](apps-review-2026-12-23.md) | Existing app screens, concrete failures and follow-up checks | Design review |
+| [apps-review-2026-12-27.md](apps-review-2026-12-27.md) | Shared build delays, Files startup, Software refreshes and app packaging | Weekly review |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
 | [open-questions.md](open-questions.md) | Every open question and every decision | Maintained by the orchestrator |
 | [01-base-system.md](01-base-system.md) | Comparative analysis of bases | Superseded by D18; kept as the record of alternatives |

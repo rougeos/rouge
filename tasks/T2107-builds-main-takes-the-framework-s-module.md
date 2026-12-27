@@ -5,7 +5,7 @@ status: in-progress
 owner: t1491-module
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:22Z
+updated: 2026-12-27T16:13Z
 parent: T2098
 ---
 
@@ -31,3 +31,14 @@ The cause, measured in T2098: main takes a module only from a run of the head th
 - 2026-12-27T15:22Z Part 1 committed: main also takes the module from an earlier commit of a merged head, with the same .github, os/tools, os/plugins and key inputs.
   - Reproduced first: the three landings' main runs compiled it. In a dry run against GitHub's answers all six image jobs (both architectures) now take it.
   - It also needed more runs looked at: the right one was up to the ninth of its name (the limit was 5).
+- 2026-12-27T15:25Z Part 2 pushed on base/module-ancestor, a full run started.
+  - The store: 52.75 GB of 50. Our elements 30.9 GB, of it branches 28.7 (about 1.1 GB an entry); 3 branches hold more than one entry of an architecture.
+  - A branch now keeps one entry of our elements (gh-cache one, after the save; the sweep too). Main's are not touched.
+  - What an entry holds is printed by element from this run on; 0.4 GB in the docs dates from 12-17.
+- 2026-12-27T15:48Z Why an entry is 1.1 GB, measured on run 52129841957 (x86_64, unpacked 1.8 GB).
+  - Nvidia's user space 633 MB and the firmware 462 MB: 1.1 of 1.8 GB. Debug files 0.37 GB. 0.4 GB in the docs was from before these.
+  - They now have an entry of their own, named by their BuildStream keys: a branch that changes neither restores main's and saves none.
+  - Built in seconds from their sources, but main's copy is what the nightly check compares, so they stay cached.
+- 2026-12-27T16:13Z Run 52132763249, image jobs green: the elements' entry is 0.42 GB on x86_64 and 0.46 on aarch64 (were 1.11 and 1.19).
+  - The large elements' entry, 0.70 and 0.73 GB, is saved by this branch only until main has one.
+  - The branch's earlier entry was deleted at once; nothing was built twice. The test jobs are still running.

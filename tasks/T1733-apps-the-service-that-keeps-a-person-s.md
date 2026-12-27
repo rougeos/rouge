@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T15:18Z
+updated: 2026-12-27T16:08Z
 parent: T277
 ---
 
@@ -185,3 +185,26 @@ Lean: 1
   - The call that an ordinary start pays is 0.7 ms in the middle of 40.
   - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
 - 2026-12-27T15:18Z Pushed again with the test corrected: full run 52128884611 on base/first-dialog (c8afb361e, switch off). Part RP also holds in the local machine with its processors kept busy. The machine is off. Next: the commit with the switch on, base/first-dialog-on, prepared here and pushed only when this run is green.
+- 2026-12-27T15:27Z Red in run 52128884611: lint (sources), because settings-notices.toml named neither the LICENSE nor the Cargo.lock of os/services/permissions.
+  - The two entries are in the work folder; every one-line check of that job was run there and passes, but the seal test, which needs a Linux machine.
+  - Added as asked: what --running-copy means, in os/docs/flatpak-ceiling.md, and a check in RP6 that an app's own words in the portal's call bring it nothing.
+  - Prepared, not pushed: base/first-dialog-on, one commit, the TEST image's ceiling with the two ask lines. It is being tried in the local machine.
+- 2026-12-27T15:35Z Part RP with the new check passes in the local machine: 46 of 46. The TEST image's new ceiling was tried there too, with the tests' own helper: an app that asks for files does not start before a yes (194), has them after it, and an app that asks nothing starts at once.
+  - Two signed commits, not pushed: the notices and the check on base/first-dialog, the switch on base/first-dialog-on.
+  - Waiting for run 52128884611 (its image is built, its tests started at 15:33 UTC), then for the twelfth joint branch on main.
+- 2026-12-27T15:43Z Both outside readings of the first dialog's branch are started (the change to Flatpak, the new program, the two older services' differences, the tests).
+- 2026-12-27T15:52Z Run 52128884611 is still going; two test jobs are red so far, both read.
+  - RP4: the check of an app that a system's service starts. The service had no home, and on the image Flatpak ends there before it looks at the app. A fault of the test. The service has a home now, and the check reaches the refusal it is about (no scope for its app). Mended in a commit, 46 of 46 in the local machine, not pushed.
+  - NW4 (the computer's networks, T898): right after Leave ends a join, NetworkManager is already joining the network that is kept, and the test wants to see no join. This branch changes nothing there; the evidence is in the run's report.
+- 2026-12-27T15:55Z Two more red jobs of run 52128884611 are read, both faults of tests that this branch's change left behind. I had not run these two parts before the push.
+  - AN1 to AN5: the test took an app's answer for one word only, and there are two words now. 38 of 38 checks in the local machine after the change (all but the power cut). The slow sign-out in it is the test's own held folder, which a green run leaves out.
+  - F14: the script that kills rouge-apps six times put its question without the new field, and got no answer. It answers now, in the local machine.
+- 2026-12-27T15:56Z Both outside readers have read the first dialog's branch, and every point is checked in the source.
+  - Sixteen repairs, most of them small: the order and the time of waiting questions, calls that are tried again, one text of the question.
+  - They are with its agent; then main is merged in and one full run follows.
+- 2026-12-27T15:58Z Both outside readings are in and judged. Working on the review points: repaired on the branch, each with a test, before the next push.
+- 2026-12-27T16:01Z The 10.3 s sign-out in RT-AN is no service's: AN5 signs a person out while its own program (a sleep) holds their folder, to see both openings at once. The first sign-out of the same start, with nothing held, took 0.35 s. In a green run the power cut that follows takes that start's journal with it, so the slow one is never counted; here the part ended before the cut.
+- 2026-12-27T16:08Z Run 52128884611 is read to its end: products, aarch64 and all updates groups are green. Red were five jobs, each explained:
+  - lint (sources), accounts short-1 (F14), short-3 (RP4), short-9 (AN): the branch's own tests and notices, repaired in three local commits.
+  - integrity network-calls (NW4): NetworkManager was already joining the network again; nothing of this branch.
+  - The review points are repaired in the sources, each with a test; the builds wait for a slot of the shared lock.

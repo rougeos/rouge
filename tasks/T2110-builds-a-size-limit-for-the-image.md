@@ -5,7 +5,7 @@ status: in-progress
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:21Z
+updated: 2026-12-27T16:24Z
 parent: T2098
 ---
 
@@ -29,3 +29,8 @@ Three small cuts of the weekly review (T2098).
 - 2026-12-27T15:19Z Read: ci-wait/github_runs, lint steps and reports of main's run 52106199605 (x86 /usr 2986 MiB, aarch64 /usr 3484 MiB, so aarch64 and Nvidia need limits of their own; layers in the image archive are uncompressed, so packed sizes are computed at the publishing compression)
 - 2026-12-27T15:19Z ci-wait committed: wait takes only an answer asked for after it began; --rerun starts the failed jobs, checks the attempt rose, asks twice, else says never queued (exit 3). Self-test of 10 recorded cases passes
 - 2026-12-27T15:21Z Size limit committed (not pushed yet): os/tools/image-size-check with self-test, limits in os/files/image-size-limits. Packed sizes come from the manifest of the image re-compressed as published. The first run is meant to be red: one limit deliberately low, the Nvidia lines missing, to read the figures
+- 2026-12-27T15:30Z Sealing side by side committed (three at most; IG's A after two). Fault put in with a stand-in seal-image run over the step's own script: red, with that image's log, after the others ended
+- 2026-12-27T15:31Z Trial of the side-by-side sealing: updates parts I, MS, K, IG, G by hand on main run 52119376345's image
+- 2026-12-27T15:46Z Fourth cut (asked by the coordinator): os/tools/check-sources runs what 'lint (sources)' runs; the job calls it. On the Mac 27 pass, 2 need Linux, 62 s with the load at 25; red with a line taken out of settings-notices.toml. Committed, not pushed (the sealing trial is running)
+- 2026-12-27T16:02Z Sealing trial 52130586777 green but SLOWER side by side: seal step I 248 to 281 s, MS 249 to 305, G 273 to 413, IG 217 to 224; only K better (596 to 493). Memory was not the limit (8.9 GB free at the least). Kernel steps of one image went 36 to 77 s. Diagnosing with timed logs and vmstat; pushed with the fault run for the two other checks
+- 2026-12-27T16:24Z Run 52134474255: lint (sources) red on the job's own runner with the notices line out (28 others ok, the root and seal-image ones too). The lint jobs run the same check first, so they never reached the size check: cancelled my run, will push again without that fault

@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T15:24Z
+updated: 2026-12-27T16:09Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ The OS owes:
 - [ ] A machine language setting that the screens before sign-in read
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
 - [ ] Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
-- [ ] Locale data in the image settled with the kit coordinator and the language list (Q153)
+- [x] Locale data in the image settled with the kit coordinator and the language list (Q153)
 
 ## Log
 
@@ -60,3 +60,13 @@ The OS owes:
 - 2026-12-27T15:24Z Kit agrees with the page; the two fields of the account's record are begun, on a branch of their own.
   - The fonts' run counts as read once its last job ends: the red check (NW4) is a fault of that test, repaired elsewhere.
   - Still to try, in the image test of the two fields: an app that the session's bus starts.
+- 2026-12-27T15:28Z The two fields are written and committed locally on base/languages-account, not pushed: that waits for the twelfth joint branch on main.
+  - The account service's own tests are green (308), the mapping as a table of twelve cases among them. The 79 that need root run on GitHub.
+  - G25 is extended and not run yet: a list with a language that the image lacks, formats, and a program that the session's bus starts.
+  - Spec 26 has the mapping and what a rollback does.
+- 2026-12-27T15:34Z checked: Locale data in the image settled with the kit coordinator and the language list (Q153)
+- 2026-12-27T15:34Z The fonts' full run (52122363377) has ended, and the coordinator counts it as read. One red check in all of it: NW4, the fault of that test which is repaired in the twelfth joint branch.
+  - Everything else is green: images for both architectures, lint, integrity, updates and accounts.
+  - Item 5 is ticked: Kit needs no more than these locales.
+- 2026-12-27T16:05Z The two fields: more languages without a language of one's own is now refused by the name of what is missing, language, as the coordinator asked. The interface's text says so. The account tests run again.
+- 2026-12-27T16:09Z The account tests pass with it: 308 ok, 79 left for GitHub (root). Committed in the worktree, not pushed; it waits for the twelfth on main.

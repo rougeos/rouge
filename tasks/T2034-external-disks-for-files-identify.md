@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:22Z
+updated: 2026-12-27T16:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -120,3 +120,20 @@ Lean: 1
   - On the failing disk the write-out reported no error. Only the count (6 against 0) shows it, so the count decides.
   - A stick without a table of partitions opens and is ejected like any other.
   - Still red: opening the disk inside the computer. udisks does not see the file system that was just made on it, though udev does.
+- 2026-12-27T15:33Z Steps 2 and 4 are pushed; run 52130863236 tries them (G29 only).
+  - In it: the base's text files, each with and without; rouge-portal letting go of a disk's files at `closing` (b520d3b35, 2da76beb3); the service's messages with their tests.
+  - The portal's check of what it holds at its end: my part of the late descriptor is fixed. Under a loaded machine main's version shows one too (10 at the start, 11 at the end), so that part was there before.
+  - Next: the service itself.
+- 2026-12-27T16:04Z Run 52130863236 read. It is red, and not by the base's files.
+  - Each text file (bus, polkit, mount options, udev) shows a difference without it.
+  - An app that has looked at a disk's file keeps the volume busy (11 tries), and its grant given again lets it go at the first try, with the real document portal. The app's file works after it. The case without the call right before the call is written, not run yet.
+  - The order as a whole works as the service's own user: alone on the disk, flush, count of errors, switched off. The disk that fails writes shows 6 errors although every answer was ok.
+  - Three lines are the test's own faults. The internal disk had no file system in the disk service's eyes, so nothing was refused there: it gets a partition.
+  - Without the udev file the raw disk could still be read: the disk had not been plugged in again, so it may have kept its group from before. Not certain yet: the next run plugs it in again and says the group.
+- 2026-12-27T16:04Z The service rouge-disks is written, on the branch only (not pushed): 33 unit tests and clippy pass.
+  - Its unit started in a build machine, with another user: 34 threads, 4 MB. It was 64 MB first, from the C library's big pages; two settings in the unit turn them off.
+  - Against stand-ins for the disk service and the sign-in service it opened, said busy, refused who is behind, followed a sign-out and a restart. An eject that ends well could not be shown there: the stand-in disk refuses to be flushed. G29 has to show it.
+- 2026-12-27T16:15Z Pushed: the service rouge-disks with its units, element, licences and README (threat list), and G29 rewritten against it. A run with G29 alone has started.
+  - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
+  - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
+  - G29 has an optical disc now too, in a virtual USB drive.
