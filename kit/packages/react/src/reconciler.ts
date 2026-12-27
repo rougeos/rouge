@@ -11,7 +11,7 @@ import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
-import { handling, type Input } from "./mayConfirm.ts";
+import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
@@ -1105,6 +1105,28 @@ function hearWindowSignal(root: number, signal: WindowSignal) {
 const held = new Map<string, any>();
 let heldTurn = false;
 
+/** What waits for the next frame drawn (`native.afterDrawn`). */
+let waiting: (() => void) | undefined;
+const DRAWN_WITHIN_MS = 50;
+/** A ping that came while something waited: answered once that is done, so that the input it came
+ *  from is unanswered until then, and what is pressed or typed meanwhile stays held (busy.rs, the
+ *  input hold), then arrives after it. */
+let owedPong: number | undefined;
+
+function runWaiting() {
+  const run = waiting;
+  waiting = undefined;
+  try {
+    run?.();
+  } finally {
+    // Once, whatever came of it: an input never answered stays held.
+    const seq = owedPong;
+    owedPong = undefined;
+    // After the batch of what ran, which is queued by now (scheduleFlush).
+    if (seq !== undefined) queueMicrotask(() => host.pong?.(seq));
+  }
+}
+
 function mergeKey(m: any): string | null {
   if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
@@ -1139,7 +1161,10 @@ function dispatch(json: string) {
   // the pings that come while the app is behind would undo the merging. A frame's presentation
   // and an error concern no handler.
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
-  handling(inputOf(m), () => handle(m, true));
+  const input = inputOf(m);
+  // What waits for a frame is done before what the person did next is heard.
+  if (input || m.t === "dismiss" || (m.t === "track" && m.phase === "down")) runWaiting();
+  handling(input, () => handle(m, true));
 }
 
 /** What a person presses, and so may confirm with. */
@@ -1186,7 +1211,7 @@ function handle(m: any, traced = false) {
     return;
   }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
-  if (m.t === "ping") return host.pong?.(m.seq);
+  if (m.t === "ping") return waiting ? void (owedPong = m.seq) : host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson(m.root, m.hold);
   if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
@@ -2073,6 +2098,31 @@ export const native = {
    *  it, and the part in view. `undefined` when nothing in the element has the focus. */
   focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
     new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+  /** Runs `run` once the next frame is drawn (`n`: any element of it), for what is to be seen
+   *  before it is done: a menu's chosen row. A window that draws nothing waits 50 ms at most, and a
+   *  press or a key that comes meanwhile is held until it is done (on macOS, where nothing is held,
+   *  it finds it done). Called in the handler of a press or a key, what
+   *  `run` does is still that input's. One waits at a time: a second runs the first at once. */
+  afterDrawn: (n: HostNode, run: () => void) => {
+    runWaiting();
+    const input = currentInput();
+    const mine = () => handling(input, () => {
+      const prev = currentPriority;
+      currentPriority = DiscreteEventPriority;
+      try {
+        run();
+      } catch (e) {
+        log("[react] handler error", (e as Error)?.stack ?? e);
+      } finally {
+        currentPriority = prev;
+      }
+      reconciler.flushSyncWork();
+    });
+    waiting = mine;
+    const due = () => { if (waiting === mine) runWaiting(); };
+    void native.focusPlace(n).then(due);
+    setTimeout(due, DRAWN_WITHIN_MS);
+  },
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */

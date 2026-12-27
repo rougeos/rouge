@@ -495,7 +495,7 @@ impl Stats {
 impl Leaving {
     pub fn new(dh: &DisplayHandle) -> Leaving {
         Leaving {
-            _global: dh.create_global::<Comp, RougePopupExitManagerV1, _>(1, ExitGlobal),
+            _global: dh.create_global::<Comp, RougePopupExitManagerV1, _>(2, ExitGlobal),
             gone: Vec::new(),
             shown: Vec::new(),
             spent: PopupsSpent::default(),
@@ -1086,9 +1086,10 @@ impl GlobalDispatch2<RougePopupExitManagerV1, Comp> for ExitGlobal {
 }
 
 impl Dispatch2<RougePopupExitManagerV1, Comp> for ExitManager {
-    fn request(&self, _: &mut Comp, _: &Client, res: &RougePopupExitManagerV1, req: mgr::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
+    fn request(&self, comp: &mut Comp, client: &Client, res: &RougePopupExitManagerV1, req: mgr::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
         match req {
             mgr::Request::Destroy => {}
+            mgr::Request::Finish { surface } => comp.finish_popup(&client.id(), &surface),
             mgr::Request::SetExit { surface, exit } => match exit {
                 WEnum::Value(exit) => with_states(&surface, |s| {
                     s.data_map.get_or_insert_threadsafe(Asked::default).0.store(exit as u32, Ordering::Relaxed);
