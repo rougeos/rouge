@@ -27,14 +27,14 @@ Nothing asks today: the desktop does not draw the questions yet, and no image ha
 | `rouge-answers` does not say what was answered | goes: Flatpak reads the same, and gives nothing | the same |
 | `rouge-apps` does not say who the app is from | asked, with a warning and every switch off | asked, with every switch off |
 
-- **What is asked:** each word that the app declares and that has no answer yet. An answer to an install that is gone is none.
+- **What is asked:** each word that the app declares and that has no answer yet. An answer counts only for the install that it names: the first start of an install asks for everything.
 - **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start.
 - **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off.
 - **A word that the dialog leaves out is a no.** The journal then says which word, since it may be one that the dialog does not know.
 - **Two starts of one app** share a question, when they ask for the same and are of the same build. When one is answered, every other question about that app is looked at again: there may be nothing left to ask.
 - **Questions come one after the other.** Each has its own 10 seconds from when it is its turn, and 10 again when another dialog takes the place of the old. One that waits its turn is taken back after 2 minutes, and so is one that is never shown while dialogs come and go. With no dialog at all no start waits longer than 10 seconds.
 - **On the screen a question has no limit.** It ends with an answer, when it is closed, or when no start waits for it any more: the app was removed, or whoever started it gave up. Time never makes a yes.
-- **`Answer` and `Close` count only after `Shown`,** so that nothing answers what nobody has seen. Another `Watch` takes the place of the old one, and its question has to be shown anew.
+- **`Answer` and `Close` count only after `Shown`,** so that nothing answers what nobody has seen, and `Shown` only while a dialog has its `Watch` open. Another `Watch` takes the place of the old one, and its question has to be shown anew.
 - **A start that waits** hears `waiting` at least every 10 seconds, so that Flatpak can tell a long question from a broken service.
 
 ## Threat list

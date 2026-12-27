@@ -66,9 +66,9 @@ impl Others {
     }
 
     /// Keeps what the person said, and what the question was about.
-    pub fn save(&self, app: &str, said: &[Said], asked: &Asked) -> Result<(), String> {
+    pub fn save(&self, app: &str, said: &[Said], asked: &Asked, go_on: While) -> Result<(), String> {
         let parameters = json!({"app": app, "origin": "first", "answers": said, "asked": asked});
-        call(&self.answers, "com.rougeos.Answers.Save", &parameters, ANSWERS_TIME, &mut || true).map(drop)
+        call(&self.answers, "com.rougeos.Answers.Save", &parameters, ANSWERS_TIME, go_on).map(drop)
     }
 
     pub fn about(&self, app: &str, go_on: While) -> Result<About, String> {

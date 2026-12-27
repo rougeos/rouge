@@ -167,7 +167,7 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
         }
         Some("Start") => {
             let start: Start = read(parameters)?;
-            let is_token = |t: &String| t.len() <= 256 && t.bytes().all(|c| c.is_ascii_graphic());
+            let is_token = |t: &String| (1..=256).contains(&t.len()) && t.bytes().all(|c| c.is_ascii_graphic());
             let is_start = is_app_id(&start.app) && start.asked.is_one();
             if !is_start || !start.words.iter().all(|w| WORDS.contains(&w.as_str())) || has_twice(&start.words) || !start.token.iter().all(is_token) {
                 return Err(Error::BadRequest);
@@ -355,6 +355,7 @@ pub mod tests {
             ("Start", start_with("").replace(",\"may_ask\":true", "")),
             ("Start", start_with(r#","more":1"#)),
             ("Start", start_with(r#","token":"a b""#)),
+            ("Start", start_with(r#","token":"""#)),
             ("Start", start_with("").replace("1f-2", "1f")),
             ("Start", start_with("").replace("1f-2", "1f-2 ")),
             ("Start", start_with("").replace("1f-2", "1F-2")),

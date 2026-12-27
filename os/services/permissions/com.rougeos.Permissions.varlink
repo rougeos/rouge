@@ -73,7 +73,7 @@ method Watch() -> (question: ?Question)
 # The question is on the screen, in front of the person: not behind the lock, not
 # in a session that is not in front. It has 10 seconds for that from when Watch
 # has it, and 10 again when Watch was called anew, but no more than 2 minutes in
-# all; else it is taken back.
+# all; else it is taken back. While no Watch is open every question is Gone here.
 method Shown(number: string) -> ()
 
 # What the person said, after Shown: before it the question is Gone here. A word

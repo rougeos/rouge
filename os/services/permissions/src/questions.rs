@@ -72,6 +72,7 @@ impl Questions {
     /// start gives back with `leave`. None: a question was answered since the
     /// start read what is kept (`answered`), so that it has to read it again.
     pub fn join(&mut self, start: &Start, question: Question, answered: u64, now: Instant) -> Option<String> {
+        self.look(now);
         if self.answered != answered {
             return None;
         }
@@ -91,6 +92,7 @@ impl Questions {
     /// A start waits no more, whatever for. A question that nobody waits for
     /// goes.
     pub fn leave(&mut self, number: &str, now: Instant) {
+        self.look(now);
         if let Some(e) = self.line.iter_mut().find(|e| e.question.number == number) {
             e.waiting -= 1;
             self.clear(now);
@@ -102,7 +104,8 @@ impl Questions {
         self.look(now);
     }
 
-    /// Takes back what had its time. With a dialog there, each has its own from
+    /// Takes back what had its time, before anything else changes: what is over
+    /// is not joined, and does not come to the front any more. With a dialog there, each has its own from
     /// when it came to the front. Without one nobody waits for a longer time
     /// than that. However often the dialog begins anew, one that it does not
     /// show ends in time.
@@ -150,6 +153,7 @@ impl Questions {
 
     /// The dialog with this number is gone.
     pub fn unwatch(&mut self, watch: u64, now: Instant) {
+        self.look(now);
         if self.is_watching(watch) {
             self.watch = None;
             self.begin_anew(now);
@@ -176,9 +180,11 @@ impl Questions {
         self.line.iter_mut().find(|e| e.end.is_none()).filter(|e| e.question.number == number && !e.is_saving)
     }
 
-    /// False: it does not stand any more, as in all that follow.
+    /// False: it does not stand any more, as in all that follow. Without a
+    /// dialog nothing is on the screen.
     pub fn shown(&mut self, number: &str, now: Instant) -> bool {
-        self.standing(number, now).map(|e| e.shown = e.shown.or(Some(now))).is_some()
+        let has_dialog = self.watch.is_some();
+        self.standing(number, now).filter(|_| has_dialog).map(|e| e.shown = e.shown.or(Some(now))).is_some()
     }
 
     /// The person answered: the start it is about, and the question. It stands
@@ -190,6 +196,7 @@ impl Questions {
     }
 
     pub fn saved(&mut self, number: &str, is_kept: bool, now: Instant) {
+        self.look(now);
         let Some(e) = self.line.iter_mut().find(|e| e.question.number == number) else { return };
         e.is_saving = false;
         if is_kept {
@@ -199,7 +206,7 @@ impl Questions {
             self.line.iter_mut().filter(|e| e.end.is_none() && e.start.app == app).for_each(|e| e.end = Some(End::Overtaken));
         } else if e.shown.is_none() {
             // Another dialog came meanwhile, and hears of it only now.
-            self.anew = now;
+            e.turn = Some(now);
         }
         self.clear(now);
     }
@@ -352,6 +359,7 @@ mod tests {
     #[test]
     fn two_starts_of_one_app_share_a_question() {
         let mut t = T::new();
+        t.watch(0);
         let a = t.join("a.b.C", 0);
         assert_eq!(t.join("a.b.C", 5), a);
         // Another build of it is another question.
@@ -424,6 +432,7 @@ mod tests {
     #[test]
     fn an_answer_that_is_not_kept_can_be_given_again() {
         let mut t = T::new();
+        t.watch(0);
         let a = t.join("a.b.A", 0);
         t.shown(&a, 1);
         let now = t.at(300);
@@ -441,5 +450,69 @@ mod tests {
         t.0.saved(&a, false, now);
         assert_eq!((t.current(429), t.end(&a, 429)), (Some(a.clone()), None));
         assert!(!t.answer(&a, 429) && t.shown(&a, 429) && t.answer(&a, 500));
+        // The other dialog has ten seconds for it, however long it stands.
+        let a = t.join("a.b.A", 600);
+        for s in (609..=708).step_by(9) {
+            assert!(t.shown(&a, s - 1));
+            t.watch(s);
+        }
+        assert!(t.shown(&a, 716));
+        let now = t.at(716);
+        assert!(t.0.answered(&a, now).is_some());
+        t.watch(717);
+        let now = t.at(719);
+        t.0.saved(&a, false, now);
+        assert_eq!((t.current(728), t.end(&a, 728), t.end(&a, 729)), (Some(a.clone()), None, Some(End::TakenBack)));
+    }
+
+    #[test]
+    fn without_a_dialog_nothing_is_shown() {
+        let mut t = T::new();
+        let a = t.join("a.b.C", 0);
+        assert!(!t.shown(&a, 1));
+        assert_eq!((t.end(&a, 9), t.end(&a, 10)), (None, Some(End::TakenBack)));
+        let one = t.watch(20);
+        let a = t.join("a.b.C", 20);
+        t.unwatch(one, 21);
+        assert!(!t.shown(&a, 22) && !t.answer(&a, 22) && !t.closed(&a, 22));
+        assert_eq!((t.end(&a, 30), t.end(&a, 31)), (None, Some(End::TakenBack)));
+    }
+
+    /// Nobody looked at the time meanwhile.
+    #[test]
+    fn what_is_over_does_not_come_back() {
+        let mut t = T::new();
+        let a = t.join("a.b.C", 0);
+        assert_ne!(t.join("a.b.C", 10), a);
+        assert_eq!(t.end(&a, 10), Some(End::TakenBack));
+        // The dialog goes.
+        let mut t = T::new();
+        let one = t.watch(0);
+        let a = t.join("a.b.C", 0);
+        t.unwatch(one, 10);
+        assert_eq!(t.end(&a, 10), Some(End::TakenBack));
+        // The one before it is answered, is closed, or has nobody any more.
+        for how in 0..3 {
+            let mut t = T::new();
+            t.watch(0);
+            let (a, b) = (t.join("a.b.A", 0), t.join("a.b.B", 0));
+            t.shown(&a, 1);
+            match how {
+                0 => assert!(t.answer(&a, 120)),
+                1 => assert!(t.closed(&a, 120)),
+                _ => t.leave(&a, 120),
+            }
+            assert_eq!(t.end(&b, 120), Some(End::TakenBack), "{how}");
+        }
+        // Its answer took that long.
+        let mut t = T::new();
+        t.watch(0);
+        let (a, b) = (t.join("a.b.A", 0), t.join("a.b.B", 0));
+        t.shown(&a, 1);
+        let now = t.at(119);
+        assert!(t.0.answered(&a, now).is_some());
+        let now = t.at(120);
+        t.0.saved(&a, true, now);
+        assert_eq!((t.end(&a, 120), t.end(&b, 120)), (Some(End::Answered), Some(End::TakenBack)));
     }
 }

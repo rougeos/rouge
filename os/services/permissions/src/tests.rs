@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 
 const MS: Duration = Duration::from_millis(1);
@@ -30,6 +30,11 @@ struct Known {
     slow: Duration,
     /// Every Save, as it came.
     saved: Vec<Value>,
+    /// How often what is kept was read.
+    reads: usize,
+    /// The next reply of this method waits: it says so, and goes when it is
+    /// told to.
+    held: Option<(&'static str, Sender<()>, Receiver<()>)>,
 }
 
 struct World {
@@ -55,6 +60,15 @@ fn serve(socket: &Path, answer: impl Fn(&str, &Value) -> Value + Send + 'static)
     });
 }
 
+/// Holds a reply that is made already, if the test wants that.
+fn hold(known: &Mutex<Known>, method: &str) {
+    let held = known.lock().unwrap().held.take_if(|h| method.ends_with(h.0));
+    if let Some((_, is_made, go)) = held {
+        is_made.send(()).unwrap();
+        go.recv().unwrap();
+    }
+}
+
 fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
     let slow = known.lock().unwrap().slow;
     if method.ends_with("Save") {
@@ -67,6 +81,7 @@ fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
     let app = p["app"].as_str().unwrap().to_string();
     match method.rsplit('.').next().unwrap() {
         "Read" => {
+            known.reads += 1;
             let (words, asked) = known.answers.get(&app).cloned().unwrap_or_default();
             let state = |w: &str| words.get(w).map_or("unanswered", |yes| if *yes { "yes" } else { "no" });
             let words: Vec<Value> = ["notifications", "files"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": true})).collect();
@@ -100,10 +115,15 @@ impl World {
         let known = Arc::new(Mutex::new(Known::default()));
         let others = Others { answers: dir.join("answers"), apps: dir.join("apps") };
         let of = known.clone();
-        serve(&others.answers, move |method, p| answers(&of, method, p));
+        serve(&others.answers, move |method, p| {
+            let reply = answers(&of, method, p);
+            hold(&of, method);
+            reply
+        });
         let of = known.clone();
         serve(&others.apps, move |method, p| {
             assert_eq!(method, "com.rougeos.Apps.About");
+            hold(&of, method);
             match of.lock().unwrap().about.get(p["id"].as_str().unwrap()) {
                 Some(about) => json!({"parameters": about}),
                 None => json!({"error": "com.rougeos.Apps.UnknownApp", "parameters": {}}),
@@ -142,6 +162,23 @@ impl World {
         let asked = json!({"installation": installation, "commit": commit(0)});
         let words = words.iter().map(|(w, yes)| (w.to_string(), *yes)).collect();
         self.known.lock().unwrap().answers.insert(APP.into(), (words, Some(asked)));
+    }
+
+    /// The next reply of this method waits. What it hears once it is made, and
+    /// what lets it go.
+    fn hold(&self, method: &'static str) -> (Receiver<()>, Sender<()>) {
+        let ((made, is_made), (go, may_go)) = (channel(), channel());
+        self.known.lock().unwrap().held = Some((method, made, may_go));
+        (is_made, go)
+    }
+
+    /// Until no start is served any more.
+    fn no_starts(&self) {
+        let end = Instant::now() + LONG;
+        while self.service.starts.load(Ordering::SeqCst) > 0 {
+            assert!(Instant::now() < end);
+            std::thread::sleep(10 * MS);
+        }
     }
 
     fn saved(&self) -> Vec<Value> {
@@ -454,6 +491,69 @@ fn two_builds_of_one_app() {
     assert_eq!((w.saved().len(), with_words), (4, 1));
 }
 
+/// What was said about no install is no answer for this one.
+#[test]
+fn an_answer_that_names_no_install() {
+    let w = World::calm("no-install");
+    let words = [("files".to_string(), true), ("notifications".to_string(), true)];
+    w.known.lock().unwrap().answers.insert(APP.into(), (words.into(), None));
+    w.start(|s| s.may_ask = false).stops("nobody-to-ask");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let start = w.start(|_| {});
+    let q = World::question(&dialog);
+    assert_eq!((&q["kind"], q["permissions"].as_array().unwrap().len()), (&json!("first"), 2));
+    w.show(&q);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": said(false, true)})), done());
+    start.goes();
+    assert_eq!(w.saved()[0]["answers"], said(false, true));
+}
+
+/// Nothing is decided on what was read before an answer came.
+#[test]
+fn an_answer_while_it_is_read() {
+    let w = World::calm("while-read");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let first = w.start(|_| {});
+    let q = World::question(&dialog);
+    w.show(&q);
+    let (is_made, go) = w.hold("Read");
+    let late = w.start(|s| s.may_ask = false);
+    is_made.recv_timeout(LONG).unwrap();
+    // As `keep` does it: the played service has one caller at a time.
+    let number = q["number"].as_str().unwrap();
+    assert!(w.service.questions().answered(number, Instant::now()).is_some());
+    w.was_asked(&[("files", true), ("notifications", true)], "1f-2");
+    w.service.questions().saved(number, true, Instant::now());
+    go.send(()).unwrap();
+    late.goes();
+    first.goes();
+}
+
+/// One that leaves while it is asked who the app is from.
+#[test]
+fn nothing_more_is_read_for_one_that_left() {
+    let w = World::calm("left");
+    let (is_made, go) = w.hold("About");
+    let start = w.start(|_| {});
+    is_made.recv_timeout(LONG).unwrap();
+    start.leave();
+    w.no_starts();
+    go.send(()).unwrap();
+    assert_eq!(w.known.lock().unwrap().reads, 1);
+}
+
+/// That there was nothing to ask is kept slowly.
+#[test]
+fn a_start_hears_that_it_waits_while_that_is_kept() {
+    let w = World::calm("slow-save");
+    w.known.lock().unwrap().slow = 2500 * MS;
+    let (last, waited) = w.start(|s| s.words = vec![]).end();
+    assert_eq!((last, w.saved().len()), (json!({"now": "go"}), 1));
+    assert!(waited >= 3, "{waited}");
+}
+
 /// It says nothing until one of its few places is free, and lets nobody in, or
 /// is not there: the start that waits is still told so, and may leave.
 #[test]
@@ -533,9 +633,5 @@ fn as_many_starts_as_there_is_room_for() {
     s.read_to_end(&mut heard).unwrap();
     assert_eq!(heard, b"");
     waits.into_iter().for_each(Caller::leave);
-    let end = Instant::now() + LONG;
-    while w.service.starts.load(Ordering::SeqCst) > 0 {
-        assert!(Instant::now() < end);
-        std::thread::sleep(10 * MS);
-    }
+    w.no_starts();
 }

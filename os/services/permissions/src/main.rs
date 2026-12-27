@@ -95,10 +95,9 @@ struct Need {
 }
 
 fn need(start: &Start, kept: &Kept) -> Need {
+    // Only what was said about this install says something of it.
     let is_first = kept.installation.as_ref() != Some(&start.asked.installation);
-    // What was said about an install that is gone says nothing of this one.
-    let counts = !is_first || kept.installation.is_none();
-    let is_open = |w: &&&str| start.words.iter().any(|s| s == *w) && !(counts && kept.answered.iter().any(|a| a == *w));
+    let is_open = |w: &&&str| start.words.iter().any(|s| s == *w) && (is_first || !kept.answered.iter().any(|a| a == *w));
     Need { is_first, words: messages::WORDS.iter().filter(is_open).map(|w| w.to_string()).collect() }
 }
 
@@ -215,7 +214,7 @@ impl Service {
             for word in said.iter().map(|s| &s.word).filter(|w| !answers.iter().any(|a| a.word == **w)) {
                 rouge_peer::log!("rouge-permissions: {}: the dialog said nothing of {word}, which is a no", start.app);
             }
-            self.others.save(&start.app, &said, &start.asked).map_err(|e| {
+            self.others.save(&start.app, &said, &start.asked, &mut || true).map_err(|e| {
                 rouge_peer::log!("rouge-permissions: {}: the answer is not kept: {e}", start.app);
                 Error::Failed
             })
@@ -251,6 +250,8 @@ impl Service {
         loop {
             let answered = self.questions().answered_so_far();
             let needed = match self.others.kept(app, &mut || waiter.is_there()) {
+                // An answer came while it was read: then again.
+                Ok(_) if self.questions().answered_so_far() != answered => continue,
                 Ok(kept) => need(start, &kept),
                 Err(e) => {
                     // Flatpak asks rouge-answers itself after this: without an
@@ -267,6 +268,9 @@ impl Service {
                 let Some(about) = &about else {
                     let known = self.others.about(app, &mut || waiter.is_there());
                     about = Some(known.map_err(|e| rouge_peer::log!("rouge-permissions: {app}: who it is from is not known: {e}")).ok());
+                    if !waiter.is_there() {
+                        return None;
+                    }
                     // That took its time.
                     continue;
                 };
@@ -277,7 +281,12 @@ impl Service {
                 return None;
             }
             let Some(question) = asked else {
-                if let Err(e) = self.others.save(app, &[], &start.asked) {
+                // The start hears that it waits. It is kept, whoever leaves.
+                let mut tell = || {
+                    waiter.is_there();
+                    true
+                };
+                if let Err(e) = self.others.save(app, &[], &start.asked, &mut tell) {
                     rouge_peer::log!("rouge-permissions: {app}: that there was nothing to ask is not kept: {e}");
                 }
                 return Some(Now::Go);
