@@ -541,6 +541,7 @@
      left to right, so the crop does too. */
   .cx-files {
     --inset: 32px;
+    position: relative;
     direction: ltr;
     container-type: inline-size;
     width: 100%;
@@ -550,8 +551,14 @@
     padding: var(--inset) 0 0 var(--inset);
     border-radius: 20px;
     background: var(--cx-band);
-    outline: 1px solid var(--cx-line);
-    outline-offset: -1px;
+  }
+  .cx-files::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
+    pointer-events: none;
   }
   .cx-files > * { width: min(980px, 240cqi); }
   @media (width < 880px) {
@@ -611,7 +618,7 @@
   .cx-toolbar {
     flex: none;
     display: grid;
-    grid-template-columns: 1fr min(520px, 100% - 176px) 1fr;
+    grid-template-columns: 1fr min(520px, 100% - 196px) 1fr;
     align-items: center;
     height: 44px;
   }
