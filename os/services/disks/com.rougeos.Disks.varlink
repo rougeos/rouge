@@ -191,7 +191,8 @@ type Ejected (
 
 #   done: it can be taken out. Nothing on it is open, everything is written.
 #   busy: a volume is still held. Those that are stay open and can be used on,
-#     the others are closed now.
+#     with the same `opening` and `folder` as before: they were never away. The
+#     others are closed now, and get new ones when they are opened again.
 #   gone: it was taken out meanwhile.
 #   failed: not everything may have been written, or that is not known.
 type Ended (done, busy, gone, failed)
