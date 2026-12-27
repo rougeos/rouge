@@ -38,6 +38,12 @@ Each entry says what changed, and one of:
   say where the computer is: log none. `startFakeNetwork` (`@rouge-kit/system/testing`) stands in for
   the service in tests; a canvas entry fakes the controller. Saved networks and the sign-in check come
   later.
+- **New: an app can be translated** (T1921). `kit-react intl extract | check | add | todo` makes
+  and checks `locales/<language>.json`; `kit.languages` in `package.json` says what the app ships
+  in; `KIT_LANG` tries any language there is a file for. German and Korean drafts are there for the
+  library and Files ([making-an-app.md](making-an-app.md), "Languages").
+- **Act, when an app declares a language: install the bundle's translations.** `kit-react build`
+  writes `dist/app.locales/` beside `dist/app.mjs`; whatever copies the bundle copies that too.
 
 ## 2026-12-26
 
