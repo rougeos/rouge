@@ -44,8 +44,8 @@ const START: readonly App[] = [
 ];
 
 /** The shares a download reports, one every half second, uneven as they come. */
-const JUMPS = [0.03, 0.07, 0.09, 0.15, 0.18, 0.24, 0.31, 0.33, 0.38, 0.42, 0.47, 0.52, 0.6, 0.63, 0.68,
-  0.73, 0.76, 0.83, 0.87, 0.9, 0.93, 0.98, 1];
+const JUMPS = [3, 5, 9, 10, 13, 15, 19, 21, 22, 26, 29, 31, 34, 35, 39, 41, 44, 46, 50, 51, 54, 58,
+  60, 61, 64, 66, 70, 73, 74, 76, 80, 83, 85, 89, 90, 93, 95, 98, 100].map(percent => percent / 100);
 
 /** Milliseconds between two steps of a job, and as many times that when slower. */
 const STEP = 500;
