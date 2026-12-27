@@ -5486,8 +5486,9 @@ def t_play():
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
         # A core is written unpacked before it is read and compressed, and /var here is a small one in memory:
-        # a folder of the disk takes its place, before there is a session (T1888).
-        _, o = v.run("install -d -m 755 /home/.test-cores && mount --bind /home/.test-cores /var/lib/systemd/coredump && "
+        # a folder of the disk takes its place, before there is a session (T1888). In
+        # the homes' subvolume: /home itself is 1 MiB of memory.
+        _, o = v.run("install -d -m 755 /var/lib/rouge/homes/.test-cores && mount --bind /var/lib/rouge/homes/.test-cores /var/lib/systemd/coredump && "
                      "echo free=$(df -BM --output=avail /var/lib/systemd/coredump | tail -1 | tr -dc 0-9)", check=True)
         checks["cores are written to the disk, with 2 GB free"] = int(vmtest.Facts(o).get("free")) >= 2048
         ev.append(f"--- MiB free where cores are written: {vmtest.Facts(o).get('free')}")
