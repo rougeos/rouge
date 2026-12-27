@@ -5,7 +5,8 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:00Z
+updated: 2026-12-27T17:52Z
+blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 parent: T172
 ---
 
@@ -63,3 +64,4 @@ It lands before the region setting or together with it.
   - Both long ones come right after the test cut the power and copied the disk of an installation. The disk's slowest small write in the part took 2.4 s, the middle one under 1 ms. When that write was is not in the report.
   - So the test's own copy is the likely load. Proposed: write the copy out before the machine starts again. Not done.
 - 2026-12-27T17:00Z The copy of a cut disk is now written out before the installer's machine starts again: a commit of its own on base/languages-account, not pushed yet; it goes with what the outside readings bring.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.

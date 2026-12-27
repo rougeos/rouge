@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:50Z
+updated: 2026-12-27T18:03Z
 parent: T2078
 ---
 
@@ -47,3 +47,9 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 - 2026-12-27T16:34Z Run 52137748892 on base/video-h264 is green (check, with the fuzz targets and libva's layout against 2.24.1; virtual decoder, HEVC and H.264, x86_64 and arm64): generated films and the conformance film BASQP1_Sony_C play whole and slice by slice and mean the same as GStreamer's controls; an interlaced film reaches the decoder not at all. Not done, so the third item stays open: the other conformance films have not been played (they need their own frame counts or a recorder).
 - 2026-12-27T16:36Z Read the judged review list for H.264 and told the common part's author which points are common and which h264.rs takes on. Waiting for the commit with part A before the review points are repaired.
 - 2026-12-27T16:50Z Merged part A (699b3ffc8) and repaired the review points on H.264's side, each with a test: 43 tests of the crate, clippy and rustfmt clean, fuzz/run h264 60 without a fault. One run on base/video-h264 is under way.
+- 2026-12-27T17:37Z Part B merged; H.264 has its own small film for the fuzz target, and its kernel structures are held to the headers. 8-bit H.264 is right on the laptop, 10-bit is not yet: High 10 is not offered.
+  - A cause on our side was found and repaired: for 10 bits the player states the picture's starting quantizers in another way than the stream does. Not yet tried on the laptop.
+- 2026-12-27T17:49Z 10-bit starting quantizers: the only player found that decodes it this way adds to the stream's numbers, and ours takes that off. GStreamer's VA decoder does not take High 10. All runs up to the last code change are green; High 10 waits for the laptop.
+- 2026-12-27T17:51Z blocked: Waiting for T2078's conformance fetch and run scripts, which their author will name a commit for, to play the public H.264 films.
+- 2026-12-27T17:59Z unblocked
+- 2026-12-27T18:03Z The conformance scripts are merged and H.264's public films are in the workflow (run 52149353062). H.264's films are some 4 GB, so they are fetched each time and not put in the shared Actions cache.

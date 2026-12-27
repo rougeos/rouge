@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:12Z
+updated: 2026-12-27T17:52Z
+blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 parent: T1888
 ---
 
@@ -30,3 +31,4 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 - 2026-12-27T14:37Z The image run is red: one program does not compile after the change (the new line stands above the file's opening comment). Being repaired, and every program the change touches is built before the next push.
 - 2026-12-27T15:02Z First run red: the macro stood above two files' own documentation (power-modes, audio-dsp). Repaired and pushed. Built with cargo check --all-targets in the build machine: peer, accounts (also with test-hook), memory-guard, picture-helper, apps, answers, audio-dsp, example, idle-guard, leave, network, power, power-modes, secrets, x11. All pass.
 - 2026-12-27T16:12Z Full run 52126695458 read: everything green but accounts short-5, where S-C-died's five tries never caught a shrink under way, so nothing was tried (T178's). accounts/src/own.rs's lines still wait; the coordinator takes its exemption out in the thirteenth joint branch. Not done: a test with a log's reader really gone in the account or apps service.
+- 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.

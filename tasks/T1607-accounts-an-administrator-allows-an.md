@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T17:23Z
+updated: 2026-12-27T17:55Z
 parent: T1115
 ---
 
@@ -83,3 +83,10 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T17:23Z Built and pushed (a72bd1006 on base/app-data-switch): 319 unit tests, 136 of the test tools' own.
   - Running: the root tests (52144269156), the image with part AC (52144269343).
   - Both outside readings start now, together with the two language fields of T172 that it lies on.
+- 2026-12-27T17:37Z The root tests passed on a72bd1006: 77 on GitHub (run 52144269156), and here the two that GitHub leaves out.
+  - The image is still being built. Part AC starts on it by itself.
+- 2026-12-27T17:45Z Review points repaired, with their tests, each seen red first. 321 unit tests pass. Not pushed yet: it goes up in one push with T172's repairs.
+  - Part AC runs on the image of a72bd1006 meanwhile (run 52146851531).
+- 2026-12-27T17:55Z Part AC passed on the image of a72bd1006 (run 52146851531): AC1 to AC13, every line. The call took 0.04 s at most.
+  - An administrator sets the switch for themselves, for somebody signed in and for somebody signed out. Anybody else only switches their own off. A service killed in the middle finishes it, and a copy written by hand into the folder counts for nothing.
+  - Next: T172's repairs are merged in, then one push with the full run.

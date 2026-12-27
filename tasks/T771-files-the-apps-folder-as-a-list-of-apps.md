@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T17:51Z
+updated: 2026-12-27T18:17Z
 blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -215,3 +215,5 @@ What the base brings, and points for the design (from the OS coordinator):
   - Check the current own row again after preparation and before each dispatch. Asked Kit and OS how Files can refresh that reading independently of the watch.
 - 2026-12-27T17:51Z OS confirmed the list is replaced before a switch reply. Kit T2154 requests a fresh checked reading just before each edit. A timer or loss of the reader cannot stand in for a completed read.
   - Check the account ID, revision and saved value after the read and before dispatch. A change concurrent with that final step can still overlap a file operation.
+- 2026-12-27T18:17Z Kit accepted the new account read for group 44 (T2144 and T2154, 3f32c72ba). In the two-process trial an edit stopped on the new revision even when the watch missed turning the setting off and back on. A fresh edit could proceed.
+  - This is the last check before dispatch. A change after dispatch cannot recall an operation.
