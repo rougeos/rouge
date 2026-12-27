@@ -238,10 +238,73 @@ class App:
         return None
 
 
+def more(name, tree, ctl, ask, windows, app, wid, mine, first, other, what):
+    """One thing in an app that has just started: a menu, or typing on a desktop that is in no row."""
+    is_front = what.endswith("-front")
+    ask({"cmd": "trial_set", "untold": False, "menus": "kept" in what, "no_row": True})
+    if not is_front:
+        ask({"cmd": "test_desktop_go", "desktop": other})
+    ask({"cmd": "test_focus", "id": wid if is_front else mine[other]})
+    time.sleep(1.5)
+
+    def tell(case, **got):
+        print(json.dumps({"toolkit": name, "more": what, "case": case, **got}), flush=True)
+
+    def menus():
+        """Every object whose role says menu, or that is a row of one: role, name, actions."""
+        out = []
+        for at, n in tree.walk():
+            role = (tree.ask(at, A + "Accessible", "GetRoleName") or [""])[0]
+            if n.startswith("Choose") or "menu" in role and n != "" and name not in ("firefox", "chromium"):
+                out.append([role, n, tree.get(at, A + "Action", "NActions")])
+        return out
+
+    if what.startswith("menu"):
+        before = menus()
+        start, t0 = app.size(), time.monotonic()
+        names, taken = tree.act(tree.find("Options", "Action"), ("ShowMenu", "showMenu"))
+        time.sleep(1.5)
+        logged = app.logged(start)
+        tell("open", actions=names, taken=taken, before=before, now=menus(), **{k: logged[k] for k in ("popups", "grabs", "dismissed")})
+        row, t1 = tree.find("Choose second", "Action"), time.monotonic()
+        chosen, chose = tree.act(row) if row else (None, None)
+        time.sleep(1.5)
+        did, logged = app.since(t1, "menu"), app.logged(start)
+        tell("choose", row=bool(row), actions=chosen, taken=chose, did=did[0], chosen=did[1], dismissed=logged["dismissed"],
+             keyboard="app" if next((w["id"] == wid for w in windows() if w["focused"]), False) else "person")
+        return
+    # Typing: the person types in another window of the same app, and the agent in this one, by turns.
+    had = {w["id"] for w in windows()}
+    tree.act(tree.find("Open another", "Action"))
+    time.sleep(3)
+    new = next((w for w in windows() if w["id"] not in had), None)
+    if not new:
+        return tell("typed", window=False)
+    ask({"cmd": "test_focus", "id": new["id"]})
+    time.sleep(0.5)
+    if at := tree.find("Second field"):
+        tree.ask(at, A + "Component", "GrabFocus")
+    time.sleep(0.5)
+    at, start = tree.find("Name field"), app.size()
+    for turn, (mine_key, codes) in enumerate([(30, [48, 46]), (32, [18, 33]), (34, [35, 23])]):
+        ask({"cmd": "test_key", "code": mine_key})
+        if turn != 1:  # once without asking for the focus again
+            tree.ask(at, A + "Component", "GrabFocus")
+            time.sleep(0.2)
+        ask({"cmd": "trial_type", "id": wid, "codes": codes})
+        time.sleep(0.5)
+    ask({"cmd": "test_key", "code": 36})
+    time.sleep(1)
+    now = {w["id"]: w for w in windows()}
+    tell("typed", person_wants="adgj", person=app.last("second"), agent_wants="bcefhi", agent=app.last("text"),
+         activates=app.logged(start)["activates"], keyboard="person" if now[new["id"]]["focused"] else "other", in_sight=now[wid]["in_sight"])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="build/toolkits/root")
     ap.add_argument("--target", default="target/checked")
+    ap.add_argument("--more", help="menu-kept, menu-refused (with -front: in sight, with the keyboard) or typed: one of them, in a fresh app")
     ap.add_argument("--only", default="gtk4,gtk3,qt-widgets,firefox,chromium")
     args = ap.parse_args()
     root, target = os.path.abspath(args.root), os.path.abspath(args.target)
@@ -286,6 +349,10 @@ def main():
             if not button:
                 raise RuntimeError("its tree has no such button")
 
+            if args.more:
+                more(name, tree, ctl, ask, windows, app, wid, mine, first, other, args.more)
+                rows += 1
+                continue
             n = 0
             for way in WAYS:
                 ask({"cmd": "trial_set", "untold": way == "untold", "menus": False})

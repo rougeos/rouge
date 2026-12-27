@@ -394,7 +394,7 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
-    TrialSet { untold: bool, menus: bool },
+    TrialSet { untold: bool, menus: bool, no_row: Option<bool> },
     TrialLift { id: u64, on: bool },
     /// Keys to one window's client as if that window had the keyboard; then to who had it, as before.
     TrialType { id: u64, codes: Vec<u32> },
@@ -1578,7 +1578,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             crate::launched::HOLD.store(hold, Ordering::Relaxed);
             json!({"ok": true})
         }
-        Request::TrialSet { untold, menus } => {
+        Request::TrialSet { untold, menus, no_row } => {
+            crate::desktops::TRIAL_NO_ROW.store(no_row.unwrap_or(false), Ordering::Relaxed);
             crate::desktops::TRIAL_UNTOLD.store(untold, Ordering::Relaxed);
             crate::desktops::TRIAL_MENUS.store(menus, Ordering::Relaxed);
             json!({"ok": true})

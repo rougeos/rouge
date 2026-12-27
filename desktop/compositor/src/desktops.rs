@@ -324,6 +324,9 @@ impl Comp {
     /// sight, or comes. Not if they were there as they pressed, and have gone since.
     pub fn go_to_window(&mut self, w: &Window, press: u64) -> bool {
         let Some(desktop) = self.space.away(w) else { return true };
+        if TRIAL_NO_ROW.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
         let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());
         if screen.is_none_or(|s| self.desktop_at(s, press) == desktop) {
             return false;
@@ -422,6 +425,8 @@ impl Comp {
 /// is told it is in sight and gets its callbacks at once though it is not; menus whose grab is refused stay.
 pub static TRIAL_UNTOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static TRIAL_LIFTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Nobody goes to a window that is out of sight, as if its desktop were in no row.
+pub static TRIAL_NO_ROW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static TRIAL_MENUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a window is in sight, for its app's next configure.

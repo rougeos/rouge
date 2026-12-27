@@ -24,5 +24,12 @@ cargo build --locked --profile checked --bin rouge-compositor --example probe-cl
 [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL: the build"; exit 1; }
 K=$T/build/toolkits
 bash test/toolkits/fetch.sh "$K"
-dbus-run-session -- python3 test/toolkits/away.py --root "$K/root" --target target/checked "$@" 2>&1 | tee "${KIT_JOB_FILES:-$T/build}/away.txt"
-exit "${PIPESTATUS[0]}"
+code=0
+run() { dbus-run-session -- python3 test/toolkits/away.py --root "$K/root" --target target/checked "$@" 2>&1 | grep -v "^dbus-daemon\|^SpiRegistry"; [ "${PIPESTATUS[0]}" = 0 ] || code=1; }
+if [ "${1:-}" = more ]; then
+  for m in menu-kept menu-refused menu-kept-front menu-refused-front; do run --only gtk4,qt-widgets,firefox --more "$m"; done
+  run --only gtk4,gtk3,qt-widgets,firefox,chromium --more typed
+else
+  run "$@"
+fi
+exit $code
