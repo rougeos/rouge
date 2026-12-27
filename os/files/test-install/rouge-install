@@ -1,10 +1,16 @@
 #!/usr/bin/python3
-"""rouge-install: install this TEST/dev image onto a whole disk, erasing it.
+"""rouge-install: install this TEST/dev image onto a whole disk, erasing it, or
+into partitions made for it beforehand, leaving the rest of their disk as it is.
 
   rouge-install --follow NAME [--from NAME | --from-self] [--ssh-key FILE]...
                 [--proxy URL] [--swap GIB] [--without-chip] DISK
+  rouge-install --into-esp ID --into-root ID [--into-swap ID] ... DISK
 
   DISK            the whole disk to erase: /dev/DISK, or a /dev/disk/by-id/ name
+  --into-esp ID, --into-root ID, --into-swap ID
+                  erase no disk: install into these partitions of DISK, each
+                  given by its unique id (PARTUUID): the start-up partition,
+                  the root partition, and one that is kept for swap
   --follow NAME   the image the installed machine follows for its updates
                   (`rouge-update`): a registry name, host/path:tag
   --from NAME     where the image is pulled from now (default: --follow)
@@ -49,6 +55,14 @@ only as the last write, after the installed system is checked, so a disk whose
 installation was cut says so: a new run installs it again from the beginning.
 Signatures that cannot be told apart, as a cut can leave them, are erased like
 any others once the disk's name is typed.
+
+Into given partitions (task T1876), the disk's table is never written, nor
+anything else outside them. What they are is checked by check_given. The root
+has its real type from the start there, so what says that an installation did
+not finish is inside it: the file system is labelled rouge-incomplete and the
+system is in the subvolume @os-unfinished, where no start looks for it. The
+last write names that @os, and only then is the label changed. A start-up
+partition that holds files keeps them.
 
 A registry's image is first asked of this system's image policy, without
 copying it: one the policy refuses (no accepted signature) stops the run
@@ -117,6 +131,26 @@ UNFINISHED = "rouge-incomplete"
 # that a disk cut short never starts one. The last write gives it the root's
 # type (ROOT_TYPES) and its name together.
 UNFINISHED_TYPE = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+# In given partitions the table is not ours to write: there UNFINISHED is the
+# root file system's label, and the system is in this subvolume until it is
+# whole. The signed command line asks for OS_SUBVOL, so none starts before.
+OS_SUBVOL, UNFINISHED_SUBVOL = "@os", "@os-unfinished"
+# What a given start-up partition must have free: three boot images (up to
+# 105 MiB each), and the boot bundles of a computer that has them.
+ESP_ROOM = 512 << 20
+# Where the installation writes on a start-up partition: bootc and bootctl
+# replace what is there. The last one is only ever bootc's: it says that the
+# rest is ours too, so it is the last to be removed.
+ESP_OURS = "EFI/Linux/bootc"
+ESP_PLACES = ("loader", "EFI/systemd", "EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/BOOTAA64.EFI", ESP_OURS)
+# Partitions that bootc's install, or systemd at every start, finds on the
+# system's disk by their type alone (os/docs/install.md says what each would
+# lead to), beside another root of this architecture.
+FOUND_BY_TYPE = {ESP_TYPE: "another start-up partition",
+                 "BC13C2FF-59E6-4262-A352-B275FD6F7172": "an extended boot partition",
+                 "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F": "a Linux swap partition",
+                 "3B8F8425-20E0-4F3B-907F-1A25A76F98E8": "a partition for /srv",
+                 "7EC6F557-3BC5-4ACA-B293-16EF5DF639D1": "a partition for /var/tmp"}
 # The machine area's own keeper for a TPM (task T260): asked here whether
 # there is a chip, the way the installed machine will ask at its first start.
 KEEPER = "/usr/libexec/rouge/machine-secret.d/tpm2"
@@ -256,18 +290,26 @@ def out(msg=""):
 def parse_args(argv):
     """The options, strictly: each given once, values that are not options."""
     o = {"follow": None, "from": None, "self": False, "keys": [], "disk": None, "proxy": None, "swap": None,
-         "without_chip": False}
+         "without_chip": False, "into": None}
+    into = {}
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ("-h", "--help"):
             return None
-        if a in ("--follow", "--from", "--ssh-key", "--proxy", "--swap"):
+        if a in ("--follow", "--from", "--ssh-key", "--proxy", "--swap", "--into-esp", "--into-root", "--into-swap"):
             if i + 1 >= len(argv) or argv[i + 1].startswith("-") or not argv[i + 1]:
                 raise Refuse(f"{a} needs a value")
             v = argv[i + 1]
             if a == "--ssh-key":
                 o["keys"].append(v)
+            elif a.startswith("--into-"):
+                role = a[len("--into-"):]
+                if role in into:
+                    raise Refuse(f"{a} given twice")
+                if not PART_ID.fullmatch(v):
+                    raise Refuse(f"{a} {v!r} is not a partition's unique id (PARTUUID)")
+                into[role] = v.upper()
             elif o[a[2:]] is not None:
                 raise Refuse(f"{a} given twice")
             else:
@@ -296,6 +338,14 @@ def parse_args(argv):
         raise Refuse("--follow is needed: the name the installed machine updates from")
     if o["self"] and o["from"] is not None:
         raise Refuse("--from and --from-self exclude each other")
+    if into:
+        if not {"esp", "root"} <= set(into):
+            raise Refuse("--into-esp and --into-root are given together")
+        if len(set(into.values())) != len(into):
+            raise Refuse("one partition is given twice")
+        if o["swap"] is not None:
+            raise Refuse("--swap makes a partition, and none is made with --into-root: give one with --into-swap")
+        o["into"] = into
     if o["swap"] is not None:
         if not re.fullmatch(r"[1-9][0-9]{0,2}", o["swap"]) or int(o["swap"]) > SWAP_MAX_GIB:
             raise Refuse(f"--swap takes a whole number of GiB from 1 to {SWAP_MAX_GIB}")
@@ -309,6 +359,7 @@ def parse_args(argv):
     return o
 
 
+PART_ID = re.compile(r"[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
 REF_RE = re.compile(r"^(?P<host>[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?)/(?P<path>[a-z0-9]+([._/-][a-z0-9]+)*)"
                     r"(:(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))?(@sha256:(?P<digest>[0-9a-f]{64}))?\Z")
 
@@ -445,12 +496,13 @@ def unfinished(t):
                                         for p, w in zip(parts, ours))
 
 
-def check_target(t, running, swap=0, sets=False):
+def check_target(t, running, swap=0, sets=False, given=False):
     """Whether the disk described by facts t may be erased. running: the
     names of the disks the system runs from (empty means unknown); swap: the
     bytes of the swap partition asked for. sets: a member of a storage set is
     not refused here (verdict() says what erasing it means), but for one of a
-    set the computer's firmware makes."""
+    set the computer's firmware makes. given: only partitions given by their
+    ids are written (check_given), so what the others hold is no reason."""
     if not running:
         return False, Why("running_unknown", "the disk this system runs from cannot be told, so no disk is erased")
     if t["is_partition"]:
@@ -466,7 +518,7 @@ def check_target(t, running, swap=0, sets=False):
         return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
         return False, Why("unreadable", f"{t['name']} has no disk sequence number")
-    if t["size"] < MIN_BYTES + swap:
+    if t["size"] < MIN_BYTES + swap and not given:
         needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
         return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least "
                                         f"{needed}, so that the system can update itself"),
@@ -483,7 +535,7 @@ def check_target(t, running, swap=0, sets=False):
         return False, Why("in_use", f"{t['name']} holds a device of a mounted btrfs: {', '.join(sorted(t['btrfs_members']))}")
     if t["loop_backing"]:
         return False, Why("in_use", f"{t['name']} backs a loop device: {', '.join(sorted(t['loop_backing']))}")
-    for dev, sig in sorted(t["signatures"].items()):
+    for dev, sig in sorted(t["signatures"].items() if not given else ()):
         if sig is None:
             return False, Why("unreadable", f"{dev} cannot be read: check the disk's connection, or choose another disk")
         for s in sig:
@@ -496,7 +548,7 @@ def check_target(t, running, swap=0, sets=False):
             if not sets and not unfinished(t) and (s in MEMBER_TYPES or s.endswith("_member")):
                 what = MEMBER_TYPES.get(s, f"a member of a storage set ({s})")
                 return False, Why("member", f"{dev} is {what}: remove it from its set first, outside this command")
-    for dev, n in sorted(t["btrfs_devices"].items()):
+    for dev, n in sorted(t["btrfs_devices"].items() if not given else ()):
         # A cut installation of ours can leave half a file system.
         if n is None and not unfinished(t):
             return False, Why("unreadable", f"the btrfs on {dev} cannot be read, so it may be one disk of several: erase it outside this command if it is not")
@@ -506,6 +558,75 @@ def check_target(t, running, swap=0, sets=False):
         if ok is not True:
             return False, Why("in_use", f"{dev} cannot be opened exclusively, because something else holds it: close what uses it, then try again")
     return True, f"{t['name']} may be erased"
+
+
+def left_unfinished(root):
+    """Whether an installation into the given root partition was begun and did
+    not finish. One that has its @os is whole, whatever its label says: the
+    label is the last write, after it, and people may have used it since."""
+    return root["holds"] == ["btrfs"] and root["label"] == UNFINISHED and root["has_os"] is False
+
+
+def ours_on_esp(given):
+    """Whether what stands at our places on the given start-up partition is an
+    installation's of ours, to be replaced."""
+    return left_unfinished(given["root"]) or ESP_OURS in given["esp"]["there"]
+
+
+ANEW = "make the partition anew with the tool that made it"
+
+
+def check_given(t, arch):
+    """Whether the partitions given by their ids (t["given"], describe_given)
+    are what they must be, on a disk that check_target allows, and nothing
+    else on that disk would be written by the installed system."""
+    given = t["given"]
+    types = {"esp": (ESP_TYPE, "a start-up partition"), "root": (ROOT_TYPES[arch], "a root partition for this computer"),
+             "swap": (SWAP_TYPE, "a swap partition of this system")}
+    for role, p in given.items():
+        if p["name"] is None:
+            return False, Why("no_partition", f"{t['name']} has no partition with the id {p['id']}", id=p["id"])
+        if p["type"] != types[role][0]:
+            return False, Why("wrong_type", f"{p['name']} is not of the type of {types[role][1]}", name=p["name"])
+        if p["holds"] is None:
+            return False, Why("unreadable", f"{p['name']} cannot be read: check the disk's connection")
+    ours = {p["number"] for p in given.values()}
+    for number, kind in sorted((t["types"] or {}).items()):
+        what = {**FOUND_BY_TYPE, ROOT_TYPES[arch]: "another system's root partition"}.get(kind)
+        if number not in ours and what:
+            return False, Why("found_by_type", f"{t['name']} has {what} (partition {number}), which this system would take "
+                                               "for its own: installing beside it is not supported yet", number=number)
+    esp, root, swap = given["esp"], given["root"], given.get("swap")
+    if root["size"] < MIN_BYTES - ESP_BYTES:
+        return False, Why("too_small", f"{root['name']} is too small ({root['size']} bytes): use a root partition of at "
+                                       f"least {MIN_BYTES - ESP_BYTES >> 30} GiB, so that the system can update itself",
+                          needed_bytes=MIN_BYTES - ESP_BYTES, size_bytes=root["size"])
+    if root["no_auto"]:
+        return False, Why("no_auto", f"{root['name']} is marked in the disk's table as not to be used by itself, so the "
+                                     f"system would not start from it: {ANEW}", name=root["name"])
+    if root["has_os"]:
+        return False, Why("installed", f"{root['name']} holds an installed system, with its people's files: to install in "
+                                       f"its place, {ANEW}", name=root["name"])
+    if root["label"] == UNFINISHED and root["has_os"] is None:
+        return False, Why("unreadable", f"{root['name']} holds an installation that did not finish and cannot be read: "
+                                        f"{ANEW}", name=root["name"])
+    if root["holds"] and not left_unfinished(root):
+        return False, Why("not_empty", f"{root['name']} is not empty ({', '.join(root['holds'])}): if nothing on it is "
+                                       f"needed, {ANEW}", name=root["name"])
+    if swap and swap["holds"]:
+        return False, Why("not_empty", f"{swap['name']} is not empty ({', '.join(swap['holds'])}): if nothing on it is "
+                                       f"needed, {ANEW}", name=swap["name"])
+    if esp["holds"] and (esp["holds"] != ["vfat"] or esp["version"] != "FAT32" or esp["room"] is None):
+        return False, Why("not_fat32", f"{esp['name']} holds something else than a FAT32 file system that can be read "
+                                       f"({', '.join(esp['holds'])} {esp['version'] or ''}".rstrip() + ")", name=esp["name"])
+    if esp["room"] < ESP_ROOM:
+        return False, Why("esp_room", f"{esp['name']} has too little room ({esp['room'] >> 20} MiB): the start-up "
+                                      f"partition needs {ESP_ROOM >> 20} MiB free", needed_bytes=ESP_ROOM,
+                          room_bytes=esp["room"])
+    if esp["there"] and not ours_on_esp(given):
+        return False, Why("other_loader", f"{esp['name']} already starts another system ({', '.join(esp['there'])}), "
+                                          "which this installation would replace", name=esp["name"])
+    return True, "the given partitions may be written"
 
 
 # -- the three verdicts of the service (and a fourth: not offered) ------------
@@ -564,16 +685,23 @@ def lvm_member(node):
     return (f[0], int(f[1])) if f[1].isdigit() else "uncounted"
 
 
-def partition_types(seq):
-    """{number: type} of the disk's table, or None when it cannot be read."""
+def table_rows(seq):
+    """{number: sfdisk's facts} of the disk's table, or None when it cannot be
+    read."""
     try:
         r = sh("sfdisk", "--json", seq, check=False, limit=READ_SECONDS)
         if r.returncode:
             return None
-        return {int(re.search(r"(\d+)$", p["node"]).group(1)): p["type"].upper()
+        return {int(re.search(r"(\d+)$", p["node"]).group(1)): {**p, "type": p["type"].upper()}
                 for p in json.loads(r.stdout)["partitiontable"]["partitions"]}
     except (ToolHung, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def partition_types(seq):
+    """{number: type} of the disk's table, or None when it cannot be read."""
+    rows = table_rows(seq)
+    return None if rows is None else {n: p["type"] for n, p in rows.items()}
 
 
 # What a disk holds, in the order a screen names them.
@@ -745,7 +873,7 @@ def same_disk(before, now):
 # Every fact of describe() but the path the disk was named by.
 DESCRIPTION = ("name", "devnum", "diskseq", "size", "sector", "plain", "kind", "model", "serial", "wwn", "links",
                "transport", "partitions", "holders", "mounted", "swap", "btrfs_members", "loop_backing",
-               "signatures", "types", "btrfs_devices", "exclusive", "ro")
+               "signatures", "types", "btrfs_devices", "exclusive", "ro", "given")
 
 
 def same_description(before, now):
@@ -1283,16 +1411,122 @@ def describe(path):
     return t
 
 
+def own_mounts(kind):
+    """From here on, what this process mounts is seen by nothing else and
+    vanishes with it. kind: whether this system's later mounts still come in
+    (rslave) or not (rprivate)."""
+    os.unshare(os.CLONE_NEWNS)
+    sh("mount", f"--make-{kind}", "/")
+
+
+def mounted_at(node, fstype, options, see):
+    """see(folder) while the file system on node is mounted there."""
+    folder = tempfile.mkdtemp(prefix="rouge-install.", dir="/run")
+    try:
+        sh("mount", "-t", fstype, "-o", options, node, folder)
+        try:
+            return see(folder)
+        finally:
+            sh("umount", folder)
+    finally:
+        os.rmdir(folder)
+
+
+def under(folder, places):
+    """The files under folder that are at one of places, and the others (FAT
+    tells no upper case from lower)."""
+    at, rest = [], []
+    for root, _, files in os.walk(folder):
+        for name in files:
+            f = os.path.join(root, name)
+            rel = os.path.relpath(f, folder).lower() + "/"
+            (at if any(rel.startswith(p.lower() + "/") for p in places) else rest).append(f)
+    return at, rest
+
+
+def see_esp(folder):
+    """What stands at our places on a start-up partition, and the room there
+    is once that is gone."""
+    s = os.statvfs(folder)
+    ours = sum(-(-os.path.getsize(f) // s.f_frsize) * s.f_frsize for f in under(folder, ESP_PLACES)[0])
+    return {"there": [p for p in ESP_PLACES if os.path.lexists(f"{folder}/{p}")], "room": s.f_bavail * s.f_frsize + ours}
+
+
+def describe_given(t, into):
+    """Every fact about the partitions of the disk t that are given by their
+    ids that check_given and the question need. A file system on them is
+    looked into read-only, seen by nothing else."""
+    rows, given = table_rows(f"/dev/disk/by-diskseq/{t['diskseq']}"), {}
+    if rows is None:
+        raise Refuse(f"the partition table of {t['name']} cannot be read: check the disk's connection")
+    for role, ident in into.items():
+        numbers = [n for n, r in rows.items() if r.get("uuid", "").upper() == ident]
+        name = next((e for e, p in t["partitions"].items() if [p["number"]] == numbers), None)
+        g = given[role] = {"id": ident, "name": name}
+        if name is None:
+            continue
+        number, row = numbers[0], rows[numbers[0]]
+        node, holds = f"/dev/disk/by-diskseq/{t['diskseq']}-part{number}", t["signatures"].get(name)
+        r = sh("blkid", "-p", "-o", "export", node, check=False, limit=READ_SECONDS)
+        fs = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
+        g.update(number=number, size=t["partitions"][name]["size"] * 512, type=row["type"], holds=holds,
+                 no_auto="GUID:63" in row.get("attrs", ""), label=fs.get("LABEL"), version=fs.get("VERSION"))
+        try:
+            if role == "esp":
+                g.update(there=[], room=None)
+                if holds == []:
+                    g["room"] = g["size"]
+                elif holds == ["vfat"]:
+                    g.update(mounted_at(node, "vfat", "ro", see_esp))
+            if role == "root":
+                g["has_os"] = None
+                if holds == ["btrfs"] and g["label"] in (UNFINISHED, "root"):
+                    # A log left by a power cut stays as it is: replaying it writes.
+                    g["has_os"] = mounted_at(node, "btrfs", "ro,rescue=nologreplay",
+                                             lambda top: os.path.lexists(f"{top}/{OS_SUBVOL}"))
+        except ToolFailed as e:
+            journal(f"{name} cannot be looked into: {e.detail}")
+    return given
+
+
+def show_target(t):
+    """The disk, or the partitions of it, that will be written."""
+    given = t.get("given")
+    if not given:
+        if unfinished(t):
+            print("An installation on this disk did not finish; it is installed again from the beginning.")
+        print(f"This ERASES the whole disk /dev/{t['name']}:")
+        return
+    esp, root, swap = given["esp"], given["root"], given.get("swap")
+
+    def line(what, p, then):
+        print(f"  {what:9} /dev/{p['name']}, {p['size'] / (1 << 30):.1f} GiB, id {p['id']}\n"
+              f"            {then}")
+    if left_unfinished(root):
+        print("An installation in these partitions did not finish; it is installed again from the beginning.")
+    print(f"This installs into partitions of the disk /dev/{t['name']} and leaves the rest of it as it is:")
+    line("ERASED:", root, "the system goes here; " + ("what an installation left is erased" if root["holds"] else
+                                                     "nothing was recognised in it, and whatever it holds is erased"))
+    if not esp["holds"]:
+        line("ERASED:", esp, "the start-up partition; nothing was recognised in it, and whatever it holds is erased")
+    else:
+        line("ADDED TO:", esp, "the start-up partition; its files stay" + (
+            f", but for {', '.join(esp['there'])}, which an earlier installation left and which are replaced"
+            if esp["there"] else ""))
+    if swap:
+        line("KEPT:", swap, "for swap later; nothing is written to it")
+
+
 def show(t, image, follow, keys, swap=0):
     seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
-    r = sh("lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL", seq, check=False)
+    given = t.get("given")
+    r = sh("lsblk", *(["--list"] if given else []), "-o",
+           "NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL" + (",PARTTYPENAME" if given else ""), seq, check=False)
     if r.returncode or not r.stdout.strip():
         raise Refuse("the disk's contents cannot be listed, so it is not offered: check the disk's connection",
                      detail=(r.stderr or "").strip()[-400:])
     print()
-    if unfinished(t):
-        print("An installation on this disk did not finish; it is installed again from the beginning.")
-    print(f"This ERASES the whole disk /dev/{t['name']}:")
+    show_target(t)
     print(f"  model:    {t['model'] or '(none given)'}   size: {t['size']} bytes ({t['size'] / (1 << 30):.1f} GiB)"
           f"   link: {t['transport'] or '?'}")
     print(f"  serial:   {t['serial'] or '(none given)'}")
@@ -1300,12 +1534,19 @@ def show(t, image, follow, keys, swap=0):
     for l in t["links"]:
         print(f"  name:     {l}")
     print(f"  kernel sequence number: {t['diskseq']}")
-    print("  on it now:")
-    for line in r.stdout.splitlines():
-        print("    " + printable(line))
-    print("  (an empty listing does not prove an empty disk)")
-    print("  it will hold: a 1 GiB ESP and one btrfs partition with this OS"
-          + (f", then {swap >> 30} GiB of swap" if swap else ""))
+    if given:
+        print("  it also holds, and this STAYS as it is:")
+        ours = {t["name"], *(p["name"] for p in given.values())}
+        others = [l for l in r.stdout.splitlines() if l.split()[:1] and l.split()[0] not in ours]
+        for line in others if others[1:] else ["(no other partition)"]:
+            print("    " + printable(line))
+    else:
+        print("  on it now:")
+        for line in r.stdout.splitlines():
+            print("    " + printable(line))
+        print("  (an empty listing does not prove an empty disk)")
+        print("  it will hold: a 1 GiB ESP and one btrfs partition with this OS"
+              + (f", then {swap >> 30} GiB of swap" if swap else ""))
     print(f"  the image: {image['shown']}")
     print(f"  the installed machine follows: {follow}")
     if keys:
@@ -1450,14 +1691,21 @@ def on_terminal():
         raise Refuse("not on a terminal, so the disk's name cannot be typed back")
 
 
+def target_name(t):
+    """The kernel's name of what is erased: the disk, or the root partition
+    given."""
+    return t["given"]["root"]["name"] if t.get("given") else t["name"]
+
+
 def confirm(t):
     on_terminal()
     sys.stdout.flush()
+    what = "root partition" if t.get("given") else "disk"
     try:
-        answer = input(f"Type the disk's name ({t['name']}) to erase it, anything else to stop: ")
+        answer = input(f"Type the {what}'s name ({target_name(t)}) to erase it, anything else to stop: ")
     except EOFError:
         answer = ""
-    if answer.strip() != t["name"]:
+    if answer.strip() != target_name(t):
         raise Refuse("not confirmed")
 
 
@@ -1535,6 +1783,11 @@ class Install:
         self.t, self.o, self.keys, self.arch, self.image = t, o, keys, arch, image
         self.seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
         self.mounts = []
+        # The partitions given by their ids, if any: then nothing else of the
+        # disk is written, its table included.
+        self.given = t.get("given")
+        # What the given start-up partition held and keeps: {path: digest}.
+        self.kept = {}
         self._phase = "nothing written"
         # What is being done, for the sentence that says it could not be.
         self.doing = "lock the disk"
@@ -1598,9 +1851,10 @@ class Install:
         sh("mount", *args)
         self.mounts.append(args[-1])
 
-    def unmount_all(self):
+    def unmount_all(self, but=0):
+        """But the first ones, as many as asked."""
         errors = []
-        while self.mounts:
+        while len(self.mounts) > but:
             m = self.mounts.pop()
             try:
                 r = sh("umount", "--recursive", m, check=False)
@@ -1611,10 +1865,7 @@ class Install:
         return errors
 
     def run(self):
-        # A private mount namespace: the mounts below are seen by nothing
-        # else, and vanish with this process however it ends.
-        os.unshare(os.CLONE_NEWNS)
-        sh("mount", "--make-rprivate", "/")
+        own_mounts("rprivate")
         # Hold the disk first: a lock udev and well-behaved tools respect
         # while it is partitioned (released before the new partitions are
         # needed). Then the whole description again, now that the question is
@@ -1627,48 +1878,20 @@ class Install:
         take_lock(self.lock, "the disk's lock")
         try:
             again = describe(self.seq)
-        except (OSError, Refuse, ValueError) as e:
+            if self.given:
+                again["given"] = describe_given(again, self.o["into"])
+        except (OSError, Refuse, ValueError, KeyError) as e:
             raise Refuse("the disk could not be checked again", detail=f"{e}")
         ok, why = same_description(self.t, again)
         if not ok:
             raise Refuse(why)
         SIGNALS["hold"] = True
-        say(f"erasing /dev/{self.t['name']} (sequence {self.t['diskseq']})")
+        say(f"erasing /dev/{target_name(self.t)} (sequence {self.t['diskseq']})")
         self.doing = "erase the disk"
         REPORT.step("erasing")
-        swap = self.o["swap"]
-        plan = plan_table(self.arch, swap)
-        # The new table is the first write, with the root named unfinished:
-        # from here on a cut leaves a disk that says what it is. sfdisk is told
-        # to wipe nothing: it would do so before it writes.
-        self.same()
-        self.phase = "the new partition table being written: the disk's earlier contents are erased from here on"
-        SIGNALS["writing"] = True
-        self.write_table(table_script(plan, self.t["size"], self.t["sector"]))
-        # A file system on the disk itself leaves signatures the table did not
-        # overwrite.
-        self.same()
-        self.wipe_signatures()
-        os.close(self.lock)
-        self.lock = None
-        sh("udevadm", "settle", "--timeout=30", check=False)
-        self.table(plan)
-        parts = [self.part(num) for num, *_ in plan]
-        p1, p2 = parts[0], parts[1]
-        self.phase = "partitioned; the disk being told the old contents are no longer needed"
-        self.discard(parts)
-        self.phase = "partitioned; file systems being made"
-        self.doing = "make the file systems"
-        REPORT.step("formatting")
-        for p in parts:
-            self.same()
-            sh("wipefs", "--all", "--quiet", p)
-        self.same()
-        sh("mkfs.vfat", "-F", "32", "-n", "EFI-SYSTEM", p1)
-        # 4 KiB sectors, as os/tools/make-disk-subvol (spec 36).
-        # No discard of its own: discard() has told the disk, within its limit.
-        self.same()
-        sh("mkfs.btrfs", "-q", "-f", "--nodiscard", "--sectorsize", "4096", "-L", "root", p2)
+        plan = None if self.given else plan_table(self.arch, self.o["swap"])
+        p1, p2 = self.make_ready() if self.given else self.lay_out(plan)
+        os_subvol = UNFINISHED_SUBVOL if self.given else OS_SUBVOL
         work = tempfile.mkdtemp(prefix="rouge-install.", dir="/run")
         self.work = work
         top, target, esp = (os.path.join(work, d) for d in ("top", "target", "esp"))
@@ -1676,7 +1899,7 @@ class Install:
             os.mkdir(d, 0o700)
         self.same()
         self.mount(p2, top)
-        for s in ("@os", "@homes", "@machine", "@install-tmp"):
+        for s in (os_subvol, "@homes", "@machine", "@install-tmp"):
             sh("btrfs", "-q", "subvolume", "create", f"{top}/{s}")
         st = f"{top}/@install-tmp"
         os.chmod(st, 0o700)
@@ -1719,7 +1942,7 @@ class Install:
         REPORT.step("installing")
         say("installing")
         self.same()
-        self.mount("-o", "subvol=@os", p2, target)
+        self.mount("-o", f"subvol={os_subvol}", p2, target)
         # This system's own bootc installs; the image is read as data.
         # --skip-finalize: bootc's last step remounts the target read-only,
         # which the kernel refuses while this file system also holds the
@@ -1744,7 +1967,8 @@ class Install:
             raise Refuse(f"the installed disk holds {len(deployed)} deployments, not one")
         if self.image["self"] and deployed[0] != self.image["verity"]:
             raise Refuse(f"the installed image's composefs digest is {deployed[0]}, not this system's {self.image['verity']}")
-        self.table(plan)
+        if plan:
+            self.table(plan)
         self.phase = "installed; cleaning up"
         # --recursive: the image's storage keeps mounts of its own under it.
         for m in (target, "/var/tmp", "/var/lib/containers/storage"):
@@ -1771,11 +1995,24 @@ class Install:
         REPORT.step("finishing")
         # From here the disk is whole but for its last write: a stop waits.
         SIGNALS["final"] = True
-        errors = self.unmount_all()
+        errors = self.unmount_all(1 if self.given else 0)
         if errors:
             raise Refuse("not every file system on the disk was released", detail="; ".join(errors))
-        for d in (target, esp, top, work):
+        if self.given:
+            self.phase = "installed and checked; the system being given its name"
+            self.same()
+            self.flush()
+            self.name_os(top)
+            # The installation is done, whatever becomes of its mounts: they
+            # go with this process.
+            errors = self.unmount_all()
+            if errors:
+                journal("not released: " + "; ".join(errors))
+        for d in (target, esp, top, work) if not errors else ():
             os.rmdir(d)
+        if self.given:
+            self.phase = "done"
+            return t1 - t0, t2 - t1, deployed[0]
         # The last write: the disk says it is whole.
         self.phase = "installed and checked; the root partition being named"
         self.same()
@@ -1786,12 +2023,106 @@ class Install:
         # The installation is done: what follows only looks at it.
         try:
             sh("udevadm", "settle", "--timeout=30", check=False)
-            self.table(plan_table(self.arch, swap, "root"))
+            self.table(plan_table(self.arch, self.o["swap"], "root"))
             self.kernel_reads(2, "root")
         except Exception as e:  # noqa: BLE001
             journal(f"the finished table could not be checked: {e}: {getattr(e, 'detail', '')}")
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
+
+    def lay_out(self, plan):
+        """The whole disk erased and given its new partitions, with their file
+        systems made. Returns the start-up and the root partition."""
+        # The new table is the first write, with the root named unfinished:
+        # from here on a cut leaves a disk that says what it is. sfdisk is told
+        # to wipe nothing: it would do so before it writes.
+        self.same()
+        self.phase = "the new partition table being written: the disk's earlier contents are erased from here on"
+        SIGNALS["writing"] = True
+        self.write_table(table_script(plan, self.t["size"], self.t["sector"]))
+        # A file system on the disk itself leaves signatures the table did not
+        # overwrite.
+        self.same()
+        self.wipe_signatures()
+        os.close(self.lock)
+        self.lock = None
+        sh("udevadm", "settle", "--timeout=30", check=False)
+        self.table(plan)
+        parts = [self.part(num) for num, *_ in plan]
+        p1, p2 = parts[0], parts[1]
+        self.phase = "partitioned; the disk being told the old contents are no longer needed"
+        self.discard(parts)
+        self.phase = "partitioned; file systems being made"
+        self.doing = "make the file systems"
+        REPORT.step("formatting")
+        for p in parts:
+            self.same()
+            sh("wipefs", "--all", "--quiet", p)
+        self.make_esp(p1)
+        self.make_root(p2, "root")
+        return p1, p2
+
+    def make_ready(self):
+        """The given partitions made ready, and nothing else of the disk
+        written. Returns the start-up and the root partition."""
+        esp, root = self.given["esp"], self.given["root"]
+        p1, p2 = (self.node(p["number"], self.t["partitions"][p["name"]]["devnum"]) for p in (esp, root))
+        os.close(self.lock)
+        self.lock = None
+        self.same()
+        self.phase = "the start-up partition being made ready"
+        self.doing = "make the file systems"
+        REPORT.step("formatting")
+        SIGNALS["writing"] = True
+        # The start-up partition first: while the root still says that it is
+        # unfinished, or ESP_OURS is there, a run after a cut knows what stands
+        # at our places for ours.
+        if esp["holds"]:
+            mounted_at(p1, "vfat", "rw", self.clear_esp)
+        else:
+            self.make_esp(p1)
+        self.flush()
+        self.phase = "the root partition being erased"
+        self.discard([p2])
+        self.same()
+        sh("wipefs", "--all", "--quiet", p2)
+        self.make_root(p2, UNFINISHED)
+        return p1, p2
+
+    def clear_esp(self, folder):
+        """What an installation of ours left on the start-up partition is
+        removed, ESP_OURS last, and what else is there is noted."""
+        for place in ESP_PLACES:
+            path = f"{folder}/{place}"
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            elif os.path.lexists(path):
+                os.unlink(path)
+            sh("sync", "--file-system", folder)
+            self.flush()
+        self.kept = boot_files(folder)
+
+    def make_esp(self, p):
+        self.same()
+        sh("mkfs.vfat", "-F", "32", "-n", "EFI-SYSTEM", p)
+
+    def make_root(self, p, label):
+        # 4 KiB sectors, as os/tools/make-disk-subvol (spec 36).
+        # No discard of its own: discard() has told the disk, within its limit.
+        self.same()
+        sh("mkfs.btrfs", "-q", "-f", "--nodiscard", "--sectorsize", "4096", "-L", label, p)
+
+    def name_os(self, top):
+        """The last write into given partitions: the system gets the name that
+        a start looks for, and is whole. The label comes after it, never
+        before: a cut between the two leaves a system that starts and that no
+        run takes for an unfinished one (left_unfinished)."""
+        os.rename(f"{top}/{UNFINISHED_SUBVOL}", f"{top}/{OS_SUBVOL}")
+        sh("btrfs", "filesystem", "sync", top)
+        try:
+            sh("btrfs", "filesystem", "label", top, "root")
+        except Refuse as e:
+            journal(f"the finished system's label was not changed: {e.detail}")
 
     def written_back(self, top, esp, p1):
         """Whether what was written is on the disk, before it says it is
@@ -1812,6 +2143,10 @@ class Install:
         if not written or boot_files(esp) != written:
             raise Refuse("the boot files read back from the disk are not the ones written",
                          detail=f"{len(written)} boot files written")
+        changed = sorted(p for p, digest in self.kept.items() if written.get(p) != digest)
+        if changed:
+            raise Refuse("files that were on the start-up partition and stay there are not as they were",
+                         detail=", ".join(changed)[:800])
 
     def name_root(self, script):
         """The last write. A disk that says it is whole is never told as
@@ -1945,11 +2280,16 @@ def plan_for(o, arch):
     on it: (description, image). Writes nothing."""
     running = running_disks()
     t = describe(o["disk"])
+    into = o.get("into")
     if o["swap"] is None:
         # A target that is refused for its kind has no size: check_target
         # says what it is.
-        o["swap"] = swap_for(memory_bytes(), t.get("size", 0))
-    ok, why = check_target(t, running, o["swap"])
+        o["swap"] = 0 if into else swap_for(memory_bytes(), t.get("size", 0))
+    ok, why = check_target(t, running, o["swap"], False, bool(into))
+    if ok and into:
+        own_mounts("rslave")
+        t["given"] = describe_given(t, into)
+        ok, why = check_given(t, arch)
     if not ok:
         journal(f"refused {o['disk']}: {why}; exclusive opens: {t.get('exclusive')}")
         raise Refuse(why)
@@ -2040,14 +2380,14 @@ def main(argv):
         return 1
     r = execute(t, o, keys, arch, image)
     if r["failed"]:
-        where = f"/dev/{t['name']} (serial {t['serial'] or 'none'})"
+        where = f"/dev/{target_name(t)} (serial {t['serial'] or 'none'})"
         if r["nothing_written"]:
             say(f"FAILED: {r['why']}; nothing written")
         else:
             say(f"FAILED: {r['why']}, so {where} is not installed: run the same command again to install it "
                 "from the beginning")
     else:
-        done = (f"Installed on /dev/{t['name']} (serial {t['serial'] or 'none'}) in {r['seconds']:.0f} s "
+        done = (f"Installed on /dev/{target_name(t)} (serial {t['serial'] or 'none'}) in {r['seconds']:.0f} s "
                 f"(image {r['image_seconds']:.0f} s, install {r['install_seconds']:.0f} s); every file system released.")
         journal(f"{done} Composefs digest {r['verity']}; follows {o['follow']}.")
         out()

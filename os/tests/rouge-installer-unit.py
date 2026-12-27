@@ -594,7 +594,11 @@ listed = {code: set(filter(None, names.split(", ")))
 sent, unknown = {}, []
 for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "note")):
     with open(source) as f:
-        for n in ast.walk(ast.parse(f.read())):
+        tree = ast.parse(f.read())
+        # check_given's are the command's alone: the service gives no
+        # partitions (its options have no "into", so plan_for never asks it).
+        tree.body = [n for n in tree.body if getattr(n, "name", None) != "check_given"]
+        for n in ast.walk(tree):
             if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == maker):
                 continue
             names = {k.arg for k in n.keywords if k.arg}
@@ -604,6 +608,7 @@ for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "not
                 unknown.append(ast.unparse(n))
 for code in [*ri.TOLD, *s.FAILED]:
     sent.setdefault(code, set())
+check("the service gives no partitions", s.options(7, "x").get("into") is None)
 check("every note's code can be read from the source", not unknown, unknown)
 check("the interface lists the codes and names that are sent, and no other", listed == sent,
       {c: (listed.get(c), sent.get(c)) for c in set(listed) ^ set(sent) | {c for c in set(listed) & set(sent)
