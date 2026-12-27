@@ -261,7 +261,8 @@
 //!                                                same pattern, at 1).
 //!   card                                        the card opened for drawing (probe/card.rs): "ok
 //!                                                WHAT" or "error WHY"
-//!   draws FRAMES LOG                             the window drawn on the card FRAMES times, each on the
+//!   draws FRAMES LOG [GLASS]                     (GLASS points at its left see-through, for a material)
+//!                                                the window drawn on the card FRAMES times, each on the
 //!                                                last one's callback; a line a frame to LOG
 //!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
 //!                                                and fractional scale (in 120ths) told, 0 when none came
@@ -3035,8 +3036,8 @@ fn main() {
                 }
                 Err(why) => format!("error {why}"),
             },
-            ["draws", frames, log] => match card.as_mut() {
-                Some(card) => card.draws(&mut cx, win.as_ref().unwrap(), frames.parse().unwrap(), log).unwrap_or_else(|why| {
+            ["draws", frames, log, glass @ ..] => match card.as_mut() {
+                Some(card) => card.draws(&mut cx, win.as_ref().unwrap(), frames.parse().unwrap(), log, glass.first().map_or(0, |v| v.parse().unwrap())).unwrap_or_else(|why| {
                     // Heard even where nobody waits for the answer.
                     eprintln!("draws: {why}");
                     format!("error {why}")
@@ -3142,6 +3143,17 @@ fn main() {
                 let r = cx.compositor.create_region(&cx.qh, ());
                 r.add(0, 0, i32::MAX, i32::MAX);
                 wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["opaque", x, y, w, h] => {
+                // Only this part of it (the speed trial: a window with a glass strip).
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                wn.surface.set_opaque_region(Some(&r));
+                r.destroy();
                 wn.surface.commit();
                 cx.roundtrip();
                 "ok".into()

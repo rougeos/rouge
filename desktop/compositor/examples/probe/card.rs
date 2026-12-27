@@ -135,10 +135,10 @@ impl Card {
     }
 
     /// The window drawn `frames` times, each when the last one's callback came, at the scale the
-    /// screen asks of it. `log` gets a line a frame: when it was committed (CLOCK_MONOTONIC, ns)
+    /// screen asks of it. The `glass` points at its left are see-through. `log` gets a line a frame: when it was committed (CLOCK_MONOTONIC, ns)
     /// and what the card took to draw it (ns, -1: not told);
     /// and, when the buffers are made, a line that says their size, format and layout.
-    pub fn draws(&mut self, cx: &mut Ctx, win: &Win, frames: u32, log: &str) -> Result<String, String> {
+    pub fn draws(&mut self, cx: &mut Ctx, win: &Win, frames: u32, log: &str, glass: i32) -> Result<String, String> {
         let scale = cx.state.told_each.get(&win.surface.id()).copied().unwrap_or(1).max(1);
         let (w, h) = (win.w * scale, win.h * scale);
         let mut log = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| e.to_string())?;
@@ -186,9 +186,15 @@ impl Card {
                 let [_, r, g, b] = win.rgb.to_be_bytes().map(|c| f32::from(c) / 255.0);
                 let mut target = self.renderer.bind(dmabuf).map_err(|e| format!("drawing into the buffer: {e}"))?;
                 let mut drawing = self.renderer.render(&mut target, whole.size, Transform::Normal).map_err(|e| e.to_string())?;
-                drawing.draw_solid(whole, &[Rectangle::from_size(whole.size)], Color32F::new(r, g, b, 1.0)).map_err(|e| e.to_string())?;
+                let left = (glass * scale).min(w);
+                let content = Rectangle::new((left, 0).into(), (w - left, h).into());
+                drawing.draw_solid(content, &[Rectangle::from_size(content.size)], Color32F::new(r, g, b, 1.0)).map_err(|e| e.to_string())?;
+                if left > 0 {
+                    // Put there, not blended over the last picture's: colors by their alpha.
+                    drawing.clear(Color32F::new(r * 0.6, g * 0.6, b * 0.6, 0.6), &[Rectangle::from_size((left, h).into())]).map_err(|e| e.to_string())?;
+                }
                 // Something that moves, so that no frame is the one before.
-                let bar = Rectangle::new(((frame as i32 * 8) % (w - 16).max(1), 0).into(), (16, h).into());
+                let bar = Rectangle::new((left + (frame as i32 * 8) % (w - left - 16).max(1), 0).into(), (16, h).into());
                 drawing.draw_solid(bar, &[Rectangle::from_size(bar.size)], Color32F::new(1.0, 1.0, 1.0, 1.0)).map_err(|e| e.to_string())?;
                 if self.has_timer {
                     // Ended before the frame is: `finish` flushes, and an end left after that

@@ -40,3 +40,10 @@ One pass in several hundred waits for the graphics driver, on each of the machin
 how often goes by the number of hand-overs.
 
 The last scene reads what the trial's own telling of the fence costs, with and without.
+
+`./run.sh --cut` reads what drawing what is behind a blur at half size saves (T1803; blur.rs,
+`HALF_BEHIND`): three and six windows as ours with the dock, all drawing, at both sizes, each by
+turns off, on, on, off, with the card's time (one timer and each step) and the passes' times.
+About three minutes. It writes `out/cut.txt` and `out/cut.json`. Read the card's figures and the
+short passes; a run where the switch did not take says `NOT AS MEANT`.
+

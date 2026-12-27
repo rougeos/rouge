@@ -4,11 +4,13 @@ its own, drawing with this machine's card; no screen, session or setting is touc
 
     python3 -I run.py [--seconds 8] [--windows card|shm] [--only TEXT]
     python3 -I run.py --sharing        the blurs' shared steps against each blur on its own
+    python3 -I run.py --ours           at 5120x2880, windows as our apps make them against plain ones
 
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
 import argparse
 import contextlib
+import ctypes
 import glob
 import importlib.util
 import json
@@ -17,6 +19,7 @@ import platform
 import signal
 import socket
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -37,12 +40,33 @@ SMALL, LARGE = (2560, 1600), (5120, 2880)
 # Name: windows that draw every picture, windows that never change, blur (the dock has our
 # material), the screen's pixels.
 SCENES = [(f"{n}w-{b}blur-{size[0]}", n, 0, b, size) for size in (SMALL, LARGE) for b in (0, 1) for n in (1, 3, 6)]
+# The third trial's: only the front window draws, then all of them.
+THIRD = [(f"every-{n}w-{size[0]}", 1, n - 1, 1, size) for size in (SMALL, LARGE) for n in (3, 6)]
+THIRD += [(f"cut-{n}w-{size[0]}", n, 0, 1, size) for size in (SMALL, LARGE) for n in (3, 6)]
 STILL = ("still-window-2560", 1, 1, 1, SMALL)
 REST = ("at-rest-2560", 0, 3, 1, SMALL)
 FENCES = ("6w-1blur-2560", 6, 0, 1, SMALL)
 # `--sharing`: one window that draws every picture, and this many translucent blurred strips over
 # it, side by side.
 SHARING = [(f"sharing-{n}blur-{size[0]}", 1, 0, 0, size, n) for size in (SMALL, LARGE) for n in (1, 3, 8)]
+# `--ours`: the trial's windows and windows as our apps make them, by turns. Ours say that their
+# content is opaque and have a see-through strip at the left, a sidebar's usual width, with our
+# material.
+OURS = [(f"ours-{n}w-{b}blur-{size[0]}", n, 0, b, size) for n, b, size in
+        [(n, b, LARGE) for b in (0, 1) for n in (1, 3, 6)] + [(3, 1, SMALL)]]
+SIDEBAR = 220
+# `--fourth`: scene, then its turns as (how long in --seconds, stamps, a load on the card).
+FOURTH = [
+    (("every-6w-2560", 1, 5, 1, SMALL), [(2.5, True, False)]),
+    (("every-6w-5120", 1, 5, 1, LARGE), [(2, False, False), (2.5, True, False), (2.5, True, True), (2, False, False)]),
+    (("cut-3w-5120", 3, 0, 1, LARGE), [(2.5, True, False)]),
+    (("cut-6w-5120", 6, 0, 1, LARGE), [(2.5, True, False)]),
+    (("none-1w-5120", 1, 0, 0, LARGE), [(5, True, False)]),
+]
+# `--cores`: the everyday scene and three windows all drawing, with fixed work round each pass to
+# read the thread's speed; the everyday scene at 5120 also without it.
+CORES = [(FOURTH[0][0], [(4, True, False, True)]), (FOURTH[1][0], [(4, True, False, False), (4, True, False, True)]),
+         (FOURTH[2][0], [(4, True, False, True)])]
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -70,6 +94,78 @@ def cpu_s(pid):
     return (int(fields[11]) + int(fields[12])) / TICKS
 
 
+def core_of(path):
+    return int(path.split("/cpu/cpu")[1].split("/")[0])
+
+
+def told(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def asked_speed(pid):
+    """The least speed asked for the thread, of 1024, as the kernel gives it back; None where it
+    cannot be read."""
+    nr = {"x86_64": 315, "aarch64": 275}.get(platform.machine())
+    buf = ctypes.create_string_buffer(56)
+    if nr is None or ctypes.CDLL(None).syscall(nr, pid, buf, 56, 0) != 0:
+        return None
+    return struct.unpack_from("I", buf, 48)[0]
+
+
+def speed_read_back(pid, samples):
+    """Whether the whole speed for the thread that draws (T1591) was had, from `samples` of what
+    was asked and from what the kernel says is in effect."""
+    asked_of = [s["asked"] for _, s in samples if s.get("asked") is not None]
+    whole = sum(v == 1024 for v in asked_of)
+    in_effect = None
+    for line in (told(f"/proc/{pid}/task/{pid}/sched") or "").splitlines():
+        if line.startswith("effective uclamp.min"):
+            in_effect = int(line.split(":")[1])
+    governors = sorted({told(p) or "?" for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor")})
+    group = (told(f"/proc/{pid}/cgroup") or "").split("::")[-1]
+    of_group = told(f"/sys/fs/cgroup{group}/cpu.uclamp.min") if group else None
+    if not asked_of:
+        word = "NOT TOLD"
+    elif not whole:
+        word = "NOT ASKED OR REFUSED"
+    elif in_effect is None:
+        word = "asked and taken; what is in effect is NOT TOLD"
+    else:
+        word = "granted" if in_effect >= 1024 else "NOT GRANTED"
+    return (f"THE WHOLE SPEED (T1591): {word}; 1024 asked in {whole} of {len(asked_of)} readings, in effect {in_effect}, "
+            f"the group's cpu.uclamp.min {of_group or 'not told'}, governor {', '.join(governors) or 'not told'}")
+
+
+def by_kind(rows):
+    """The passes by what made them long, each with the speed its thread had then, and the core."""
+    top = {core_of(p): int(told(p)) / 1000 for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq")}
+    for i, r in enumerate(rows):
+        r["core_top_mhz"] = top.get(int(r["core_begin"]))
+        r["since_ms"] = r["start_ms"] - rows[i - 1]["start_ms"] if i else None
+    short = [r for r in rows if not r["long"]]
+    usual = {k: middle([r[k] for r in short]) for k in ("wall_us", "sync_make_us")}
+    long = [r for r in rows if r["long"]]
+    of_sync = [r for r in long if r["sync_make_us"] - usual["sync_make_us"] > 0.6 * (r["wall_us"] - usual["wall_us"])]
+    other = [r for r in long if r not in of_sync]
+    say("    by kind: passes; us at the middle of: the arithmetic before / after, the walk / again, the input part; "
+        "ms since the pass before; cores by their fastest MHz")
+    for word, got in (("short        ", short), ("long, the sync", of_sync), ("long, the rest", other)):
+        if not got:
+            say(f"      {word}: none")
+            continue
+        cores = {}
+        for r in got:
+            cores[r["core_top_mhz"]] = cores.get(r["core_top_mhz"], 0) + 1
+        m = {k: middle([r[k] for r in got]) for k in ("spin_us", "spin_after_us", "walk_us", "walk_again_us", "input_us")}
+        say(f"      {word}: {len(got):5}; {m['spin_us']:.1f} / {m['spin_after_us']:.1f}, {m['walk_us']:.1f} / {m['walk_again_us']:.1f}, "
+            f"{m['input_us']:.1f}; {middle([r['since_ms'] for r in got if r['since_ms'] is not None]):.1f}; "
+            + ", ".join(f"{k or 0:.0f}: {v}" for k, v in sorted(cores.items(), key=lambda x: x[0] or 0)))
+
+
 class Clocks:
     """The card's and the processors' speeds, where they are read without root: a sample every
     10 ms, in MHz."""
@@ -83,6 +179,8 @@ class Clocks:
     def __init__(self):
         self.files = {what: [(p, k) for pattern, k in patterns for p in sorted(glob.glob(pattern))] for what, patterns in self.FILES.items()}
         self.samples, self.stop = [], threading.Event()
+        # The compositor whose thread's asked speed is read with each sample.
+        self.pid = None
         self.thread = threading.Thread(target=self.read, daemon=True)
 
     def read(self):
@@ -98,6 +196,9 @@ class Clocks:
                         pass
                 if values:
                     now[what] = max(values)
+            pid = self.pid
+            if pid:
+                now["asked"] = asked_speed(pid)
             self.samples.append((time.monotonic() * 1000, now))
 
     def between(self, what, a, b):
@@ -115,11 +216,12 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True):
+    def __init__(self, scene, kind, fences=True, glass=0, alpha=False, scale=2, colors=COLORS, stamps=False, spin=False):
         _, self.drawing, still, blur, size = scene[:5]
-        self.kind = kind
+        self.kind, self.scale = kind, scale
+        self.window = (size[0] // 2 * 25 // 32, size[1] // 2 * 7 // 8)
         hc.SIZE = size
-        points = (size[0] // 2, size[1] // 2)
+        points = (size[0] // scale, size[1] // scale)
         self.tmp = tempfile.TemporaryDirectory(prefix="rouge-pack-")
         rt = self.rt = self.tmp.name
         path = os.path.join(rt, "shell.sock")
@@ -131,9 +233,13 @@ class Desktop:
                "ROUGE_COMPOSITOR_LOG": "warn,smithay::backend::renderer::gles=info"}
         if fences:
             env["ROUGE_COMPOSITOR_TEST_FENCES"] = "1"
+        if stamps:
+            env["ROUGE_STAMPS"] = "1"
+        if spin:
+            env["ROUGE_SPIN"] = os.environ.get("ROUGE_SPIN_TIMES", "1")
         self.apps, self.logs, self.told = [], [], ""
         self.comp, self.ctl, cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
-                                                       ("--no-shell-folders", "--scale", "2", "--shell", f"{probe} --connect {path}"))
+                                                       ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe} --connect {path}"))
         try:
             shell = self.shell = hc.ShellProbe(self.listener)
             layer(shell, "bar", points[0], 28, "cc222222", "anchor=tlr exclusive=28", False)
@@ -144,9 +250,15 @@ class Desktop:
                 app = hc.Probe(TARGET, cenv)
                 self.apps.append(app)
                 self.logs.append(os.path.join(rt, f"app{k}.log"))
-                said(app(f"toplevel {w} {h} {COLORS[k]}"), "a window")
+                # `alpha`: buffers with an alpha channel, as the card's are, so that nothing is taken
+                # as covering unless the window says it is opaque.
+                said(app(f"toplevel {w} {h} {'ff' if alpha else ''}{colors[k]}"), "a window")
                 app("shape radius 18")
                 app("shape commit")
+                if glass:
+                    said(app(f"material win rects 0 0 {glass} {h} 0"), "the glass strip")
+                    said(app("material win commit"), "the glass strip")
+                    said(app(f"opaque {glass} 0 {w - glass} {h}"), "what is opaque")
                 if not hc.wait_for(lambda: [x for x in asked(self.ctl, cmd="windows")["windows"] if x["id"] not in before and x["mapped"]], 10):
                     raise RuntimeError("a window did not open")
                 if kind == "card":
@@ -155,11 +267,11 @@ class Desktop:
                         raise RuntimeError(f"THE CARD'S WAY COULD NOT BE HAD: {answer}")
                     self.told = answer[3:]
                     if k < still:
-                        answer = app(f"draws 1 {self.logs[k]}")
+                        answer = app(f"draws 1 {self.logs[k]} {glass}")
                         said(answer, "THE CARD'S WAY COULD NOT BE HAD")
                         self.told += f"; window buffers {answer.split()[1]} at {' '.join(answer.split()[2:4])}"
             for k in range(still, still + self.drawing):
-                self.apps[k].p.stdin.write(f"draws 1000000 {self.logs[k]}\n" if kind == "card" else "damages 1 8192 32 1000000\n")
+                self.apps[k].p.stdin.write(f"draws 1000000 {self.logs[k]} {glass}\n" if kind == "card" else "damages 1 8192 32 1000000\n")
                 self.apps[k].p.stdin.flush()
             time.sleep(1.5)
             for k in range(still, still + self.drawing):
@@ -174,13 +286,33 @@ class Desktop:
         another: a blur reads 180 pixels past its strip, out to a grid of 64, and they are 260
         apart."""
         window = asked(self.ctl, cmd="windows")["windows"][0]
-        points = (hc.SIZE[0] // 2, hc.SIZE[1] // 2)
+        points = (hc.SIZE[0] // self.scale, hc.SIZE[1] // self.scale)
         width, height = points[0] * 25 // 32, points[1] * 7 // 8
         w, h, gap = (width - 400) // 4, (height - 140) // 2, 130
         for i in range(count):
             left, top = window["x"] + i % 4 * (w + gap), window["y"] + i // 4 * (h + gap)
             # The margin is counted from under the bar (28 points).
             layer(self.shell, f"blurred{i}", w, h, "10ffffff", f"anchor=tl margin={top - 28},0,0,{left}", True)
+
+    def left_out(self):
+        """Of each window, front to back, the million pixels that the last pass did not draw
+        because something in front says it is opaque there (the compositor's own count)."""
+        asked(self.ctl, cmd="frame_cost", mode="pixels")
+        deadline = time.monotonic() + 5
+        while True:
+            time.sleep(0.6)
+            passes = asked(self.ctl, cmd="frame_cost")["cost"]["passes"]
+            # A slow machine may have made no pass yet.
+            if passes.get("output", {}).get("last") or time.monotonic() > deadline:
+                break
+        asked(self.ctl, cmd="frame_cost", mode="off")
+        got = []
+        for e in passes.get("output", {}).get("last", []):
+            x, y, w, h = e["rect"]
+            if (w, h) == (self.window[0] * 2, self.window[1] * 2) and e["kind"] != "material":
+                there = max(0, min(x + w, hc.SIZE[0]) - max(x, 0)) * max(0, min(y + h, hc.SIZE[1]) - max(y, 0))
+                got.append((there - e["written"]) / 1e6)
+        return got
 
     def once(self, k):
         """Window `k` draws one picture more."""
@@ -390,6 +522,257 @@ def sharing(scene, kind, seconds, clocks):
     return {"scene": scene[0], "runs": runs}
 
 
+def ours(scene, kind, seconds, clocks):
+    """Windows as ours against the trial's plain ones, by turns: plain, ours, ours, plain."""
+    count, blur = scene[1], scene[3]
+    say(f"\n== {scene[0]}: {count} windows{', a blur on top (the dock)' if blur else ''}; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = []
+    for n, is_ours in enumerate((False, True, True, False), 1):
+        name = "as ours" if is_ours else "plain  "
+        d = Desktop(scene, kind, glass=SIDEBAR if is_ours else 0, alpha=True)
+        try:
+            run = watch(d, seconds)
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+            run["left_out"] = d.left_out()
+            times = None
+            # Each step of the card's work, in one turn of each kind.
+            if blur and n <= 2:
+                asked(d.ctl, cmd="card_times", mode="steps")
+                time.sleep(3)
+                times = asked(d.ctl, cmd="card_times")["times"]
+        finally:
+            d.close()
+        left = run["left_out"]
+        say(f"  run {n}, {name}: left out as covered, million pixels a window, front to back: "
+            + (" ".join(f"{v:.2f}" for v in left) or "not told"))
+        # One window has none in front of it. Else one of ours behind is mostly covered, or the
+        # turns say nothing: the dock and the glass strip cover a part by themselves.
+        half = d.window[0] * d.window[1] * 4 / 2 / 1e6
+        if not left or (is_ours and count > 1 and not any(v > half for v in left)):
+            say(f"  THE WINDOWS ARE NOT AS MEANT in run {n} of {scene[0]}")
+        passes = run["passes"]
+        if len(passes) < 20:
+            raise RuntimeError(f"only {len(passes)} passes: not measured")
+        say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+        say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+        say(f"    an app's picture on the card    {four(c for _, c in run['commits'])}")
+        if times:
+            run["steps"] = times["card"]
+            steps = sorted(((v["median"], v["p99"], k) for k, v in times["card"].items() if v), reverse=True)
+            say("    the card's steps, ms at the middle and the 99th: "
+                + (", ".join(f"{k} {m:.2f}/{p:.2f}" for m, p, k in steps) or f"not told ({times['why']})"))
+        run["ours"] = is_ours
+        runs.append(run)
+    return {"scene": scene[0], "runs": runs}
+
+
+def shared_steps(scene, kind, seconds, clocks):
+    """Why sharing saves less on one screen than another: the sharing scene's card time step by
+    step, each blur on its own and shared, with the pixels the shared picture has and those of the
+    blurs' parts in it."""
+    count = scene[5]
+    say(f"\n== steps-{scene[0]}: the card's steps, ms at the middle and the 99th")
+    runs = []
+    for alone in (True, False):
+        d = Desktop(scene, kind)
+        try:
+            d.blurred(count)
+            asked(d.ctl, cmd="set_material", on=True, alone=alone)
+            time.sleep(1)
+            asked(d.ctl, cmd="card_times", mode="steps")
+            time.sleep(seconds)
+            times = asked(d.ctl, cmd="card_times")["times"]
+            stats = asked(d.ctl, cmd="material")["stats"]
+        finally:
+            d.close()
+        shared, parts, picture = stats["shared"]
+        say(f"  {'each on its own' if alone else 'steps shared   '}: {shared} blurs in shared steps, their parts {parts / 1e6:.2f} "
+            f"million pixels in a shared picture of {picture / 1e6:.2f}; each blur reads "
+            + ", ".join(sorted({f"{w}x{h}" for w, h in stats["regions"]})))
+        steps = sorted(((v["median"], v["p99"], k) for k, v in times["card"].items() if v), reverse=True)
+        say("    " + (", ".join(f"{k} {m:.2f}/{p:.2f}" for m, p, k in steps) or f"not told ({times['why']})"))
+        say("    pixels written and read a frame, millions: "
+            + ", ".join(f"{k} {v['written'] / 1e6:.2f}/{v['read'] / 1e6:.2f}" for k, v in times["px"].items()))
+        runs.append({"alone": alone, "stats": stats, "times": times, "told": d.told})
+    return {"scene": f"steps-{scene[0]}", "runs": runs}
+
+
+def card_one(d, seconds):
+    """The desktop's work on the card a picture, ms at the middle: one timer round the whole pass."""
+    asked(d.ctl, cmd="card_times", mode="one")
+    time.sleep(seconds)
+    got = asked(d.ctl, cmd="card_times")["times"]["card"].get("one")
+    return got and got["median"]
+
+
+def card_steps(d, seconds):
+    """Each step's time, ms at the middle and the 99th, and what was not told."""
+    asked(d.ctl, cmd="card_times", mode="steps")
+    time.sleep(seconds)
+    times = asked(d.ctl, cmd="card_times")["times"]
+    return {k: (v["median"], v["p99"]) for k, v in times["card"].items() if v}, times.get("why")
+
+
+def steps_line(steps, why):
+    return ", ".join(f"{k} {m:.2f}/{p:.2f}" for k, (m, p) in sorted(steps.items(), key=lambda s: -s[1][0])) or f"not told ({why})"
+
+
+def third(scene, kind, seconds, clocks):
+    """The third trial (T1803). Windows as ours with the dock: with only the front one drawing
+    (`every-`), or with all of them (`cut-`), then by turns without and with cut 1 (what is behind
+    a blur drawn at half size at once)."""
+    is_cut = scene[0].startswith("cut-")
+    say(f"\n== {scene[0]}: {scene[1] + scene[2]} windows as ours and the dock, "
+        + ("all drawing" if is_cut else "only the front one drawing") + "; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = []
+    for n, half in enumerate((False, True, True, False) if is_cut else (False, False), 1):
+        d = Desktop(scene, kind, glass=SIDEBAR, alpha=True)
+        try:
+            asked(d.ctl, cmd="set_material", on=True, half=half)
+            time.sleep(1)
+            a = asked(d.ctl, cmd="material")["stats"]
+            run = watch(d, seconds)
+            b = asked(d.ctl, cmd="material")["stats"]
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+            run["one"] = card_one(d, 2)
+            steps = card_steps(d, 3) if is_cut else None
+        finally:
+            d.close()
+        passes = run["passes"]
+        got = {k: b[k] - a[k] for k in ("blurs", "halved")}
+        name = ("cut 1 on " if half else "cut 1 off") if is_cut else "as built "
+        say(f"  run {n}, {name}: {len(passes)} passes, {got['blurs'] / max(len(passes), 1):.2f} blurs a pass")
+        if (got["halved"] > 0) != half:
+            say(f"  THE SWITCH IS NOT AS MEANT in run {n} of {scene[0]}: {got['halved']} blurs drawn at half size")
+        if len(passes) < 20:
+            raise RuntimeError(f"only {len(passes)} passes: not measured")
+        say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+        say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+        say(f"    an app's picture on the card    {four(c for _, c in run['commits'])}")
+        say(f"    the desktop's work on the card, ms at the middle: " + (f"{run['one']:.2f}" if run["one"] is not None else "not told"))
+        if steps:
+            say("    the card's steps, ms at the middle and the 99th: " + steps_line(*steps))
+        run.update(half=half, split=got, steps=steps)
+        runs.append(run)
+    return {"scene": scene[0], "runs": runs}
+
+
+def one_timer(scene, kind, seconds, clocks):
+    """Whether the step timers can be believed where blurs share their steps: the steps' sum
+    against one timer round the whole pass."""
+    say(f"\n== timers-{scene[0]}: the eight blurred strips, steps shared")
+    d = Desktop(scene, kind)
+    try:
+        d.blurred(scene[5])
+        time.sleep(1)
+        one = card_one(d, seconds)
+        steps, why = card_steps(d, seconds)
+    finally:
+        d.close()
+    total = sum(m for m, _ in steps.values())
+    say(f"    one timer {f'{one:.2f}' if one else 'not told'}, the steps together {f'{total:.2f}' if steps else 'not told'}")
+    if not one or not steps or total > 1.25 * one:
+        say("    THE STEP TABLE IS LEFT OUT: its sum does not come near the one timer's")
+    else:
+        say("    the card's steps, ms at the middle and the 99th: " + steps_line(steps, why))
+    return {"scene": f"timers-{scene[0]}", "runs": [], "one": one, "steps": steps}
+
+
+def middle(values):
+    return statistics.median(values) if values else 0.0
+
+
+def mean(values):
+    return statistics.fmean(values) if values else 0.0
+
+
+def reading(rows, run, clocks):
+    """The passes' stamps: the long ones (over 1.2 ms past the middle one) against the others,
+    how far apart the long ones are, and what that many passes hold of each count."""
+    walls = [r["wall_us"] for r in rows]
+    for r in rows:
+        r["long"] = r["wall_us"] > middle(walls) + 1200
+        a, b = r["start_ms"], r["start_ms"] + r["wall_us"] / 1000
+        for what in ("card",):
+            got = [s[what] for t, s in clocks.samples if a - 10 <= t <= b + 10 and what in s]
+            r[f"{what}_mhz"] = max(got, default=None)
+    long, others = [r for r in rows if r["long"]], [r for r in rows if not r["long"]]
+    at = [i for i, r in enumerate(rows) if r["long"]]
+    gaps = [b - a for a, b in zip(at, at[1:])]
+    say(f"    the pass by its stamps, ms: {four(w / 1000 for w in walls)}; this thread's processor "
+        f"{four(r['cpu_us'] / 1000 for r in rows)}")
+    say(f"    long passes {len(long)} of {len(rows)}; apart, passes: middle {middle(gaps):.1f}, "
+        + (f"{min(gaps)}-{max(gaps)}" if gaps else "not told"))
+    say("    the mean of a pass, long / others (what is nought in both is left out):")
+    by_kind(rows)
+    skip = ("start_ms", "long", "core_begin", "core_end", "card_mhz", "core_top_mhz", "since_ms")
+    cells = []
+    for name in (n for n in rows[0] if n not in skip):
+        a, b = mean([r[name] for r in long]), mean([r[name] for r in others])
+        if a >= 0.005 or b >= 0.005:
+            cells.append(f"{name} {a:.1f}/{b:.1f}")
+    for i in range(0, len(cells), 6):
+        say("      " + ", ".join(cells[i:i + 6]))
+    say(f"    moved to another core in a pass: long {sum(r['core_begin'] != r['core_end'] for r in long)}, "
+        f"others {sum(r['core_begin'] != r['core_end'] for r in others)}; card MHz (middle) long / others: "
+        + " / ".join(f"{middle([r['card_mhz'] for r in s if r['card_mhz']]):.0f}" for s in (long, others)))
+    per = {"render passes": ("passes", "between_passes"), "flushes": ("flush_n", "between_flush_n"),
+           "finishes": ("finish_n", "between_finish_n"), "syncs made": ("sync_make_n", "between_sync_make_n")}
+    total = {k: mean([r[a] + r[b] for r in rows]) for k, (a, b) in per.items()}
+    total["blurs"] = mean([r["blurs"] for r in rows])
+    say("    a pass with what came before it: " + ", ".join(f"{k} {v:.2f}" for k, v in total.items()))
+    if gaps:
+        say("    in the middle gap: " + ", ".join(f"{k} {v * middle(gaps):.0f}" for k, v in total.items()))
+
+
+def stamped(scene, seconds, kind, clocks, stamps, load=False, spin=False):
+    busy = Desktop(("load", 1, 0, 0, SMALL), kind) if load else None
+    try:
+        d = Desktop(scene, kind, glass=SIDEBAR, alpha=True, stamps=stamps, spin=spin)
+        try:
+            asked(d.ctl, cmd="stamps")
+            clocks.pid, since = d.comp.pid, len(clocks.samples)
+            run = watch(d, seconds)
+            run["speed"] = speed_read_back(d.comp.pid, clocks.samples[since:])
+            clocks.pid = None
+            got = asked(d.ctl, cmd="stamps")
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+        finally:
+            d.close()
+    finally:
+        if busy:
+            busy.close()
+    passes = run["passes"]
+    say(f"\n  stamps {'on' if stamps else 'off'}{', with a second compositor loading the card' if load else ''}"
+        + (", with the fixed work round each pass" if spin else "") + f": {len(passes)} passes")
+    say(f"    {run['speed']}")
+    if bool(got["rows"]) != stamps:
+        say(f"  THE STAMPS ARE NOT AS MEANT in {scene[0]}: {len(got['rows'])} rows")
+    if len(passes) < 20:
+        raise RuntimeError(f"only {len(passes)} passes: not measured")
+    say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+    say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+    rows = [dict(zip(got["names"], row)) for row in got["rows"]]
+    if rows:
+        reading(rows, run, clocks)
+    run.update(stamps=stamps, load=load, spin=spin, rows=rows)
+    if spin and rows and not all(row["spin_us"] > 0 for row in rows):
+        say(f"  THE FIXED WORK IS NOT AS MEANT in {scene[0]}: not done in every pass")
+    return run
+
+
+def fourth(plan, kind, seconds, clocks):
+    """The fourth trial (T1803): one scene, its runs in turn."""
+    scene, turns = plan
+    say(f"\n== {scene[0]}: {scene[1] + scene[2]} windows as ours and the dock{'' if scene[3] else ' with no blur'}, "
+        f"{scene[1]} drawing; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = [stamped(scene, seconds * turn[0], kind, clocks, *turn[1:]) for turn in turns]
+    return {"scene": scene[0], "runs": runs}
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -433,6 +816,11 @@ def main():
     ap.add_argument("--windows", choices=("card", "shm"), default="card", help="how the windows' pictures are made")
     ap.add_argument("--only", default="", help="only the scenes whose name holds this")
     ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
+    ap.add_argument("--ours", action="store_true", help="windows as our apps make them against plain ones")
+    ap.add_argument("--third", action="store_true", help="the everyday scene, cut 1 by turns, and the timers")
+    ap.add_argument("--fourth", action="store_true", help="each pass's stamps: processor time, calls, render passes")
+    ap.add_argument("--cores", action="store_true", help="each pass's speed, read by fixed work")
+    ap.add_argument("--cut", action="store_true", help="the half-size backdrop by turns with the way before")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -449,15 +837,39 @@ def main():
         say("each blur on its own is today's compositor with the sharing off, not the build from before it")
         wanted = [(sharing, s) for s in SHARING]
         a.seconds = min(a.seconds, 4.0)
+    elif a.ours:
+        say(f"'as ours': each window says that its content is opaque and has a {SIDEBAR}-point glass strip with our material; 'plain' is the last trial's")
+        wanted = [(ours, s) for s in OURS] + [(shared_steps, s) for s in SHARING if s[5] == 8]
+        a.seconds = min(a.seconds, 4.0)
+    elif a.third:
+        wanted = [(third, s) for s in THIRD] + [(one_timer, s) for s in SHARING if s[5] == 8]
+        a.seconds = min(a.seconds, 6.0)
+    elif a.cut:
+        say("each scene by turns: what is behind a blur at full size and then halved (off), and drawn at half size at once (on)")
+        wanted = [(third, s) for s in THIRD if s[0].startswith("cut-")]
+        a.seconds = min(a.seconds, 6.0)
+    elif a.fourth or a.cores:
+        a.seconds = min(a.seconds, 6.0)
+        wanted = [(fourth, s) for s in (CORES if a.cores else FOURTH)]
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
-    wanted = [(f, s) for f, s in wanted if a.only in (s[0] if f is not fences else "fences")]
+    wanted = [(f, s) for f, s in wanted if a.only in (s[0][0] if f is fourth else s[0] if f is not fences else "fences")]
+    if a.cores:
+        # First of all: a trial without the whole speed is seen at once.
+        d = Desktop(FOURTH[0][0], a.windows, glass=SIDEBAR, alpha=True)
+        try:
+            clocks.pid = d.comp.pid
+            time.sleep(1)
+            say(speed_read_back(d.comp.pid, clocks.samples[-50:]))
+            clocks.pid = None
+        finally:
+            d.close()
     everything, failed = [], 0
     for how, scene in wanted:
         try:
             everything.append(how(scene, a.windows, a.seconds, clocks))
         except (RuntimeError, KeyError, OSError, AssertionError) as e:
-            say(f"\n== {scene[0]}: NOT MEASURED: {e}")
+            say(f"\n== {scene[0][0] if how is fourth else scene[0]}: NOT MEASURED: {e}")
             where = traceback.extract_tb(e.__traceback__)[-1]
             say(f"    at {os.path.basename(where.filename)}:{where.lineno}; the compositor's last lines:")
             for line in getattr(Desktop, "last_said", []):
@@ -466,17 +878,17 @@ def main():
             continue
         if len(everything) == 1:
             say(f"    the compositor's {Desktop.renderer}")
-            told = everything[0]["runs"][0].get("told")
+            told = (everything[0]["runs"] or [{}])[0].get("told")
             if told:
                 say(f"    the windows': {told}")
             if any(s in Desktop.renderer for s in ("llvmpipe", "softpipe")):
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "report"
+    name = "sharing" if a.sharing else "cut" if a.cut else "ours" if a.ours else "third" if a.third else "fourth" if a.fourth else "cores" if a.cores else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
-    with open(os.path.join(OUT, f"{name if a.sharing else 'all'}.json"), "w") as f:
+    with open(os.path.join(OUT, f"{'all' if name == 'report' else name}.json"), "w") as f:
         json.dump(everything, f)
     return 1 if failed or not wanted else 0
 
