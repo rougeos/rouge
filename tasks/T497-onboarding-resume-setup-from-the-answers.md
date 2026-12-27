@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:02Z
+updated: 2026-12-27T04:14Z
+blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
+waiting: the owner
 parent: T118
-preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
 ---
 
 ## Goal
@@ -52,6 +54,8 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - What we could offer in addition to the theme: accent color + wallpaper. And maybe by default we match these two (changing they only pick a wallpaper, and we match the accent color automatically. Picking the wallpaper changes the background right away.
   - Go to desktop: use the standard lock screen animation to go from wallpaper to desktop. Don't duplicate, re-use existing components, and make them moregeneric if needed.
 - 2026-12-27T03:53Z agent, state: I’ll simplify first run, show networks right away and use a searchable city list. I’ll keep language and keyboard on the first pass only, leave personal setup to appearance, and work with Kit on reusing the lock screen bar and desktop transition.
+- 2026-12-27T04:14Z agent, iteration 4: Reopen Welcome to Rouge and compare the top bar with Welcome to Rouge (soft controls). Try going offline or picking a network, then search for a city. The city list comes from the time zone database. The network suggestion and sign-in are simulated.
+  - Personal setup goes straight to appearance. Pick a wallpaper to see the background and accent swatch change, then try Go to Desktop. Which bar do you prefer?
 
 ## Done when
 
@@ -219,3 +223,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The outgoing screen still shares its blur timing with the desktop. The lock comparison keeps its own return curve, wallpaper choices and timing for keyboard focus. This is a source review only.
 - 2026-12-27T04:02Z OS confirmed the computer already has a default name. T1946 covers making that default distinct. Language and keyboard preferences take effect at sign-in through T1776. OS can supply a time zone from the installer, with no automatic network location service yet.
   - Kit agreed to a shared bar, scene and transition in T1945. The draft builds on the selected sign-in layout from T1618. Local drawings wait for memory pressure to return to normal.
+- 2026-12-27T04:14Z Local design 080dc7a7f shares the gold background, bar and desktop transition with the sign-in screen. The second Welcome entry tries softer controls. Wi-Fi opens on the list. Time zone search uses the local time zone database.
+  - TypeScript checked setup and the lock screen. I reviewed off-screen light and dark drawings of the three entries at 1×, drew eight intermediate states, and rendered the entries at 2×. No account, network, location or system preference changed. The accent is a swatch in this preview.
+- 2026-12-27T04:14Z preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
+- 2026-12-27T04:14Z blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.

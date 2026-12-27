@@ -5,9 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T04:06Z
+updated: 2026-12-27T04:15Z
+blocked: Waiting for the owner to review the shared rename tooltip in iteration 9.
+waiting: the owner
 parent: T117
-preview: canvas kit/t634-rename-choice: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
+preview: canvas kit/t634-tip: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
 ---
 
 ## Goal
@@ -67,6 +69,9 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-27T04:05Z owner: Yes, the two button solution is good.
   - The feedback for forbidden characters should be in a tooltip, like we've already done in another thread for rename errors. Let's not have two different patterns here.
 - 2026-12-27T04:06Z agent, state: I’ll keep the two choices and Cancel. The same Table tooltip will explain a forbidden character or an existing name next to the field, with the draft still in place.
+- 2026-12-27T04:14Z agent, iteration 9: Reopen New folder and rename. Select Lake at dusk, press Return, type Lake/1 and press Return again. The slash warning appears next to the field. Try Map.pdf for the same feedback on a name already in use. Editing clears the warning and Escape cancels.
+  - The extension dialog keeps the two choices you liked, plus Cancel. These are sample files.
+- 2026-12-27T04:15Z agent, state: To see the duplicate-name tooltip, type Map over the selected stem and leave .jpg in place. If you type Map.pdf over the stem, you’ll also get the extension choice because Map.pdf.jpg is still available.
 
 ## Done when
 
@@ -171,3 +176,11 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-27T04:06Z Owner, 2026-12-27 UTC
   - “Yes, the two button solution is good.
   - The feedback for forbidden characters should be in a tooltip, like we've already done in another thread for rename errors. Let's not have two different patterns here.”
+- 2026-12-27T04:09Z Porting both generated editors to current Files. Kit now takes the refusal reason in Table.edit.error and announces it. The previous footer and invalid flag will go away together. The extension choices will use the shared Dialog footer.
+- 2026-12-27T04:12Z The two generated rename examples now pass a rejected name to the shared Table tooltip on commit. Editing again or pressing Escape clears it.
+  - The shared extension dialog keeps both choices and uses a short label for long endings. A rename also updates Back and Forward in the example.
+  - The source draft preserves current Files navigation, thumbnails and commands. Handed off for the coordinator’s type and visual review.
+- 2026-12-27T04:14Z Local design d645206e5 keeps both extension choices. Invalid characters and name collisions now use the shared Table tooltip beside the rename field. The draft stays in the field on commit and the error clears on edit or Escape.
+  - TypeScript passed. I rendered all three Files entries in light and dark and five additional states with sample files. I compared the slash and collision tooltips beside the field and the two extension choices in the dialog. No real file operations or live input.
+- 2026-12-27T04:14Z preview: canvas kit/t634-tip: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
+- 2026-12-27T04:14Z blocked: Waiting for the owner to review the shared rename tooltip in iteration 9.

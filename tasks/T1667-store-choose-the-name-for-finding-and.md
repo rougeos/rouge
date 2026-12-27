@@ -1,11 +1,11 @@
 ---
 id: T1667
 title: Store — Choose the name for finding and managing apps
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T04:07Z
+updated: 2026-12-27T04:08Z
 parent: T508
 ---
 
@@ -56,3 +56,8 @@ Lean: 1
   - Use this in the app list and the window. Keep the package identifier and source folder stable.
 - 2026-12-27T04:05Z Updated the seven preview links in T508 for the Software group. Verified the signed local change 6ae1079a7 touches only the group name and the visible and accessible text. D552 closes Q537.
 - 2026-12-27T04:07Z checked: Record the chosen name in the app list, the design and the plan. Keep the package identifier stable unless a separate change requires it.
+- 2026-12-27T04:08Z done
+
+## Result
+
+Software is the name under the icon and in the window. D552, the app list and plan landed in e24860602. The T508 design uses the name in 6ae1079a7. The package identifier remains unchanged.

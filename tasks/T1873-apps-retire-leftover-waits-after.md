@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:47Z
+updated: 2026-12-27T04:15Z
 parent: T118
 ---
 
@@ -30,6 +30,9 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T03:13Z In a later check I found three more old mailbox waits inside restarting shells for T496, T497 and T797. The design agents had stopped and all three threads were covered by the primary and backup watches. I verified the jobs had empty queues and retired those three pairs. They held 8.6 MiB resident in total. Both coordinator subscriptions remained active.
 - 2026-12-27T03:47Z The OS coordinator retired a test stand-in that was still polling 31 hours after its worktree disappeared, and two build-machine waits matching their own commands for over two hours. I confirmed all three exited and both clients disappeared.
   - Across areas, the original 4.3 GiB of task and message listeners now measures about 2.1 GiB. The remaining older task watches can pick up the lighter reader on their next wake. The area and preview watches remain active.
+- 2026-12-27T04:08Z A local kernel link overlapped a native Kit build. The system wrote another 2.6 GiB to swap between 03:53 and 04:08 UTC, with both workloads advancing. The Mac coordinator will use remote builds for future rebuilds. The Kit agent will hold new builds while pressure is elevated. Apps is deferring local drawings.
+- 2026-12-27T04:15Z The complete spike from 03:53 to 04:11 UTC wrote 5.1 GiB to swap. The kernel and native build both finished. A brief later link also finished. Pressure returned to normal and the swap-out count stayed flat through 04:15 UTC.
+  - The last comparable measurement of listener footprint across areas fell from 4.3 GiB to 2.1 GiB. Kit’s watches later stopped together. I asked for confirmation and excluded that extra drop. Apps has retired 125 redundant waits in total, with both pairs of area watches still active.
 
 ## Result
 
