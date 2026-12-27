@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T05:26Z
+updated: 2026-12-27T06:10Z
 parent: T863
 ---
 
@@ -84,3 +84,11 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T04:54Z Merged with the setup's branch (T1757) as a trial, outside both branches: no conflict, everything compiles, 285 unit tests pass.
   - The setup's own sign-in goes the same way as the sign-in screen's, so the accounts files are rewritten after it too.
 - 2026-12-27T05:26Z Pushed base/account-calls (de66b10f8) with [accounts], after main's image jobs of run 52053463787 had ended green.
+- 2026-12-27T05:57Z The coordinator has read stage 1 and accepts its form; review points are being repaired in one commit, which is pushed after run 52062573833 has been read. The run accounts-root (52062573647) is green.
+- 2026-12-27T06:10Z Run 52062573833 ([accounts], commit de66b10f8) is green in every job, and so is accounts-root (52062573647). The new part AC passed whole, AC1 to AC6, in the job short-5, in 112 s. 31 changes were timed there: 0.07 s in the middle, 0.30 s at most.
+  - Review points repaired in one commit, 0bffd3a5e, pushed with [accounts]: runs 52066960800 (base) and 52066960796 (accounts-root).
+  - 285 unit tests in the whole suite before the repairs were merged with T1757's branch as a trial; 284 pass now on this branch alone, 35 of them also as the image's build runs them. 12 faults put in on purpose, one for each repair undone: all caught.
+- 2026-12-27T06:10Z Stage 1 (the accounts file for each signed-in person, and changing one's own display name, language and keyboard) is read by the coordinator and by both outside readers, and accepted.
+  - Review points repaired in 0bffd3a5e, which the coordinator has read too. Its full accounts run is under way.
+  - Three sentences of the interface changed, no field; Kit and Apps have them.
+  - It lands with the tenth joint branch.
