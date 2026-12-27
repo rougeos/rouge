@@ -23996,8 +23996,9 @@ def edge(renderer, target, work):
     (edge.rs).
     - Each frame of the movement, read from the frames: the edge is where the standard Move has it as
       that frame begins, 0.4 s in and 0.3 s back, and from the place and the speed it has when it is
-      turned round. Beside it the column is uncovered, not moved; the rest of the desktop is as it was,
-      to the pixel; the corners go with it. With reduced motion it is there in the first frame.
+      turned round. It waits for a first picture that misses its refresh. Beside it the column is
+      uncovered, not moved; the rest of the desktop is as it was, to the pixel; the corners go with it.
+      With reduced motion it is there in the first frame.
     - What is drawn again is what lies between the old edge and the new, and the corners. No window is
       told anything.
     - A press beside the area reaches the column or nothing; one on the desktop gives the edge back and
@@ -24050,6 +24051,25 @@ def edge(renderer, target, work):
             steps = [b - a for a, b in zip(places, places[1:])] if None not in places else [None]
             say(None not in steps and all((s <= 0) if back else (s >= 0) for s in steps) and places[-1] == (0 if back else d.END) and at[-1] <= 1.75 * whole + 0.05,
                 f"{name}: never the other way, and at its place {at[-1] if at else 0:.2f} s after it set off (at most {1.75 * whole + 0.05:.2f})")
+
+        # The first picture misses its refresh: the compositor stands still for a moment right after it.
+        def stall():
+            d.comp.send_signal(signal.SIGSTOP)
+            time.sleep(0.1)
+            d.comp.send_signal(signal.SIGCONT)
+        for _ in range(3):  # (A busy machine can have drawn the second by then.)
+            got = d.follow(d.say_in, stall, 1)
+            gap = got[2][0] - got[1][0] if 1 in got and 2 in got else 0
+            if gap >= 0.075:
+                break
+            d.back()
+        seen, places = list(got.values()), [p for _, p in got.values()]
+        there = lambda times: [d.END - spring(d.END, 0, 0.4, t)[0] for t in times]
+        off = compared(seen, there(since(got)))
+        jumps = compared(seen, there([t - got[1][0] + 0.05 for t, _ in seen])) if gap else 0
+        say(gap >= 0.075 and off <= 1.5 and jumps > 8 and places[-1] == d.END,
+            f"its first picture {1000 * gap:.0f} ms before the second, for 50: it waits for it, and goes on from there: {places}, at most {round(off, 1)} off (had it made up for it: {jumps:.0f})")
+        d.back()
 
         # Turned round on its way.
         kept = []
