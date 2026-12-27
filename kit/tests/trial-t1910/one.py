@@ -11,6 +11,11 @@ out.mkdir(parents=True, exist_ok=True)
 for folder in (own, *(home / "user" / name for name in ("Documents", "Downloads", "Music", "Pictures", "Videos"))):
     folder.mkdir(parents=True, exist_ok=True)
 
+if os.environ.get("TRIAL") == "named":  # the app is told where the person's Downloads folder is
+    settings = home / ".var/app" / app / "config"
+    settings.mkdir(parents=True)
+    (settings / "user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+
 (out / "sway").write_text(f"output HEADLESS-1 resolution 1200x800\nxwayland force\ndefault_border none\nexec sh -c 'echo $DISPLAY > {out}/display'\n")
 sway = subprocess.Popen(["sway", "-c", str(out / "sway")], env={**os.environ, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1"},
                         stdout=subprocess.DEVNULL, stderr=open(out / "sway.log", "w"), start_new_session=True)

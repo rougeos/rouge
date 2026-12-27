@@ -14,7 +14,7 @@ if [ "$1" = prepare ]; then
   exit
 fi
 [ "$1" != desk ] || export XDG_CURRENT_DESKTOP=sway  # as a session says: some apps end without it
-case "$1" in bare|x11|folders|repeat|desk|download) export TRIAL=$1; shift ;; esac  # a second chance: started without its launcher, or in an X11 session; or only the Home of its own
+case "$1" in bare|x11|folders|repeat|desk|download|named) export TRIAL=$1; shift ;; esac  # a second chance: started without its launcher, or in an X11 session; or only the Home of its own
 export FLATPAK_USER_DIR=/var/lib/t1910/flatpak LANG=C.UTF-8
 unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME
 flatpak --user config --set languages en
@@ -24,7 +24,7 @@ flatpak --user mask org.freedesktop.Platform.openh264 >/dev/null
 # No folder of the person's but ~/user, whatever the app asks for.
 flatpak --user override --nofilesystem=host:reset --filesystem='~/user'
 cat $FLATPAK_USER_DIR/overrides/global
-if [ "${TRIAL:-}" = download ]; then  # each browser is opened on a file that this server offers for download
+if [ "${TRIAL:-}" = download ] || [ "${TRIAL:-}" = named ]; then  # each browser is opened on a file that this server offers for download
   python3 -c '
 import http.server
 class H(http.server.BaseHTTPRequestHandler):

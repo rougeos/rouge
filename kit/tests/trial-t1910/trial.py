@@ -38,7 +38,7 @@ def start_of(app):
     for line in (Path(os.environ["FLATPAK_USER_DIR"]) / f"exports/share/applications/{app}.desktop").read_text().splitlines():
         if line.startswith("Exec="):
             words = shlex.split(line[5:])
-            url = ["http://127.0.0.1:8099/file"] if os.environ.get("TRIAL") == "download" else []
+            url = ["http://127.0.0.1:8099/file"] if os.environ.get("TRIAL") in ("download", "named") else []
             return [w for w in words[words.index("run") + 1:] if w not in ("@@", "@@u", "@@f") and not (len(w) == 2 and w[0] == "%")] + url
     raise ValueError("no Exec line")
 
