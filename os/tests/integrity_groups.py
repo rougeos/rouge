@@ -215,6 +215,8 @@ GROUPS = {
         # start, 871 s in run 52056953676. A measurement: see BY_NAME.
         "NW0",
     ],
+    # The trial of T1901: by its names only, in a branch that never lands.
+    "networkd-trial": ["NT1", "NT2", "NT3", "NT4", "NT5", "NT6"],
     "network-calls": [
         # The network service: its file, each end of a join, who may call, and
         # passwords (records NW4 to NW7): one start.
@@ -247,7 +249,7 @@ NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1"
 
 # Tests that run only when they are asked for by their name or their group's:
 # they measure and judge nothing, so a full run has no use for them.
-BY_NAME = {"NW0"}
+BY_NAME = {"NW0", "NT1", "NT2", "NT3", "NT4", "NT5", "NT6"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).

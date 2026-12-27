@@ -1628,6 +1628,35 @@ def network_link(qsock, up):
                 raise RuntimeError(f"{execute}: {answer['error']}")
 
 
+def t_networkd_trial():
+    """NT1 to NT6: a trial of systemd-networkd, which is no check of the image
+    (T1901, os/tests/networkd-trial-guest.py). This branch never lands."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    part, rounds, title = NETWORKD_TRIAL[CURRENT]
+    with vm(overlay(CURRENT), CURRENT) as v:
+        v.login(300)
+        for f in ("network-radios.py", "networkd-trial-guest.py"):
+            push_file(v, os.path.join(here, f), f"/run/{f}")
+        _, out = v.run(f"python3 -I /run/networkd-trial-guest.py {part} {rounds} 2>&1", timeout=4200)
+        v.poweroff()
+    try:
+        checks = json.loads(out.strip().splitlines()[-1])["checks"]
+    except (ValueError, IndexError, KeyError, TypeError):
+        checks = {"an answer from the guest": False}
+    record(CURRENT, title, "Said in the script", bool(checks) and all(checks.values()), f"{checks}\n{out}")
+
+
+# The part of the script, how many rounds, and what it is.
+NETWORKD_TRIAL = {
+    "NT1": ("slow", 1, "networkd: an address on a switch whose port opens late"),
+    "NT2": ("again", 1, "networkd: a settings file written anew under traffic"),
+    "NT3": ("rank", 1, "networkd: which of two links comes first"),
+    "NT4": ("moves", 1, "networkd: from one base station to another"),
+    "NT5": ("others", 1, "networkd: routes of other programs, over restarts"),
+    "NT6": ("helper", 1, "The Wi-Fi helper under a user of its own"),
+}
+
+
 def t_network_life():
     """NW8, NW9: rouge-network through restarts of either service, a sleep and
     a sign-out, and with networks whose names are special (T898)."""
@@ -9952,6 +9981,7 @@ TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it di
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined (task T898)
 TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
+TESTS.update(dict.fromkeys(NETWORKD_TRIAL, t_networkd_trial))
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
