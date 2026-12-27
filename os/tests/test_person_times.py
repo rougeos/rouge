@@ -299,7 +299,7 @@ class Judged(Fresh):
             self.addCleanup(setattr, P, "DISK", None)
             P.disk(d)
             while not P.DISK.seen():
-                pass
+                time.sleep(0.01)
             self.machine().add(P.OUR_START, 100)
             passed, evidence = P.report(d)
         self.assertFalse(passed)
