@@ -929,3 +929,8 @@ impl Backend for RuneBackend {
         }))
     }
 }
+
+/// Trial (T1796), never lands: turns the switch while the program runs.
+pub fn trial_keys(is_logo: bool) {
+    rune_core::keys::set_command_is_logo(is_logo);
+}

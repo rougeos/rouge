@@ -479,3 +479,9 @@ pub fn exit_now(status: i32) {
     // return.
     unsafe { _exit(status) }
 }
+
+/// Trial (T1796), never lands.
+#[napi]
+pub fn trial_keys(is_logo: bool) {
+    kit_backend_rune::trial_keys(is_logo)
+}
