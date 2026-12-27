@@ -40,9 +40,9 @@ DevicePolicy=closed
 PrivateIPC=yes
 RemoveIPC=yes
 KeyringMode=private
-# The kernel's knobs, modules, logs, clock, host name, control groups.
+# The kernel's knobs, modules, logs, clock, host name, control groups. In the
+# computer's own network the knobs take two lines (os/docs/service.md).
 ProtectKernelTunables=yes
-# In the computer's own network the line above leaves /sys open.
 BindReadOnlyPaths=/sys
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
