@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T02:59Z
+updated: 2026-12-27T03:03Z
 ---
 
 ## Goal
@@ -113,3 +113,5 @@ Lean: 1
 - 2026-12-27T02:59Z The owner's choice is recorded as D438: the rule we wrote, its one file under the MIT license and the GPL.
   - Next: the branch is brought up to date with the eighth joint branch, the file says both licenses, and it goes through a full run in the state that only writes down.
   - Refusing for real comes back to the owner first, after readings on real computers.
+- 2026-12-27T03:00Z Merging the eighth joint branch into base/system-programs, then the two licenses, the units' filter and one image run.
+- 2026-12-27T03:03Z base/system-programs has the eighth joint branch merged, the two licenses (MIT or GPL-2.0 for the one file), the units' filters and a desktop session with apps in SP1. Pushed once; run 52048071483 (image and accounts).

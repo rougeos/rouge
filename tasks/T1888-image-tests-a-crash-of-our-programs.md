@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:58Z
+updated: 2026-12-27T03:00Z
 parent: T1887
 ---
 
@@ -33,3 +33,4 @@ Only the test machines change. What an app of a person's leaves behind when it c
   - In the tests' desktop machine the core does not fit into its small disk in memory, so the stack or the core is missing there. The tests get room for it.
   - Added: the last step of that test makes one app crash and checks that its stack and core are there.
   - Asked of Kit: to keep the names of the framework's module apart when it is built, so that its frames can be read.
+- 2026-12-27T03:00Z Second round pushed (run 52047717443): cores written to the disk in G7's machine, G7 aborts Files last and checks stack and core, /usr/libexec/rouge-* watched, module's names kept apart (Kit agreed).
