@@ -19,6 +19,8 @@ rouge/leave-rights.bst    # what the base lets rouge-leave do (T878): only with 
 services/answers/answers.bst  # what an app may do, each person's answers (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
 rouge/network-rights.bst  # what the base gives rouge-network (T898): only with the service
+services/disks/disks.bst  # external disks (T2034): TEST/dev image only until both outside readings are done
+rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
 kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework

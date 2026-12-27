@@ -1,0 +1,6 @@
+# Where the elements of the service rouge-disks may install files, checked by
+# os/tools/service-check within its own outer bound. What gives this service
+# its rights and its folder is not among them: that is the base's
+# (os/elements/rouge/disks-rights.bst).
+usr/lib/sysusers.d/rouge-disks.conf
+usr/share/rouge-disks/com.rougeos.Disks.varlink

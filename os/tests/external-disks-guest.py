@@ -34,7 +34,7 @@ ANN, BOB = "ann", "bob"
 VT = {BOB: 8, ANN: 9}
 PASSWORD = "g29-trial-12345"
 APP = "org.example.App"  # the app a file is handed to; it need not be installed
-SERVICE = "rouge-example"  # stands in for the service's own user
+SERVICE = "rouge-disks"  # the service's own user
 UD = "/org/freedesktop/UDisks2"
 FS, DRIVE, BLOCK = (f"org.freedesktop.UDisks2.{x}" for x in ("Filesystem", "Drive", "Block"))
 METHODS = {"Mount": FS, "Unmount": FS, "Eject": DRIVE, "PowerOff": DRIVE, "Format": BLOCK, "Rescan": BLOCK}
@@ -832,55 +832,87 @@ def behind():
     finish("change-eject-end", d, "TWO01")
 
 
-def files():
-    """The text files the design needs, laid over this start of the image."""
-    boot = read("/proc/sys/kernel/random/boot_id")[:8]
-    for path, text in {
-        "/run/udev/rules.d/75-g29.rules": f'''SUBSYSTEM!="block", GOTO="g29_end"
-ACTION=="remove", GOTO="g29_end"
-SUBSYSTEMS=="usb", ENV{{G29_EXTERNAL}}="1"
-ENV{{G29_EXTERNAL}}!="1", GOTO="g29_end"
-GROUP="{SERVICE}", MODE="0640"
-ENV{{DEVTYPE}}=="disk", ENV{{ID_PART_GPT_AUTO_ROOT_DISK}}!="1", ATTR{{../../../../../../power/persist}}="0"
-ENV{{ID_FS_USAGE}}!="filesystem", GOTO="g29_end"
-PROGRAM!="/usr/bin/head -c 8 /proc/sys/kernel/random/boot_id", GOTO="g29_end"
-ENV{{G29_LABEL}}="$env{{ID_FS_LABEL_ENC}}"
-ENV{{G29_PLACE}}="0"
-ENV{{PARTN}}=="?*", ENV{{G29_PLACE}}="$env{{PARTN}}"
-ENV{{ID_FS_LABEL_ENC}}="%c-$env{{DISKSEQ}}-p$env{{G29_PLACE}}-$env{{SEQNUM}}"
-LABEL="g29_end"
-''',
-        "/run/polkit-1/rules.d/10-g29.rules": f'''polkit.addRule(function(action, subject) {{
-    if (action.id.indexOf("org.freedesktop.udisks2.") != 0 || subject.user == "root") return polkit.Result.NOT_HANDLED;
-    if (subject.user == "{SERVICE}" && action.lookup("drive.removable") == "true" &&
-        /\\.(filesystem-mount-other-user|filesystem-unmount-others|rescan|(eject-media|power-off-drive)(-other-seat)?)$/.test(action.id))
-        return polkit.Result.YES;
-    return polkit.Result.NO;
-}});
-''',
-        "/etc/udisks2/mount_options.conf": '''[defaults]
-defaults=noexec
-allow=noexec,nodev,nosuid,noatime,relatime,ro,rw,sync,dirsync,nosymfollow
-vfat_defaults=uid=$UID,gid=$GID,shortname=mixed,utf8=1,flush,dmask=0077,fmask=0177
-exfat_defaults=uid=$UID,gid=$GID,iocharset=utf8,errors=remount-ro,dmask=0077,fmask=0177
-''',
-        "/etc/dbus-1/system.d/zz-g29.conf": f'''<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+# The base's text files (os/files/disks-rights), each with what is laid over it
+# to try the image without it.
+FILES = {
+    "udev": ("/usr/lib/udev/rules.d/75-rouge-disks.rules", "# nothing\n"),
+    "polkit": ("/usr/share/polkit-1/rules.d/60-rouge-disks.rules", "// nothing\n"),
+    "options": ("/etc/udisks2/mount_options.conf", "[defaults]\n"),
+    "bus": ("/usr/share/dbus-1/system.d/rouge-disks.conf", '''<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
-  <policy context="default"><deny send_destination="org.freedesktop.UDisks2"/></policy>
-  <policy user="root"><allow send_destination="org.freedesktop.UDisks2"/></policy>
-  <policy user="{SERVICE}"><allow send_destination="org.freedesktop.UDisks2"/></policy>
+  <policy user="root"><allow own="org.freedesktop.UDisks2"/></policy>
+  <policy context="default"><allow send_destination="org.freedesktop.UDisks2"/></policy>
 </busconfig>
-''',
-    }.items():
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w") as f:
-                f.write(text)
-        except OSError as e:
-            say("files-written", path, e)
-    rc, o = sh("udevadm control --reload; systemctl restart polkit; busctl call org.freedesktop.DBus /org/freedesktop/DBus "
-               "org.freedesktop.DBus ReloadConfig")
-    say("files-loaded", "the four text files", f"{rc} {o} start {boot}")
+'''),
+}
+
+
+def read_again():
+    rc, o = sh("udevadm control --reload && systemctl reset-failed polkit udisks2; systemctl restart polkit && systemctl try-restart udisks2 && "
+               "busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig")
+    if rc:
+        say("broken files", "the text files read again", f"{rc} {o}")
+
+
+def without(*names):
+    """The image as it would be without these of its text files."""
+    for name in names:
+        path, nothing = FILES[name]
+        cover = f"{RUN}/no-{name}"
+        with open(cover, "w") as f:
+            f.write(nothing)
+        os.chmod(cover, 0o644)
+        rc, o = sh(f"mount --bind {cover} {path}")
+        if rc:
+            say("broken files", f"without {path}", o)
+    read_again()
+
+
+def with_files(*names):
+    for name in names or FILES:
+        rc, o = sh(f"umount {FILES[name][0]}")
+        if rc:
+            say("broken files", f"with {FILES[name][0]} again", o)
+    read_again()
+
+
+def rights():
+    """Each text file by what is different without it."""
+    d = ready("AAA01")
+    persist = os.path.realpath(f"/sys/block/{d}") + "/../../../../../../power/persist"
+
+    def bus(name):
+        say(name, "ann: lists every disk of the computer", f"{len(objects(ANN))} objects")
+
+    def polkit(name):
+        if form_open(name, f"{d}1")[0] == "ok":
+            form_close(f"{name}-close", f"{d}1")
+
+    def options(name):
+        if form_open(name, f"{d}1", options="exec")[0] == "ok":
+            form_close(f"{name}-close", f"{d}1")
+
+    def udev(name):
+        with open(persist, "w") as f:
+            f.write("1")
+        sh(f"udevadm trigger --settle /dev/{d} /dev/{d}1")
+        raw = sh(f"setpriv --reuid={SERVICE} --regid={SERVICE} --clear-groups head -c 512 /dev/{d} 2>/dev/null | wc -c")[1]
+        folders = []
+        for n in (1, 2):
+            folders.append(form_open(f"{name}-open-{n}", f"{d}1")[1])
+            form_close(f"{name}-close-{n}", f"{d}1")
+        say(name, "raw bytes the service reads; the second opening's folder; whether the kernel guesses after a sleep",
+            f"{raw}; {'new' if folders[0] != folders[1] else 'the same'}; {read(persist)}")
+
+    for name, probe in (("bus", bus), ("polkit", polkit), ("options", options), ("udev", udev)):
+        probe(f"right-{name}-with")
+        without(name)
+        ready("AAA01")
+        probe(f"right-{name}-without")
+        with_files(name)
+        ready("AAA01")
+    sh(f"udevadm trigger --settle /dev/{d} /dev/{d}1")
+    say("right-folder", "the folder of the service's files", sh("stat -c '%U %G %a' /run/rouge/disks")[1])
 
 
 def form_open(name, dev, **options):
@@ -900,7 +932,7 @@ def form_close(name, dev, limit=5):
 
 
 def form():
-    """The same disk under those files, asked by the service's stand-in."""
+    """A disk under the image's text files, asked as the service's user."""
     d = ready("AAA01")
     ask("form-person-open", ANN, f"{d}1", "Mount")
     if form_open("form-exec", f"{d}1", options="exec")[0] == "ok":
@@ -910,7 +942,7 @@ def form():
         m = mount_of(f"{d}1") or ("", "", "")
         st, f = os.stat(p), os.stat(f"{p}/who.txt")
         say("form-options", p, f"{m[2]} {m[1]}; Ann's {st.st_uid == uid(ANN)}, folder {st.st_mode & 0o777:o}, file {f.st_mode & 0o777:o}")
-        say("form-label", "the disk's own label", props(f"{d}1").get("G29_LABEL"))
+        say("form-label", "the disk's own label", props(f"{d}1").get("ROUGE_LABEL"))
         say("form-reads", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
         say("form-run", "ann: runs a program from it", person(ANN, "sh", f"cp /usr/bin/true {p}/true; {p}/true && echo ran")[1])
     ask("form-format", "service", f"{d}1", "Format", type="empty")

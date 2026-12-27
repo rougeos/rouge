@@ -8995,7 +8995,7 @@ def t_external_disks():
             "second is waited for, and that second does not end a real write-out: 60 MB on a disk of 10 MB/s are whole after the "
             "eject, with the disk pulled out at once. What a program had been told is written is whole after a disk is pulled "
             "out during a write, and its folders are cleaned away. A disk put back has a new number. While the old disk's device "
-            "is held open the next disk does not get its name. A read-only disk opens read-only. Under the design's text files a "
+            "is held open the next disk does not get its name. A read-only disk opens read-only. Under the base's text files, each tried with and without it, a "
             "volume's folder has a new name at every opening, a file handed to an app ends with the opening, and a disk "
             "exchanged during a sleep is a new one")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
@@ -9048,6 +9048,9 @@ def t_external_disks():
         v.login(300)
         v.run("mkdir -p /run/g29 && chmod 755 /run/g29", check=True)
         push_file(v, guest, "/run/g29/external-disks-guest.py")
+        # First the disk service as it comes, without our text files: why there
+        # is a service of ours in front of it.
+        g("without udev polkit options bus")
         g("setup", timeout=600)
         for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET"),
                               ("bad", "exfat:BAD"), ("plain", "whole:PLAIN")):
@@ -9121,9 +9124,9 @@ def t_external_disks():
         plug("two", write_rate=slow)
         g("signout")
         v.unplug("two", write_rate=slow)
-        # The text files of the design, laid over this start.
+        # From here on the image as it is, with our text files.
         g("setup-again")
-        g("files")
+        g("with-files")
         # The whole eject with the service's own rights, on a good disk and on
         # one that fails to write.
         plug("a")
@@ -9136,6 +9139,7 @@ def t_external_disks():
         g("plain")
         v.unplug("plain")
         plug("a")
+        g("rights")
         g("form")
         # Single files handed to an app: they end with the opening.
         g("grant-first")
@@ -9176,15 +9180,22 @@ def t_external_disks():
         "slow-close": r"ok: .*", "slow-errors": "0", "bad-errors": r"[1-9]\d*", "cut-disk": r"gone; not mounted",
         "portal-renewed": r"reads: .*", "portal-close-renewed": r"ok: .*",
         "portal-close-taken": r"ok: .*", "portal-after": r"ended: .*", "change-behind-close": r"ok: .*", "whole": r"60 of 60 MB whole.*", "slow-eject": r"ok: .*",
-        "form-person-open": r"(?!ok).*", "form-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "form-format": refused,
+        # Each text file, with it and without it.
+        "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
+        "right-polkit-with": r"ok: .*", "right-polkit-without": refused,
+        "right-options-with": r"OptionNotPermitted: .*", "right-options-without": r"ok: .*",
+        "right-udev-with": "512; new; 0", "right-udev-without": "0; the same; 1",
+        "right-folder": "rouge-disks rouge-disks 755",
+        "form-label": "SAME", "form-options": r".*noexec.*; Ann's True, folder 700, file 600",
+        "form-person-open": r"AccessDenied: .*", "form-open": r"ok: /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "form-format": refused,
         "form-internal": refused, "form-raw-read": r"512", "form-raw-write": r".*Permission denied.*",
         "form-raw-internal": r"(?!512).*Permission denied.*", "form-again-name": "new",
         "grant-works": r"reads: .*", "grant-unread-next": r"ended: .*", "grant-read-next": r"ended: .*",
         "grant-fresh-works": r"reads: .*", "grant-unread-after-fresh": r"ended: .*", "grant-read-after-fresh": r"ended: .*",
         "grant-reopen-name": "new", "grant-fresh-reopened": r"ended: .*", "grant-kept-reopened": r"ended: .*", "grant-newest-works": r"reads: .*",
-        **{f"sequence-{x}-while-open": r"user 850, capabilities 0+; not alone: Device or resource busy" for x in ("aaa01", "bad01")},
+        **{f"sequence-{x}-while-open": r"user 858, capabilities 0+; not alone: Device or resource busy" for x in ("aaa01", "bad01")},
         # A disk with a cache of its own is told to empty it.
-        **{f"{x}-last": rf"user 850, capabilities 0+; alone on number \d+; {end} in .*; (write back, .*: [1-9]\d*|write through, .*)"
+        **{f"{x}-last": rf"user 858, capabilities 0+; alone on number \d+; {end} in .*; (write back, .*: [1-9]\d*|write through, .*)"
            for x, end in (("sequence-aaa01", "written out"), ("plain", "written out"), ("sequence-bad01", "(not )?written out.*"))},
         "plain-known": "filesystem", "plain-open": r"ok: .*-p0-\d+.*", "plain-reads": "PLN01-1", "plain-close": r"ok.*", "plain-eject": r"ok.*",
         "sequence-aaa01-errors": "0", "sequence-bad01-errors": r"[1-9]\d*",
