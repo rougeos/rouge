@@ -444,8 +444,9 @@ type AccountRow = Readonly<Record<string, unknown>>;
 /** A stand-in for the accounts service: its file and its socket. With no `list`, the file's folder is not
  *  there, as on a system without the service.
  *
- *  A call changes the list as the service would, and ends as `changed` for another revision than the row
- *  has. It judges nothing else. A test that wants another end takes the call in `onCall`: `call.fail`
+ *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
+ *  pre-prompt rules for permission, unchanged values and older revisions. Other calls check no rights.
+ *  A test that wants another end takes the call in `onCall`: `call.fail`
  *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
  *  comes, or `serve` for the usual one.
  *
@@ -484,6 +485,19 @@ export async function startFakeAccounts(
       return answer({ account: id });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
+    if (call.method === "SetAppDataChanges") {
+      const admin = rows.some((one) => one.own && one.administrator);
+      const on = given.app_data_changes;
+      if (!admin && (!row?.own || on)) return refuse("not_allowed");
+      if (!row) return refuse("changed");
+      if ((row.app_data_changes ?? false) === on) return answer({ revision: row.revision });
+      if (on && row.revision !== given.revision) return refuse("changed");
+      const revision = (row.revision as number) + 1;
+      const may = admin ? row.may : (row.may as string[]).filter((word) => word !== "app_data_changes");
+      const updated = { ...row, revision, app_data_changes: on, may };
+      await put(rows.map((one) => (one === row ? updated : one)));
+      return answer({ revision });
+    }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {

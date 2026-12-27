@@ -4,7 +4,7 @@
 // the call, and never through JavaScript (D248).
 //
 // What the accounts are is read from the service's own file, not here (accountsList.ts). Every change of an
-// account says which revision of it the person was looking at, and does nothing once there is a newer one.
+// account says which revision the person saw. Turning off app data changes also works with an older one.
 //
 // A call ends once the service has answered and the list has been read again, or after two seconds of
 // reading, whether anything changed or not, so that a page that draws the list shows what is so when it
@@ -19,7 +19,8 @@ import { callService, type CallOptions, type ServiceMethod, type ServiceResult, 
 import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
 
 /** Why nothing was done. `notAllowed`: not to this program, or not to this person (any more). `changed`: the
- *  account has changed since `revision`, or is gone: read again. `wrong`, `early`: the password is wrong, or
+ *  account has changed since `revision`, or is gone: read again. `declined` means no administrator approved
+ *  the desktop's question about app data. `wrong`, `early`: the password is wrong, or
  *  the next try comes too early (`seconds`). `lastAdministrator`: the computer would have none. `signedIn`:
  *  they are signed in. `value`: `field` cannot be set to that. Of a password: it is empty, over 1024 bytes
  *  or not UTF-8; of a new one also over 256 bytes, or of a recovery key's form. `taken`: the sign-in name is
@@ -36,7 +37,7 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  the same, or there is no repetition; `noService`, there is no such service; `notSent`, it could not be
  *  asked; `other`, a refusal that this file does not know. */
 export type AccountRefusal =
-  | "notAllowed" | "changed" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
+  | "notAllowed" | "changed" | "declined" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
   | "repair" | "failed" | "notYet" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
 
 export type AccountNotDone =
@@ -52,7 +53,7 @@ export type AccountNotDone =
    *  Read again. Never ask again by itself. */
   | { readonly kind: "notKnown" };
 
-/** `revision` is the account's new one. */
+/** `revision` is the result of this request. The list may already show a later change. */
 export type AccountChange = { readonly kind: "done"; readonly revision: number } | AccountNotDone;
 
 export type AccountRemoval = { readonly kind: "done" } | AccountNotDone;
@@ -77,6 +78,12 @@ export type AccountEdit = { readonly revision: number } & {
 export interface AccountsService {
   /** Changes one's own name, language or keyboard. It takes no password. It rejects when nothing is named. */
   readonly change: (edit: AccountEdit, options?: CallOptions) => Promise<AccountChange>;
+  /** Give the target account, the revision shown and the desired value. Turning it on needs that
+   *  revision. Turning it off works even if the revision has changed. No password goes in this call. */
+  readonly setAppDataChanges: (
+    change: { readonly id: string; readonly revision: number; readonly hasAppDataChanges: boolean },
+    options?: CallOptions,
+  ) => Promise<AccountChange>;
   /** Changes one's own password. `password` is the one until now. */
   readonly setPassword: (
     change: { readonly revision: number; readonly password: Password; readonly newPassword: Password },
@@ -118,6 +125,7 @@ const NAME = "com.rougeos.Accounts";
 const REASONS: Readonly<Record<string, AccountRefusal>> = {
   not_allowed: "notAllowed",
   changed: "changed",
+  declined: "declined",
   wrong: "wrong",
   early: "early",
   last_administrator: "lastAdministrator",
@@ -133,6 +141,7 @@ const REASONS: Readonly<Record<string, AccountRefusal>> = {
 
 /** The service's parameters that we call otherwise, for the `field` of a refusal. */
 const NAMES: Readonly<Record<string, string>> = {
+  app_data_changes: "hasAppDataChanges",
   display_name: "displayName", new_password: "newPassword", first_password: "firstPassword", name: "signInName",
 };
 
@@ -150,6 +159,7 @@ export function accountsServiceOver(
   const nothing = () => ({});
 
   const change = method("Change", revisionOf);
+  const setAppDataChanges = method("SetAppDataChanges", revisionOf);
   const setPassword = method("SetPassword", revisionOf, passwords);
   const removeOwn = method("RemoveOwn", nothing, passwords);
   const remove = method("Remove", nothing, passwords);
@@ -172,6 +182,8 @@ export function accountsServiceOver(
         keyboard: keyboard === "computer" ? { layout: "", variant: "" } : keyboard,
       }, options);
     },
+    setAppDataChanges: ({ id, revision, hasAppDataChanges }, options) =>
+      ask(setAppDataChanges, { account: id, revision, app_data_changes: hasAppDataChanges }, options),
     setPassword: ({ revision, password, newPassword }, options) =>
       ask(setPassword, { revision, password, new_password: newPassword }, options),
     // Done, the removal has only begun: there is nothing new to read, and the session is about to end.

@@ -52,6 +52,11 @@ Each entry says what changed, and one of:
     pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
 - **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
   the record pressed, with the point in the window.
+- **New. Account rows in `@rouge-kit/system` expose the app data switch** (T2144).
+  Read `hasAppDataChanges` for the saved value and `maySwitchAppDataChanges` for permission
+  to change it. Call `accountsService.setAppDataChanges({ id, revision, hasAppDataChanges })`
+  with the desired value. Use the [latest list](../packages/system/README.md#accountslist)
+  for the current setting even when a successful reply arrives late.
 - **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
   "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
 - **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a

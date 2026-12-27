@@ -82,18 +82,24 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   const { types } = readInterface(readFileSync(INTERFACE, "utf8"));
   assert.deepEqual(Object.keys(types.List.fields), ["version", "complete", "accounts"]);
   assert.deepEqual(Object.keys(types.Account.fields), [
-    "account", "revision", "own", "name", "display_name", "administrator", "signed_in", "may", "language", "keyboard",
-    "recovery_key_seen",
+    "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
+    "language", "more_languages", "formats", "keyboard", "recovery_key_seen",
   ]);
+  assert.equal(types.Account.fields.app_data_changes.name, "bool");
   assert.deepEqual(Object.keys(types.Keyboard.fields), ["layout", "variant"]);
 });
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
-  assert.ok(Object.keys(LISTS).length >= 13);
+  assert.ok(Object.keys(LISTS).length >= 18);
   for (const [name, list] of Object.entries(LISTS)) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
     assert.equal(isComplete, list.complete, name);
+    for (const account of [own, ...others]) {
+      const row = list.accounts.find((one) => one.account === account.id);
+      assert.equal(account.hasAppDataChanges, row.app_data_changes, name);
+      assert.equal(account.maySwitchAppDataChanges, row.may.includes("app_data_changes"), name);
+    }
     const words = list.accounts.reduce((sum, row) => sum + row.may.length, 0);
     assert.equal([own, ...others].reduce((sum, row) => sum + row.may.length, 0) + (canAdd ? 1 : 0), words, name);
   }
@@ -103,12 +109,14 @@ test("a list as an app gets it", () => {
   const { own, others, isComplete, canAdd } = readList(LISTS["list-administrator-stage-4"]);
   assert.deepEqual(own, {
     id: "4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1", revision: 7, signInName: "ann", displayName: "Ann", isAdministrator: true,
-    isSignedIn: true, may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator"], language: undefined, keyboard: undefined,
+    hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
+    may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
+    language: undefined, keyboard: undefined,
     isRecoveryKeySeen: true,
   });
   assert.deepEqual(others[0], {
     id: "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c", revision: 3, signInName: "ben", displayName: "Ben", isAdministrator: false,
-    isSignedIn: false, may: ["remove", "setAdministrator"],
+    hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: false, may: ["remove", "setAdministrator", "setAppDataChanges"],
   });
   assert.equal(isComplete, true);
   assert.equal(canAdd, true);
@@ -122,6 +130,16 @@ test("a list as an app gets it", () => {
   assert.equal(unnamed.displayName, undefined);
   assert.equal(unseen.isSignedIn, undefined);
   assert.equal(readList(LISTS["list-administrator-partial"]).isComplete, false);
+});
+
+test("an older list keeps every account with app data changes off", () => {
+  const rows = ADMINISTRATOR.accounts.map(({ app_data_changes, may, ...row }) => ({
+    ...row, may: may.filter((word) => word !== "app_data_changes"),
+  }));
+  const { own, others } = readList(listOfRows(...rows));
+  assert.deepEqual([own, ...others].map((one) => [one.id, one.hasAppDataChanges, one.maySwitchAppDataChanges]),
+    rows.map((row) => [row.account, false, false]));
+  assert.equal(own.language, ANN.language);
 });
 
 test("a field and a word that are not known are passed over", () => {
@@ -142,6 +160,8 @@ test("what does not keep the form is no list", () => {
     "a revision past 2^53 - 1": at(2 ** 53),
     "a name that is not text": listOfRows(ANN, { ...BEN, name: 3 }),
     "a shown name that is null": listOfRows({ ...ANN, display_name: null }),
+    "an app data switch that is null": listOfRows({ ...ANN, app_data_changes: null }),
+    "an app data switch that is text": listOfRows(ANN, { ...BEN, app_data_changes: "false" }),
     "no `may`": listOfRows({ ...ANN, may: undefined }),
     "a word that is not text": listOfRows({ ...ANN, may: [1] }),
     "no word on whether it is whole": { version: 1, accounts: [ANN] },
@@ -189,6 +209,34 @@ test("a change that no revision shows is told", async (t) => {
   await until(() => window.now().value?.isComplete === false, "that somebody may be missing");
   await fake.setList(listOfRows(ANN, { ...BEN, may: ["remove"] }, EVE));
   await until(() => window.now().value?.others[0].may.length === 1, "what may be done");
+});
+
+test("both windows see the saved app data switch, its permission and the loss of the own row", async (t) => {
+  const on = LISTS["list-own-app-data-changes"];
+  const fake = await start(t, on);
+  const windows = [follow(t, fake.accounts.list), follow(t, fake.accounts.list)];
+  async function check(revision, hasAppDataChanges, maySwitchAppDataChanges) {
+    for (const window of windows) {
+      await until(() => {
+        const own = window.seen.at(-1)?.value?.own;
+        return own?.revision === revision && own.hasAppDataChanges === hasAppDataChanges &&
+          own.maySwitchAppDataChanges === maySwitchAppDataChanges;
+      }, "the own row in each window");
+    }
+    assert.equal(windows[0].now(), windows[1].now());
+  }
+  await check(7, true, true);
+  const before = windows[0].now();
+  await fake.setList(listOfRows({ ...on.accounts[0], may: [] }));
+  await check(7, true, false);
+  assert.notEqual(windows[0].now(), before);
+  await fake.setList(listOfRows({ ...on.accounts[0], revision: 8, may: [] }));
+  await check(8, true, false);
+  await fake.setList(undefined);
+  await until(() => windows.every((window) => window.seen.at(-1)?.kind === "unknown"), "both lose the row");
+  for (const window of windows) assert.equal(window.now().value, undefined);
+  await fake.setList(listOfRows({ ...LISTS["list-own"].accounts[0], revision: 9 }));
+  await check(9, false, false);
 });
 
 test("a file replaced twice while it is read ends at the second", async (t) => {

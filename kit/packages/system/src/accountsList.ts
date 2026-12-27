@@ -16,7 +16,7 @@ import type { OwnSource } from "./sources.ts";
 
 /** What the reader may do with an account. `remove` is of one's own on the reader's own account, and of
  *  the other's on theirs. */
-export type AccountAction = "change" | "setPassword" | "newRecoveryKey" | "remove" | "setAdministrator";
+export type AccountAction = "change" | "setPassword" | "newRecoveryKey" | "remove" | "setAdministrator" | "setAppDataChanges";
 
 export interface Account {
   /** Stays with the account for life, and is never given again. A sign-in name can be. */
@@ -28,6 +28,10 @@ export interface Account {
    *  they sign in the next time. */
   readonly displayName: string | undefined;
   readonly isAdministrator: boolean;
+  /** Whether this person can change their own app data in Files. Older systems omit it, meaning off. */
+  readonly hasAppDataChanges: boolean;
+  /** Whether the reader may switch this row to the opposite value. */
+  readonly maySwitchAppDataChanges: boolean;
   /** Undefined: not known. */
   readonly isSignedIn: boolean | undefined;
   readonly may: readonly AccountAction[];
@@ -66,6 +70,7 @@ const MAX_FILE = 1024 * 1024;
 
 const ACTIONS: Readonly<Record<string, AccountAction>> = {
   change: "change", password: "setPassword", recovery_key: "newRecoveryKey", remove: "remove", administrator: "setAdministrator",
+  app_data_changes: "setAppDataChanges",
 };
 
 const optional = <T>(v: unknown, read: (v: unknown) => T): T | undefined => (v === undefined ? undefined : read(v));
@@ -76,14 +81,17 @@ function readKeyboard(v: unknown): AccountKeyboard {
 }
 
 function readAccount(o: Fields, words: readonly string[]): Account {
+  const may = words.filter((word) => Object.hasOwn(ACTIONS, word)).map((word) => ACTIONS[word]);
   return {
     id: textOf(o.account),
     revision: countOf(o.revision),
     signInName: textOf(o.name),
     displayName: optional(o.display_name, textOf),
     isAdministrator: truthOf(o.administrator),
+    hasAppDataChanges: optional(o.app_data_changes, truthOf) ?? false,
+    maySwitchAppDataChanges: may.includes("setAppDataChanges"),
     isSignedIn: optional(o.signed_in, truthOf),
-    may: words.filter((word) => Object.hasOwn(ACTIONS, word)).map((word) => ACTIONS[word]),
+    may,
   };
 }
 

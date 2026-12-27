@@ -381,13 +381,19 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account: `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
 | `others` | everybody else, by sign-in name: the same fields but the last three |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`. Offer what is in it and nothing else.
+`remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+
+`hasAppDataChanges` is the saved value for that person's own app data in Files. Older lists omit
+the field and read as off. `maySwitchAppDataChanges` says whether `may` includes `setAppDataChanges`,
+permission to switch to the opposite value. This permission can change without a new revision.
+In Files, use only `own` and check the latest `id`, `revision` and saved value before acting on a row.
+If the reading goes away, discard the old row.
 
 - **`unknown` and `noService` both mean that no row is shown.** A screen may say why; Settings
   treats them alike. A file that is missing, unreadable, of another version or not of the service's
@@ -719,6 +725,23 @@ own `displayName`, `language` or `keyboard` and takes no password: name at least
 `"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
 here: its calls come with the native part that shows the key (stage 4 of the service).
+
+For the app data switch, send the account and revision the person saw and the desired value.
+
+```ts
+const end = await accountsService.setAppDataChanges({
+  id: row.id, revision: row.revision, hasAppDataChanges: !row.hasAppDataChanges,
+});
+```
+
+Administrators can switch any account on or off. Other people can switch their own account off.
+At stage 5 the desktop will also ask for approval to switch their own account on. A refusal then
+can be `declined`. This call never takes a password.
+
+Switching on needs the current revision. A stale press can return `changed`. Switching off accepts
+an older revision. An allowed request for the existing value leaves the revision unchanged.
+A late `done` at revision 8 describes that request alone. If the latest list already shows off at
+revision 9, keep showing off. After `notKnown`, follow the list and never retry automatically.
 
 - **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
   or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is

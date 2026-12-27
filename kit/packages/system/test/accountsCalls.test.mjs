@@ -10,8 +10,8 @@ import { startFakeAccounts } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
 const INTERFACE = new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url);
-const LISTS = Object.fromEntries(readFileSync(new URL("accounts-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
-  .map((line) => JSON.parse(line)).filter((line) => line.list).map((line) => [line.name, line.list]));
+const examples = readFileSync(new URL("accounts-examples.jsonl", import.meta.url), "utf8").trim().split("\n").map(JSON.parse);
+const LISTS = Object.fromEntries(examples.filter((line) => line.list).map((line) => [line.name, line.list]));
 const ADMINISTRATOR = LISTS["list-administrator"];
 const [, BEN] = ADMINISTRATOR.accounts;
 const password = {}, other = {};
@@ -70,6 +70,7 @@ async function show(t, fake) {
 
 const EVERY = (service) => ({
   Change: () => service.change({ revision: 7, displayName: "Ann M", language: "computer", keyboard: "computer" }),
+  SetAppDataChanges: () => service.setAppDataChanges({ id: BEN.account, revision: 3, hasAppDataChanges: true }),
   SetPassword: () => service.setPassword({ revision: 7, password, newPassword: other }),
   RemoveOwn: () => service.removeOwn({ revision: 7, password }),
   Remove: () => service.remove({ password, id: BEN.account, revision: 3, isSignedIn: false }),
@@ -89,8 +90,89 @@ test("each call names the parameters of the base's interface", { skip: !existsSy
     assert.equal((await call()).kind, "done", name);
     const given = sent.at(-1);
     assert.equal(given.method, name);
-    assert.deepEqual(Object.keys(given.parameters).sort(), Object.keys(methods[name].parameters.fields).sort(), name);
+    const fields = methods[name].parameters.fields;
+    const sentNames = Object.keys(given.parameters);
+    // The base also accepts these optional edits from T172. Kit sends neither yet.
+    if (name === "Change") {
+      for (const field of ["more_languages", "formats"]) {
+        assert.ok(fields[field].optional);
+        sentNames.push(field);
+      }
+    }
+    assert.deepEqual(sentNames.sort(), Object.keys(fields).sort(), name);
   }
+  assert.equal(methods.SetAppDataChanges.parameters.fields.app_data_changes.name, "bool");
+  assert.equal(methods.SetAppDataChanges.answer.fields.revision.name, "int");
+});
+
+test("an administrator switches app data changes on at the displayed revision and off at any revision", async (t) => {
+  const sent = [];
+  const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+    sent.push(call.parameters);
+    void serve();
+  });
+  const page = await show(t, fake);
+  const set = (revision, hasAppDataChanges) => fake.service.setAppDataChanges({ id: BEN.account, revision, hasAppDataChanges });
+  assert.deepEqual(await set(3, true), { kind: "done", revision: 4 });
+  assert.deepEqual(sent[0], examples.find((line) => line.name === "set-app-data-changes").request.parameters);
+  assert.equal(page.value().others[0].hasAppDataChanges, true);
+  assert.equal(page.value().own.hasAppDataChanges, false);
+  assert.deepEqual(await set(3, true), { kind: "done", revision: 4 });
+  assert.deepEqual(await set(3, false), { kind: "done", revision: 5 });
+  assert.deepEqual(await set(3, true), { kind: "refused", reason: "changed" });
+  assert.equal(page.value().others[0].hasAppDataChanges, false);
+  assert.equal(page.value().others[0].revision, 5);
+  assert.deepEqual(fake.calls, Array(4).fill("SetAppDataChanges"));
+});
+
+test("without the desktop prompt, a non-administrator can only switch their own app data changes off", async (t) => {
+  const sent = [];
+  const fake = await start(t, LISTS["list-own-app-data-changes"], (call, serve) => {
+    sent.push(call.parameters);
+    void serve();
+  });
+  const page = await show(t, fake);
+  const { id, revision } = page.value().own;
+  const off = { id, revision, hasAppDataChanges: false };
+  assert.deepEqual(await fake.service.setAppDataChanges(off), { kind: "done", revision: 8 });
+  assert.deepEqual(sent[0], examples.find((line) => line.name === "set-app-data-changes-own-off").request.parameters);
+  assert.equal(page.value().own.hasAppDataChanges, false);
+  assert.equal(page.value().own.maySwitchAppDataChanges, false);
+  const refused = { kind: "refused", reason: "notAllowed" };
+  assert.deepEqual(await fake.service.setAppDataChanges({ ...off, id: BEN.account }), refused);
+  assert.deepEqual(await fake.service.setAppDataChanges({ id, revision: 8, hasAppDataChanges: true }), refused);
+});
+
+test("a late success describes the app data request while the list already shows the later off", async (t) => {
+  const own = ADMINISTRATOR.accounts[0];
+  const fake = await start(t, ADMINISTRATOR, async (call) => {
+    await fake.setList({ ...ADMINISTRATOR, accounts: [{ ...own, revision: 9, app_data_changes: false }] });
+    call.answer({ revision: 8 });
+  });
+  const page = await show(t, fake);
+  const end = await fake.service.setAppDataChanges({ id: own.account, revision: 7, hasAppDataChanges: true });
+  assert.deepEqual(end, { kind: "done", revision: 8 });
+  assert.equal(page.value().own.revision, 9);
+  assert.equal(page.value().own.hasAppDataChanges, false);
+});
+
+test("app data changes distinguish a stopped press, a declined prompt and a lost answer", async (t) => {
+  const fake = await start(t, LISTS["list-own-stage-5"], (call) => call.fail("Refused", { reason: "declined" }));
+  const page = await show(t, fake);
+  const { id, revision } = page.value().own;
+  const on = { id, revision, hasAppDataChanges: true };
+  assert.deepEqual(await fake.service.setAppDataChanges(on, { signal: AbortSignal.abort() }), { kind: "refused", reason: "notSent" });
+  assert.deepEqual(fake.calls, []);
+  assert.deepEqual(await fake.service.setAppDataChanges(on), { kind: "refused", reason: "declined" });
+  assert.equal(page.value().own.hasAppDataChanges, false);
+  assert.deepEqual(fake.calls, ["SetAppDataChanges"]);
+
+  const lost = await start(t, ADMINISTRATOR, (_, serve) => void serve({ isLost: true }));
+  const otherPage = await show(t, lost);
+  assert.deepEqual(await lost.service.setAppDataChanges(on), { kind: "notKnown" });
+  assert.equal(otherPage.value().own.hasAppDataChanges, true);
+  assert.equal(otherPage.value().own.revision, 8);
+  assert.deepEqual(lost.calls, ["SetAppDataChanges"]);
 });
 
 test("when a call ends, the list shows what it did", async (t) => {
