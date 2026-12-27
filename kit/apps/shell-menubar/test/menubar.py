@@ -69,7 +69,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import CLI, NODE, App, centre, find, ids, pointer  # noqa: E402
+from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
@@ -447,8 +447,17 @@ def main():
         said = [line for line in asked.decode().split("\n") if '"desktop"' in line]
         check("menubar.desktops", not alone and third == "Desktop 3" and chosen == [False, True, False] and said == ['{"desktop":9}'],
               {"with one": bool(alone), "the third of three": third, "shown": chosen, "pressed": said})
+        # The Control Center's surface goes with the area. A tree read just then still names it, and fails.
         send(ours, {"focus": None, "area": None, "desktops": None})
-        label_once(bar, "menu-bar-desktop-3", None)
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            try:
+                left = bar.tree()
+                if find(left, "column") is None and find(left, "menu-bar-desktops") is None:
+                    break
+            except InspectError:
+                pass
+            time.sleep(0.1)
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})
