@@ -1,0 +1,15 @@
+# The size limits of the product images (task T2110). The lint jobs of
+# base.yml fail over one, or when a product image has no line
+# (os/tools/image-size-check). One line a limit: KIND IMAGE ARCH LIMIT.
+#
+#   usr     /usr unpacked, in MB as `du -xsm` counts it (1,048,576 bytes).
+#   packed  the image's layers compressed as they are published (zstd), in
+#           bytes, added up from its manifest: what an update and a stick cost.
+#
+# Who raises a line: whoever needs more, in the same commit, and the commit
+# message says why. The new figure is the one the red lint job printed, plus
+# no more room than below. A line is lowered the same way after the image got
+# smaller. Room when a line is written: usr about 4 %, packed 3 %.
+usr     rouge         x86_64   3100
+usr     rouge         aarch64  3620
+packed  rouge         x86_64   900000000

@@ -238,6 +238,10 @@ Names and lines for an offset come from the unstripped module of the same build:
 - The framework's native module (`kit/node-host.bst`): names and lines, `usr/lib/debug` of the same artifact, the same way. GitHub's cache keeps `main`'s artifact only until `main` has built a newer module, so for an older image build the element again at its commit (about 20 minutes).
 - freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
 
+## The size limits of the product images
+
+The lint jobs end with `os/tools/image-size-check` on each product image (T2110): `/usr` unpacked, and the layers as they are published (zstd level 9, added up from the manifest that `os/tools/load-image` writes with `PACKED_MANIFEST`; the archives between jobs hold the layers unpacked). The limits are in `os/files/image-size-limits`, which says who raises one and how. A product image with no line is red. A red line prints the figure, the limit and the ten largest growths by element since main's newest green run (only the elements that have a layer of their own are known by name), and the figures of every run are in its lint report.
+
 ## A red run on main: run the failed jobs again
 
 When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):

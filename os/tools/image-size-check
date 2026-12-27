@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""The size limits of the product images (task T2110), in one tracked file,
+os/files/image-size-limits. The lint jobs run it on each product image.
+
+    os/tools/image-size-check check --limits FILE --image NAME --arch ARCH \\
+        --usr MB --manifest MANIFEST.json --elements LIST [--before LIST]
+    os/tools/image-size-check self-test
+
+MB is /usr as `du -xsm` counts it. MANIFEST is the image's manifest with its
+layers compressed as they are published (os/tools/load-image,
+PACKED_MANIFEST); their sizes are added up. Both figures are printed, each
+against its line `usr|packed NAME ARCH LIMIT`. Over a limit, or with no line:
+exit 1, after the ten largest growths by element against --before, or, with no
+list to compare with, the ten largest elements. LIST is layerkeep's list of
+the elements with a layer of their own, a line "BYTES single:ELEMENT"
+(layerkeep-own-*.txt in the lint report).
+"""
+import json
+import os
+import sys
+
+KINDS = {"usr": "MB", "packed": "bytes"}
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIMITS = os.path.join(HERE, "../files/image-size-limits")
+
+
+class Fault(Exception):
+    pass
+
+
+def limits(path):
+    """{(kind, image, arch): limit}"""
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            words = line.split("#", 1)[0].split()
+            if not words:
+                continue
+            if len(words) != 4 or words[0] not in KINDS or not words[3].isdigit():
+                raise Fault(f"{path}:{n}: not `usr|packed IMAGE ARCH LIMIT`: {line.strip()}")
+            if tuple(words[:3]) in out:
+                raise Fault(f"{path}:{n}: a second line for {' '.join(words[:3])}")
+            out[tuple(words[:3])] = int(words[3])
+    return out
+
+
+def packed(path):
+    """The bytes of the manifest's layers, all of which must be zstd."""
+    with open(path, encoding="utf-8") as f:
+        layers = json.load(f).get("layers")
+    if not layers or not all(x.get("mediaType", "").endswith("+zstd") for x in layers):
+        raise Fault(f"{path}: not a manifest of zstd layers, so not the image as published")
+    return sum(x["size"] for x in layers)
+
+
+def elements(path):
+    """{element: bytes}, or None when the list is not there."""
+    if not path or not os.path.isfile(path):
+        return None
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            size, _, name = line.strip().partition(" ")
+            if size.isdigit() and name:
+                out[name.removeprefix("single:")] = int(size)
+    return out or None
+
+
+def largest(now, before):
+    """The lines that say where the size is."""
+    if now is None:
+        return ["  no list of elements"]
+    if before is not None:
+        grown = sorted(((size - before.get(e, 0), e) for e, size in now.items() if size > before.get(e, 0)), reverse=True)
+        if grown:
+            return ["  the largest growths by element since main's newest green run:"] + [
+                f"  {d / 1e6:+9.1f} MB  {e}" + ("" if e in before else "  (not in that list)") for d, e in grown[:10]]
+        head = "  no element with a layer of its own grew since main's newest green run; the largest:"
+    else:
+        head = "  no list of main's to compare with; the largest elements:"
+    return [head] + [f"  {s / 1e6:9.1f} MB  {e}" for s, e in sorted(((s, e) for e, s in now.items()), reverse=True)[:10]]
+
+
+def check(table, image, arch, figures, now, before):
+    """(the lines to print, whether all is well)."""
+    out, well = [], True
+    for kind, figure in figures.items():
+        unit, limit = KINDS[kind], table.get((kind, image, arch))
+        what = f"image_size_{kind}_{image}={figure} {unit}"
+        if limit is None:
+            out.append(f"{what}: NO LIMIT: add `{kind} {image} {arch} N` to os/files/image-size-limits")
+        elif figure > limit:
+            out.append(f"{what}: OVER the limit of {limit} {unit} by {figure - limit} (os/files/image-size-limits says who raises it)")
+        else:
+            out.append(f"{what}: within the limit of {limit} {unit}")
+            continue
+        well = False
+    if not well:
+        out += largest(now, before)
+    return out, well
+
+
+def self_test():
+    import tempfile
+    faults = []
+
+    def expect(name, got, *texts, well):
+        out, ok = got
+        text = "\n".join(out)
+        if ok != well or not all(t in text for t in texts):
+            faults.append(f"{name}: {'well' if ok else 'not well'}, said:\n{text}")
+        else:
+            print(f"ok: {name}")
+
+    with tempfile.TemporaryDirectory() as d:
+        def write(name, text):
+            path = os.path.join(d, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return path
+
+        table = limits(write("limits", "# a comment\nusr rouge x86_64 3100  # another\n\npacked rouge x86_64 1000\n"))
+        now = elements(write("now", "500000000 single:a.bst\n300000000 single:b.bst\n90000000 single:new.bst\n"))
+        before = elements(write("before", "200000000 single:a.bst\n300000000 single:b.bst\n"))
+        under = {"usr": 3100, "packed": 1000}
+        expect("under, and at, the limits", check(table, "rouge", "x86_64", under, now, before),
+               "within the limit of 3100 MB", "within the limit of 1000 bytes", well=True)
+        expect("over, with main's list", check(table, "rouge", "x86_64", {"usr": 3101, "packed": 1000}, now, before),
+               "3101 MB: OVER the limit of 3100 MB by 1", "+300.0 MB  a.bst", "+90.0 MB  new.bst  (not in that list)",
+               well=False)
+        expect("over, with no list", check(table, "rouge", "x86_64", {"usr": 1, "packed": 1001}, now, None),
+               "1001 bytes: OVER", "no list of main's", "500.0 MB  a.bst", well=False)
+        del table[("packed", "rouge", "x86_64")]
+        expect("a missing line", check(table, "rouge", "x86_64", under, now, before),
+               "NO LIMIT: add `packed rouge x86_64 N`", well=False)
+        expect("a new image without a limit", check(table, "rouge-new", "x86_64", under, now, None),
+               "add `usr rouge-new x86_64 N`", "add `packed rouge-new x86_64 N`", well=False)
+        for name, text in (("a line that is not a limit", "usr rouge 3100\n"),
+                           ("two lines for one limit", "usr a b 1\nusr a b 2\n")):
+            try:
+                limits(write("bad", text))
+                faults.append(f"{name}: taken")
+            except Fault:
+                print(f"ok: {name}")
+        zstd = "application/vnd.oci.image.layer.v1.tar+zstd"
+        ok = packed(write("m", json.dumps({"layers": [{"mediaType": zstd, "size": 3}, {"mediaType": zstd, "size": 4}]})))
+        try:
+            packed(write("m2", json.dumps({"layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 3}]})))
+            faults.append("unpacked layers: taken")
+        except Fault:
+            print("ok: unpacked layers are refused")
+        if ok != 7:
+            faults.append(f"the layers' sizes add up to {ok}, not 7")
+    limits(LIMITS)
+    print("ok: the tracked limits read")
+    for f in faults:
+        print(f"FAIL {f}", file=sys.stderr)
+    return 1 if faults else 0
+
+
+def main(a):
+    if a == ["self-test"]:
+        return self_test()
+    opts = dict(zip(a[1::2], a[2::2]))
+    need = {"--limits", "--image", "--arch", "--usr", "--manifest", "--elements"}
+    if a[:1] != ["check"] or len(a) % 2 == 0 or not need <= set(opts) or set(opts) - need - {"--before"} or not opts["--usr"].isdigit():
+        print(__doc__, file=sys.stderr)
+        return 2
+    out, well = check(limits(opts["--limits"]), opts["--image"], opts["--arch"],
+                      {"usr": int(opts["--usr"]), "packed": packed(opts["--manifest"])},
+                      elements(opts["--elements"]), elements(opts.get("--before")))
+    print("\n".join(out))
+    return 0 if well else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (Fault, OSError, ValueError) as e:
+        print(f"image-size-check: {e}", file=sys.stderr)
+        sys.exit(1)

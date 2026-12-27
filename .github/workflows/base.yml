@@ -332,6 +332,11 @@ jobs:
     - &src-ci-wait
       name: Self-test of os/tools/ci-wait
       run: python3 -I -B os/tools/ci-wait self-test
+    # The product images' size limits (task T2110): under, over, a missing
+    # line, an image without one.
+    - &src-image-size-check
+      name: Self-test of os/tools/image-size-check
+      run: python3 -I -B os/tools/image-size-check self-test
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -1724,6 +1729,7 @@ jobs:
     - *src-seal-image
     - *src-unit-locks
     - *src-ci-wait
+    - *src-image-size-check
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1769,7 +1775,8 @@ jobs:
         products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
         echo "PRODUCTS=$products" >> "$GITHUB_ENV"
         for v in $products rouge-test; do
-          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
+          packed=; [ "$v" = rouge-test ] || packed=out/packed-$v.json  # the size limits' (T2110)
+          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json PACKED_MANIFEST=$packed os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
         done
         sudo chown "$(id -u)" out/layerkeep-*.json
     - name: Lint and measure
@@ -2251,6 +2258,25 @@ jobs:
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The size limits of the product images (task T2110,
+    # os/files/image-size-limits), last so that every other check has spoken.
+    # Over a limit, the growths are against the lists in the report of main's
+    # newest green run, when it can be fetched.
+    - name: Size limits of the product images
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        arch=${{ matrix.arch }}
+        run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow base.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId') || run=
+        [ -z "$run" ] || gh run download "$run" -R "$GITHUB_REPOSITORY" -n report-lint-$arch -D /tmp/before || echo "no list of main's to compare with"
+        failed=
+        for v in $PRODUCTS; do
+          usr=$(sudo podman run --rm --network none localhost/$v:$arch du -xsm /usr | cut -f1)
+          python3 -I os/tools/image-size-check check --limits os/files/image-size-limits --image $v --arch $arch --usr "$usr" \
+            --manifest out/packed-$v.json --elements out/layerkeep-own-$v-$arch.txt --before /tmp/before/layerkeep-own-$v-$arch.txt \
+            | tee -a out/image-$arch.txt || failed=1
+        done
+        [ -z "$failed" ] || exit 1
     - name: Record time and disk
       if: always()
       run: |
