@@ -195,6 +195,9 @@ Each entry says what changed, and one of:
   - The rules and the reasons: [app-structure.md](app-structure.md), "The app's database".
 - **Note. A commit of another connection is no longer missed when a write of the app's own comes right after
   it** (T1699). The queries that read it are run again with that write.
+- **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
+  further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
+  change in an app, unless it places something of its own over the first column by numbers.
 - **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
   `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
   that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
