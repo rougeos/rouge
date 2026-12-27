@@ -480,6 +480,8 @@ How far the content went on the screen for 100 points of a finger, in steps of 4
 | A widget that reads the wheel itself (in its own units) | 200, 200, 200, 0, 0 | 213 each time |
 | wxWidgets' editor, by three whole lines at a time (57 points) | 57, 114, 114, 0, 0 | 57, 114, 114, 114, 57 |
 | wxWidgets' scrolled window, by whole steps of 10 | 50, 60, 50, 50, 60 | the same |
+| wxWidgets' own list, by whole rows of 25 | 125, 150, 125, 125, 150 | the same |
+| Its text field, which GTK draws | 223 each time | the same |
 | A list that GTK draws, by whole rows | 92 each time | the same |
 | A plain GTK 3 window | 100 each time | the same |
 
@@ -488,7 +490,9 @@ How far the content went on the screen for 100 points of a finger, in steps of 4
   read 214 each time, and 99 or 148.
 - **That helps every GTK app shown so**: the plain GTK 3 window went 100, 100, 98, 97 and 91, and now
   goes 100 each time.
-- Only what a scroll loses is mended. How far a widget goes for a whole click stays its own.
+- **Only what a scroll loses is mended**, and only widgets that read the wheel themselves lost any. A
+  slow finger moves a widget as far as a fast one now. How far that is stays the widget's own: the
+  division goes by the window's height (above), and these widgets make something else of a point.
 
 Not measured: a real touchpad; x86_64; wxWidgets on GTK 4 or Qt.
 
