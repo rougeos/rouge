@@ -1,0 +1,9 @@
+{
+  "name": "@rouge-kit/looks",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Rows that scroll by themselves under a bar and behind a menu, for the frame readings of tests/bench/looks/run.py",
+  "kit": { "id": "com.rougeos.Looks", "name": "Looks", "hasWindow": true }
+}
