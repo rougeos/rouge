@@ -1,7 +1,7 @@
 ---
 id: T2235
 title: Cosmos — Let someone pause and resume the browser feature review
-status: in-progress
+status: done
 owner: apps-cosmos-shortlist
 area: apps
 created: 2026-12-27
@@ -32,3 +32,8 @@ Keep the current worksheet and both design previews intact. Use the existing lay
 - 2026-12-27T22:43Z checked: Check all four layouts, all three Favorite choices and the independent feature selections. Verify that browsing examples and filtering cannot change the reply. The review sends nothing and writes nothing automatically.
 - 2026-12-27T22:43Z I extracted the archive and checked all 40 local file references, the worksheet links and 94 study citations. The offline replay preserved a partial draft with 44 feature choices undecided. It covered both preference switches and each Favorite option independently.
   - The actual browser download, file picker and clipboard still need a manual check. The two canvas previews remain as they were.
+- 2026-12-27T22:43Z done
+
+## Result
+
+The portable review and study travel together with 19 examples in two themes. The local replay restored a partial shortlist, including undecided choices, and checked all filters and preferences. The file picker, downloads and clipboard still need a browser check.
