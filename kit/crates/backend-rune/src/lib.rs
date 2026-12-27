@@ -88,6 +88,7 @@ mod scene;
 mod script_fonts;
 mod shape;
 mod shell;
+mod shortcut_key;
 mod signals;
 #[cfg(target_os = "linux")]
 mod start;
@@ -552,6 +553,8 @@ fn run_loop(w: WindowSpec) {
     #[cfg(feature = "overlay-surfaces")]
     let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed(OWN_WINDOW));
     let _ = HANDLE.set(Handle { app: app.handle() });
+    // Kept for the life of the program.
+    let _shortcut_key = w.is_command_logo.then(|| shortcut_key::follow(app.handle()));
     // Before any launch is handed over (launches.rs).
     launches::ask_the_desktop(if shape::can_restore() { window_names::kept_session() } else { None });
     if !w.shell {

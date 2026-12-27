@@ -27,6 +27,14 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
+
+**Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
+or `isCommandLogo()` at the top of a module or in state): after a change it says the old key.
+Format it as you draw, or draw `Shortcut`; a component that formats it itself calls
+`useIsCommandLogo()`. On our desktop the person chooses Command (the default) or Control (D257,
+[commands.md](commands.md), "The platforms").
+
 ## 2026-12-27
 
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
