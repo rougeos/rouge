@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:53Z
+updated: 2026-12-27T22:57Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -141,3 +141,5 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T22:50Z T2237 compares a saved copy with a later uncertain eject after sleep. T2238 checks the two different busy replies when two windows and a chooser share the eight slots. Both use generated drives. The installed checks and T2032 design review remain open.
 - 2026-12-27T22:53Z T2238 identified two independent limits in the OS draft. An extra connection can close without a reply. Files must check the current list. A full queue can instead refuse a request explicitly. Only a numbered busy eject identifies volumes that are still held.
   - Kit recorded those three cases in T2035. The installed service and client remain to be checked.
+- 2026-12-27T22:57Z Two Files trials found a risk when different disks share a name. In T2238 an old retry looked up by name reached the replacement. In T2237 a path matched both saved copies after wake, even though the system could not confirm writes on just one disk.
+  - Rechecking identity blocked the old actions. An extra link between the copy, the open volume and its closing event separated the two copies in simulation. How to retain that evidence remains open. The installed service and media checks still lie ahead.
