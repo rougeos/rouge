@@ -63,6 +63,11 @@ Each entry says what changed, and one of:
     pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
 - **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
   the record pressed, with the point in the window.
+- **New. The reader's own account includes saved languages and regional formats** (T2170).
+  Read `own.moreLanguages` in order and `own.formats` from the [account list](../packages/system/README.md#accountslist).
+  With [`accountsService.change`](../packages/system/README.md#changing-an-account), omit either
+  to keep it, pass `moreLanguages: []` to clear the list or `formats: "language"` to follow the language.
+  Changes take effect at the next sign-in.
 - **New. Account rows in `@rouge-kit/system` expose the app data switch** (T2144).
   Read `hasAppDataChanges` for the saved value and `maySwitchAppDataChanges` for permission
   to change it. Call `accountsService.setAppDataChanges({ id, revision, hasAppDataChanges })`

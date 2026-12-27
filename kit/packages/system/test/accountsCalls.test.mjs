@@ -69,7 +69,9 @@ async function show(t, fake) {
 }
 
 const EVERY = (service) => ({
-  Change: () => service.change({ revision: 7, displayName: "Ann M", language: "computer", keyboard: "computer" }),
+  Change: () => service.change({
+    revision: 7, displayName: "Ann M", language: "computer", moreLanguages: [], formats: "language", keyboard: "computer",
+  }),
   SetAppDataChanges: () => service.setAppDataChanges({ id: BEN.account, revision: 3, hasAppDataChanges: true }),
   SetPassword: () => service.setPassword({ revision: 7, password, newPassword: other }),
   RemoveOwn: () => service.removeOwn({ revision: 7, password }),
@@ -91,18 +93,78 @@ test("each call names the parameters of the base's interface", { skip: !existsSy
     const given = sent.at(-1);
     assert.equal(given.method, name);
     const fields = methods[name].parameters.fields;
-    const sentNames = Object.keys(given.parameters);
-    // The base also accepts these optional edits from T172. Kit sends neither yet.
-    if (name === "Change") {
-      for (const field of ["more_languages", "formats"]) {
-        assert.ok(fields[field].optional);
-        sentNames.push(field);
-      }
-    }
-    assert.deepEqual(sentNames.sort(), Object.keys(fields).sort(), name);
+    assert.deepEqual(Object.keys(given.parameters).sort(), Object.keys(fields).sort(), name);
   }
+  assert.deepEqual(methods.Change.parameters.fields.more_languages.optional, { list: { name: "string" } });
+  assert.deepEqual(methods.Change.parameters.fields.formats.optional, { name: "string" });
+  assert.equal(methods.Change.answer.fields.revision.name, "int");
   assert.equal(methods.SetAppDataChanges.parameters.fields.app_data_changes.name, "bool");
   assert.equal(methods.SetAppDataChanges.answer.fields.revision.name, "int");
+});
+
+test("Change sends the saved order and separate formats, then leaves both alone on other edits", async (t) => {
+  const sent = [];
+  const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+    sent.push(call.parameters);
+    void serve();
+  });
+  const page = await show(t, fake);
+  const { change } = fake.service;
+  const moreLanguages = ["ko_KR.UTF-8", "fr_CH.UTF-8"];
+  const edit = { revision: 7, language: "en_US.UTF-8", moreLanguages, formats: "de_CH.UTF-8" };
+  assert.deepEqual(await change(edit), { kind: "done", revision: 8 });
+  assert.deepEqual(sent[0], examples.find((line) => line.name === "change-more-languages-and-formats").request.parameters);
+  assert.deepEqual(await change({ revision: 8, displayName: "Ann M" }), { kind: "done", revision: 9 });
+  assert.deepEqual(sent[1], { revision: 8, display_name: "Ann M" });
+  assert.equal(page.value().own.language, edit.language);
+  assert.deepEqual(page.value().own.moreLanguages, moreLanguages);
+  assert.equal(page.value().own.formats, edit.formats);
+  assert.deepEqual(await change({ revision: 9, moreLanguages }), { kind: "done", revision: 9 });
+  const reversed = moreLanguages.toReversed();
+  assert.deepEqual(await change({ revision: 9, moreLanguages: reversed }), { kind: "done", revision: 10 });
+  assert.deepEqual(sent.at(-1), { revision: 9, more_languages: reversed });
+  assert.deepEqual(page.value().own.moreLanguages, reversed);
+  assert.deepEqual(await change({ revision: 9, formats: "language" }), { kind: "refused", reason: "changed" });
+  assert.equal(page.value().own.formats, edit.formats);
+});
+
+test("resetting additional languages and formats clears both fields and keeps the main language", async (t) => {
+  const sent = [];
+  const fake = await start(t, LISTS["list-own-languages-and-formats"], (call, serve) => {
+    sent.push(call.parameters);
+    void serve();
+  });
+  const page = await show(t, fake);
+  const { change } = fake.service;
+  assert.deepEqual(await change({ revision: 7, moreLanguages: [], formats: "language" }), { kind: "done", revision: 8 });
+  assert.deepEqual(sent[0], examples.find((line) => line.name === "change-to-one-language-and-its-formats").request.parameters);
+  const [row] = JSON.parse(readFileSync(fake.file, "utf8")).accounts;
+  assert.equal("more_languages" in row, false);
+  assert.equal("formats" in row, false);
+  assert.deepEqual(page.value().own.moreLanguages, []);
+  assert.equal(page.value().own.formats, undefined);
+  assert.equal(page.value().own.language, "en_US.UTF-8");
+  assert.deepEqual(await change({ revision: 8, language: "computer" }), { kind: "done", revision: 9 });
+  assert.deepEqual(await change({ revision: 9, formats: "fr_CH.UTF-8" }), { kind: "done", revision: 10 });
+  assert.deepEqual(sent.at(-1), { revision: 9, formats: "fr_CH.UTF-8" });
+  assert.equal(page.value().own.language, undefined);
+  assert.equal(page.value().own.formats, "fr_CH.UTF-8");
+});
+
+test("a refused language or format edit leaves the whole account unchanged", async (t) => {
+  const fake = await start(t, LISTS["list-own-languages-and-formats"]);
+  const page = await show(t, fake);
+  const before = page.value().own;
+  const { change } = fake.service;
+  const invalid = (field) => ({ kind: "refused", reason: "value", field });
+  assert.deepEqual(await change({ revision: 7, language: "computer", formats: "language" }), invalid("language"));
+  assert.deepEqual(await change({ revision: 7, moreLanguages: Array(9).fill("de") }), invalid("moreLanguages"));
+  assert.deepEqual(await change({ revision: 7, moreLanguages: ["fr:de"] }), invalid("moreLanguages"));
+  assert.deepEqual(await change({ revision: 7, moreLanguages: [], formats: "de:fr" }), invalid("formats"));
+  assert.deepEqual(page.value().own, before);
+  assert.deepEqual(await change({ revision: 7, language: "computer", moreLanguages: [] }), { kind: "done", revision: 8 });
+  assert.deepEqual(await change({ revision: 8, moreLanguages: ["de"] }), invalid("language"));
+  assert.equal(page.value().own.formats, before.formats);
 });
 
 test("an administrator switches app data changes on at the displayed revision and off at any revision", async (t) => {

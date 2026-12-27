@@ -48,6 +48,10 @@ export interface OwnAccount extends Account {
   /** What is saved, such as `fr_CH.UTF-8`. Undefined: the computer's holds. A new one holds from the
    *  next sign-in. */
   readonly language: string | undefined;
+  /** The languages after the saved one, in order. An older list gives none. */
+  readonly moreLanguages: readonly string[];
+  /** The locale of numbers, dates and paper. Undefined follows the language. */
+  readonly formats: string | undefined;
   /** What is saved. Undefined: the computer's holds. */
   readonly keyboard: AccountKeyboard | undefined;
   /** False: nobody has confirmed yet that they have the recovery key. Undefined: not said. */
@@ -65,7 +69,6 @@ export interface AccountList {
 }
 
 const VERSION = 1;
-/** A row is under 3 KiB at the longest. */
 const MAX_FILE = 1024 * 1024;
 
 const ACTIONS: Readonly<Record<string, AccountAction>> = {
@@ -113,6 +116,8 @@ export function readAccountList(text: string): AccountList {
     own: {
       ...own.account,
       language: optional(own.o.language, textOf),
+      moreLanguages: optional(own.o.more_languages, (value) => listOf(value, textOf)) ?? [],
+      formats: optional(own.o.formats, textOf),
       keyboard: optional(own.o.keyboard, readKeyboard),
       isRecoveryKeySeen: optional(own.o.recovery_key_seen, truthOf),
     },

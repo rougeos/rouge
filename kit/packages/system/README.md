@@ -388,13 +388,19 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
-| `others` | everybody else, by sign-in name: the same fields but the last three |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
 `remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+
+The saved languages and formats take effect at the next sign-in. `own.language` is the first
+language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
+`own.formats` is the locale for numbers, dates and paper. Older lists give an empty array for
+`moreLanguages` and `undefined` for `formats`, which follows the language. If `displayName` is
+unknown, the languages, formats and keyboard are also unknown until the person signs in again.
 
 `hasAppDataChanges` is the saved value for that person's own app data in Files. Older lists omit
 the field and read as off. `maySwitchAppDataChanges` says whether `may` includes `setAppDataChanges`,
@@ -760,9 +766,23 @@ a no.
 
 ### Changing an account
 
-`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
-own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
-`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+`accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
+`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+Omit a field to keep its value.
+
+```ts
+await accountsService.change({
+  revision: own.revision, language: "en_US.UTF-8",
+  moreLanguages: ["ko_KR.UTF-8", "fr_CH.UTF-8"], formats: "de_CH.UTF-8",
+});
+```
+
+Up to eight additional languages can follow a language of one's own. Give `moreLanguages: []` to
+clear them and `formats: "language"` to follow the language again. Give `"computer"` for the computer's
+language or keyboard. When returning to the computer's language, clear any additional languages in
+the same call or the service refuses the edit with `reason: "value"` and `field: "language"`.
+
+`setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
 here: its calls come with the native part that shows the key (stage 4 of the service).
 

@@ -89,6 +89,8 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
     "language", "more_languages", "formats", "keyboard", "recovery_key_seen",
   ]);
   assert.equal(types.Account.fields.app_data_changes.name, "bool");
+  assert.deepEqual(types.Account.fields.more_languages.optional, { list: { name: "string" } });
+  assert.deepEqual(types.Account.fields.formats.optional, { name: "string" });
   assert.deepEqual(Object.keys(types.Keyboard.fields), ["layout", "variant"]);
 });
 
@@ -98,6 +100,9 @@ test("every list of the examples is read, and no word of theirs is dropped", () 
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
     assert.equal(isComplete, list.complete, name);
+    const saved = list.accounts.find((row) => row.own);
+    assert.deepEqual(own.moreLanguages, saved.more_languages ?? [], name);
+    assert.equal(own.formats, saved.formats, name);
     for (const account of [own, ...others]) {
       const row = list.accounts.find((one) => one.account === account.id);
       assert.equal(account.hasAppDataChanges, row.app_data_changes, name);
@@ -114,7 +119,7 @@ test("a list as an app gets it", () => {
     id: "4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1", revision: 7, signInName: "ann", displayName: "Ann", isAdministrator: true,
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
-    language: undefined, keyboard: undefined,
+    language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
     isRecoveryKeySeen: true,
   });
   assert.deepEqual(others[0], {
@@ -135,6 +140,16 @@ test("a list as an app gets it", () => {
   assert.equal(readList(LISTS["list-administrator-partial"]).isComplete, false);
 });
 
+test("only one's own row gives the saved languages and regional formats", () => {
+  const [saved] = LISTS["list-own-languages-and-formats"].accounts;
+  const { own, others } = readList(listOfRows(saved, { ...BEN, more_languages: ["de"], formats: "de_CH.UTF-8" }));
+  assert.equal(own.language, "en_US.UTF-8");
+  assert.deepEqual(own.moreLanguages, ["ko_KR.UTF-8", "fr_CH.UTF-8"]);
+  assert.equal(own.formats, "de_CH.UTF-8");
+  assert.equal("moreLanguages" in others[0], false);
+  assert.equal("formats" in others[0], false);
+});
+
 test("an older list keeps every account with app data changes off", () => {
   const rows = ADMINISTRATOR.accounts.map(({ app_data_changes, may, ...row }) => ({
     ...row, may: may.filter((word) => word !== "app_data_changes"),
@@ -143,6 +158,8 @@ test("an older list keeps every account with app data changes off", () => {
   assert.deepEqual([own, ...others].map((one) => [one.id, one.hasAppDataChanges, one.maySwitchAppDataChanges]),
     rows.map((row) => [row.account, false, false]));
   assert.equal(own.language, ANN.language);
+  assert.deepEqual(own.moreLanguages, []);
+  assert.equal(own.formats, undefined);
 });
 
 test("a field and a word that are not known are passed over", () => {
@@ -163,6 +180,11 @@ test("what does not keep the form is no list", () => {
     "a revision past 2^53 - 1": at(2 ** 53),
     "a name that is not text": listOfRows(ANN, { ...BEN, name: 3 }),
     "a shown name that is null": listOfRows({ ...ANN, display_name: null }),
+    "additional languages as text": listOfRows({ ...ANN, more_languages: "de" }),
+    "an additional language that is not text": listOfRows({ ...ANN, more_languages: ["fr", 1] }),
+    "an absent list given as null": listOfRows({ ...ANN, more_languages: null }),
+    "formats that are not text": listOfRows({ ...ANN, formats: [] }),
+    "formats given as null": listOfRows({ ...ANN, formats: null }),
     "an app data switch that is null": listOfRows({ ...ANN, app_data_changes: null }),
     "an app data switch that is text": listOfRows(ANN, { ...BEN, app_data_changes: "false" }),
     "no `may`": listOfRows({ ...ANN, may: undefined }),

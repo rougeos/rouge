@@ -66,17 +66,21 @@ interface Edits {
   readonly displayName: string;
   /** Such as `de_CH.UTF-8`, or `"computer"` for the computer's again. */
   readonly language: string;
+  /** Up to eight after a language of one's own, in order. Give [] to clear them. */
+  readonly moreLanguages: readonly string[];
+  /** The locale of numbers, dates and paper, or "language" to follow the language again. */
+  readonly formats: string;
   /** Or `"computer"` for the computer's again. */
   readonly keyboard: AccountKeyboard | "computer";
 }
 
-/** What to change of one's own account: at least one of the three. What is left out stays as it is. */
+/** Name at least one change to one's own account. What is left out stays as it is. */
 export type AccountEdit = { readonly revision: number } & {
   [K in keyof Edits]: Pick<Edits, K> & Partial<Omit<Edits, K>>;
 }[keyof Edits];
 
 export interface AccountsService {
-  /** Changes one's own name, language or keyboard. It takes no password. It rejects when nothing is named. */
+  /** Changes one's own name, languages, formats or keyboard without a password. Rejects an empty edit. */
   readonly change: (edit: AccountEdit, options?: CallOptions) => Promise<AccountChange>;
   /** Give the target account, the revision shown and the desired value. Turning it on needs that
    *  revision. Turning it off works even if the revision has changed. No password goes in this call. */
@@ -142,6 +146,7 @@ const REASONS: Readonly<Record<string, AccountRefusal>> = {
 /** The service's parameters that we call otherwise, for the `field` of a refusal. */
 const NAMES: Readonly<Record<string, string>> = {
   app_data_changes: "hasAppDataChanges",
+  more_languages: "moreLanguages",
   display_name: "displayName", new_password: "newPassword", first_password: "firstPassword", name: "signInName",
 };
 
@@ -173,12 +178,16 @@ export function accountsServiceOver(
   };
 
   return {
-    change: async ({ revision, displayName, language, keyboard }, options) => {
-      if (displayName === undefined && language === undefined && keyboard === undefined) throw new Error("change: nothing is named");
+    change: async ({ revision, displayName, language, moreLanguages, formats, keyboard }, options) => {
+      if ([displayName, language, moreLanguages, formats, keyboard].every((value) => value === undefined)) {
+        throw new Error("change: nothing is named");
+      }
       return ask(change, {
         revision,
         display_name: displayName,
         language: language === "computer" ? "" : language,
+        more_languages: moreLanguages,
+        formats: formats === "language" ? "" : formats,
         keyboard: keyboard === "computer" ? { layout: "", variant: "" } : keyboard,
       }, options);
     },

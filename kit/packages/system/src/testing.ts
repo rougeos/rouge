@@ -7,6 +7,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
@@ -455,11 +456,17 @@ export type FakeAccountsServe = (how?: { readonly isLost: boolean }) => Promise<
 
 type AccountRow = Readonly<Record<string, unknown>>;
 
+// The form accepted by Accounts (record.rs). Availability depends on the installed image.
+function isLocale(value: unknown): boolean {
+  return typeof value === "string" && value.length <= 128 && !value.includes("..") && /^[a-z0-9][a-z0-9_.@-]*$/i.test(value);
+}
+
 /** A stand-in for the accounts service: its file and its socket. With no `list`, the file's folder is not
  *  there, as on a system without the service.
  *
  *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
- *  pre-prompt rules for permission, unchanged values and older revisions. Other calls check no rights.
+ *  pre-prompt rules for permission, unchanged values and older revisions. Change checks the languages
+ *  and formats and keeps the revision when nothing changes. Other calls check no rights.
  *  A test that wants another end takes the call in `onCall`: `call.fail`
  *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
  *  comes, or `serve` for the usual one.
@@ -521,11 +528,25 @@ export async function startFakeAccounts(
     const next: Record<string, unknown> = { ...row, revision: (given.revision as number) + 1 };
     if (call.method === "SetAdministrator") next.administrator = given.administrator;
     if (call.method === "Change") {
-      const { display_name: displayName, language, keyboard } = given as { display_name?: string; language?: string; keyboard?: { layout: string } };
+      const { display_name: displayName, language, more_languages: moreLanguages, formats, keyboard } = given as {
+        display_name?: string; language?: string; more_languages?: readonly string[]; formats?: string; keyboard?: { layout: string };
+      };
+      const invalid = (field: string) => call.fail("Refused", { reason: "value", field });
+      if (language !== undefined && language !== "" && !isLocale(language)) return invalid("language");
+      if (moreLanguages !== undefined && (!Array.isArray(moreLanguages) || moreLanguages.length > 8 || !moreLanguages.every(isLocale))) {
+        return invalid("more_languages");
+      }
+      if (formats !== undefined && formats !== "" && !isLocale(formats)) return invalid("formats");
       if (displayName !== undefined) next.display_name = displayName;
-      // Empty is the computer's again, which the file says by leaving the field out.
+      // The file leaves out a setting that was reset.
       if (language !== undefined) next.language = language || undefined;
+      if (moreLanguages !== undefined) next.more_languages = moreLanguages.length ? [...moreLanguages] : undefined;
+      if (formats !== undefined) next.formats = formats || undefined;
       if (keyboard !== undefined) next.keyboard = keyboard.layout ? keyboard : undefined;
+      if (!next.language && (next.more_languages as readonly string[] | undefined)?.length) return invalid("language");
+      if (Object.keys(given).every((key) => key === "revision" || isDeepStrictEqual(row[key], next[key]))) {
+        return answer({ revision: row.revision });
+      }
     }
     await put(rows.map((one) => (one === row ? next : one)));
     answer({ revision: next.revision });
