@@ -51,7 +51,8 @@ What it reports, for each path:
   told each popup's first focus once, and no loss before it (`told-once`, `told-inner`,
   `told-buttons` where it is a button, `told-listed` where it is a list). Two fields that ask for
   nothing take the popover's own focus and Tab's (`plain`), the window's field keeps its own
-  (`window`), and in the window only, focus the app asks for goes where it asked (`asked`);
+  (`window`), a field in a row of a virtualised list takes what is typed (`virtual-row`), and in the
+  window only, focus the app asks for goes where it asked (`asked`);
 - `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
   and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
@@ -1169,6 +1170,17 @@ def popover_fields(work, surfaces):
             key(ctl, ESC)
             wait_for(lambda: bounds(inside) is None, 3)
             settle(a)
+        # A field in a row of a virtualised list, the row's own kept through twenty letters.
+        press("rowed")
+        wait_for(lambda: bounds("field-inrow-1"), 5, 0.05)
+        at = press("field-inrow-1")
+        for _ in SECRET_KEYS:
+            key(ctl, 48)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-rowed") == f"1:{SECRET_KEYS}", 3)
+        check(f"os.{path}.field.virtual-row", bool(got), {"heard": readout(a, "out-rowed") if a.p.poll() is None else None, "bounds": at, "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("field-inrow-1") is None, 3)
+        settle(a)
         # The window's own field, through twenty redraws of the window and a popover opened and
         # closed over it.
         press("field-window")
