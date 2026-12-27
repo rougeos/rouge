@@ -531,17 +531,22 @@ for (const writers of [2, 3]) {
     const gate = new Int32Array(new SharedArrayBuffer(4));
     const threads = Array.from({ length: writers - 1 }, () => new Worker(WRITER, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env }));
     const answer = (worker) => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
-    await Promise.all(threads.map(answer));
-    for (let round = 1; round <= 10; round++) {
-      const theirs = threads.map(answer);
-      for (const worker of threads) worker.postMessage({ round, count: 200 });
-      Atomics.store(gate, 0, round);
-      Atomics.notify(gate, 0);
-      writes(db, 200);
-      assert.deepEqual(await Promise.all(theirs), threads.map(() => ({})), `round ${round}`);
-      assert.equal(length(), before, `round ${round}`);
+    try {
+      await Promise.all(threads.map(answer));
+      for (let round = 1; round <= 10; round++) {
+        const theirs = threads.map(answer);
+        for (const worker of threads) worker.postMessage({ round, count: 200 });
+        Atomics.store(gate, 0, round);
+        Atomics.notify(gate, 0);
+        writes(db, 200);
+        assert.deepEqual(await Promise.all(theirs), threads.map(() => ({})), `round ${round}`);
+        assert.equal(length(), before, `round ${round}`);
+      }
+      await Promise.all(threads.map((worker) => new Promise((resolve) => worker.once("exit", resolve).postMessage({}))));
+    } finally {
+      // One left running would keep the test's process from ever ending.
+      await Promise.all(threads.map((worker) => worker.terminate()));
     }
-    await Promise.all(threads.map((worker) => new Promise((resolve) => worker.once("exit", resolve).postMessage({}))));
     db.raw.close();
     assert.equal(length(), before, "kept when the last one closes");
   });
