@@ -96,6 +96,8 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Files and Preview
 
+- **[External disks](16-files-app.md#external-disks) (T2031).** Show each permitted disk and its volumes. Check the sidebar, read-only access, busy devices and removal with the owner in T2032. In T2033 check that an old window or transfer cannot act on a replacement at the same location. Coordinate access and safe eject with OS T2034 and Kit T2035. T2036 asks when to mount an unlocked volume.
+
 - **Exercise localization in Files (T1924).** The long test language and both draft catalogs fit the 12 offscreen browser cases. On Linux arm64, Files opened in German and Korean and kept the names on disk intact. The File menu and file kind now have separate translator context (T1969, c5eeac4b6). Verify that OS T1966 installs both catalogs beside the bundle. In T1972 a nested favorite could have the same label as a translated standard folder. Try the shortest parent hint that distinguishes the displayed names, including folders with the same parent name (T1975, T658, T1690). Keep an unavailable shortcut recognizable beside its status and action (Kit T1974).
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Read the folder’s sort choice when a window enters it (T637). In the T1929 trial, other windows kept their order until the next visit. The folder identity survived a rename and distinguished a replacement. Check Date Modified with complete dates. List now shows visible thumbnails after the first listing (657851192, T524, Kit T642). The cache is still in memory.
