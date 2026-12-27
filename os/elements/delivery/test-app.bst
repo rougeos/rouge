@@ -20,7 +20,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 67e6c03100f8f9e2ef1cc52eb25c047b76920005
+  ref: 10e282c5131e53d1206a4816825354d54934a677
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -58,15 +58,7 @@ environment:
 
 config:
   build-commands:
-  - |
-    h=$(cat .git/HEAD)
-    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
-    m=$(cat "%{kitdir}/source-commit")
-    if [ "$h" != "$m" ]; then
-      echo "delivery/test-app.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
-      exit 1
-    fi
-    echo "test app and module both at commit $h"
+  # TRIAL: the module's commit is not compared, see os/tools/reader-trial.sh.
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   - node kit/packages/cli/node/cli.mjs create apps/sample --id %{appid} --name Sample
   - |

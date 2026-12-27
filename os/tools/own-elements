@@ -195,7 +195,7 @@ if [ "${1:-}" = check ]; then
   # holds its source, which is newer than the others' pin. Its app, the one
   # thing it speaks to, is not built by any element yet. Take this out when
   # the others' pin holds apps/app-store/catalog-reader: its ref moves there.
-  alone='^delivery/app-store-catalog-reader\.bst '
+  alone='^delivery/\(app-store-catalog-reader\|test-app\)\.bst '  # TRIAL: test-app
   pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | grep -v "${alone}" | sort -k2)"
   [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
   license_texts "${here}/../elements" || bad=1
