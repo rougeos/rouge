@@ -321,7 +321,8 @@ pub fn call_begins() {
     CALLS.fetch_add(1, Ordering::AcqRel);
 }
 
-/// The call has gone out, or never will.
+/// The call has gone out, or never will. Nothing wakes the loop for a key that waits: the call is asked of
+/// the renderer, whose loop runs it in a turn, and asks for the held input as that turn ends.
 pub fn call_ends() {
     CALLS.fetch_sub(1, Ordering::AcqRel);
     settle_held();

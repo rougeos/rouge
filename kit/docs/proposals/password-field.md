@@ -46,6 +46,7 @@ const change = async () => {
 - **A handle holds nothing.** Logged, saved or sent elsewhere it is two booleans.
 - **One field for one handle, and for good.** Another password, or an ordinary field in its place, has its own `key`.
   Of two fields with one handle the older is emptied, and no call goes out. One that repeats is itself not repeated.
+  A call in the very turn that takes a repetition off the page may end as `noPassword`. The next one goes.
 - **`TextInput` with `isSecure` stays,** for an app that needs the text itself: a mail server's password.
 
 ## 2. Where the text is, from the key to the service
@@ -85,9 +86,8 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
    after Return waits until the call is out ([threads.md](../threads.md)). On macOS it may be in it, or end it as `notSame`.
 4. On the thread that draws, in one go: it writes the message into the block, connects to the list's socket, sends
    it in one piece and wipes the block. **It goes out once or not at all:** a service with a full queue is `busy`.
-5. The connection goes to JavaScript: [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the answer.
-   Without an error it is `done`, even with `null` for its parameters. An error that says by its name that nothing was
-   done is `refused`. Any other, or no answer, is `notKnown`.
+5. In JavaScript [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the answer. Without an error it is
+   `done`, even with `null` parameters; with one whose name says that nothing was done, `refused`; else `notKnown`.
 
 - **A call takes as long as the service needs,** minutes for a removal, with no limit of ours. If the page or its window
   goes meanwhile, the text is wiped with its field, the call goes on, and its end is still told.
