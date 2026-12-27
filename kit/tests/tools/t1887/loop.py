@@ -78,17 +78,40 @@ def app_env(s, home, name):
         env["DEMO_DB"] = f"{s.rt}/rouge-dev-demo.db"
     if a.lane == "perturb":
         env.update(MALLOC_PERTURB_="165", GLIBC_TUNABLES="glibc.malloc.check=3", LD_PRELOAD=f"libc_malloc_debug.so.0:{W}/onsegv.so")
+    if a.lane == "no-git":
+        env["PATH"] = f"{W}/nothing"
     return env
 
 
+def forget_files():
+    """The files a start reads, dropped from the page cache, as after a boot (no root needed; a
+    page another process has mapped stays)."""
+    paths = ["/opt/node/bin/node", f"{W}/kit_node_host.node", f"{W}/kit-react.mjs"]
+    for d in ("/usr/lib64", f"{W}/apps", f"{KIT}/fonts/files", "/usr/share/fonts"):
+        for root, _, files in os.walk(d):
+            paths += [os.path.join(root, f) for f in files]
+    for path in paths:
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except OSError:
+            continue
+        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        os.close(fd)
+
+
 class App:
-    def __init__(self, s, home, name):
-        self.name = name
-        self.out = f"{s.rt}/{name}.log"
+    def __init__(self, s, home, name, label=None):
+        self.name = label or name
+        self.out = f"{s.rt}/{self.name}.log"
         self.t0 = time.monotonic()
+        env = app_env(s, home, name)
+        if label:
+            env.update(KIT_NEW_INSTANCE="test", DEMO_DB=f"{s.rt}/{label}.db")
+        # V8 moves and collects objects far more often: a handle kept wrongly shows sooner.
+        flags = ["--stress-compaction", "--stress-scavenge=50"] if a.lane == "stress-gc" else []
         with open(self.out, "w") as f:
-            self.p = subprocess.Popen(["/opt/node/bin/node", f"{W}/kit-react.mjs", "start", "--app", f"{W}/apps/{name}"],
-                                      cwd=f"{W}/apps/{name}", env=app_env(s, home, name), stdout=f, stderr=subprocess.STDOUT)
+            self.p = subprocess.Popen(["/opt/node/bin/node", *flags, f"{W}/kit-react.mjs", "start", "--app", f"{W}/apps/{name}"],
+                                      cwd=f"{W}/apps/{name}", env=env, stdout=f, stderr=subprocess.STDOUT)
 
     def drew(self):
         return '"event":"first-frame"' in read(self.out)
@@ -143,7 +166,7 @@ def proof(s):
 
 def busy():
     n = {"two-busy": 2, "four-busy": 4}.get(a.lane, 0)
-    if a.lane == "two-busy":
+    if a.lane in ("two-busy", "cold"):
         os.sched_setaffinity(0, {0, 1})  # everything started from here on shares two processors
     return [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(n)]
 
@@ -153,7 +176,8 @@ def main():
     proof(s)
     s.close()
     load = busy()
-    counts = {n: {"starts": 0, "drew": 0, "crashes": 0, "other_end": 0, "no_frame": 0} for n in APPS}
+    extras = ["extra1", "extra2", "extra3"] if a.lane == "crowd" else []
+    counts = {n: {"starts": 0, "drew": 0, "crashes": 0, "other_end": 0, "no_frame": 0} for n in [*APPS, *extras]}
     iterations = fresh = 0
     s, home = None, None
     end = time.monotonic() + a.minutes * 60
@@ -169,9 +193,14 @@ def main():
             home = tempfile.mkdtemp(prefix="home-", dir=W)
             fresh += 1
         iterations += 1
+        if a.lane == "cold":
+            forget_files()
+        # As the shell's pieces, which start just before the first windows on the image.
+        others = [App(s, home, "demo", label) for label in extras]
+        time.sleep(random.uniform(0, 0.6) if others else 0)
         tasks = App(s, home, "tasks")
         time.sleep(random.choice([0, 0.005, 0.02, 0.05, 0.1, 0.3]))
-        apps = [tasks, App(s, home, "demo")]
+        apps = [tasks, App(s, home, "demo"), *others]
         limit = time.monotonic() + 30
         while time.monotonic() < limit and not all(x.drew() or x.p.poll() is not None for x in apps):
             time.sleep(0.02)

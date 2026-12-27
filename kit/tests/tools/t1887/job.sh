@@ -1,7 +1,7 @@
 #!/bin/bash
 # T1887: builds what the image runs for Tasks and the demo (module as kit/node-host.bst, but with
 # its symbols), proves that a signal gives a readable stack, then starts both again and again.
-# Argument: the lane (idle, two-busy, four-busy, perturb). Run from kit/.
+# Argument: the lane (idle, two-busy, four-busy, perturb, cold, no-git, crowd, stress-gc). Run from kit/.
 set -euo pipefail
 lane=$1
 here=$PWD/tests/tools/t1887
