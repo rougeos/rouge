@@ -500,10 +500,57 @@ function keepLog(mod: any, raw: any) {
     raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
     return;
   }
+  loadOwn(raw, "sqlite3_extension_init");
+}
+
+/** Sets what node:sqlite cannot: our native module, loaded into this one connection as SQLite's
+ *  extension, does at `entry`. Loading is off again after. Throws if it could not be set. */
+function loadOwn(raw: any, entry: string) {
   try {
-    raw.loadExtension(addonPath());
+    raw.loadExtension(addonPath(), entry);
   } finally {
     raw.enableLoadExtension(false);
+  }
+}
+
+/** Empties the database at `path` if it is damaged, in the file it is in: no file is removed or
+ *  renamed, so a program that has the database, or has just made it, keeps the same one. SQLite does it
+ *  under its own locks, all of it or nothing. Throws SQLite's "busy" where anyone else is at it. Does
+ *  nothing under Bun, which has no way to it. */
+export async function emptyIfDamaged(path: string, waitMs: number): Promise<void> {
+  if (isBun) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  // One at a time, from the look to the end: what one has emptied and filled anew, the next finds
+  // sound. A damaged file cannot be locked itself, so the lock is a file's beside it. The system frees
+  // it for a program that dies.
+  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
+  try {
+    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+    try {
+      // The close would delete the log otherwise, and the room that is in it.
+      keepLog(undefined, raw);
+      // Exclusive: refused while another connection has the database, and held until the close.
+      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+      if (isSound(raw)) return;
+      raw.enableLoadExtension(true);
+      loadOwn(raw, "sqlite3_kit_reset");
+      raw.exec("VACUUM");
+    } finally {
+      raw.close();
+    }
+  } finally {
+    lock.close();
+  }
+}
+
+/** SQLite's quick check. Throws for any fault but damage (SQLITE_CORRUPT, SQLITE_NOTADB). */
+function isSound(raw: any): boolean {
+  try {
+    return raw.prepare("PRAGMA quick_check(1)").get().quick_check === "ok";
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
   }
 }
 

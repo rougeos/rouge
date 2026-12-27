@@ -74,10 +74,9 @@ Each entry says what changed, and one of:
 - **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
   reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
   person's language as before.
-- **New, not for use yet: `LiveDb.openState`, for an app's window state, saved on a full disk too**
-  (T2063, D554). Wait with it: when two of the app's programs or connections make the database at the
-  same moment on a full disk, one can remove what the other has just made. The repair comes next, and
-  its entry here says "Act". Which state belongs there: what may be lost with the machine (windows, open folders, panel
+- **Act: `LiveDb.openState`, for an app's window state, saved on a full disk too** (T2063, D554). It is
+  ready for use: the fault that could remove a database another program had made is repaired, and no file
+  is removed any more. Which state belongs there: what may be lost with the machine (windows, open folders, panel
   sizes). Settings and drafts do not: they stay in `data/`, with their history.
   - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
     with its state in memory.

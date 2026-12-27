@@ -25,7 +25,7 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { openSqlite, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { emptyIfDamaged, openSqlite, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
 
 /** What `openState` answers: the database, or why there is none. */
@@ -34,7 +34,7 @@ export type StateDb =
       readonly db: LiveDb;
       /** The database file, for `watchExternal`. */
       readonly path: string;
-      /** It holds no table: the first start, or one that was damaged or gone has been made anew. */
+      /** It holds no table: the first start, or one that was damaged has been emptied, or was gone. */
       readonly isNew: boolean;
       readonly reason?: undefined;
     }
@@ -136,8 +136,8 @@ export class LiveDb {
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
    *  room is set aside, so that a small write works when the disk is full. Only what may be lost with
    *  the machine goes there: it is in no history and no backup. It holds that room and no more: a write
-   *  past it fails as on a full disk (`isDiskFull`), free disk or not. A damaged one is made anew.
-   *  Rejects with any other fault. */
+   *  past it fails as on a full disk (`isDiskFull`), free disk or not. A damaged one is emptied.
+   *  No file of it is ever removed. Rejects with any other fault. */
   static async openState(name: string): Promise<StateDb> {
     const folders = appFolders();
     // A Mac gives no app such a folder: its ordinary one, with no promise about room.
@@ -147,10 +147,15 @@ export class LiveDb {
     }
     const path = `${folder}/${name}`;
     const began = performance.now();
-    for (let isRemade = false; ; ) {
+    let isDamaged = false;
+    let isEmptied = false;
+    for (;;) {
       let raw: SyncDb | undefined;
-      let isNew = false;
       try {
+        if (isDamaged && !isEmptied) {
+          await emptyIfDamaged(path, OPEN_WAIT_MS);
+          isEmptied = true;
+        }
         raw = await openSqlite(path, { keepsLog: true, openWaitMs: OPEN_WAIT_MS });
         raw.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
         const check = raw.get<{ quick_check: string }>("PRAGMA quick_check(1)");
@@ -158,7 +163,7 @@ export class LiveDb {
           throw Object.assign(new Error(`${path} is damaged: ${check?.quick_check}`), { code: "ERR_SQLITE_ERROR", errcode: 11 });
         }
         // `kit_room` is setAside's own, there while another connection is at it.
-        isNew = raw.get("SELECT 1 FROM sqlite_schema WHERE name <> 'kit_room'") === undefined;
+        const isNew = raw.get("SELECT 1 FROM sqlite_schema WHERE name <> 'kit_room'") === undefined;
         setAside(raw, path);
         keepWithin(raw, path);
         return { db: new LiveDb(raw), path, isNew };
@@ -175,17 +180,15 @@ export class LiveDb {
           return { reason: "inUse" };
         }
         // SQLITE_CORRUPT and SQLITE_NOTADB alone: any other fault leaves what is there.
-        if ((code === 11 || code === 26) && !isRemade) {
-          isRemade = true;
-          console.error(`[live-query] ${path} is damaged and is made anew:`, error);
-          removeDatabase(path);
+        if ((code === 11 || code === 26) && !isDamaged) {
+          isDamaged = true;
+          console.error(`[live-query] ${path} is damaged and is emptied:`, error);
           continue;
         }
-        if (code === 13) {
-          // What was begun holds no table of the app's and only takes room; the next start begins again.
-          if (isNew) {
-            removeDatabase(path);
-          }
+        // SQLite says of a file it cannot make only that it "cannot open" it, on a full disk too.
+        if (code === 13 || (code === 14 && isFullOfFiles(folder))) {
+          // What was begun stays, at most the room itself, and the next start goes on with it. To remove
+          // it could remove what another program or connection has made of it since.
           return { reason: "noRoom" };
         }
         throw error;
@@ -581,7 +584,9 @@ function setAside(db: SyncDb, path: string) {
     try {
       // Another may have written them while this one waited for the lock.
       if (!isWritten()) {
-        db.exec("CREATE TABLE IF NOT EXISTS kit_room(b BLOB)");
+        // One that was left goes first: its pages take this one, and the file grows no second time.
+        db.exec("DROP TABLE IF EXISTS kit_room");
+        db.exec("CREATE TABLE kit_room(b BLOB)");
         db.run("INSERT INTO kit_room VALUES (zeroblob(?))", [ROOM]);
       }
       db.exec("COMMIT");
@@ -602,6 +607,20 @@ function setAside(db: SyncDb, path: string) {
   db.exec("DROP TABLE IF EXISTS kit_room");
 }
 
+/** Whether no file can be made in `folder` for want of room. */
+function isFullOfFiles(folder: string) {
+  const { rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
+  const probe = `${folder}/.kit-room-${process.pid}-${Math.floor(performance.now())}`;
+  try {
+    writeFileSync(probe, "", { flag: "wx" });
+  } catch (error) {
+    const { code } = error as { code?: string };
+    return code === "ENOSPC" || code === "EDQUOT";
+  }
+  rmSync(probe, { force: true });
+  return false;
+}
+
 /** The database grows no further than its file. A page past it would be taken into the log but not into
  *  the file on a full disk, and the log, which starts over only once all of it is in the file, would then
  *  grow to its end: every write would fail, a window's new place too. */
@@ -609,13 +628,6 @@ function keepWithin(db: SyncDb, path: string) {
   const { statSync } = process.getBuiltinModule("node:fs");
   const { page_size } = db.get<{ page_size: number }>("PRAGMA page_size")!;
   db.exec(`PRAGMA max_page_count = ${Math.floor(statSync(path).size / page_size)}`);
-}
-
-function removeDatabase(path: string) {
-  const { rmSync } = process.getBuiltinModule("node:fs");
-  for (const file of [path, `${path}-wal`, `${path}-journal`]) {
-    rmSync(file, { force: true });
-  }
 }
 
 /** When to check after a write to the log: 5, 50 and 250 ms, 1 and 4 s after it, each as the time from
