@@ -37,10 +37,10 @@ depends:
 # Inter and Fira Code, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
-# Our own compositor, rouge-compositor (task T240, stage one): in the
-# TEST/dev image only, started by nothing; never in a product image (the
-# lint job checks).
-- rouge/compositor.bst
+# Our own compositor, rouge-compositor (task T240): the build with the checks'
+# hooks (T1915, T1995), at the path of the one for people. In no product image
+# (the lint job checks).
+- test/compositor-hooks.bst
 # The skeleton of a service (task T213, os/docs/service.md): in the
 # TEST/dev image only; never in a product image (os/files/product-absent).
 - services/example/example.bst
