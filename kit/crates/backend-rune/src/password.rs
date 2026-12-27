@@ -218,9 +218,10 @@ pub(crate) fn tell(h: &Host, edited: Option<NodeId>, expired: bool) {
     fields.sort_unstable_by_key(|&f| (edited == Some(f)) == is_emptied);
     for field in fields {
         let empty = is_empty(field);
-        if empty {
+        // One that is only drawn from here on may be empty here and still have its text where it was.
+        if empty && edited == Some(field) {
             let_go(field);
-        } else if !is_held(field) {
+        } else if !empty && !is_held(field) {
             hold(field);
         }
         let repeated = h.tree().repeated_by(field).and_then(|r| h.editors.get(&r));
@@ -308,7 +309,9 @@ mod tests {
         tell(&other, None, false);
         assert_eq!((other.editors[&2].text.as_str(), h.tree().inputs[&2].told.empty, is_held(2)), ("mzkq", false, true));
         tell(&Host::of_surface(&h.program, 3, 1), None, false);
-        assert!(h.tree().inputs[&2].told.empty && !is_held(2));
+        assert!(h.tree().inputs[&2].told.empty && is_held(2));
+        other.forget_inputs();
+        assert!(!is_held(2));
     }
 
     #[test]

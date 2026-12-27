@@ -128,6 +128,12 @@ def copied(a, letters):
     key("ctrl+a", "ctrl+c")
 
 
+def at_end(a, id):
+    """The caret after the last letter: a click sets it among the dots, in a field of another width elsewhere."""
+    click(a, id)
+    key("End")
+
+
 def limit(a):
     copied(a, 1023)
     for id in ("first", "second"):
@@ -135,15 +141,15 @@ def limit(a):
         key("ctrl+v")
     ok = is_out(a, "second", "filled same")
     check("password.limit.control-both-have-1023", ok, out(a, "second"))
-    click(a, "first")
+    at_end(a, "first")
     typed("a")
     ok = is_out(a, "second", "filled")
     check("password.limit.one-more-goes-in", ok, out(a, "second"))
-    click(a, "second")
+    at_end(a, "second")
     typed("a")
     ok = is_out(a, "second", "filled same")
     check("password.limit.in-the-other-too", ok, out(a, "second"))
-    click(a, "first")
+    at_end(a, "first")
     forget(a)
     typed("bc")
     a.inspect.idle(5)
