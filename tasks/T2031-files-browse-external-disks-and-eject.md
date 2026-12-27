@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:34Z
+updated: 2026-12-27T19:35Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -110,3 +110,5 @@ Start with a focused design round and the interface with the system. Check the i
   - The private replay released every held item. A late failure after dismissal still lost the name. Physical unplug and the portal remain untested.
 - 2026-12-27T19:34Z T2176 recovered a draft at dismissal in the private replay. Once Files returns the choice, losing the destination in the portal can still end the request.
   - I asked Kit to include the interval before settlement in the T2035 reconnect check. All five cases used simulated native outcomes.
+- 2026-12-27T19:35Z Kit added the T2176 timing to the T2035 reconnect check. If the volume closes before Kit replies, a new opening must never supply an item for the earlier choice.
+  - A failed handoff ends the request. A person can start another Save. The reconnect check has yet to run.

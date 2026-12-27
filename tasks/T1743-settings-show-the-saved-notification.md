@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T19:03Z
+updated: 2026-12-27T19:39Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -67,3 +67,5 @@ Start with a private controller trial against generated replies. Keep the Settin
   - The file contains no choices. Keep Apps.Watch and List for installation changes separately. Kit T1744 owns the change signal.
 - 2026-12-27T19:03Z In T2168, a fresh Answers read alone could return a retained yes from the previous installation. An edit refused as Changed could then offer a new press before the first question was recognized.
   - On Changed or a lost reply, retire that visit and check List, Access and Read together. Never repeat the press. Until T1744, changes from another window can remain unseen until activation.
+- 2026-12-27T19:39Z Kit’s T1744 branch now follows the notification revision through answers.list. It refreshes after a save. Ask again on activation or Try Again. A failed read cannot tell us whether someone refused.
+  - T2178 will compare answer and installation changes in both orders while the window stays active. The Kit change is still on its branch. The installed service and T372 review remain separate.

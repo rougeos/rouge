@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T19:34Z
+updated: 2026-12-27T19:40Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -117,3 +117,5 @@ Lean: 1
 - 2026-12-27T17:34Z T2151 prepares the T2136 open guard against Kit 43. Keep version refusal separate from an unavailable window store. This does not pick a fallback or change what appears on launch.
 - 2026-12-27T19:34Z Kit cleared openState on main at 993d12960 after 31 checks on each Linux target. An installed image test on a full disk remains.
   - T2177 will try the migration alongside an older queue that is still finishing a copy. The launch choice stays open.
+- 2026-12-27T19:40Z In T2177 moving window state before a copy result reached the database left it marked incomplete. Waiting until the result was saved and the older connection closed kept both windows and the answer. All 13 generated cases passed with no repeated start.
+  - Kit reopened T2063 for a separate two-writer case on a full disk. One of 400 writes failed on arm64. Use one startup owner and recheck on the image. Q545 remains open.
