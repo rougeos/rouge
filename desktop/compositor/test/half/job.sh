@@ -39,7 +39,7 @@ cargo test --locked --profile checked --bins >"$W/test.log" 2>&1 || { tail -30 "
 grep -E '^test result' "$W/test.log" || bad=1
 cargo clippy --locked --release --all-targets -- -D warnings >"$W/clippy.log" 2>&1 || { grep -vE '^ *(Compiling|Checking|Downloaded)' "$W/clippy.log" | tail -30; bad=1; }
 echo "clippy: $(tail -1 "$W/clippy.log")"
-mkdir -p "$KIT_JOB_FILES"/{off,on,f1,f2,f3}
+mkdir -p "$KIT_JOB_FILES"/{off,on,f1,f2,f3,f4,f5}
 echo "== as it would land, off by default"
 check off half_behind,materials,blur_look,material_shared,card_times || { tail -15 "$W/off.log"; bad=1; }
 grep -cE '^PASS' "$W/off.log" | grep -qv '^0$' || bad=1
@@ -54,24 +54,37 @@ plant test/headless-check.py 'told("set_material", on=True, half=False)' 'told("
 build
 check on materials,blur_look,material_shared,card_times || { tail -15 "$W/on.log"; bad=1; }
 back
-# A fault that must be caught: the step must fail, with a FAIL line.
+# A fault that must be caught: the step must fail, with a FAIL line that says what was meant.
+# caught NAME STEP PATTERN
 caught() {
   build
-  if check "$1" half_behind; then echo "NOT CAUGHT: $1"; bad=1; elif ! grep -q '^FAIL' "$W/$1.log"; then echo "failed without a FAIL line: $1"; tail -15 "$W/$1.log"; bad=1; fi
+  check "$1" "$2" && { echo "NOT CAUGHT: $1"; bad=1; }
+  grep -qE "^FAIL.*$3" "$W/$1.log" || { echo "NOT CAUGHT as meant: $1 (no FAIL with: $3)"; tail -15 "$W/$1.log"; bad=1; }
+  cp "$W/$1.log" "$KIT_JOB_FILES/"
   back
 }
 echo "== fault 1: the viewport is not halved"
 plant src/blur.rs 'gl.Viewport(0, 0, size.w, size.h);' ''
-caught f1
+caught f1 half_behind 'the same to sight'
 echo "== fault 2: not halved again after the renderer is used within a blurred window behind"
 plant src/blur.rs '            keep_half(frame);
         }
         let saturating' '        }
         let saturating'
-caught f2
+caught f2 half_behind 'the same to sight'
 echo "== fault 3: an odd side is drawn at half size too"
 plant src/blur.rs ' && region.w % 2 == 0 && region.h % 2 == 0' ''
-caught f3
+caught f3 half_behind 'an odd side'
+echo "== fault 4: the shared steps halve over the parts drawn at half size"
+plant src/blur.rs 'for k in usize::from(is_half)..n {' 'for k in 0..n {'
+caught f4 material_shared 'drawn at half size'
+echo "== fault 5: the half size skips pixels instead of averaging them"
+plant src/blur.rs '    let halving = is_half.then(|| Halving::new(size));
+    let drawn = r.bind(&mut levels[usize::from(is_half)])' '    let halving = is_half.then(|| Halving::new(size));
+    let _ = r.downscale_filter(if is_half { TextureFilter::Nearest } else { TextureFilter::Linear });
+    let drawn = r.bind(&mut levels[usize::from(is_half)])'
+caught f5 half_behind 'moving a pixel a frame: the picture changes'
 build
+cp "$W/off.log" "$W/on.log" "$KIT_JOB_FILES/"
 echo "JOB: bad=$bad"
 exit $bad
