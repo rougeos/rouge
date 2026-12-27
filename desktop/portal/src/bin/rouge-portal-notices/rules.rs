@@ -177,12 +177,15 @@ impl Notices {
         self.hold(Held { app: app.into(), id: id.into(), notice: Some(notice), stage, since: now }, now);
     }
 
-    /// The desktop is told in any case: only it knows whether it still has the notice.
+    /// What is still here goes, always. The count limits only the word to the desktop, which is told
+    /// whether or not something was here: only it knows whether it has the notice.
     pub fn take_back(&mut self, app: &str, id: &str, now: Instant) {
+        self.replace(app, id, |_| true);
         let Some(counts) = self.counts(app, now) else { return };
         if !counts.taken_back.take(TAKEN_BACK, now) {
             return self.lose(app, now);
         }
+        // One word is enough. (Past the count an earlier one stays, for the desktop has not had it.)
         self.held.retain(|held| !held.is(app, id));
         let stage = Stage::Passed(self.number());
         self.hold(Held { app: app.into(), id: id.into(), notice: None, stage, since: now }, now);
@@ -304,7 +307,7 @@ impl Notices {
         Some(self.apps.entry(app.into()).or_default())
     }
 
-    /// The app's older notices with this id make room for a new one.
+    /// The app's older notices with this id go, for a new one or for good.
     fn replace(&mut self, app: &str, id: &str, is_older: impl Fn(Stage) -> bool) {
         self.held.retain(|held| !(held.is(app, id) && held.notice.is_some() && is_older(held.stage)));
     }
@@ -654,6 +657,30 @@ mod tests {
         (0..1000).for_each(|n| trial.notices.take_back(CHAT, &format!("{n}"), trial.now));
         let shown = trial.show();
         assert_eq!((shown.len(), shown[0].as_str(), shown[50].as_str()), (51, "mail", "-59"), "sixty a minute, and room for fifty");
+    }
+
+    #[test]
+    fn past_its_count_what_is_taken_back_is_not_shown_either() {
+        for stage in 0..4 {
+            let mut trial = Trial::new();
+            (0..60).for_each(|_| trial.notices.take_back(CHAT, "a", trial.now));
+            if stage == 3 {
+                trial.flood(CHAT, 20);
+                trial.answer(Answer::No);
+            }
+            trial.add(CHAT, "a", "a");
+            match stage {
+                1 => assert!(trial.notices.question().is_some()),
+                2 => assert_eq!(trial.answer(Answer::Yes), 1),
+                _ => {}
+            }
+            trial.notices.take_back(CHAT, "a", trial.now);
+            trial.notices.answered(Answer::Yes, trial.now);
+            trial.later(60);
+            trial.answer(Answer::Yes);
+            // The word from before is still there: the desktop may have an older one.
+            assert_eq!(trial.show(), ["-a"], "at gate {stage}");
+        }
     }
 
     #[test]

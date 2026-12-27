@@ -77,7 +77,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | An id of the system | an app's row has no kind, and only a kind makes a notice the desktop's own. No app's id, title or priority gives one | an app that names itself after ours |
 | An app that is not installed | not shown, by the desktop's list of apps. While that list is not known, the desktop does not call `Take` | an id with no app, and a list that comes late |
 | Replaced a thousand times | the 20. What is held has one entry for each app and id, and beside it the app's newest that is past a limit. A banner comes again only when the last was seen | 1,000 with one id: the last text shows, in one row |
-| Taken back a thousand times | 60 a minute an app; one entry "taken back" for each app and id, and past it a notice may stay | 1,000 while the desktop is away: another app's notices are still held |
+| Taken back a thousand times | 60 a minute an app; one entry "taken back" for each app and id. Past it, one that the desktop has may stay; one that is still held here goes in any case | 1,000 while the desktop is away: another app's notices are still held |
 | The app is removed | its rows, banners and question go when the list of apps says so. A press on the question then saves nothing | on the image: also that an update does not look like a removal |
 | The lock | no banner, no text. The notices are in the column after it (T1781's rule) | the same check with an app's |
 | Do Not Disturb | the column only. "Urgent" from an app is normal | the same |
