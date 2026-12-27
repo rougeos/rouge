@@ -181,7 +181,7 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !is_same(shown, &identify_pinned(folder.as_fd(), found.as_fd())) {
         return Err(Unfit::Changed);
     }
-    if let Some(held) = held.filter(|held| held.is_released()) {
+    if let Some(held) = held.filter(|held| !held.is_open_file(&found)) {
         // Let go of during this look, or another item.
         return Err(if held.is_released() { Unfit::Released } else { Unfit::Changed });
     }
