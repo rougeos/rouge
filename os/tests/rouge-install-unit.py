@@ -1031,6 +1031,11 @@ check("and takes the root partition's name for a yes", ri.target_name(t) == "sdb
 t, text = question(root=LEFT, esp={"there": ["loader", ri.ESP_OURS]})
 check("the question names what is replaced on the start-up partition",
       "but for loader, EFI/Linux/bootc" in text and "did not finish" in text, text)
+_, text = question(esp={"there": ["loader", ri.ESP_OURS]})
+check("beside an empty root, it says that a system may still start from there",
+      "a system that starts from loader, EFI/Linux/bootc is replaced; if one still in use starts from this partition, stop here\n"
+      in text and "earlier installation" not in text and "did not finish" not in text, text)
+check("and nothing of it where our places are free", "stop here" not in question()[1])
 
 # The run.
 two = given()["given"]

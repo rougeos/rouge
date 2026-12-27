@@ -1518,9 +1518,13 @@ def show_target(t):
     if not esp["holds"]:
         line("ERASED:", esp, "the start-up partition; nothing was recognised in it, and whatever it holds is erased")
     else:
+        # Another system made with the same tools leaves the same folders, so
+        # only an unfinished root says that they are ours.
+        there = ", ".join(esp["there"])
         line("ADDED TO:", esp, "the start-up partition; its files stay" + (
-            f", but for {', '.join(esp['there'])}, which an earlier installation left and which are replaced"
-            if esp["there"] else ""))
+            "" if not there else
+            f", but for {there}, which an earlier installation left and which are replaced" if left_unfinished(root) else
+            f", but a system that starts from {there} is replaced; if one still in use starts from this partition, stop here"))
     if swap:
         line("KEPT:", swap, "for swap later; nothing is written to it")
 
