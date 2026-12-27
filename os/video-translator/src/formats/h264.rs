@@ -908,62 +908,14 @@ fn weights(bits: &mut Bits, sps: &H264Sps, lists: &[u8]) -> Result<H264PredWeigh
 mod tests {
     use super::*;
     use crate::formats::Ability;
-    use crate::recording::decoder;
+    use crate::recording::{decoder, Writer};
+    use crate::sent;
 
-    /// Writes a slice as an encoder would.
-    #[derive(Default)]
-    struct Writer(Vec<bool>);
-
-    impl Writer {
-        fn bits(mut self, value: u32, count: u32) -> Self {
-            self.0.extend((0..count).rev().map(|at| value >> at & 1 == 1));
-            self
-        }
-        fn golomb(self, value: u32) -> Self {
-            let size = (value + 1).ilog2();
-            self.bits(0, size).bits(value + 1, size + 1)
-        }
-        fn signed(self, value: i32) -> Self {
-            self.golomb(if value > 0 {
-                value as u32 * 2 - 1
-            } else {
-                (-value) as u32 * 2
-            })
-        }
-        /// The bytes, padded with ones, with a 3 put where the data looks like a start code.
-        fn unit(self) -> Vec<u8> {
-            let byte =
-                |bits: &[bool]| (0..8).fold(0, |all, at| all << 1 | *bits.get(at).unwrap_or(&true) as u8);
-            let mut out = Vec::new();
-            let mut zeros = 0;
-            for it in self.0.chunks(8).map(byte) {
-                if zeros >= 2 && it <= 3 {
-                    out.push(3);
-                    zeros = 0;
-                }
-                zeros = if it == 0 { zeros + 1 } else { 0 };
-                out.push(it);
-            }
-            out
-        }
+    mod start {
+        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/fuzz/start/h264.rs"));
     }
+    use start::{put_picture, unit};
 
-    fn put(into: &mut [u8], at: usize, bytes: &[u8]) {
-        into[at..at + bytes.len()].copy_from_slice(bytes);
-    }
-
-    /// VAPictureH264 at `at`.
-    fn put_picture(into: &mut [u8], at: usize, surface: u32, frame_idx: u32, flags: u32, order: i32) {
-        put(into, at, &surface.to_le_bytes());
-        put(into, at + 4, &frame_idx.to_le_bytes());
-        put(into, at + 8, &flags.to_le_bytes());
-        put(into, at + 12, &order.to_le_bytes());
-        put(into, at + 16, &(order + 1).to_le_bytes());
-    }
-
-    // seq_fields: 4:2:0, frames only, 8x8 inference, frame_num and order count of 4 + 4 bits,
-    // order count type 0.
-    const SEQUENCE: u32 = 1 | 1 << 4 | 1 << 6 | 4 << 8 | 4 << 14;
     const ENTROPY: u32 = 1;
     const WEIGHTED: u32 = 1 << 1;
     const BOTTOM_ORDER: u32 = 1 << 7;
@@ -973,7 +925,16 @@ mod tests {
 
     /// VAPictureParameterBufferH264 of a 1920 x 1088 picture, frame number 2, four references.
     fn picture_bytes(pic_fields: u32) -> Vec<u8> {
-        let mut out = vec![0; 672];
+        let mut out = sent!(PictureParametersH264 {
+            picture_width_in_mbs_minus1: 119,
+            picture_height_in_mbs_minus1: 67,
+            num_ref_frames: 4,
+            seq_fields: start::SEQUENCE,
+            pic_init_qp_minus26: -3,
+            chroma_qp_index_offset: 2,
+            pic_fields: pic_fields,
+            frame_num: 2,
+        });
         put_picture(&mut out, 0, 9, 2, 0, 65_540);
         for at in 0..16 {
             put_picture(
@@ -985,23 +946,16 @@ mod tests {
                 0,
             );
         }
-        put(&mut out, 612, &119u16.to_le_bytes());
-        put(&mut out, 614, &67u16.to_le_bytes());
-        out[618] = 4;
-        put(&mut out, 620, &SEQUENCE.to_le_bytes());
-        out[628] = -3i8 as u8;
-        out[630] = 2;
-        put(&mut out, 632, &pic_fields.to_le_bytes());
-        put(&mut out, 636, &2u16.to_le_bytes());
         out
     }
 
     /// A list of VASliceParameterBufferH264 at `at`: places without a picture, then these.
     fn slice_bytes(size: usize, defaults: [u8; 2], lists: [&[(u32, u32)]; 2]) -> Vec<u8> {
-        let mut out = vec![0; 3128];
-        put(&mut out, 0, &(size as u32).to_le_bytes());
-        out[18] = defaults[0];
-        out[19] = defaults[1];
+        let mut out = sent!(SliceParametersH264 {
+            slice_data_size: size as u32,
+            num_ref_idx_l0_active_minus1: defaults[0],
+            num_ref_idx_l1_active_minus1: defaults[1],
+        });
         for (from, list) in [28, 1180].into_iter().zip(lists) {
             for at in 0..32 {
                 let (surface, number) = list.get(at).copied().unwrap_or((INVALID_SURFACE, 0));
@@ -1082,13 +1036,13 @@ mod tests {
         format
             .start(&by(DECODE_MODE_SLICE_BASED), &film(PROFILE_H264_MAIN))
             .unwrap();
-        let nal = idr_slice(6).unit();
+        let nal = unit(idr_slice(6));
         let sent = Sent {
             picture: picture_bytes(0),
             matrix: None,
             slices: vec![Slice {
                 parameters: slice_bytes(nal.len(), [0, 0], [&[], &[]]),
-                data: nal.clone(),
+                data: nal.clone().into(),
             }],
         };
         let requests = format.picture(&sent, &References::default()).unwrap();
@@ -1211,7 +1165,7 @@ mod tests {
                         [0, 0],
                         [&[(5, 1), (INVALID_SURFACE, 0), (4, 0)], &[]],
                     ),
-                    data: nal.clone(),
+                    data: nal.clone().into(),
                 })
                 .collect(),
         }
@@ -1225,7 +1179,7 @@ mod tests {
         format
             .start(&by(DECODE_MODE_SLICE_BASED), &film(PROFILE_H264_HIGH))
             .unwrap();
-        let nals = [p_slice(0).unit(), p_slice(4000).unit()];
+        let nals = [unit(p_slice(0)), unit(p_slice(4000))];
         let requests = format
             .picture(&p_picture(&nals), &References::new(DECODED))
             .unwrap();
@@ -1302,7 +1256,7 @@ mod tests {
         );
         assert_eq!(opening.ways[1].value, (START_CODE_ANNEX_B as i32).to_le_bytes());
         // A slice that says its own length, and one that uses the default of 2 the player gave.
-        let own = p_slice(0).unit();
+        let own = unit(p_slice(0));
         let other = Writer::default()
             .bits(0x41, 8)
             .golomb(9)
@@ -1311,7 +1265,7 @@ mod tests {
             .bits(2, 8);
         let other = other.bits(12, 8).signed(-2).bits(0, 1).bits(0, 1);
         let other = marked(other.golomb(0).golomb(0).bits(0, 4));
-        let other = other.golomb(0).signed(0).golomb(1).bits(0x55, 8).unit();
+        let other = unit(other.golomb(0).signed(0).golomb(1).bits(0x55, 8));
         let mut sent = p_picture(&[own.clone(), other.clone()]);
         sent.slices[1].parameters[18] = 1;
         let requests = format.picture(&sent, &References::new(DECODED)).unwrap();
@@ -1341,9 +1295,9 @@ mod tests {
             .golomb(7)
             .golomb(3)
             .bits(0, 16);
-        let written = slice.golomb(0).bits(0, 16).bits(0, 2).signed(40);
-        let bits = written.0.len();
-        let nal = written.unit();
+        let nal = unit(slice.golomb(0).bits(0, 16).bits(0, 2).signed(40));
+        // The unit's byte; 1 + 7 + 5 bits, the frame's number, 1, the order count, 2 and 13.
+        let bits: usize = 8 + 1 + 7 + 5 + 16 + 1 + 16 + 2 + 13;
         assert!(nal.len() > bits.div_ceil(8), "no byte was added");
         let header = Header::read(&nal, &parameters(0), &format_sps, [0, 0]).unwrap();
         assert_eq!(header.bit_size as usize, bits);
@@ -1360,7 +1314,7 @@ mod tests {
 
     #[test]
     fn a_cut_header_is_an_error() {
-        let nal = p_slice(0).unit();
+        let nal = unit(p_slice(0));
         let sps = sequence_of(&film(PROFILE_H264_MAIN));
         let header = Header::read(&nal, &parameters(ALL), &sps, [0, 0]).unwrap();
         // The header ends in the last byte: every shorter piece is too short.
@@ -1369,8 +1323,8 @@ mod tests {
             assert!(Header::read(&nal[..end], &parameters(ALL), &sps, [0, 0]).is_err());
         }
         // Commands without an end stop at their most, not at the end of the data.
-        let endless = Writer(vec![true; 400]);
-        let mut bytes = endless.unit();
+        let endless = (0..13).fold(Writer::default(), |all, _| all.bits(u32::MAX, 32));
+        let mut bytes = unit(endless);
         bytes.resize(1 << 16, 0xff);
         let mut bits = Bits::new(&bytes);
         let nothing = |_: &mut Bits, _| Ok(());
@@ -1557,7 +1511,7 @@ mod tests {
     fn zeros_after_a_slice_are_not_part_of_it() {
         let mut format = H264::default();
         format.start(&all_controls(), &film(PROFILE_H264_MAIN)).unwrap();
-        let slice = idr_slice(6).unit();
+        let slice = unit(idr_slice(6));
         // The slice's data, ended by a cabac_zero_word as a unit carries it.
         let unit = [&slice[..], &[0x12, 0, 0, 3]].concat();
         for zeros in 0..3 {
@@ -1567,7 +1521,7 @@ mod tests {
                 matrix: None,
                 slices: vec![Slice {
                     parameters: slice_bytes(data.len(), [0, 0], [&[], &[]]),
-                    data,
+                    data: data.into(),
                 }],
             };
             let requests = format.picture(&sent, &References::default()).unwrap();
@@ -1636,7 +1590,7 @@ mod tests {
 
     #[test]
     fn slices_of_two_pictures_are_refused() {
-        let same = [p_slice(0).unit(), p_slice(9).unit()];
+        let same = [unit(p_slice(0)), unit(p_slice(9))];
         assert_eq!(outcome(&|_| {}, &same), Ok(()));
         // The second slice names parameter set 1, and then frame number 3.
         let second = |set: u32, number: u32| {
@@ -1648,12 +1602,12 @@ mod tests {
                 .bits(number, 8);
             let other = other.bits(12, 8).signed(-2).bits(0, 1).bits(0, 1);
             let other = marked(other.golomb(0).golomb(0).bits(0, 2));
-            other.golomb(0).signed(0).golomb(1).bits(0x55, 8).unit()
+            unit(other.golomb(0).signed(0).golomb(1).bits(0x55, 8))
         };
-        assert_eq!(outcome(&|_| {}, &[p_slice(0).unit(), second(0, 2)]), Ok(()));
+        assert_eq!(outcome(&|_| {}, &[unit(p_slice(0)), second(0, 2)]), Ok(()));
         for (set, number) in [(1, 2), (0, 3)] {
             assert_eq!(
-                outcome(&|_| {}, &[p_slice(0).unit(), second(set, number)]),
+                outcome(&|_| {}, &[unit(p_slice(0)), second(set, number)]),
                 Err(Fault::Broken("slices that are not of one picture"))
             );
         }
@@ -1661,9 +1615,16 @@ mod tests {
 
     #[test]
     fn numbers_out_of_range_are_not_passed_on() {
-        let nals = [p_slice(0).unit()];
+        let nals = [unit(p_slice(0))];
         assert_eq!(outcome(&|_| {}, &nals), Ok(()));
-        // pic_init_qp, pic_init_qs, and the two chroma offsets.
+        // pic_init_qp, pic_init_qs, and the two chroma offsets: at its limit, and beyond it.
+        for (at, value) in [(628, 25i8), (628, -26), (629, -26), (630, 12), (631, -12)] {
+            assert_eq!(
+                outcome(&|sent| sent.picture[at] = value as u8, &nals),
+                Ok(()),
+                "byte {at}"
+            );
+        }
         for (at, value) in [(628, 26i8), (629, -27), (630, 13), (631, -13)] {
             assert_eq!(
                 outcome(&|sent| sent.picture[at] = value as u8, &nals),
@@ -1714,8 +1675,7 @@ mod tests {
     #[test]
     fn switching_slices_weights_too_large_and_empty_slices_are_refused() {
         let sps = sequence_of(&film(PROFILE_H264_MAIN));
-        let read =
-            |slice: Writer, fields: u32| Header::read(&slice.unit(), &parameters(fields), &sps, [0, 0]);
+        let read = |slice: Writer, fields: u32| Header::read(&unit(slice), &parameters(fields), &sps, [0, 0]);
         let start = |kind: u32| {
             Writer::default()
                 .bits(0x41, 8)
@@ -1757,17 +1717,17 @@ mod tests {
             .bits(2, 8)
             .bits(12, 8)
             .signed(1);
-        assert_eq!(bare.0.len(), 32);
-        let nal = bare.unit();
-        assert!(Header::read(&nal, &parameters(0), &sps, [0, 0]).is_err());
-        let with_data = [&nal[..], &[0x80]].concat();
-        assert!(Header::read(&with_data, &parameters(0), &sps, [0, 0]).is_ok());
+        let nal = unit(bare);
+        // 32 bits, and then the byte that the writer ends with.
+        assert_eq!(nal.len(), 5);
+        assert!(Header::read(&nal[..4], &parameters(0), &sps, [0, 0]).is_err());
+        assert!(Header::read(&nal, &parameters(0), &sps, [0, 0]).is_ok());
     }
 
     #[test]
     fn a_stand_in_is_noted() {
         let mut format = main_film(&all_controls());
-        let nals = [p_slice(0).unit()];
+        let nals = [unit(p_slice(0))];
         format
             .picture(&p_picture(&nals), &References::new(DECODED))
             .unwrap();
@@ -1776,5 +1736,39 @@ mod tests {
             .picture(&p_picture(&nals), &References::new([(7, 100), (4, 300)]))
             .unwrap();
         assert!(format.had_stand_in);
+    }
+
+    #[test]
+    fn the_fuzz_targets_film_is_translated_whole() {
+        let film = start::recording();
+        let play = |abilities: &Abilities| -> Vec<Vec<Request>> {
+            let played = film.play(&mut H264::default(), abilities).unwrap();
+            played.into_iter().map(Result::unwrap).collect()
+        };
+        let whole = play(&by(DECODE_MODE_FRAME_BASED));
+        let by_slice = play(&by(DECODE_MODE_SLICE_BASED));
+        let count = |all: &[Vec<Request>]| all.iter().map(Vec::len).collect::<Vec<_>>();
+        assert_eq!((count(&whole), count(&by_slice)), (vec![1; 3], vec![2, 1, 1]));
+        for (requests, (_, sent)) in by_slice.iter().zip(&film.pictures) {
+            for (request, slice) in requests.iter().zip(&sent.slices) {
+                let its: H264SliceParams = value(request, H264_SLICE_PARAMS);
+                // The film has 8 bytes of data after what the header was written to, so it was
+                // read to its end.
+                assert_eq!(its.header_bit_size as usize / 8 + 1, slice.data.len() - 8);
+            }
+        }
+        // The last one refers to both others, the first as a long-term picture.
+        let last: H264SliceParams = value(&by_slice[2][0], H264_SLICE_PARAMS);
+        let places = |list: &[H264Reference; 32]| [list[0].index, list[1].index];
+        assert_eq!(
+            (places(&last.ref_pic_list0), places(&last.ref_pic_list1)),
+            ([0, 1], [1, 0])
+        );
+        let decode: H264DecodeParams = value(&whole[2][0], H264_DECODE_PARAMS);
+        assert_eq!(
+            decode.dpb[1].flags,
+            H264_DPB_VALID | H264_DPB_ACTIVE | H264_DPB_LONG_TERM
+        );
+        assert!(whole[2][0].controls.iter().any(|it| it.id == H264_SCALING_MATRIX));
     }
 }

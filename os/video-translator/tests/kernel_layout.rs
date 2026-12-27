@@ -136,6 +136,104 @@ fn the_kernel_has_the_same_layout() {
         dc_16x16 "scaling_list_dc_coef_16x16",
         dc_32x32 "scaling_list_dc_coef_32x32",
     );
+    same!(c, H264Sps == "struct v4l2_ctrl_h264_sps":
+        profile_idc "profile_idc",
+        constraint_set_flags "constraint_set_flags",
+        level_idc "level_idc",
+        seq_parameter_set_id "seq_parameter_set_id",
+        chroma_format_idc "chroma_format_idc",
+        bit_depth_luma_minus8 "bit_depth_luma_minus8",
+        bit_depth_chroma_minus8 "bit_depth_chroma_minus8",
+        log2_max_frame_num_minus4 "log2_max_frame_num_minus4",
+        pic_order_cnt_type "pic_order_cnt_type",
+        log2_max_pic_order_cnt_lsb_minus4 "log2_max_pic_order_cnt_lsb_minus4",
+        max_num_ref_frames "max_num_ref_frames",
+        num_ref_frames_in_pic_order_cnt_cycle "num_ref_frames_in_pic_order_cnt_cycle",
+        offset_for_ref_frame "offset_for_ref_frame",
+        offset_for_non_ref_pic "offset_for_non_ref_pic",
+        offset_for_top_to_bottom_field "offset_for_top_to_bottom_field",
+        pic_width_in_mbs_minus1 "pic_width_in_mbs_minus1",
+        pic_height_in_map_units_minus1 "pic_height_in_map_units_minus1",
+        flags "flags",
+    );
+    same!(c, H264Pps == "struct v4l2_ctrl_h264_pps":
+        pic_parameter_set_id "pic_parameter_set_id",
+        seq_parameter_set_id "seq_parameter_set_id",
+        num_slice_groups_minus1 "num_slice_groups_minus1",
+        num_ref_idx_l0_default_active_minus1 "num_ref_idx_l0_default_active_minus1",
+        num_ref_idx_l1_default_active_minus1 "num_ref_idx_l1_default_active_minus1",
+        weighted_bipred_idc "weighted_bipred_idc",
+        pic_init_qp_minus26 "pic_init_qp_minus26",
+        pic_init_qs_minus26 "pic_init_qs_minus26",
+        chroma_qp_index_offset "chroma_qp_index_offset",
+        second_chroma_qp_index_offset "second_chroma_qp_index_offset",
+        flags "flags",
+    );
+    same!(c, H264ScalingMatrix == "struct v4l2_ctrl_h264_scaling_matrix":
+        list_4x4 "scaling_list_4x4",
+        list_8x8 "scaling_list_8x8",
+    );
+    same!(c, H264Weights == "struct v4l2_h264_weight_factors":
+        luma_weight "luma_weight",
+        luma_offset "luma_offset",
+        chroma_weight "chroma_weight",
+        chroma_offset "chroma_offset",
+    );
+    same!(c, H264PredWeights == "struct v4l2_ctrl_h264_pred_weights":
+        luma_log2_weight_denom "luma_log2_weight_denom",
+        chroma_log2_weight_denom "chroma_log2_weight_denom",
+        weight_factors "weight_factors",
+    );
+    same!(c, H264Reference == "struct v4l2_h264_reference":
+        fields "fields",
+        index "index",
+    );
+    same!(c, H264SliceParams == "struct v4l2_ctrl_h264_slice_params":
+        header_bit_size "header_bit_size",
+        first_mb_in_slice "first_mb_in_slice",
+        slice_type "slice_type",
+        colour_plane_id "colour_plane_id",
+        redundant_pic_cnt "redundant_pic_cnt",
+        cabac_init_idc "cabac_init_idc",
+        slice_qp_delta "slice_qp_delta",
+        slice_qs_delta "slice_qs_delta",
+        disable_deblocking_filter_idc "disable_deblocking_filter_idc",
+        slice_alpha_c0_offset_div2 "slice_alpha_c0_offset_div2",
+        slice_beta_offset_div2 "slice_beta_offset_div2",
+        num_ref_idx_l0_active_minus1 "num_ref_idx_l0_active_minus1",
+        num_ref_idx_l1_active_minus1 "num_ref_idx_l1_active_minus1",
+        reserved "reserved",
+        ref_pic_list0 "ref_pic_list0",
+        ref_pic_list1 "ref_pic_list1",
+        flags "flags",
+    );
+    same!(c, H264DpbEntry == "struct v4l2_h264_dpb_entry":
+        reference_ts "reference_ts",
+        pic_num "pic_num",
+        frame_num "frame_num",
+        fields "fields",
+        reserved "reserved",
+        top_field_order_cnt "top_field_order_cnt",
+        bottom_field_order_cnt "bottom_field_order_cnt",
+        flags "flags",
+    );
+    same!(c, H264DecodeParams == "struct v4l2_ctrl_h264_decode_params":
+        dpb "dpb",
+        nal_ref_idc "nal_ref_idc",
+        frame_num "frame_num",
+        top_field_order_cnt "top_field_order_cnt",
+        bottom_field_order_cnt "bottom_field_order_cnt",
+        idr_pic_id "idr_pic_id",
+        pic_order_cnt_lsb "pic_order_cnt_lsb",
+        delta_pic_order_cnt_bottom "delta_pic_order_cnt_bottom",
+        delta_pic_order_cnt0 "delta_pic_order_cnt0",
+        delta_pic_order_cnt1 "delta_pic_order_cnt1",
+        dec_ref_pic_marking_bit_size "dec_ref_pic_marking_bit_size",
+        pic_order_cnt_bit_size "pic_order_cnt_bit_size",
+        slice_group_change_cycle "slice_group_change_cycle",
+        reserved "reserved",
+        flags "flags",
+    );
     same!(c, Capability == "struct v4l2_capability":
         driver "driver",
         card "card",
@@ -453,6 +551,117 @@ fn the_kernel_has_the_same_layout() {
         (
             "V4L2_HEVC_DECODE_PARAM_FLAG_NO_OUTPUT_OF_PRIOR",
             HEVC_DECODE_NO_OUTPUT_OF_PRIOR as u64,
+        ),
+        ("V4L2_CID_STATELESS_H264_DECODE_MODE", H264_DECODE_MODE as u64),
+        ("V4L2_CID_STATELESS_H264_START_CODE", H264_START_CODE as u64),
+        ("V4L2_CID_STATELESS_H264_SPS", H264_SPS as u64),
+        ("V4L2_CID_STATELESS_H264_PPS", H264_PPS as u64),
+        (
+            "V4L2_CID_STATELESS_H264_SCALING_MATRIX",
+            H264_SCALING_MATRIX as u64,
+        ),
+        ("V4L2_CID_STATELESS_H264_PRED_WEIGHTS", H264_PRED_WEIGHTS as u64),
+        ("V4L2_CID_STATELESS_H264_SLICE_PARAMS", H264_SLICE_PARAMS as u64),
+        ("V4L2_CID_STATELESS_H264_DECODE_PARAMS", H264_DECODE_PARAMS as u64),
+        ("V4L2_CID_MPEG_VIDEO_H264_PROFILE", H264_PROFILE as u64),
+        (
+            "V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE",
+            H264_PROFILE_CONSTRAINED_BASELINE as u64,
+        ),
+        ("V4L2_MPEG_VIDEO_H264_PROFILE_MAIN", H264_PROFILE_MAIN as u64),
+        ("V4L2_MPEG_VIDEO_H264_PROFILE_HIGH", H264_PROFILE_HIGH as u64),
+        (
+            "V4L2_MPEG_VIDEO_H264_PROFILE_HIGH_10",
+            H264_PROFILE_HIGH_10 as u64,
+        ),
+        (
+            "V4L2_STATELESS_H264_DECODE_MODE_SLICE_BASED",
+            DECODE_MODE_SLICE_BASED as u64,
+        ),
+        (
+            "V4L2_STATELESS_H264_DECODE_MODE_FRAME_BASED",
+            DECODE_MODE_FRAME_BASED as u64,
+        ),
+        ("V4L2_STATELESS_H264_START_CODE_NONE", START_CODE_NONE as u64),
+        (
+            "V4L2_STATELESS_H264_START_CODE_ANNEX_B",
+            START_CODE_ANNEX_B as u64,
+        ),
+        (
+            "V4L2_H264_SPS_FLAG_DELTA_PIC_ORDER_ALWAYS_ZERO",
+            H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO as u64,
+        ),
+        (
+            "V4L2_H264_SPS_FLAG_FRAME_MBS_ONLY",
+            H264_SPS_FRAME_MBS_ONLY as u64,
+        ),
+        (
+            "V4L2_H264_SPS_FLAG_MB_ADAPTIVE_FRAME_FIELD",
+            H264_SPS_MB_ADAPTIVE_FRAME_FIELD as u64,
+        ),
+        (
+            "V4L2_H264_SPS_FLAG_DIRECT_8X8_INFERENCE",
+            H264_SPS_DIRECT_8X8_INFERENCE as u64,
+        ),
+        (
+            "V4L2_H264_SPS_CONSTRAINT_SET1_FLAG",
+            H264_SPS_CONSTRAINT_SET1 as u64,
+        ),
+        (
+            "V4L2_H264_PPS_FLAG_ENTROPY_CODING_MODE",
+            H264_PPS_ENTROPY_CODING_MODE as u64,
+        ),
+        ("V4L2_H264_PPS_FLAG_WEIGHTED_PRED", H264_PPS_WEIGHTED_PRED as u64),
+        (
+            "V4L2_H264_PPS_FLAG_DEBLOCKING_FILTER_CONTROL_PRESENT",
+            H264_PPS_DEBLOCKING_FILTER_CONTROL_PRESENT as u64,
+        ),
+        (
+            "V4L2_H264_PPS_FLAG_CONSTRAINED_INTRA_PRED",
+            H264_PPS_CONSTRAINED_INTRA_PRED as u64,
+        ),
+        (
+            "V4L2_H264_PPS_FLAG_REDUNDANT_PIC_CNT_PRESENT",
+            H264_PPS_REDUNDANT_PIC_CNT_PRESENT as u64,
+        ),
+        (
+            "V4L2_H264_PPS_FLAG_TRANSFORM_8X8_MODE",
+            H264_PPS_TRANSFORM_8X8_MODE as u64,
+        ),
+        (
+            "V4L2_H264_PPS_FLAG_SCALING_MATRIX_PRESENT",
+            H264_PPS_SCALING_MATRIX_PRESENT as u64,
+        ),
+        (
+            "V4L2_H264_SLICE_FLAG_DIRECT_SPATIAL_MV_PRED",
+            H264_SLICE_DIRECT_SPATIAL_MV_PRED as u64,
+        ),
+        (
+            "V4L2_H264_SLICE_FLAG_SP_FOR_SWITCH",
+            H264_SLICE_SP_FOR_SWITCH as u64,
+        ),
+        ("V4L2_H264_FRAME_REF", H264_FRAME_REF as u64),
+        ("V4L2_H264_DPB_ENTRY_FLAG_VALID", H264_DPB_VALID as u64),
+        ("V4L2_H264_DPB_ENTRY_FLAG_ACTIVE", H264_DPB_ACTIVE as u64),
+        ("V4L2_H264_DPB_ENTRY_FLAG_LONG_TERM", H264_DPB_LONG_TERM as u64),
+        ("V4L2_H264_DECODE_PARAM_FLAG_IDR_PIC", H264_DECODE_IDR_PIC as u64),
+        (
+            "V4L2_H264_DECODE_PARAM_FLAG_FIELD_PIC",
+            H264_DECODE_FIELD_PIC as u64,
+        ),
+        (
+            "V4L2_H264_DECODE_PARAM_FLAG_BOTTOM_FIELD",
+            H264_DECODE_BOTTOM_FIELD as u64,
+        ),
+        ("V4L2_H264_DECODE_PARAM_FLAG_PFRAME", H264_DECODE_PFRAME as u64),
+        ("V4L2_H264_DECODE_PARAM_FLAG_BFRAME", H264_DECODE_BFRAME as u64),
+        (
+            "V4L2_H264_SPS_FLAG_GAPS_IN_FRAME_NUM_VALUE_ALLOWED",
+            H264_SPS_GAPS_IN_FRAME_NUM_ALLOWED as u64,
+        ),
+        (
+            "V4L2_H264_PPS_FLAG_BOTTOM_FIELD_PIC_ORDER_IN_FRAME_PRESENT",
+            H264_PPS_BOTTOM_FIELD_PIC_ORDER_IN_FRAME as u64,
         ),
         ("VIDIOC_QUERYCAP", QUERYCAP as u64),
         ("VIDIOC_ENUM_FMT", ENUM_FMT as u64),
