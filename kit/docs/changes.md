@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
+  field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
+  use.", and show them nowhere else.
+  - The field gets a red border and a red ring. The reason is drawn under it with a warning sign, over
+    the rows below, or above it on the last rows. No row moves, and a press goes through it to the row.
+  - The table says it to a screen reader, once for each refusal: take away a status of your own.
+  - It stays as long as you give it. Take it away in `onChange`, since only the app knows which name can
+    be used, and in `onCancel`. While the edited row is scrolled out of view the reason hides with it.
+
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
   windows that wait, its window comes up behind what the person does, and it must not count on a
@@ -1540,14 +1549,14 @@ Each entry says what changed, and one of:
   ```tsx
   <Table … edit={editing && {
     row: editing.id, column: "name", label: t`Name`, text: editing.name,
-    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+    initialSelection: { start: 0, end: stemEnd }, error, onChange, onCommit, onCancel,
   }} />
   ```
 
   - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
     field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
     table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
-    the focus, and `isInvalid` marks it. The words that say why are yours.
+    the focus, and `error` says why (T887; until 2026-12-26 this was `isInvalid`).
   - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
     An edit still given after a press on another row reads as refused, and that press selects nothing.
   - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with
