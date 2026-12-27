@@ -26,6 +26,7 @@ mod notices;
 mod player;
 mod power;
 mod reads;
+mod session;
 mod settings_file;
 mod sound;
 mod storage;
@@ -70,8 +71,8 @@ pub fn run(outside: Outside) -> ExitCode {
     // piece, and then keeps up to 64 MB for good.
     mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "network", "computer", "notices"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|network|computer|notices");
+    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "network", "computer", "notices", "session"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|network|computer|notices|session");
         return ExitCode::from(2);
     }
     // An app that somebody said to end is ended, though who asked has gone.
@@ -95,7 +96,7 @@ pub fn run(outside: Outside) -> ExitCode {
     }
 
     // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
-    if family != "player" && family != "units" && family != "computer" {
+    if !["player", "units", "computer", "session"].contains(&family.as_str()) {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {
@@ -120,6 +121,7 @@ pub fn run(outside: Outside) -> ExitCode {
         "computer" => return runtime.block_on(computer::run(&outside.computer, outside.computer_owner)),
         "power" => runtime.block_on(power::run()),
         "units" => runtime.block_on(units::run()),
+        "session" => runtime.block_on(session::run(outside.group_of)),
         _ => runtime.block_on(player::run(outside)),
     }
     ExitCode::SUCCESS
