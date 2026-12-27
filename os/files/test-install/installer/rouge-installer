@@ -18,6 +18,9 @@ that the service stays free to answer and the run has a main thread for its
 signals. If the screens die it goes on. If the service is stopped, the run is
 stopped with it, between two steps, and the disk says that its installation did
 not finish; only a disk that needs no more than its last write is finished.
+
+No disk is erased before the stick was read whole (task T2016). Another child
+(--check) does that behind the screens, from their first question on.
 """
 import errno
 import importlib.machinery
@@ -67,6 +70,9 @@ FAILED = {
     "finishing": "The installation could not be finished",
 }
 NOT_STARTED = "The installation did not start; nothing was written."
+DAMAGED = "This stick is damaged: the system on it cannot be read. Make the stick again, or use another one."
+DAMAGED_BEFORE = ("This stick is damaged: the system on it cannot be read. Nothing on this computer was changed. "
+                  "Make the stick again, or use another one.")
 STOPPED = "The installer stopped; install again from the beginning."
 NO_DISK_READ = "This disk cannot be read."
 
@@ -316,13 +322,16 @@ IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": No
 class Service:
     def __init__(self, state_file=STATE_FILE, child=None):
         self.state_file = state_file
-        self.child = child or [sys.executable, "-I", os.path.abspath(__file__), "--run"]
+        # The program that installs (--run) and reads the stick (--check).
+        self.child = child or [sys.executable, "-I", os.path.abspath(__file__)]
         self.changed = threading.Condition()
         self.state, self.version = dict(IDLE), 0
         self.plan = None            # (the plan as sent, the description, the image)
         # The runs, numbered: a watcher of one is told its end, not the next's.
         self.runs, self.ends = 0, {}
         self.installing, self.following, self.stopping = None, None, False
+        # What is known of the stick: None, "reading", "whole" or "damaged".
+        self.stick, self.reader, self.percent = None, None, None
         # Probe, Plan and Start one at a time: they read disks and the chip.
         self.working = threading.Lock()
         self.restore()
@@ -339,12 +348,15 @@ class Service:
             if was.get("step") == "finishing" and whole((was.get("plan") or {}).get("disk", {}).get("id")):
                 was.update(state="installed", step=None, note=None, disk_untouched=False)
             else:
-                was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=False)
+                # With a percentage, the run had not begun.
+                was.update(state="failed", step=None, note=note("stopped", STOPPED),
+                           disk_untouched=was.get("percent") is not None, percent=None)
         self.state = was
 
     def set(self, **changes):
+        """A percentage lasts until the next change."""
         with self.changed:
-            self.state = {**self.state, **changes}
+            self.state = {**self.state, "percent": None, **changes}
             self.version += 1
             if self.state["state"] in ("installed", "failed"):
                 # The last few: a watcher that is behind still gets its own.
@@ -366,18 +378,57 @@ class Service:
         if self.running() or self.stopping:
             raise Error("Busy")
 
+    # -- the stick --
+
+    def check_stick(self):
+        """Has the stick read, unless that goes on or has said how it is."""
+        with self.changed:
+            if self.stick is None and not self.stopping:
+                self.stick = "reading"
+                threading.Thread(target=self.read_stick, daemon=True).start()
+
+    def read_stick(self):
+        """The reading child's events. One that ends without a word (it was
+        killed, say) leaves the stick unknown: the next call begins again."""
+        said = None
+        try:
+            self.reader = subprocess.Popen([*self.child, "--check"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            for line in self.reader.stdout:
+                event = json.loads(line)
+                said = event.get("stick")
+                if "percent" in event:
+                    with self.changed:
+                        self.percent = event["percent"]
+                        if self.running():
+                            self.set(percent=self.percent)
+            self.reader.wait()
+        except (OSError, ValueError) as e:
+            ri.journal(f"the stick could not be checked: {e}")
+        with self.changed:
+            self.stick, self.percent = said, None
+            self.changed.notify_all()
+
+    def computer(self):
+        """The computer, for the screens: refused too once the stick is known
+        to be damaged."""
+        self.check_stick()
+        c = computer()
+        if self.stick == "damaged" and not c["refusal"]:
+            c["refusal"] = note("source", DAMAGED)
+        return c
+
     # -- the methods --
 
     def Probe(self):
         with self.working:
             self.idle_only()
-            return {"computer": computer(), "disks": [d for _, d in looked(disk_names())]}
+            return {"computer": self.computer(), "disks": [d for _, d in looked(disk_names())]}
 
     def Plan(self, disk):
         with self.working:
             self.idle_only()
             self.plan = None
-            machine = computer()
+            machine = self.computer()
             if machine["refusal"]:
                 raise Error("ComputerRefused", note=machine["refusal"])
             found = next(((t, d) for t, d in looked([n for n in disk_names() if sequence(n) == disk])), None)
@@ -424,38 +475,64 @@ class Service:
                 job["answers"] = answers
             # Kept before the run starts: there is no moment at which a run
             # goes on and the state does not say so.
-            self.runs += 1
-            self.set(state="running", plan=sent, step="checking", note=None, disk_untouched=True)
-            child = None
-            try:
-                child = subprocess.Popen(self.child, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-                child.stdin.write(json.dumps(job).encode())
-                child.stdin.close()
-            except OSError as e:
-                ri.journal(f"the installation could not be started: {e}")
-                if child:
-                    child.kill()
-                    child.wait()
-                self.set(state="failed", step=None, note=note("start", NOT_STARTED))
-                raise Error("CannotCheck", note=note("start", NOT_STARTED))
-            self.installing = child
-            self.following = threading.Thread(target=self.follow, args=(child,), daemon=True)
+            self.check_stick()
+            with self.changed:
+                self.runs += 1
+                self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True)
+            self.following = threading.Thread(target=self.follow, args=(job,), daemon=True)
             self.following.start()
         return {}
 
     def stop(self):
         """The service is stopped: the run with it, and the state says how it
         ended."""
-        self.stopping = True
+        with self.changed:
+            self.stopping = True
+            self.changed.notify_all()
         with self.working:
-            child, following = self.installing, self.following
-        if child and child.poll() is None:
-            child.terminate()
+            children, following = (self.reader, self.installing), self.following
+        for child in children:
+            if child and child.poll() is None:
+                child.terminate()
         if following:
             following.join(STOP_SECONDS)
 
-    def follow(self, child):
-        """The child's events, one JSON object a line, to the state."""
+    def begin(self, job):
+        """The child that installs, once the stick was read whole; or None, and
+        the state says why nothing was written."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.stick != "reading" or self.stopping)
+            child, why = None, None
+            if self.stopping:
+                why = note("stopped", STOPPED)
+            elif self.stick == "damaged":
+                why = note("source", DAMAGED_BEFORE)
+            elif self.stick is None:
+                why = note("not_started", NOT_STARTED)
+            else:
+                self.set()
+                try:
+                    child = subprocess.Popen([*self.child, "--run"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                    child.stdin.write(json.dumps(job).encode())
+                    child.stdin.close()
+                except OSError as e:
+                    ri.journal(f"the installation could not be started: {e}")
+                    if child:
+                        child.kill()
+                        child.wait()
+                    why = note("start", NOT_STARTED)
+            if why:
+                self.set(state="failed", step=None, note=why)
+                return None
+            self.installing = child
+            return child
+
+    def follow(self, job):
+        """The run, from the check of the stick on: the child's events, one
+        JSON object a line, to the state."""
+        child = self.begin(job)
+        if not child:
+            return
         step, result = "checking", None
         for line in child.stdout:
             try:
@@ -478,6 +555,9 @@ class Service:
         elif not result["failed"]:
             self.set(state="installed", step=None, note=None, disk_untouched=False)
         elif result.get("code") in ri.TOLD:
+            if result["code"] == "source":
+                # No other disk is erased for it.
+                self.stick = "damaged"
             sentence = ri.TOLD[result["code"]]
             self.set(state="failed", step=None, disk_untouched=False,
                      note=note(result["code"], sentence[0].upper() + sentence[1:] + "."))
@@ -737,9 +817,15 @@ def stop_run(signum, frame):
     raise ri.Stopped()
 
 
-def run(job):
+def child_events():
+    """A child's way to the service. What its tools print goes to the journal."""
     events = ri.REPORT = Events(os.fdopen(os.dup(1), "w"))
     os.dup2(2, 1)
+    return events
+
+
+def run(job):
+    events = child_events()
     # The unit's umask (0077, for the service's own files) is not the disk's:
     # what is made there has the modes it has when the command makes it.
     os.umask(0o022)
@@ -764,6 +850,44 @@ def run(job):
     return 1 if result["failed"] else 0
 
 
+def check(events):
+    """Reads what an installation on this computer takes from the stick, whole:
+    the system that runs, because the installer's own tools are in it, and the
+    one for this computer's card where that is another. Then says how the stick
+    is: whole or damaged."""
+    try:
+        # Its tools too: the screens, on the same stick, go first.
+        os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+    except OSError as e:
+        ri.journal(f"the stick is read with the usual priority: {e}")
+    began, told = time.monotonic(), None
+
+    def tell(done, total):
+        nonlocal told
+        percent = done * 100 // max(total, 1)
+        if percent != told:
+            told = percent
+            events.send(percent=percent)
+
+    try:
+        ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
+        other = system_for_here()[0]
+        systems = [ri.own_system(), *([ri.other_system(other)] if other else [])]
+        size = ri.read_stored(systems, tell)
+    except (ri.Refuse, OSError, ValueError, KeyError) as e:
+        ri.journal(f"the check of the stick, after {time.monotonic() - began:.0f} s: {getattr(e, 'detail', None) or repr(e)}")
+        # Short of memory, the kernel ends a tool or starts none: that says
+        # nothing of the stick.
+        if type(e) is ri.ToolFailed or getattr(e, "errno", None) == errno.ENOMEM:
+            return 1
+        events.send(stick="damaged")
+        return 0
+    ri.journal(f"the stick was read whole: {' and '.join(called for *_, called in systems)}, {size} bytes in "
+               f"{time.monotonic() - began:.0f} s")
+    events.send(stick="whole")
+    return 0
+
+
 def listener():
     """The socket systemd passes."""
     if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
@@ -779,6 +903,8 @@ def main(argv):
     ri = load_engine(ENGINE)
     if argv == ["--run"]:
         return run(json.load(sys.stdin))
+    if argv == ["--check"]:
+        return check(child_events())
     if argv:
         raise SystemExit("rouge-installer: takes no argument")
     sock = listener()
