@@ -337,17 +337,20 @@ unsafe extern "C" fn create_surfaces2(
             for at in each(list, attributes as usize)? {
                 // The union's number and its pointer start at the same byte.
                 let value = std::ptr::addr_of!((*at).value);
-                let number = || value.cast::<u32>().read_unaligned();
+                let number = || match field!(at, value_kind) {
+                    VALUE_NUMBER => Ok(value.cast::<u32>().read_unaligned()),
+                    _ => Err(Status::InvalidParameter),
+                };
                 let pointer = || match field!(at, value_kind) {
                     VALUE_POINTER => Ok(value.cast::<*const c_void>().read_unaligned()),
                     _ => Err(Status::InvalidParameter),
                 };
                 match field!(at, kind) {
                     SURFACE_PIXEL_FORMAT => {
-                        depth = depth_of(number()).ok_or(Status::UnsupportedFormat)?;
+                        depth = depth_of(number()?).ok_or(Status::UnsupportedFormat)?;
                     }
                     // The memory is the decoder's; a player that brings its own is told so.
-                    SURFACE_MEMORY_TYPE if number() & (MEMORY_VA | MEMORY_DRM_PRIME_2) == 0 => {
+                    SURFACE_MEMORY_TYPE if number()? & (MEMORY_VA | MEMORY_DRM_PRIME_2) == 0 => {
                         return Err(Status::UnsupportedMemory);
                     }
                     SURFACE_EXTERNAL_MEMORY if !pointer()?.is_null() => {
@@ -933,7 +936,7 @@ mod tests {
     impl Display {
         fn new() -> Display {
             let loaded = Loaded {
-                driver: Driver::of(Decoder::none(&DEPTHS)).unwrap(),
+                driver: Driver::of(Decoder::at("/dev/null".as_ref(), &DEPTHS)).unwrap(),
                 lent: Mutex::default(),
             };
             Display(Box::new(DriverContext {
@@ -1071,8 +1074,10 @@ mod tests {
         assert_eq!(attribute(SURFACE_PIXEL_FORMAT, Ok(fourcc_of(10))), 0);
         let unknown = Status::UnsupportedFormat as i32;
         assert_eq!(attribute(SURFACE_PIXEL_FORMAT, Ok(1)), unknown);
-        // A number where a pointer belongs is no address.
+        // A pointer where a number belongs is no format, and a number is no address.
         let wrong = Status::InvalidParameter as i32;
+        assert_eq!(attribute(SURFACE_PIXEL_FORMAT, Err(null_mut())), wrong);
+        assert_eq!(attribute(SURFACE_MEMORY_TYPE, Err(null_mut())), wrong);
         assert_eq!(attribute(SURFACE_MODIFIERS, Ok(4096)), wrong);
         assert_eq!(attribute(SURFACE_EXTERNAL_MEMORY, Ok(4096)), wrong);
         assert_eq!(attribute(SURFACE_MODIFIERS, Err(null_mut())), 0);

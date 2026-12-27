@@ -26,7 +26,10 @@ struct Held<P> {
     state: State,
     /// The places that it reads, while it is decoded.
     reads: BTreeSet<usize>,
-    /// The player gave the surface back. It goes as soon as nothing under way uses it.
+    /// The decoder could not read all of its data.
+    has_fault: bool,
+    /// The player gave the surface back, or a newer picture for it was refused. No other picture finds
+    /// this one, and it goes as soon as nothing under way uses it.
     is_given_back: bool,
 }
 
@@ -66,24 +69,32 @@ impl<P> Places<P> {
         self.known().map(|(_, it)| (it.surface, it.time))
     }
 
+    /// How far the surface's picture is. One that was given back counts until it is done: until then
+    /// the decoder writes to its memory.
     pub fn state(&self, surface: u32) -> Option<State> {
-        self.known()
-            .find(|(_, it)| it.surface == surface)
-            .map(|(_, it)| it.state)
+        let known = self.known().find(|(_, it)| it.surface == surface);
+        let known = known.map(|(_, it)| it.state);
+        known.or(self.written(surface).map(|_| State::Decoding))
     }
 
     /// The picture under way that is decoded into this surface.
     pub fn written(&self, surface: u32) -> Option<u64> {
-        let (_, it) = self.known().find(|(_, it)| it.surface == surface)?;
-        (it.state == State::Decoding).then_some(it.time)
+        let mut all = self.under_way();
+        all.find(|it| it.surface == surface).map(|it| it.time)
     }
 
-    /// A picture under way that is decoded into this surface or reads it. Until it is done, nothing
-    /// else may be written there.
+    /// A picture under way that is decoded into this surface or reads it, also one that was given back.
+    /// Until it is done, nothing else may be written there.
     pub fn used(&self, surface: u32) -> Option<u64> {
-        let (place, _) = self.known().find(|(_, it)| it.surface == surface)?;
-        let read = || self.under_way().find(|it| it.reads.contains(&place));
+        let is_its = |place: &usize| self.all[*place].as_ref().is_some_and(|it| it.surface == surface);
+        let read = || self.under_way().find(|it| it.reads.iter().any(is_its));
         self.written(surface).or_else(|| Some(read()?.time))
+    }
+
+    /// The surfaces whose picture is damaged, or not there yet.
+    pub fn not_whole(&self) -> BTreeSet<u32> {
+        let all = self.known().filter(|(_, it)| it.state != State::Decoded);
+        all.map(|(_, it)| it.surface).collect()
     }
 
     pub fn is_under_way(&self, time: u64) -> bool {
@@ -122,14 +133,26 @@ impl<P> Places<P> {
             time,
             state: State::Decoding,
             reads,
+            has_fault: false,
             is_given_back: false,
         });
+    }
+
+    /// The decoder could not read all data of the picture of this time. It may say so only there, and
+    /// before or after the picture itself comes back.
+    pub fn fault(&mut self, time: u64) {
+        if let Some(held) = self.all.iter_mut().flatten().find(|it| it.time == time) {
+            held.has_fault = true;
+            if held.state == State::Decoded {
+                held.state = State::Damaged;
+            }
+        }
     }
 
     /// The decoder is done with the picture in this place. Gives its time.
     pub fn done(&mut self, place: usize, is_damaged: bool) -> Option<u64> {
         let held = self.all.get_mut(place)?.as_mut()?;
-        held.state = if is_damaged {
+        held.state = if is_damaged || held.has_fault {
             State::Damaged
         } else {
             State::Decoded
@@ -207,6 +230,45 @@ mod tests {
         places.done(second, false);
         assert!(memory.upgrade().is_none() && other.upgrade().is_none());
         assert_eq!(places.free(3, &set(&[])), Some(first));
+    }
+
+    #[test]
+    fn a_picture_that_is_given_up_is_waited_for_and_not_found() {
+        let mut places = Places::new(3);
+        let (first, _) = send(&mut places, 1, &[]);
+        // The next picture for this surface was refused while the first was under way.
+        places.give_back(1);
+        assert_eq!(places.references().count(), 0);
+        assert_eq!(
+            (places.used(1), places.state(1)),
+            (Some(1), Some(State::Decoding))
+        );
+        places.done(first, false);
+        assert_eq!((places.used(1), places.state(1)), (None, None));
+        // The same while another reads it.
+        let (first, _) = send(&mut places, 1, &[]);
+        places.done(first, false);
+        let (second, _) = send(&mut places, 2, &[1]);
+        places.give_back(1);
+        assert_eq!((places.used(1), places.state(1)), (Some(2), None));
+        assert_eq!(places.not_whole(), set(&[2]));
+        places.done(second, false);
+        assert_eq!((places.used(1), places.not_whole()), (None, set(&[])));
+    }
+
+    #[test]
+    fn a_fault_in_the_data_counts_before_and_after_the_picture() {
+        let mut places = Places::new(3);
+        let (first, _) = send(&mut places, 1, &[]);
+        places.fault(1);
+        assert_eq!(places.state(1), Some(State::Decoding));
+        places.done(first, false);
+        let (second, _) = send(&mut places, 2, &[]);
+        places.done(second, false);
+        places.fault(2);
+        let damaged = Some(State::Damaged);
+        assert_eq!((places.state(1), places.state(2)), (damaged, damaged));
+        assert_eq!(places.not_whole(), set(&[1, 2]));
     }
 
     #[test]

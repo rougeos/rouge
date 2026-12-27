@@ -92,6 +92,10 @@ impl Format for Hevc {
             .find(|it| decoder.offers(HEVC_START_CODE, *it))
             .ok_or(Refusal::Decoder("a form of HEVC's slices"))?;
         self.has_start_codes = start_code == START_CODE_ANNEX_B;
+        // A film that begins with one slice a picture would open, and fail in the middle.
+        if !self.takes_slices && !self.has_start_codes {
+            return Err(Refusal::Decoder("a way to tell where HEVC's slices begin"));
+        }
         self.film = Some(*film);
         Ok(Opening {
             ways: vec![
@@ -144,18 +148,12 @@ impl Format for Hevc {
         let with_lists = slices
             .iter()
             .find(|it| it.header.kind < SLICE_I && !it.header.is_dependent);
-        dpb.order_long_term(
-            &first.header.long_term,
-            with_lists.map_or(&[], |it| &it.sent.lists[0]),
-        );
+        dpb.order_long_term(&first.header.long_term, with_lists.map(|it| &it.sent));
         let pps = picture_set(&picture, first.header.picture_set)?;
         let decode = decode_params(&picture, &dpb, first);
 
         if self.takes_pictures && slices.len() > self.slices_at_once {
             return Err(Fault::NotOffered("as many slices in one picture"));
-        }
-        if self.takes_pictures && slices.len() > 1 && !self.takes_slices && !self.has_start_codes {
-            return Err(Fault::NotOffered("a way to tell where a slice begins"));
         }
         let prefix: &[u8] = if self.has_start_codes { &START_CODE } else { &[] };
         fits(slices.iter().map(|it| prefix.len() + it.nal.len()), self.room)?;
@@ -642,7 +640,12 @@ impl Dpb {
     /// Puts the long-term ones in the order in which the slice's header names them (7.4.7.1, 8.3.2):
     /// first those that it takes from the film's sequence, then its own. libva does not carry the
     /// sequence's. The slice's first list shows their order, unless it was changed.
-    fn order_long_term(&mut self, named: &[Named], list: &[u8]) {
+    fn order_long_term(&mut self, named: &[Named], slice: Option<&SliceParametersHevc>) {
+        // What stands after the entries in use may be left from another slice.
+        let list = slice.map_or(&[][..], |it| {
+            let last = it.num_ref_idx_l0_active_minus1 as usize;
+            it.lists[0].get(..=last).unwrap_or(&it.lists[0])
+        });
         let mut left = std::mem::take(&mut self.long_term);
         let own: Vec<u8> = named
             .iter()
@@ -1607,6 +1610,18 @@ mod tests {
             it
         })));
     }
+
+    #[test]
+    fn a_decoder_that_cannot_tell_slices_apart_is_not_opened() {
+        // Whole pictures, no list of slices, no start codes: a film may begin with one slice a
+        // picture, and fail in the middle.
+        let mut decoder = crate::recording::decoder(&ALL, 600);
+        decoder.controls.remove(&HEVC_SLICE_PARAMS);
+        let opens = |decoder: &Abilities| Hevc::default().start(decoder, &start::FILM).map(|_| ());
+        assert_eq!(opens(&decoder), Ok(()));
+        decoder.controls.get_mut(&HEVC_START_CODE).unwrap().choices = vec![START_CODE_NONE];
+        assert!(matches!(opens(&decoder), Err(Refusal::Decoder(_))));
+    }
     mod start {
         include!(concat!(env!("CARGO_MANIFEST_DIR"), "/fuzz/start/hevc.rs"));
     }
@@ -1839,11 +1854,20 @@ mod tests {
         let known = References::new(references.map(|it| (it as u32, it as u64)));
         let mut dpb = Dpb::new(&picture, &known).unwrap();
         // The slice's list names the sequence's two first, the later one before the other.
-        dpb.order_long_term(&named, &[4, 1, 3, 2, 0]);
+        let mut slice: SliceParametersHevc = zeroed();
+        slice.num_ref_idx_l0_active_minus1 = 4;
+        slice.lists[0][..5].copy_from_slice(&[4, 1, 3, 2, 0]);
+        dpb.order_long_term(&named, Some(&slice));
         assert_eq!(dpb.long_term, [4, 1, 3, 2, 0]);
+        // With one entry in use, the others say nothing.
+        let mut dpb = Dpb::new(&picture, &known).unwrap();
+        slice.num_ref_idx_l0_active_minus1 = 0;
+        slice.lists[0][..5].copy_from_slice(&[3, 4, 1, 2, 0]);
+        dpb.order_long_term(&named, Some(&slice));
+        assert_eq!(dpb.long_term, [1, 4, 3, 2, 0]);
         // Without a list they stay as they were, before the slice's own.
         let mut dpb = Dpb::new(&picture, &known).unwrap();
-        dpb.order_long_term(&named, &[]);
+        dpb.order_long_term(&named, None);
         assert_eq!(dpb.long_term, [1, 4, 3, 2, 0]);
     }
 

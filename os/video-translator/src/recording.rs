@@ -67,9 +67,11 @@ impl Recording {
             .map(|(surface, sent)| {
                 let requests = format.picture(sent, &References::new(decoded.clone()));
                 time += 1000;
-                if requests.is_ok() {
-                    decoded.insert(*surface, time);
-                }
+                // As the driver has it: after an error the surface's older picture is not found either.
+                match requests {
+                    Ok(_) => decoded.insert(*surface, time),
+                    Err(_) => decoded.remove(surface),
+                };
                 requests
             })
             .collect())

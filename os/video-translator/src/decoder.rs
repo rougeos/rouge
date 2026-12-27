@@ -1,7 +1,7 @@
 //! Finds the computer's decoder, opens it for a film, and has it make the pictures' memory.
 #![forbid(unsafe_code)]
 
-use crate::border::kernel::{sync, Layout, Mapped, Media, Memory, Side, Video};
+use crate::border::calls::{sync, Layout, Mapped, Media, Memory, Side, Video};
 use crate::border::kernel_abi::{PIX_NV12, PIX_P010};
 use crate::border::plain::Shared;
 use crate::formats::{Abilities, Film, Format, Kind, Refusal, KINDS};
@@ -48,7 +48,8 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         return Err(Refusal::Profile);
     }
     let (width, height) = (film.width, film.height);
-    let size = (width * height / 2 * 3).max(LEAST_DATA);
+    // As many bytes as the picture has when it is not compressed.
+    let size = (width * height / 2 * 3 * film.depth as u32 / 8).max(LEAST_DATA);
     let data = Layout {
         width,
         height,
@@ -148,12 +149,12 @@ fn pair(named: &str) -> Option<(PathBuf, PathBuf)> {
 }
 
 impl Decoder {
-    /// A decoder that is not there, with these profiles, for the tests of libva's calls.
+    /// A pretend decoder, for the tests. With /dev/null it is one that is not there.
     #[cfg(test)]
-    pub fn none(profiles: &[(i32, u8)]) -> Decoder {
+    pub fn at(path: &Path, profiles: &[(i32, u8)]) -> Decoder {
         Decoder {
-            video: "/dev/null".into(),
-            media: "/dev/null".into(),
+            video: path.into(),
+            media: path.into(),
             profiles: profiles.to_vec(),
         }
     }
@@ -174,6 +175,10 @@ impl Decoder {
             }
             None => (all("video"), all("media")),
         };
+        Decoder::first(videos, medias)
+    }
+
+    fn first(videos: Vec<PathBuf>, medias: Vec<PathBuf>) -> Option<Decoder> {
         videos.into_iter().find_map(|video| {
             let offered = Video::open(&video).ok()?.formats(Side::Film);
             let tried: Vec<Film> = KINDS
@@ -188,6 +193,9 @@ impl Decoder {
                     depth,
                 })
                 .collect();
+            if tried.is_empty() {
+                return None;
+            }
             medias.iter().find_map(|path| {
                 let media = Media::open(path).ok()?;
                 let opens = |film: &&Film| open(&video, Some(&media), film).is_ok();
@@ -334,6 +342,7 @@ pub struct Part {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::border::pretend::Pretend;
     use crate::border::va_abi::{PROFILE_HEVC_MAIN, PROFILE_HEVC_MAIN10};
 
     #[test]
@@ -346,6 +355,35 @@ mod tests {
         assert_eq!(whole(all.into_iter()), all);
         assert_eq!(whole(all[..2].iter().copied()), all[..1]);
         assert_eq!(whole(all[1..].iter().copied()), all[1..]);
+    }
+
+    #[test]
+    fn a_device_without_our_formats_is_asked_for_nothing_else() {
+        let camera = Pretend::new(Default::default());
+        camera.plan().pixel_formats.clear();
+        let path = || vec![camera.path.clone()];
+        assert!(Decoder::first(path(), path()).is_none());
+        assert_eq!(camera.plan().media, 0);
+    }
+
+    #[test]
+    fn ten_bits_get_more_room_than_eight() {
+        let pretend = Pretend::new(Default::default());
+        let decoder = Decoder::at(&pretend.path, &[]);
+        let room = |profile, width, height, depth| {
+            let film = Film {
+                profile,
+                width,
+                height,
+                depth,
+            };
+            // Refused for its controls, after it was asked for the room.
+            assert!(decoder.open(&film).is_err());
+            pretend.plan().asked_room
+        };
+        assert_eq!(room(PROFILE_HEVC_MAIN, 1920, 1080, 8), 1920 * 1080 * 3 / 2);
+        assert_eq!(room(PROFILE_HEVC_MAIN10, 1920, 1080, 10), 1920 * 1080 * 15 / 8);
+        assert_eq!(room(PROFILE_HEVC_MAIN10, 128, 128, 10), LEAST_DATA);
     }
 
     #[test]
