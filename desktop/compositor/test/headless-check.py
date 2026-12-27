@@ -30726,7 +30726,7 @@ STEP_SECONDS = {
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
     # T1116: on a hosted arm64 runner (gh-52052862449), pixman and gles.
-    "window_exit": (40, 42), "window_enter": (45, 44),
+    "window_exit": (41, 43), "window_enter": (33, 32), "row_windows": (23, 25),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
