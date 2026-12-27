@@ -335,6 +335,9 @@ fn picture_set(picture: &PictureParametersHevc) -> Result<HevcPps, Fault> {
                     || picture.pps_tc_offset_div2 != 0,
                 HEVC_PPS_DEBLOCKING_FILTER_CONTROL_PRESENT,
             ),
+            // What the film means where it has no tiles and so does not say (7.4.3.3.1). With tiles,
+            // libva gives each one's size, which holds for both ways.
+            (!has_tiles, HEVC_PPS_UNIFORM_SPACING),
         ]),
         ..Default::default()
     };
@@ -444,6 +447,11 @@ impl Dpb {
                 ..Default::default()
             });
         }
+        // A film tells its short-term references from the nearest to the farthest (7.4.8), and
+        // libva's list has lost that order. The long-term ones stay as the player listed them.
+        let order = |place: &u8| dpb.entries[*place as usize].pic_order_cnt_val;
+        dpb.before.sort_by_key(|it| std::cmp::Reverse(order(it)));
+        dpb.after.sort_by_key(order);
         Ok(dpb)
     }
 
@@ -504,6 +512,10 @@ impl<'a> SentSlice<'a> {
             .checked_add(sent.slice_data_size as usize)
             .and_then(|to| slice.data.get(from..to))
             .ok_or(Fault::Broken("a slice outside its data"))?;
+        // Players leave the zeros that a film may put before the next start code; a unit itself
+        // never ends with one (7.4.2).
+        let end = nal.iter().rposition(|it| *it != 0).map_or(0, |last| last + 1);
+        let nal = &nal[..end];
         let header = Header::read(nal, picture, dpb.used())?;
         Ok(SentSlice { sent, nal, header })
     }
@@ -975,10 +987,76 @@ mod tests {
             dpb.entries.iter().map(|it| it.timestamp).collect::<Vec<_>>(),
             [700, 800, 800]
         );
-        assert_eq!(dpb.before, [0, 1, 2]);
+        // From the nearest to the farthest, wherever the player listed them.
+        assert_eq!(dpb.before, [2, 1, 0]);
         assert_eq!(
             Dpb::new(&picture, &References::default()).err(),
             Some(Fault::Reference)
         );
+    }
+
+    fn listed(pictures: &[(u32, i32, u32)]) -> PictureParametersHevc {
+        let mut picture = film(64, 64);
+        for it in &mut picture.references {
+            it.surface = INVALID_SURFACE;
+        }
+        for (to, (surface, order_count, flags)) in picture.references.iter_mut().zip(pictures) {
+            *to = PictureHevc {
+                surface: *surface,
+                order_count: *order_count,
+                flags: *flags,
+                reserved: [0; 4],
+            };
+        }
+        picture
+    }
+
+    #[test]
+    fn earlier_references_go_from_the_nearest_to_the_farthest() {
+        let before = PICTURE_HEVC_RPS_ST_CURR_BEFORE;
+        let picture = listed(&[(1, 0, before), (2, 3, before), (3, 2, before)]);
+        let references = References::new([(1, 10), (2, 20), (3, 30)]);
+        assert_eq!(Dpb::new(&picture, &references).unwrap().before, [1, 2, 0]);
+    }
+
+    #[test]
+    fn later_references_go_from_the_nearest_to_the_farthest() {
+        let after = PICTURE_HEVC_RPS_ST_CURR_AFTER;
+        let picture = listed(&[(1, 8, after), (2, 5, after), (3, 6, after)]);
+        let references = References::new([(1, 10), (2, 20), (3, 30)]);
+        assert_eq!(Dpb::new(&picture, &references).unwrap().after, [1, 2, 0]);
+    }
+
+    #[test]
+    fn a_film_without_tiles_is_evenly_spaced() {
+        let mut picture = film(640, 480);
+        let spacing = |it: &PictureParametersHevc| picture_set(it).unwrap().flags & HEVC_PPS_UNIFORM_SPACING;
+        assert_eq!(spacing(&picture), HEVC_PPS_UNIFORM_SPACING);
+        picture.pic_fields |= 1 << 14;
+        assert_eq!(spacing(&picture), 0);
+    }
+
+    #[test]
+    fn zeros_after_a_slice_are_not_part_of_it() {
+        let picture = listed(&[]);
+        let dpb = Dpb::new(&picture, &References::default()).unwrap();
+        // First slice of an IDR picture: keeps the earlier ones, parameter set 0, I, no quantizer
+        // change. Then its data.
+        let start = Writer::default().bits(0, 1).bits(20, 6).bits(0, 6).bits(1, 3);
+        let mut nal = start.bits(1, 1).bits(0, 1).golomb(0).golomb(2).golomb(0).end();
+        nal.extend([0x12, 0, 0x80]);
+        let size = nal.len();
+        let sent = |data: Vec<u8>| {
+            // Its first field is the size of the data.
+            let mut parameters = vec![0; std::mem::size_of::<SliceParametersHevc>()];
+            parameters[..4].copy_from_slice(&(data.len() as u32).to_le_bytes());
+            Slice { parameters, data }
+        };
+        for zeros in 0..3 {
+            nal.resize(size + zeros, 0);
+            let slice = sent(nal.clone());
+            assert_eq!(SentSlice::new(&slice, &picture, &dpb).unwrap().nal.len(), size);
+        }
+        assert!(SentSlice::new(&sent(vec![0; 8]), &picture, &dpb).is_err());
     }
 }

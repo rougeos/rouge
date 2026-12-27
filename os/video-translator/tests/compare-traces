@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Compares what two programs gave the kernel's virtual decoder for the same
+HEVC film (tests/virtual-decoder).
+
+Both must mean the same; they need not write the same. The list of earlier
+pictures may be in any order, so an index into it is replaced by the order
+count of the picture it stands for, and what lies behind a list's end is left
+out. A field that may differ is in MAY_DIFFER, with the reason.
+
+Usage: compare-traces OURS THEIRS
+Exit status: 0 the same but for MAY_DIFFER; 1 different, or nothing to compare.
+"""
+import collections
+import re
+import sys
+
+NOT_IN_LIBVA = "libva does not carry it; it is for the order of display, which the player keeps"
+MAY_DIFFER = {
+    "sps_max_num_reorder_pics": NOT_IN_LIBVA + ". Given: the most there can be",
+    "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
+}
+HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
+FIELD = re.compile(r"^\s*(\w+)[ :=]+(.*?)\s*$")
+
+
+def events(path):
+    """Each event as its name and its fields, in order."""
+    found = []
+    for line in open(path, errors="replace"):
+        head = HEAD.match(line)
+        if head:
+            found.append((head[1], {}))
+            line = head[2]
+        field = FIELD.match(line)
+        if field and found:
+            found[-1][1][field[1]] = field[2]
+    return found
+
+
+def pictures(path):
+    """The events of each picture: a picture starts with its sequence."""
+    all_of_them = []
+    for name, fields in events(path):
+        if name.endswith("_sps"):
+            all_of_them.append([])
+        if all_of_them:
+            all_of_them[-1].append((name, fields))
+    return all_of_them
+
+
+def numbers(text):
+    return [int(it, 0) for it in re.findall(r"-?0x[0-9a-fA-F]+|-?\d+", text)]
+
+
+def meaning(picture):
+    """The picture's fields as (event, its place, field) -> value, without what is only form."""
+    known = [fields for name, fields in picture if name.endswith("dpb_entry")]
+    order = [int(it.get("pic_order_cnt_val", "0"), 0) for it in known]
+    decode = next((fields for name, fields in picture if name.endswith("decode_params")), {})
+    active = int(decode.get("num_active_dpb_entries", "0"), 0)
+
+    def shown(indexes):
+        return [order[it] if it < min(active, len(order)) else f"none ({it})" for it in indexes]
+
+    out, places = {}, collections.Counter()
+    for name, fields in picture:
+        if name.endswith("dpb_entry"):
+            continue
+        place = places[name]
+        places[name] += 1
+        for field, value in fields.items():
+            if field.startswith("poc_"):
+                value = shown(numbers(value)[: int(decode.get("num_" + field, "0"), 0)])
+            elif field.startswith("ref_idx_l"):
+                kind = fields.get("slice_type", "")
+                in_use = "I" not in kind and kind != "2" and not (field.endswith("1") and ("P" in kind or kind == "1"))
+                last = int(fields.get(f"num_{field}_active_minus1", "0"), 0)
+                value = shown(numbers(value)[: last + 1]) if in_use else "not in use"
+            elif "timestamp" in field:
+                continue
+            out[name, place, field] = str(value)
+    entries = [(it.get("pic_order_cnt_val"), it.get("flags"), it.get("field_pic")) for it in known[:active]]
+    out["the earlier pictures", 0, "all"] = str(sorted(entries, key=str))
+    return out
+
+
+def main(ours, theirs):
+    ours, theirs = pictures(ours), pictures(theirs)
+    print(f"pictures: {len(ours)} of ours, {len(theirs)} of theirs")
+    if not ours or len(ours) != len(theirs):
+        return 1
+    compared, different = collections.Counter(), collections.defaultdict(list)
+    for at, (one, other) in enumerate(zip(ours, theirs)):
+        one, other = meaning(one), meaning(other)
+        for key in sorted(one.keys() | other.keys()):
+            name = (key[0], key[2])
+            compared[name] += 1
+            if one.get(key) != other.get(key):
+                different[name].append((at, one.get(key), other.get(key)))
+    print(f"fields: {len(compared)}, compared {sum(compared.values())} times")
+    wrong = 0
+    for (event, field), cases in sorted(different.items()):
+        reason = MAY_DIFFER.get(field)
+        wrong += reason is None
+        at, one, other = cases[0]
+        print(f"{'may differ' if reason else 'DIFFERENT'}: {event} {field}, {len(cases)} times")
+        print(f"    {reason}" if reason else f"    picture {at}: ours {str(one)[:300]}\n    theirs {str(other)[:300]}")
+    print("the same" if not wrong else f"{wrong} fields differ")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    sys.exit(main(*sys.argv[1:]))
