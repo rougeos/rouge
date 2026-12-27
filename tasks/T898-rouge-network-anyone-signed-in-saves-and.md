@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T01:57Z
+updated: 2026-12-27T02:11Z
 parent: T197
 ---
 
@@ -36,3 +36,19 @@ The setup user of a new computer uses the same service (T863).
   - Our service's own account can save a network, change it and forget it without ever being able to ask for its password: the bus refuses that one call to it as well, and a change keeps the password.
   - A network can be tried in memory and saved to the disk afterwards, without sending the password a second time.
   - Not tried: anything with a radio. How a wrong password shows (WPA2, WPA3) is the first test of the first stage.
+- 2026-12-27T02:03Z The design and the interface are written and wait for the coordinator, then for the desktop and the apps. Nothing is built, committed or pushed.
+  - A file says how things are; nine calls do the rest; a network is saved once it has been joined.
+  - Who may: the person at the screen and the setup, outside a sandbox. Nothing asks for an administrator.
+  - NetworkManager is reached by our service alone. The update service, which asks it whether data is counted, has to read our file instead.
+  - Four stages, tests NW4 to NW15. The first stage makes the menu work: the state, the list, joining, leaving, on and off.
+  - Three questions for the owner, each with a recommendation; none holds up the first stage.
+- 2026-12-27T02:03Z Tried again with four of NetworkManager's 17 rights only: saving, changing and forgetting work, and the password stays closed to our own service.
+  - Not known until there is a radio: how a wrong password shows, with WPA3 above all; whether leaving a network keeps the computer off it; how fast the old network is back after a failed join.
+- 2026-12-27T02:08Z The design and the interface are read and accepted by the coordinator, and are with Kit and Apps.
+  - The rules that close NetworkManager to every account land with T897 already, not with stage 1.
+  - To hold for good: a password that is kept is used only for the name and the kind of security it was typed for. Another name or kind is a new network, with the password typed again.
+  - That only the person at the screen may change networks is narrower than D112. It goes to the owner with the three questions.
+- 2026-12-27T02:11Z Apps: the first stage fits. Three requests, all taken: a revision never repeats within one start of the computer; joining a saved network with a new password says when that password could not be kept; the file never runs behind an answer already given.
+  - The build of stage 1 starts with the tests on virtual radios: how a wrong password shows comes first.
+- 2026-12-27T02:11Z The design is accepted by the coordinator and stage 1 is to be built. First a test bed with virtual radios, which has to answer three questions before the rest is written: how a wrong password shows, what leaving a network does, how fast the old network is back.
+  - The rules that close NetworkManager land with T897.

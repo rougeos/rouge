@@ -1,0 +1,41 @@
+---
+id: T1910
+title: Apps: how many would break without a Home of their own, measured
+status: in-progress
+owner: t807-apps-service
+area: os
+created: 2026-12-27
+updated: 2026-12-27T02:09Z
+parent: T1071
+---
+
+## Goal
+
+Say with numbers what each of the two ways would do to the apps people use: refusing to write in the stand-in Home, and a Home of the app's own on the disk.
+
+The owner, 2026-12-27, answering T1082: "Let's start with the more strict approach, and we'll then do more research to evaluate how many apps actually break and whether we need to relax it to the per-app home approach. Other apps that might benefit of the per-app home are all the apps that try to write to "~/.myapp" type folders. These I would rather they write within their own per-app home than in the real user's home anyway. Can you do some research on the impact of this? That might sway me to do per-app home from the start."
+
+Two halves:
+- What the apps say of themselves: the permissions of all apps in the largest catalogue.
+- What they do: the most used free apps started on hosted machines, each with the Home of today, with one that refuses, and with one of the app's own.
+
+The base makes the measurement. Apps looks at what it means for Files, for removing an app and for storage.
+
+## Done when
+
+- [x] Counted: how many apps declare a folder of their own in the Home, or ask for the whole Home, among all and among the most used
+- [ ] Measured on x86_64, with the most used free apps: which start, which open a window, and which write outside their own folders, with each of the three Homes
+- [ ] A page of at most one screen for the owner, with the numbers, a recommendation and what each way costs
+
+## Log
+
+- 2026-12-27T02:08Z Counted from the permissions that the 4,224 apps on Flathub ask for:
+  - Of the 100 most used, 15 declare folders of their own in the Home that must stay (`.mozilla`, `.thunderbird`, `.minecraft`, `.vscode-oss`), 18 name hidden folders of the person's Home, and 36 want to write in the whole Home. 31 ask for nothing there.
+  - Of all 4,224: 352 (8 %) declare folders that must stay, 199 (5 %) name hidden folders, 976 (23 %) want the whole Home, 2,636 (62 %) ask for nothing.
+  - Folders that an app declares as its own are on the disk already, with either way. What nobody knows from this: which of the others write in the Home without saying so.
+- 2026-12-27T02:08Z checked: Counted: how many apps declare a folder of their own in the Home, or ask for the whole Home, among all and among the most used
+- 2026-12-27T02:08Z started
+- 2026-12-27T02:09Z What each way means for a person, from Apps:
+  - Refusing: a save that fails must leave the work open, so that another folder can be chosen. Files never hears of it and cannot help.
+  - A Home of its own: a folder apart in the app's storage. It stays when only the app is removed, and Files can show it. Removing the app with its data warns that documents may go too. Settings counts it once, as app data.
+  - Its cost: large downloads and leftovers stay, and settings cannot be told from documents for certain.

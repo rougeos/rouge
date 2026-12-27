@@ -258,6 +258,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D432](D432-a-person-links-an-app-and-a-server-in-each-environment.md) | An app is linked to a dev environment only by the person, and each environment runs a server for our own terminal | decided | 2026-12-27 |
 | [D433](D433-organizations-set-up-and-manage-computers-easily.md) | Setting up and managing the computers of a company or a school is very easy | decided | 2026-12-27 |
 | [D434](D434-rich-parental-controls.md) | Rich parental controls for accounts that are not administrators | decided | 2026-12-27 |
+| [D435](D435-an-environments-programs-never-read-the-clipboard.md) | A program in a dev environment never reads what was copied by itself; an app with a window pastes after a press | decided | 2026-12-27 |
 
 ### App state and integrations
 

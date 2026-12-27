@@ -5,9 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:49Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T02:12Z
 ---
 
 ## Goal
@@ -55,9 +53,13 @@ Nothing is built yet.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T02:11Z option 2: Never. Nothing to answer, but such an editor's own paste key and such scripts get nothing.; Wait... it's fine if it doesn't work for scripts, for graphical apps should still work like other apps, where they can paste after user interaction.
+
 ## Done when
 
-- [ ] What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
+- [x] What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
 - [ ] Tried in a real dev environment: Neovim, tmux and a script copy and paste, and none of them hangs when it cannot
 - [ ] A dev environment with no wish for windows has no Wayland socket, or the reason it has one is written down
 
@@ -90,3 +92,10 @@ Lean: 1
   - A command run by su -, and sudo inside tmux, copy nothing and end with a message.
   - The owner's question is written and goes to the inbox once both coordinators have read it.
 - 2026-12-26T10:49Z asked: May a program in a dev environment read what you last copied, when you have not pasted it yourself? Your own copy and paste in Terminal always work. As proposed, programs there may also copy without asking. This is only about a program that reads by itself, such as an editor with a paste key of its own, or a script. What you copied may be a password or a private message, from any app. A yes for your editor is also a yes for every package installed in that environment. Whatever you choose, it works only in the session you are typing in, right after you press a key, and never for what a password manager marked as a password. iTerm2 and Ghostty ask, Windows Terminal does not allow it, and VS Code allows it without asking. Nothing is built yet. (1: Ask me once for each environment, and keep the answer: "Let programs in work read what you copy?" It can be changed in Settings. The cost is one question.; 2: Never. Nothing to answer, but such an editor's own paste key and such scripts get nothing.; 3: Always, without asking. Everything works at once, and any package there can read what you copied while you type.)
+- 2026-12-27T02:11Z answered: option 2 (Never. Nothing to answer, but such an editor's own paste key and such scripts get nothing.); Wait... it's fine if it doesn't work for scripts, for graphical apps should still work like other apps, where they can paste after user interaction.
+- 2026-12-27T02:12Z The owner chose "never", and added: "Wait... it's fine if it doesn't work for scripts, for graphical apps should still work like other apps, where they can paste after user interaction." Recorded as D435.
+  - The person's own paste in Terminal always works, and programs may copy.
+  - A program or a script that asks for what was copied gets nothing, at once and never in silence, because Neovim waits ten seconds for an answer that does not come.
+  - An app with a window pastes as every app does, right after a press in it (D247): one that is linked to the environment, and later a window opened from inside it.
+  - The page on the desktop's branch changes with it: no question, no switch in Settings, and the reading half of our small tools ends with a message.
+- 2026-12-27T02:12Z checked: What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
