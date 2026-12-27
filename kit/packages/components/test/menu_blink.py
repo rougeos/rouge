@@ -101,7 +101,8 @@ def place(work, surfaces):
         def choose_by_keyboard(submenu=False, first=False):
             """Opened by the keyboard, so that the trigger has the focus the menu gives back, and its
             second row chosen. (Space presses a button; Return is the default button's.) Returns with
-            the window holding the keyboard again, and what was said before the choice."""
+            the window holding the keyboard again (not after `first`, whose popover takes it), and what was
+            said before the choice."""
             for _ in range(4):
                 if "focused" in (find(a.tree(), "edge").get("states") or []):
                     break
@@ -121,7 +122,7 @@ def place(work, surfaces):
                 time.sleep(0.5)
             n, back = len(said()), has_back() if surfaces else 0
             o.key(ctl, ENTER)
-            if surfaces and not wait_for(lambda: has_back() > back, 2, 0.002):
+            if surfaces and not first and not wait_for(lambda: has_back() > back, 2, 0.002):
                 raise RuntimeError("the window did not get the keyboard back")
             return n
 
@@ -176,7 +177,10 @@ def place(work, surfaces):
         o.key(ctl, KEY_A)
         got = did(n)
         check(f"menu-blink.{path}.popover", got == ["chose one", "named a"], f"said {got}")
-        closed()
+        o.key(ctl, o.ESC)
+        if not wait_for(lambda: not opened() if surfaces else find(a.tree(), "naming") is None, 3):
+            raise RuntimeError("the popover did not close")
+        time.sleep(0.5)
 
         open_menu()
         o.key(ctl, DOWN)
