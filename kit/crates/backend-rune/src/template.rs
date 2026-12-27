@@ -163,7 +163,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     // A list whose rows are put in order by dragging (reorder.rs), and the drag it shows.
     let is_reorderable = data.reorder_fields.is_some();
     let dragged = crate::reorder::drawn(h, id, est);
-    let gen_ = crate::reorder::generation(id);
+    let drag_revision = if is_reorderable { crate::reorder::revision() } else { 0 };
     let held = dragged.as_ref().map(|d| d.block.clone());
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
@@ -205,7 +205,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                 }
             },
         )
-        .virtual_rows_version(ver ^ (gen_ << 40));
+        .virtual_rows_version(ver ^ (drag_revision << 40));
     // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
     // rows that do not count are looked for when it first does.
     let rows = if data.counted_field.is_some() {

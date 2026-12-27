@@ -5,7 +5,7 @@
 //! Where it would go is `kit_core::reorder`; the gesture, the parts drawn and the edge scrolling are
 //! set on the list in template.rs.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use kit_core::NodeId;
@@ -41,15 +41,19 @@ struct Held {
     copy: Live<[f32; 2]>,
 }
 
-#[derive(Default)]
-struct List {
-    /// Moves when which rows are dimmed or closed changes, so that the rows are built again.
-    generation: u64,
-    held: Option<Held>,
+thread_local! {
+    static LISTS: RefCell<HashMap<NodeId, Held>> = RefCell::new(HashMap::new());
+    static REVISION: Cell<u64> = const { Cell::new(0) };
 }
 
-thread_local! {
-    static LISTS: RefCell<HashMap<NodeId, List>> = RefCell::new(HashMap::new());
+/// Moves whenever what a list draws of a drag changes, but for the copy's place. A drag changes no
+/// node of the tree, so what is built from the tree is reused until this moves (view.rs).
+pub(crate) fn revision() -> u64 {
+    REVISION.get()
+}
+
+fn redraw() {
+    REVISION.set(REVISION.get() + 1);
 }
 
 /// What the list draws of a drag.
@@ -89,28 +93,22 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
     let Some(rows) = rows(h, id) else { return };
     LISTS.with(|lists| {
         let mut lists = lists.borrow_mut();
-        let list = lists.entry(id).or_default();
         match d.phase {
             Phase::Down => {
-                // A press on what does not move is nothing to this.
-                list.held = taken(&rows, row_height, d.y).map(|block| Held {
-                    block: block.to_string(),
-                    press_y: d.y,
-                    y: d.y,
-                    is_moving: false,
-                    is_inside: true,
-                    waiting: None,
-                    copy: Live::new([0.0, 0.0]),
-                });
-                if list.held.is_some() {
-                    // Numbered as a drag's inputs are, so that its delay and frames are measured
-                    // (drags.rs).
-                    crate::drags::input(id, "down", d.time());
-                }
                 tx.live_only();
+                // A press on what does not move is nothing to this.
+                let Some(block) = taken(&rows, row_height, d.y) else {
+                    lists.remove(&id);
+                    return;
+                };
+                let held = Held { block: block.to_string(), press_y: d.y, y: d.y, is_moving: false, is_inside: true, waiting: None, copy: Live::new([0.0, 0.0]) };
+                lists.insert(id, held);
+                // Numbered as a drag's inputs are, so that its delay and frames are measured
+                // (drags.rs).
+                crate::drags::input(id, "down", d.time());
             }
             Phase::Move => {
-                let Some(held) = list.held.as_mut().filter(|held| held.waiting.is_none()) else { return tx.live_only() };
+                let Some(held) = lists.get_mut(&id).filter(|held| held.waiting.is_none()) else { return tx.live_only() };
                 if !held.is_moving && d.dx.abs() <= THRESHOLD && d.dy.abs() <= THRESHOLD {
                     return tx.live_only();
                 }
@@ -122,19 +120,18 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
                 if let Some(top) = copy_top(&rows, row_height, held) {
                     held.copy.snap([0.0, top]);
                 }
-                let after = placed(&rows, row_height, held);
                 crate::drags::followed(crate::drags::input(id, "move", d.time()));
-                if is_start {
-                    list.generation += 1;
-                } else if before == after {
+                if is_start || before != placed(&rows, row_height, held) {
+                    redraw();
+                } else {
                     tx.live_only();
                 }
             }
             Phase::Up => {
-                let Some(held) = list.held.as_mut().filter(|held| held.waiting.is_none()) else { return tx.live_only() };
+                let Some(held) = lists.get_mut(&id).filter(|held| held.waiting.is_none()) else { return tx.live_only() };
                 let n = crate::drags::input(id, "up", d.time());
                 if !held.is_moving {
-                    list.held = None;
+                    lists.remove(&id);
                     return tx.live_only();
                 }
                 let to = if d.cancelled() { None } else { placed(&rows, row_height, held).filter(|p| !p.is_own) };
@@ -144,8 +141,8 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
                         crate::emit(Event::Reorder { id, key: held.block.clone(), before: to.before, input: n });
                     }
                     None => {
-                        list.held = None;
-                        list.generation += 1;
+                        lists.remove(&id);
+                        redraw();
                     }
                 }
             }
@@ -156,7 +153,7 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
 pub(crate) fn drawn(h: &Host, id: NodeId, row_height: f32) -> Option<Drawn> {
     LISTS.with(|lists| {
         let lists = lists.borrow();
-        let held = lists.get(&id)?.held.as_ref().filter(|held| held.is_moving)?;
+        let held = lists.get(&id).filter(|held| held.is_moving)?;
         let rows = rows(h, id)?;
         // Records can change under a held row: its key decides whether it is still there.
         rows.iter().find(|r| r.block == held.block)?;
@@ -176,18 +173,14 @@ pub(crate) fn part(h: &Host, id: NodeId, i: usize, block: &str) -> Option<Part> 
     (of == block).then_some(Part::Under)
 }
 
-pub(crate) fn generation(id: NodeId) -> u64 {
-    LISTS.with(|lists| lists.borrow().get(&id).map_or(0, |l| l.generation))
-}
-
 /// The interface thread applied a batch that answers input `n`: the list is in the app's order.
 pub(crate) fn answered(n: u64) {
     LISTS.with(|lists| {
-        for list in lists.borrow_mut().values_mut() {
-            if list.held.as_ref().and_then(|held| held.waiting).is_some_and(|w| n >= w) {
-                list.held = None;
-                list.generation += 1;
-            }
+        let mut lists = lists.borrow_mut();
+        let count = lists.len();
+        lists.retain(|_, held| held.waiting.is_none_or(|w| n < w));
+        if lists.len() != count {
+            redraw();
         }
     });
 }

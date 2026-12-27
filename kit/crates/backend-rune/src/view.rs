@@ -126,6 +126,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
+        // A list's rows are being dragged (reorder.rs).
+        ver = mix(ver, crate::reorder::revision());
         // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
         ver = mix(ver, crate::motion_reduced::revision(h));
         ver = mix(ver, row_root as u64);
