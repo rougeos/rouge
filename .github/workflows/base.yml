@@ -2197,7 +2197,7 @@ jobs:
         for v in $PRODUCTS; do
           usr=$(sudo podman run --rm --network none localhost/$v:$arch du -xsm /usr | cut -f1)
           python3 -I os/tools/image-size-check check --limits os/files/image-size-limits --image $v --arch $arch --usr "$usr" \
-            --manifest out/packed-$v.json --elements out/layerkeep-own-$v-$arch.txt --before /tmp/before/layerkeep-own-$v-$arch.txt \
+            --manifest out/packed-$v.json --elements out/layerkeep-own-$v-$arch.txt --before /tmp/before/layerkeep-own-$v-$arch.txt ${run:+--before-run "$run"} \
             | tee -a out/image-$arch.txt || failed=1
         done
         [ -z "$failed" ] || exit 1

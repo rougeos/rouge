@@ -10,12 +10,13 @@
 # message says why. The new figure is the one the red lint job printed, plus
 # no more room than below. A line is lowered the same way after the image got
 # smaller. Room when a line is written: usr about 4 %, packed 3 %.
-# The figures when these lines were written, from run 52137630734 (main's image
-# of 2026-12-27): usr 2997, 3565 and 3495; packed 1154577202, 1317839598 and
-# 1465365217. The 3100 of rouge on x86_64 is the review's (T2098).
-usr     rouge         x86_64   3100
-packed  rouge         x86_64   1189000000
-usr     rouge-nvidia  x86_64   3710
-packed  rouge-nvidia  x86_64   1357000000
-usr     rouge         aarch64  3620
-packed  rouge         aarch64  1509000000
+# The figures when these lines were written, from run 52154152190, the first
+# image with noto-fonts and noto-cjk (the first release's languages, D262):
+# usr 3196, 3763 and 3693; packed 1260454491, 1423717172 and 1571232888.
+# The review's 3100 MB for rouge on x86_64 (T2098) is passed by those fonts.
+usr     rouge         x86_64   3320
+packed  rouge         x86_64   1298000000
+usr     rouge-nvidia  x86_64   3910
+packed  rouge-nvidia  x86_64   1466000000
+usr     rouge         aarch64  3840
+packed  rouge         aarch64  1618000000

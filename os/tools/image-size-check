@@ -3,7 +3,8 @@
 os/files/image-size-limits. The lint jobs run it on each product image.
 
     os/tools/image-size-check check --limits FILE --image NAME --arch ARCH \\
-        --usr MB --manifest MANIFEST.json --elements LIST [--before LIST]
+        --usr MB --manifest MANIFEST.json --elements LIST \\
+        [--before LIST --before-run RUN]
     os/tools/image-size-check self-test
 
 MB is /usr as `du -xsm` counts it. MANIFEST is the image's manifest with its
@@ -11,7 +12,8 @@ layers compressed as they are published (os/tools/load-image,
 PACKED_MANIFEST); their sizes are added up. Both figures are printed, each
 against its line `usr|packed NAME ARCH LIMIT`. Over a limit, or with no line:
 exit 1, after the ten largest growths by element against --before, or, with no
-list to compare with, the ten largest elements. LIST is layerkeep's list of
+list to compare with, the ten largest elements. RUN is the run of main the
+--before list is from, named beside what is said of it. LIST is layerkeep's list of
 the elements with a layer of their own, a line "BYTES single:ELEMENT"
 (layerkeep-own-*.txt in the lint report).
 """
@@ -66,22 +68,23 @@ def elements(path):
     return out or None
 
 
-def largest(now, before):
-    """The lines that say where the size is."""
+def largest(now, before, run=None):
+    """The lines that say where the size is. RUN: main's run that BEFORE is from."""
+    since = f"main's run {run}" if run else "main's newest green run"
     if now is None:
         return ["  no list of elements"]
     if before is not None:
         grown = sorted(((size - before.get(e, 0), e) for e, size in now.items() if size > before.get(e, 0)), reverse=True)
         if grown:
-            return ["  the largest growths by element since main's newest green run:"] + [
-                f"  {d / 1e6:+9.1f} MB  {e}" + ("" if e in before else "  (not in that list)") for d, e in grown[:10]]
-        head = "  no element with a layer of its own grew since main's newest green run; the largest:"
+            return [f"  the largest growths by element since {since}:"] + [
+                f"  {d / 1e6:+9.1f} MB  {e}" + ("" if e in before else f"  (not in the list of {since})") for d, e in grown[:10]]
+        head = f"  no element with a layer of its own grew since {since}; the largest:"
     else:
         head = "  no list of main's to compare with; the largest elements:"
     return [head] + [f"  {s / 1e6:9.1f} MB  {e}" for s, e in sorted(((s, e) for e, s in now.items()), reverse=True)[:10]]
 
 
-def check(table, image, arch, figures, now, before):
+def check(table, image, arch, figures, now, before, run=None):
     """(the lines to print, whether all is well)."""
     out, well = [], True
     for kind, figure in figures.items():
@@ -96,7 +99,7 @@ def check(table, image, arch, figures, now, before):
             continue
         well = False
     if not well:
-        out += largest(now, before)
+        out += largest(now, before, run)
     return out, well
 
 
@@ -126,8 +129,10 @@ def self_test():
         expect("under, and at, the limits", check(table, "rouge", "x86_64", under, now, before),
                "within the limit of 3100 MB", "within the limit of 1000 bytes", well=True)
         expect("over, with main's list", check(table, "rouge", "x86_64", {"usr": 3101, "packed": 1000}, now, before),
-               "3101 MB: OVER the limit of 3100 MB by 1", "+300.0 MB  a.bst", "+90.0 MB  new.bst  (not in that list)",
+               "3101 MB: OVER the limit of 3100 MB by 1", "+300.0 MB  a.bst", "+90.0 MB  new.bst  (not in the list of main's newest green run)",
                well=False)
+        expect("the run compared with is named", check(table, "rouge", "x86_64", {"usr": 3101, "packed": 1000}, now, before, "123"),
+               "since main's run 123:", "new.bst  (not in the list of main's run 123)", well=False)
         expect("over, with no list", check(table, "rouge", "x86_64", {"usr": 1, "packed": 1001}, now, None),
                "1001 bytes: OVER", "no list of main's", "500.0 MB  a.bst", well=False)
         del table[("packed", "rouge", "x86_64")]
@@ -163,12 +168,13 @@ def main(a):
         return self_test()
     opts = dict(zip(a[1::2], a[2::2]))
     need = {"--limits", "--image", "--arch", "--usr", "--manifest", "--elements"}
-    if a[:1] != ["check"] or len(a) % 2 == 0 or not need <= set(opts) or set(opts) - need - {"--before"} or not opts["--usr"].isdigit():
+    if a[:1] != ["check"] or len(a) % 2 == 0 or not need <= set(opts) or set(opts) - need - {"--before", "--before-run"} or not opts["--usr"].isdigit():
         print(__doc__, file=sys.stderr)
         return 2
     out, well = check(limits(opts["--limits"]), opts["--image"], opts["--arch"],
                       {"usr": int(opts["--usr"]), "packed": packed(opts["--manifest"])},
-                      elements(opts["--elements"]), elements(opts.get("--before")))
+                      elements(opts["--elements"]), elements(opts.get("--before")),
+                      opts.get("--before-run"))
     print("\n".join(out))
     return 0 if well else 1
 
