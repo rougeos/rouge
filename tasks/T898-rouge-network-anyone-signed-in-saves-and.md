@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T03:06Z
+updated: 2026-12-27T04:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -97,3 +97,7 @@ Lean: 1
   - 117 of its tests pass on the build machine, one of them new. Not pushed.
 - 2026-12-27T02:58Z The service's skeleton is read and accepted: the socket and who may call, the messages, the file, the locked unit. It waits in the branch for the part that joins networks, which comes after the trial with virtual radios.
 - 2026-12-27T03:06Z asked: Wi-Fi: four small rules. Shall we take all four as recommended? They are about saved networks and the Wi-Fi switch, which belong to the whole computer and not to one account. The Wi-Fi menu is being built now and none of these holds it up. a) Who may forget a saved network? It is then gone for everybody. Recommended: anyone who uses the computer, since anyone may also add one. The other way is administrators only: then a child cannot throw out the home network, but nobody else can tidy up. b) If somebody turns Wi-Fi off, is it still off after a restart? Recommended: yes, also for the next person who signs in. The other way is that each start turns it on again. c) Does each network see a different address of this computer? Every network card has a fixed number, by which shops and airports can recognize a computer from place to place. Recommended: yes, a made-up number for each network, as phones do. A router that only lets listed devices in then needs the new number once. d) Who may change networks at all? You said earlier that any signed-in user joins networks. Recommended: a little narrower, only the person whose session is on the screen, administrator or not. Somebody signed in in the background, or connected from another computer, cannot switch the network under the person who sits there. (1: All four as recommended (Recommended); 2: I answer point by point)
+- 2026-12-27T04:29Z The first radio run has ended (52044692863). A wrong password is told with certainty, with WPA2, WPA3 and both: the Wi-Fi program has a message of its own for it.
+  - Leave holds with the network in range and when its base station goes and comes back. A password that was changed at the router is noticed after 22 to 25 seconds.
+  - Three cases broke off by faults of the test, the way back to the old network among them. They are repaired, and only the radio test runs again on the same image (52056953676), with a base station that lets nobody in beside it.
+  - The part that joins networks is begun; the skeleton is accepted and pushed.

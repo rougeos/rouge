@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:12Z
+updated: 2026-12-27T04:31Z
 parent: T1071
 ---
 
@@ -58,3 +58,9 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - All 17 groups run now, six at a time.
 - 2026-12-27T04:12Z All 17 groups were started before the session restarted; none is missing. Twelve have ended and their results are here (120 apps). The last five run on their hosted machines: gh-52054721251, gh-52054728481, gh-52054738846, gh-52054749487, gh-52054758646.
   - The results of the twelve are read meanwhile.
+- 2026-12-27T04:30Z All 165 apps are through: 150 of the main sample, 15 of the second. Of the 150, 137 show a window today and can be measured. 13 do not, and neither do two of the second sample.
+  - Those 15 get one more try, each in two ways: started without its launcher, and in an X11 session. Four jobs: gh-52056978223, gh-52056987021, gh-52056995544, gh-52057003165.
+  - So far, with a Home that refuses, four of the 137 stop: GIMP, Thunderbird ESR, Arduino IDE and Faugus Launcher. With a Home of their own, none does. Logseq is a fifth, seen in the first run and tried again now.
+- 2026-12-27T04:31Z A gap in the method, found while reading: the trial listed the files an app writes in a Home of its own, not the empty folders it makes there. A camera app, for example, makes a folder for its photos before the first photo.
+  - All 17 groups run once more for that, only with a Home of their own, which takes about a third of the time. The numbers for the two other Homes stand.
+  - All pictures of the 165 apps are looked at. Some apps stop at a first question or at something the hosted machine lacks, the same with each Home. They are counted apart, because little is measured behind that window.

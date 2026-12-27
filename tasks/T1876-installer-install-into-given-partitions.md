@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:23Z
+updated: 2026-12-27T04:33Z
 parent: T1619
 ---
 
@@ -68,3 +68,7 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T04:17Z Part IG is started by hand on the TEST image of run 52049081658: run 52055678115, with the test as pushed. The new cuts come with the next push.
 - 2026-12-27T04:23Z The image run 52049081658 ended: both x86_64 image jobs passed; its red lint is the old check of the image policy, repaired since and merged here.
   - The review round is pushed (7a460e108): run 52056199774 builds its images. Part IG on the earlier image goes on (run 52055678115).
+- 2026-12-27T04:33Z Part IG on the earlier image (run 52055678115) failed, by the test's own fault: at the start after the power cut the kernel had given the two NVMe disks each other's names, and the test went on with the old ones.
+  - Read before that and good: the question, and the cut 8 s into the installation, with every byte outside the two partitions as before.
+  - Not shown by it: the installation after the cut, the refusal of a finished one, the start from the given partitions.
+  - The test now looks the names up at every start, and install.md says so to people. It goes again on the round's image.

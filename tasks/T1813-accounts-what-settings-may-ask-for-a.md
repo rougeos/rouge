@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:21Z
+updated: 2026-12-27T04:36Z
 parent: T863
 ---
 
@@ -75,3 +75,5 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T04:18Z The coordinator has read the interface commit and accepts it; it is with Kit and Apps. Two more cases for the tests of stage 1: with several people signed in, a change of one rewrites another's file only where that one is an administrator; and the file is new before the reply, also when the service dies between the two or cannot write it.
 - 2026-12-27T04:18Z The interface has the word add in may, on the reader's own row, once Add is built and the reader is an administrator (asked by Apps): commit 64fc64dd5 on base/account-calls, by itself, not pushed.
 - 2026-12-27T04:21Z Kit and Apps agree with the interface. It goes on main by itself; the calls follow stage by stage.
+- 2026-12-27T04:36Z Stage 1 is written, not pushed: the file for each signed-in account (os/accounts/src/people.rs), the socket and Change (ask.rs), their unit tests, and the image part AC (AC1 to AC6, in the job short-5).
+  - The operations log of the service now begins anew at 16 MiB: with this socket a person's programs can make it write, and it is in memory.
