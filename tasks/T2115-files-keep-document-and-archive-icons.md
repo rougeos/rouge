@@ -5,8 +5,8 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T15:39Z
-blocked: Waiting for the List and shared thumbnail cache in Kit build 42. Base the change on those files after landing.
+updated: 2026-12-27T15:47Z
+blocked: Waiting for the List after the first-frame correction. Keep the icon change separate from that repair.
 parent: T2112
 ---
 
@@ -24,3 +24,4 @@ Use the stored name for classification in the landed List. Keep display labels, 
 ## Log
 
 - 2026-12-27T15:39Z blocked: Waiting for the List and shared thumbnail cache in Kit build 42. Base the change on those files after landing.
+- 2026-12-27T15:47Z blocked: Waiting for the List after the first-frame correction. Keep the icon change separate from that repair.

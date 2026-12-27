@@ -2,10 +2,10 @@
 id: T2114
 title: Kit — Flag a missing app manifest in the fast workspace check
 status: queued
-owner: kit-coordinator
+owner: apps-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T15:39Z
+updated: 2026-12-27T15:46Z
 parent: T2112
 ---
 
@@ -19,3 +19,8 @@ Catch the mismatch before a combined build. Keep the resolver strict and leave p
 
 - [ ] Compare the two tools on a missing manifest, a missing lock entry and a valid app. Include an ordinary file and a hidden directory.
 - [ ] Show the app name and next step early, verify the existing workspaces and check the committed candidate with the image resolver.
+
+## Log
+
+- 2026-12-27T15:46Z assigned: apps-coordinator
+- 2026-12-27T15:46Z Kit asked Apps to take the fast check. OS notified. The image resolver stays strict.

@@ -5,7 +5,7 @@ status: done
 owner: apps-perf-review
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T15:41Z
+updated: 2026-12-27T15:47Z
 parent: T118
 ---
 
@@ -39,6 +39,7 @@ Use recent local measurements, completed run records and generated examples. Kee
 - 2026-12-27T15:37Z The offline calculation reproduced the saved figures exactly. Replay with python3 -B build/t2111/review.py. Methods, source records and limits are in build/t2111/README.md. No new build or product change.
 - 2026-12-27T15:39Z I reproduced the full calculation against the original logs and commits. The 33 minutes between starts in group 38 include other work. I flagged the missing test player to Kit. T2117 covers installed Files observations and T2116 compares catalog writes with two readers.
 - 2026-12-27T15:41Z done
+- 2026-12-27T15:47Z Kit had already added the T555 player check in c9bc39ab2. I ran the Programs case of plan_test.py. It passed, including the simulated omission in the three lists. No additional player check is needed.
 
 ## Result
 

@@ -17,7 +17,7 @@ In [T2111](../tasks/T2111-apps-weekly-performance-review-build.md) seven of eigh
 
 Several changes shared the same wait. Including T1978, a diagnostic that joined group 38 on its second attempt, brings the medians to 15, 52 and 92 minutes. The five final runs took 26 to 47 minutes, with a median of 28. The final commit preceded the first planning log by 8 to 10 seconds, including dispatch. Only group 40 had a separate creation timestamp. Its plan started three seconds after creation. T717 measured a different queue.
 
-**First priority.** Catch missing inputs earlier. Group 38 lacked a test player and 33 minutes elapsed between attempts. A repeated x86_64 job extended group 40 by 21 minutes. Assembly and corrections overlapped, so the time an earlier check could save is unknown. Kit has the player example. T2114 covers a separate failure the fast workspace check missed.
+**First priority.** Catch missing inputs earlier. Group 38 lacked a test player and 33 minutes elapsed between attempts. A repeated x86_64 job extended group 40 by 21 minutes. Assembly and corrections overlapped, so the time an earlier check could save is unknown. Kit added a check for the missing player in `c9bc39ab2`. The Programs test passed, including a simulated omission from all three lists. T2114 covers a separate failure the fast workspace check missed.
 
 ## What people wait for
 
