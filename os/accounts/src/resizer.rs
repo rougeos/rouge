@@ -71,7 +71,7 @@ fn ioctl(name: &str) -> std::io::Result<i32> {
 
 /// The status, with why on standard error for the service. It may be gone
 /// (the case a resize outlives it for): then nobody holds the other end, and
-/// that is let go, where `eprintln!` would panic and end this program by
+/// that is let go, where `rouge_peer::log!` would panic and end this program by
 /// SIGABRT although the resize ended rightly.
 fn ends(status: i32, why: &str) -> i32 {
     use std::io::Write;

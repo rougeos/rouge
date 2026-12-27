@@ -89,7 +89,7 @@ impl Worker {
     pub fn answer(&self, call: &Call, on_percent: &dyn Fn(u32)) -> Said {
         let limits = if matches!(call, Call::Refresh { .. } | Call::Newer) { self.refresh } else { self.one };
         self.run(call, limits, on_percent).unwrap_or_else(|e| {
-            eprintln!("rouge-apps: {call:?}: {e}");
+            rouge_peer::log!("rouge-apps: {call:?}: {e}");
             Said::Failed(Reason::Failed)
         })
     }
@@ -111,7 +111,7 @@ impl Worker {
                 Ok(Err(e)) => break Err(format!("the worker's word is not one: {e}")),
                 Err(RecvTimeoutError::Disconnected) => break Err("the worker ended without an answer".into()),
                 Err(RecvTimeoutError::Timeout) => {
-                    eprintln!("rouge-apps: {call:?}: stopped, too slow");
+                    rouge_peer::log!("rouge-apps: {call:?}: stopped, too slow");
                     break Ok(Said::Failed(if call.asks_a_source() { of_network(is_offline) } else { Reason::Failed }));
                 }
             }
@@ -243,9 +243,9 @@ mod tests {
     #[ignore = "not a test"]
     fn a_worker_whose_library_prints() {
         crate::flatpak::print_to_the_journal();
-        println!("{{\"Fetched\":1}}");
+        _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{{\"Fetched\":1}}\n"));
         crate::flatpak::print_as_the_library("Pruning repo failed");
-        println!("{{\"Done\":true}}");
+        _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{{\"Done\":true}}\n"));
     }
 
     #[test]

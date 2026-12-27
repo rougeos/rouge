@@ -113,7 +113,7 @@ impl Tree {
                 let Ok(name) = e.file_name().into_string() else { continue };
                 seen += 1;
                 if seen > MOST_DIRS {
-                    eprintln!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
+                    rouge_peer::log!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
                     return out;
                 }
                 let below = format!("{path}/{name}");

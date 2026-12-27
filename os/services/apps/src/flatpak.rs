@@ -529,7 +529,8 @@ impl Build {
 pub fn print_to_the_journal() {
     extern "C" fn hear(words: *const c_char) {
         // SAFETY: a text of the library's, through this call.
-        eprint!("{}", unsafe { text(words) }.unwrap_or_default());
+        let words = unsafe { text(words) }.unwrap_or_default();
+        _ = std::io::Write::write_all(&mut std::io::stderr(), words.as_bytes());
     }
     // SAFETY: a function of the kind GLib calls.
     unsafe { ffi::g_set_print_handler(Some(hear)) };
@@ -1015,7 +1016,7 @@ pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFil
         // SAFETY: a text of the library's, through this call.
         let words = unsafe { text(words) }.unwrap_or_default();
         if !HEARD.with_borrow_mut(|heard| heard.as_mut().map(|h| h.push_str(&words)).is_some()) {
-            eprint!("{words}");
+            _ = std::io::Write::write_all(&mut std::io::stderr(), words.as_bytes());
         }
     }
     static LISTEN: Once = Once::new();

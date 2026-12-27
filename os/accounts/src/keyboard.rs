@@ -39,7 +39,7 @@ fn note(last: &Mutex<String>, done: Res<()>) {
     let fault = done.err().unwrap_or_default();
     let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
     if !fault.is_empty() && fault != *last {
-        eprintln!("the persons' keyboards: {fault}");
+        rouge_peer::log!("the persons' keyboards: {fault}");
     }
     *last = fault;
 }

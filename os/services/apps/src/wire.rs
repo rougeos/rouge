@@ -697,11 +697,11 @@ pub fn answer<T: Serialize>(parameters: &T, continues: bool) -> Result<Vec<u8>, 
     match serde_json::to_vec(&Answer { parameters, continues }) {
         Ok(b) if b.len() <= ANSWER_MAX => Ok(b),
         Ok(b) => {
-            eprintln!("rouge-apps: an answer of {} bytes is over the bound", b.len());
+            rouge_peer::log!("rouge-apps: an answer of {} bytes is over the bound", b.len());
             Err(Reason::Failed)
         }
         Err(e) => {
-            eprintln!("rouge-apps: an answer could not be written: {e}");
+            rouge_peer::log!("rouge-apps: an answer could not be written: {e}");
             Err(Reason::Failed)
         }
     }

@@ -427,7 +427,7 @@ pub(crate) fn keep_only(dir: &Path, keep: impl Fn(&str) -> bool) -> Result<(), S
 pub(crate) fn say_once(last: &mut Option<String>, what: &str, dir: &Path, fault: Option<String>) {
     if fault != *last {
         if let Some(f) = &fault {
-            eprintln!("{what}: {}: {f}", dir.display());
+            rouge_peer::log!("{what}: {}: {f}", dir.display());
         }
         *last = fault;
     }

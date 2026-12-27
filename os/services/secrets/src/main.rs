@@ -2,6 +2,15 @@
 //! session bus: 64 bytes of an app's own, written to the descriptor the app gave.
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used))]
 
+/// `eprintln!` that drops a line it cannot write: whoever reads our log can be gone before us, and
+/// `eprintln!` panics then, which ends the program where it stands (task T1988).
+macro_rules! log {
+    ($($line:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
+    }};
+}
+
 mod sink;
 mod store;
 
@@ -104,7 +113,7 @@ async fn from_front_end(connection: &Connection, header: &Header<'_>) -> bool {
     }
 }
 
-/// A line for the journal. When it cannot be written there is nobody to tell (`eprintln!` would
+/// A line for the journal. When it cannot be written there is nobody to tell (`log!` would
 /// panic).
 fn say(line: impl Display) {
     let _ = std::io::stderr().write_all(format!("rouge-secrets: {line}\n").as_bytes());

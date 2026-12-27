@@ -80,7 +80,7 @@ struct Service {
 fn sparingly(count: &AtomicU64, what: &str) {
     let n = count.fetch_add(1, Ordering::Relaxed);
     if n.is_multiple_of(100) {
-        eprintln!("rouge-apps: {what} ({} so far)", n + 1);
+        rouge_peer::log!("rouge-apps: {what} ({} so far)", n + 1);
     }
 }
 
@@ -184,7 +184,7 @@ impl Service {
                 _ => Err(Reason::Failed),
             };
             self.refreshes.join(&source, work).map_err(|e| {
-                eprintln!("rouge-apps: Refresh {source}: {e}");
+                rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
                 Reason::Failed
             })
         });
@@ -224,7 +224,7 @@ fn has_left(s: &UnixStream) -> bool {
 }
 
 fn die(what: &str, e: impl std::fmt::Display) -> ! {
-    eprintln!("rouge-apps: {what}: {e}");
+    rouge_peer::log!("rouge-apps: {what}: {e}");
     std::process::exit(1)
 }
 

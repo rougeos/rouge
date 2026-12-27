@@ -128,7 +128,7 @@ fn ready() {
     };
     let sent = address.and_then(|a| UnixDatagram::unbound()?.send_to_addr(b"READY=1", &a));
     if let Err(e) = sent {
-        eprintln!("rouge-idle-guard: systemd is not told: {e}");
+        rouge_peer::log!("rouge-idle-guard: systemd is not told: {e}");
     }
 }
 
@@ -176,7 +176,7 @@ impl Guard {
         let (times, fault) = Times::read(Path::new(SETTINGS), Path::new(DEFAULTS));
         if fault != self.fault {
             if let Some(fault) = &fault {
-                eprintln!("rouge-idle-guard: never, the saved times are not used: {fault}");
+                rouge_peer::log!("rouge-idle-guard: never, the saved times are not used: {fault}");
             }
             self.fault = fault;
         }
@@ -233,7 +233,7 @@ impl Guard {
     /// An order that came to nothing.
     fn came_to_nothing(&mut self, what: &str) {
         if self.tries == 0 {
-            eprintln!("rouge-idle-guard: no sleep: {what}");
+            rouge_peer::log!("rouge-idle-guard: no sleep: {what}");
         }
         self.held_until = monotonic() + backoff(self.tries);
         self.tries += 1;
@@ -250,7 +250,7 @@ impl Guard {
             return Ok(());
         }
         if let Err(e) = publish(Path::new(WHY), why) {
-            eprintln!("rouge-idle-guard: the record is not told why: {e}");
+            rouge_peer::log!("rouge-idle-guard: the record is not told why: {e}");
         }
         match call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &CHECK_INHIBITORS).await {
             Ok(_) => {
@@ -282,7 +282,7 @@ impl Guard {
                 self.quiet = None;
                 if monotonic() >= self.retry_at {
                     if self.misreads == 0 {
-                        eprintln!("rouge-idle-guard: no sleep: {e}");
+                        rouge_peer::log!("rouge-idle-guard: no sleep: {e}");
                     }
                     self.retry_at = monotonic() + backoff(self.misreads);
                     self.misreads += 1;
@@ -476,21 +476,21 @@ fn main() -> ExitCode {
     let listener = match rouge_peer::listen_activated() {
         Ok(listener) => listener,
         Err(e) => {
-            eprintln!("rouge-idle-guard: {e}");
+            rouge_peer::log!("rouge-idle-guard: {e}");
             return ExitCode::FAILURE;
         }
     };
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("rouge-idle-guard: {e}");
+            rouge_peer::log!("rouge-idle-guard: {e}");
             return ExitCode::FAILURE;
         }
     };
     match runtime.block_on(run(listener)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rouge-idle-guard: {e}");
+            rouge_peer::log!("rouge-idle-guard: {e}");
             ExitCode::FAILURE
         }
     }

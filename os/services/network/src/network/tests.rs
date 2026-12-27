@@ -447,7 +447,7 @@ fn bed(name: &str, prepare: impl FnOnce(&mut World) + Send + 'static) -> Bed {
             let client = stand_in(prepare, to_do).await;
             let file = StateFile::new(&place).unwrap();
             let ended = serve(&shared, file, client, &place.join("area")).await;
-            eprintln!("the service ended: {ended:?}");
+            rouge_peer::log!("the service ended: {ended:?}");
         });
     });
     Bed { hub, at, folder, world: tasks }

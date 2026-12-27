@@ -49,7 +49,7 @@ pub(crate) fn password_by(s: &mut UnixStream, length: usize, end: Instant) -> Op
     if !(1..=form::MAX).contains(&length) {
         return None;
     }
-    let mut block = Block::new().map_err(|e| eprintln!("signin: the password's memory: {e}")).ok()?;
+    let mut block = Block::new().map_err(|e| rouge_peer::log!("signin: the password's memory: {e}")).ok()?;
     check::read_by(s, &mut block.parts().0[..length], end)?;
     Password::formed(block, length)
 }

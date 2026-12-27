@@ -374,7 +374,7 @@ impl Area {
     /// but what the screen says.
     pub fn read_note(&self, name: &str) -> Note {
         let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
-            eprintln!("{name}: the note: {e}");
+            rouge_peer::log!("{name}: the note: {e}");
             Some(Value::Null)
         });
         match v {
@@ -438,7 +438,7 @@ impl Area {
             match self.read_record(&name) {
                 Ok(Some(r)) => out.push(r),
                 Ok(None) => {}
-                Err(e) => eprintln!("record {name:?}: {e}"),
+                Err(e) => rouge_peer::log!("record {name:?}: {e}"),
             }
         }
         Ok(out)
