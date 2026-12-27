@@ -15,6 +15,7 @@ import { FilesWindowContext } from "./useWindowState.ts";
 import { matchItem, noAnswer } from "./showItem.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { VisibleDetails } from "./visibleDetails.ts";
 import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
@@ -33,6 +34,7 @@ export async function startFiles(
   // A verified request holds its listing until the screen subscribes.
   let pending: {
     pin: AbortController;
+    opening?: VisibleDetails;
     path?: string;
     restoreKey?: string;
     isOpenRequest: boolean;
@@ -154,9 +156,13 @@ export async function startFiles(
       }
     };
     const source = {
+      get opening() { return pending?.opening; },
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),
+      observeDetails: cache.observeDetails.bind(cache),
+      sortReading: cache.sortReading.bind(cache),
+      subscribeSort: cache.subscribeSort.bind(cache),
       subscribe(path: string, notify: () => void) {
         // Session end can run between a render and its passive subscription.
         if (finished) {
@@ -378,16 +384,27 @@ export async function startFiles(
       try {
         const before = current?.visit;
         let path: string | undefined;
+        let direction: "ascending" | "descending" = "ascending";
         if (paths) {
           path = await cache.prepareRequest(paths, pin.signal);
         } else {
           if (hasChangedPlacement()) return;
-          path = restoreKey === undefined ? "" : windows.get(restoreKey)?.path;
+          const saved = restoreKey === undefined ? undefined : windows.get(restoreKey);
+          path = restoreKey === undefined ? "" : saved?.path;
+          direction = saved?.direction ?? "ascending";
           if (path === undefined) {
             throw new Error("Unknown Files window");
           }
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
+        }
+        if (!current && path !== undefined && !pin.signal.aborted) {
+          const listing = cache.get(path);
+          if (listing?.entries.length) {
+            const opening = new VisibleDetails(cache, path, listing);
+            pending.opening = opening;
+            await opening.prepare(direction, pin.signal);
+          }
         }
         if (pin.signal.aborted || path === undefined || active?.visit !== before || hasChangedPlacement()) {
           return;
