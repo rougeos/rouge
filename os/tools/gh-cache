@@ -21,21 +21,33 @@ GITHUB_REPOSITORY, as on a runner; deleting needs `actions: write`.
         also deletes the first entries named with the plain key, once a
         newer one (KEY-run-...) exists, and the fdsdk-all entry that a run
         on main saved again supersedes (task T138).
+    gh-cache one PREFIX KEY
+        For the entries of our elements (PREFIX own-ARCH-KERNEL-ACCOUNTS-).
+        On a branch, keep one on this ref and delete the others at once:
+        the entry KEY, which this run restored or saved, else the newest (a
+        partial one, or KEY's save was refused). Nothing else runs on a
+        branch beside this: a new push cancels the run before it. On main,
+        as prune with the two newest.
+    gh-cache self-test
     gh-cache sweep [--dry-run]
         Delete the entries of branches that no longer exist or are merged
         into main, and of pull requests that are closed; on a live branch,
-        entries superseded (see superseded()). Entries created in the last
+        entries superseded (see superseded(); of our elements, all but the
+        newest). Entries created in the last
         two hours are kept.
 """
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
 RECENT = datetime.timedelta(hours=2)
+# The family of our elements' entries: a branch keeps one of each (T2107).
+ELEMENTS = re.compile(r"own-(x86_64|aarch64)-(rouge|fdsdk)-(own|homed)-")
 
 
 def api(path, method="GET", check=True):
@@ -106,6 +118,24 @@ def prune(prefix, keep):
     print(f"prune {prefix} on {ref}: {len(mine)} entries, kept the newest {keep} and those under {RECENT}")
 
 
+def one(prefix, key):
+    ref = os.environ["GITHUB_REF"]
+    if ref == "refs/heads/main":
+        return prune(prefix, 2)
+    mine = sorted((c for c in caches(key=prefix, ref=ref) if c["key"].startswith(prefix)),
+                  key=lambda c: c["created_at"], reverse=True)
+    kept = next((c for c in mine if c["key"] == key), mine[0] if mine else None)
+    for c in mine:
+        if c is not kept:
+            delete(c, False)
+    print(f"one {prefix} on {ref}: {len(mine)} entries, kept {kept['key'] if kept else 'none'}")
+
+
+def family_of(key):
+    """An entry's key without its hash (a partial one's run and attempt too)."""
+    return re.sub(r"-partial-\d+-\d+$", "", key).rsplit("-", 1)[0]
+
+
 def superseded(c, entries):
     """Whether an entry is no longer useful: on main, see below; on a live
     branch:
@@ -114,8 +144,8 @@ def superseded(c, entries):
       same family: it holds nothing more, and
       while it exists the branch restores it instead of main's newer one
       (GitHub looks in the branch's own entries first);
-    - an entry of our own elements or kernel (own-...-HASH) beyond the two
-      newest of its family on its ref."""
+    - an entry of our elements beyond the newest of its family on its ref,
+      and one of the kernel's or another own-...-HASH beyond the two newest."""
     if c["ref"] == "refs/heads/main":
         # The first freedesktop-sdk entries, named with the plain key (both
         # families), once main has one named after its run (KEY-run-...):
@@ -128,10 +158,10 @@ def superseded(c, entries):
         newest = max(mains, key=lambda e: e["created_at"], default=None)
         return newest is not None and c["size_in_bytes"] <= newest["size_in_bytes"] * 1.01
     if c["key"].startswith("own-"):
-        family = c["key"].rsplit("-", 1)[0]
-        same = sorted((e for e in entries if e["ref"] == c["ref"] and e["key"].rsplit("-", 1)[0] == family),
+        same = sorted((e for e in entries if e["ref"] == c["ref"] and family_of(e["key"]) == family_of(c["key"])),
                       key=lambda e: e["created_at"], reverse=True)
-        return c["id"] not in [e["id"] for e in same[:2]]
+        keep = 1 if ELEMENTS.match(c["key"]) else 2
+        return c["id"] not in [e["id"] for e in same[:keep]]
     return False
 
 
@@ -163,14 +193,57 @@ def sweep(dry):
     print("refs swept: " + (", ".join(r for r, g in gone.items() if g) or "none"))
 
 
+def self_test():
+    global caches, delete
+    failed = 0
+    names = {}
+
+    def entry(n, key, ref="refs/heads/base/a", size=1):
+        names[n] = key
+        return {"id": n, "key": key, "ref": ref, "created_at": f"2026-01-01T00:00:{n:02}Z", "size_in_bytes": size}
+
+    el, other = "own-x86_64-rouge-own-", "own-x86_64-kernel-"
+    old, new, partial = el + "a" * 20, el + "b" * 20, el + "c" * 20 + "-partial-7-1"
+    listed = [entry(1, old), entry(2, new), entry(3, partial), entry(4, other + "d" * 20), entry(5, other + "e" * 20),
+              entry(6, other + "f" * 20), entry(7, old, "refs/heads/main"), entry(8, new, "refs/heads/main"),
+              entry(9, partial, "refs/heads/main")]
+    gone = []
+    caches = lambda **q: [c for c in listed if q.get("ref", c["ref"]) == c["ref"] and c["key"].startswith(q.get("key", ""))]
+    delete = lambda c, dry: gone.append(c["id"])
+
+    def expect(what, want):
+        nonlocal failed
+        ok = sorted(gone) == want
+        failed += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {what}" + ("" if ok else f": deleted {sorted(gone)}, wanted {want}"))
+        gone.clear()
+
+    os.environ["GITHUB_REF"] = "refs/heads/base/a"
+    one(el, old)
+    expect("a branch keeps the entry of this run's key, newer ones or not", [2, 3])
+    one(el, el + "9" * 20)
+    expect("and the newest when its key has none", [1, 2])
+    os.environ["GITHUB_REF"] = "refs/heads/main"
+    one(el, old)
+    expect("main keeps two, as before", [7])
+    gone.extend(c["id"] for c in listed if superseded(c, listed))
+    expect("the sweep: one of a branch's elements, two of its kernel's, none of main's", [1, 2, 4])
+    print("self-test: " + (f"{failed} FAILED" if failed else "all passed"))
+    return 1 if failed else 0
+
+
 def main():
     a = sys.argv[1:]
+    if a == ["self-test"]:
+        sys.exit(self_test())
     if a[:1] == ["usage"]:
         usage()
     elif a[:1] == ["check"] and len(a) >= 2:
         check(a[1], a[2] if len(a) > 2 else "cache")
     elif a[:1] == ["prune"] and len(a) >= 2:
         prune(a[1], int(a[2]) if len(a) > 2 else 2)
+    elif a[:1] == ["one"] and len(a) == 3:
+        one(a[1], a[2])
     elif a[:1] == ["sweep"]:
         sweep("--dry-run" in a)
     else:

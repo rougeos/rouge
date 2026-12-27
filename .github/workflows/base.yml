@@ -296,6 +296,10 @@ jobs:
     - &src-kit-module
       name: Self-test of os/tools/kit-module
       run: python3 -I os/tools/kit-module self-test
+    # Which cache entries are deleted (T2107).
+    - &src-gh-cache
+      name: Self-test of os/tools/gh-cache
+      run: python3 -I os/tools/gh-cache self-test
     # The dev image's publishing and start check (D189, task T214): where it
     # may write, the index, what is pruned; what a clean start is.
     - &src-dev-publish
@@ -890,7 +894,8 @@ jobs:
         if [ "${{ steps.save-kitbuild.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_TOOLS_KEY" kitbuild_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
-        os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
+        # A branch keeps one entry of our elements, main two (T2107).
+        os/tools/gh-cache one "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" "$OWN_KEY"
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "own-$a-node-" 2
         os/tools/gh-cache prune "own-$a-kit-" 2
@@ -1712,6 +1717,7 @@ jobs:
     - *src-rouge-installer
     - *src-accounts-table
     - *src-kit-module
+    - *src-gh-cache
     - *src-dev-publish
     - *src-mac-firmware-check
     - *src-dev-start-py
