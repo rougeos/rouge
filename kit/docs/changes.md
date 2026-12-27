@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Note: a window's title uses the free room of a narrow window before it is cut.** In `WindowFrame`
+  without a toolbar it stays centered while it fits so, then moves toward the end away from the
+  controls, and only then fades. Long titles in narrow windows show more, and one that fits is no
+  longer faded a few points early. The desktop's frames follow the same rule. `WindowTitleRow` is
+  that rule as a component.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

@@ -45,7 +45,7 @@ import {
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
-import { WindowTitle } from "./windowTitle.tsx";
+import { WindowTitleRow } from "./windowTitleRow.tsx";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -55,6 +55,10 @@ import { t, type Text } from "@rouge-kit/intl";
 /** Where a bar starts its content when no controls are at its start (the app's own window, whose
  *  title bar is the platform's or which is in full screen): the bar's gap. */
 const APP_BAR_START = 12;
+
+/** What the drawn controls take more of the bar than its other end keeps free (WindowTitleRow's
+ *  `balance`): the lights' 52 and the bar's gap. */
+const TITLE_BALANCE = 64;
 
 //
 // Props.
@@ -239,20 +243,6 @@ const ToolbarArea = tiwi.view`
   h-full
 `;
 
-// Centred on the window while it fits: the spacer on the side away from the controls starts as
-// wide as they are (52 + the bar gap), and gives that room up first (shrink-100) when the title is
-// long, so a long title runs to the window's edge before it is cut.
-const Spacer = tiwi.view`
-  flex-1
-  min-w-0
-`;
-
-const ControlsBalance = tiwi.view`
-  w-[52px]
-  shrink-100
-  min-w-0
-`;
-
 const Body = tiwi.view`
   flex-1
   min-h-0
@@ -326,13 +316,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
               <ToolbarArea>{toolbar}</ToolbarArea>
             </ToolbarSizeContext.Provider>
           ) : (
-            <>
-              <Spacer />
-              {at === "end" ? <ControlsBalance /> : undefined}
-              <WindowTitle title={title} isInactive={!isAppWindow && !isActive} />
-              {at === "start" ? <ControlsBalance /> : undefined}
-              <Spacer />
-            </>
+            <WindowTitleRow title={title} balance={TITLE_BALANCE} controls={at} isInactive={!isAppWindow && !isActive} />
           )}
           {at === "end" ? lights : undefined}
         </Bar>
