@@ -23,7 +23,7 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 
 At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
 
-One thing cannot be read again: how many errors a disk had counted before its first volume was opened. The service keeps these numbers for its next process, in `/run/rouge/disks/errors.json`, which nobody else can read. Without that file every error counts, and an eject ends `failed` rather than `done`.
+One thing cannot be read again: how many errors a disk had counted before its first volume was opened. The service keeps these numbers for its next process, in `/run/rouge/disks/errors.json`, which nobody else can read. It writes them before it asks udisks to open anything. If the next process finds a file that it cannot read, it does not know what any disk there had counted, and an eject of those ends `failed`, never `done`, until a volume is opened anew.
 
 An opening:
 

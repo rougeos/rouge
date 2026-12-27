@@ -10,7 +10,7 @@ use rouge_peer::log;
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 
-use crate::base::{Base, Disk, Fault, Flushed, People, Volume};
+use crate::base::{Base, Disk, Errors, Fault, Flushed, People, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
@@ -111,15 +111,15 @@ impl Base for Real {
         since_start() + 1
     }
 
-    fn remember(&self, errors: &BTreeMap<u64, u64>) {
+    fn remember(&self, errors: &BTreeMap<u64, Errors>) {
         if let Err(e) = self.files.remember(errors) {
             log!("rouge-disks: the file of the errors: {e}");
             std::process::exit(1);
         }
     }
 
-    fn remembered(&self) -> BTreeMap<u64, u64> {
-        self.files.remembered()
+    fn remembered(&self) -> Option<BTreeMap<u64, Errors>> {
+        self.files.remembered().inspect_err(|e| log!("rouge-disks: the file of the errors: {e}")).ok()
     }
 
     fn say(&self, uid: u32, state: Option<&State>) {

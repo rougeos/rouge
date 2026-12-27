@@ -14,6 +14,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::base::Errors;
 use crate::messages::State;
 
 const FILE: &str = "state.json";
@@ -101,13 +102,17 @@ impl Files {
         put(&self.folder(uid)?.join(FILE), &serde_json::to_vec(state)?, 0o644)
     }
 
-    pub fn remember(&self, errors: &BTreeMap<u64, u64>) -> io::Result<()> {
+    pub fn remember(&self, errors: &BTreeMap<u64, Errors>) -> io::Result<()> {
         put(&self.folder.join(ERRORS), &serde_json::to_vec(errors)?, 0o600)
     }
 
-    /// Nothing, if it cannot be read: then every error counts.
-    pub fn remembered(&self) -> BTreeMap<u64, u64> {
-        fs::read(self.folder.join(ERRORS)).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
+    /// Nothing, if there is no file: it is written before anything is opened, and
+    /// only the next start of the computer takes it away.
+    pub fn remembered(&self) -> io::Result<BTreeMap<u64, Errors>> {
+        match fs::read(self.folder.join(ERRORS)) {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(BTreeMap::new()),
+            text => Ok(serde_json::from_slice(&text?)?),
+        }
     }
 }
 
@@ -147,13 +152,18 @@ mod tests {
         files.say(1002, None).unwrap();
         assert_eq!(fs::read_dir(root.join(me.to_string())).unwrap().count(), 0, "nothing is left beside it");
         // For the next process: what this one kept, and nothing from a file that is not whole.
-        assert_eq!(files.remembered(), BTreeMap::new());
-        let errors = BTreeMap::from([(41, 3), (42, 0)]);
+        assert_eq!(files.remembered().unwrap(), BTreeMap::new());
+        let errors = BTreeMap::from([(41, Errors::Counted(3)), (42, Errors::NotCounted), (43, Errors::NotKnown)]);
         files.remember(&errors).unwrap();
-        assert_eq!(Files::new(&root).unwrap().remembered(), errors);
+        assert_eq!(Files::new(&root).unwrap().remembered().unwrap(), errors);
         assert_eq!(fs::metadata(root.join(ERRORS)).unwrap().permissions().mode() & 0o777, 0o600);
-        fs::write(root.join(ERRORS), "{\"41\":").unwrap();
-        assert_eq!(files.remembered(), BTreeMap::new());
+        for text in ["", "{\"41\":", "{\"41\":3}"] {
+            fs::write(root.join(ERRORS), text).unwrap();
+            assert!(files.remembered().is_err(), "{text}");
+        }
+        fs::remove_file(root.join(ERRORS)).unwrap();
+        fs::create_dir(root.join(ERRORS)).unwrap();
+        assert!(files.remembered().is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

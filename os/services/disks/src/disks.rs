@@ -17,7 +17,7 @@ use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, watch};
 use tokio::task::spawn_local;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
-use crate::base::{self, Base, Content, Fault, Flushed, Mount, People};
+use crate::base::{self, Base, Content, Errors, Fault, Flushed, Mount, People};
 use crate::hub::Order;
 use crate::messages::{AskedBy, Closing, Ended, Power, ReadOnly, Refused, Reply, Unavailable, Wish, Writing};
 use crate::view::{self, End, File};
@@ -93,12 +93,10 @@ pub struct Disk {
     /// While the computer is being switched off: systemd closes it. With what
     /// had been written to the disk when that began.
     leaving: Option<(Closing, u64)>,
-    /// The disk's count of errors before its first volume was opened. It stays
-    /// after the closing: what failed to be written then is still not there at
-    /// the next eject. The next process of this service gets it too. Without
-    /// that a volume that is open already has 0: whatever is counted may be its
-    /// own.
-    errors: Option<u64>,
+    /// From before its first volume was opened. None: nothing was. It stays after
+    /// the closing: what failed to be written then is still not there at the
+    /// next eject. The next process of this service gets it too.
+    errors: Option<Errors>,
     /// Ejected, and nothing opened since: it may be taken out.
     is_done: bool,
     /// It has gone already, and `close` has still to say how its eject ended.
@@ -155,8 +153,9 @@ struct Inner {
     files: BTreeMap<u32, File>,
     /// The last time the computer was seen going to sleep or coming from it.
     woke: Option<Instant>,
-    /// `errors` of all disks, as the base keeps it.
-    remembered: BTreeMap<u64, u64>,
+    /// `errors` of all disks, as the base keeps it. None: what the process before
+    /// this one kept is not known.
+    remembered: Option<BTreeMap<u64, Errors>>,
 }
 
 impl Inner {
@@ -339,7 +338,7 @@ impl<B: Base> Disks<B> {
             }
             inner.disks.push(Disk {
                 attachment: format!("{}-{}", self.boot, at.seq),
-                errors: inner.remembered.get(&at.seq).copied(),
+                errors: inner.remembered.as_ref().map_or(Some(Errors::NotKnown), |all| all.get(&at.seq).copied()),
                 at,
                 owner: None,
                 open: BTreeMap::new(),
@@ -380,7 +379,7 @@ impl<B: Base> Disks<B> {
             }
             let is_kind_written = !disk.at.volumes.iter().any(|v| v.place == place && matches!(v.file_system.as_deref(), Some("iso9660" | "udf" | "squashfs" | "erofs")));
             disk.owner.get_or_insert(mount.person);
-            disk.errors.get_or_insert(0);
+            disk.errors.get_or_insert(Errors::NotKnown);
             disk.failed.remove(&place);
             disk.is_done = false;
             disk.open.insert(place, Open { number: next(), folder: mount.folder, is_read_only: mount.is_read_only, was_writable: !mount.is_read_only || is_kind_written });
@@ -443,10 +442,10 @@ impl<B: Base> Disks<B> {
         if !*is_known {
             return;
         }
-        let errors: BTreeMap<u64, u64> = disks.iter().filter_map(|d| Some((d.at.seq, d.errors?))).collect();
-        if *remembered != errors {
+        let errors: BTreeMap<u64, Errors> = disks.iter().filter_map(|d| Some((d.at.seq, d.errors?))).collect();
+        if remembered.as_ref() != Some(&errors) {
             self.base.remember(&errors);
-            *remembered = errors;
+            *remembered = Some(errors);
         }
         for me in &people.signed_in {
             let file = files.entry(me.uid).or_default();
@@ -540,13 +539,14 @@ impl<B: Base> Disks<B> {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(&attachment) else { return Reply::Refused(Refused::Gone) };
             if disk.open.is_empty() {
-                disk.errors = Some(self.base.errors(&disk.at).unwrap_or(0));
+                disk.errors = Some(Errors::of(self.base.errors(&disk.at)));
             }
             disk.owner = Some(person.clone());
             disk.opening = Some(place);
             disk.failed.remove(&place);
             disk.at.clone()
         };
+        // The errors are kept before anything is asked of udisks.
         self.say();
 
         let end = match at.volumes.iter().find(|v| v.place == place) {
@@ -717,7 +717,7 @@ impl<B: Base> Disks<B> {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(attachment) else { return not(Ended::Gone) };
             if disk.open.is_empty() && disk.errors.is_none() {
-                disk.errors = Some(self.base.errors(&disk.at).unwrap_or(0));
+                disk.errors = Some(Errors::of(self.base.errors(&disk.at)));
             }
             let is_writable = disk.open.values().any(|o| !o.is_read_only);
             if let Some(under) = &mut disk.under {
@@ -756,14 +756,14 @@ impl<B: Base> Disks<B> {
                 written = Instant::now();
             }
         };
+        let errors = self.base.errors(&at);
         if !self.base.is_there(&at, &held) {
             return not(Ended::Gone);
         }
-        let errors = self.base.errors(&at);
         let is_whole = {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disk_mut(attachment) else { return not(Ended::Gone) };
-            disk.is_done = flushed == Flushed::Done && errors.unwrap_or(0) <= disk.errors.unwrap_or(0);
+            disk.is_done = flushed == Flushed::Done && disk.errors.is_some_and(|before| before.is_all(errors));
             disk.is_done
         };
         if !is_whole {

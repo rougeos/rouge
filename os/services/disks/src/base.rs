@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::messages::{Kind, Name, State};
 
 /// Why something that was asked of udisks was not done.
@@ -105,6 +107,32 @@ pub struct People {
     pub is_sleeping: bool,
 }
 
+/// What a disk had counted that it could not do, before its first volume was
+/// opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Errors {
+    Counted(u64),
+    /// This kind of disk does not count.
+    NotCounted,
+    NotKnown,
+}
+
+impl Errors {
+    pub fn of(count: Option<u64>) -> Errors {
+        count.map_or(Errors::NotCounted, Errors::Counted)
+    }
+
+    /// Whether it is certain that there were no more since, with this count now.
+    pub fn is_all(self, now: Option<u64>) -> bool {
+        match (self, now) {
+            (Errors::Counted(before), Some(now)) => now <= before,
+            (Errors::NotCounted, None) => true,
+            _ => false,
+        }
+    }
+}
+
 /// How the last of a disk went out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flushed {
@@ -158,10 +186,11 @@ pub trait Base: 'static {
     /// A number above every one that an earlier process gave.
     fn first_number(&self) -> u64;
 
-    /// Keeps, for a process after this one, how many errors each disk (its
-    /// `seq`) had before its first volume was opened.
-    fn remember(&self, errors: &BTreeMap<u64, u64>);
-    fn remembered(&self) -> BTreeMap<u64, u64>;
+    /// Keeps the errors of each disk, by its `seq`, for a process after this one.
+    fn remember(&self, errors: &BTreeMap<u64, Errors>);
+    /// Empty: no process before this one has opened anything. None: that is not
+    /// known.
+    fn remembered(&self) -> Option<BTreeMap<u64, Errors>>;
 
     /// One person's file, replaced whole. None: not known.
     fn say(&self, uid: u32, state: Option<&State>);

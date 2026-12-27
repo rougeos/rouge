@@ -5,7 +5,7 @@
 use tokio::task::{JoinHandle, LocalSet};
 
 use super::*;
-use crate::base::{Person, Volume};
+use crate::base::{Errors, Person, Volume};
 use crate::messages::{Kind, Name, State, VolumeState};
 
 const ANN: u32 = 1000;
@@ -32,8 +32,12 @@ struct World {
     held: std::rc::Weak<()>,
     errors: u64,
     errors_at_close: u64,
-    /// What the service has kept for a process after it.
-    kept: BTreeMap<u64, u64>,
+    /// What the service has kept for a process after it. None: it cannot be read.
+    kept: Option<BTreeMap<u64, Errors>>,
+    /// The same, at the moment when something was opened.
+    kept_at_open: Option<BTreeMap<u64, Errors>>,
+    /// These disks do not count their errors.
+    counts_none: bool,
     /// The kernel still writes, though no volume is on its list any more.
     writes_until: Option<Instant>,
     /// Switched off, it is gone before the answer comes; so is a disc.
@@ -99,6 +103,8 @@ impl Base for Rc<Fake> {
 
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault> {
         self.do_it(format!("open {}{}", volume.path, if is_read_only { " to read" } else { "" }));
+        let kept = self.world.borrow().kept.clone();
+        self.world.borrow_mut().kept_at_open = kept;
         sleep(Duration::from_millis(50)).await;
         let (seq, event, is_read_only) = {
             let world = self.world.borrow();
@@ -155,7 +161,8 @@ impl Base for Rc<Fake> {
     }
 
     fn errors(&self, _: &base::Disk) -> Option<u64> {
-        Some(self.world.borrow().errors)
+        let world = self.world.borrow();
+        (!world.counts_none).then_some(world.errors)
     }
 
     fn written(&self, _: &base::Disk) -> u64 {
@@ -176,11 +183,11 @@ impl Base for Rc<Fake> {
         self.world.borrow().writes_until.is_some_and(|until| until > Instant::now())
     }
 
-    fn remember(&self, errors: &BTreeMap<u64, u64>) {
-        self.world.borrow_mut().kept = errors.clone();
+    fn remember(&self, errors: &BTreeMap<u64, Errors>) {
+        self.world.borrow_mut().kept = Some(errors.clone());
     }
 
-    fn remembered(&self) -> BTreeMap<u64, u64> {
+    fn remembered(&self) -> Option<BTreeMap<u64, Errors>> {
         self.world.borrow().kept.clone()
     }
 
@@ -240,7 +247,7 @@ impl Trial {
     fn new(disks: Vec<base::Disk>) -> Trial {
         let person = |uid, name: &str| Person { uid, name: name.into() };
         let people = People { signed_in: vec![person(ANN, "ann"), person(BOB, "bob")], at_screen: Some(ANN), ..People::default() };
-        let world = World { disks, people, event: 1, ..World::default() };
+        let world = World { disks, people, event: 1, kept: Some(BTreeMap::new()), ..World::default() };
         Trial::start(Rc::new(Fake { world: RefCell::new(world), changed: Notify::new(), began: Instant::now() }))
     }
 
@@ -458,6 +465,9 @@ fn done_is_the_disks_word_and_not_udisks() {
     };
     // Errors from before the opening are not this one's.
     assert!(matches!(end(|w| w.errors = 7, |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
+    // A kind that never counts has the flush alone. One that did count has to say it still.
+    assert!(matches!(end(|w| w.counts_none = true, |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
+    assert!(matches!(end(|_| {}, |w| w.counts_none = true), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     // Closed, `ok`, and flushed: but the disk has failed to write.
     assert!(matches!(end(|_| {}, |w| w.errors_at_close = 1), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     // Something that is no volume uses it.
@@ -592,10 +602,10 @@ fn a_process_that_starts_finds_what_is_open() {
         assert_eq!(t.states(ANN), [VolumeState::Open]);
         assert_eq!(opened(t.open(ANN, "boot-41-p1").await).1, folder);
         assert_eq!(t.open(BOB, "boot-41-p1").await, refused(Refused::Behind));
-        // An error that it did not see begin may be of this opening.
-        t.fake.world.borrow_mut().kept.clear();
+        // Opened by nobody knows whom: nor is it known what the disk had counted then.
+        t.fake.world.borrow_mut().kept = Some(BTreeMap::new());
         let t = Trial::start(t.fake.clone());
-        t.change(|w| w.errors = 1).await;
+        t.change(|_| {}).await;
         assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
         // Asked again, it is no truer that everything was written.
         assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
@@ -608,16 +618,20 @@ fn a_process_that_starts_finds_what_is_open() {
 /// The next process knows what the disk had failed to do before the opening.
 #[test]
 fn an_end_in_the_middle_of_an_eject() {
-    let end = |at_close: u64| {
+    let end = |at_close: u64, is_kept: bool| {
         let out = Rc::new(RefCell::new(None));
         let to = out.clone();
         trial(|| async move {
             let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
             t.change(|w| w.errors = 3).await;
             opened(t.open(ANN, "boot-41-p1").await);
+            assert_eq!(t.fake.world.borrow().kept_at_open, Some(BTreeMap::from([(41, Errors::Counted(3))])), "kept before udisks is asked");
             // Closed, with the kernel still writing, and then the process ends.
             t.fake.volume("sda1", |v| v.mount = None);
             t.change(|w| (w.errors, w.writes_until) = (3 + at_close, Some(Instant::now() + Duration::from_secs(30)))).await;
+            if !is_kept {
+                t.fake.world.borrow_mut().kept = None;
+            }
             let t = Trial::start(t.fake.clone());
             t.change(|_| {}).await;
             assert_eq!(t.states(ANN), [VolumeState::Closed]);
@@ -625,11 +639,22 @@ fn an_end_in_the_middle_of_an_eject() {
             let reply = t.eject(ANN, "boot-41").await;
             assert!(began.elapsed() > Duration::from_secs(29), "not while the disk is still written to: {:?}", began.elapsed());
             *to.borrow_mut() = Some(reply);
+            if !is_kept {
+                // Nor by the process after that. A disk that is new since is a new account.
+                let t = Trial::start(t.fake.clone());
+                t.change(|w| w.disks.push(stick(42, "sdb", &["MORE"]))).await;
+                assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
+                assert!(matches!(t.eject(ANN, "boot-42").await, Reply::Ejected { .. }));
+            }
         });
         out.take().unwrap()
     };
-    assert!(matches!(end(0), Reply::Ejected { .. }));
-    assert!(matches!(end(1), Reply::NotEjected { end: Ended::Failed, .. }));
+    assert!(matches!(end(0, true), Reply::Ejected { .. }));
+    assert!(matches!(end(1, true), Reply::NotEjected { end: Ended::Failed, .. }));
+    // It cannot be read: whatever the disk counts now, it is not known to be all.
+    for at_close in [0, 1] {
+        assert!(matches!(end(at_close, false), Reply::NotEjected { end: Ended::Failed, .. }));
+    }
 }
 
 /// The disk is off the list before the call that switched it off has ended.
