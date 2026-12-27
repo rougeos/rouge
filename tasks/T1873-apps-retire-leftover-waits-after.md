@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T10:03Z
+updated: 2026-12-27T10:15Z
 parent: T118
 ---
 
@@ -105,6 +105,9 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T10:03Z More precisely, I counted at most one guest. The 10:02:24 and 10:02:26 samples had none between the OS test and the Mac rehearsal. The swap-out counter was unchanged at the handoff.
 - 2026-12-27T10:03Z All 91 samples from 10:00:37 to 10:03:42 UTC showed normal pressure. During those 185 seconds the Mac wrote 3.25 MiB to swap and swap use fell by about 245 MiB. Only one test VM was present at a time.
   - The earlier 4.01 GiB of writes fell outside that sampling window. Separating jobs limits overlap. It does not establish what the image build needs by itself.
+- 2026-12-27T10:15Z Between 10:11:50 and 10:15:20 UTC the Mac wrote no new pages to swap and use fell by 600 MiB. Pressure was normal at each reading. The file event service dropped from about one core to nearly idle on its own.
+  - I measured 21 task and 21 message listeners at about 635 MiB together across all areas, including compressed memory. Each name had at most one listener of each kind. Both Apps pairs were live.
+  - The OS test recorded a twentieth check after 101 seconds of silence. Its phase timeout is 600 seconds. I left it running.
 
 ## Result
 

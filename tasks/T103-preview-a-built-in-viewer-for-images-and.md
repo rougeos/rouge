@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-27T09:51Z
+updated: 2026-12-27T10:13Z
 blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
 ---
 
@@ -121,3 +121,5 @@ Lean: 1
 - 2026-12-27T09:47Z blocked: Check the installed read-only grant in T844 and the packaged viewer and PDF in T701. T643 covers gestures. T2020 checks two documents in a private trial.
 - 2026-12-27T09:51Z The T2020 trial kept each read, zoom command and close event with its own window. Check focus, actual placement and display changes again on a desktop. The trial used a simulated host.
 - 2026-12-27T09:51Z blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
+- 2026-12-27T10:13Z T2023 compared 720 and 864 point page limits for the design trial. Try the same Letter page upright and sideways, then a short work area. Keep the margins outside the measured paper area so they stay fixed when Kit fits the window.
+  - Use a timely first page size once. Keep later pages and changes in display density separate from the opening size. Check a late answer and a restored placement too. The packaged helper still rejects PDF in T701.

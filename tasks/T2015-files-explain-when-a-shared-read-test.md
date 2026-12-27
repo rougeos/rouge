@@ -5,8 +5,8 @@ status: in-progress
 owner: Files test agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:52Z
-blocked: Kit is checking 45eb8958b on both Linux targets and macOS. Verify the combined results and confirm the test reaches main.
+updated: 2026-12-27T10:22Z
+blocked: Waiting for Kit to finish the combined run and land the tested file on main.
 parent: T1978
 ---
 
@@ -44,3 +44,6 @@ The shared folder read test reported a missing name on the Mac after three secon
 - 2026-12-27T09:52Z Kit reported that the Files test passed in the arm64 unit job of 52087879617. Separate menu checks failed. Kit removed the menu change and restarted on kit/joint-40-4.
   - I checked the Files test at 45eb8958b against 5644c80eb. They match byte for byte. The menu callbacks keep their current timing.
 - 2026-12-27T09:52Z blocked: Kit is checking 45eb8958b on both Linux targets and macOS. Verify the combined results and confirm the test reaches main.
+- 2026-12-27T10:22Z I read both unit logs at 45eb8958b in run 52090782158. The shared read check passed in 28.79 ms on Linux arm64 and 30.99 ms on x86_64. The macOS job also passed. This specific Node test ran on Linux and in the earlier local Mac check.
+  - The combined run still had one x86_64 behavior job in progress at the last report.
+- 2026-12-27T10:22Z blocked: Waiting for Kit to finish the combined run and land the tested file on main.
