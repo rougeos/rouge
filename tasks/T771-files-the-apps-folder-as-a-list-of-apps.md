@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T17:48Z
+updated: 2026-12-27T17:51Z
 blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -213,3 +213,5 @@ What the base brings, and points for the design (from the OS coordinator):
   - The switch can change before Files hears about it. Keep a final check after any preparation and before dispatch. No preview change.
 - 2026-12-27T17:48Z In T2152 two processes saw off at different times. Files could still send a simulated request after Settings had learned of the change. Once Files read the new revision it canceled the pending edit, even if it missed the intervening off reading.
   - Check the current own row again after preparation and before each dispatch. Asked Kit and OS how Files can refresh that reading independently of the watch.
+- 2026-12-27T17:51Z OS confirmed the list is replaced before a switch reply. Kit T2154 requests a fresh checked reading just before each edit. A timer or loss of the reader cannot stand in for a completed read.
+  - Check the account ID, revision and saved value after the read and before dispatch. A change concurrent with that final step can still overlap a file operation.
