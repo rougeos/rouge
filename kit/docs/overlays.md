@@ -103,9 +103,13 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
   (`loop-blink`), then leaves by the standard exit. Reduce Motion: the blink stays. On macOS no key
   is held, so a choice by Return or Space has no blink. A menu that another replaces, or that goes
   with its page, goes at once. In a surface of its own the popup is told it is finished
-  (`rouge_popup_exit_v1` version 2, `finish`): its grabs end, it takes no input, it is drawn, and
-  it is destroyed after 0.1 s, or when another popup opens; on a compositor without that it goes at
-  once.
+  (`rouge_popup_exit_v1` version 2, `finish`) at the choice, before the choice runs: its grabs
+  end, here and in the renderer (`PopupHost::release_grab`), so that the keys after it are the
+  window's and what opens next has the keyboard; it takes no input, it is drawn, and it is
+  destroyed 0.1 s after the menu has left the tree, or when another menu opens in the same window.
+  The menus above a submenu leave with it. A key pressed in the same instant as the choice is
+  already on its way to the menu's surface, and is lost (T2001). On a compositor without version 2
+  the popup goes at once.
 - **A menu that takes another's place.** In a commit that opens a menu or a list box, whatever that
   commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
   together. A dialog that a choice opens does not cut the menu's fade.

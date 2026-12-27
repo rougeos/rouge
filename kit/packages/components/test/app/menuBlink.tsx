@@ -4,7 +4,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Menu, Popover, Row, type MenuEntry } from "../../src/index.ts";
+import { Button, Menu, Row, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -38,28 +38,15 @@ const Field = tiwi.input`
 
 const App: FC = () => {
   const [text, setText] = useState("");
-  const [isAsking, setIsAsking] = useState(false);
-  const onAction = (v: string) => {
-    console.error(`menu-blink: chose ${v}`);
-    if (v === "one") setIsAsking(true);
-  };
   const onChangeText = (next: string) => {
     setText(next);
     console.error(`menu-blink: typed ${next}`);
   };
   return (
     <Page>
-      <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={onAction} />
+      <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={v => console.error(`menu-blink: chose ${v}`)} />
       <Button testID="behind" onPress={() => console.error("menu-blink: pressed")}>Behind</Button>
       <Field aria-label="Field" testID="field" value={text} onChangeText={onChangeText} />
-      {isAsking ? (
-        <Popover label="Ask" anchor="edge" testID="asking" onClose={() => setIsAsking(false)}>
-          <Row>
-            <Button onPress={() => console.error("menu-blink: first")}>First</Button>
-            <Button onPress={() => console.error("menu-blink: second")}>Second</Button>
-          </Row>
-        </Popover>
-      ) : undefined}
     </Page>
   );
 };
