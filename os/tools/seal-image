@@ -390,6 +390,12 @@ rm -rf "${work}/in"
 #     manifest only; step 6 checks the digest of the image as imported.
 labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
 [ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+# The generation of the key the image's programs are signed with (D440), read
+# from the signed start file itself: the updater refuses to stage one that the
+# computer's firmware lists as withdrawn.
+signer=$(python3 -I "${here}/../files/update/rouge_signer.py" signer "${work}/out/${kver}.efi") \
+  || { echo "seal-image: the signer of the signed start file cannot be read" >&2; exit 1; }
+labels+=("org.rouge.boot.signer=${signer}")
 # list:begin
 steps="${SEAL_STEPS:-${root}/usr/lib/rouge/update/steps}"
 if [ -n "${version}" ]; then

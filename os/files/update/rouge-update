@@ -22,6 +22,8 @@
     rouge-update boot check|fallback|clear
                                     for the system's own units only (see "A
                                     version on trial" below)
+    rouge-update keys               for rouge-update-keys.service only (see
+                                    "The signing key" below)
 
 People, Settings and the automatic updates (rouge-update.timer) all use this
 command; nobody is asked to type the updater's (bootc's) own commands.
@@ -171,6 +173,16 @@ cut between --again's rollback and the counting leaves that version uncounted.
                  first one (bootc's rollback). Each step gives the same end
                  when done again after a power cut.
 
+The signing key (D440, task T1937; rouge_signer.py). An image may carry a
+notice that withdraws an older generation of the signing key. `keys` waits
+for this start to be good and then, with Secure Boot on: puts this version's
+boot loader where the one on the EFI partition is of a withdrawn generation
+or cannot be read, and hands the firmware the oldest notice it does not hold,
+once everything this computer needs to start is of a later generation. One
+notice a start at most; a write the firmware refuses changes nothing else, is
+said once, shows in `status`, and is tried again after the next good start.
+An update of a generation dbx lists is not staged.
+
 An image the signature policy refuses (T1546) is one sentence (NOT_OURS_TEXT)
 and nothing else; what bootc said of it is in the journal (-t rouge-update).
 Nothing is set aside for it: the next run asks again.
@@ -198,6 +210,7 @@ import shutil
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import syslog
@@ -210,6 +223,7 @@ for _d in ("/usr/lib/rouge/update", os.path.dirname(os.path.realpath(__file__)))
     if os.path.isfile(os.path.join(_d, "rouge_version.py")):
         sys.path.insert(0, _d)
         break
+import rouge_signer  # noqa: E402
 import rouge_version  # noqa: E402
 
 SOCKET = "/run/rouge/accounts/socket"
@@ -1031,7 +1045,7 @@ def readable_entry(path):
     return all(re.search(rf"^(?:{k})[ \t]+\S", t, re.M) for k in ("version", "uki|efi|linux"))
 
 
-def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment"):
+def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment", broken=False):
     """At a start with nothing staged: the staged entries left on the
     partition go when one of them cannot be read, as bootc reads them all the
     same and then does nothing any more, not even go back."""
@@ -1039,7 +1053,7 @@ def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged
         return
     try:
         names = [n for n in os.listdir(folder) if n.endswith(".conf")]
-        if all(readable_entry(os.path.join(folder, n)) for n in names):
+        if not broken and all(readable_entry(os.path.join(folder, n)) for n in names):
             return
         fd = os.open(os.path.dirname(folder), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         try:
@@ -1052,7 +1066,7 @@ def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged
     except OSError as e:
         say(4, f"a staged boot entry cannot be read and cannot be removed ({str(e)[:TEXT_MAX]})")
         return
-    say(4, "a staged boot entry could not be read; what was staged is removed")
+    say(4, "a staged boot entry could not be read, or is refused; what was staged is removed")
 
 
 def count_entry(folder, files, tries=TRIES):
@@ -1683,6 +1697,7 @@ def image_about(raw):
     labels = inner.get("Labels") if isinstance(inner.get("Labels"), dict) else {}
     steps = labels.get(rouge_version.STEPS_LABEL)
     return {"steps": steps if steps is None or isinstance(steps, str) else "?",
+            "signer": text(labels.get(rouge_signer.LABEL), 64),
             "variant": text(labels.get("org.opencontainers.image.variant"), 64),
             "architecture": text(cfg.get("architecture"), 64)}
 
@@ -2370,12 +2385,101 @@ def step_stage(c):
             count(STAGED_ENTRIES, "staged", c["digest"])
             raise
         count(STAGED_ENTRIES, "staged")
+        c.get("check_staged", check_staged)()
 
 
-STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_room, step_stage]
+def step_signer(c):
+    """A version signed with a key this computer's firmware refuses is not
+    staged (D440): it would not start."""
+    signer = c["new"].get("signer")
+    if not signer:
+        return
+    try:
+        efivars = c.get("efivars") or EFIVARS
+        held = rouge_signer.secure_boot(efivars) and {h.hex() for h in rouge_signer.revoked(efivars)}
+    except (OSError, ValueError, struct.error) as e:
+        print(f"rouge-update: the keys this computer refuses cannot be read ({str(e)[:200]})", flush=True)
+        return
+    if held and signer in held:
+        raise Stop(1, NOT_ACCEPTED)
+
+
+def check_staged(esp=None, efivars=None, status=None, mark=None, entries=None):
+    """step_signer again, on the start file bootc has written: a label is only
+    what the image says of itself. A refused one is unstaged."""
+    efivars = efivars or EFIVARS
+    try:
+        held = rouge_signer.secure_boot(efivars) and rouge_signer.revoked(efivars)
+        if not held:
+            return
+        s = deployments((status or bootc_status)())[0]["staged"]
+        if not s or not s["files"]:
+            return
+        data = rouge_signer.read(os.path.join(esp or esp_path(), "EFI", "Linux", "bootc",
+                                              f"bootc_composefs-{s['files']}.efi"))
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
+        print(f"rouge-update: warning: the staged version's signature cannot be checked ({str(e)[:200]})", flush=True)
+        return
+    who = None if data is None else rouge_signer.signers_or_none(data)
+    if data is None or who is not None and not who & held:
+        return
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(mark or STAGED_MARK)
+    drop_broken_staged(entries or STAGED_ENTRIES, mark or STAGED_MARK, broken=True)
+    raise Stop(1, NOT_ACCEPTED)
+
+
+NOT_ACCEPTED = "This version is signed with a key this computer no longer accepts; nothing was changed."
+STAGED_MARK = "/run/composefs/staged-deployment"
+
+
+def esp_path():
+    r, out, err = bounded(["bootctl", "--print-esp-path"], timeout=BOOTCTL_LIMIT)
+    path = out.decode(errors="replace").strip()
+    if r or not os.path.isdir(path):
+        raise Stop(1, f"The EFI partition is not found: {tail(err)}")
+    return path
+
+
+def withdrawal_context():
+    return {"tree": "/", "esp": esp_path(), "efivars": EFIVARS, "say": lambda m: say(5, m),
+            "arch": {"x86_64": "x64", "aarch64": "aa64"}[platform.machine()],
+            "program": rouge_signer.stored_program, "sync_folder": sync_folder, "make_writable": make_writable}
+
+
+def run_keys(records=None):
+    """`keys` (see "The signing key" above). Waits, like `boot clear`, for
+    this start to be good."""
+    if not rouge_signer.notices(rouge_signer.NOTICES) or not rouge_signer.secure_boot(EFIVARS):
+        return
+    records = records or Records()
+    if not boot_check(records, THEN_GOOD_WAIT):
+        return
+    if on_trial():
+        wait_for_check()
+        if on_trial():
+            return
+    lock = open_lock(LOCK)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        dep, _ = deployments(bootc_status())
+        state, why = rouge_signer.withdraw(dep, withdrawal_context())
+    except (Stop, OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
+        state, why = "waits", str(e)[:TEXT_MAX]
+    if state == "given":
+        say(5, f"older releases are no longer accepted by this computer's firmware (notice {why})")
+    elif state != "none":
+        say(4 if state == "refused" else 5, f"the older signing key is not withdrawn yet: {why}")
+    try:
+        rouge_signer.note(RECORD_DIR, state, why, now_utc())
+    except OSError as e:
+        say(4, f"what was said cannot be written down ({str(e)[:TEXT_MAX]})")
+
+
+STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_signer, step_room, step_stage]
 # --again, when the version set aside is no longer on the disk: fetched by its
 # digest. Whether it may be taken was decided before (decide_again).
-AGAIN_STEPS = [step_target, step_between, step_room, step_stage]
+AGAIN_STEPS = [step_target, step_between, step_signer, step_room, step_stage]
 # bootc's rollback writes a few files on the EFI partition: seconds.
 ROLLBACK_LIMIT = 10 * 60
 
@@ -2744,7 +2848,9 @@ STATUS_FIELDS = ("schema", "follows", "running", "staged", "kept", "next_start",
                  # T261.
                  "boot_bundle",
                  # T1489.
-                 "then")
+                 "then",
+                 # T1937.
+                 "withdrawal")
 
 
 def boot_bundle(path=None):
@@ -2761,7 +2867,7 @@ def boot_bundle(path=None):
     return {"problem": problem, "given_up": given_up}
 
 
-def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None):
+def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None, withdrawal=None):
     """What `status --json` prints: an interface (Settings reads it). Every
     field is always present; see os/docs/install.md, "What `status --json`
     says". `busy`: another run holds the lock, so bootc's state and the
@@ -2810,6 +2916,7 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None):
             "digest", "image", "version", "since", "went_back_to", "how", "reason", "closed", "closed_by")}
             for h in rec["history"]],
         "boot_bundle": boot,
+        "withdrawal": withdrawal,
         "then": None if rec is None else rec.get("then"),
         "next_change": nxt,
         "after_restart": {"running": version(after[0]), "kept": version(after[1])},
@@ -2879,6 +2986,9 @@ def status_text(v):
     if boot and boot["given_up"]:
         lines.append("Boot bundle:          a newer one did not start twice and is not written again; "
                      "this computer keeps the one before")
+    w = v.get("withdrawal")
+    if w and w["state"] != "given":
+        lines.append(f"Older signing key:    still accepted: {w['why']}")
     if v["record_error"]:
         lines.append(f"The record of the versions set aside cannot be read: {v['record_error']}")
     if v["update_running"]:
@@ -2901,7 +3011,7 @@ def run_status(as_json, busy, records=None):
     except Stop:
         transport, follows = None, None
     v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry",
-                    boot=boot_bundle())
+                    boot=boot_bundle(), withdrawal=rouge_signer.noted(RECORD_DIR))
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
 
 
@@ -2935,6 +3045,8 @@ def parse_args(args):
     """(what, argument), or None for a usage error (F13): ("update", IMAGE or
     None), ("auto", None), ("then", None), ("back", None), ("again", None), ("status",
     as JSON), ("self-test", None)."""
+    if args == ["keys"]:
+        return "keys", None
     if args == ["self-test"]:
         return "self-test", None
     if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear"):
@@ -3016,7 +3128,8 @@ def self_test():
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
     check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_trial", "step_good", "step_target",
-                                                                          "step_new", "step_between", "step_room",
+                                                                          "step_new", "step_between", "step_signer",
+                                                                          "step_room",
                                                                           "step_stage"])
 
     # U1 (review round 2): before any thread of this test is started (fork).
@@ -3294,8 +3407,55 @@ def self_test():
     self_test_points(check)
     self_test_trial(check, stops)
     self_test_refusal(check)
+    self_test_signer(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
+
+
+def self_test_signer(check, stops):
+    """The withdrawn signing key (D440): the module's own self-test, and what
+    this command does with it."""
+    import tempfile
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        failed = rouge_signer.self_test()
+    check("signer: the module's self-test", lambda: not failed or print(said.getvalue(), file=sys.__stdout__))
+    old = rouge_signer.made_certificate(b"key1")[3]
+    with tempfile.TemporaryDirectory() as d:
+        vars_, esp, entries, mark = (os.path.join(d, n) for n in ("vars", "esp", "entries.staged", "mark"))
+        uki = os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{'a' * 128}.efi")
+        os.makedirs(vars_)
+        os.makedirs(os.path.dirname(uki))
+
+        def put(path, data):
+            with open(path, "wb") as f:
+                f.write(data)
+        put(os.path.join(vars_, rouge_signer.SECURE_BOOT), bytes([6, 0, 0, 0, 1]))
+        put(os.path.join(vars_, rouge_signer.DBX), bytes(4) + rouge_signer.made_list(old))
+
+        def step(signer):
+            step_signer({"new": {"signer": signer}, "efivars": vars_})
+        check("signer: a version of a refused key is not staged", lambda: stops(lambda: step(old.hex()), 1))
+        check("signer: another is", lambda: step("0" * 64) is None and step(None) is None)
+        status = {"status": {"staged": {"image": {"imageDigest": "sha256:" + "1" * 64},
+                                        "composefs": {"verity": "a" * 128}}}}
+
+        def staged_as(key):
+            put(uki, rouge_signer.made_program(b"u", key=key))
+            os.makedirs(entries, exist_ok=True)
+            put(mark, b"{}")
+            check_staged(esp, vars_, lambda: status, mark, entries)
+        check("signer: a staged start file of the newer key stays",
+              lambda: staged_as(b"key2") is None and os.path.exists(mark) and os.path.isdir(entries))
+
+        def refused():
+            was = say
+            try:
+                globals().update(say=lambda level, message: None)
+                return stops(lambda: staged_as(b"key1"), 1) and not os.path.exists(mark) and not os.path.exists(entries)
+            finally:
+                globals().update(say=was)
+        check("signer: a staged one of the refused key is unstaged", refused)
+    check("signer: the command of its unit", lambda: parse_args(["keys"]) == ("keys", None))
 
 
 def self_test_trial(check, stops):
@@ -3927,7 +4087,7 @@ def self_test_t325(check, stops):
     step_target(c)
     check("T325 target: its version and files", lambda: c["new"] == {"digest": sha256(man), "version": "1.20261222.2787", "files": FA,
                                                                   "read": True, "steps": None, "variant": None,
-                                                                  "architecture": "arm64"})
+                                                                  "signer": None, "architecture": "arm64"})
     check("T325 target: the config read by the manifest's digest", lambda: asked == [f"docker://r.example/os@{sha256(man)}"])
 
     def failing(ref):
@@ -5640,6 +5800,9 @@ def main():
             return 0
         if what == "then":
             return run_then()
+        if what == "keys":
+            run_keys()
+            return 0
         # Before the lock, so that nobody else is refused meanwhile.
         if on_trial() and waits_for_check(what, cancels_going_back):
             wait_for_check()

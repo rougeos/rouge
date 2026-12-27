@@ -1,0 +1,25 @@
+#!/bin/bash
+# The notice that withdraws a generation of the signing key (spec 21 section 5,
+# D440, task T1937). FOR TESTS ONLY: the ceremony with the real offline keys is
+# not written yet, and no real key is handed to this script.
+#
+#   os/tools/revoke-signer CERT KEK.key KEK.crt OUT.auth
+#
+# CERT is the certificate of the generation to withdraw. OUT.auth is the
+# firmware's signed append to dbx: an image carries it in
+# os/files/update/dbx/, and a computer hands it to its firmware when
+# everything it needs to start is of a later generation (rouge_signer.py).
+# It is public.
+#
+# Two times are in it. The revocation time of the entry is zero: the
+# generation is refused whenever it was signed. The time in the signature's
+# header is the day the notice was made, not zero: some firmware checks it
+# even for an append. Needs efitools.
+set -euo pipefail
+[ $# = 4 ] || { echo "usage: os/tools/revoke-signer CERT KEK.key KEK.crt OUT.auth" >&2; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf "${work}"' EXIT
+# -s 256: EFI_CERT_X509_SHA256. No -t: the revocation time is then all zero
+# (-t 0 writes a date, not zero; read in efitools 1.9.2).
+cert-to-efi-hash-list -s 256 "$1" "${work}/list.esl" >/dev/null
+sign-efi-sig-list -a -t "$(date -u '+%Y-%m-%d %H:%M:%S')" -k "$2" -c "$3" dbx "${work}/list.esl" "$4" >/dev/null

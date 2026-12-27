@@ -305,15 +305,16 @@ def firmware_x86(secure):
 
 
 def enrolled_vars(keys, out):
-    """An OVMF variable store with our test PK, KEK and db, Secure Boot on."""
+    """An OVMF variable store with our test PK, KEK and db, Secure Boot on.
+    db holds the offline issuers, not the key that signs (D440); a folder of
+    keys without them (the lab's) has its own db.crt and db-trust-*.crt."""
     guid = open(os.path.join(keys, "guid")).read().strip()
+    certificates = (sorted(glob.glob(os.path.join(keys, "offline-*.crt")))
+                    or [os.path.join(keys, "db.crt"), *sorted(glob.glob(os.path.join(keys, "db-trust-*.crt")))])
     subprocess.run(["virt-fw-vars", "--input", firmware_x86(True)[1], "--output", out,
                     "--set-pk", guid, os.path.join(keys, "PK.crt"),
-                    "--add-kek", guid, os.path.join(keys, "KEK.crt"),
-                    "--add-db", guid, os.path.join(keys, "db.crt")]
-                   # Firmware trusts a list (D121): db.crt plus any db-trust-*.crt.
-                   + [a for c in sorted(glob.glob(os.path.join(keys, "db-trust-*.crt")))
-                      for a in ("--add-db", guid, c)]
+                    "--add-kek", guid, os.path.join(keys, "KEK.crt")]
+                   + [a for c in certificates for a in ("--add-db", guid, c)]
                    + ["--sb"], check=True)
     return out
 
