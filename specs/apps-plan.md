@@ -165,7 +165,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
   - T1468 recovered another 651 MiB and verified all five replays. The failed viewer trial is preserved.
   - T1473 retired three worktrees after confirming all three changes on main. All design sources remain.
-- For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
+- For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly. T2111 compares build waits with Files and Software timings. T2112 checks the application folders and shared boundaries ahead of build 42. Compare the results with T717 and T718. T1328 covers the 24 December report.
   - T1457 traced 52 examples in 18 current previews. Keep the local source edits with each preview, especially T524 and T659.
   - T1465 revisits [the four priority issues](apps-review-2026-12-24.md) and identifies which controls people can use on the image.
 
