@@ -132,7 +132,9 @@ export const QuickLookPages: FC<QuickLookPagesProps> = props => {
     mounted.push(page);
   }
   return (
-    <Scroller role="group" aria-label={t`Pages`} testID={testID && `${testID}-pages`} onScroll={({ y }) => look(y)}>
+    // The start is asked for: the core keeps a scroll area's place by its `testID`, so without it the
+    // next PDF would show from where this one was left.
+    <Scroller role="group" aria-label={t`Pages`} initialScroll="start" testID={testID && `${testID}-pages`} onScroll={({ y }) => look(y)}>
       <All role="none" style={{ h: count * place + PAGE_GAP }}>
         {mounted.map(page => {
           const read = pages.pages.get(page);

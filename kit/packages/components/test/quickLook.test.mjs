@@ -708,6 +708,13 @@ test("a PDF: the last item stays until its first page is there, then its pages a
   assert.deepEqual([p.name(), p.picture()], ["b.png", "B"]);
   await read();
   assert.equal(f.held, 0, "the PDF is closed");
+  p.show(pdf);
+  await f.asked[3].opens("PDF", { isLong: true });
+  await read();
+  assert.equal(p.name(), "Report.pdf");
+  assert.match(p.text("size"), /^Page 1 of 12$/);
+  assert.ok(p.has("page-1"));
+  assert.equal(p.part("pages").props.initialScroll, "start");
   p.unmount();
 });
 

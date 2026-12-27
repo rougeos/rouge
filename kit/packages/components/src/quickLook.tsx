@@ -188,7 +188,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const hasClosed = useRef(false);
   const [last, setLast] = useState<QuickLookShown | undefined>(item.thumbnail && { item, result: { picture: undefined, failure: undefined } });
   const [slowId, setSlowId] = useState<string>();
-  // Of the PDF with this id; any other is at its start.
+  // Of the PDF with this id; any other is at its start, also one come back to.
   const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: QuickLookPagesView }>();
   const roomRef = useRef<HostNode>(null);
   const room = useViewSize(roomRef);
@@ -198,6 +198,10 @@ export const QuickLook: FC<QuickLookProps> = props => {
     hasClosed.current = true;
     setIsClosed(true);
     onClose();
+  };
+  const tell = (next: QuickLookShown) => {
+    setLast(next);
+    setViewOf(was => was?.id === next.item.id ? was : undefined);
   };
   useCommandHandler(CloseQuickLook, close, { isEnabled: !isClosed });
 
@@ -235,10 +239,10 @@ export const QuickLook: FC<QuickLookProps> = props => {
           key={read.id}
           item={read}
           inView={inViewOf(read.id)}
-          onRead={pages => setLast({ item: read, result: { picture: undefined, failure: pages.failure }, pages })}
+          onRead={pages => tell({ item: read, result: { picture: undefined, failure: pages.failure }, pages })}
         />
       ) : (
-        <QuickLookReading key={read.id} item={read} onRead={result => setLast({ item: read, result })} />
+        <QuickLookReading key={read.id} item={read} onRead={result => tell({ item: read, result })} />
       ))}
       {shown && sizes ? (
         <Entrance key="panel" role="none">
