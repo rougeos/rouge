@@ -139,7 +139,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Later work
 
-The [productivity suite](17-first-party-apps.md#productivity-suite) adds a word processor, a spreadsheet editor and a presentation app (T1635). Before choosing default formats, test whether editing and saving DOCX, XLSX and PPTX preserves the rest of each file (T1636, Q536). Generated examples caught the loss of a repeating table header, a formula and a link to speaker notes. A real edit in each application is still needed. The order among these three apps is open.
+The [productivity suite](17-first-party-apps.md#productivity-suite) adds a word processor, a spreadsheet editor and a presentation app (T1635). Before choosing default formats, test whether editing and saving DOCX, XLSX and PPTX preserves the rest of each file (T1636, Q536). Generated examples caught the loss of a repeating table header, a formula and a link to speaker notes. T2013 checks a copy of each file with the existing Linux installation of LibreOffice from T1138. A real edit in each intended application is still needed. The order among these three apps is open.
 
 Start the video player with [local playback](17-first-party-apps.md#video-player) (T504). Kit’s first example should open a read-only document and keep sound and picture together through pause and seek (T1749). Then explore connecting to Plex or Jellyfin to browse a library (T1685). While playback waits for Kit, use sample libraries to check what happens when two servers have the same titles or someone switches accounts. Keep local files usable offline.
 
