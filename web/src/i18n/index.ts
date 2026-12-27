@@ -9,6 +9,6 @@ export {
   stripLocalePrefix,
 } from './locales'
 export type { Locale, LocaleInfo } from './locales'
-export type { MessageKey, Messages } from './messages/en'
+export type { MessageKey, Messages } from './translator'
 export { createTranslator, translate } from './translator'
 export type { MessageParams, TranslateFn } from './translator'

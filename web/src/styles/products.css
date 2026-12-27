@@ -1,0 +1,143 @@
+/* The standalone palette inherits the family surfaces and type scale. */
+@layer base {
+  [data-product="cosmos"] {
+    --color-accent: light-dark(#284fee, #385af4);
+    --color-accent-hover: light-dark(#163ddb, #4262fc);
+    --color-accent-active: light-dark(#112dab, #2546d8);
+    --color-accent-tint: light-dark(#3458ff20, #7592ff40);
+    --color-focus-ring: light-dark(#1741ebba, #95bcff);
+    --color-selection: light-dark(#355eff40, #759aff55);
+    --color-accent-ink: light-dark(#173cce, #9cbaff);
+    --color-on-accent: #fff;
+    --studio-top: light-dark(#fcfdff, #050615);
+    --studio-end: #0e1148;
+    --gallery: light-dark(#f4f5fa, #191a22);
+  }
+
+  [data-product] :focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  [data-product] button, [data-product] select {
+    cursor: pointer;
+  }
+
+  [data-product] section[id] {
+    scroll-margin-block-start: 56px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-product] *, [data-product] *::before, [data-product] *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+@utility product-width {
+  width: min(90%, 73rem);
+  margin-inline: auto;
+}
+
+@utility product-display {
+  font-size: clamp(2.25rem, 4.7vw, 3.75rem);
+  font-weight: 650;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+@utility product-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  font-weight: 550;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  transition: background-color var(--motion-state) var(--ease-out);
+  &:hover { background-color: var(--color-accent-hover); }
+  &:active { background-color: var(--color-accent-active); }
+}
+
+@utility product-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 28px;
+  container-type: inline-size;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-product]) {
+    scroll-behavior: smooth;
+  }
+}
+
+@utility cosmos-sky {
+  background: linear-gradient(var(--studio-top) 12%, light-dark(#ecf3ff, #0b0f2c) 46%, var(--studio-end) 82%);
+}
+
+/* The horizon rises behind the window, independently of the line count above. */
+@utility cosmos-orbit {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: -15% -21rem;
+    inset-inline-start: calc(50% - 50vw);
+    width: 100vw;
+    background:
+      linear-gradient(transparent 53%, #0e1148ed 81%, #0e1148),
+      radial-gradient(ellipse 78% 66% at 96% 87%, #100946 10%, #2821b6 54%, #574bff 71%, #c3cfff 75%, #f0fbff 75.2%, #7cadff66 75.5%, transparent 78%),
+      radial-gradient(ellipse 98% 71% at 2% 87%, #0e1148 34%, #1324a6 68%, #2060f3 82%, #51abff 87%, #ddffff 88%, #a7d6ff88 88.4%, transparent 91%),
+      radial-gradient(ellipse 83% 57% at 70% 65%, #1122a1 44%, #4d49fc 70%, #86afff88 85%, transparent),
+      linear-gradient(transparent 4%, #3463fb88 32%, var(--studio-end) 69%);
+  }
+}
+
+@utility cosmos-window {
+  background: linear-gradient(125deg, light-dark(#f8faff, #262a40), light-dark(#d8e1f8, #121526));
+  box-shadow:
+    inset 0 1px 1px var(--color-window-rim),
+    inset 0 0 0 1px var(--color-window-rim),
+    0 0 0 0.5px #080e3f59,
+    0 4px 12px #0808312b,
+    0 18px 40px -6px #060b4552,
+    0 45px 84px -24px #04072a99;
+}
+
+@utility cosmos-lights {
+  width: 52px;
+  height: 12px;
+  background:
+    radial-gradient(circle 6px at 6px, #ff6058 90%, #da4341 97%, transparent),
+    radial-gradient(circle 6px at center, #ffbe37 90%, #e6a12f 97%, transparent),
+    radial-gradient(circle 6px at 46px, #2bc843 90%, #1da53b 97%, transparent);
+}
+
+@utility cosmos-mountain {
+  background-image: linear-gradient(115deg, #12153387, transparent 80%), linear-gradient(#12082866, transparent 27%), linear-gradient(transparent 50%, #100d2c88), url("/cosmos/dolomites.webp");
+}
+
+@utility cosmos-prism {
+  background-image: linear-gradient(110deg, #040421a8, #08072338 73%, transparent), url("/cosmos/prism.webp");
+}
+
+@utility cosmos-night {
+  background:
+    radial-gradient(ellipse 60% 100% at 87% 115%, #b29aff, #4d46ef77 75%, transparent),
+    radial-gradient(ellipse 65% 120% at 0 0, #418cff, transparent 90%),
+    linear-gradient(135deg, #2043eb, #141051 80%);
+}
+
+/* Fixed artwork keeps its contrast when the surrounding appearance changes. */
+@utility product-on-photo {
+  --text-color-primary: var(--color-on-accent);
+}
+
+@utility product-on-paper {
+  --text-color-primary: #171731;
+}

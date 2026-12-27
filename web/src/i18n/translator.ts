@@ -1,18 +1,21 @@
 import type { Locale } from './locales'
 import { EN_MESSAGES } from './messages/en'
-import type { MessageKey, Messages } from './messages/en'
+import { EN_PRODUCTS } from './messages/enProducts'
+
+export type MessageKey = keyof typeof EN_MESSAGES | keyof typeof EN_PRODUCTS
+export type Messages = Record<MessageKey, string>
 
 export type MessageParams = Readonly<Record<string, string | number>>
 
 export type TranslateFn = (key: MessageKey, params?: MessageParams) => string
 
 const CATALOGS: Record<Locale, Messages> = {
-  en: EN_MESSAGES,
+  en: { ...EN_MESSAGES, ...EN_PRODUCTS },
 }
 
 export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {
   const catalog = CATALOGS[locale]
-  const template = catalog[key] ?? EN_MESSAGES[key]
+  const template = catalog[key] ?? CATALOGS.en[key]
 
   if (params === undefined) {
     return template
