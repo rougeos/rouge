@@ -26356,17 +26356,21 @@ def lock_sleep(renderer, target, work):
         done = pr("paced 100 2500")
         d = int(done.split()[1])
         say(passes() == n and 1 <= d <= 3, f"asleep, nothing is drawn ({passes() - n} passes) and a client that draws on is answered seldom: {done}")
+        # (Under the lock a window hears so seldom too: that drawing goes on again is read from the passes.)
+        n = passes()
         awake()
-        done = pr("paced 100 500")
-        say(int(done.split()[1]) > 10 and passes() > n, f"awake, it is drawn again: {done}")
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(ok, f"awake, it is drawn again: {passes() - n} passes")
 
         # The person before the word.
         bus.sleeps(True)
         let_go()
         n = passes()
+        time.sleep(0.3)
+        still = passes() - n
         told_to(ctl, {"cmd": "test_motion", "x": 300, "y": 300})
-        done = pr("paced 100 500")
-        say(int(done.split()[1]) > 10 and passes() > n and is_cover(), f"an input alone, after a sleep that was called off, has it drawn again: {done}")
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(still == 0 and ok and is_cover(), f"an input alone, after a sleep that was called off, has it drawn again: {still} passes before it, {passes() - n} after")
         awake()
 
         # A client that stands still.
