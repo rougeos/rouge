@@ -27,6 +27,8 @@ ours=("$here"/lib/ld-linux-*.so.* --library-path "$here/lib")
 ffmpeg() { timeout -k 5 120 "${ours[@]}" "$here/bin/ffmpeg" -nostdin -hide_banner -y "$@"; }
 awk() { "${ours[@]}" "$here/bin/awk" "$@"; }
 hardware=(-hwaccel vaapi -hwaccel_output_format vaapi)
+# Every picture once, in the size that it has: a film may change its size.
+as_is=(-fps_mode passthrough -noautoscale)
 
 # What is said and kept names neither the computer nor its owner.
 machine=$(uname -n)
@@ -57,7 +59,7 @@ seconds() { sed -n 's/.*bench: utime=\([0-9.]*\)s.*rtime=\([0-9.]*\)s.*/\1 s of 
 
 passed=0 failed=0 refused=0 got=0 reason=
 right() { # FILM PIXELS: what the processor makes of it, once
-    [ -s "$out/$1.right" ] || ffmpeg -v info -benchmark -i "$here/films/$1" -pix_fmt "$2" \
+    [ -s "$out/$1.right" ] || ffmpeg -v info -benchmark -i "$here/films/$1" -pix_fmt "$2" "${as_is[@]}" \
         -f framemd5 "$out/$1.right" >"$out/$1.processor.log" 2>&1
     clean_file "$out/$1.processor.log"
 }
@@ -65,7 +67,7 @@ ours() { # FILM PIXELS NAME ARGUMENTS...: the same by the decoder, into NAME.our
     local film=$1 pixels=$2 name=$3
     shift 3
     ffmpeg -v verbose -benchmark -hwaccel_device "$card" "${hardware[@]}" -i "$here/films/$film" \
-        -vf "hwdownload,format=$pixels" "$@" -f framemd5 "$out/$name.ours" >"$out/$name.decoder.log" 2>&1
+        -vf "hwdownload,format=$pixels" "${as_is[@]}" "$@" -f framemd5 "$out/$name.ours" >"$out/$name.decoder.log" 2>&1
 }
 # The numbers of the pictures that differ, of as many as the decoder gave.
 wrong() { # FILM NAME
@@ -283,6 +285,18 @@ main() {
         is_first=0
         case $film in plain.*) firsts+=("$film" "$pixels") ;; esac
         [ -z "$reason" ] || break
+    done 3<"$here/films/list"
+
+    # What the kernel's page leaves open: both readings, and what each gives. Only for us to know.
+    local said
+    while read -r film pixels what <&3; do
+        case $film in added.*) ;; *) continue ;; esac
+        [ -z "$reason" ] && [ -d "$here/driver-other" ] || continue
+        echo
+        echo "== $film again, with the other reading of the offset to a slice's data"
+        LIBVA_DRIVERS_PATH=$here/driver-other whole "$film" "$pixels" "$film-other" >"$out/said"
+        said=$(cat "$out/said")
+        echo "   to know, not a part: ${said:-every picture is the same}"
     done 3<"$here/films/list"
 
     # The film named "plain" of each format, in the order from harmless to rough.

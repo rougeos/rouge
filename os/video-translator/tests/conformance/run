@@ -1,0 +1,92 @@
+#!/bin/bash
+# Plays the public conformance films of a format through the translator and the kernel's virtual
+# decoder, whole and slice by slice, and holds what the decoder was given against what GStreamer
+# gives it for the same film. The list (FORMAT.tsv) says how each film should end:
+#
+#   passes    every picture's parameters mean the same as GStreamer's
+#   refused   nothing of it reaches the decoder, for the reason beside it
+#   untried   cannot be shown in this way, for the reason beside it
+#
+# It shows the parameters. Whether the pictures are right, only a decoder can show.
+#
+# For a machine that is thrown away afterwards (tests/on-visl).
+# Usage: tests/conformance/run FORMAT FOLDER_FOR_RESULTS FOLDER_OF_FILMS [NAME...]
+# Both folders by their whole path.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+format=$1 out=$2 films=$3
+shift 3
+. "tests/formats/$format"
+mkdir -p "$out"
+tests/conformance/fetch "$format" "$films" "$@"
+features="by-picture by-slice"
+. tests/on-visl
+
+hardware=(-hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi)
+# with NAME LIBRARIES FILM: FFmpeg through the translator, reading the film as it stands.
+with() {
+    played "$1" env LIBVA_DRIVERS_PATH="$2" \
+        ffmpeg -nostdin -v verbose "${hardware[@]}" -f "$format" -i "$3" -fps_mode passthrough -noautoscale -f null - >/dev/null
+}
+decoded() { grep -a -o '[0-9]* frames decoded; [0-9]* decode errors' "$out/$1.log" | tail -1 || true; }
+why() { grep -a -m1 'is not translated\|is refused\|does not answer\|way through the decoder' "$out/$1.log" | sed 's/^video-translator: //' | cut -c1-200 || true; }
+
+# tried NAME FILM: sets `result` and `reason`.
+tried() {
+    local name=$1 film=$2 mode only library status
+    result=passes reason=
+    for mode in whole slices; do
+        only=first library=$drivers/by-picture
+        [ $mode = whole ] || { only='' library=$drivers/by-slice; }
+        status=0
+        with "$name-$mode" "$library" "$film" || status=$?
+        if [ "$(given "$name-$mode")" = 0 ]; then
+            result=refused reason=$(why "$name-$mode")
+            return
+        fi
+        if [ $status != 0 ]; then
+            result=fails reason="$mode: FFmpeg ends with an error; $(why "$name-$mode")"
+            return
+        fi
+        if ! grep -q ' 0 decode errors' <<<"$(decoded "$name-$mode")"; then
+            result=fails reason="$mode: $(decoded "$name-$mode"); $(why "$name-$mode")"
+            return
+        fi
+        if [ $mode = whole ] && ! played "$name-theirs" \
+            gst-launch-1.0 -q filesrc location="$film" ! "$parser" ! "$element" ! fakesink >/dev/null; then
+            result=fails reason="GStreamer ends with an error"
+            return
+        fi
+        # shellcheck disable=SC2086 # nothing, or one word
+        if ! tests/compare-traces "$format" "$out/$name-$mode.trace" "$out/$name-theirs.trace" $only \
+            >"$out/$name-$mode.compared"; then
+            result=fails reason="$mode: $(grep -m1 'pictures\|DIFFERENT' "$out/$name-$mode.compared"), $(tail -1 "$out/$name-$mode.compared")"
+            return
+        fi
+    done
+    reason=$(decoded "$name-whole")
+}
+
+echo "== films"
+other=0
+declare -A count=()
+# The list on a file of its own: FFmpeg would take the rest of it for its keyboard.
+while IFS=$'\t' read -r _ file _ _ _ _ _ _ expected _ <&3; do
+    name=${file%.zip}
+    [ $# = 0 ] || [[ " $* " = *" $name "* ]] || continue
+    tried "$name" "$films/$name.film"
+    # What the kernel says of a fault ends it here: nothing after that can be trusted.
+    sudo dmesg >"$out/kernel.log"
+    ! grep -q "$faults" "$out/kernel.log" || { echo "a fault of the kernel at $name"; grep -A40 -m1 "$faults" "$out/kernel.log"; exit 1; }
+    count[$result]=$((${count[$result]:-0} + 1))
+    mark=' '
+    if [ "$expected" != untried ] && [ "$expected" != "$result" ]; then
+        mark='!' other=$((other + 1))
+    fi
+    printf '%s %-34s %-8s %s\n' "$mark" "$name" "$result" "$reason"
+    printf '%s\t%s\t%s\n' "$name" "$result" "$reason" >>"$out/results.tsv"
+    [ "$result" = fails ] || rm -f "$out/$name"-*.{trace,log,compared}
+done 3< <(grep -v '^#' "tests/conformance/$format.tsv")
+for it in "${!count[@]}"; do echo "${count[$it]} $it"; done
+echo "$other not as the list says"
+exit $((other > 0))

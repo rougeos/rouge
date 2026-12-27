@@ -15,7 +15,7 @@ out=$2
 . "tests/formats/$format"
 mkdir -p "$out"
 pictures=50
-features="by-picture by-slice few-places silent"
+features="by-picture by-slice few-places silent record offset-as-read"
 . tests/on-visl
 tests/needs "$drivers/translator_drv_video.so" 2.33
 tests/loads "$drivers/translator_drv_video.so"
@@ -42,6 +42,8 @@ for path in "$out"/*."$suffix"; do
     name=$(basename "$path" ".$suffix")
     [ "$name" != "$beyond" ] || continue
     echo "== $name"
+    open=open_$name
+    export OPEN_FIELD=${!open:-}
     judge "FFmpeg plays it, picture by picture" played "$name-ours" \
         env LIBVA_DRIVERS_PATH="$drivers/by-picture" \
         ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
@@ -63,6 +65,13 @@ for path in "$out"/*."$suffix"; do
         judge "the controls mean the same, for all slices" \
             tests/compare-traces "$format" "$out/$name-slices-$round.trace" "$out/$name-theirs.trace"
     done
+    if [ -n "$OPEN_FIELD" ]; then
+        judge "FFmpeg plays it, with $OPEN_FIELD read as GStreamer does" played "$name-other" \
+            env LIBVA_DRIVERS_PATH="$drivers/offset-as-read" \
+            ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+        judge "then nothing differs" env OPEN_FIELD= \
+            tests/compare-traces "$format" "$out/$name-other.trace" "$out/$name-theirs.trace" first
+    fi
 done
 if [ -n "$beyond" ]; then
     echo "== $beyond: refused at the opening, so the processor plays it"
@@ -112,6 +121,14 @@ judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-devic
     --untimed "$out/plain.$suffix"
 said mpv 'hardware\|error\|fail\|video-translator: [^rp]'
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
+
+echo "== a recording"
+mkdir -p "$out/recordings"
+judge "FFmpeg plays a film that is written down" played recorded env LIBVA_DRIVERS_PATH="$drivers/record" \
+    VIDEO_TRANSLATOR_RECORD="$out/recordings" \
+    ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$out/tools.$suffix" -f null -
+judge "it is translated again without a decoder" \
+    env RECORDINGS="$out/recordings" cargo test --locked --test replay -- --ignored --nocapture
 
 echo "== the folder for a real decoder"
 # The virtual one draws a pattern of its own, so the folder's script must find every picture wrong.

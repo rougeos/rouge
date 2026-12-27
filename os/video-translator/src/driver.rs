@@ -134,6 +134,8 @@ struct Run {
     pictures: u64,
     /// The player closed it, and all its pictures are done.
     is_over: bool,
+    #[cfg(feature = "record")]
+    recorder: Option<std::fs::File>,
 }
 
 impl Run {
@@ -213,6 +215,8 @@ impl Run {
             current: None,
             pictures: 0,
             is_over: false,
+            #[cfg(feature = "record")]
+            recorder: crate::recording::recorder(&film),
         })
     }
 }
@@ -562,6 +566,11 @@ impl Driver {
         if layout.pitch != wanted.pitch || layout.height != wanted.height || layout.size < wanted.size {
             say(format_args!("a surface of another layout: {layout:?}"));
             return Err(Status::InvalidSurface);
+        }
+        #[cfg(feature = "record")]
+        if let Some(file) = &mut run.recorder {
+            use std::io::Write;
+            let _ = file.write_all(&crate::recording::write_picture(id, &sent));
         }
         let queue = run.queue.as_mut().ok_or(Status::OperationFailed)?;
         let references = queue.references();

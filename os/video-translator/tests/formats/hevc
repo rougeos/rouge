@@ -6,6 +6,7 @@
 #   skipped                     traces to leave off, as a pattern
 #   offered                     how vainfo names what must be offered, and refused what must not
 #   beyond                      a film that must be left to the processor
+#   open_NAME                   a field that may differ in the film NAME: what it means is open
 #   films()                     makes the films with `film NAME ENCODER ARGUMENTS...`
 suffix=h265
 parser=h265parse
@@ -19,6 +20,8 @@ offered=VAProfileHEVCMain
 # The virtual decoder has no layout for 10 bits.
 refused=VAProfileHEVCMain10
 beyond=deep
+# Whether the bytes added against start codes count in it (README.md, "What only a decoder can show").
+open_added=data_byte_offset
 
 x265() { # NAME SIZE PIXELS PARAMETERS
     film "$1" "$2" libx265 -pix_fmt "$3" -preset fast -x265-params "log-level=none:pools=4:$4"
@@ -60,5 +63,7 @@ strong-intra-smoothing=0:temporal-mvp=0"
     # would hide rows given as columns.
     lopsided >"$out/lists.txt"
     x265 lists 640x360 yuv420p "scaling-list=$out/lists.txt"
+    # Slice headers with bytes added against start codes in them.
+    tests/widen-entries "$out/pairs.$suffix" "$out/added.$suffix"
     x265 deep 640x360 yuv420p10le keyint=30
 }

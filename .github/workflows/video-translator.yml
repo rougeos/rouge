@@ -1,7 +1,7 @@
 # Checks the video translator (os/video-translator): its tests, also under Miri, the linter, and each
-# format's fuzz target for a minute. The second job plays a film through it and the kernel's virtual decoder, which
-# the hosted machines' kernel has.
-# The second job runs once a format: tests/formats holds each one's films.
+# format's fuzz target for a minute. The second job plays films through it and the kernel's virtual
+# decoder, which the hosted machines' kernel has, once a format (tests/formats holds each one's
+# films). The third does so with every public conformance film.
 name: video-translator
 
 on:
@@ -81,4 +81,39 @@ jobs:
             ${{ runner.temp }}/results/*.log
             ${{ runner.temp }}/results/*.kernel
             ${{ runner.temp }}/results/*.stuck
+          retention-days: 3
+
+  # Every public conformance film, whole and slice by slice, against what GStreamer gives the virtual
+  # decoder for it. tests/conformance/FORMAT.tsv says how each film ends.
+  conformance:
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [hevc, h264]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What the films are
+        id: films
+        run: |
+          list=os/video-translator/tests/conformance/${{ matrix.format }}.tsv
+          echo "key=$(grep -v '^#' "$list" | cut -f1-4 | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/films
+          key: conformance-films-${{ matrix.format }}-${{ steps.films.outputs.key }}
+      - name: Play them
+        run: os/video-translator/tests/conformance/run ${{ matrix.format }} "$RUNNER_TEMP/results" "$PWD/build/films"
+      - name: Keep the results, and what was said of films that did not end as the list says
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-${{ matrix.format }}
+          path: |
+            ${{ runner.temp }}/results/results.tsv
+            ${{ runner.temp }}/results/*.log
+            ${{ runner.temp }}/results/*.compared
           retention-days: 3
