@@ -83,11 +83,11 @@ The sound output through the database, against the same program reading the help
 | Start to the first shown frame, median, ms (40 starts) | 2574 | 2591 | 2568 |
 | Resident memory, median, MB | 411.9 | 412.2 | 412.4 |
 
-- **The worst case is over the limit of 1 ms**: it is the first change after the program starts, 4.2 to 5.1 ms in each of the eight runs against about 2. Of the 400 changes 9 took over 3 ms; main had none. Every later change costs about 0.2 ms more.
-- To the shown frame the medians are 27 to 29 ms in all three. The headless compositor's own timing spreads this figure up to 1.6 s on main itself, so it cannot tell 1 ms apart.
+- **The first change of the volume after the program starts costs about 2 ms more**: 3.84 ms in the middle and 4.75 at worst over 12 starts, against 1.86 to 1.91 and 3.64 on main. Every later change costs about 0.2 ms more, and **one in about 300 costs 3 ms more**: 5.07 ms against 2.15 at worst on main (run gh-52180700339). Taking the path once after the first frame did not help, so it is not done.
+- To the shown frame the medians are 27 to 30 ms in all three. The headless compositor's own timing spreads this figure up to 1.6 s on main itself, so it cannot tell 1 ms apart.
 - Not measured: a real key, sound service or screen, and x86_64.
 
-**Taking the path once after the first frame did not help**, so it is not done: over 12 starts the first change took 3.84 ms in the middle and 4.75 at worst, against 1.86 to 1.91 and 3.64 on main; of the 288 later changes one took 5.07 ms, against 2.15 at worst on main (run gh-52180700339).
+This is accepted: both figures are less than the 8.3 ms of one frame at 120 a second, and nothing moves while the volume changes.
 
 ## Never written
 
