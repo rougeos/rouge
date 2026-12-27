@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:13Z
+updated: 2026-12-27T12:27Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -66,3 +66,9 @@ Start with a focused design round and the interface with the system. Check the i
   - The T2032 preview and offscreen examples use the two badges. When the first drive leaves, its confirmation names Disk 1 and the other window stays on Disk 2.
 - 2026-12-27T12:13Z In T2044, closing one cache with an outstanding read released its native folder watch. Removing its last subscriber alone left the watch alive. Late work stayed closed and the other folder continued to update.
   - Use explicit cleanup for the closing volume and leave other volumes alone. The checks used generated folders on macOS. The system trial must still cover actual Linux mounts and outstanding writes.
+- 2026-12-27T12:25Z The T2049 comparison with generated pictures showed why access to a document must end when its volume closes.
+  - Asked OS and Kit to check the installed portal and the case of a fresh Open in the same app.
+- 2026-12-27T12:26Z OS T2034 and Kit T2035 will test that a grant for a file on an external disk ends when the volume closes.
+  - The simulation does not establish a fault in the installed system.
+- 2026-12-27T12:27Z Replayed T2048 with two saved windows. A simulated visit to a removed disk never reached the same folder under Home or on a replacement when the trial checked the opening first. History could reach earlier Home visits by skipping confirmed removals.
+  - T2049 kept the other picture available and released late reads. Verify both cases again with Kit and the installed system.
