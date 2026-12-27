@@ -3688,15 +3688,18 @@ def t_second():
     computers with an Nvidia card. A.stick_second is the TEST image a's stick
     with the image two as that system (os/tools/make-stick)."""
     from integrity import Verdicts
-    V = Verdicts({"I16": ["the second digest", "a damaged stick is refused", "the second system is planned", "installed",
+    V = Verdicts({"I16": ["the second digest", "the smallest disk is one sold as 64 GB", "a damaged stick is refused", "the second system is planned", "installed",
                           "switched off", "starts", "the second system", "secure boot"]})
-    target = os.path.join(A.work, "ig-second.raw")
-    with open(target, "wb") as f:
-        f.truncate(24 << 30)
+    target, small = os.path.join(A.work, "ig-second.raw"), os.path.join(A.work, "ig-small.raw")
+    for path, size in ((target, 62), (small, 60)):
+        with open(path, "wb") as f:
+            f.truncate(size * 10 ** 9 // 4096 * 4096)
     try:
         m = Machine("I16", overlay("I16", A.stick_second),
                     extra_args=["-drive", f"file={target},format=raw,if=none,id=t,discard=unmap",
-                                "-device", "nvme,serial=i16-t,drive=t"] + stick_guest("I16"))
+                                "-device", "nvme,serial=i16-t,drive=t",
+                                "-drive", f"file={small},format=raw,if=none,id=s",
+                                "-device", "nvme,serial=i16-s,drive=s"] + stick_guest("I16"))
         try:
             text = stick_says(V, "I16", m, 3300)
         finally:
@@ -3721,11 +3724,12 @@ def t_second():
         V.note("I16", "harness", False, f"harness error: {e!r}")
     record("I16", "The second system of a stick",
            "A stick with a second system in its store, under Secure Boot, with no network, on a computer with a made-up "
-           "Nvidia card: with the store's list of images hidden the plan is refused and nothing else is offered in its "
+           "Nvidia card, asking for a disk of 64 GB: one of 62 GB is offered and one of 60 GB is not; with the store's list of images hidden the plan is refused and nothing else is offered in its "
            "place; then the second system is installed from the store, and its disk starts with Secure Boot on, has the "
            "composefs digest that the stick's signed command line gives, and follows its own name",
            "pass" if V.passed("I16") else "fail", "\n".join(V.ev["I16"]))
     os.unlink(target)
+    os.unlink(small)
 
 
 def t_stick():

@@ -11,7 +11,7 @@ alone), i9-l2 and i9-l3 (one group over both), i9-b1 and i9-b2 (one btrfs).
 
 As I16 (task T1759; the harness writes that number in place of I9 below) it
 runs on a stick with a second system in its store, and has it installed onto
-the disk i16-t.
+the disk i16-t, of 62 GB; i16-s has 60 GB, less than what the stick asks for.
 """
 import hashlib
 import json
@@ -326,10 +326,12 @@ def main():
 
 def second():
     """The system for Nvidia cards, on a computer that has such a card. The
-    card is made up, and so is the image's word that there is such a system:
-    both lie over the real files before the service first starts."""
+    card is made up, and so are the image's words that there is such a system
+    and that a disk of 64 GB is needed: they lie over the real files before the
+    service first starts."""
     follow = "ghcr.io/example/second:latest"
     made = {"/run/i16/follow": f"standard ghcr.io/example/first:latest\nnvidia {follow}\n",
+            "/run/i16/smallest-disk": "64000000000\n",
             "/run/i16/pci/0000:01:00.0/class": "0x030000\n", "/run/i16/pci/0000:01:00.0/vendor": "0x10de\n",
             "/run/i16/pci/0000:01:00.0/device": "0x2684\n"}
     for path, text in made.items():
@@ -337,12 +339,17 @@ def second():
         with open(path, "w") as f:
             f.write(text)
     over = [sh("mount", "--bind", a, b).returncode
-            for a, b in (("/run/i16/follow", "/usr/lib/rouge/installer/follow"), ("/run/i16/pci", "/sys/bus/pci/devices"))]
+            for a, b in (("/run/i16/follow", "/usr/lib/rouge/installer/follow"), ("/run/i16/pci", "/sys/bus/pci/devices"),
+                         ("/run/i16/smallest-disk", "/usr/lib/rouge/installer/smallest-disk"))]
     with open("/proc/cmdline") as f:
         digests = re.findall(r"rouge\.installer\.nvidia=([0-9a-f]{128})(?:\s|$)", f.read())
-    say("the second digest", len(digests) == 1 and over == [0, 0], " ".join(digests))
+    say("the second digest", len(digests) == 1 and not any(over), " ".join(digests))
     got, why = call("Probe")
-    disk = next((d["id"] for d in (got or {}).get("disks", []) if d["serial"] == "i16-t"), None)
+    found = {d["serial"]: d for d in (got or {}).get("disks", [])}
+    disk, small = found.get("i16-t", {}).get("id"), (found.get("i16-s", {}).get("note") or {})
+    say("the smallest disk is one sold as 64 GB", found.get("i16-t", {}).get("verdict") == "erase"
+        and small.get("code") == "too_small" and small["names"].get("needed_bytes") == "64000000000",
+        f"{why or ''} 62 GB: {found.get('i16-t', {}).get('verdict')}; 60 GB: {small}")
 
     # The store's list of images hidden: a stick that lost its second system.
     streams = "/sysroot/composefs/streams"
