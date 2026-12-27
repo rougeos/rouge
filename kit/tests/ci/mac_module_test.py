@@ -687,7 +687,7 @@ class BuildMac(Case):
         self.addCleanup(held.wait)
         self.addCleanup(held.kill)
         said = self.build_mac(timeout=30)
-        self.assertIn("made by main's workflow", said)
+        self.assertIn("made by our workflow", said)
         self.assertEqual(self.ran(), ["npm"])
         self.assertEqual(open(self.placed(), "rb").read(), b"module")
         self.assertIn("native module current", self.build_mac(timeout=30))
@@ -695,7 +695,7 @@ class BuildMac(Case):
 
     def test_build_compiles_when_none_is_kept(self):
         said = self.build_mac()
-        self.assertIn("no module of main's to use", said)
+        self.assertIn("no module to take", said)
         self.assertIn("no module is made of this checkout's Rust yet: a build of about", said)
         self.assertEqual(self.ran(), ["npm", "cargo"])
         self.assertIn("native module current", self.build_mac())
