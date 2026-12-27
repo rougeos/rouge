@@ -131,7 +131,7 @@ fi
 # made in a job (THROWAWAY TEST) and the lab's (LAB TEST).
 stop="${root}/usr/lib/rouge/stop/cannot-start.efi"
 if [ -f "${stop}" ] && grep -qa 'example\.invalid' "${stop}" \
-  && ! openssl x509 -in "${keys}/db.crt" -noout -subject | grep ' TEST .*DO NOT TRUST' >/dev/null; then
+  && ! openssl x509 -in "${keys}/db.crt" -noout -subject | grep 'THROWAWAY TEST' >/dev/null; then
   echo "seal-image: the screen's help address is still example.invalid (os/files/stop/address): not signed for a release" >&2
   exit 1
 fi
