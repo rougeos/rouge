@@ -2157,7 +2157,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 73  # so that one that is not reached fails
+APPS_CHECKS = 78  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -3113,6 +3113,9 @@ def part_fp():
     b.push(APPSG, "/run/ag/apps-service-guest.py")
     for path in ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts"):
         b.push(path, f"/run/ag/{os.path.basename(path)}")
+    # The Store's own reading (T1869), as this checkout has it: it imports types alone.
+    b.push(os.path.join(HERE, "..", "..", "apps", "app-store", "src", "listings.ts"), "/run/ag/listings.ts")
+    b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
