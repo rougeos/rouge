@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:30Z
+updated: 2026-12-26T23:58Z
 blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
 waiting: the owner
 parent: T118
@@ -133,3 +133,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-26T13:23Z blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
 - 2026-12-26T22:30Z T1812 reproduced four substitutions with the same name, count and usage. Capture the group or single launch shown at selection. Keep a separate identity for each warning, including one reopened on the same choice.
   - Only a deliberate new choice may include a later copy. Kit T1151 still needs to verify each original launch and T662 handles delivery and unsaved work. Partial groups remain open.
+- 2026-12-26T23:58Z Kit T1809 will return unknown for a lost reply after handoff. Check the latest launch list without repeating the action. Unavailable before handoff or a refusal can allow a fresh press on a still valid choice. T1854 checks the one-start function with a fake helper. T1151 still owns groups.
