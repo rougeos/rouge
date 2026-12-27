@@ -1,6 +1,6 @@
 # Checks the video translator (os/video-translator): its tests, the linter, and each format's fuzz
-# target for a minute. The second job says whether the kernel's virtual decoder can be loaded on a
-# hosted machine; it judges nothing.
+# target for a minute. The second job plays a film through it and the kernel's virtual decoder, which
+# the hosted machines' kernel has.
 name: video-translator
 
 on:
@@ -51,19 +51,17 @@ jobs:
       matrix:
         machine: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Load it, if this machine's kernel has it
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Play a film through the translator and the kernel's virtual decoder
+        run: os/video-translator/tests/virtual-decoder "$RUNNER_TEMP/results"
+      - name: Show both traces' first pictures
+        if: always()
         run: |
-          uname -r
-          grep -E 'VIDEO_VISL|MEDIA_TEST_SUPPORT|V4L_TEST_DRIVERS' "/boot/config-$(uname -r)" || true
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" v4l-utils || echo "no extra modules"
-          find "/lib/modules/$(uname -r)" -name 'visl*' -o -name 'vicodec*' | head
-          if sudo modprobe visl; then
-            ls -l /dev/video* /dev/media*
-            sudo ls /sys/kernel/tracing/events | grep visl
-            sudo v4l2-ctl --all | head -60
-          else
-            echo "visl cannot be loaded here"
-          fi
+          for name in translator gstreamer; do
+            echo "== $name"
+            grep -v '^#' "$RUNNER_TEMP/results/$name.trace" | head -60 | cut -c1-600 || true
+          done
