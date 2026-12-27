@@ -5,8 +5,8 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:40Z
-blocked: Files' side, T2077: the start by hand after a crash, with a really installed app.
+updated: 2026-12-27T21:40Z
+blocked: Files uses the call in T1678, not on main yet; then a start by hand after a crash, on an image with the forty-second desktop.
 parent: T1678
 ---
 
@@ -42,3 +42,4 @@ Identify the smallest supported way to tie evidence of a crash to the particular
 - 2026-12-27T15:05Z Run 52121312209 passed in full, both processor types.
 - 2026-12-27T16:40Z On main with the forty-second version (c8de522f3). Left is the side of Files (T2077): the start by hand after a crash, and a reused window place.
 - 2026-12-27T16:40Z blocked: Files' side, T2077: the start by hand after a crash, with a really installed app.
+- 2026-12-27T21:40Z blocked: Files uses the call in T1678, not on main yet; then a start by hand after a crash, on an image with the forty-second desktop.

@@ -1,0 +1,27 @@
+---
+id: T2205
+title: Desktop: the screen locks by itself after ten minutes
+status: queued
+owner: t2204-when-it-locks
+area: kit
+created: 2026-12-27
+updated: 2026-12-27T21:30Z
+parent: T1276
+---
+
+## Goal
+
+The owner answered it on 2026-12-26 (T1276): it locks by itself after 10 minutes without a touch, and dims 15 seconds before. Each person can change the time or turn it off.
+
+The design is section 7 and step 11 of `desktop/compositor/docs/proposals/lock-and-sign-in.md`. It comes after the lock before a sleep.
+
+## Done when
+
+- [ ] Untouched for ten minutes the screen locks and goes dark; it dims 15 seconds before, and any touch in that time brings it back with nothing lost
+- [ ] An app that keeps the screen on keeps it from locking, and the sleep that the base decides stays as it is
+- [ ] The time is the person's: ten minutes unless they chose another or none, kept in a file they can read, and followed while the desktop runs
+- [ ] The first key or movement on a dark screen only lights it: it is no input to anything
+
+## Log
+
+- 2026-12-27T21:30Z assigned: t2204-when-it-locks

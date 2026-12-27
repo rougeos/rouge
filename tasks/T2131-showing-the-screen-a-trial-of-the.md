@@ -5,7 +5,8 @@ status: in-progress
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:35Z
+updated: 2026-12-27T22:15Z
+blocked: waiting for the result of the last browsers' pack, which the base's coordinator runs; the task is handed in after it
 parent: T2057
 ---
 
@@ -64,3 +65,4 @@ The piece that draws one window alone is the same that an agent's own desktop ne
   - A fault of the trial, found with Chromium at 60 pictures a second and repaired: an app that was slow once had every buffer, and its picture then stood still for good.
   - It has a check of its own, with an app of ours that is slow once. Seen red without the repair, and red with a first repair that drew into the picture being read; green now, also in both hosted jobs (52166409514, 52166418291).
   - Still to be shown: Chromium itself on a card with the repair. A pack for it is with the coordinator.
+- 2026-12-27T22:15Z blocked: waiting for the result of the last browsers' pack, which the base's coordinator runs; the task is handed in after it

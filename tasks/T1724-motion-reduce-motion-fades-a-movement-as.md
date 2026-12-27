@@ -5,7 +5,8 @@ status: in-progress
 owner: t1724-reduce-motion
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T20:22Z
+updated: 2026-12-27T22:02Z
+blocked: Item 2 on macOS: a person has to switch Reduce Motion in System Settings while an app runs. A hosted Mac cannot, and nobody changes a setting on the owner's Mac. Everything else is on main.
 ---
 
 ## Goal
@@ -52,3 +53,5 @@ It is to be seen first whether the page or the program is wrong: a fade in place
   - Item 2 on macOS: the setting on is read at start, and the hook follows the test override both ways; being told of a change of the real setting while running is not checked.
 - 2026-12-27T20:22Z On main with 263f8fea7. The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600.
   - Open, item 2: on macOS an app reads the setting as it starts; that it hears a change of the real setting while it runs is not shown yet. A hosted Mac cannot show it.
+- 2026-12-27T22:02Z Nothing left for me to do: the piece is in the coordinator's forty-fourth tree (f1116cb95, accepted); waiting on its whole run and the landing.
+- 2026-12-27T22:02Z blocked: Item 2 on macOS: a person has to switch Reduce Motion in System Settings while an app runs. A hosted Mac cannot, and nobody changes a setting on the owner's Mac. Everything else is on main.

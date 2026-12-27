@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:42Z
+updated: 2026-12-27T21:56Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -134,3 +134,7 @@ Start with a focused design round and the interface with the system. Check the i
   - T2203 now covers a retained done alongside a reopened volume. All 43 comparisons passed, including a pending notice in each of two windows while a volume is opening, open or closing.
 - 2026-12-27T21:42Z T2206 kept the active item and both parent folders through the copy reply even when the watcher missed closing. In the comparison, all 20 calls ran once.
   - A delayed release across the volume could discard a fresh selection in another window. Check the ordering against native Kit holds on Linux.
+- 2026-12-27T21:49Z T2207 reproduced the lost choice on Linux arm64 with real Kit calls in generated folders. Cover all windows using that mount in the process. Wait for outstanding calls, including acquisitions, and finish one shared cleanup before accepting a fresh selection. A repeated callback for the earlier event must join its cleanup.
+  - The test used a simulated volume transition. The one-second target for letting go of an idle reader still needs a native check.
+- 2026-12-27T21:56Z T2215 on Linux arm64 found no old descriptors or watches by 0.496 ms idle. A delayed metadata reply kept a child open at one second even though the root closed in 0.086 ms. Count a request through the final child close.
+  - A missed deadline leaves release unconfirmed. Only the system can confirm eject. Check blocked device reads and service delivery on the installed image.

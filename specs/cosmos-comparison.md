@@ -24,7 +24,11 @@ In **T2058 → Open Preview**, choose **Left Tabs and Command Palette**. From *T
 
 Try closing the article instead. The next click on **Journal** opens the front page. In the top layout the same shortcut is in **Favorites**. Switch layouts inside the example to keep its history. Selecting a different canvas entry starts a fresh example. Personal and Studio have their own sample tabs and Favorites.
 
-With tabs on the left, swipe horizontally over the sidebar or use the arrows at its foot to switch profiles. Try the same switch from the profile menu with tabs on top. These examples use local pages and sample state. They show how it feels to switch sets of tabs. They cannot demonstrate separate cookies or logins.
+With tabs on the left, swipe horizontally over the sidebar or use the arrows at its foot to switch profiles. Try the same switch from the profile menu with tabs on top.
+
+In a separate [restart trial](17-first-party-apps.md#cosmos), both profiles were reading *A winter crossing*. Back in Personal led to *The outer islands*. Back in Studio led to *Letters from sea*. For either linked Favorite design, choosing Journal after a restart should keep that distinction.
+
+These examples use local pages and sample state. They show how it feels to switch sets of tabs. They cannot demonstrate separate cookies or logins.
 
 ## What the evidence covers
 
