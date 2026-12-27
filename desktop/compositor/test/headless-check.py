@@ -26305,13 +26305,15 @@ def screen_unused(renderer, target, work):
                 """A window of the shell's own keeps the screen on, or goes: an app's
                 counts only where its unit is known (kept_awake)."""
                 if on:
-                    c.menu("remap" if film else "toplevel 60 60 aa5533")
+                    # Larger than the window: a new one that nobody asked for may open behind it.
+                    said = [c.menu("remap" if film else "toplevel 500 400 aa5533")]
                     film[:] = [True]
-                    c.menu("keep-awake on")
+                    said.append(c.menu("keep-awake on"))
                 else:
+                    said = ["off"]
                     c.menu("keep-awake off")
                     c.menu("unmap")
-                assert wait_for(lambda: awake() == on, 5), f"kept on: {awake()}"
+                assert wait_for(lambda: awake() == on, 5), f"kept on: {awake()}, {said}, {ask(c.ctl, {'cmd': 'windows'})['windows']}"
 
             film = []
             wait_for(lambda: bus.sleep_lines, 5)
