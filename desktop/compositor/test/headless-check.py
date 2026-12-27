@@ -17,7 +17,7 @@ the control socket only:
      client is dropped;
   7. SIGTERM: the compositor exits 0 and removes its sockets.
 
-Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
+Usage (from desktop/compositor, after `cargo build --profile checked --features test-hooks --bins --examples`):
 
     python3 -I test/headless-check.py [--renderer pixman|gles|all] [--target DIR]
 
