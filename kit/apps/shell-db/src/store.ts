@@ -82,6 +82,9 @@ export interface Database {
   /** Adds a part's tables and reads what their files hold of them. The tables are there, empty, as it
    *  returns, so that a part may query them at once; the store is given when their rows are in. */
   readonly give: (tables: readonly Table[]) => Promise<Store>;
+  /** Adds a table with no file behind it, for a copy of a live value: there at once, and so is the
+   *  store that writes it. */
+  readonly keep: (table: Omit<Table, "file">) => Store;
 }
 
 /** Puts the rows that a file holds into the database in memory: all of them, or none where one cannot be. */
@@ -140,7 +143,7 @@ function putAside(path: string): void {
   }
 }
 
-const create = ({ name, columns }: Table) => `CREATE TABLE IF NOT EXISTS ${name} (${columns});`;
+const create = ({ name, columns }: Omit<Table, "file">) => `CREATE TABLE IF NOT EXISTS ${name} (${columns});`;
 
 const insert = (table: string, row: Row) =>
   [`INSERT OR REPLACE INTO ${table} (${Object.keys(row).join()}) VALUES (${Object.keys(row).map(() => "?").join()})`, Object.values(row)] as const;
@@ -169,7 +172,8 @@ async function openFile(name: string, { path, version }: FileSpec, tables: reado
       if (check?.quick_check !== "ok" || (found !== 0 && found !== version)) {
         throw new Broken("not sound, or of another version");
       }
-      // Shown before the file is written to: one whose rows cannot be is left byte for byte.
+      // Shown before the version is stamped: a file whose rows cannot be shown is left byte for byte.
+      // `load` has made the tables that were missing, so a file that lacked one has been written to.
       show(load(file, tables));
       if (found !== version) {
         file.exec(`PRAGMA user_version = ${version}`);
@@ -207,7 +211,8 @@ export function createDatabase(options: StoreOptions): Database {
   // Nothing of what a notice says goes into a temporary file, outside the encrypted folder.
   shown.exec("PRAGMA temp_store = MEMORY");
   const opened = new Map<string, Opened>();
-  const fileOf = new Map<string, string>();
+  /** The file behind each table that is there; undefined for one with none. */
+  const fileOf = new Map<string, string | undefined>();
   let isTogether = false;
   const get = <R extends Row>(table: string, id: number | string) => shown.all(`SELECT * FROM ${table} WHERE id = ?`, [id])[0] as R | undefined;
 
@@ -336,14 +341,22 @@ export function createDatabase(options: StoreOptions): Database {
     },
   };
 
+  const add = (table: Omit<Table, "file">, file: string | undefined) => {
+    if (fileOf.has(table.name) || (file !== undefined && !files[file])) {
+      throw new Error(`the table ${table.name} is given twice, or names no file`);
+    }
+    fileOf.set(table.name, file);
+    shown.exec(create(table));
+  };
+
   return {
+    keep: table => {
+      add(table, undefined);
+      return store;
+    },
     give: tables => {
       for (const table of tables) {
-        if (fileOf.has(table.name) || !files[table.file]) {
-          throw new Error(`the table ${table.name} is given twice, or names no file`);
-        }
-        fileOf.set(table.name, table.file);
-        shown.exec(create(table));
+        add(table, table.file);
       }
       const reads = [...new Set(tables.map(table => table.file))].map(name => read(name, tables.filter(table => table.file === name)));
       return Promise.all(reads).then(() => store);
