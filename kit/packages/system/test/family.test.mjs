@@ -32,7 +32,8 @@ writeFileSync(planFile, JSON.stringify({
   refusing: { lines: [first("refusing"), value("refusing", "value", { n: 6 })], then: "wait",
     answer: { result: "refused", detail: "Object '29' not found" } },
   silent: { lines: [first("silent"), value("silent", "value", { n: 7 })], then: "wait",
-    answer: { result: "unavailable", detail: "the session manager's tool did not answer in 2 s" } },
+    answer: { result: "unknown", detail: "the session manager's tool did not answer in 2 s" } },
+  garbled: { lines: [first("garbled"), value("garbled", "value", { n: 7 })], then: "wait", answer: { result: "perhaps" } },
   demand: { lines: [first("demand"), value("demand", "value", { n: 8 }), { source: "demand.extra", state: "value", value: { n: 80 } }], then: "wait" },
   player: { lines: [first("player"), { source: "player.current", state: "value",
     value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
@@ -196,11 +197,19 @@ test("a refusal, in the service's words, and the value unchanged", async () => {
   stop();
 });
 
-test("a tool that did not answer: unavailable, with the helper's words", async () => {
+test("a tool that did not answer: not known, with the helper's words", async () => {
   const s = source("silent");
   const stop = watch(s, () => {});
   await until(() => current(s).kind === "value", "a value");
-  assert.deepEqual(await write(s, { n: 1 }), { kind: "unavailable", detail: "the session manager's tool did not answer in 2 s" });
+  assert.deepEqual(await write(s, { n: 1 }), { kind: "unknown", detail: "the session manager's tool did not answer in 2 s" });
+  stop();
+});
+
+test("an answer that cannot be read is not known, never unsent", async () => {
+  const s = source("garbled");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 1 }), { kind: "unknown" });
   stop();
 });
 
@@ -215,11 +224,22 @@ test("where the helper is looked for: the variable, beside the native module, ki
   assert.ok(existsSync(join(build, "../../../Cargo.toml")) && readFileSync(join(build, "../../../Cargo.toml"), "utf8").includes("helper"));
 });
 
-test("writes in flight when the helper ends are unavailable", async () => {
+test("writes in flight when the helper ends are not known: it may have handed them on", async () => {
   const s = source("crash");
   const stop = watch(s, () => {});
   const answer = write(s, { n: 1 });
-  assert.deepEqual(await answer, { kind: "unavailable" });
+  assert.deepEqual(await answer, { kind: "unknown" });
+  stop();
+});
+
+test("a helper that could not be started was handed nothing: unavailable", async (t) => {
+  const before = process.env.KIT_SYSTEM_HELPER;
+  // A file that is there and is no program.
+  process.env.KIT_SYSTEM_HELPER = planFile;
+  t.after(() => void (process.env.KIT_SYSTEM_HELPER = before));
+  const s = source("noprogram");
+  const stop = watch(s, () => {});
+  assert.deepEqual(await write(s, { n: 1 }), { kind: "unavailable" });
   stop();
 });
 

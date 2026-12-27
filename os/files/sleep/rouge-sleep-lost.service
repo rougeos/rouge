@@ -3,7 +3,7 @@
 [Unit]
 Description=Count a sleep that never came back
 Wants=rouge-machine-area.service
-After=rouge-machine-area.service
+After=rouge-machine-area.service systemd-tmpfiles-setup.service
 Before=sleep.target
 
 [Service]
@@ -16,13 +16,18 @@ TimeoutStartSec=10
 # device, no network (os/docs/service.md). /proc stays whole (no ProcSubset).
 StateDirectory=rouge/area/services/sleep
 StateDirectoryMode=0700
-RuntimeDirectory=rouge/sleep
-RuntimeDirectoryPreserve=yes
+# /run/rouge/sleep is tmpfiles' (rouge-sleep.conf): made at the start, never
+# removed, as the desktop watches it.
+ReadOnlyPaths=/run
+# -: a folder that is missing must not cost the record.
+ReadWritePaths=-/run/rouge/sleep
 UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

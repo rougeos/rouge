@@ -126,8 +126,7 @@ impl Comp {
     fn align_scene(&self, except: &Window) -> crate::align::Scene {
         let along = crate::dialogs::along(except);
         let others = self
-            .space
-            .elements()
+            .windows_in_sight()
             .filter(|w| *w != except && !along.contains(w))
             .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
             .collect();
@@ -485,7 +484,7 @@ impl PointerGrab<Comp> for ResizeGrab {
 /// On each commit of a toplevel being resized by its top or left edge, keep
 /// the opposite edge where it was.
 pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
-    let Some(window) = state.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface)).cloned()
+    let Some(window) = state.windows().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface)).cloned()
     else {
         return;
     };

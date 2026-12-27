@@ -105,7 +105,8 @@ pub fn parents(w: &Window) -> impl Iterator<Item = Window> {
     successors(parent_of(w), parent_of).take(PARENTS_MAX + 1)
 }
 
-fn root_of(w: &Window) -> Window {
+/// The window that all of them belong to in the end, itself if it is no dialog.
+pub fn root_of(w: &Window) -> Window {
     parents(w).last().unwrap_or_else(|| w.clone())
 }
 
@@ -229,7 +230,7 @@ impl Comp {
     pub fn belongs_to(&self, w: &Window) -> Option<Window> {
         parent_of(w).or_else(|| {
             let last = data(w)?.borrow().belonged?;
-            self.space.elements().find(|o| win_id(o) == last).cloned()
+            self.windows().find(|o| win_id(o) == last).cloned()
         })
     }
 
@@ -251,7 +252,7 @@ impl Comp {
         if data(w)?.borrow().dialogs.is_empty() {
             return None;
         }
-        self.space.elements().rfind(|d| self.held_by(d).as_ref() == Some(w)).cloned()
+        self.windows().rfind(|d| self.held_by(d).as_ref() == Some(w)).cloned()
     }
 
     /// The dialog that holds a window, the one that holds that, and so on.
@@ -281,7 +282,7 @@ impl Comp {
 
     /// The windows on the screen, bottom to top, and how they belong together.
     fn order(&self) -> (Vec<Window>, Order) {
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let windows: Vec<Window> = self.windows_in_sight().cloned().collect();
         let over: Vec<Option<(u64, bool)>> =
             windows.iter().map(|w| data(w)?.borrow().over.as_ref().map(|o| (win_id(&o.window), o.through.is_some()))).collect();
         let at: HashMap<u64, usize> =
@@ -302,7 +303,7 @@ impl Comp {
                 self.space.raise_element(&windows[i], false);
             }
         }
-        for w in self.space.elements() {
+        for w in self.windows() {
             w.set_activated(w == window);
         }
     }
@@ -332,7 +333,7 @@ impl Comp {
     /// it is above by its parents.
     pub fn stand_together(&self, w: &Window, under: &Window) -> bool {
         let root = root_of(under);
-        self.space.elements().rev().skip_while(|o| *o != w).take_while(|o| *o != under).all(|o| root_of(o) == root)
+        self.windows_in_sight().rev().skip_while(|o| *o != w).take_while(|o| *o != under).all(|o| root_of(o) == root)
     }
 
     /// **The one place where a window gets a parent, another or none** (rule 3).
@@ -379,7 +380,7 @@ impl Comp {
         });
         self.set_over(w, over);
         if let Some(parent) = parent_of(w) {
-            let at = |of: &Window| self.space.elements().position(|o| o == of);
+            let at = |of: &Window| self.windows_in_sight().position(|o| o == of);
             if at(w).is_some_and(|i| Some(i) < at(&parent)) {
                 self.stack(w);
             }
@@ -410,7 +411,7 @@ impl Comp {
     /// Every window put above another through this use of a handle is let go.
     pub fn let_go(&mut self, through: &ObjectId) {
         let is_its = |w: &&Window| data(w).is_some_and(|d| d.borrow().over.as_ref().is_some_and(|o| o.through.as_ref() == Some(through)));
-        let its: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).filter(is_its).cloned().collect();
+        let its: Vec<Window> = self.windows().chain(self.unmapped.iter()).filter(is_its).cloned().collect();
         for w in its {
             self.set_over(&w, None);
         }
@@ -538,7 +539,7 @@ impl Comp {
         let (over, bar, area) = (self.frame_meant(&parent), Self::bar_of(dialog), self.place_area(self.window_screen(&parent)));
         let frame = Size::from((size.w, size.h.saturating_add(bar)));
         let beside = |d: &&Window| *d != dialog && parent_of(d).as_ref() == Some(&parent);
-        let others: Vec<_> = self.space.elements().rev().filter(beside).take(STEPS).map(|d| self.whole_of(d)).collect();
+        let others: Vec<_> = self.windows().rev().filter(beside).take(STEPS).map(|d| self.whole_of(d)).collect();
         let n = (0..STEPS).find(|n| !others.iter().any(|f| f.loc == centered(over, f.size, *n, area))).unwrap_or(0);
         let at = centered(over, frame, n, area);
         Some((at.x, at.y.saturating_add(bar)).into())

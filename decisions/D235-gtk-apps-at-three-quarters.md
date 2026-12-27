@@ -17,7 +17,7 @@ specs:
 
 The compositor shows apps built on GTK at three quarters of their size, and the font those apps are given is raised by the same measure, so that their text reads at the same size as everywhere else while their controls come close to ours.
 
-**Status:** decided on 2026-12-23 by the owner, answering task T481. Built on 2026-12-24 and switched off until it has been seen in an image (T761); [D243](D243-every-app-may-read-two-gtk-style-files.md) says how the font reaches these apps and that GTK 3 is included.
+**Status:** decided on 2026-12-23 by the owner, answering task T481. Built on 2026-12-24, seen on a real machine and switched on the same day (T761); [D243](D243-every-app-may-read-two-gtk-style-files.md) says how the font reaches these apps and that GTK 3 is included.
 
 ## Context
 

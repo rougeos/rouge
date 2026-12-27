@@ -5,8 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T02:53Z
-blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
+updated: 2026-12-26T13:49Z
+blocked: The owner's answer on Quick Look's look and motion, asked in T650 (iteration 10). After it: one look is kept, the checks are written, and the arrow steps are measured again (T908 is on main).
 ---
 
 ## Goal
@@ -317,3 +317,14 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Not filmed: the step to a file with no picture. Not checked: the real overlay in a window, live keys, a GPU. Those follow the owner's word.
 - 2026-12-24T02:53Z From the apps' coordinator (T1189): while the next picture is still loading, the one on the screen is the earlier one, so Open must open that one.
   - Quick Look tells its caller which item is shown (its id, also when it goes), and Open hands that id over. Built only if Open stays after the design round on T650.
+- 2026-12-26T13:40Z Read the apps' iteration 9 of the T650 round against dbf300322 (standard 38 pt bar, no resize between pictures).
+  - From reading, not run: the panel would still move between pictures, on the curve of its entrance box, which it follows. A film of both forms is running (gh-51955748828, arm64).
+  - Also from reading: the size label's 64 pt minimum is too small for a camera picture's size beside a long name.
+  - T908 is on main, so the arrow steps can be measured again once the look is settled.
+- 2026-12-26T13:45Z The film (gh-51955748828, arm64) confirms that iteration 9 of T650 still moves the panel between pictures: 17 frames, about 0.27 s, from a wide to a tall one.
+  - Without the motion classes on the two outer boxes as well, every filmed step lands in one frame in both looks. Closing is unchanged; opening rests about 50 ms later (0.25 s instead of 0.2 s).
+  - Filmed with the earlier title bars. Not reached: the step to a file with no picture, a GPU, x86_64, a real overlay in a window.
+  - Sent to the coordinators of the apps and of Kit, who have the fix to take.
+- 2026-12-26T13:49Z blocked: The owner's answer on Quick Look's look and motion, asked in T650 (iteration 10). After it: one look is kept, the checks are written, and the arrow steps are measured again (T908 is on main).
+- 2026-12-26T13:49Z Iteration 10 of T650 takes both corrections: no curve on the two outer boxes, and the size label keeps its own width so that a long name is cut instead.
+  - Read against the patch, not run with the 38 pt title bar.

@@ -2,11 +2,11 @@
 id: T496
 title: Notes — Edit and reopen a note in a local library
 status: in-progress
-owner: apps-t496
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T12:01Z
-blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
+updated: 2026-12-27T03:13Z
+blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
 parent: T118
 preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 ---
@@ -93,3 +93,8 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T19:45Z T997 follow-up for empty and failed saves. Use the title as the accessible name and keep the explanation in the description as in T544.
 - 2026-12-24T05:28Z T1248 found that closing the window holding an unsaved note can discard the draft even if Quit would ask about it. Keep the editor mounted across that close. The sample with two windows saved the full edit on one Retry.
   - This exercised Kit’s JavaScript dispatch with a modeled native host. The preview is unchanged and live integration remains open.
+- 2026-12-26T14:19Z started: The owner wants the first paragraph to serve as the title in a single editor, plus Search and a New Note icon in the sidebar.
+- 2026-12-26T14:19Z blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
+- 2026-12-27T03:05Z T791 now offers readDocument on the editor branch, including the actual number typed for a list. I asked for a conversion from plain title and body that preserves literal text, including list markers and blank lines.
+  - The editor preview and our current two-string storage are unchanged.
+- 2026-12-27T03:13Z T791 has plainDocument on its branch at 98d674a59. Use it once for legacy plain text and keep subsequent editor values as written. A newline inside a title would become a space. The prototype uses a single-line field, but check legacy values before converting them.

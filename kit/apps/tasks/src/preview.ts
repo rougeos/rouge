@@ -12,10 +12,12 @@ import { t } from "@rouge-kit/intl";
 export type PreviewTarget =
   /** The focused canvas: these entries, run from the branch's worktree on this machine. */
   | { readonly kind: "canvas"; readonly branch: string; readonly entries: readonly string[] }
+  /** The website at this route, run from the branch's worktree on this machine. */
+  | { readonly kind: "web"; readonly branch: string; readonly route: string }
   /** A web page, opened in the default browser; its address is kept off the task file. */
   | { readonly kind: "page"; readonly name: string };
 
-/** What a preview is doing on this machine. A canvas preview: closed, its native module being
+/** What a preview is doing on this machine. A canvas or web preview: closed, being
  *  built (with the time it started and how long it should take), starting, open, or failed and
  *  why. A page: ready to open (its host), or its address missing here. */
 export type PreviewStatus =
@@ -35,7 +37,10 @@ export interface Previewer {
 }
 
 const CANVAS = /^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$/;
+const WEB = /^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (\/[A-Za-z0-9._~/-]*)$/;
 const PAGE = /^page (\S.*)$/;
+
+const isBranchName = (branch: string): boolean => !(branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch));
 
 /** The task's `preview` field as a target, by tools/task's rules; none when it is absent or does
  *  not follow them (validate reports it). */
@@ -44,10 +49,16 @@ export function parsePreview(value: string | null | undefined): PreviewTarget | 
   if (c) {
     const branch = c[1]!;
     const entries = c[2]!.split(";").map((e) => e.trim());
-    if (branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch) || entries.some((e) => !e)) {
+    if (!isBranchName(branch) || entries.some((e) => !e)) {
       return undefined;
     }
     return { kind: "canvas", branch, entries };
+  }
+  const w = WEB.exec(value ?? "");
+  if (w) {
+    const branch = w[1]!;
+    const route = w[2]!;
+    return isBranchName(branch) && !route.includes("..") && !route.includes("//") ? { kind: "web", branch, route } : undefined;
   }
   const p = PAGE.exec(value ?? "");
   return p ? { kind: "page", name: p[1]!.trim() } : undefined;
@@ -112,8 +123,8 @@ function isRunning(pid: unknown, since: unknown): boolean {
 }
 
 /** The previews of the checkout at `root` (the main checkout: the folder that holds tasks/ and
- *  build/). A canvas preview is kit/apps/canvas/dev/preview-mac --task ID, which writes its state to
- *  build/preview/<ID>/status.json; a page is `open` with its address from
+ *  build/). A canvas preview is kit/apps/canvas/dev/preview-mac --task ID and a web one
+ *  web/dev/preview-mac --task ID; either writes its state to build/preview/<ID>/status.json. A page is `open` with its address from
  *  build/preview/targets.json. */
 export function previewerFor(root: string): Previewer {
   const pageUrl = (tid: string): URL | undefined => {
@@ -159,7 +170,8 @@ export function previewerFor(root: string): Previewer {
       }
       // The script runs on its own: it builds what the branch needs, opens the window or brings
       // it forward, and writes its state where `status` reads it. The window outlives a press.
-      const child = spawn(join(root, "kit", "apps", "canvas", "dev", "preview-mac"), ["--task", tid],
+      const program = target.kind === "web" ? join(root, "web", "dev", "preview-mac") : join(root, "kit", "apps", "canvas", "dev", "preview-mac");
+      const child = spawn(program, ["--task", tid],
         { cwd: root, detached: true, stdio: "ignore" });
       child.once("error", (e) => fail(e));
       child.once("spawn", () => {

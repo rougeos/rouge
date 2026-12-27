@@ -2,17 +2,29 @@
 // each later one, handed to its one process on the session bus. Who may send one and what it may
 // carry is checked in the native module before anything here sees it (kit_core::launch).
 
+import { knowWindow } from "./forgottenWindows.ts";
 import { loadHost, log } from "./platform.ts";
 
-/** What a launch asks: show the app; show these files or folders (absolute paths); follow a link of a
+/** What a launch asks: show the app; bring back windows after a restart; show these files or folders
+ *  (absolute paths); follow a link of a
  *  scheme the app declares (`kit.links`), text that anybody may have written, a web page included; or
  *  run one of the actions the app's declaration exports (`kit.actions`), with its text when it takes
  *  one.
+ *
+ *  `restore` is the first launch of an app that had windows open when the session ended, on our desktop.
+ *  `windows` has the `id`s of those to bring back, from the front to the back: show them, all in one
+ *  commit, and no others (the app's other rows may still be on offer to the person). An `id` that the app
+ *  no longer knows is passed over. A window without an `id` is not in the list: an app with one window
+ *  gets an empty one, and shows its window. It takes the place of the start's `activate` when nobody
+ *  pressed for that start, and the launches after it wait until the handler has answered and what it
+ *  drew is there, 3 seconds at most. A running app is given one too, when the person takes up the
+ *  offer to open what they had.
  *
  *  A path is a string. One that is not UTF-8, which Linux allows, is a `Buffer` of its exact bytes:
  *  `node:fs` opens it as it is, and never make text of it to open. */
 export type Launch =
   | { readonly kind: "activate" }
+  | { readonly kind: "restore"; readonly windows: readonly string[] }
   | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
   | { readonly kind: "link"; readonly uri: string }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
@@ -90,6 +102,7 @@ export function readLaunch(sent: SentLaunch): Launch {
 /** The backend's `launch`: every handler is called, or it waits for the first. `answer` is told what they
  *  answer, once. Whether a handler was there. */
 export function runLaunch(launch: Launch, answer?: Answerer): boolean {
+  if (launch.kind === "restore") launch.windows.forEach(knowWindow);
   const l = launches();
   if (l.handlers.size === 0 || l.isHeld) {
     l.waiting.push({ launch, answer });
@@ -104,12 +117,13 @@ export function runLaunch(launch: Launch, answer?: Answerer): boolean {
  * The person closed the window before the app had drawn into it (reconciler.ts,
  * windowClosedByPerson; T569): a launch still waiting for a first handler that asked to show the
  * app (the start's own, or a call the bus held while it started the app) was answered by that
- * window, and the close stands over it. Actions still wait. Returns how many were dropped.
+ * window, and the close stands over it. Actions still wait, and a `restore`, which is about other
+ * windows too. Returns how many were dropped.
  */
 export function dropWaitingShows(): number {
   const l = launches();
   const before = l.waiting.length;
-  l.waiting = l.waiting.filter(({ launch }) => launch.kind === "action");
+  l.waiting = l.waiting.filter(({ launch }) => launch.kind === "action" || launch.kind === "restore");
   return before - l.waiting.length;
 }
 

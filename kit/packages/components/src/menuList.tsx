@@ -172,7 +172,7 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
-  exit-scale
+  exit-standard
 `;
 
 // The rows' column.
@@ -216,11 +216,12 @@ const Spacer = tiwi.view`
   grow
 `;
 
-// A shortcut is lighter than its label (tertiary; the owner, 2026-12-18, T125).
+// A shortcut is lighter than its label: the second gray (T862, D250; a third, lighter one from
+// T125 to then, which could not be read).
 const Shortcut = tiwi.text`
   ms-8
   shrink-0
-  text-tertiary
+  text-secondary-material
 `;
 
 const Slot = tiwi.view`
@@ -235,7 +236,7 @@ const Slot = tiwi.view`
       lead: "me-[9px]",
       trail: `
         ms-3
-        text-secondary
+        text-secondary-material
       `,
     },
   }}
@@ -253,7 +254,7 @@ const Separator = tiwi.view`
 const GroupLabel = tiwi.text`
   ps-3.5
   pe-3.5
-  text-tertiary
+  text-secondary-material
 `;
 
 // What a submenu is placed against: a zero-height line along its item's top, 4.5 pt above it and

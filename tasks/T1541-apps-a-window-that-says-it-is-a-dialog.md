@@ -1,11 +1,11 @@
 ---
 id: T1541
 title: Apps: a window that says it is a dialog, and the system's dialogs above an app's window
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T12:37Z
+updated: 2026-12-26T20:39Z
 parent: T664
 ---
 
@@ -42,7 +42,7 @@ Lean: 1
 ## Done when
 
 - [x] The owner has said for each of the two whether every installed app may do it
-- [ ] The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
+- [x] The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
 
 ## Log
 
@@ -54,3 +54,10 @@ Lean: 1
 - 2026-12-26T12:37Z checked: The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
 - 2026-12-26T12:37Z unchecked: The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
 - 2026-12-26T12:37Z D246 is on main in 45681b2d8, and the compositor's table says who ruled. Left: the base system's list of what is offered still says that these two are open; its coordinator changes the two rows.
+- 2026-12-26T18:17Z The base's two rows name D246 now, on its joint branch. This closes when that is on main.
+- 2026-12-26T20:39Z checked: The answer is a decision record, and the compositor's table and the OS list of what is offered say who ruled
+- 2026-12-26T20:39Z done
+
+## Result
+
+The owner's answer, yes to both, is D246: an app of another maker may say that a window is a dialog, and the system may put Open and Save above the app's window. The record, the compositor's table and the base's list of what is offered all name it (the list on main in 0fac40097).

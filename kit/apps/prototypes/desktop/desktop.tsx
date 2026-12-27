@@ -233,12 +233,11 @@ const AreaContent = tiwi.view`
 // 2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur.").
 const CropPanel = tiwi.view`
   absolute
-  exit-scale
-  blur-fade
+  exit-standard-blur
 
   ${{
     comes: `
-      enter-scale
+      enter-standard-blur
       enter-delay-40
     `,
   }}

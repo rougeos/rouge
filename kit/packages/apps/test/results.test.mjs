@@ -189,13 +189,15 @@ test("a kind is answered as a file is, with what to show of it", async () => {
   answer = { kinds: [{ group: "file", extensions: ["png"], found }] };
   assert.deepEqual(await openableKinds(), { kind: "kinds", kinds: [row] });
   assert.deepEqual(await appsForKind("image/x-png"), { kind: "apps", ...row });
+  answer = { kinds: [{ group: "file", name: "Imagem", nameLanguage: "pt-BR", extensions: ["png"], found }] };
+  assert.deepEqual(await appsForKind("image/png"), { kind: "apps", ...row, name: "Imagem", nameLanguage: "pt-BR" });
   answer = { kinds: [] };
   assert.deepEqual(await appsForKind("a/b"), { kind: "unknownKind" });
   answer = { unavailable: "timedOut", kinds: [] };
   for (const ask of [openableKinds, () => appsForKind("a/b")]) {
     assert.deepEqual(await ask(), { kind: "unavailable", reason: "timedOut" });
   }
-  assert.deepEqual(calls.splice(-5), [null, "image/x-png", "a/b", null, "a/b"]);
+  assert.deepEqual(calls.splice(-6), [null, "image/x-png", "image/png", "a/b", null, "a/b"]);
 });
 
 test("a choice that is saved says what became of it", async () => {

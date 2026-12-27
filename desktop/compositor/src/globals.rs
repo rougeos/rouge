@@ -32,8 +32,8 @@ const TABLE: &[(&str, Rule)] = &[
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
-    // Asked back by the owner (T609): what is copied is to be given at a
-    // paste only, a task of its own.
+    // The owner, T781: every app is told that something is copied, and what it
+    // is only right after the person's press in it (pasted.rs).
     ("wl_data_device_manager", All),
     // The owner, T609. (What is only selected is given to nobody: there is
     // no primary selection here.)
@@ -51,6 +51,10 @@ const TABLE: &[(&str, Rule)] = &[
     // An app names its windows, and finds each where it was (T423; sessions.rs).
     // It learns nothing of another app, and what is kept for it has a bound.
     ("xdg_session_manager_v1", All),
+    // An app asks which of its windows are to come back (T426; waiting.rs). It
+    // learns of its own ones only. Whether another maker's app may is open
+    // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
+    ("rouge_restore_manager_v1", NotApps),
     // The owner, T1541, D246: a window says that it is a dialog, and modal
     // (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
@@ -59,9 +63,8 @@ const TABLE: &[(&str, Rule)] = &[
     // nothing to put above another app's window.
     ("zxdg_exporter_v2", All),
     ("zxdg_importer_v2", NotApps),
-    // How its own popup leaves the screen (T769; leaving.rs). An app in a
-    // sandbox is not offered it until the owner says so: its popups go at once.
-    ("rouge_popup_exit_manager_v1", NotApps),
+    // How its own popup leaves the screen (leaving.rs). The owner, T769, D244.
+    ("rouge_popup_exit_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // The owner, T764, D241: while the app is seen, with its name in the menu

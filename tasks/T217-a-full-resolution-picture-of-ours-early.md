@@ -1,11 +1,11 @@
 ---
 id: T217
 title: A full-resolution picture of ours early in start-up, kept until the desktop draws
-status: in-progress
-owner: t217-early-picture
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-26T12:00Z
+updated: 2026-12-26T19:03Z
 ---
 
 ## Goal
@@ -119,3 +119,25 @@ Lean: 1
   - The picture's part: a placeholder, a white disc on black. Its check moves to a step of its own, since one step of the workflow would have become too long for GitHub.
   - On a product image of today the picture stays until the text login prompt, since there is no sign-in screen in it yet.
 - 2026-12-26T12:00Z Pushed base/early-kernel (dcdf139a7). No push run started (its commits were already on the remote through base/early-picture), so the full run was started by hand on the same commit; the Mac variant alone is run 51943796104.
+- 2026-12-26T13:34Z base/early-kernel at dcdf139a7: the full run 51944602717 and the variant run 51943796104 both passed. The built configurations show the deferred takeover on all three kernels; no logo of its own on any (the recipe fails the build otherwise).
+- 2026-12-26T13:35Z The kernel's part lands on main alone: the screen keeps what the firmware put there until text is written, and the kernel draws no logo of its own. Its full run is green (51944602717), and the Mac variant's (51943796104).
+  - Next: once main has saved the new kernel, the picture itself (base/early-picture) gets its full run.
+- 2026-12-26T15:03Z Merged main into base/early-picture (d366e29a5) and pushed; full run 51965107679.
+- 2026-12-26T15:52Z Full run 51965107679: one check red so far, G3's restart of the sound services. It has nothing to do with this branch: the cause is a limit of the service that hands out sound's priority, and has its own task (T1717). That job is run again on the same commit when the run has ended.
+- 2026-12-26T15:54Z Run 51965107679 (base/early-picture, d366e29a5): P3 passed, the product image's screen showed exactly the picture until the login prompt; all product tests passed. One job failed: integrity graphics, G3's check that the sound threads are real time again after a restart of the sound servers (one of wireplumber's two was not). The picture at 1280x800 (from the run), 1920x1080 and 3840x2160 (composed) is in build/t217/. The start file grew by the picture's 231 KB.
+- 2026-12-26T15:55Z Full run 51965107679: the picture's own test passes in the product image. It is on the screen without a break until the login prompt; the coordinator looked at the screens.
+  - 41 jobs green; one red check, the restart of the sound services (T1717, not this branch). Its job is running again on the same commit.
+  - It lands when that is green. Left after that: the start with the Nvidia driver, on the test PC.
+- 2026-12-26T16:15Z The picture is on main (merge of base/early-picture, d366e29a5). Its full run 51965107679 is green with the repeated job: 273 results, 267 pass, 6 only record a figure.
+  - A product image shows our picture from before the kernel until the first text; a test image keeps its text.
+  - Left: one start of the product's kind on the test PC with the Nvidia driver. Kit's first frame is T1631.
+- 2026-12-26T16:15Z assigned: os-coordinator
+- 2026-12-26T17:55Z blocked: On main. Left is one start on the test PC with its Nvidia card, with the first image that has the picture (main's run 51980147880 is testing it now). The owner's own picture replaces the placeholder whenever there is one.
+- 2026-12-26T19:00Z The start as a product image makes it, on the test PC with the Nvidia driver: maker's logo, our placeholder, a very short black, then the sign-in screen. No text in any picture. The trial's boot entry is removed again.
+- 2026-12-26T19:03Z unblocked
+- 2026-12-26T19:03Z done
+
+## Result
+
+A picture of ours stands from before the kernel until the first screen of the system, on both architectures, and on the test PC with its Nvidia card there is no text in between.
+The picture is a placeholder until the owner gives one; the desktop's own first frame is T1631.

@@ -10,11 +10,25 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as GuideRouteImport } from './routes/guide'
+import { Route as HelpRouteImport } from './routes/help'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as RfdsIndexRouteImport } from './routes/rfds/index'
+import { Route as RfdsIdRouteImport } from './routes/rfds/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideRoute = GuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -22,31 +36,64 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RfdsIndexRoute = RfdsIndexRouteImport.update({
+  id: '/rfds/',
+  path: '/rfds/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RfdsIdRoute = RfdsIdRouteImport.update({
+  id: '/rfds/$id',
+  path: '/rfds/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/guide': typeof GuideRoute
+  '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
+  '/rfds/$id': typeof RfdsIdRoute
+  '/rfds/': typeof RfdsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/guide': typeof GuideRoute
+  '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
+  '/rfds/$id': typeof RfdsIdRoute
+  '/rfds': typeof RfdsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/guide': typeof GuideRoute
+  '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
+  '/rfds/$id': typeof RfdsIdRoute
+  '/rfds/': typeof RfdsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/health'
+  fullPaths: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/health'
-  id: '__root__' | '/' | '/api/health'
+  to: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds'
+  id:
+    | '__root__'
+    | '/'
+    | '/guide'
+    | '/help'
+    | '/api/health'
+    | '/rfds/$id'
+    | '/rfds/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  GuideRoute: typeof GuideRoute
+  HelpRoute: typeof HelpRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  RfdsIdRoute: typeof RfdsIdRoute
+  RfdsIndexRoute: typeof RfdsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -58,6 +105,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guide': {
+      id: '/guide'
+      path: '/guide'
+      fullPath: '/guide'
+      preLoaderRoute: typeof GuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -65,12 +126,30 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rfds/': {
+      id: '/rfds/'
+      path: '/rfds'
+      fullPath: '/rfds/'
+      preLoaderRoute: typeof RfdsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rfds/$id': {
+      id: '/rfds/$id'
+      path: '/rfds/$id'
+      fullPath: '/rfds/$id'
+      preLoaderRoute: typeof RfdsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  GuideRoute: GuideRoute,
+  HelpRoute: HelpRoute,
   ApiHealthRoute: ApiHealthRoute,
+  RfdsIdRoute: RfdsIdRoute,
+  RfdsIndexRoute: RfdsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

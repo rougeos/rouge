@@ -44,7 +44,7 @@ Words add up: `[updates] [accounts]` runs both. With no word, everything runs, s
 
 One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. All but the first are written once in `base.yml` and run again in the lint job after the images.
 
-The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
+The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give. After a change to a workflow, run `os/tools/workflow-step-length` too: GitHub starts no run for a workflow with a step script over 21,000 characters.
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
@@ -112,6 +112,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 - A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
 - A wait over its limit keeps the screen's pictures with the report.
+- Each part that judges times also says how fast its machine was (task T1679), in its evidence, beside each time over its limit and in its times file (`host`): the seconds a fixed piece of computing took before and after the part's tests, and the share of the time between that the machine's host took away (steal). No limit moves and no verdict: a slow machine's part stays red. Once a usual value is read from hosted runs (`USUAL` in `os/tests/request_times.py`), it says how many times slower than usual the machine was.
 - The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC: a sign-in took 2.7 s there on 2026-12-24, a sign-out 0.5 s, a shut-down 0.3 s and a start 15.9 s, 9.6 s of it firmware.
 
 ## The account service's root tests
@@ -152,7 +153,8 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G12, recorded from G7's machine (T657): what an app of the image starts: a Flatpak app, a file handed to it, Podman | 1.5 s for the opener; the rest not measured by itself. G7 to G10 and this together 251 s, before the picture helper's G11 (base run 51338353759) |
 | G14, recorded from G7's machine in G8's second session (T882): the picture of the song that plays, for a made-up player outside a sandbox and one inside the tests' Flatpak app, the unit's limits, a crash, 60 songs one after the other, 300 connections at once | 36 s (base run 51511654341), of which 12 s are the socket's wait after the connections |
 | G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
-| G15, recorded from G7's machine at the end of G8's second session (T899): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, and a switch to the text console and back | 10 s, of which 5 s are its own waits (base run 51388618222) |
+| G15, recorded from G7's machine at the end of G8's second session (T899, T1620): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, a switch to the text console and back, a charger, a processor that comes back, a kill and a two-mode profile | 10 s for the parts before T1620, of which 5 s are its own waits (base run 51388618222); not timed since |
+| X1 to X3, recorded from G7's machine at the end of G8's second session, after G15 (T919): two stand-in X11 apps, each with its own server, and the starts that must give none | About 18 s on a hosted runner (x86_64, run 51953769831). At most about 3 minutes more when no server comes (each wait is 20 s) |
 | G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
 | DL1 to DL5 (T245, T701, T1240), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4; DL5 came later and is not in it (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
 
@@ -176,6 +178,37 @@ Who uses it:
 - The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
+
+## The TEST/dev image's signature (task T1546)
+
+A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only what is signed with one of its two TEST keys (`os/files/image-policy`; [spec 21](../../specs/21-boot-integrity.md) section 8).
+
+- On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
+- The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
+- On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
+- The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
+- To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
+
+## Versions that may not be skipped (D417)
+
+For whoever publishes a version. A computer that was off for months goes from an old version straight to the newest. Where that cannot work, the version in between is listed in `os/files/update/steps`, and every older computer installs it first, then the newest, by itself.
+
+**When one is needed.** When a new version only works coming from a version at least as new as some published one: a boot piece that the next kernel needs ([hardware-variant.md](hardware-variant.md), "Your promises"), or data that the version before must already be able to read (D415).
+
+**How.**
+
+1. The version in between lands first, on its own, and is published: a green run of `main` gives it its version and the tag `rouge-dev:<version>`.
+2. The commit that needs it adds that version to the list, last, with why. Never one commit for both: the version does not exist before its run.
+
+**The rules.**
+
+- A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted. Every version that a listed one lists itself must be listed too: it is installed by its number alone, and the updater refuses one that needs more first. So the replacement has to be a version that does not list the one it replaces, which today means one published before that one was listed.
+- None is listed while a supported version does not know the list (one from before T1489 skips it), and `bootc upgrade` typed by hand never reads it.
+- Listed versions are kept in the registry for ever, with both images.
+- Only the newest version's list counts, never that of a version in between: it names everything an older computer needs.
+- A list holds 32 versions at most, and an updater refuses a longer one: raising the limit would leave out the computers furthest behind.
+- Sealing stops when a versioned image has no list file, and on a list that is out of order or names a version not older than the image. Before `latest` moves, `os/tools/dev-publish steps` stops on a listed version that is not published for both architectures, or whose label differs from its tag, on an image that has not both architectures, of one version and one variant, and on a list that dropped one that `latest` has with nothing in its place.
+- One list for every image. The version in between must be of the computer's own variant and architecture, under the same repository as the name it follows: the updater refuses another, and then installs nothing. **Before a variant is published for the first time,** its repository must carry a version tag for every version on the list, built for that variant; a list entry older than the variant itself must be handled first (a list for each variant is not built).
 
 ## A hardware variant alone
 
@@ -219,6 +252,12 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 `<pin>` is a hash of the freedesktop-sdk junction, the plugin junctions and `project.conf`. Entries named after their run are restored by the `...-run-` prefix, and the plain key is never listed among the restore keys: GitHub prefers an exact match to any prefix, so it returned the first entry ever saved instead of the newest (spec 08 section 4.3; again in base run 50247625306, task T138).
 
 Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
+
+**A changed slow element: main saves it first, then the branches take main over.** A branch reads main's entries and its own, never another branch's, and main cannot read a branch's. So an element whose recipe or source changed is built again in every branch that takes the change over before main's image jobs have saved it. For most elements that is seconds. For `rouge/bootc.bst`, the kernel, Node and the framework's native module it is the length of the job.
+
+- The case (2026-12-26): a change of licence lines in `bootc.bst` landed, and five branches carried it before main had saved the result. bootc took 27 of the 35 minutes of the build step in one job and 29 of 36 in another; an image job usually takes 13 to 14 minutes in all.
+- Before a merge that touches one of these, and before a branch takes main over: `os/tools/bst show --deps none --format '%{full-key}'` of the slow elements on both sides. Where a key differs from what main has saved, wait until main's image jobs have ended. Where all are the same, waiting gains nothing.
+- A change of such an element is landed early and by itself, not at the end of a branch with ten other things in it.
 
 **The cache's limit, and the day it fell to 10 GB (2026-12-22, task T538).** The limit reads 50 GB since 16:22 UTC that day, when the owner raised the enterprise's to 100 GB; `FDSDK_ALL_SAVE` is `'true'` again. What follows is what happened and what holds whenever the limit reads 10 GB: read it (`gh api repos/rougeos/rouge/actions/cache/storage-limit`) before blaming a cold build on anything else. That day the repository's cache limit read 10 GB (`gh api repos/rougeos/rouge/actions/cache/storage-limit`); it held 32.7 GB in 35 entries at 12:38 UTC that day (the housekeeping job of run 51059433370), and at 16:08 UTC, after the organization moved under an enterprise account at about 13:25, 10.8 GB in 9 entries: GitHub evicts in order of last read, oldest first, and every x86_64 entry of `main` went. GitHub's documentation: the default is 10 GB a repository; more needs a payment method and a limit set in the cache settings; an enterprise's setting is the most its organizations may set, and an organization's the most its repositories may. Whether joining an enterprise resets an organization's limit is not stated there; the timing says it did. A cold x86_64 image job then ran for more than two hours where a warm one takes 34 minutes (Node alone is about 85 minutes from source). So, whenever the limit is 10 GB:
 

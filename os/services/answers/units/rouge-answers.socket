@@ -1,0 +1,15 @@
+# The socket of rouge-answers (os/services/answers/README.md). Open to every
+# local process: the service checks each caller (rouge-peer) before it reads
+# anything, and serves only a person's own programs outside a sandbox.
+[Unit]
+Description=People's answers to what an app may do (socket)
+
+[Socket]
+ListenStream=/run/rouge-answers/answers
+SocketMode=0666
+DirectoryMode=0755
+# One service for all connections; it threads them itself.
+Accept=no
+
+[Install]
+WantedBy=sockets.target

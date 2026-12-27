@@ -9,15 +9,22 @@ export function pathBytes(path: FilePath): Uint8Array {
   if (typeof path !== "string" && !types.isUint8Array(path)) {
     throw new TypeError("expected a file's path as a string or a Uint8Array");
   }
-  const bytes = typeof path === "string" ? Buffer.from(path) : path;
-  if (typeof path === "string" && bytes.toString() !== path) {
-    throw new TypeError("a file's path holds half of a surrogate pair, which has no bytes: pass the name's own bytes");
-  }
+  const bytes = textBytes(path);
   if (bytes[0] !== 0x2f) {
     throw new TypeError("expected an absolute path");
   }
   if (bytes.includes(0)) {
     throw new TypeError("a file's path holds a zero byte");
+  }
+  return bytes;
+}
+
+/** A path's or a name's bytes, whatever it says. */
+export function textBytes(path: FilePath): Uint8Array {
+  if (typeof path !== "string") return path;
+  const bytes = Buffer.from(path);
+  if (bytes.toString() !== path) {
+    throw new TypeError("a file's path holds half of a surrogate pair, which has no bytes: pass the name's own bytes");
   }
   return bytes;
 }

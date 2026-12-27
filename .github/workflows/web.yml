@@ -1,11 +1,11 @@
 # Public website checks (web/): typecheck and production Cloudflare Worker build.
-# Runs only on changes under web/** or this workflow on main and branding/** branches.
+# Runs only on changes under web/**, decisions/**, or this workflow on main and branding/** branches.
 name: web
 
 on:
   push:
     branches: [main, 'branding/**']
-    paths: [web/**, .github/workflows/web.yml]
+    paths: [web/**, decisions/**, .github/workflows/web.yml]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,12 @@ jobs:
         node-version: '24'
     - name: Install
       run: node --version && npm --version && npm ci --no-audit --no-fund
+    - name: Check tokens
+      run: npm run check:tokens
+    - name: Check shots
+      run: npm run check:shots
+    - name: Test help
+      run: npm run test:help
     - name: Typecheck
       run: npm run typecheck
     - name: Build

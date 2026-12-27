@@ -22,6 +22,7 @@ import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
@@ -203,6 +204,8 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController): re
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
+  fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
+  fake(useHasNewNotices, () => false),
   fake(useBarCenter, () =>
     center === "rest"
       ? { change: undefined, isOverlayShown: false, isPanelBlocked: false, replacement: undefined }
@@ -420,7 +423,7 @@ const Label = tiwi.text`
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[1463px]
 `;

@@ -47,8 +47,8 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
-  enter-scale
-  exit-scale
+  enter-standard
+  exit-standard
 `;
 
 //

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T10:47Z
+updated: 2026-12-26T16:27Z
 parent: T828
 ---
 
@@ -22,3 +22,10 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
 - [ ] It is decided where the opaque color comes from, after T1604
 - [ ] A window past the cap is drawn opaque, in the tone of a window without a blur, on both renderers
 - [ ] A check with more windows than the cap, seen to fail without the repair
+
+## Log
+
+- 2026-12-26T16:27Z Worked out on T1604's four pairs: no one fixed opaque tone fits them all. What is seen through a blurred window is mostly the wallpaper, so a gray that is right over a light wallpaper is wrong over a dark one.
+  - Proposal: the compositor makes the color, from the average of the wallpaper behind the window, with the material's own fill and saturation put over it as the blur does. An app then has nothing more to tell.
+  - Over a middle gray the four pairs give, light and dark: 1 #e5e5e5 and #373737; 2 #dbdbdb and #202020; 3 #e0e0e0 and #2b2b2b; 4 #eeeeee and #2a2a2a.
+  - It is built once the owner has picked the pair in T1604.

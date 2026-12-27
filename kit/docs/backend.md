@@ -343,6 +343,10 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the standard's Appear, as springs; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+  The entrance's curve carries `rest_within(1/512)`, except for a push and a roll, which travel the
+  element's own size: the renderer otherwise ends a presence spring within 1/100,000 of its way, and
+  an entrance of 0.25 s went on drawing until 0.61 s instead of 0.34 (T1696). An exit needs none: what
+  leaves is let go as soon as it is too faint to see, 0.24 s after it began for a spring of 0.2 s.
 - `scale-N` is `Transition::scale(N / 100)`, and `zoom-N` the same with the insertion's opacity at
   1. With a blur both take the renderer's composited path (`gpu_presence_scale`): the subtree is
   drawn once and that drawing is scaled and blurred. A backdrop blur, a shader or a surface inside

@@ -2,11 +2,11 @@
 id: T1308
 title: Memory guard: apps are paused when memory runs out, and the person chooses
 status: in-progress
-owner: t1308-guard
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T11:58Z
-blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
+updated: 2026-12-27T03:25Z
+blocked: The first part is on main and only watches. What is left waits for T1622 (three points before pausing may be switched on) and for the desktop's dialog (T1485).
 parent: T114
 ---
 
@@ -108,3 +108,10 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
   - Still open before pausing is switched on.
 - 2026-12-25T11:21Z T1520's measurement is done; the result is on T1520.
 - 2026-12-26T11:58Z The second reading is in: nothing in what ships, which only watches. Three points must change before pausing is switched on; they are a task of their own (T1622).
+- 2026-12-26T13:31Z blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T17:36Z unblocked
+- 2026-12-26T17:36Z On main, and it only watches: pausing stays off until T1622's three points and the desktop's dialog (T1485) are done. MG1 passes in the full run with pausing on in the test.
+- 2026-12-26T19:16Z assigned: os-coordinator
+- 2026-12-26T19:16Z blocked: The first part is on main and only watches. What is left waits for T1622 (three points before pausing may be switched on) and for the desktop's dialog (T1485).
+- 2026-12-27T03:25Z In the eighth joint branch's full run the guard's test ended in the middle: it listed a session and read a file of it after the session had ended. The test passes over such a session now. Every check it had reached was good.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:50Z
+updated: 2026-12-27T03:13Z
 blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
 waiting: the owner
 parent: T117
@@ -149,3 +149,9 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-26T12:45Z preview: canvas kit/t797-quiet: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — together; Apps/Files/Copy and move — separate
 - 2026-12-26T12:45Z Reviewed the single copy, collapsed sidebar, group and split samples at 5aae394c4 with the T804 draft. The sidebar now fits both percentage and speed. The one-file window has no toolbar and separates Stop from docking. Sample data only. Kit’s revision to the motion is pending.
 - 2026-12-26T12:50Z blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
+- 2026-12-26T13:25Z Kit T804 now offers b5c8315ee with even movement between known shares and continuous segments on unknown totals. The existing local design uses the earlier control. Keep measured speed independent of animation. The linear loop and progress role still follow.
+- 2026-12-26T15:28Z Kit T804 landed in 4d1679ffb. The final control keeps a constant speed on unknown totals and exposes the progress bar role to assistive technology. The current comparison uses an earlier sample. Adopt the shared control on the next change.
+- 2026-12-26T23:10Z T1831 repeated the two saved runs through the current Files queue and its SQLite progress records. All 798 readings matched. Separating and regrouping copies added no timer, job or database write. The first combined speeds appeared after about 2.1 seconds on the timer. One copy can report a speed before the combined rate is known.
+  - The replay changed which jobs each view observed. The actual windows and motion still need the design review and a live check.
+- 2026-12-27T02:59Z T1297 settles the original after a verified move between disks. The engine still refuses such moves. T1931 asks whether a drop can request one.
+- 2026-12-27T03:13Z T1170 resolves the folder case. Keep the transfer in place from Stopping to Stopped, with the completed count and Show in Files for the verified destination. No second dialog and no automatic cleanup. Other transfers keep their own speeds.

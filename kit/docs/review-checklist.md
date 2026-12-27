@@ -51,7 +51,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 26. An arranging element starts from `Row` or `Column`. [component-style](component-style.md#style)
 27. Inline `style` only for values computed at run time; no style piece exported. [component-style](component-style.md#style)
 28. Classes say start and end, never left and right. **(check, in the components)** [style README](../packages/style/README.md) and [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
-29. Every color, layer and duration is a token; fills, lines and text are black or white at an opacity, never a fixed gray. [design](../design/README.md#principles-we-can-infer)
+29. Every color, layer and duration is a token; fills, lines and text are black or white at an opacity, never a fixed gray. Words are never in the accent. **(check, for text: a named color, and not the accent)** [tokens](../design/tokens.md#text), [design](../design/README.md#principles-we-can-infer)
 30. Every rounded shape sets `corner-continuous`, true circles aside. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 31. Controls take their height, radius, text and padding from the one control scale. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 32. Letter spacing is never set and text is never upper-cased; figures are tabular only in columns of numbers. [tokens](../design/tokens.md#scale), [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
@@ -132,6 +132,12 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 - The style compiler fails the build on a class it cannot draw exactly, a class with no effect,
   and the variants and motion classes [the style README](../packages/style/README.md) calls errors.
 - Every other line is read by the reviewer.
+
+## What ships and is not ours
+
+- What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
+  `settings-notices.toml` in the same change; a crate or npm package is read from its lock file, which the
+  list names. **(check)** for license files, lock files and packages' licenses [notices](notices.md)
 
 ## Not written anywhere yet
 

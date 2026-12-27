@@ -17,7 +17,8 @@ const APP = {
 };
 const SOURCE = {
   name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable",
-  catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/active", asked: 1798027200 },
+  catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47", asked: 1798027200, mark: "4c1f", source_mark: "a07b" },
+  mark: "a07b",
 };
 
 const UNKNOWN = { kind: "missing", reason: "not-known" };
@@ -29,7 +30,7 @@ async function answering(t, onCall) {
 }
 
 test("List: the page's example", async (t) => {
-  const fake = await answering(t, (call) => call.answer({ apps: [APP], image_apps: "known", shared_disk: 2469606195, sources: [SOURCE] }));
+  const fake = await answering(t, (call) => call.answer({ apps: [APP], image_apps: "known", shared_disk: 2469606195, sources: [SOURCE], open_mark: "5e1f", sources_mark: "5e88" }));
   const { kind, value } = await callService(fake.at(appsService.list), {});
   assert.equal(kind, "done");
   assert.deepEqual(value, {
@@ -42,24 +43,37 @@ test("List: the page's example", async (t) => {
     sharedDisk: { kind: "value", value: 2469606195 },
     sources: [{
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
-      catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200 } },
+      catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200, mark: { kind: "value", value: "4c1f" }, sourceMark: { kind: "value", value: "a07b" } } },
+      mark: { kind: "value", value: "a07b" },
     }],
+    openMark: { kind: "value", value: "5e1f" },
+    sourcesMark: { kind: "value", value: "5e88" },
   });
   assert.deepEqual(fake.calls, ["List"]);
 });
 
+test("a catalogue that no source is noted for has no source mark", () => {
+  const { read } = appsService.list;
+  const sourceMark = (catalogue) => read({ apps: [], sources: [{ ...SOURCE, catalogue }] }).sources[0].catalogue.value.sourceMark;
+  const { source_mark, ...older } = SOURCE.catalogue;
+  assert.deepEqual(sourceMark(older), UNKNOWN);
+  assert.deepEqual(sourceMark({ ...older, source_mark_missing: "not-known" }), UNKNOWN);
+});
+
 test("List: no apps is an empty list, and what is left out says why", () => {
   const { read } = appsService.list;
-  assert.deepEqual(read({ apps: [], image_apps: "known", shared_disk_missing: "not-measured", sources: [] }),
-    { apps: [], imageApps: "known", sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [] });
+  assert.deepEqual(read({ apps: [], image_apps: "known", shared_disk_missing: "not-measured", sources: [], open_mark_missing: "not-known" }),
+    { apps: [], imageApps: "known", sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [], openMark: UNKNOWN, sourcesMark: UNKNOWN });
+  // A service older than the mark says neither.
+  assert.deepEqual(read({ apps: [], sources: [] }).openMark, UNKNOWN);
   const { name, version, update, ...rest } = APP;
   const [app] = read({ apps: [{ ...rest, name_missing: "not-given", version_missing: "a later reason", update_missing: "never-asked", new_field: 1 }], sources: [] }).apps;
   assert.deepEqual([app.name, app.version, app.hasUpdate], [
     { kind: "missing", reason: "not-given" }, { kind: "missing", reason: "not-known" }, { kind: "missing", reason: "never-asked" },
   ]);
-  const { catalogue, branch, ...source } = SOURCE;
+  const { catalogue, branch, mark, ...source } = SOURCE;
   assert.deepEqual(read({ apps: [], sources: [{ ...source, state: "off", branch_missing: "not-given", catalogue_missing: "never-fetched" }] }).sources[0],
-    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" } });
+    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" }, mark: UNKNOWN });
 });
 
 test("the apps that come with the system: read, none, not readable, and an older service", async (t) => {
@@ -334,7 +348,7 @@ const jobOf = (fields) => appsService.watch.read({ jobs: [{ ...JOB, ...fields }]
 
 test("Watch: the page's example, as it is followed", async (t) => {
   const done = { job: "18c3d5e7a9b04c10-3", kind: "update", id: "org.gimp.GIMP", source: "flathub", by: "itself", step: "done", changed: true, restart: true };
-  const answer = { jobs: [JOB, done], updates: "on" };
+  const answer = { jobs: [JOB, done], updates: "on", open_mark: "5e1f", sources_mark: "5e88" };
   const fake = await answering(t, (call) => {
     assert.deepEqual([call.method, call.parameters, call.isFollowed], ["Watch", {}, true]);
     call.progress(answer);
@@ -351,7 +365,17 @@ test("Watch: the page's example, as it is followed", async (t) => {
       { job: done.job, kind: "update", appId: { kind: "value", value: done.id }, source: "flathub", by: "itself", step: "done", hasChanged: true, needsRestart: true },
     ],
     updates: { kind: "value", value: "on" },
+    openMark: { kind: "value", value: "5e1f" },
+    sourcesMark: { kind: "value", value: "5e88" },
   });
+});
+
+test("Watch: no mark of what is open reads as not known", () => {
+  const mark = (fields) => appsService.watch.read({ jobs: [], updates: "on", ...fields }).openMark;
+  assert.deepEqual(mark({ open_mark_missing: "not-known" }), UNKNOWN);
+  assert.deepEqual(mark({ open_mark_missing: "a word of tomorrow" }), UNKNOWN);
+  // A service older than the mark says neither.
+  assert.deepEqual(mark({}), UNKNOWN);
 });
 
 test("jobs: words of a later service, a job that waits again, and what breaks the contract", () => {
