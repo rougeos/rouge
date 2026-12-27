@@ -5,8 +5,8 @@ status: in-progress
 owner: Files launch agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:09Z
-blocked: Waiting for the joint Kit run on arm64 and x86_64 and the comparison on main. Track the separate Mac navigation timeout independently.
+updated: 2026-12-27T00:15Z
+blocked: Waiting for Kit to land the combined change so I can compare both files on main.
 parent: T1709
 ---
 
@@ -40,3 +40,5 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 - 2026-12-26T23:49Z I compared kit/joint-34b at feeeddc2d with 5e39f6fec. The patch in 0725ad99e and both launcher and test files match. Kit run 52027175067 is checking this source on both Linux targets.
 - 2026-12-27T00:07Z I read the arm64 unit log for 52027175067. All six late restore cases passed at feeeddc2d, including missing Open, retirement and provisional Close. Files passed 714 with one unrelated skip for the absence of an icon helper. Waiting on x86_64 and landing.
 - 2026-12-27T00:09Z All six late restore checks passed in x86_64 job 160866944064. Both architectures passed 714 Files tests and skipped the same unrelated no-helper case. Verify against main after Kit lands the combined change.
+- 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
+- 2026-12-27T00:15Z blocked: Waiting for Kit to land the combined change so I can compare both files on main.

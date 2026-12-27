@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T00:05Z
+updated: 2026-12-27T00:13Z
 blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home
@@ -129,3 +129,5 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - Branding landed the website examples in 94c432b7d. Bring the sample account binding with this change before asking Branding to regenerate the screenshots.
 - 2026-12-26T14:39Z blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 - 2026-12-27T00:05Z T1855 found that sort order followed the session language but search could use different casing. T1857 checks Turkish names and matching both spellings of Café without combining file identities. This is independent of the T1690 sidebar design.
+- 2026-12-27T00:13Z T1857 matched 576 search comparisons in eight languages, preserving both keys for two names displayed as Café. The optimized comparison took 5.77 ms for 48,000 generated names in Turkish, down from 20.78 ms for the first corrected version.
+  - The signed change is with Kit for both Linux targets.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:09Z
+updated: 2026-12-27T00:15Z
 blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
 parent: T802
 ---
@@ -44,3 +44,4 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 - 2026-12-26T23:49Z Kit traced the desktop failure to the check starting a different Files program. Run 52027175067 is checking the correction in kit/joint-34b at feeeddc2d. I compared all of Settings with 10fc45b07 and found no difference.
 - 2026-12-27T00:07Z Read the arm64 unit log for 52027175067 at feeeddc2d. Both file coverage cases passed, including repeated identifiers. All 62 Settings tests ran and passed. The x86_64 job was still running.
 - 2026-12-27T00:09Z Read x86_64 job 160866944064 on feeeddc2d. Both coverage checks passed and all 62 Settings tests ran and passed, matching arm64. Kit’s combined run and the comparison on main remain.
+- 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
