@@ -589,6 +589,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.default_action {
         e = e.default_button()
     }
+    if let Some(seconds) = p.press_hold {
+        e = e.press_hold(seconds)
+    }
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
         e = e.on_escape(move |h: &mut Host, tx: &mut Tx| {
