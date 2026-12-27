@@ -32,6 +32,7 @@ test("List opens with the first details and gives a stalled read only a short he
   await build({
     stdin: {
       contents: `export { startFiles } from "./src/startFiles.tsx";
+        export { FilesWindows } from "./src/windowState.ts";
         export { LiveDb } from "@rouge-kit/live-query";`,
       resolveDir: app,
     },
@@ -45,9 +46,9 @@ test("List opens with the first details and gives a stalled read only a short he
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     plugins: [styleCompilerEsbuild()],
   });
-  const { startFiles, LiveDb } = await import(pathToFileURL(bundle).href);
+  const { startFiles, FilesWindows, LiveDb } = await import(pathToFileURL(bundle).href);
   await mkdir(home);
-  const names = Array.from({ length: 40 }, (_, i) => "File-" + i);
+  const names = Array.from({ length: 80 }, (_, i) => "File-" + i);
   for (const name of [".first", ...names]) await writeFile(join(home, name), "a");
   t.mock.method(fs, "watch", (_, options, notify) => {
     changed = notify;
@@ -67,7 +68,7 @@ test("List opens with the first details and gives a stalled read only a short he
     return info;
   });
   syncBuiltinESMExports();
-  let window, list, records = [];
+  let window, list, records = [], visible = 20;
   const frames = [];
   globalThis.__kitHost = {
     connect(listener) { send = event => listener(JSON.stringify(event)); },
@@ -79,23 +80,24 @@ test("List opens with the first details and gives a stalled read only a short he
         if (op === "rd" && (id === list || items.some(item => item.key === names[0]))) {
           list = id;
           records.splice(start, count, ...items);
-          frames.push(records.slice(0, 20).map(({ c0, c1, c2, c3 }) => [c0, c1, c2, c3]));
+          frames.push(records.slice(0, visible).map(({ c0, c1, c2, c3 }) => [c0, c1, c2, c3]));
         }
       }
     },
   };
-  const session = await startFiles(home, await LiveDb.open(":memory:"));
+  const db = await LiveDb.open(":memory:");
+  const session = await startFiles(home, db);
   const until = async ready => {
     for (let i = 0; !ready() && i < 200; i++) await delay(5);
     assert.ok(ready());
   };
-  const open = async () => {
+  const open = async key => {
     frames.length = 0;
     records = [];
     reads = 0;
-    await session.open();
+    await session.open(key);
     await until(() => frames.length);
-    send({ t: "range", id: list, first: 0, last: 20 });
+    send({ t: "range", id: list, first: 0, last: visible });
     return frames[0];
   };
   const close = () => send({ t: "windowclosed", root: window });
@@ -139,4 +141,23 @@ test("List opens with the first details and gives a stalled read only a short he
   await until(() => records[0].c2 === "5 bytes");
   assert.ok(!frames.some(frame => frame[0]?.[2] === "3 bytes"));
   close();
+
+  // Return details immediately so the host's disk speed cannot decide how
+  // many rows meet the opening deadline. Capture one row beyond the estimate.
+  const windows = new FilesWindows(db);
+  t.mock.method(session.cache, "observeDetails", (_path, _listing, _row, receive) => {
+    receive({ mtimeNs: 1n, size: 1n });
+    return () => {};
+  });
+  for (const [height, count] of [[600, 24], [1000, 42], [2200, 64]]) {
+    const key = windows.create();
+    windows.save(key, { path: "", selected: [], direction: "descending" });
+    windows.resize(key, { width: 980, height });
+    visible = count + 1;
+    const rows = await open(key);
+    assert.deepEqual(rows.map(row => row[0]), names.slice(-visible).reverse());
+    assert.ok(rows.slice(0, count).every(row => row[2] === "1 byte"));
+    assert.equal(rows[count][2], "");
+    close();
+  }
 });

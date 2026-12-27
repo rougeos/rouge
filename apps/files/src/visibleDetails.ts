@@ -5,6 +5,9 @@ import type { WindowState } from "./windowState.ts";
 
 const OPEN_MS = 16;
 const BUSY_MS = 100;
+const DEFAULT_HEIGHT = 600;
+const ROW_HEIGHT = 24;
+const MAX_OPEN_ROWS = 64;
 
 // A visit owns its observations until the table mounts. Keep the same
 // subscriptions through the first range event, even for a slow read.
@@ -23,12 +26,14 @@ export class VisibleDetails {
     this.listing = listing;
   }
 
-  // Use the table's own cached order and a single batch. Never wait on a
-  // second batch or on the first viewport measurement to show the names.
-  async prepare(direction: WindowState["direction"], signal: AbortSignal) {
+  async prepare(direction: WindowState["direction"], signal: AbortSignal, height = DEFAULT_HEIGHT) {
     if (signal.aborted || !this.listing.entries.length) return;
     const { rows, byName } = folderRows(this.listing, direction, "");
-    const keys = rows.slice(0, DETAIL_BATCH).map(row => row.name);
+    // One batch covers the default frame. Estimate taller ones from the full
+    // height and regular Table row interval until the first measured range.
+    // All batches share the same deadline.
+    const count = height > DEFAULT_HEIGHT ? Math.min(MAX_OPEN_ROWS, Math.ceil(height / ROW_HEIGHT)) : DETAIL_BATCH;
+    const keys = rows.slice(0, count).map(row => row.name);
     await new Promise<void>(resolve => {
       const timer = setTimeout(resolve, OPEN_MS);
       const ready = () => {

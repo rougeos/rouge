@@ -403,7 +403,8 @@ export async function startFiles(
           if (listing?.entries.length) {
             const opening = new VisibleDetails(cache, path, listing);
             pending.opening = opening;
-            await opening.prepare(direction, pin.signal);
+            const size = restoreKey === undefined ? earlySize : windows.size(restoreKey);
+            await opening.prepare(direction, pin.signal, size?.height);
           }
         }
         if (pin.signal.aborted || path === undefined || active?.visit !== before || hasChangedPlacement()) {
