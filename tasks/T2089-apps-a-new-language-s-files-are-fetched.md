@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:06Z
+updated: 2026-12-27T15:11Z
 parent: T172
 ---
 
@@ -39,3 +39,6 @@ It lands before the region setting or together with it.
   - F28 in a test machine: red with the image's service (nothing after 60 s), green with the change (1.7 s, a small made-up source).
   - Four other checks of F14 fail in that machine, with the unchanged service too: its network answers at once where the test needs a silent one. The run on GitHub judges them.
   - Next: what ten real apps cost.
+- 2026-12-27T15:11Z Correction on the four other checks of F14: they failed because a first, broken start of the test had left Flathub's name turned away in that machine, not because of its network.
+  - Repeated without that: 81 checks. Two fail because the machine has a real network behind Flathub, one because I had stopped the service.
+  - One is a race in the test itself, once in four runs of mine: a call made right after the kill can still reach the dying process (connection reset).

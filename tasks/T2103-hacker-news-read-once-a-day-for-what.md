@@ -5,7 +5,7 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T15:11Z
 ---
 
 ## Goal
@@ -23,10 +23,15 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
 ## Done when
 
 - [x] The rule is in agents/coordinators.md and in AGENTS.md
-- [ ] The first reading, of the last three days, is judged and passed on to the areas
+- [x] The first reading, of the last three days, is judged and passed on to the areas
 - [ ] A second day's reading was done from the written rule alone
 
 ## Log
 
 - 2026-12-27T15:08Z started
 - 2026-12-27T15:08Z checked: The rule is in agents/coordinators.md and in AGENTS.md
+- 2026-12-27T15:09Z First reading done: 179 stories of the last three days.
+  - Five finds: user systemd units as a place to persist (for the sign-in list, T108), small local models' measured gap (T2096), Asahi 7.4 trackpad, speaker and scaler work (Mac), a model read of third-party diffs at each pin move (from the Debian anacron backdoor), dav1d 1.6.0 (T1693).
+  - Nothing for the security notes.
+- 2026-12-27T15:11Z checked: The first reading, of the last three days, is judged and passed on to the areas
+- 2026-12-27T15:11Z The first reading is judged and passed on: T114, T1693, T2096 and, for the Mac, the three points of Asahi's report on Linux 7.4.

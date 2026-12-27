@@ -5,7 +5,7 @@ status: in-progress
 owner: t-weekly-perf
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:57Z
+updated: 2026-12-27T15:10Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ It ends in a ranked list of cuts, each with its measurement and what would lift 
 
 - 2026-12-27T14:57Z started
 - 2026-12-27T14:57Z Read the rules, the CI notes, last week's review and the coordinator's list. Measuring from the runs' step times and main's reports; read only.
+- 2026-12-27T15:10Z Fetched the steps of 215 base runs and main's reports. No job waits for a runner (at most 0.2 min). Now reading the critical path of the last landings.

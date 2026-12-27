@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T15:10Z
 parent: T2071
 ---
 
@@ -74,3 +74,7 @@ Whoever writes it has not read the source of the existing one, and does not read
 - 2026-12-27T15:08Z First runs with the virtual decoder: libva loads the driver, and with the call tracer FFmpeg decoded its 10 pictures through it (run 52126783193).
   - At full speed with the kernel's traces switched on, FFmpeg hung. The thread that had handed over the first picture was gone, so a fault inside the kernel's tracing is suspected, not yet shown. The next run checks that (52127348330).
   - An agent waits in the queue for the shared light slot for several minutes at times (five were waiting at 06:53).
+- 2026-12-27T15:10Z A whole film goes through the driver with the kernel's virtual decoder: FFmpeg, 50 of 50 HEVC pictures without an error, on x86_64 and arm64; copied to the processor they are 50 different pictures (run 52127348330).
+  - The virtual decoder decodes nothing, so this shows the way through, not that a picture is right.
+  - The hang was in the kernel, not in the driver: the virtual decoder's trace of an optional control that a request leaves out reads address 0. The test now leaves those two traces off.
+  - The pictures' parameters agree with GStreamer's but for the order of the list of earlier pictures. A comparison by meaning, over all of HEVC's controls, runs next.
