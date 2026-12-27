@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:50Z
+updated: 2026-12-27T16:54Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -89,3 +89,5 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T16:46Z Kit corrected its instructions on main in c05e2b8d4. Release idle holds individually on closing. Wait for every running call before releasing the volume’s remaining items and directory. Stopping a transfer is the person’s choice.
 - 2026-12-27T16:50Z I repeated the T2132 trial. The current Files queue rejects a held item because it expects identity bytes. In the model, a new disk or a changed file could not inherit the earlier Replace confirmation. The Kit reader preserved the disk-specific refusal and released a delayed hold on cancellation.
   - Real FAT and exFAT transfers, chooser grants and system eject are still outstanding.
+- 2026-12-27T16:54Z Kit T2137 will accept held items at confirmation in Open and Save. Hold only the chosen folder and selected items. Release unused holds on deselection, dialog close or volume closing.
+  - At the subsequent handoff the service lacks a lasting file number on FAT and exFAT. Test the two stages separately. T2137 is queued behind T2045.
