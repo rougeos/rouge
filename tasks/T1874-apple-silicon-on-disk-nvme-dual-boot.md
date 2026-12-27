@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T00:43Z
+updated: 2026-12-27T00:45Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 - [ ] Implement and unit-test T261 stage-1 selector (versioned bundle selection, SHA-256 verification, PMU error-count skip, /chosen/rouge,stage2-seq & rouge,stage2-skipped DT handoff) and verify both bundle/kernel crossings on real hardware
 - [ ] Agree 4096-byte-sector + given-partition dual-boot install path with os-coordinator and document the QBookAir dual-boot install + one-time macOS ALS calibration capture steps
 - [ ] Install and boot Rouge from QBookAir internal NVMe alongside macOS, verifying UEFI boot, rouge-update + rollback, deep-sleep, T601 auto-brightness, boot-kbd-internal, and stub-272
+
+## Log
+
+- 2026-12-27T00:45Z Owner approved a public rougeos/aura fork (2026-12-26) for carrying our T261 stage-1 selector commits cleanly under GPLv2+MIT without putting GPL patches in rougeos/rouge (D122/D195). Created fork rougeos/aura.

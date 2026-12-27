@@ -5,7 +5,7 @@ status: in-progress
 owner: t1701-portal
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:14Z
+updated: 2026-12-27T00:26Z
 blocked: Reported to the OS coordinator: the branch goes into joint-8; the image checks are complete with that run.
 parent: T1693
 ---
@@ -35,3 +35,4 @@ The base takes it over with its next release, which has no date (T1693). We buil
 - 2026-12-27T00:14Z checked: The front end in the image is 1.22.2, built from its pinned source with the base's options, and nothing else of the image changes
 - 2026-12-27T00:14Z blocked: Reported to the OS coordinator: the branch goes into joint-8; the image checks are complete with that run.
 - 2026-12-27T00:14Z checked: T1693 says when this element may go again
+- 2026-12-27T00:26Z In the eighth joint branch (local). Run 52022921358 is green but for LV1, which was the test's own fault: it noted a time with a second program that the same order could end. Repaired in the joint branch.
