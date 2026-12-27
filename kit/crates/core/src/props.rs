@@ -652,8 +652,10 @@ pub struct Rare {
     pub range: Option<RangeValue>,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
-    /// This element takes room only while the window has controls of its own over its content:
-    /// room kept to balance them.
+    /// This element takes room only while the window has controls of its own over its content, so
+    /// that where it has none (full screen, the platform's title bar) an app sees its window's
+    /// title centered. The components' `WindowTitleRow` says it for the room that balances the
+    /// controls; an app does not.
     pub needs_window_controls: bool,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
