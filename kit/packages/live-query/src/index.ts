@@ -53,7 +53,7 @@ const LOG_PAGES = 64;
 const WRITERS_WAIT_MS = 1000;
 /** How long the opening tries while another process has the file. An app opens its state as it starts,
  *  before it answers anyone: it is told at once, not after the five seconds other databases wait. */
-const OPEN_WAIT_MS = 50;
+const OPEN_WAIT_MS = 25;
 
 /** Whether `error` says that the disk is full, of any database of the framework's, of node:sqlite
  *  and of Bun's. */

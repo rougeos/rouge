@@ -13,10 +13,4 @@ exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
     for c in mkfs.btrfs btrfs chattr lsattr dmsetup losetup; do
       command -v $c >/dev/null || { dnf install -y -q btrfs-progs e2fsprogs device-mapper util-linux >/dev/null; break; }
     done
-    code=0
-    timeout 600 node packages/live-query/trial/full-volume.mjs || code=$?
-    # TEMPORARY: each rule'"'"'s fault put back.
-    for f in no-keep no-room no-cap shared-index cow; do
-      echo "=== fault $f"; KIT_STATE_FAULT=$f timeout 600 node packages/live-query/trial/full-volume.mjs || echo "=== fault $f: exit $?"
-    done
-    exit $code'
+    exec node packages/live-query/trial/full-volume.mjs'
