@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T16:10Z
+updated: 2026-12-27T17:13Z
 blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
 ---
 
@@ -181,3 +181,9 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - the data is sized by the folder, so the file system does not refuse the shrink;
   - the folder's reads are slowed until the service is ended, and it is ended when the resizer and the file system both say a shrink runs;
   - a run in which no shrink was cancelled reports unjudged (not tried), neither pass nor fail.
+- 2026-12-27T17:13Z Root test a_request_does_not_wait_for_a_resize_that_nobody_waits_for, red on main (52137629692), base/desktop-41 and base/log-and-session (same test, 3 of 16 finished runs since the resize program landed): the test was too narrow, not the service.
+  - A creation takes room back from the folder; the pass it had stopped then grows the folder by a piece, which rightly ends the mark, and the test asked for the mark afterwards.
+  - Shown on the build machine: a growth forced there fails the old test with the same message; the new one passes.
+  - The new test still fails if a stopped shrink is counted as refused, and if it leaves no mark (both shown).
+  - 19 of 20 passed there; the other run lost the new folder's device node in the test's own setup (seen once, not looked into).
+  - Committed on base/shrink-died (4fc65eabf). Twenty repeats on the runner: run 52143262404, from a test-only branch.

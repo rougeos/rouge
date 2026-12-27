@@ -1,11 +1,11 @@
 ---
 id: T345
 title: App permissions: the short list of bus names and the settings portal's contents, for review
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T00:28Z
+updated: 2026-12-27T17:26Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ The product's permission list is written only after this review.
   - To try before the owner reads the list: whether apps that ask for org.freedesktop.Notifications still show a notification through the portal.
   - It goes to the owner after T1138, which asks about names of the same kind.
 - 2026-12-27T00:28Z One of the open points changes its weight: with the front end at 1.22.2 (T1835) an app in a sandbox can get sound's priority for its audio thread through the desktop portal, which the version before always refused. The test images give it; a product image gives it only once the owner has ruled on the open list.
+- 2026-12-27T17:26Z started

@@ -1,3 +1,4 @@
+import { randomUUID, type UUID } from "node:crypto";
 import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -13,6 +14,7 @@ import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteName
 import { isPreviewName } from "./fileKinds.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import type { ThumbnailStore } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
@@ -160,6 +162,8 @@ export class FolderCache {
   private readonly moveSource = sourceMoves();
   private readonly moveEntry: typeof moveWithoutReplacing;
   private readonly openFile: typeof openRegularFile;
+  private readonly thumbnailOpening: "home" | UUID;
+  private readonly thumbnails?: ThumbnailStore;
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
@@ -172,6 +176,7 @@ export class FolderCache {
       ? moveWithoutReplacing : async () => ({ kind: "unsupported" }),
     transferHost?: TransferHost,
     requests?: TransferRequests,
+    thumbnails?: { readonly isHome: boolean; readonly store?: ThumbnailStore },
   ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
@@ -179,6 +184,10 @@ export class FolderCache {
     this.home = resolve(home);
     this.identify = identify;
     this.openFile = openFile;
+    // Only the account's Home persists across openings. Give each other
+    // root a fresh cache and key, even if the path and all file facts repeat.
+    this.thumbnailOpening = thumbnails?.isHome ? "home" : randomUUID();
+    this.thumbnails = thumbnails?.store;
     this.moveEntry = moveEntry;
 
     // Do not create a listing or revive a watcher just for a transfer.
@@ -1029,7 +1038,7 @@ export class FolderCache {
   // keeps the file until it finishes. Never publish pixels for an old row.
   async readThumbnail<T>(
     path: string, entry: FolderEntry, signal: AbortSignal,
-    read: (file: OpenFile, facts: FileFacts) => Promise<T | undefined>,
+    read: (file: OpenFile, facts: FileFacts, opening: "home" | UUID, store?: ThumbnailStore) => Promise<T | undefined>,
   ): Promise<T | StaleListing | undefined> {
     const source = await this.preview(path, entry, signal, "thumbnail");
     if ("kind" in source) {
@@ -1037,7 +1046,7 @@ export class FolderCache {
     }
     try {
       signal.throwIfAborted();
-      const picture = await read(source.file, source.facts);
+      const picture = await read(source.file, source.facts, this.thumbnailOpening, this.thumbnails);
       return picture === undefined ? undefined : await source.recheck() ?? picture;
     } finally {
       await source.file.close();

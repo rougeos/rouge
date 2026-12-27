@@ -42,14 +42,17 @@
 //! The call blocks, as `std::fs` does: an app calls it away from its interface thread. The Node
 //! module runs it on Node's thread pool (crates/node-host, `rename_without_replacing`).
 
-use std::ffi::{CStr, CString, OsStr};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
+#[cfg(target_os = "linux")]
+use std::os::unix::ffi::OsStringExt;
 
 mod copy;
 mod folder;
+mod held;
 mod identity;
 mod links;
 mod moving;
@@ -60,6 +63,7 @@ pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open
 pub use folder::{CreateFolderError, Unproven, create_folder};
 #[cfg(target_os = "linux")]
 pub use identity::identify_pinned;
+pub use held::{Held, Holds, Item, Still, Ticket, hold_entries, release_held};
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};
@@ -78,7 +82,7 @@ pub enum Which {
     Destination,
 }
 
-/// Why an entry was not renamed. Nothing was changed in each case.
+/// Why an entry was not renamed. Nothing was changed in each case but `LeftAs`.
 #[derive(Debug)]
 pub enum RenameError {
     /// An item has the new name already: it and the entry are both as they were.
@@ -89,6 +93,11 @@ pub enum RenameError {
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
+    /// The file system does not take a name like this one (FAT and exFAT); nothing was tried.
+    NameRefused(Which),
+    /// A change of case on FAT or exFAT, which takes two steps, stopped between them and could not
+    /// be taken back: the item has the name `spare` now.
+    LeftAs { spare: OsString, error: io::Error },
     /// The system refused for another reason (no permission, a read-only file system, a name too
     /// long for it, ...): its own error, which names no path.
     Other(io::Error),
@@ -102,6 +111,8 @@ impl fmt::Display for RenameError {
             RenameError::Unsupported => f.write_str("this file system cannot promise a rename that does not replace"),
             RenameError::InvalidName(Which::Source) => f.write_str("the present name is not a single entry's name"),
             RenameError::InvalidName(Which::Destination) => f.write_str("the new name is not a single entry's name"),
+            RenameError::NameRefused(_) => f.write_str("this file system does not take such a name"),
+            RenameError::LeftAs { error, .. } => write!(f, "the rename stopped half way: {error}"),
             RenameError::Other(e) => write!(f, "the rename failed: {e}"),
         }
     }
@@ -110,7 +121,7 @@ impl fmt::Display for RenameError {
 impl std::error::Error for RenameError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            RenameError::Other(e) => Some(e),
+            RenameError::Other(e) | RenameError::LeftAs { error: e, .. } => Some(e),
             _ => None,
         }
     }
@@ -119,11 +130,119 @@ impl std::error::Error for RenameError {
 /// Renames the entry `from` of `directory` to `to`, only if no entry is named `to`; one call of
 /// the system's, so that no item can appear under `to` between a check and the rename. Both names
 /// are single entries of `directory`, compared and passed as their bytes.
+///
+/// A new name that differs from the old one only in case is the item's own name to FAT and exFAT,
+/// which answer that it is taken, and a plain rename there says done and changes nothing. Such an
+/// item is renamed through a second name, `<from>.renaming`, in two calls, so that a disk pulled out
+/// between them leaves it under a name that shows.
 pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &OsStr) -> Result<(), RenameError> {
     let from = entry_name(from).ok_or(RenameError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(RenameError::InvalidName(Which::Destination))?;
     let directory = directory.as_raw_fd();
-    sys::rename(directory, &from, directory, &to).map_err(classify)
+    if is_refused(directory, &to) {
+        return Err(RenameError::NameRefused(Which::Destination));
+    }
+    let renamed = sys::rename(directory, &from, directory, &to).map_err(classify);
+    #[cfg(target_os = "linux")]
+    if matches!(renamed, Err(RenameError::Exists)) && from != to && is_one_item_on_a_stick(directory, &from, &to) {
+        return through_spare(directory, &from, &to);
+    }
+    renamed
+}
+
+/// Whether the two names of `directory` lead to one item, on FAT or exFAT, which have no hard links:
+/// the names are then two ways to write one, by the file system's own rules.
+#[cfg(target_os = "linux")]
+fn is_one_item_on_a_stick(directory: libc::c_int, one: &CStr, other: &CStr) -> bool {
+    matches!(sys::file_system(directory), Ok(held::MSDOS | held::EXFAT))
+        && matches!((stat_at(directory, one), stat_at(directory, other)), (Ok(a), Ok(b)) if (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino))
+}
+
+/// Renames `from` to a second name and then to `to`, neither over another item. Where the second
+/// step fails, the first is taken back.
+#[cfg(target_os = "linux")]
+fn through_spare(directory: libc::c_int, from: &CStr, to: &CStr) -> Result<(), RenameError> {
+    for number in 1..=100 {
+        let spare = spare_name(from.to_bytes(), number);
+        match sys::rename(directory, from, directory, &spare).map_err(classify) {
+            Err(RenameError::Exists) => continue,
+            first => first?,
+        }
+        let Err(error) = sys::rename(directory, &spare, directory, to).map_err(classify) else {
+            return Ok(());
+        };
+        return match sys::rename(directory, &spare, directory, from) {
+            Ok(()) => Err(error),
+            Err(error) => Err(RenameError::LeftAs { spare: OsString::from_vec(spare.into_bytes()), error }),
+        };
+    }
+    Err(RenameError::Exists)
+}
+
+/// `<name>.renaming`, or with a number from the second on, the name cut where the whole would pass
+/// what FAT and exFAT take: 255 UTF-16 units.
+#[cfg(target_os = "linux")]
+fn spare_name(name: &[u8], number: u32) -> CString {
+    let ending = if number == 1 { ".renaming".into() } else { format!(".renaming{number}") };
+    let room = 255 - ending.len();
+    let kept = match std::str::from_utf8(name) {
+        Ok(text) => {
+            let mut units = 0;
+            let fits = |&(_, c): &(usize, char)| {
+                units += c.len_utf16();
+                units <= room
+            };
+            text.char_indices().take_while(fits).last().map_or(0, |(at, c)| at + c.len_utf8())
+        }
+        Err(_) => name.len().min(room),
+    };
+    CString::new([&name[..kept], ending.as_bytes()].concat()).expect("a name from a C string")
+}
+
+/// Whether the file system of `directory` does not take `name` for an item. FAT and exFAT refuse
+/// some characters with `EINVAL`, which a rename that does not replace also answers for other
+/// reasons, and they drop dots at a name's end (FAT refuses a space there), so that the item would
+/// get another name than the one asked for. Read in `fs/fat/namei_vfat.c` and `fs/exfat`.
+fn is_refused(directory: libc::c_int, name: &CStr) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let name = name.to_bytes();
+        let is_bad = |&b: &u8| b < 0x20 || br#"*?<>|":\"#.contains(&b);
+        let is_bad_end = matches!(name.last(), Some(b'.' | b' '));
+        let is_text = std::str::from_utf8(name).is_ok();
+        if is_text && !name.iter().any(is_bad) && !is_bad_end {
+            return false;
+        }
+        let Ok(file_system @ (held::MSDOS | held::EXFAT)) = sys::file_system(directory) else {
+            return false;
+        };
+        // exFAT keeps a space at the end.
+        if name.iter().any(is_bad) || name.ends_with(b".") || (file_system == held::MSDOS && name.ends_with(b" ")) {
+            return true;
+        }
+        // A name that is not text is for the mount to take or not.
+        !is_text && takes_text_only(directory)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (directory, name);
+        false
+    }
+}
+
+/// Whether the mount of `directory` reads names as UTF-8, and so takes none that is not text. Its
+/// options say it (`utf8`, or exFAT's `iocharset=utf8`); a look does not: FAT answers that no such
+/// item is there.
+#[cfg(target_os = "linux")]
+fn takes_text_only(directory: libc::c_int) -> bool {
+    let (Ok(mount), Ok(mounts)) = (held::mount_of(directory), std::fs::read("/proc/self/mountinfo")) else {
+        return false;
+    };
+    let mount = mount.to_string();
+    // A line begins with the mount's number and ends with the file system's options.
+    let line = String::from_utf8_lossy(&mounts);
+    let options = line.lines().find(|l| l.split(' ').next() == Some(&mount)).and_then(|l| l.rsplit(' ').next());
+    options.is_some_and(|o| o.split(',').any(|o| o == "utf8" || o == "iocharset=utf8"))
 }
 
 /// What a path from an open directory leads to, with a link at its end not followed.
@@ -252,6 +371,20 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_second_name_stays_within_what_a_stick_takes() {
+        let spare = |name: &str, number| super::spare_name(name.as_bytes(), number).into_string().unwrap();
+        assert_eq!(spare("a.txt", 1), "a.txt.renaming");
+        assert_eq!(spare("a.txt", 2), "a.txt.renaming2");
+        for (name, number) in [("x".repeat(255), 1), ("é".repeat(255), 12), ("\u{1F600}".repeat(127), 1)] {
+            let spare = spare(&name, number);
+            let units = spare.encode_utf16().count();
+            assert!((254..=255).contains(&units), "{units}");
+            assert!(spare.contains(".renaming"));
+        }
+    }
+
     /// A fresh folder under the system's temporary folder (`TMPDIR`), removed when dropped: never
     /// a person's files.
     pub(super) struct Scratch(PathBuf);
@@ -298,6 +431,12 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The volumes of FAT and exFAT that a runner mounts (tests/ci/fs-volumes.sh), none elsewhere.
+    pub(super) fn sticks() -> Vec<PathBuf> {
+        let list = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        std::env::split_paths(&list).filter(|p| !p.as_os_str().is_empty()).collect()
     }
 
     /// Folders to check in, one for each volume at hand that gives identities: the temporary folder,

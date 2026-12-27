@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T16:29Z
+updated: 2026-12-27T17:40Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -51,3 +51,15 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-27T15:00Z Kit d5a5af37b supplies a synchronous page state in the proposal. Keep a closed page hidden. Deliver held events after the handler returns, in order, and finish with one close notification.
   - T2097 passed both orders with five placements of the next page’s own visit. Sent the examples to Kit for T2054. This replaces the immediate delivery assumption from the earlier T2094 trial.
 - 2026-12-27T16:29Z OS T1737 landed in fc0859799. On supported hardware an app allowed to use the graphics card also gets decoder access. Check actual decoding in the signed app once the new image is available. The Apple silicon driver work remains separate.
+- 2026-12-27T16:42Z T2133 checks what happens if the engine stops during a change of profile or layout. Use the saved home and the current article from T2058. No change to the preview or Favorite choices.
+- 2026-12-27T16:46Z T2133 found a stale Reload case in the Kit engine branch at 36d4fddf5. After closing a view, calling Reload on its old handle could stop the other tabs if the engine has gone silent. I confirmed the order in the source and sent the case to T2054.
+  - Also asked Kit which page a stopped tab can reload if it left a Favorite, reached an article, then stopped before the next link loaded. No live engine result yet.
+- 2026-12-27T16:50Z In T2133 all 64 simulated paths kept the article in Personal on Reload and opened the saved home after Close. A late reply did not change Studio. The trial keeps the live shortcut from T2058 for comparison. No Favorite behavior was chosen.
+  - Kit confirmed the stale Reload issue on a silent engine and is adding a test. After engine loss Reload should use the last committed article. Reload during a live navigation still needs separate evidence.
+- 2026-12-27T17:24Z Kit’s first WebView is on its T2054 branch at 9c389265d. T2147 tries the component in the four existing layouts with a recording host, leaving Open Preview unchanged. The view still owns its page. Separate profile storage and a page that can outlive the view remain open.
+- 2026-12-27T17:26Z I read both x86_64 traces from T2054 run 52143033455 at 2fe737058. With the next page still silent, the address stayed on the article. Stop then Reload reopened that article. A direct Reload also requested the article again in both runs.
+  - The second case recorded request counts only. The run failed separate long title and address checks. A partially delivered page is a different case. Asked Kit to include it in the next planned check.
+- 2026-12-27T17:29Z T2147 kept the same page through all 16 changes of layout. Reusing a reported address as the first URL issued 32 unwanted visits. Keep the original address fixed and issue commands only on explicit choices.
+  - The draft mounted one page. Returning to a tab reopened its article with a new page ID. A single shared page gave no indication of switching profiles at the same site. The host was simulated.
+- 2026-12-27T17:40Z I reviewed Kit run 52144797093 at 4d4f4026f. All eight checks on the new engine passed, including long addresses and titles. Reload while the next page was silent requested the article a third time and left that next page at two requests.
+  - The newer source at 66bc0e08f checks the tab still exists before restarting a silent engine. Its separate half-delivered page test is newer than this run. A real Cosmos window and the half-delivered result remain open.

@@ -397,6 +397,10 @@ export const PROPS = {
     return t && (t.unit === "s" || t.n === 0) && t.n >= 0 ? r({ enter_delay: t.n }) : no(`an entrance's delay of ${v.trim()} (milliseconds, enter-delay-40, or a time, enter-delay-[40ms])`);
   },
   "--ui-exit": (v) => presence("exit", v),
+  "--ui-exit-delay": (v) => {
+    const t = evalNum(v);
+    return t && (t.unit === "s" || t.n === 0) && t.n >= 0 ? r({ exit_delay: t.n }) : no(`an exit's delay of ${v.trim()} (milliseconds, exit-delay-40, or a time, exit-delay-[40ms])`);
+  },
   "--ui-child-exit": (v) => r({ child_exit: v.trim() }),
   "--ui-blur-fade": (v) => { const a = v.trim(); return r({ blur_fade: a === "auto" || a === "none" || a === "text" ? a : parseFloat(a) }); },
   "--ui-blur-trail": (v) => r({ blur_trail: parseFloat(v) }),

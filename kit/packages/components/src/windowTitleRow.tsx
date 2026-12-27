@@ -20,6 +20,9 @@ export interface WindowTitleRowProps {
   /** Where the window controls are. */
   readonly controls: "start" | "end";
   readonly isInactive?: boolean;
+  /** The controls are the window's own (an app's own window): the balance is kept only while the
+   *  window shows them. */
+  readonly isForWindowControls?: boolean;
 }
 
 //
@@ -55,16 +58,16 @@ const Balance = tiwi.view`
 //
 
 export const WindowTitleRow: FC<WindowTitleRowProps> = props => {
-  const { title, balance, controls, isInactive } = props;
+  const { title, balance, controls, isInactive, isForWindowControls } = props;
 
   return (
     <Row>
       <Spacer />
-      {controls === "end" ? <Balance style={{ w: balance }} /> : undefined}
+      {controls === "end" ? <Balance needsWindowControls={isForWindowControls} style={{ w: balance }} /> : undefined}
       <Room>
         <WindowTitle title={title} isInactive={isInactive} />
       </Room>
-      {controls === "start" ? <Balance style={{ w: balance }} /> : undefined}
+      {controls === "start" ? <Balance needsWindowControls={isForWindowControls} style={{ w: balance }} /> : undefined}
       <Spacer />
     </Row>
   );
