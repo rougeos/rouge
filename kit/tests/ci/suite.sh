@@ -40,7 +40,7 @@ build)
   # default, switched off but for the overlay-surfaces part's popup path (KIT_OVERLAY_SURFACES=1).
   # The scrolling tool is linked with the optimizer off for our crate: 22 s and not 93, and the same
   # bytes out (T959, docs/ci.md). Never the module: it is what the checks time.
-  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks,web crates/node-host/build-addon.sh \
+  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES='test-hooks kit-node-host/web' crates/node-host/build-addon.sh \
     && cargo build --release -p vinput -p kit-web --bin vinput --bin kit-web-stand-in && cargo build --release -p kit-backend-rune --example scroll_trace \
       --config profile.release.package.kit-backend-rune.opt-level=0 \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/kit-web-stand-in target/release/examples/scroll_trace" || failed=1
