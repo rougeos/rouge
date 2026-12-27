@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:12Z
+updated: 2026-12-27T08:25Z
 parent: T118
 ---
 
@@ -73,6 +73,12 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T08:10Z OS agreed to apply a 6 GiB soft threshold to the next root tests for T1813, T178 and T898. Its effect has yet to be measured. The swap-out count stayed flat from 08:07:41 to 08:09:57 UTC. Both Apps subscriptions and both backup subscriptions were active.
 - 2026-12-27T08:11Z Between 08:09:57 and 08:10:51 UTC the Mac wrote another 1.95 GiB to swap. At 08:11:35 the swap-out counter was unchanged and pressure was normal. The agreed threshold applies to future tests.
 - 2026-12-27T08:12Z Two Mac memory snapshots ten seconds apart at 08:12 UTC agreed. Twenty task listeners used 612 MiB in total and 23 message listeners about 36 MiB, measured with top’s MEM column. Both pairs of Apps subscriptions were active. The total is down from 4.3 GiB at the first check, including changes in active work across all areas.
+- 2026-12-27T08:22Z OS found a 26-minute stall in T178. Both locks now reject a missing flock immediately. The restarted test made progress. Its group and both ancestors showed no memory threshold even though one had been requested. The session peaked at 6.42 GiB.
+  - The host wrote 7.48 GiB to swap between 08:13:01 and 08:19:45 UTC, with a warning at 08:18. Several jobs overlapped. This does not identify one source.
+  - OS confirmed that switching to root had started a separate session. I read the new launcher. It applies MemoryHigh to the session and reports its peak. OS tested it through two switches to root and a timeout. The next large test will show its effect under load.
+- 2026-12-27T08:24Z The Mac wrote 6.1 GiB to swap in 52 seconds from 08:22:21 UTC. At the warning the Linux VM helper accounted for 22 GiB in top, including 20 GiB compressed. A native build, an OS test and a virtual machine were running. I asked Kit and OS to separate large jobs when possible.
+  - I flagged the idle T1980 guest to OS. It held 1.7 GiB, mostly compressed. I confirmed it had exited by 08:24:31. Pressure was normal. At 08:24:39 the Linux helper measured about 9 GiB. The effect of the new session threshold on a full run remains unmeasured.
+- 2026-12-27T08:25Z Timing correction to the preceding entry. The first 52 seconds accounted for 5.93 GiB. The full minute to 08:23:21 accounted for 6.13 GiB. The host wrote no further pages to swap between 08:24:08 and 08:25:03.
 
 ## Result
 
