@@ -129,6 +129,12 @@ impl Host {
         if is_disabled(id) || around.any(|p| is_disabled(p) && tree.is_inside(kept, p)) { Off::Fully } else { Off::No }
     }
 
+    /// What of the kept keyboard a built subtree of `id` depends on.
+    pub(crate) fn keyboard_mark(&self, id: NodeId) -> u64 {
+        let is_around = self.field_edits.kept.is_some_and(|kept| self.tree().is_inside(kept, id));
+        (self.off(id) as u64) << 1 | u64::from(is_around)
+    }
+
     /// Called with each batch of the app's: `current` is what has the focus now. When that is
     /// switched off it keeps the keyboard, until the focus moves (view.rs).
     pub(crate) fn keeps_keyboard(&mut self, current: Option<&str>) {

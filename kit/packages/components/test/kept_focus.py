@@ -68,6 +68,11 @@ def forget(a):
     is_out(a, "heard", "nothing")
 
 
+def empty(a):
+    key("ctrl+i")
+    wait_for(lambda: values(a) == ("empty", "empty"))
+
+
 def tab_to(a, id):
     for _ in range(40):
         if focused(a) == [id]:
@@ -125,7 +130,7 @@ def works(a, kind, id):
 def each(a, kind, id, after):
     ok = tab_to(a, id)
     if kind in ("field", "area"):
-        forget(a)
+        empty(a)
         typed("ab")
         key("Left")
         ok = ok and is_out(a, kind, "ab")
@@ -160,7 +165,7 @@ def each(a, kind, id, after):
 
 def same_turn(a):
     ok = tab_to(a, "field")
-    forget(a)
+    empty(a)
     typed("ab")
     ok = ok and is_out(a, "field", "ab")
     forget(a)
@@ -175,7 +180,7 @@ def same_turn(a):
 
 def press_on_kept(a):
     ok = tab_to(a, "field")
-    forget(a)
+    empty(a)
     typed("ab")
     key("Left")
     switch_off(a)

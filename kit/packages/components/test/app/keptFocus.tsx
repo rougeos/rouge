@@ -81,8 +81,8 @@ const App: FC = () => {
       if (other.current) native.focus(other.current);
       return;
     }
-    if (e.cmd && e.key === "f") {
-      setHeard([]);
+    if (e.cmd && e.key === "f") return setHeard([]);
+    if (e.cmd && e.key === "i") {
       setField("");
       setArea("");
       return;

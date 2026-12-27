@@ -127,8 +127,9 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
-        // Which element keeps the keyboard while it is switched off (field_edits.rs).
-        ver = mix(ver, h.off(id) as u64);
+        // What keeps the keyboard while it is switched off changes with no change of the tree: it,
+        // what is around it and what is switched off with it are built again (field_edits.rs).
+        ver = mix(ver, h.keyboard_mark(id));
         // What a menu in a popup paints (popups.rs, `blur_behind`).
         #[cfg(feature = "overlay-surfaces")]
         {
