@@ -268,7 +268,8 @@ As a Mac's lists do (D63):
 - With no entries, no menu opens: a function that returns `[]` for no rows has none beside them.
 - **Rows are named by their keys.** The core says which record was pressed, and where, so a list that
   scrolled in the same frame cannot give another row. The menu closes when one of its rows goes or is
-  disabled. `onAction` gets the keys it opened with: read the rows again before acting on them.
+  disabled. `onAction` gets the keys it opened with: read the rows again before acting on them. A menu
+  that macOS shows itself stays until the person closes it, and choosing in it then does nothing.
 - The press gives the table the focus. While a cell is edited, a press on another row ends the edit, as
   the other button's does, and opens no menu.
 - The outline is the only ring drawn while the menu is open, and the selection keeps the ink it had.

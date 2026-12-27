@@ -36,6 +36,8 @@ from reading import bounds, focused, in_view, node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "rowMenu.mjs")
 MENU = "area-menu"
+# What the app does "soon", and the frames that follow (SOON_MS, rowMenu.tsx).
+SOON_S = 2.2
 
 
 def secondary(a, x, y):
@@ -96,8 +98,13 @@ def none_opens(a, act):
     return seen is None and not out(a, "asked"), {"menu": seen, "asked": out(a, "asked")}
 
 
+def places(a, *rows):
+    """Where these rows are. An open menu is all that the tree holds: read it before."""
+    return {row: bounds(a, f"t-{row}") for row in rows}
+
+
 def ringed(a, rows):
-    """Which of these rows have a ring: the 2 points inside a row's start edge are not its fill."""
+    """Which of these rows (`places`) have a ring: the 2 points inside its start edge are not its fill."""
     a.inspect.idle(5)
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "rows.png")
@@ -105,8 +112,7 @@ def ringed(a, rows):
         w, _, pixels = png.read(path)
     scale = w / window_rect(a.p.pid)["width"]
     found = []
-    for row in rows:
-        x, y, _, h = bounds(a, f"t-{row}")
+    for row, (x, y, _, h) in rows.items():
         line = pixels[int((y + h / 2) * scale)]
         edge, inside = line[int((x + 1) * scale)], line[int((x + 5) * scale)]
         if max(abs(p - q) for p, q in zip(edge, inside)) > 8:
@@ -115,17 +121,16 @@ def ringed(a, rows):
 
 
 def pressed(a):
-    rows = ["r0", "r1", "r3", "r4", "r5", "r6"]
     click(a, "t-r1")
+    rows = places(a, "r0", "r1", "r3", "r4", "r5", "r6")
     at = secondary_on(a, "t-r5")
-    seen, menu = opened(a), bounds(a, MENU)
-    check("row-menu.unselected.about-that-row", seen == "r5" and out(a, "selected") == "r1", {"about": seen, "selected": out(a, "selected")})
+    seen, menu, rings = opened(a), bounds(a, MENU), ringed(a, rows)
+    check("row-menu.unselected.about-that-row", seen == "r5", seen)
     check("row-menu.opens-at-the-pointer", bool(menu) and abs(menu[0] - at[0]) < 1.5 and abs(menu[1] - at[1]) < 1.5, {"pointer": at, "menu": menu})
-    rings = ringed(a, rows)
     check("row-menu.unselected.outlined-alone", rings == ["r5"], rings)
-    did = choose(a)
+    did, rings = choose(a), ringed(a, rows)
     check("row-menu.unselected.acts-on-that-row", did == "act:r5" and out(a, "selected") == "r1", {"done": did, "selected": out(a, "selected")})
-    check("row-menu.closed.no-outline", ringed(a, rows) == [] and focused(a) == ["t"], {"rings": ringed(a, rows), "focused": focused(a)})
+    check("row-menu.closed.no-outline", rings == [] and focused(a) == ["t"], {"rings": rings, "focused": focused(a)})
 
     # Selected from the bottom up: the rows come in the order shown.
     click(a, "t-r4"), modclick(a, "t-r3", "ctrl"), modclick(a, "t-r1", "ctrl")
@@ -137,8 +142,8 @@ def pressed(a):
     check("row-menu.selected.acts-on-all", did == "act:r1+r3+r4" and out(a, "selected") == before == "r1+r3+r4", {"done": did, "selected": out(a, "selected")})
     secondary_on(a, "t-r5")
     seen = opened(a)
-    check("row-menu.beside-several.about-that-row", seen == "r5" and out(a, "selected") == before, {"about": seen, "selected": out(a, "selected")})
     dismiss(a)
+    check("row-menu.beside-several.about-that-row", seen == "r5" and out(a, "selected") == before, {"about": seen, "selected": out(a, "selected")})
 
     # The band's inset at the sides is the row's.
     x, y, _, h = bounds(a, "t-r5")
@@ -156,7 +161,9 @@ def nothing_there(a):
     wait_for(lambda: not find(a.tree(), "t-r4"))
     x, y, w, h = bounds(a, "t-list")
     secondary(a, x + w / 2, y + h - 20)
-    check("row-menu.under-the-rows.about-none", opened(a) == "none" and choose(a) == "new:", {"done": out(a, "done")})
+    seen = opened(a)
+    did = choose(a)
+    check("row-menu.under-the-rows.about-none", seen == "none" and did == "new:", {"about": seen, "done": did})
     a.inspect.act("do-empty")
     wait_for(lambda: not find(a.tree(), "t-r1"))
     x, y, w, h = bounds(a, "t")
@@ -170,9 +177,9 @@ def nothing_there(a):
 def scrolled(a):
     """The list is somewhere else in the frame the press comes in: the press waits for nothing."""
     click(a, "t-r1")
+    lx, ly, lw, _ = bounds(a, "t-list")
     seen = []
     for turn, y in enumerate([240, 720, 96, 1008, 480, 0, 600, 168]):
-        lx, ly, lw, lh = bounds(a, "t-list")
         px, py = lx + lw / 2, ly + 60 + 13 * turn
         o = window_rect(a.p.pid)
         pointer("move", int(o["x"] + px), int(o["y"] + py))
@@ -180,10 +187,10 @@ def scrolled(a):
         a.inspect.call("scroll", id="t-list", y=y)
         pointer("rclick")
         row, menu = opened(a), bounds(a, MENU)
+        dismiss(a)
         a.inspect.idle(5)
         under = next((c["id"][2:] for c in walk(node(a, "t-list")) if c.get("role") == "row" and c["bounds"][1] <= int(py) < c["bounds"][1] + c["bounds"][3]), None)
         seen.append({"about": row, "under": under, "menu": menu and [round(menu[0] - px), round(menu[1] - py)]})
-        dismiss(a)
     check("row-menu.scrolled.the-row-under-the-pointer", all(s["about"] and s["about"] == s["under"] for s in seen) and len({s["about"] for s in seen}) > 5, seen)
     check("row-menu.scrolled.the-menu-is-there-too", all(s["menu"] and abs(s["menu"][0]) <= 2 and abs(s["menu"][1]) <= 2 for s in seen), seen)
     check("row-menu.scrolled.the-selection-stays", out(a, "selected") == "r1", out(a, "selected"))
@@ -191,38 +198,39 @@ def scrolled(a):
     a.inspect.idle(5)
 
 
-def under(a, row):
+def is_under(menu, row):
     """The menu is under this row, at its start."""
-    m, r = bounds(a, MENU), bounds(a, f"t-{row}")
-    return bool(m and r) and abs(m[0] - r[0]) <= 2 and 0 <= m[1] - (r[1] + r[3]) <= 4, {"menu": m, "row": r}
+    return bool(menu and row) and abs(menu[0] - row[0]) <= 2 and 0 <= menu[1] - (row[1] + row[3]) <= 4
 
 
 def keyboard(a):
     click(a, "t-r3"), modclick(a, "t-r4", "ctrl")
+    rows = places(a, "r1", "r3", "r4", "r5")
     for name, keys in (("shift-f10", "shift+F10"), ("menu-key", "Menu")):
         key(keys)
-        seen = opened(a)
-        ok, where = under(a, "r4")
+        seen, menu, rings = opened(a), bounds(a, MENU), ringed(a, rows)
         check(f"row-menu.{name}.about-the-selection", seen == "r3+r4", seen)
-        check(f"row-menu.{name}.under-the-keyboards-row", ok, where)
-        check(f"row-menu.{name}.no-ring", ringed(a, ["r1", "r3", "r4", "r5"]) == [], ringed(a, ["r1", "r3", "r4", "r5"]))
+        check(f"row-menu.{name}.under-the-keyboards-row", is_under(menu, rows["r4"]), {"menu": menu, "row": rows["r4"]})
+        check(f"row-menu.{name}.no-ring", rings == [], rings)
         did = choose(a)
         check(f"row-menu.{name}.acts-on-the-selection", did == "act:r3+r4" and focused(a) == ["t"], {"done": did, "focused": focused(a)})
     a.inspect.call("scroll", id="t-list", y=900)
     a.inspect.idle(5)
+    away = not in_view(a, "t-list", "t-r4")[0]
     key("shift+F10")
-    seen = opened(a)
-    a.inspect.idle(5)
-    ok, where = under(a, "r4")
-    check("row-menu.key.brings-the-row-into-view", seen == "r3+r4" and ok and in_view(a, "t-list", "t-r4")[0], {"about": seen, **where})
+    seen, menu = opened(a), bounds(a, MENU)
     dismiss(a)
+    is_shown, where = in_view(a, "t-list", "t-r4")
+    check("row-menu.key.brings-the-row-into-view", away and seen == "r3+r4" and is_shown and is_under(menu, where[1]), {"was away": away, "about": seen, "menu": menu, "list, row": where})
     a.inspect.call("scroll", id="t-list", y=0)
     a.inspect.act("do-none")
     wait_for(lambda: out(a, "selected") == "")
+    first = bounds(a, "t-r0")
+    # The button that was pressed has not taken the focus: it is still the table's.
+    held = focused(a)
     key("shift+F10")
-    seen = opened(a)
-    m, r = bounds(a, MENU), bounds(a, "t-r0")
-    check("row-menu.key.nothing-selected", seen == "none" and bool(m) and abs(m[0] - r[0]) <= 2 and abs(m[1] - r[1]) <= 2, {"about": seen, "menu": m, "first row": r})
+    seen, menu = opened(a), bounds(a, MENU)
+    check("row-menu.key.nothing-selected", seen == "none" and bool(menu) and abs(menu[0] - first[0]) <= 2 and abs(menu[1] - first[1]) <= 2, {"focused": held, "about": seen, "menu": menu, "first row": first})
     dismiss(a)
 
 
@@ -232,9 +240,10 @@ def changes(a):
     a.inspect.act("soon-remove-r9")
     secondary_on(a, "t-r5")
     first = opened(a)
-    wait_for(lambda: not find(a.tree(), "t-r9"), 20)
-    check("row-menu.another-row-goes.stays", first == "r5" and about(a) == "r5" and not find(a.tree(), "t-r9"), about(a))
+    time.sleep(SOON_S)
+    then = about(a)
     dismiss(a)
+    check("row-menu.another-row-goes.stays", first == then == "r5" and not find(a.tree(), "t-r9"), {"first": first, "then": then})
     before = out(a, "done")
     a.inspect.act("soon-remove-r5")
     secondary_on(a, "t-r5")
@@ -251,7 +260,7 @@ def changes(a):
     a.inspect.act("soon-reverse")
     secondary_on(a, "t-r3")
     first = opened(a)
-    wait_for(lambda: find(a.tree(), "t-r59"), 20)
+    time.sleep(SOON_S)
     did = choose(a)
     check("row-menu.reversed.the-same-rows", first == "r3+r4" and did == "act:r3+r4" and bool(find(a.tree(), "t-r59")), {"first": first, "done": did})
     a.inspect.act("do-all")
@@ -325,6 +334,8 @@ def main():
                 part(a)
             except Exception as e:  # noqa: BLE001
                 check(f"row-menu.{part.__name__}", False, {"error": repr(e)[:800]})
+                # The next part starts with no menu open.
+                key("Escape")
     finally:
         a.stop()
         assistive(False)
