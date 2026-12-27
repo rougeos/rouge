@@ -13,6 +13,10 @@ video-translator = { path = ".." }
 name = "hevc"
 path = "targets/hevc.rs"
 
+[[bin]]
+name = "h264"
+path = "targets/h264.rs"
+
 [profile.release]
 debug-assertions = true
 overflow-checks = true

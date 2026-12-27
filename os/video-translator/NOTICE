@@ -5,6 +5,7 @@ public headers of other projects:
 
   src/border/va_abi.rs      libva's headers va.h, va_backend.h, va_dec_hevc.h,
                             va_drmcommon.h (MIT), release 2.22.0
+                            (va.h also for H.264's structures)
                             Copyright (c) 2007-2009 Intel Corporation and
                             the authors named in those files
 
@@ -14,6 +15,8 @@ public headers of other projects:
                             with the system-call exception)
                             Copyright (C) 1999-2012 the contributors named
                             in those files
+                            (H.264's controls, profile menu and structures
+                            from v4l2-controls.h)
 
 The media controller's and DMA-BUF's headers are not offered under a second
 licence. No line of them is here: the few calls we make were written from the

@@ -441,3 +441,181 @@ const _: () = {
     assert!(size_of::<QueryExtControl>() == 232);
     assert!(size_of::<QueryMenu>() == 44);
 };
+
+// H.264: "Stateless Codec Control Reference", and v4l2-controls.h.
+pub const H264_DECODE_MODE: u32 = STATELESS;
+pub const H264_START_CODE: u32 = STATELESS + 1;
+pub const H264_SPS: u32 = STATELESS + 2;
+pub const H264_PPS: u32 = STATELESS + 3;
+pub const H264_SCALING_MATRIX: u32 = STATELESS + 4;
+pub const H264_PRED_WEIGHTS: u32 = STATELESS + 5;
+pub const H264_SLICE_PARAMS: u32 = STATELESS + 6;
+pub const H264_DECODE_PARAMS: u32 = STATELESS + 7;
+
+/// The menu of profiles the decoder takes ("Codec Control Reference"), and its entries.
+pub const H264_PROFILE: u32 = 0x0099_0900 + 363;
+pub const PROFILE_MENU_H264_HIGH_10: i64 = 5;
+pub const PROFILE_MENU_H264_HIGH_422: i64 = 6;
+
+pub const H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO: u32 = 0x04;
+pub const H264_SPS_GAPS_IN_FRAME_NUM_ALLOWED: u32 = 0x08;
+pub const H264_SPS_FRAME_MBS_ONLY: u32 = 0x10;
+pub const H264_SPS_MB_ADAPTIVE_FRAME_FIELD: u32 = 0x20;
+pub const H264_SPS_DIRECT_8X8_INFERENCE: u32 = 0x40;
+pub const H264_SPS_CONSTRAINT_SET1: u8 = 0x02;
+
+pub const H264_PPS_ENTROPY_CODING_MODE: u16 = 0x0001;
+pub const H264_PPS_BOTTOM_FIELD_PIC_ORDER_IN_FRAME: u16 = 0x0002;
+pub const H264_PPS_WEIGHTED_PRED: u16 = 0x0004;
+pub const H264_PPS_DEBLOCKING_FILTER_CONTROL_PRESENT: u16 = 0x0008;
+pub const H264_PPS_CONSTRAINED_INTRA_PRED: u16 = 0x0010;
+pub const H264_PPS_REDUNDANT_PIC_CNT_PRESENT: u16 = 0x0020;
+pub const H264_PPS_TRANSFORM_8X8_MODE: u16 = 0x0040;
+pub const H264_PPS_SCALING_MATRIX_PRESENT: u16 = 0x0080;
+
+pub const H264_SLICE_DIRECT_SPATIAL_MV_PRED: u32 = 0x01;
+pub const H264_SLICE_SP_FOR_SWITCH: u32 = 0x02;
+
+pub const H264_FRAME_REF: u8 = 0x3;
+
+pub const H264_DPB_VALID: u32 = 0x01;
+pub const H264_DPB_ACTIVE: u32 = 0x02;
+pub const H264_DPB_LONG_TERM: u32 = 0x04;
+
+pub const H264_DECODE_IDR_PIC: u32 = 0x01;
+pub const H264_DECODE_FIELD_PIC: u32 = 0x02;
+pub const H264_DECODE_BOTTOM_FIELD: u32 = 0x04;
+pub const H264_DECODE_PFRAME: u32 = 0x08;
+pub const H264_DECODE_BFRAME: u32 = 0x10;
+
+writable! {
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264Sps {
+        pub profile_idc: u8,
+        pub constraint_set_flags: u8,
+        pub level_idc: u8,
+        pub seq_parameter_set_id: u8,
+        pub chroma_format_idc: u8,
+        pub bit_depth_luma_minus8: u8,
+        pub bit_depth_chroma_minus8: u8,
+        pub log2_max_frame_num_minus4: u8,
+        pub pic_order_cnt_type: u8,
+        pub log2_max_pic_order_cnt_lsb_minus4: u8,
+        pub max_num_ref_frames: u8,
+        pub num_ref_frames_in_pic_order_cnt_cycle: u8,
+        pub offset_for_ref_frame: [i32; 255],
+        pub offset_for_non_ref_pic: i32,
+        pub offset_for_top_to_bottom_field: i32,
+        pub pic_width_in_mbs_minus1: u16,
+        pub pic_height_in_map_units_minus1: u16,
+        pub flags: u32,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264Pps {
+        pub pic_parameter_set_id: u8,
+        pub seq_parameter_set_id: u8,
+        pub num_slice_groups_minus1: u8,
+        pub num_ref_idx_l0_default_active_minus1: u8,
+        pub num_ref_idx_l1_default_active_minus1: u8,
+        pub weighted_bipred_idc: u8,
+        pub pic_init_qp_minus26: i8,
+        pub pic_init_qs_minus26: i8,
+        pub chroma_qp_index_offset: i8,
+        pub second_chroma_qp_index_offset: i8,
+        pub flags: u16,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264ScalingMatrix {
+        pub list_4x4: [[u8; 16]; 6],
+        pub list_8x8: [[u8; 64]; 6],
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264Weights {
+        pub luma_weight: [i16; 32],
+        pub luma_offset: [i16; 32],
+        pub chroma_weight: [[i16; 2]; 32],
+        pub chroma_offset: [[i16; 2]; 32],
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264PredWeights {
+        pub luma_log2_weight_denom: u16,
+        pub chroma_log2_weight_denom: u16,
+        pub weight_factors: [H264Weights; 2],
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264Reference {
+        pub fields: u8,
+        pub index: u8,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264SliceParams {
+        pub header_bit_size: u32,
+        pub first_mb_in_slice: u32,
+        pub slice_type: u8,
+        pub colour_plane_id: u8,
+        pub redundant_pic_cnt: u8,
+        pub cabac_init_idc: u8,
+        pub slice_qp_delta: i8,
+        pub slice_qs_delta: i8,
+        pub disable_deblocking_filter_idc: u8,
+        pub slice_alpha_c0_offset_div2: i8,
+        pub slice_beta_offset_div2: i8,
+        pub num_ref_idx_l0_active_minus1: u8,
+        pub num_ref_idx_l1_active_minus1: u8,
+        pub reserved: u8,
+        pub ref_pic_list0: [H264Reference; 32],
+        pub ref_pic_list1: [H264Reference; 32],
+        pub flags: u32,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264DpbEntry {
+        pub reference_ts: u64,
+        pub pic_num: u32,
+        pub frame_num: u16,
+        pub fields: u8,
+        pub reserved: [u8; 5],
+        pub top_field_order_cnt: i32,
+        pub bottom_field_order_cnt: i32,
+        pub flags: u32,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct H264DecodeParams {
+        pub dpb: [H264DpbEntry; 16],
+        pub nal_ref_idc: u16,
+        pub frame_num: u16,
+        pub top_field_order_cnt: i32,
+        pub bottom_field_order_cnt: i32,
+        pub idr_pic_id: u16,
+        pub pic_order_cnt_lsb: u16,
+        pub delta_pic_order_cnt_bottom: i32,
+        pub delta_pic_order_cnt0: i32,
+        pub delta_pic_order_cnt1: i32,
+        pub dec_ref_pic_marking_bit_size: u32,
+        pub pic_order_cnt_bit_size: u32,
+        pub slice_group_change_cycle: u32,
+        pub reserved: u32,
+        pub flags: u32,
+    }
+}
+
+// As a C compiler gives them (the kernel's headers, 7.0).
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(size_of::<H264Sps>() == 1048);
+    assert!(offset_of!(H264Sps, offset_for_ref_frame) == 12);
+    assert!(offset_of!(H264Sps, pic_width_in_mbs_minus1) == 1040);
+    assert!(offset_of!(H264Sps, flags) == 1044);
+    assert!(size_of::<H264Pps>() == 12);
+    assert!(size_of::<H264ScalingMatrix>() == 480);
+    assert!(size_of::<H264PredWeights>() == 772);
+    assert!(size_of::<H264SliceParams>() == 152);
+    assert!(offset_of!(H264SliceParams, ref_pic_list0) == 20);
+    assert!(offset_of!(H264SliceParams, flags) == 148);
+    assert!(size_of::<H264DpbEntry>() == 32);
+    assert!(offset_of!(H264DpbEntry, top_field_order_cnt) == 20);
+    assert!(size_of::<H264DecodeParams>() == 560);
+    assert!(offset_of!(H264DecodeParams, nal_ref_idc) == 512);
+    assert!(offset_of!(H264DecodeParams, idr_pic_id) == 524);
+    assert!(offset_of!(H264DecodeParams, dec_ref_pic_marking_bit_size) == 540);
+    assert!(offset_of!(H264DecodeParams, flags) == 556);
+};

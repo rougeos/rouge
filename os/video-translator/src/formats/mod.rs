@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+pub mod h264;
 pub mod hevc;
 
 /// One film's translator for one format. It may remember what earlier pictures told it.
