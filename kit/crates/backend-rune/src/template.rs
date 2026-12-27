@@ -252,13 +252,14 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             drop(tree);
             child.map(|c| build(h, c, &drag_inh, env, None))
         };
-        if let Some(at) = d.line {
-            let line = col().absolute(0.0, at - 1.0).w_full().inert().children(part("reorder-line"));
-            content = content.child(line);
-        }
         if let Some(copy) = copy_of(h, id, &d.block, &drag_inh, env) {
             let lifted = col().absolute(0.0, 0.0).w_full().h(est).inert().live_offset(&d.copy).children(part("reorder-lift")).child(col().absolute(0.0, 0.0).w_full().h(est).child(copy));
             content = content.child(lifted);
+        }
+        // Over the copy, which is where the pointer is and so where the place is.
+        if let Some(at) = d.line {
+            let line = col().absolute(0.0, at - 1.0).w_full().inert().children(part("reorder-line"));
+            content = content.child(line);
         }
     }
     view.scroll_drag_auto_scroll(crate::reorder::edge_scroll()).child(content)

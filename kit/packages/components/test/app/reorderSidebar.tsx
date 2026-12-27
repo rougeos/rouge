@@ -56,7 +56,7 @@ const Readout = tiwi.text`
 const Out: FC<OutProps> = props => {
   const { id, value } = props;
 
-  return <Readout testID={`out-${id}=${value}`}>{value}</Readout>;
+  return <Readout testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{value}</Readout>;
 };
 
 const moved = (items: readonly SidebarItem[], id: string, before: string | null): readonly SidebarItem[] => {
