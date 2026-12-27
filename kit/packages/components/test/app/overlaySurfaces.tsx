@@ -42,7 +42,7 @@ const STRIPES = Array.from({ length: 100 }, (_, i) => i);
 // The popover's list: more than it shows, so that a flick glides.
 const ROWS = Array.from({ length: 200 }, (_, i) => i);
 // The second field of APP_FIELD's popover is there this long after the press that opens it.
-const LATE_AFTER_MS = 1000;
+const LATE_AFTER_MS = 2000;
 const FIELD_ROWS = [0, 1, 2];
 const SECRET = "bbb";
 // Tick counts TICKS times, one every TICK_MS.
@@ -226,7 +226,6 @@ const App: FC = () => {
         <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
-        {process.env.APP_FIELD && <Out id="out-typed" v={typed} />}
       </Top>
       {!isCut && (
         <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
@@ -248,6 +247,8 @@ const App: FC = () => {
         )}
         {isFieldOpen && (
           <Popover label="Fields" anchor="edge" onClose={() => setIsFieldOpen(false)}>
+            {/* Inside: what is outside a popover is not in the tree while it is open. */}
+            <Out id="out-typed" v={typed} />
             <TextInput label="Name" testID="field-first" shouldAutoFocus spelling="off" onChange={setTyped} />
             {/* What is typed here is never shown: only whether it is what the check types. */}
             {isLate && <TextInput label="Secret" isSecure testID="field-late" onChange={(v) => setTyped(`secret:${v.length}:${v === SECRET}`)} />}

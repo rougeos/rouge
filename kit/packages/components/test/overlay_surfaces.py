@@ -97,6 +97,7 @@ MENUS_BUNDLE = os.path.join(HERE, "app", "dist", "menus.mjs")
 OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
 SCREEN = (1200, 800)
 WINDOW = "360x240"
+FIELD_WINDOW = "360x520"
 # As a part of the behaviour checks (parts/470-overlay-surfaces.sh): the checks' painter, fewer
 # tries, and what the build or main does not have yet is UNJUDGED, not FAIL.
 PART = os.environ.get("OS_PART") == "1"
@@ -1032,7 +1033,8 @@ def popover_fields(work, surfaces):
     """A popover with text fields (APP_FIELD), on a layout with dead keys: each field takes what is
     typed into it, from its first letter, through a change of the content, and composed."""
     path = "surface" if surfaces else "window"
-    comp, log, log_path, ctl, a = session(work, surfaces, purpose="-field", extra={"APP_FIELD": "1"},
+    # A window tall enough for the popover drawn in it.
+    comp, log, log_path, ctl, a = session(work, surfaces, purpose="-field", extra={"APP_FIELD": "1"}, size=FIELD_WINDOW,
                                           keyboard={"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl"})
     try:
         w = window(ctl)
@@ -1071,12 +1073,14 @@ def popover_fields(work, surfaces):
         # Typed without a pause while the second field arrives and the content is laid out again.
         before = bounds("field-late")
         typed = readout(a, "out-typed")
-        for _ in range(30):
+        for _ in range(60):
             key(ctl, 30)
             typed += "a"
             time.sleep(0.05)
         after = wait_for(lambda: bounds("field-late"), 5, 0.05)
-        said("steady", typed, late_before=before, late_after=after)
+        got = heard(typed)
+        check(f"os.{path}.field.steady", before is None and after is not None and got == typed,
+              {"heard": got, "want": typed, "late_before": before, "late_after": after, "app-ended": a.p.poll()})
         # A dead key and a letter: one composed character.
         key(ctl, 40)
         key(ctl, 18)
