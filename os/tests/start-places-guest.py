@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""G33's guest side (tasks T2150, T2157): what a sign-in reads of a person's.
+Run as root in the TEST image. It makes an account, puts a harmless file in
+each folder that is not to be read before the person's service manager starts,
+starts it, and prints as one line of JSON which of the checks hold, with the
+manager's unit folders and the image's generators, which G33 holds to a list."""
+import glob
+import json
+import os
+import subprocess
+
+USER, PASSWORD = "noa", "Sign-in-33"
+HOME = f"/home/{USER}"
+CONFIG = f"{HOME}/config/xdg/config"
+RAN = f"{HOME}/user/g33"  # what a file that was read leaves behind
+
+
+def run(*cmd, env=None, timeout=60):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def person(script, timeout=60):
+    """A command of the person's, with their session bus."""
+    runtime = f"/run/user/{UID}"
+    return run("setpriv", f"--reuid={UID}", f"--regid={GID}", "--init-groups", "env", "-i", "PATH=/usr/bin",
+               f"HOME={HOME}", f"XDG_RUNTIME_DIR={runtime}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus",
+               "sh", "-c", script, timeout=timeout)
+
+
+def put(path, text):
+    """A file of the person's, written by them."""
+    p = subprocess.run(["setpriv", f"--reuid={UID}", f"--regid={GID}", "--init-groups", "sh", "-c",
+                        'mkdir -p "${1%/*}" && cat > "$1"', "sh", path], input=text, text=True)
+    assert p.returncode == 0, path
+
+
+def touch(name):
+    return f"/usr/bin/touch {RAN}/{name}"
+
+
+env = dict(os.environ, NEWPASSWORD=PASSWORD, PASSWORD=PASSWORD)
+rc, out = run("rouge-accounts", "create", USER, "--size", "1G", env=env, timeout=120)
+assert rc == 0, "the account was not made"
+rc, out = run("rouge-accounts", "signin", USER, env=env, timeout=120)
+assert rc == 0, "the account was not signed in"
+UID, GID = run("id", "-u", USER)[1], run("id", "-g", USER)[1]
+
+# Before the person's service manager starts: its start is the sign-in.
+put(f"{RAN}/.here", "")
+put(f"{CONFIG}/containers/systemd/g33-config.container", "[Container]\nImage=localhost/none\n")
+
+run("systemctl", "start", f"user@{UID}.service", timeout=120)
+person("systemctl --user is-system-running --wait", timeout=120)
+# The runtime folder is there only now: the generators read it again here.
+put(f"/run/user/{UID}/containers/systemd/g33-runtime.container", "[Container]\nImage=localhost/none\n")
+person("systemctl --user daemon-reload")
+
+
+def ran(name):
+    return os.path.exists(f"{RAN}/{name}")
+
+
+units = {u: person(f"systemctl --user show -P LoadState {u}")[1] for u in ("g33-config.service", "g33-runtime.service")}
+unit_path = person("systemctl --user show -P UnitPath")[1].split()
+generators = sorted(f for d in ("/run", "/etc", "/usr/local/lib", "/usr/lib")
+                    for kind in ("user-generators", "user-environment-generators")
+                    for f in glob.glob(f"{d}/systemd/{kind}/*"))
+
+checks = {
+    "a person's container files make no unit": set(units.values()) == {"not-found"},
+}
+said = {"left": sorted(os.listdir(RAN))}
+said["units"] = units
+print(json.dumps({"checks": checks, "uid": UID, "unit_path": unit_path, "generators": generators, "said": said}))
