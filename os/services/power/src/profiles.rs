@@ -584,7 +584,7 @@ fn load_profiles_inner(
             Ok(m) => m,
             Err(e) if e.kind() == io::ErrorKind::NotFound && !require_exist => continue,
             Err(e) if !strict => {
-                eprintln!("rouge-power: skipping unreadable profile dir {}: {e}", dir.display());
+                log!("rouge-power: skipping unreadable profile dir {}: {e}", dir.display());
                 continue;
             }
             Err(e) => return Err(format!("dir {}: {e}", dir.display())),
@@ -592,7 +592,7 @@ fn load_profiles_inner(
         if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
             let msg = format!("refusing non-directory or symlink {}", dir.display());
             if !strict {
-                eprintln!("rouge-power: skipping profile dir ({msg})");
+                log!("rouge-power: skipping profile dir ({msg})");
                 continue;
             }
             return Err(msg);
@@ -600,7 +600,7 @@ fn load_profiles_inner(
         let entries = match fs::read_dir(dir) {
             Ok(rd) => rd,
             Err(e) if !strict => {
-                eprintln!("rouge-power: skipping unreadable profile dir {}: {e}", dir.display());
+                log!("rouge-power: skipping unreadable profile dir {}: {e}", dir.display());
                 continue;
             }
             Err(e) => return Err(format!("list {}: {e}", dir.display())),
@@ -610,7 +610,7 @@ fn load_profiles_inner(
             let entry = match e {
                 Ok(entry) => entry,
                 Err(e) if !strict => {
-                    eprintln!("rouge-power: skipping unreadable entry in {}: {e}", dir.display());
+                    log!("rouge-power: skipping unreadable entry in {}: {e}", dir.display());
                     continue;
                 }
                 Err(e) => return Err(format!("read {}: {e}", dir.display())),
@@ -625,7 +625,7 @@ fn load_profiles_inner(
             let loaded = match HardwareProfile::from_json_file(&p) {
                 Ok(prof) => prof,
                 Err(e) if !strict => {
-                    eprintln!("rouge-power: skipping bad profile {}: {e}", p.display());
+                    log!("rouge-power: skipping bad profile {}: {e}", p.display());
                     continue;
                 }
                 Err(e) => return Err(e),
@@ -633,7 +633,7 @@ fn load_profiles_inner(
             if !seen.insert(loaded.id.clone()) {
                 let msg = format!("duplicate profile id '{}' in {}", loaded.id, p.display());
                 if !strict {
-                    eprintln!("rouge-power: skipping {msg}");
+                    log!("rouge-power: skipping {msg}");
                     continue;
                 }
                 return Err(msg);
@@ -712,14 +712,14 @@ pub fn resolve_profile_lenient(dirs: &[PathBuf], machine_ids: &[String]) -> Opti
     let loaded = match load_profiles_from_dirs(dirs, false) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("rouge-power: {e}; falling back to generic profile");
+            log!("rouge-power: {e}; falling back to generic profile");
             return None;
         }
     };
     match match_profile(&loaded, machine_ids) {
         Ok(matched) => matched.cloned(),
         Err(e) => {
-            eprintln!("rouge-power: {e}; falling back to generic profile");
+            log!("rouge-power: {e}; falling back to generic profile");
             None
         }
     }
@@ -730,7 +730,7 @@ pub fn load_profile_for_machine() -> Option<HardwareProfile> {
     let dirs = match default_profile_dirs() {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("rouge-power: profile directory discovery failed ({e}); falling back to generic profile");
+            log!("rouge-power: profile directory discovery failed ({e}); falling back to generic profile");
             return None;
         }
     };
