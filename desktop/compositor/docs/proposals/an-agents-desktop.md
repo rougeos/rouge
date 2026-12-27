@@ -7,7 +7,7 @@ see, and never disturbs them. That is decided, and not weighed again:
 
 ## 1. What a person sees
 
-You ask an agent to find three trains for Friday, and go on writing a letter in the same browser.
+You ask an agent to find three trains for Friday, and go on writing a letter in the same browser (at first Firefox).
 
 - **Nothing happens on your screen.** The agent opens a window of your browser, signed in as you, on a desktop of its own.
   Your pointer, your keyboard and your windows stay yours.
@@ -129,8 +129,8 @@ it may do nothing with that window (D437). It can start again with a token, or a
 - **An app that opens its last windows again.** Those that it names as windows of the person's last session
   (`sessions.rs`) are the person's, and stay out of sight until the person first opens the app.
 - **Which starts show their token (M, T1296, `docs/activation.md`).** With the app open, GTK 4, GTK 3 (by the older
-  variable: set both), Firefox and Chromium do. Chromium's `--app` doesn't: rule 5. Qt 6 Widgets opens a second program,
-  GLFW reads none: rule 4.
+  variable: set both), Firefox and Chromium do. Chromium's `--app` doesn't: rule 5. Qt 6 opens a second program, GLFW
+  reads none: rule 4.
 - **While the person has the app open,** a start may land as a tab in their window, and there is no standard way to ask
   for a new one. So [OS] starts it only where the app's desktop file names the action `new-window`. Else, and in an app
   with one window only, the agent uses what the app declares, or asks for the window. Firefox names it
@@ -189,8 +189,7 @@ no input.** On an agent's desktop the menu is shown and nothing is grabbed. In t
 - **Neither side ends the other's.** It is in no grab and not in our record of the person's (`client_grab`), and
   `end_menus_on`, `dismiss_popups` and `release_input` leave it (section 3).
 - **`finish`** (T1592, on its way) finds a menu by the person's grab only, so an agent's goes as its app takes it away. A
-  person's goes early when another grab is given, and an agent's is given none. Not known: if an app closes one for the
-  other.
+  person's goes early when another grab is given, and an agent's is given none. Not known: if an app closes one itself.
 
 ### A pointer of its own, later
 
@@ -233,10 +232,10 @@ the person's window in the same app, and in another.
 - **The system's own questions** (an app wants the camera) **and file dialogs** would land over the agent's window, unseen
   by the person and open to the agent. A choice in a file dialog gives the app that file (D239), so it is a permission
   too. The compositor holds both back and tells the service that one waits. It shows when the person comes, or presses it
-  in the agent's app. It knows the questions by their connection, which holds as long as each is drawn by a piece that it
-  started itself (a rule for T1734, whose dialog is not built), and the dialogs as another app's over that window (R,
-  `is_of_another_app`; Files, D509). Later the service can answer a file dialog itself, from the folders that the agent
-  has anyway [OS].
+  in the agent's app. It knows a question by its connection (R, `shell.rs`, `try_spawn`). **That holds as long as every
+  question is drawn by a piece that the compositor started,** a rule for the dialog that is not built yet (T1734). It
+  knows a file dialog as another app's over that window (R, `is_of_another_app`; Files, D509). Later the service can
+  answer that itself, from the agent's own folders [OS].
 
 ## 7. Pictures, and what the desktop costs
 
