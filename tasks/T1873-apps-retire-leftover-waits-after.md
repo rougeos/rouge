@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:08Z
+updated: 2026-12-27T06:42Z
 parent: T118
 ---
 
@@ -46,6 +46,8 @@ Check which background jobs still serve current work when memory pressure delays
   - The next OS packaging job uses the shared queue. The new Files preview reused the matching module. No further stuck process found.
 - 2026-12-27T06:08Z At 06:04 UTC the 38 task and message listeners across areas used about 603 MiB combined. At 06:08 UTC 36 used about 580 MiB. The original reading was 4.3 GiB. Active assignments also changed, so only part of the drop can be attributed to cleanup.
   - Both Apps watches were active, pressure was normal and the swap-out counter held steady across the two readings. No additional stalled job identified.
+- 2026-12-27T06:42Z At 06:38 UTC two jobs in the shared queue overlapped. The Mac had been at normal pressure when image packaging started alongside compositor tests. The warning followed, with 6.05 GiB of swap writes by 06:39:55. The VM’s measured host footprint reached 26.5 GiB. Apps paused both local replays.
+  - Both jobs advanced. The Mac coordinator agreed to run the next image unpack and seal alone and measure before and after. The separate cost of each job remains unknown.
 
 ## Result
 
