@@ -146,11 +146,13 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D518](../decisions/D518-files-transfer-speeds.md) (T797).** Show transfer speeds for copies and moves that transfer data. For a rename on one volume, show the operation and its outcome without inventing a byte rate.
 
-[Files hosts the transfer windows](../decisions/D236-the-desktops-parts-are-one-program.md) alongside Quick Look and the native file dialogs. Each view follows the same operations (T814). Closing a window never cancels a transfer.
+[Files hosts the transfer window](../decisions/D236-the-desktops-parts-are-one-program.md) alongside Quick Look and the native file dialogs. Each view follows the same operations (T814). Closing a window never cancels a transfer.
 
-**Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Preserve separate visible transfers and show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
+**Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
 
-**Design round.** Try one window with all transfers, a compact summary and an individual transfer in its own window. Let a person move between them without starting a second operation. Keep the speed visible in the compact summary. Preserve the source, destination, progress and any question that needs an answer.
+**Decided in [D550](../decisions/D550-files-transfer-window.md) (T797).** All transfers share one window. Close collapses the group into a summary at the foot of the Files sidebar. With no browser to receive the group, disable Close while work is unfinished. Reopen the same group from the sidebar. New transfers join it wherever it is, including while collapsed. A person can stop an individual copy but cannot split it out or collapse it separately.
+
+Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Give a completed transfer the same space as a running transfer so the window stays the same size. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 
@@ -287,7 +289,9 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 
-**Under review (T634).** Try the wording and the return to editing in the sample. The rule above applies with either display choice. Which extensions the list hides by default remains open.
+When a typed extension could replace a hidden one, show the complete names and offer separate buttons to use the new extension or keep both. Cancel returns to the draft. Show a forbidden character and an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
+
+**Open.** Which extensions the list hides by default remains open.
 
 ## Cache trial
 

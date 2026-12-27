@@ -5,7 +5,7 @@ status: in-progress
 owner: Files table agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:10Z
+updated: 2026-12-27T03:35Z
 blocked: Waiting for Kit to check 669e9a6a1 in the next combined build on both Linux targets and land the change.
 parent: T866
 ---
@@ -36,3 +36,4 @@ The owner in T1626, 27 December 2026
   - The five accessibility trees matched apart from generated identifiers. Every name stayed complete. Both pictures of Browse Home, the wide listing and the short names were byte-identical to the originals. Kit has the commit for Linux checks.
 - 2026-12-27T03:10Z checked: Check three names with a common start in the minimum window. Each revision and extension can be seen. Selection, the full accessible label and the original file identity remain intact.
 - 2026-12-27T03:10Z blocked: Waiting for Kit to check 669e9a6a1 in the next combined build on both Linux targets and land the change.
+- 2026-12-27T03:35Z Kit confirmed 669e9a6a1 in combined run 37 with T1920. The checks will run on hosted machines.

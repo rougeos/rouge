@@ -496,9 +496,15 @@ mod tests {
     #[test]
     fn the_block_is_locked_in_no_dump_and_empty_in_a_child() {
         let mut block = Block::new().unwrap();
-        let at = format!("{:x}-", block.all().as_ptr() as usize);
+        let at = block.all().as_ptr() as usize;
+        // The mapping it lies in: the kernel joins two blocks side by side into
+        // one, and another test may have its own beside this.
+        let holds = |line: &str| {
+            let (from, to) = line.split(' ').next()?.split_once('-')?;
+            Some((usize::from_str_radix(from, 16).ok()?..usize::from_str_radix(to, 16).ok()?).contains(&at))
+        };
         let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
-        let flags = maps.lines().skip_while(|l| !l.starts_with(&at)).find(|l| l.starts_with("VmFlags:")).unwrap();
+        let flags = maps.lines().skip_while(|l| holds(l) != Some(true)).find(|l| l.starts_with("VmFlags:")).unwrap();
         let flags: Vec<_> = flags.split_whitespace().collect();
         for f in ["lo", "dd", "wf"] {
             assert!(flags.contains(&f), "{f} in {flags:?}");

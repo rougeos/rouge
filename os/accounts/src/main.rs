@@ -40,6 +40,8 @@ mod form;
 #[cfg(not(feature = "homed"))]
 mod greet;
 #[cfg(not(feature = "homed"))]
+mod keyboard;
+#[cfg(not(feature = "homed"))]
 mod room;
 #[cfg(not(feature = "homed"))]
 mod luks;
