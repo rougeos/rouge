@@ -1100,11 +1100,11 @@ Every crate of `kit/`'s workspaces that has tests, and where they run (T542, 202
 
 | Crate | Tests run in |
 | --- | --- |
-| `kit-core`, `kit-style-resolve`, `kit-macros` | unit |
+| `kit-core`, `kit-style-resolve`, `kit-macros`, `kit-web` | unit |
 | `kit-autocorrect` | unit; its four floors, which need dictionaries, in the autocorrect job |
 | `kit-backend-rune` | build, stage `backend-tests` |
 | the system helper's workspace, `system/` (`artwork`, `helper`) | unit, stage `system` |
-| `kit-node-host`, `kit-web`, `kit-web-cef`, `vinput`, `web-probe` | they have none |
+| `kit-node-host`, `kit-web-cef`, `vinput`, `web-probe` | they have none |
 
 The backend's tests link with the renderer, which only the build job has compiled. As the release
 profile has it, that link took 77 s on arm64 and 86 s on x86_64, and every verdict waits for the

@@ -1327,6 +1327,9 @@ name = "kit-web"
 version = "0.0.1"
 dependencies = [
  "kit-core",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

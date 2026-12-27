@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 /// The size the element is drawn at: its layout size in points, and the display's scale. A
 /// producer renders `width * scale` by `height * scale` pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SurfaceSize {
     pub width: f32,
     pub height: f32,
@@ -76,7 +76,8 @@ pub struct Frame<'a> {
 
 /// Which picture of a surface a frame is for. A page's own popups (a `select`'s list, a date
 /// picker) arrive as a second picture, drawn above the first at [`SurfaceHost::popup`]'s place.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Layer {
     Main,
     Popup,
@@ -119,7 +120,8 @@ pub enum Cursor {
 }
 
 /// Mouse buttons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Button {
     Primary,
     Secondary,
@@ -129,7 +131,7 @@ pub enum Button {
 }
 
 /// Modifier keys held during an input event.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mods {
     pub shift: bool,
     pub ctrl: bool,
@@ -139,7 +141,8 @@ pub struct Mods {
 }
 
 /// Where a wheel or trackpad scroll is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum WheelPhase {
     Began,
     Moved,
@@ -149,7 +152,8 @@ pub enum WheelPhase {
 }
 
 /// A key, by what it does rather than by where it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Key {
     /// A key that types: its text with the modifiers the layout applied (`"a"`, `"A"`, `"é"`).
     Text(String),
@@ -174,7 +178,11 @@ pub enum Key {
 
 /// Input over or into a surface, in the element's own points (top-left origin), before any
 /// scrolling of the framework's: a wheel's deltas go to the producer as they came.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// A web engine in a program of its own is sent these in these words (kit-web, `line`), so a name
+/// here is not changed: a test there holds them.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "kebab-case")]
 pub enum Input {
     PointerMove { x: f32, y: f32, mods: Mods },
     PointerLeave,

@@ -6,6 +6,8 @@
 //! (`kit-web-cef`), later our own embedding of Chromium. Nothing here names either.
 //! `docs/web-view.md` has the design.
 
+pub mod line;
+
 use std::sync::Arc;
 
 use kit_core::surface::{PostUi, SurfaceHost};

@@ -1,0 +1,304 @@
+//! The messages, in both directions. On the line each is one JSON object whose `is` names it.
+//!
+//! Pages have numbers: the framework gives odd ones to the pages it asks for, the engine even ones
+//! to the pages that a page opened. No number is used twice.
+//!
+//! No message can be printed outside a test (there is no `Debug`): addresses, titles and typed text
+//! are the person's.
+
+use kit_core::surface::{Cursor, Input, Key, SurfaceSize, WheelPhase};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use super::{End, MESSAGE_BYTES, Picture};
+
+/// The longest address, script and folder, in bytes.
+pub const ADDRESS: usize = 32 * 1024;
+/// The longest text that a person types or an input method gives at once.
+pub const TYPED: usize = 16 * 1024;
+/// The longest title, name, origin and reason.
+pub const WORDS: usize = 1024;
+/// The most things that a side says it can do, or that a question asks for.
+pub const LIST: usize = 64;
+/// The farthest that anything lies from a page's corner, in points.
+const FAR: f32 = 1_000_000.0;
+/// The longest side of a view, in points.
+const SIDE: f32 = 32_768.0;
+const MISCOUNTED: End = End::Broken("a number of descriptors that the message does not say");
+
+/// From the framework to the engine.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(tag = "is", rename_all = "kebab-case")]
+pub enum ToEngine {
+    /// The first message, once. `can`: what this side takes beyond the number's own messages.
+    /// `folder`: where the engine keeps its files.
+    Hello { number: u32, can: Vec<String>, folder: String },
+    /// `rate`: the pictures a second at most, 0 for the engine's own.
+    NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
+    /// Takes a page that was offered. What it did meanwhile is told after this, in order.
+    Adopt { page: u32, size: SurfaceSize },
+    /// Ends a page, or refuses an offered one. Answered by `closed`.
+    Close { page: u32 },
+    Go { page: u32, address: String },
+    Do { page: u32, what: Command },
+    /// Runs a script in the page: tests and measurements.
+    Script { page: u32, script: String },
+    Resize { page: u32, size: SurfaceSize },
+    Input { page: u32, input: Input },
+    /// The picture is the engine's again.
+    PictureDone { page: u32, picture: u64 },
+    Answer { question: u64, answer: Answer },
+    /// Answered with `here` by the thread that does the engine's work, not by the one that reads.
+    StillThere { mark: u64 },
+    /// The program is to end by itself.
+    End,
+    #[serde(other, skip_serializing)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(rename_all = "kebab-case")]
+pub enum Command {
+    Back,
+    Forward,
+    Reload,
+    Stop,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(rename_all = "kebab-case")]
+pub enum Answer {
+    Allow,
+    Refuse,
+}
+
+/// From the engine to the framework.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(tag = "is", rename_all = "kebab-case")]
+pub enum ToApp {
+    /// The first message, once.
+    Hello { number: u32, can: Vec<String> },
+    Here { mark: u64 },
+    /// How a page is now, whole: a newer one replaces an older. Told at once, also of a page that is
+    /// offered and not yet taken, so that whoever takes it knows that it has closed meanwhile.
+    State { page: u32, life: Life, address: String, title: String, loading: bool, can_back: bool, can_forward: bool },
+    LoadFailed { page: u32, address: String, reason: String },
+    Picture(Picture),
+    /// Where the page's own list lies, in points: left, top, width, height.
+    Popup { page: u32, place: Option<[f32; 4]> },
+    Cursor { page: u32, cursor: Cursor },
+    Caret { page: u32, place: Option<[f32; 4]> },
+    /// Tab went past the page's last control, or before its first.
+    FocusLeaves { page: u32, forward: bool },
+    /// Something only the person or the app may decide. The answer may come later, or never.
+    Question { page: u32, question: u64, asks: Asks },
+    /// `opener` opened `page`. Until it is adopted or closed only its state is told; the rest of
+    /// what it does waits in the engine.
+    Offered { page: u32, opener: u32, address: String, from_press: bool },
+    /// The page shows a document.
+    Visit { page: u32, address: String },
+    /// A download has a life of its own: it goes on when its page closes.
+    Download { page: u32, download: u64, address: String, name: String },
+    /// The last word of a page, once, whoever closed it.
+    Closed { page: u32 },
+    #[serde(other, skip_serializing)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(rename_all = "kebab-case")]
+pub enum Life {
+    Live,
+    /// The page's own process is gone; the engine is not. A reload brings it back.
+    Crashed,
+    Closed,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Asks {
+    /// `origin`: who asks. `top`: the site of the page it is in, which may be another.
+    Permission { wants: Vec<Want>, origin: String, top: String },
+    /// Refused, as nobody here can put it to the person.
+    #[serde(other, skip_serializing)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(rename_all = "kebab-case")]
+pub enum Want {
+    Camera,
+    Microphone,
+    Location,
+    Notifications,
+    Screen,
+    #[serde(other)]
+    Other,
+}
+
+/// One direction's messages.
+pub trait Message: Serialize + DeserializeOwned {
+    /// The limits of what it holds, or the one it breaks.
+    fn check(&self) -> Result<(), End>;
+    /// How many descriptors come with it; `None` for a message this side does not know.
+    fn handles(&self) -> Option<usize>;
+    /// Takes `newer` into itself, where only the newer one counts or both add up. Asked only of the
+    /// last message that waits, so nothing changes its place.
+    fn merge(&mut self, newer: &Self) -> bool;
+}
+
+/// A message as it goes out, with `handles` descriptors. One that this side could not take itself is
+/// not written.
+pub fn write<M: Message>(message: &M, handles: usize) -> Result<Vec<u8>, End> {
+    message.check()?;
+    let bytes = serde_json::to_vec(message).map_err(|_| End::Broken("a message that cannot be written"))?;
+    if bytes.len() > MESSAGE_BYTES {
+        return Err(End::Broken("a message too long"));
+    }
+    if message.handles() == Some(handles) { Ok(bytes) } else { Err(MISCOUNTED) }
+}
+
+/// The message in `bytes`, which came with `handles` descriptors.
+pub fn read<M: Message>(bytes: &[u8], handles: usize) -> Result<M, End> {
+    if bytes.len() > MESSAGE_BYTES {
+        return Err(End::Broken("a message too long"));
+    }
+    let message: M = serde_json::from_slice(bytes).map_err(|_| End::Broken("not a message"))?;
+    message.check()?;
+    match message.handles() {
+        Some(n) if n != handles => Err(MISCOUNTED),
+        _ => Ok(message),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The limits
+
+fn text(s: &str, most: usize) -> Result<(), End> {
+    if s.len() > most { Err(End::Broken("a text too long")) } else { Ok(()) }
+}
+
+fn list<T>(l: &[T]) -> Result<(), End> {
+    if l.len() > LIST { Err(End::Broken("a list too long")) } else { Ok(()) }
+}
+
+/// Not NaN and not endless either: neither lies between two numbers.
+fn near(numbers: &[f32]) -> Result<(), End> {
+    if numbers.iter().all(|v| (-FAR..=FAR).contains(v)) { Ok(()) } else { Err(End::Broken("a place out of range")) }
+}
+
+fn size(s: &SurfaceSize) -> Result<(), End> {
+    let sides = [s.width, s.height].iter().all(|v| (0.0..=SIDE).contains(v));
+    if sides && (0.1..=16.0).contains(&s.scale) { Ok(()) } else { Err(End::Broken("a size out of range")) }
+}
+
+fn hello(can: &[String]) -> Result<(), End> {
+    list(can)?;
+    can.iter().try_for_each(|c| text(c, WORDS))
+}
+
+fn input(i: &Input) -> Result<(), End> {
+    match i {
+        Input::PointerMove { x, y, .. } | Input::Button { x, y, .. } => near(&[*x, *y]),
+        Input::Wheel { x, y, dx, dy, .. } => near(&[*x, *y, *dx, *dy]),
+        Input::Key { key, text: typed, .. } => {
+            if let Key::Text(t) = key {
+                text(t, WORDS)?;
+            }
+            text(typed.as_deref().unwrap_or_default(), WORDS)
+        }
+        Input::Commit { text: t } => text(t, TYPED),
+        Input::Compose { text: t, cursor } => {
+            text(t, TYPED)?;
+            if *cursor > TYPED { Err(End::Broken("a place out of range")) } else { Ok(()) }
+        }
+        Input::PointerLeave | Input::Focus { .. } => Ok(()),
+    }
+}
+
+impl Message for ToEngine {
+    fn check(&self) -> Result<(), End> {
+        match self {
+            ToEngine::Hello { can, folder, .. } => hello(can).and(text(folder, ADDRESS)),
+            ToEngine::NewPage { address, size: s, .. } => text(address, ADDRESS).and(size(s)),
+            ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
+            ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
+            ToEngine::Input { input: i, .. } => input(i),
+            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } | ToEngine::Answer { .. } => Ok(()),
+            ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
+        }
+    }
+
+    fn handles(&self) -> Option<usize> {
+        if matches!(self, ToEngine::Unknown) { None } else { Some(0) }
+    }
+
+    fn merge(&mut self, newer: &Self) -> bool {
+        match (&mut *self, newer) {
+            (ToEngine::Resize { page: a, .. }, ToEngine::Resize { page: b, .. }) if a == b => {}
+            (ToEngine::Input { page: a, input: Input::PointerMove { .. } }, ToEngine::Input { page: b, input: Input::PointerMove { .. } }) if a == b => {}
+            (ToEngine::Input { page: a, input: Input::Wheel { dx, dy, phase: p, precise, mods, .. } }, ToEngine::Input { page: b, input: new }) if a == b => {
+                let Input::Wheel { x, y, dx: more_x, dy: more_y, phase, precise: new_precise, mods: new_mods } = new else { return false };
+                if (*p, *precise, *mods) != (*phase, *new_precise, *new_mods) || !matches!(phase, WheelPhase::Moved | WheelPhase::Momentum) {
+                    return false;
+                }
+                let (dx, dy) = ((*dx + more_x).clamp(-FAR, FAR), (*dy + more_y).clamp(-FAR, FAR));
+                *self = ToEngine::Input { page: *b, input: Input::Wheel { x: *x, y: *y, dx, dy, phase: *phase, precise: *new_precise, mods: *new_mods } };
+                return true;
+            }
+            _ => return false,
+        }
+        *self = newer.clone();
+        true
+    }
+}
+
+impl Message for ToApp {
+    fn check(&self) -> Result<(), End> {
+        match self {
+            ToApp::Hello { can, .. } => hello(can),
+            ToApp::State { address, title, .. } => text(address, ADDRESS).and(text(title, WORDS)),
+            ToApp::LoadFailed { address, reason, .. } => text(address, ADDRESS).and(text(reason, WORDS)),
+            ToApp::Picture(p) => p.check(),
+            ToApp::Popup { place, .. } | ToApp::Caret { place, .. } => near(&place.unwrap_or_default()),
+            ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
+            ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
+            ToApp::Download { address, name, .. } => text(address, ADDRESS).and(text(name, WORDS)),
+            ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
+            ToApp::FocusLeaves { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
+        }
+    }
+
+    fn handles(&self) -> Option<usize> {
+        match self {
+            ToApp::Picture(p) => Some(p.handles()),
+            ToApp::Unknown => None,
+            _ => Some(0),
+        }
+    }
+
+    fn merge(&mut self, newer: &Self) -> bool {
+        let same = match (&*self, newer) {
+            (ToApp::State { page: a, .. }, ToApp::State { page: b, .. }) => a == b,
+            (ToApp::Popup { page: a, .. }, ToApp::Popup { page: b, .. }) => a == b,
+            (ToApp::Cursor { page: a, .. }, ToApp::Cursor { page: b, .. }) => a == b,
+            (ToApp::Caret { page: a, .. }, ToApp::Caret { page: b, .. }) => a == b,
+            _ => false,
+        };
+        if same {
+            *self = newer.clone();
+        }
+        same
+    }
+}
+
+#[cfg(test)]
+#[path = "message_tests.rs"]
+pub(super) mod tests;
