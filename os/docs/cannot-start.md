@@ -6,6 +6,8 @@ What the screen says and why is decided in D425 (task T1540). This is the progra
 
 The signed program is `EFI/Linux/rouge-cannot-start.efi` on the EFI partition. systemd-boot lists what lies there by itself: the program's `.osrel` section gives it the sort key `rouge-cannot-start`, so it comes after bootc's entries, and first only once they are all out of tries.
 
+It also carries a `.linux` section of a few bytes, though there is no kernel in it. systemd's own readers of `EFI/Linux` (`bootctl`, the login service) take a program as readable only with `.osrel` and `.linux`; without the second they try it 256 times and write a line each, for every question (T2113). With it they read it once and list it as a unified kernel entry, "Help with starting", after bootc's. systemd-boot does not look at the section, bootc looks in `EFI/Linux/bootc` alone, and `rouge-update` counts versions from `loader/entries`. A `systemctl kexec` that found the screen to be the default, which is only when every version is out of tries, would refuse it as no kernel.
+
 So a person who opens the loader's menu sees one entry more, "Help with starting", also beside another system. It is in our loader's menu only: the firmware's own list of systems has no entry for it.
 
 It is not an entry in `loader/entries`, because bootc takes that folder as its own: it replaces it whole at every update and going back, and its rollback asserts that there are exactly two entries.
