@@ -38,6 +38,12 @@ Each entry says what changed, and one of:
   controls, and only then fades. Long titles in narrow windows show more, and one that fits is no
   longer faded a few points early. The desktop's frames follow the same rule. `WindowTitleRow` is
   that rule as a component.
+- **Note: what is switched off while it has the keyboard keeps it** (T1886). A field, a button, a
+  switch, a select or any other control that an app disables while the person is on it (a form being
+  sent) keeps the keyboard and takes nothing: what is typed on goes to no other field, button,
+  default button or window shortcut; Escape, Tab and Command or Control keys work as usual. An app
+  no longer has to move the focus somewhere harmless, or swallow keys, while it is busy
+  ([protocol.md](protocol.md#switched-off)).
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
