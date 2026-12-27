@@ -85,7 +85,7 @@ impl<M: Manager> Core<M> {
                 (Who::Accounts, Some(Call::Release(uid))) => {
                     // One line a sign-out: what a test and a reader of the
                     // journal have to see that it arrived.
-                    eprintln!("uid {uid} is signing out: theirs is thawed and left alone");
+                    rouge_peer::log!("uid {uid} is signing out: theirs is thawed and left alone");
                     self.guard.release(*uid, at);
                     turn.released.push(*uid);
                     ordered = true;
@@ -129,7 +129,7 @@ impl<M: Manager> Core<M> {
                 self.swept = at;
                 let units = self.guard.units();
                 if let Some(line) = self.journal.line(at, Event::Short(why), room, share, true, || journal::largest(&units)) {
-                    eprintln!("{line}");
+                    rouge_peer::log!("{line}");
                 }
                 turn.reclaim = Some(units);
             }
@@ -138,7 +138,7 @@ impl<M: Manager> Core<M> {
             turn.stop_reclaim = true;
             turn.reclaim = None;
             if let Some(line) = self.journal.line(at, Event::Over, room, share, true, String::new) {
-                eprintln!("{line}");
+                rouge_peer::log!("{line}");
             }
         }
         turn.wait = self.judge.wait(at);

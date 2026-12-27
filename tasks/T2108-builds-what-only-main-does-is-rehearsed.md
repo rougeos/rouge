@@ -5,7 +5,7 @@ status: in-progress
 owner: t1937-signer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:11Z
+updated: 2026-12-27T18:37Z
 blocked: waiting for the thirteenth joint branch, which takes base/rehearse-main with it
 parent: T2098
 ---
@@ -31,3 +31,4 @@ A branch run with the word for the development jobs does both with throwaway key
 - 2026-12-27T16:07Z checked: A branch run signs a real index of the zstd kind with a throwaway key and checks it as a computer does
 - 2026-12-27T16:07Z checked: Each of the two faults of this week, put back on a branch, turns its rehearsal red
 - 2026-12-27T16:11Z blocked: waiting for the thirteenth joint branch, which takes base/rehearse-main with it
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The rehearsal of signing and tagging ran in it and passed. The lab job on main runs these scripts with the real test keys for the first time; it is read before this is closed.

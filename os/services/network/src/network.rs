@@ -347,7 +347,7 @@ impl Network<'_> {
     fn tell(&mut self, tell: SyncSender<Reply>, reply: Reply) {
         // What was not even begun is the caller's business alone.
         if let Reply::End(end @ (End::NotJoined(_) | End::NotKnown | End::Unavailable(Unavailable::Failed))) = &reply {
-            eprintln!("rouge-network: ended: {end:?}");
+            rouge_peer::log!("rouge-network: ended: {end:?}");
         }
         self.told.push((tell, reply));
     }
@@ -398,7 +398,7 @@ impl Network<'_> {
     /// Not known how things are: nor how anything ends that is under way.
     fn lose(&mut self, why: &Fault) {
         if self.now.take().is_some() {
-            eprintln!("rouge-network: not known how things are: {why}");
+            rouge_peer::log!("rouge-network: not known how things are: {why}");
         }
         if self.manager.is_there() {
             self.read_again = Some(Instant::now() + TRY_AGAIN);
@@ -486,7 +486,7 @@ impl Network<'_> {
         let saved = self.manager.save(profile).await;
         self.note_asked(Act::Save, profile, &saved);
         if let Err(e) = &saved {
-            eprintln!("rouge-network: joined, and not saved: {e}");
+            rouge_peer::log!("rouge-network: joined, and not saved: {e}");
         }
         saved
     }
@@ -495,7 +495,7 @@ impl Network<'_> {
         let deleted = self.manager.delete(profile).await;
         self.note_asked(Act::Delete, profile, &deleted);
         if let Err(e) = &deleted {
-            eprintln!("rouge-network: not taken away: {e}");
+            rouge_peer::log!("rouge-network: not taken away: {e}");
         }
         deleted
     }
@@ -654,7 +654,7 @@ impl Network<'_> {
     /// changed is said only where a look after it shows so. `before`: how things
     /// were; None: something was ended for it already.
     async fn not_done(&mut self, e: &Fault, before: Option<&Picture>) -> Reply {
-        eprintln!("rouge-network: {e}");
+        rouge_peer::log!("rouge-network: {e}");
         if let (Fault::Refused(_), Some(before)) = (e, before) {
             self.read().await;
             if self.now.as_ref().is_some_and(|now| now.is_like(before)) {
@@ -699,7 +699,7 @@ impl Network<'_> {
         let is_near = now.points.iter().any(|p| p.name == saved.name && p.security == saved.security);
         if left.was_off && radio.joins.is_empty() && self.join.is_none() && is_near {
             if let Err(e) = self.manager.try_saved(radio, &saved.path).await {
-                eprintln!("rouge-network: not back to the network that was left: {e}");
+                rouge_peer::log!("rouge-network: not back to the network that was left: {e}");
             }
             self.away_from = None;
             self.must_read = true;
@@ -821,7 +821,7 @@ impl Network<'_> {
         } else {
             let ended = self.manager.end(joined).await;
             if let Err(e) = &ended {
-                eprintln!("rouge-network: a join that was given up was not ended: {e}");
+                rouge_peer::log!("rouge-network: a join that was given up was not ended: {e}");
             }
             ended
         };
@@ -894,7 +894,7 @@ impl Network<'_> {
         if self.now.is_some()
             && let Err(e) = self.manager.listen_to(self.hub.is_looked_at(), point.as_deref()).await
         {
-            eprintln!("rouge-network: {e}");
+            rouge_peer::log!("rouge-network: {e}");
         }
         let Some(radio) = radio else {
             self.look = Look::default();

@@ -1,11 +1,11 @@
 ---
 id: T1881
 title: Compositor: a very slow finger scroll is not partly lost in wxWidgets apps
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:42Z
+updated: 2026-12-27T18:41Z
 ---
 
 ## Goal
@@ -62,3 +62,13 @@ Small, and after the pieces that people wait for.
 - 2026-12-27T16:42Z Item 2 is reworded by the coordinator, and holds as it reads now
   - One thing goes better than before, not as before: a GTK app shown at three quarters no longer loses up to 9 of 100 points in a slow scroll.
   - The page on toolkits says that wxWidgets' list and text field go further than the finger at every speed, with the figures. That commit (af871df77, only the page) is pushed when the running workflow has ended.
+- 2026-12-27T17:04Z Handed in: kit/t1881-slow-scroll, af871df77
+  - The desktop workflow is green in all four parts with main merged in (52139262273, arm64). The commit after it changes only the page on toolkits.
+  - Not checked: the desktop workflow on x86_64, a real touchpad, the image.
+  - The branch kit/t1881-trial is a trial and never lands.
+- 2026-12-27T17:04Z blocked: the coordinator's landing
+- 2026-12-27T18:41Z done
+
+## Result
+
+On main with 993d12960. A slow finger moves a wxWidgets list as far as a fast one: quarter points are sent, and the rest goes with the next movement. The whole run 52149312574 was read job by job on both processor types and macOS.

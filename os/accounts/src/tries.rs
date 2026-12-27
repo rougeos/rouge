@@ -172,7 +172,7 @@ impl Tries {
         let read = match std::fs::read(self.file(user)) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) if passes(&e) => {
-                eprintln!("{user}: the count of wrong passwords could not be read just now: {e}");
+                rouge_peer::log!("{user}: the count of wrong passwords could not be read just now: {e}");
                 return Err(Passing);
             }
             read => read.ok().and_then(|b| {
@@ -182,7 +182,7 @@ impl Tries {
         };
         let (boot, now) = (self.clock)();
         let count = read.filter(|c| !same_boot(&boot, &c.boot) || c.at <= now).unwrap_or_else(|| {
-            eprintln!("{user}: the count of wrong passwords cannot be read; taken as the longest wait");
+            rouge_peer::log!("{user}: the count of wrong passwords cannot be read; taken as the longest wait");
             let c = Count { wrong: LAST, boot, at: now };
             self.write(user, &c);
             c
@@ -208,7 +208,7 @@ impl Tries {
             store::write_atomic(&self.file(user), data.as_bytes(), 0o600)
         };
         if let Err(e) = made() {
-            eprintln!("{user}: the count of wrong passwords is not on the disk: {e}");
+            rouge_peer::log!("{user}: the count of wrong passwords is not on the disk: {e}");
         }
     }
 
@@ -220,7 +220,7 @@ impl Tries {
         // A file that stays is not looked at again while the service runs.
         if let Err(e) = removed {
             if self.file(user).exists() {
-                eprintln!("{user}: the count of wrong passwords stays on the disk: {e}");
+                rouge_peer::log!("{user}: the count of wrong passwords stays on the disk: {e}");
                 counts.insert(user.to_string(), Count { wrong: 0, boot: String::new(), at: 0 });
             }
         }
