@@ -426,7 +426,7 @@ def errors(d):
 def internal():
     """A disk inside the computer that nothing uses yet."""
     d = os.path.basename(os.path.realpath("/dev/disk/by-id/virtio-IN01"))
-    rc, o = sh(f"mkfs.vfat -I -n INTERNAL /dev/{d}; udevadm settle")
+    rc, o = sh(f"mkfs.vfat -I -n INTERNAL /dev/{d} && udevadm settle")
     wait(lambda: FS in objects().get(f"{UD}/block_devices/{d}", {}), 10, 0.2)
     say("internal-listed", "a disk inside the computer", f"made {rc}, system={objects()[f'{UD}/block_devices/{d}'][BLOCK]['HintSystem']}")
     ask("internal-open", ANN, d, "Mount")
@@ -770,12 +770,12 @@ def cut_back():
 
 
 def portal():
-    """One file handed over through the document portal."""
+    """One file handed to an app through the document portal: what makes the
+    portal let go of the volume once the app has."""
     d = ready("TWO01", 2)
     p = mounted(f"{d}2")
-    rc, o = person(ANN, "sh", f"flatpak document-export {shlex.quote(p)}/report.txt 2>&1")
-    doc = (re.findall(r"/run/\S+", o) or [""])[-1]
-    say("portal-hand", "ann: hands report.txt over", o)
+    path, volume = f"{p}/report.txt", f"{UD}/block_devices/{d}2"
+    doc = hand("portal-hand", path)
     if not doc:
         return
     person(ANN, "holder", doc, "stays-file", unit="reader")
@@ -783,14 +783,22 @@ def portal():
     say("portal-holders", "ann: who holds the volume while an app has the file open", person(ANN, "holders", os.stat(p).st_dev)[1])
     ask("portal-close-open", ANN, f"{d}2", "Unmount")
     stop(ANN, "reader")
-    say("portal-close-after", "ann: told, then closed, once the app has let go",
-        person(ANN, "closer", f"{UD}/block_devices/{d}2", 1.0)[1])
-    take_back("portal-take-back", f"{p}/report.txt")
-    say("portal-close-taken", "ann: the same, once the file is taken back from the portal",
-        person(ANN, "closer", f"{UD}/block_devices/{d}2", 1.0)[1])
-    say("portal-after", "the handed file after that", person(ANN, "sh", f"cat {doc} 2>&1")[1])
+    say("portal-close-after", "ann: told, then closed, once the app has let go", person(ANN, "closer", volume, 1.0)[1])
+    # The same file handed to the same app again: its grant is renewed.
+    hand("portal-renew", path)
+    grant("portal-renewed", doc)
+    hand("portal-renew-2", path)
+    say("portal-close-renewed", "ann: the same, right after the grant is renewed", person(ANN, "closer", volume, 1.0)[1])
+    take_back("portal-take-back", path)
     if not mount_of(f"{d}2"):
         ask("portal-reopen", ANN, f"{d}2", "Mount")
+    doc = hand("portal-hand-2", path)
+    grant("portal-read", doc)
+    take_back("portal-take-back-2", path)
+    say("portal-close-taken", "ann: the same, once the file is taken back from the portal", person(ANN, "closer", volume, 1.0)[1])
+    grant("portal-after", doc)
+    if not mount_of(f"{d}2"):
+        ask("portal-reopen-2", ANN, f"{d}2", "Mount")
 
 
 def take_back(name, path):
