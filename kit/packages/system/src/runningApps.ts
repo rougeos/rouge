@@ -78,15 +78,24 @@ function readApps(port: MessagePort, slice: string, pauseMs: number): void {
   const known = new Map<string, Unit>();
   let last: string | undefined;
 
-  /** The app a unit belongs to, or undefined for a unit that is no app's. The forms are spec 32's:
-   *  `app-ID.service`, `app-ID@RANDOM.service`, `app-ID-NUMBER.scope`, and Flatpak's
-   *  `app-flatpak-ID-NUMBER.scope`. */
+  /** The app a unit belongs to, or undefined for a unit that is no app's, by the system helper's rule
+   *  (kit/system/helper/src/units.rs): `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
+   *  each with or without a launcher's name before the id (`app-flatpak-ID-ANY.scope`). A `-` in a
+   *  name is written `\x2d`, so that one more is always between two names. A slice is not a unit of
+   *  one start and is not read, as the helper lists none. */
   const appOf = (unit: string) => {
-    const match = /^app-([^-@]+)(?:@.+)?\.service$/.exec(unit) ?? /^app-(?:flatpak-)?([^-@]+)-\d+\.scope$/.exec(unit);
+    const match = /^app-([^@]*)(?:@.*)?\.service$/s.exec(unit) ?? /^app-(.*)-[^-]*\.scope$/s.exec(unit);
     if (match === null) return undefined;
-    // As systemd escapes a name: `\x2d` is a byte. An id has no `/`, which would be written `-`.
-    const bytes = Buffer.from(match[1]!.replace(/\\x([0-9a-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), "latin1");
-    return isUtf8(bytes) && !bytes.includes("\\") ? bytes.toString() : undefined;
+    // As systemd escapes a name: `\x2d` is a byte.
+    const parts = match[1]!.slice(match[1]!.lastIndexOf("-") + 1).split("\\x");
+    if (!parts.slice(1).every((part) => /^[0-9a-f]{2}/i.test(part))) return undefined;
+    const bytes = Buffer.concat(parts.map((part, i) =>
+      i === 0 ? Buffer.from(part) : Buffer.concat([Buffer.from(part.slice(0, 2), "hex"), Buffer.from(part.slice(2))])));
+    // What a window's id can be (`is_id`, entry.rs): none of the characters the compositor takes
+    // out. Its 255 bytes at most need no look: a unit's whole name has no more.
+    if (bytes.length === 0 || !isUtf8(bytes)) return undefined;
+    const id = bytes.toString();
+    return /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(id) ? undefined : id;
   };
 
   /** Both, or not known: a sum without one of them would understate the app. */

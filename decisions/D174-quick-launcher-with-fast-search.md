@@ -1,6 +1,6 @@
 ---
 id: D174
-title: A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion
+title: "A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion"
 status: decided
 date: 2026-12-18
 decided_by: owner

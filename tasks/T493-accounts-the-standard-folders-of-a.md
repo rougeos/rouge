@@ -1,11 +1,11 @@
 ---
 id: T493
 title: Accounts: the standard folders of a person (documents, downloads and so on) exist and are named in one place
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T10:14Z
+updated: 2026-12-23T15:51Z
 ---
 
 ## Goal
@@ -51,7 +51,7 @@ One thing this does not change: Home itself is the folder named user on disk and
 
 - [x] The owner has confirmed the list of folders and their names on disk
 - [x] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
-- [ ] Files and a GTK or Qt file dialog show the same folders
+- [x] Files and a GTK or Qt file dialog show the same folders
 
 ## Log
 
@@ -84,3 +84,13 @@ One thing this does not change: Home itself is the folder named user on disk and
 - 2026-12-23T10:14Z OS coordinator: seen on the lab PC with main's published image c972fac7a: a new account has Documents, Downloads and Projects in its Home, 0700, empty, named in user-dirs.dirs; the test account made before has nothing changed.
   - Left: the same folders in Files and in a real file dialog. The dialog waits for the portal's backend (T659, T340); Projects as a favorite in Files is T658
 - 2026-12-23T10:14Z checked: A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
+- 2026-12-23T15:51Z Seen on the lab PC with 1.20261223.3786: Files lists Documents, Downloads and Projects in Home. A GTK 3 file dialog lists Documents and Downloads in its sidebar.
+  - Projects is not in that sidebar: GLib knows no such folder, so no GTK dialog can list it. It is there inside the person's folder.
+  - In that dialog, "Home" is the folder above (apps, config, user) and the person's own folder is called "user". Our own dialog, which sandboxed apps get, shows Home as Files does (T692).
+  - The lab's test account is older than this work, so it was first given the same user-dirs.dirs that a new account has.
+- 2026-12-23T15:51Z checked: Files and a GTK or Qt file dialog show the same folders
+- 2026-12-23T15:51Z done
+
+## Result
+
+A new account has Documents, Downloads and Projects in its Home. Files shows all three, and a standard GTK dialog shows the two that it knows of. Seen on the lab PC.

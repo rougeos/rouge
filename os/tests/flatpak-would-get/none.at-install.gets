@@ -1,2 +1,2 @@
 [Context]
-filesystems=~/user;
+filesystems=xdg-config/gtk-4.0/gtk.css:ro;~/user;xdg-config/gtk-3.0/gtk.css:ro;

@@ -1,0 +1,38 @@
+{
+  "name": "@rouge-kit/shell",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The desktop's one program (T809): its parts, the menu bar first, each a component of its own folder, started by the compositor",
+  "kit": {
+    "id": "com.rougeos.Shell",
+    "name": "Desktop",
+    "hasWindow": false,
+    "readsShellFeed": true,
+    "takesSystemKeys": true,
+    "locksScreen": true,
+    "restoresApps": true,
+    "launcherSurface": "launcher",
+    "areaSurface": "column"
+  },
+  "scripts": {
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/shell-controls": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/shell-launcher": "*",
+    "@rouge-kit/shell-menubar": "*",
+    "@rouge-kit/shell-notices": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
+  }
+}

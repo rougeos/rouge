@@ -552,7 +552,7 @@ pub mod app {
     ListPane = view "
         w-60
         shrink-0
-        border-r
+        border-e
         border-line-0
     "
 

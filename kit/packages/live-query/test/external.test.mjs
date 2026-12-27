@@ -2,11 +2,12 @@
 // it has a reader, however long the other connection stays open and wherever among the checks a commit
 // lands, and nothing runs while nothing is written or nobody reads.
 // The clock is stopped and moved by the tests, so nothing they judge rests on the machine's speed. The
-// first ones use real files, processes and events; the others stand in for the watch.
+// first ones use real files, processes and events, and move it no faster than real time; the others
+// stand in for the watch.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import fs, { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -38,10 +39,10 @@ const LIST = "SELECT id, name FROM items ORDER BY id";
 let made = 0;
 
 /** A database followed from the start, and another connection to it that stays open. */
-function followed(t) {
+function followed(t, options) {
   const file = join(dir, `${++made}.db`);
-  const db = new LiveDb(openSqliteSync(file));
-  db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)");
+  const db = new LiveDb(openSqliteSync(file, options));
+  db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE notes (name TEXT)");
   const other = new DatabaseSync(file);
   const stop = db.watchExternal(file);
   t.after(() => {
@@ -69,20 +70,35 @@ const pass = (ms) => {
 /** Lets the checks after a write, or after the start of the watch, pass. */
 const settle = () => pass(10_000);
 
-/** Commits with `commit` once no check is left from before, so that only the system's word of the write
- *  can bring one; and waits for `isSeen`. The limit is only for giving up. */
+/** Commits to the database `file` with `commit` once no check is left from before, so that only the
+ *  system's word of the write can bring one; and waits for `isSeen`. The clock keeps to real time
+ *  meanwhile: a commit of another process can be read only once the disk has it, and a faster clock
+ *  would be through all the checks before a slow one. The limit is only for giving up. */
 const GIVE_UP_MS = 30_000;
-async function seen(commit, isSeen, what) {
+async function seen(file, commit, isSeen, what) {
   // On macOS a watch begins at the event loop's next turn.
   await new Promise((r) => setImmediate(() => setImmediate(r)));
   settle();
   commit();
-  const end = performance.now() + GIVE_UP_MS;
+  const start = performance.now();
+  let passed = 0;
   while (!isSeen()) {
-    assert.ok(performance.now() < end, `given up after ${GIVE_UP_MS / 1000} s waiting for ${what}`);
+    const now = Math.floor(performance.now() - start);
+    if (now > GIVE_UP_MS) {
+      assert.fail(`given up after ${GIVE_UP_MS / 1000} s waiting for ${what}; the file holds "${stored(file)}"`);
+    }
+    pass(now - passed);
+    passed = now;
     await new Promise((r) => setImmediate(r));
-    mock.timers.tick(1);
   }
+}
+
+/** The names in the database, read by a connection of its own. */
+function stored(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  const names = db.prepare("SELECT name FROM items ORDER BY id").all().map((r) => r.name).join();
+  db.close();
+  return names;
 }
 
 function stopClock(t) {
@@ -92,7 +108,7 @@ function stopClock(t) {
 
 test("commits by another process are seen while it keeps the database open", async (t) => {
   stopClock(t);
-  const { file, read } = followed(t);
+  const { file, read } = followed(t, { isShared: true });
   const list = read();
   const script = `
     const db = new (require("node:sqlite").DatabaseSync)(process.argv[1]);
@@ -103,17 +119,17 @@ test("commits by another process are seen while it keeps the database open", asy
   t.after(() => writer.kill());
   await once(writer, "message");
   for (const [name, all] of [["a", "a"], ["b", "a,b"], ["c", "a,b,c"]]) {
-    await seen(() => writer.send(name), () => list.names() === all, `${name}, the other process still open`);
+    await seen(file, () => writer.send(name), () => list.names() === all, `${name}, the other process still open`);
   }
   assert.equal(writer.exitCode, null);
 });
 
 test("commits by another connection of this process are seen while it stays open", async (t) => {
   stopClock(t);
-  const { read, insert } = followed(t);
+  const { file, read, insert } = followed(t);
   const list = read();
-  await seen(() => insert("a"), () => list.names() === "a", "a");
-  await seen(() => insert("b"), () => list.names() === "a,b", "b");
+  await seen(file, () => insert("a"), () => list.names() === "a", "a");
+  await seen(file, () => insert("b"), () => list.names() === "a,b", "b");
 });
 
 // The last connection to close deletes the log that is watched; the app's own is never the last.
@@ -122,11 +138,11 @@ test("the log stays the same one when the other connections close and come again
   const { file, other, read, insert } = followed(t);
   const list = read();
   const { ino } = fs.statSync(`${file}-wal`);
-  await seen(() => { insert("a"); other.close(); }, () => list.names() === "a", "a");
+  await seen(file, () => { insert("a"); other.close(); }, () => list.names() === "a", "a");
   const next = new DatabaseSync(file);
   t.after(() => next.close());
   next.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-  await seen(() => insert("b", next), () => list.names() === "a,b", "a commit of a later connection");
+  await seen(file, () => insert("b", next), () => list.names() === "a,b", "a commit of a later connection");
   assert.equal(fs.statSync(`${file}-wal`).ino, ino);
 });
 
@@ -218,6 +234,22 @@ test("nothing runs while nothing is written", (t) => {
   assert.equal(checks(), 0);
 });
 
+test("a reader that throws when told of such a commit: the others are told, and nothing reaches the timer (T514)", (t) => {
+  t.mock.method(console, "error", () => {});
+  const { db, insert, write } = staged(t);
+  const list = db.entry(LIST, [], ["items"]);
+  let told = 0;
+  db.subscribe(list, () => { throw new Error("reader broke"); });
+  db.subscribe(list, () => told++);
+  settle();
+  insert("a");
+  write();
+  settle();
+  assert.equal(told, 1);
+  assert.equal(db.current(list).length, 1);
+  assert.deepEqual(console.error.mock.calls.map((c) => c.arguments[1].message), ["reader broke"]);
+});
+
 test("without a reader nothing is watched; the next one reads what was committed meanwhile", async (t) => {
   const { read, insert, write, open, checks } = staged(t);
   assert.equal(open().length, 0, "before the first reader");
@@ -296,4 +328,91 @@ test("a watch that ends by itself is replaced by the same", (t) => {
   insert("a");
   pass(1000);
   assert.equal(list.names(), "a");
+});
+
+test("a commit that a write of our own overtakes is told with it (T1699)", (t) => {
+  const { db, read, insert, write } = staged(t);
+  const list = read();
+  settle();
+  insert("theirs");
+  db.run("INSERT INTO notes VALUES ('ours')", [], ["notes"]);
+  assert.equal(list.names(), "theirs");
+  // The system's word of the two comes now, and finds nothing more.
+  const { queryRuns } = db.stats;
+  write();
+  settle();
+  assert.equal(db.stats.queryRuns, queryRuns);
+});
+
+test("the same for a query that nobody reads at that moment (T1699)", async (t) => {
+  const { db, insert } = staged(t);
+  const kept = db.entry(LIST, [], ["items"]);
+  await Promise.resolve();
+  insert("theirs");
+  db.run("INSERT INTO notes VALUES ('ours')", [], ["notes"]);
+  db.subscribe(kept, () => {});
+  assert.equal(db.current(kept).length, 1);
+});
+
+test("a write of our own alone runs only the queries of its tables", (t) => {
+  const { db, read } = staged(t);
+  read();
+  settle();
+  const { queryRuns } = db.stats;
+  db.run("INSERT INTO notes VALUES ('ours')", [], ["notes"]);
+  assert.equal(db.stats.queryRuns, queryRuns);
+});
+
+/** What another process gets that opens the file in the ordinary way and writes to it. */
+function fromAnotherProcess(file) {
+  const script = `
+    const db = new (require("node:sqlite").DatabaseSync)(process.argv[1]);
+    db.exec("INSERT INTO items (name) VALUES ('another process')");`;
+  return spawnSync(process.execPath, ["--no-warnings", "-e", script, file], { encoding: "utf8" });
+}
+
+// The index of the log is what a full disk would end the app by (T1694): no file of it, nothing mapped.
+test("a database of one process has its log's index in memory, and keeps other processes out", (t) => {
+  // A name with every letter that means something in an address.
+  const file = join(dir, "one process?#%41 ü.db");
+  const db = new LiveDb(openSqliteSync(file));
+  t.after(() => db.raw.close());
+  db.raw.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)");
+  const second = new LiveDb(openSqliteSync(file));
+  second.run("INSERT INTO items (name) VALUES ('second connection')", [], ["items"]);
+  second.raw.close();
+  assert.ok(fs.existsSync(`${file}-wal`), "the log is beside it");
+  assert.ok(!fs.existsSync(`${file}-shm`), "and no index of it");
+  assert.match(fromAnotherProcess(file).stderr, /database is locked/);
+  assert.deepEqual(db.raw.all(LIST).map((r) => r.name), ["second connection"]);
+});
+
+test("the opening waits for the last start of the app, which is still ending", async (t) => {
+  const file = join(dir, "last-start.db");
+  const last = openSqliteSync(file);
+  last.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)");
+  const script = `
+    const { LiveDb, openSqliteSync } = await import(process.argv[1]);
+    process.stdout.write("opening ");
+    const db = new LiveDb(openSqliteSync(process.argv[2]));
+    db.run("INSERT INTO items (name) VALUES ('next start')", [], ["items"]);
+    process.stdout.write("wrote");`;
+  const next = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", script, pathToFileURL(join(dir, "live.mjs")).href, file], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => next.kill());
+  const ended = once(next, "close");
+  let said = "";
+  next.stdout.on("data", (d) => { said += d; });
+  await once(next.stdout, "data");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(said, "opening ", "it waits while the last start has the file");
+  last.close();
+  await ended;
+  assert.equal(said, "opening wrote");
+});
+
+test("a shared one lets another process write", (t) => {
+  const { db, file } = followed(t, { isShared: true });
+  assert.ok(fs.existsSync(`${file}-shm`));
+  assert.equal(fromAnotherProcess(file).status, 0);
+  assert.deepEqual(db.raw.all(LIST).map((r) => r.name), ["another process"]);
 });

@@ -13055,7 +13055,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/volume-1.svg"
+   }
   },
   "volume-2": {
    "outline": {
@@ -13076,7 +13079,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/volume-x.svg"
+   }
   },
   "vote": {
    "outline": {

@@ -3,7 +3,7 @@
 // and the thread").
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { latestIteration, latestState, splitThread, threadMoment } from "../src/thread.ts";
@@ -94,6 +94,7 @@ test("the previewer reads a canvas preview's state and a page's address under bu
   const root = mkdtempSync(join(tmpdir(), "preview-test-"));
   try {
     const p = previewerFor(root);
+    const now = Math.floor(Date.now() / 1000);
     const canvas = parsePreview("canvas kit/a: X");
     const page = parsePreview("page P");
     assert.deepEqual(p.status("T017", canvas), { state: "closed" });
@@ -103,14 +104,19 @@ test("the previewer reads a canvas preview's state and a page's address under bu
     assert.deepEqual(p.status("T017", page), { state: "ready", host: "claude.ai" });
     assert.deepEqual(p.status("T018", page), { state: "missing" });
     const status = (s) => writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify(s));
-    status({ state: "building", branch: "kit/a", pid: process.pid, since: 100, estimate: 120 });
-    assert.deepEqual(p.status("T017", canvas), { state: "building", since: 100, estimate: 120 });
+    status({ state: "building", branch: "kit/a", pid: process.pid, since: now, estimate: 120 });
+    assert.deepEqual(p.status("T017", canvas), { state: "building", since: now, estimate: 120 });
     // another branch's window, or a process that is gone: closed
     assert.deepEqual(p.status("T017", parsePreview("canvas kit/b: X")), { state: "closed" });
-    status({ state: "open", branch: "kit/a", pid: 999999 });
+    status({ state: "open", branch: "kit/a", pid: 999999, since: now });
     assert.deepEqual(p.status("T017", canvas), { state: "closed" });
-    status({ state: "open", branch: "kit/a", pid: process.pid });
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: now });
     assert.deepEqual(p.status("T017", canvas), { state: "open" });
+    // the window's number, given since to a program that started after the record was written
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: now - 3600 });
+    assert.deepEqual(p.status("T017", canvas), { state: "closed" });
+    status({ state: "closed", branch: "kit/a", since: now });
+    assert.deepEqual(p.status("T017", canvas), { state: "closed" });
     status({ state: "failed", branch: "kit/a", reason: "no worktree has kit/a checked out" });
     assert.deepEqual(p.status("T017", canvas), { state: "failed", reason: "no worktree has kit/a checked out" });
   } finally {
@@ -131,6 +137,42 @@ test("the owner's message is written by tools/task thread owner, a leading dash 
     // out of the inbox once the owner has written
     assert.doesNotMatch(text, /^waiting:/m);
     await assert.rejects(reply("T009", "x"), /no task T009/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a web preview is a branch and a route that is a path and nothing else", () => {
+  assert.deepEqual(parsePreview("web branding/t1645-home: /"), { kind: "web", branch: "branding/t1645-home", route: "/" });
+  assert.deepEqual(parsePreview("web kit/a: /a/b_c~d.e-f"), { kind: "web", branch: "kit/a", route: "/a/b_c~d.e-f" });
+  for (const bad of ["web kit/a: a", "web kit/a: //a", "web kit/a: /a//b", "web kit/a: /a/..", "web kit/a: /a b", "web kit/a: /a;b",
+    "web kit/a: /a?q=1", "web kit/a: /a#f", "web kit/a: /a\n", "web kit/a: /$(x)", "web kit/../a: /", "web kit//a: /", "web kit/a.lock: /", "web -a: /"]) {
+    assert.equal(parsePreview(bad), undefined, bad);
+  }
+});
+
+test("a web preview starts web/dev/preview-mac with the task's id, and reads the canvas preview's status file", async () => {
+  const root = mkdtempSync(join(tmpdir(), "web-preview-test-"));
+  try {
+    const p = previewerFor(root);
+    const web = parsePreview("web kit/a: /");
+    // the program not there: the press fails, and says why
+    await assert.rejects(p.open("T017", web), /ENOENT/);
+    mkdirSync(join(root, "web", "dev"), { recursive: true });
+    writeFileSync(join(root, "web", "dev", "preview-mac"), "#!/bin/sh\necho \"$@\" > args.tmp && mv args.tmp args\n", { mode: 0o755 });
+    await p.open("T017", web);
+    for (let i = 0; i < 500 && !existsSync(join(root, "args")); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(readFileSync(join(root, "args"), "utf8"), "--task T017\n");
+    mkdirSync(join(root, "build", "preview", "T017"), { recursive: true });
+    const status = (s) => writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify(s));
+    assert.deepEqual(p.status("T017", web), { state: "closed" });
+    status({ state: "failed", branch: "kit/a", reason: "r" });
+    assert.deepEqual(p.status("T017", web), { state: "failed", reason: "r" });
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: Date.now() / 1000 });
+    assert.deepEqual(p.status("T017", web), { state: "open" });
+    assert.deepEqual(p.status("T017", parsePreview("web kit/b: /")), { state: "closed" });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

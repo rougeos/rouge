@@ -14,6 +14,7 @@
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
 import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { isMainThread, workerData } from "node:worker_threads";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
@@ -23,12 +24,88 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** What the native module answers about a file and the apps for it (`@rouge-kit/apps`, which gives
+ *  each `kind` its own shape: only the fields that kind has are set). */
+export interface AppsAnswer {
+  readonly kind:
+    | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+  readonly fileKind?: string;
+  readonly app?: { readonly id: string; readonly name: string };
+  readonly apps?: readonly { readonly id: string; readonly name: string }[];
+  readonly defaultId?: string;
+  readonly defaultFrom?: string;
+  readonly reason?: string;
+  /** The system's own number, positive. */
+  readonly errno?: number;
+  readonly isTimedOut?: boolean;
+}
+
+/** What the native module answers about a kind of file, or about all of them. */
+export interface KindsAnswer {
+  /** Then there are no kinds. */
+  readonly unavailable?: "sandboxed" | "timedOut";
+  readonly kinds: readonly KindAnswer[];
+}
+
+export interface KindAnswer {
+  readonly group: "file" | "web" | "mail";
+  readonly name?: string;
+  readonly extensions: readonly string[];
+  /** As for a file of the kind. */
+  readonly found: AppsAnswer;
+}
+
+/** What became of an app that was to be saved as a kind's default. */
+export interface SaveAnswer {
+  readonly kind: "saved" | "failed" | "unknownKind" | "appUnavailable" | "choicesUnreadable" | "sandboxed" | "timedOut";
+  /** Of the first two: the choices for other kinds changed meanwhile. */
+  readonly didOthersChange?: boolean;
+}
+
+/** One request to open files, or to start an app, to give it up: what became of each, in their order. */
+export interface NativeOpenRequest {
+  giveUp(): AppsAnswer[];
+  /** For a press taken earlier (`takePress`), not the one the app answers now. Before what opens. */
+  press?(press: NativePress): void;
+  /** No press goes with it, not even the one the app answers now. Before what opens. */
+  withoutPress?(): void;
+  /** Of a start: the app runs already. Before what starts. */
+  runsAlready?(): void;
+}
+
+/** A press of the person's, taken to be handed on later. Opaque: it is only given back. */
+export interface NativePress {
+  readonly __press?: never;
+}
+
+/** Gives up the match it was passed to. */
+export interface NativeMatchCancel {
+  cancel(): void;
+}
+
+/** What a dialog knew of an item: its identity, or that nothing had its name, or neither. */
+export interface NativeShown {
+  readonly identity?: Uint8Array;
+  readonly isMissing?: boolean;
+}
+
 /** A file the native module opened: closed by `close`, or when the object is collected. */
 export interface NativeOpenedFile {
   /** -1 once `close` was called. */
   readonly fd: number;
   readonly facts: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
   close(): Promise<void>;
+}
+
+/** What a running copy shares with the thread that shows it. One that is collected cancels its copy. */
+export interface NativeCopyControl {
+  cancel(): void;
+  progress(): { phase: "preparing" | "copying" | "finalizing"; completedBytes: number; totalBytes: number };
+}
+
+export interface NativeCancel {
+  cancel(): void;
 }
 
 /** Decoded pixels held in the native module until released or collected. */
@@ -45,8 +122,13 @@ export interface NativeHost {
   apply(batch: string): number;
   request(json: string): string;
   quit(): void;
+  /** The logo key is Command here (absent from older modules). */
+  isCommandLogo?(): boolean;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
+  /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
+   *  when no window of the app is on screen; else returns (absent from older modules). */
+  appFailed?(error: string, hasDrawn: boolean): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -68,6 +150,73 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
+  /** Opening files in other apps (`@rouge-kit/apps`; absent from older modules). A request is made for as
+   *  many files as are then opened with it. One answer for each file, in their order. */
+  OpenRequest?: new (files: number) => NativeOpenRequest;
+  openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
+  /** One kind, or none when the system has no such kind; null, every kind that an app opens. */
+  appsForKinds?(kind: string | null): Promise<KindsAnswer>;
+  /** Saves an installed app as the one that opens a kind: the person's choice. */
+  saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>;
+  /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
+  openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
+  startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Takes the press that the app is answering, for a request's `press`. */
+  takePress?(): NativePress;
+  /** Matches `count` names, each ended by a zero byte, against a file dialog's filters, off this thread
+   *  (`@rouge-kit/apps`; absent from older modules). `floor(filters / 8) + 1` bytes for each name, the lowest
+   *  bit of a byte first: whether its kind is unknown, then whether it passes each filter. Null: given up. */
+  matchFilters?(
+    names: Uint8Array, count: number, filters: { kinds: string[]; patterns: string[] }[], cancel: NativeMatchCancel,
+  ): Promise<Uint8Array | null>;
+  MatchCancel?: new () => NativeMatchCancel;
+  /** Other apps' Open and Save dialogs (`@rouge-kit/apps`, serveFileRequests.ts; absent from older modules). Each
+   *  event is JSON. The number is to stop with; null when this process serves them already. */
+  serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null;
+  stopFileRequests?(number: number): void;
+  /** Answers the event `request`: the request as JSON, or null when it ended meanwhile. */
+  takeFileRequest?(number: number, id: string): string | null;
+  /** Answers the event `alive`. Without the lists: the app's code could not say. */
+  listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void;
+  /** A text says what was wrong with the answer. */
+  settleFileRequest?(
+    id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number, access?: string,
+  ): string | null;
+  releaseChoice?(id: string): void;
+  /** "Show in Files" (`@rouge-kit/apps`; absent from older modules): asking Files, with its answer in
+   *  the package's words. The folder is from Home; the request is made for one. */
+  showInFiles?(
+    folder: Uint8Array, name: Uint8Array, folderIdentity: Uint8Array, itemIdentity: Uint8Array, request: NativeOpenRequest,
+  ): Promise<{ readonly kind: string; readonly reason: string }>;
+  /** Files' side of it. Each event is JSON. The number is to stop with; null when this process serves
+   *  them already. */
+  serveShowRequests?(onEvent: (event: string) => void): number | null;
+  stopShowRequests?(number: number): void;
+  /** Answers the event `request`, or null when it ended meanwhile. */
+  takeShowRequest?(number: number, id: number): {
+    readonly folder: Uint8Array;
+    readonly name: Uint8Array;
+    readonly folderIdentity: Uint8Array;
+    readonly itemIdentity: Uint8Array;
+  } | null;
+  /** False, and nothing comes forward, once the request has ended. */
+  comeForwardToShow?(id: number, window: string | undefined): boolean;
+  answerShowRequest?(id: number, kind: string, reason: string): void;
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  pinChoice?(id: string, picked: {
+    readonly folder: Uint8Array;
+    readonly folderShown: NativeShown;
+    readonly names: readonly Uint8Array[];
+    readonly shown: readonly NativeShown[];
+    readonly areFolders: boolean;
+    readonly mayBeNew: boolean;
+  }): Promise<{
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
+    readonly items?: readonly number[];
+    readonly attempt?: number;
+  }>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
@@ -77,8 +226,10 @@ export interface NativeHost {
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
-  moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, toDirectory: number, to: Uint8Array): Promise<
-    | { kind: "moved" | "exists" | "missing" | "otherVolume" | "intoItself" | "unsupported" }
+  moveWithoutReplacing?(
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array,
+  ): Promise<
+    | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; errno: number }
   >;
@@ -89,6 +240,15 @@ export interface NativeHost {
     | { kind: "notRegular" | "missing" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
+  /** Makes a folder in an open directory only if its name is free, and opens it (`@rouge-kit/fs`; absent
+   *  from older modules). `unproven`: made, but another item has the name (no `errno`), or it could not
+   *  be opened. */
+  createFolder?(directory: number, name: Uint8Array, mode: number): Promise<
+    | NativeOpenedFile
+    | { kind: "exists" | "unsupported" | "invalidName" | "noSpace" }
+    | { kind: "unproven"; errno?: number }
+    | { kind: "failed"; errno: number }
+  >;
   /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
    *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
    *  answers' form is read by the package's `identifyEntries.ts`. */
@@ -97,6 +257,12 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Where entries of an open directory lead, and whether that is a folder inside another one
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
+    ({ kind: "folder"; path: Uint8Array[] } | { kind: "other" | "missing" | "unknown" | "invalidName" })[]
+  >;
+  NativeCancel?: new () => NativeCancel;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
   moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
@@ -112,6 +278,18 @@ export interface NativeHost {
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; errno: number }
   >;
+  /** Copies a regular file of an open directory to another only if its name is free there, on a
+   *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
+  copyWithoutReplacing?(
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+  ): Promise<
+    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "exists"; incoming?: number; existing?: number }
+    | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; side: "from" | "to"; errno: number }
+  >;
+  NativeCopyControl?: new () => NativeCopyControl;
   /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
   readTrashRecord?(trash: number, name: Uint8Array): Promise<
     | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
@@ -127,6 +305,15 @@ export function loadHost(): NativeHost {
   const g = globalThis as any;
   if (!g.__kitHost) g.__kitHost = createRequire(import.meta.url)(addonPath());
   return g.__kitHost;
+}
+
+/**
+ * Whether the logo key is Command here, as on our desktop (docs/commands.md, "The platforms"): what
+ * the native module found, which also told the renderer. False where no module is loaded (a test
+ * under plain Node), which it does not load.
+ */
+export function isCommandLogo(): boolean {
+  return (globalThis as any).__kitHost?.isCommandLogo?.() === true;
 }
 
 /**
@@ -187,20 +374,37 @@ export interface SyncDb {
   close(): void;
 }
 
+export interface OpenOptions {
+  /** Other processes open the database too. Without it the database is this process's alone, on any
+   *  number of connections and threads: another process is refused with "database is locked". */
+  readonly isShared?: boolean;
+}
+
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
-export async function openSqlite(path: string): Promise<SyncDb> {
-  return wrapSqlite(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path);
+export async function openSqlite(path: string, options?: OpenOptions): Promise<SyncDb> {
+  return wrapSqlite(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, options);
 }
 
 /** The same, opened in the caller's pass: the module is a runtime built-in, loaded without an
  *  await (a canvas entry's fixture database is built in the same pass as the switch to it). */
-export function openSqliteSync(path: string): SyncDb {
-  return wrapSqlite(createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite"), path);
+export function openSqliteSync(path: string, options?: OpenOptions): SyncDb {
+  return wrapSqlite(createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite"), path, options);
 }
 
-function wrapSqlite(mod: any, path: string): SyncDb {
+/** How long the opening waits for an earlier start of the app that is still ending to let the file go. */
+const LAST_START_MS = 5000;
+
+/** The file for this process alone: SQLite then keeps the index of the log in memory. The ordinary way
+ *  maps it from a file beside the database, and a write to such a file on a full disk ends the whole
+ *  app, where this is an error of the one write (T1694). */
+function forOneProcess(path: string): string {
+  return `${pathToFileURL(path).href}?vfs=unix-excl`;
+}
+
+function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
-  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(path);
+  const isFile = path !== ":memory:" && path !== "";
+  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path);
   const cache = new Map<string, any>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -214,7 +418,8 @@ function wrapSqlite(mod: any, path: string): SyncDb {
     exec: (sql) => raw.exec(sql),
     close: () => raw.close(),
   };
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
+  db.exec(`PRAGMA busy_timeout = ${LAST_START_MS}; PRAGMA journal_mode = WAL`);
+  db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
   return db;
 }
 

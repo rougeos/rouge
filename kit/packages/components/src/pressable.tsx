@@ -16,6 +16,7 @@
 import type { CompiledStyle, HostNode, KeyDownEvent, TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode, Ref } from "react";
+import type { ForcedState } from "./preview.tsx";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import type { Text } from "@rouge-kit/intl";
 
@@ -26,6 +27,8 @@ import type { Text } from "@rouge-kit/intl";
 export interface PressableProps {
   /** Its accessible name. */
   readonly label: Text;
+  /** A longer text that assistive technology offers after the name. */
+  readonly description?: Text;
   /** Its role, where it is not a button. */
   readonly role?: "button" | "tab";
   /** Takes no input and is skipped by Tab. */
@@ -46,6 +49,8 @@ export interface PressableProps {
   readonly keys?: string[];
   /** Its size where it is computed. */
   readonly style?: CompiledStyle;
+  /** Previews only: paint as pressed or keyboard focused (see preview.tsx). */
+  readonly forceState?: readonly ForcedState[];
   readonly testID?: string;
   /** Its look, given by `tiwi(Pressable)`. */
   readonly className?: string;
@@ -72,12 +77,12 @@ const Frame = tiwi.view``;
 /** An element that presses, in the look its `tiwi(Pressable)` gives it. */
 export const Pressable: FC<PressableProps> = props => {
   const {
-    label, role, isDisabled, isOpen, popup, isPressed, isSelected, isFocusable = true, keys, style, testID, className, ref, children, onPress,
+    label, description, role, isDisabled, isOpen, popup, isPressed, isSelected, isFocusable = true, keys, style, forceState, testID, className, ref, children, onPress,
     onTrack, onKeyDown,
   } = props;
-  const host = usePressable({ label, role, isDisabled, isOpen, popup, isPressed, testID, onPress, onTrack });
+  const host = usePressable({ label, role, isDisabled, isOpen, popup, isPressed, forceState, testID, onPress, onTrack });
   return (
-    <Frame ref={ref} className={className} style={style} {...host} focusable={isFocusable && host.focusable} aria-selected={isSelected} keys={keys} onKeyDown={onKeyDown}>
+    <Frame ref={ref} className={className} style={style} {...host} focusable={isFocusable && host.focusable} aria-description={description} aria-selected={isSelected} keys={keys} onKeyDown={onKeyDown}>
       <PressableContext.Provider value={undefined}>{children}</PressableContext.Provider>
     </Frame>
   );

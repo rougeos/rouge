@@ -8,4 +8,5 @@ usr/lib/systemd/system/rouge-example.socket
 usr/lib/systemd/system/sockets.target.wants/rouge-example.socket
 usr/lib/systemd/user/rouge-example-user.service
 usr/lib/sysusers.d/rouge-example.conf
+usr/lib/rouge/area.d/rouge-example.conf
 usr/share/licenses/rouge-example/**

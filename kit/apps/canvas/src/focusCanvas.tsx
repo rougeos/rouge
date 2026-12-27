@@ -116,7 +116,10 @@ export const FocusCanvas: FC<FocusCanvasProps> = props => {
   const named = useMemo(() => focus.entries.map((e) => ({ name: e, item: find(loaded.items, e) })), [focus.entries, loaded.items]);
   const items = useMemo(() => named.flatMap((n) => (n.item ? [n.item] : [])), [named]);
   const missing = named.filter((n) => !n.item).map((n) => n.name);
-  const current = items.find((i) => i.id === settings.selected) ?? items[0];
+  // The entry looked at last, or the first one when the task has named others since: a new
+  // iteration puts what it wants looked at in front.
+  const among = focus.entries.join("\n");
+  const current = (settings.selectedAmong === among ? items.find((i) => i.id === settings.selected) : undefined) ?? items[0];
   // The entries as their files set them: their own size and background.
   const shown: Settings = { ...settings, size: "preferred", background: "preferred" };
 
@@ -134,7 +137,7 @@ export const FocusCanvas: FC<FocusCanvasProps> = props => {
     <Shell>
       <Main>
         <FocusToolbar items={items} current={current} isDark={settings.dark} scale={settings.scale}
-          onSelect={(id) => set({ selected: id })} onDark={(isDark) => set({ dark: isDark })} onScale={stage.onScale} />
+          onSelect={(id) => set({ selected: id, selectedAmong: among })} onDark={(isDark) => set({ dark: isDark })} onScale={stage.onScale} />
         <Line role="none" />
         {current ? (
           <Stage item={current} settings={shown} version={version} view={stage} />

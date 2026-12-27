@@ -1,4 +1,7 @@
-import { command, defineShortcuts, SelectAll } from "@rouge-kit/commands";
+import {
+  Back, CloseWindow, command, defineShortcuts, Forward, role, SelectAll,
+  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, type MenuBarMenu,
+} from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
 //
@@ -6,16 +9,21 @@ import { t } from "@rouge-kit/intl";
 //
 
 export const Open = command("file.open", { title: t`Open` });
-export const Back = command("go.back", { title: t`Back` });
-export const Forward = command("go.forward", { title: t`Forward` });
 export const EnclosingFolder = command("go.enclosingFolder", { title: t`Enclosing Folder` });
 
-export const FILES_KEYMAP = defineShortcuts([Open, Back, Forward, EnclosingFolder, SelectAll], {
+export const FILES_KEYMAP = defineShortcuts([Open, Back, Forward, EnclosingFolder, SelectAll, CloseWindow], {
   "file.open": "Mod+O",
-  "go.back": "Mod+[",
-  "go.forward": "Mod+]",
+  "go.back": STANDARD_SHORTCUTS["go.back"],
+  "go.forward": STANDARD_SHORTCUTS["go.forward"],
   "go.enclosingFolder": "Mod+Up",
   "edit.selectAll": "Mod+A",
+  "window.close": STANDARD_SHORTCUTS["window.close"],
 }, {
   "file.open": "Mod+Down",
+  "go.back": STANDARD_ALTERNATES["go.back"],
+  "go.forward": STANDARD_ALTERNATES["go.forward"],
 });
+
+export const FILES_MENUS: readonly MenuBarMenu[] = [
+  { title: t`File`, items: [role("close")] },
+];

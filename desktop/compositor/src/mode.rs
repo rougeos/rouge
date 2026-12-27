@@ -72,7 +72,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::{screens::ScreenId, state::Comp};
 
 /// How far outside its geometry an app's own shadow may reach while its
 /// window still counts as fitting the saved size (logical points). GTK 4
@@ -114,8 +114,9 @@ pub enum Ask {
 #[derive(Default)]
 struct WinMode {
     mode: Mode,
-    /// The place and size it had in `Normal`, written on leaving it.
-    saved: Option<Rectangle<i32, Logical>>,
+    /// The place and size it had in `Normal`, and the usable area it had them
+    /// in, written on leaving it.
+    saved: Option<(Rectangle<i32, Logical>, Rectangle<i32, Logical>)>,
     /// Back in `Normal` from another mode: the window is this size (its
     /// effective rectangle) until the client has reached the restore's
     /// configure and what it has fits it. Read only in `Normal`
@@ -160,12 +161,12 @@ impl Awaited {
     /// that has gone since becomes the serial of the last configure sent
     /// (that one, or a later one: waiting for it is waiting longer).
     pub fn reached(&mut self, tl: &ToplevelSurface) -> bool {
-        let (acked, last) = with_states(tl.wl_surface(), |s| {
-            s.data_map.get::<XdgToplevelSurfaceData>().map_or((None, None), |d| {
-                d.lock().map_or((None, None), |d| {
-                    let acked = d.last_acked.as_ref().map(|c| c.serial);
-                    (acked, d.pending_configures().last().map(|c| c.serial).or(acked))
-                })
+        // Acknowledged by the commit that is being taken up, which a held one (ready.rs) is
+        // later than the acknowledgment.
+        let acked = drawn_serial(tl);
+        let last = with_states(tl.wl_surface(), |s| {
+            s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| {
+                d.lock().ok().and_then(|d| d.pending_configures().last().or(d.last_acked.as_ref()).map(|c| c.serial))
             })
         });
         if let Awaited::Held = *self {
@@ -235,9 +236,19 @@ fn crop_of(w: &Window) -> Option<Size<i32, Logical>> {
 }
 
 /// The place and size a window in another mode goes back to (its home at
-/// a change of scale, T361).
-pub fn saved_of(w: &Window) -> Option<Rectangle<i32, Logical>> {
+/// a change of scale, T361), and the usable area it was in.
+pub fn saved_of(w: &Window) -> Option<(Rectangle<i32, Logical>, Rectangle<i32, Logical>)> {
     with(w, |m| m.saved)
+}
+
+/// Its screen moved `by` points to the right: the place kept for it goes with it.
+pub fn shift_saved(w: &Window, by: i32) {
+    with(w, |m| {
+        if let Some((r, area)) = &mut m.saved {
+            r.loc.x += by;
+            area.loc.x += by;
+        }
+    });
 }
 
 /// The person starts resizing the window: they have chosen a size, so a
@@ -254,7 +265,7 @@ pub fn report(w: &Window) -> serde_json::Value {
         serde_json::json!({
             "mode": m.mode.name(),
             "back_maximized": matches!(m.mode, Mode::Fullscreen { back_maximized: true }),
-            "saved": m.saved.map(|r| [r.loc.x, r.loc.y, r.size.w, r.size.h]),
+            "saved": m.saved.map(|(r, _)| [r.loc.x, r.loc.y, r.size.w, r.size.h]),
             "crop": if m.mode == Mode::Normal { m.crop.map(|c| [c.size.w, c.size.h]) } else { None },
             "taken_out": taken_out,
             "outstanding": outstanding,
@@ -263,10 +274,24 @@ pub fn report(w: &Window) -> serde_json::Value {
 }
 
 /// How many configures a toplevel has been sent and not acknowledged.
-fn outstanding(tl: &ToplevelSurface) -> usize {
+pub(crate) fn outstanding(tl: &ToplevelSurface) -> usize {
     with_states(tl.wl_surface(), |s| {
         s.data_map.get::<XdgToplevelSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
     })
+}
+
+/// The configure that the toplevel's committed state answers. Its role's `last_acked` is what
+/// the client has said last, which a commit that waits for its picture has not brought yet.
+fn drawn_serial(tl: &ToplevelSurface) -> Option<Serial> {
+    tl.with_cached_state(|s| s.last_acked.as_ref().map(|c| c.serial))
+}
+
+/// Whether an acknowledgment has not reached the committed state.
+pub(crate) fn is_ack_waiting(tl: &ToplevelSurface) -> bool {
+    let said = with_states(tl.wl_surface(), |s| {
+        s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.last_acked.as_ref().map(|c| c.serial)))
+    });
+    said != drawn_serial(tl)
 }
 
 /// The most configures a toplevel may have sent and not acknowledged.
@@ -508,6 +533,8 @@ impl Comp {
         self.release_input(&touched, None);
         self.recent_input.clear();
         self.activation.presses.forget();
+        self.opening_over("the way out");
+        self.launcher_forget();
         for w in &full {
             if under.as_ref() == Some(w) {
                 self.mode_take_out(w, at);
@@ -553,10 +580,17 @@ impl Comp {
         let (end_pointer, end_keyboard, root) = match client {
             None => (pointer.is_grabbed(), keyboard.is_grabbed(), None),
             Some(id) => match self.client_grab.as_ref().filter(|g| &g.client == id) {
-                Some(g) => (pointer.with_grab(|s, _| s) == Some(g.serial), keyboard.with_grab(|s, _| s) == Some(g.serial), g.popup_root.clone()),
+                // (The pointer may have a drag begun from inside its menu.)
+                Some(g) => (pointer.with_grab(|s, _| s).is_some_and(|s| s == g.serial || Some(s) == g.drag), keyboard.with_grab(|s, _| s) == Some(g.serial), g.popup_root.clone()),
                 None => (false, false, None),
             },
         };
+        let had = self.client_grab.as_ref().and_then(|g| g.had.clone());
+        // Nor is the pointer kept for a press of theirs any longer.
+        if self.held_press.as_ref().is_some_and(|h| client.is_none_or(|id| &h.client == id)) {
+            self.held_press = None;
+            self.pointer_recheck = true;
+        }
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
             self.client_grab = None;
         }
@@ -571,14 +605,13 @@ impl Comp {
             // The keyboard was on the popup (or on what is left of it): back
             // to its toplevel if that is a window on screen (keys still
             // reach the client, as designed), else on (T441).
+            // Or it is on the root, where the pointer grab's end puts it, and
+            // that is a bar, which never takes it (T879).
             if let Some(root) = root {
-                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && (!f.is_alive() || f.client().map(|c| c.id()).as_ref() == client));
+                let bar = self.layer_of(&root).is_some() && !self.layer_takes_keyboard(&root);
+                let on_popup = keyboard.current_focus().is_some_and(|f| if f == root { bar } else { !f.is_alive() || f.client().map(|c| c.id()).as_ref() == client });
                 if on_popup {
-                    if root.is_alive() && self.window_of(&root).is_some() {
-                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                    } else {
-                        self.keyboard_to_top();
-                    }
+                    self.keyboard_after_menu(Some(root), had);
                 }
             }
         }
@@ -600,6 +633,7 @@ impl Comp {
     /// area with its bar reachable, and the point pressed on it. It flags
     /// nothing (`take_out` does). Returns where the window is.
     pub fn mode_take_out(&mut self, w: &Window, pointer_at: Point<f64, Logical>) -> Point<i32, Logical> {
+        let screen = self.window_screen(w);
         let Some(loc) = self.space.element_location(w) else { return Default::default() };
         let Some(tl) = w.toplevel().cloned() else { return loc };
         let cur = mode_of(w);
@@ -608,14 +642,14 @@ impl Comp {
         }
         let shown = match cur {
             Mode::Maximized => self.zoomed_rect(&tl),
-            _ => self.output_rect(),
+            _ => self.output_rect(screen),
         };
         let size = self.mode_restore(w).unwrap_or_else(|| crate::shape::geometry(w).size);
         with(w, |m| m.mode = Mode::Normal);
         let frac = |p: f64, at: i32, len: i32| if len > 0 { ((p - at as f64) / len as f64).clamp(0.0, 1.0) } else { 0.5 };
         let x = pointer_at.x - frac(pointer_at.x, shown.loc.x, shown.size.w) * size.w as f64;
         let y = pointer_at.y - frac(pointer_at.y, shown.loc.y, shown.size.h) * size.h as f64;
-        let u = self.usable_rect();
+        let u = self.usable_rect(screen);
         let bar = if crate::decorations::decorated(&tl) { crate::decorations::BAR as i64 } else { 0 };
         let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64, u.size.w as i64, u.size.h as i64);
         let at: Point<i32, Logical> = Point::from((
@@ -629,8 +663,8 @@ impl Comp {
             clamp_to(at.x as i64, px - size.w as i64 + 1, px),
             clamp_to(at.y as i64, py - size.h as i64 + 1, py + bar),
         ));
-        self.mode_apply(w, &tl, Some(size));
         self.space.relocate_element(w, at);
+        self.mode_apply(w, &tl, Some(size));
         at
     }
 
@@ -729,8 +763,8 @@ impl Comp {
             return;
         }
         let c = crop.size;
-        let geo = crate::shape::sane_rect(w.geometry());
-        let bbox = crate::shape::sane_rect(w.bbox());
+        let geo = crate::shape::own(w);
+        let bbox = crate::shape::bbox(w);
         let rel = Rectangle::new(bbox.loc - geo.loc, bbox.size);
         let room = Rectangle::new(
             (-SHADOW_ROOM, -SHADOW_ROOM).into(),
@@ -773,8 +807,8 @@ impl Comp {
         if !matches!(mode_of(w), Mode::Fullscreen { .. }) {
             return Point::default();
         }
-        let out = self.output_rect().size;
-        let g = crate::shape::sane_rect(w.geometry()).size;
+        let out = self.output_rect(self.window_screen(w)).size;
+        let g = crate::shape::own(w).size;
         Point::from((((out.w as i64 - g.w as i64) / 2).max(0) as i32, ((out.h as i64 - g.h as i64) / 2).max(0) as i32))
     }
 
@@ -787,12 +821,12 @@ impl Comp {
         let loc = self.space.element_location(w)?;
         let (mode, crop) = (mode_of(w), crop_of(w));
         let to = match mode {
-            Mode::Fullscreen { .. } => self.output_rect(),
+            Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
             Mode::Maximized => self.zoomed_rect(w.toplevel()?),
             Mode::Normal => Rectangle::new(loc, crop?),
         };
-        let geo = crate::shape::sane_rect(w.geometry());
-        let bbox = crate::shape::sane_rect(w.bbox());
+        let geo = crate::shape::own(w);
+        let bbox = crate::shape::bbox(w);
         let origin = loc - geo.loc + self.mode_offset(w);
         let content = Rectangle::new(origin + bbox.loc, bbox.size);
         if to.contains_rect(content) {
@@ -804,7 +838,7 @@ impl Comp {
     /// A fullscreen window's black backdrop (global): the output, the
     /// window's own (a press there reaches no client).
     pub fn mode_backdrop(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect())
+        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect(self.window_screen(w)))
     }
 
     /// The backdrop's rectangle and buffer, for drawing.
@@ -818,10 +852,30 @@ impl Comp {
         Some((r, buf))
     }
 
-    /// Whether the front window is fullscreen: it is then above the top
-    /// layer (below the overlay one).
-    pub fn mode_front_fullscreen(&self) -> bool {
-        self.space.elements().last().is_some_and(|w| matches!(mode_of(w), Mode::Fullscreen { .. }))
+    /// Whether the front window is fullscreen, or a dialog that stands on one
+    /// that is (T664): it is then above the top layer (below the overlay one).
+    pub fn mode_front_fullscreen(&self, screen: ScreenId) -> bool {
+        self.front_fullscreen(screen).is_some()
+    }
+
+    /// Whether `w` is on the screen and over the whole of it, wherever in the stack (scanout.rs).
+    pub fn still_fullscreen(&self, w: &Window) -> bool {
+        matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.elements().any(|e| e == w)
+    }
+
+    /// The fullscreen window that is in front, or under the dialog in front.
+    pub fn front_fullscreen(&self, screen: ScreenId) -> Option<Window> {
+        let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
+        // (Asked at every pass: without one full screen there is no window to place.)
+        if !self.windows().any(is_full) {
+            return None;
+        }
+        // Of every window: asked outside a pass too.
+        let front = self.windows().rev().find(|w| self.window_screen(w) == screen)?;
+        if is_full(front) {
+            return Some(front.clone());
+        }
+        crate::dialogs::parents(front).find(is_full).filter(|w| self.stand_together(front, w))
     }
 
     /// The place the mode gives a window (None: the person's or the
@@ -833,45 +887,51 @@ impl Comp {
             // and hit (Astra 11); its size is configured from the frame it
             // asked for (`zoomed_rect`).
             Mode::Maximized => {
-                let u = self.usable_rect();
+                let u = self.usable_rect(self.window_screen(w));
                 let bar = if crate::decorations::decorated(w.toplevel()?) { crate::decorations::BAR } else { 0 };
                 Some(Point::from((u.loc.x, u.loc.y.saturating_add(bar))))
             }
-            Mode::Fullscreen { .. } => Some(self.output_rect().loc),
+            Mode::Fullscreen { .. } => Some(self.output_rect(self.window_screen(w)).loc),
         }
     }
 
     /// Saved: the window's effective rectangle now, on leaving `Normal`.
     fn mode_save(&self, w: &Window) {
+        let screen = self.window_screen(w);
         let Some(loc) = self.space.element_location(w) else {
             with(w, |m| m.saved = None);
             return;
         };
-        let r = self.on_usable(Rectangle::new(loc, crate::shape::geometry(w).size), bar_of(w));
-        with(w, |m| m.saved = Some(r));
+        let size = crate::shape::geometry(w).size;
+        crate::scale::home_left(w, size);
+        let r = self.on_usable(w, Rectangle::new(loc, size));
+        with(w, |m| m.saved = Some((r, self.usable_rect(screen))));
     }
 
     /// Back to `Normal`: to the saved place (consumed, brought onto the
     /// usable area as it is now), cropped to the saved size until the
     /// client follows. Returns the size to configure.
     fn mode_restore(&mut self, w: &Window) -> Option<Size<i32, Logical>> {
+        let screen = self.window_screen(w);
         let saved = with(w, |m| m.saved.take());
         // A change of scale while it was in the mode kept the saved place
         // as its home (T361): fitted to the area as it is now.
         let home = self.home_restore(w);
         let r = match (home, saved) {
-            (Some(r), _) => self.on_usable(r, bar_of(w)),
-            (None, Some(r)) => self.on_usable(r, bar_of(w)),
+            (Some(r), _) => self.on_usable(w, r),
+            (None, Some((r, _))) => self.on_usable(w, r),
             // It never was Normal on the output (it mapped maximized or
-            // fullscreen): two thirds of the usable area, centered.
+            // fullscreen): two thirds of the usable area, or its client's
+            // smallest size, centered.
             (None, None) => {
-                let u = self.usable_rect();
+                let u = self.usable_rect(screen);
                 let (uw, uh) = (u.size.w as i64, u.size.h as i64);
-                let s = Size::from(((uw * 2 / 3).max(1) as i32, (uh * 2 / 3).max(1) as i32));
-                self.on_usable(Rectangle::new(
+                let min = Comp::smallest_of(w);
+                let s = Size::from(((uw * 2 / 3).max(min.w as i64).max(1) as i32, (uh * 2 / 3).max(min.h as i64).max(1) as i32));
+                self.on_usable(w, Rectangle::new(
                     (clamp_to(u.loc.x as i64 + (uw - s.w as i64) / 2, i32::MIN as i64, i32::MAX as i64), clamp_to(u.loc.y as i64 + (uh - s.h as i64) / 2, i32::MIN as i64, i32::MAX as i64)).into(),
                     s,
-                ), bar_of(w))
+                ))
             }
         };
         // The restore's configure is not sent yet: `mode_apply` notes it.
@@ -893,8 +953,9 @@ impl Comp {
     /// `mode_reach` for the window at `size` (the one it is being asked to
     /// take).
     pub fn mode_reach_sized(&self, w: &Window, at: Point<i32, Logical>, size: Size<i32, Logical>) -> Point<i32, Logical> {
-        let out = self.output_rect();
-        let u = self.usable_rect();
+        let screen = self.window_screen(w);
+        let out = self.output_rect(screen);
+        let u = self.usable_rect(screen);
         let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
         let (ox, ow, oy, oh) = (out.loc.x as i64, out.size.w as i64, out.loc.y as i64, out.size.h as i64);
         Point::from((
@@ -903,16 +964,20 @@ impl Comp {
         ))
     }
 
-    /// A content rectangle kept on the usable area with `bar` points above
-    /// it for a server frame's bar (Astra 16): its size at most the area's
-    /// less the bar (at least one point), its place such that it and its
-    /// bar are inside. An empty area gives its corner.
-    fn on_usable(&self, r: Rectangle<i32, Logical>, bar: i32) -> Rectangle<i32, Logical> {
-        let u = self.usable_rect();
-        let bar = bar.clamp(0, (u.size.h - 1).max(0)) as i64;
+    /// A window's content rectangle kept on the usable area with a server
+    /// frame's bar above it (Astra 16): its size at most the area's less the
+    /// bar (at least one point), but no smaller than its client's smallest
+    /// (T956), its place such that it and its bar are inside, or at the
+    /// area's start on a side too long for it. An empty area gives its
+    /// corner.
+    fn on_usable(&self, window: &Window, r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+        let screen = self.window_screen(window);
+        let u = self.usable_rect(screen);
+        let min = Comp::smallest_of(window);
+        let bar = bar_of(window).clamp(0, (u.size.h - 1).max(0)) as i64;
         let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64 + bar, u.size.w.max(1) as i64, (u.size.h as i64 - bar).max(1));
-        let w = clamp_to(r.size.w as i64, 1, uw);
-        let h = clamp_to(r.size.h as i64, 1, uh);
+        let w = clamp_to(r.size.w as i64, 1, uw.max(min.w as i64));
+        let h = clamp_to(r.size.h as i64, 1, uh.max(min.h as i64));
         let x = clamp_to(r.loc.x as i64, ux, ux + uw - w as i64);
         let y = clamp_to(r.loc.y as i64, uy, uy + uh - h as i64);
         Rectangle::new((x, y).into(), (w, h).into())
@@ -931,11 +996,12 @@ impl Comp {
     /// The states and size the mode gives, as the pending state (`size`
     /// for `Normal`).
     fn mode_set_pending(&self, w: &Window, tl: &ToplevelSurface, size: Option<Size<i32, Logical>>) {
+        let screen = self.window_screen(w);
         let mode = mode_of(w);
         let size = match mode {
-            Mode::Normal => size,
-            Mode::Maximized => Some(self.zoomed_rect(tl).size),
-            Mode::Fullscreen { .. } => Some(self.output_rect().size),
+            Mode::Normal => size.map(|s| crate::app_scale::ask(tl, s)),
+            Mode::Maximized => Some(crate::app_scale::ask_filling(tl, self.zoomed_rect(tl).size)),
+            Mode::Fullscreen { .. } => Some(crate::app_scale::ask_filling(tl, self.output_rect(screen).size)),
         };
         tl.with_pending_state(|s| {
             s.size = size;
@@ -976,6 +1042,7 @@ impl Comp {
                 });
             }
         }
+        self.dialogs_again(w);
         // What is under a still pointer may have changed (state.rs,
         // `pointer_follow`).
         self.pointer_moved = true;

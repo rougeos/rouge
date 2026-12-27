@@ -5,7 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:55Z
+updated: 2026-12-24T07:44Z
+blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
 ## Goal
@@ -25,8 +26,8 @@ The engine takes its input from one small type, so that our own reading of the t
 
 - [x] The design's section 7.4 says what stage 2 found, in place of the ending it had
 - [x] One place in the compositor says which toolkit a window belongs to and its preset, without a list of app names; an unknown one gets no correction, and that is said in the README
-- [ ] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
-- [ ] Our own apps scroll and glide exactly as before, by the checks that exist
+- [x] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
+- [x] Our own apps scroll and glide exactly as before, by the checks that exist
 - [ ] Tried on the laptop by the owner, and with one app installed from a store
 
 ## Log
@@ -76,3 +77,73 @@ The engine takes its input from one small type, so that our own reading of the t
   - In our own apps: that one resting finger lets the glide go on is checked by the framework's run (hold.one). That it also goes on when the finger then moves the pointer is read in the renderer's source, not run.
   - The framework's run 51354142111 on 21f318ecb: every scroll, flick, hold and lift line passed. Two lines failed, both about a window's first content (first-content, gpu); the coordinator has them looked at.
   - The third and fourth items stay open until the next head's runs are read.
+- 2026-12-23T16:18Z T609 is on main, so main (46d500b7d) is merged into kit/t755-one-scroll, on this machine only so far.
+  - The branch adds the same lines over main as it did over T609. The two conflicts were the list of steps in the headless check and one renamed function.
+  - It is being built, with the unit tests and the headless steps it touches; then it is pushed for both workflow runs.
+- 2026-12-23T16:25Z Pushed: kit/t755-one-scroll at f352aa3d1, with main (46d500b7d) and the two-finger ending in it. It waits for both workflow runs, which the coordinator starts.
+  - Checked on the merged tree: clippy clean, 238 unit tests, and the 13 headless steps it touches on both renderers, 561 lines, 0 failed.
+  - Left: the runs' readings for the third and fourth items, then the laptop.
+- 2026-12-23T16:35Z Waiting for both workflow runs on f352aa3d1, which the coordinator has started. Nothing is pushed meanwhile.
+- 2026-12-23T16:53Z Desktop run 51382604386 on f352aa3d1: green, the coordinator reads it. The framework's run on the same head is still going, so nothing is pushed yet.
+  - Tonight's batch (main at 829a6291c) is merged on this machine and is being built and checked. One thing changed in it: main now keeps each client's process itself (T511), so the branch's own copy of that number is gone and the toolkit is read by main's.
+- 2026-12-23T17:00Z Tonight's batch is merged and committed (c7dcb22cd), not pushed: the framework's run on f352aa3d1 is still going.
+  - Checked on the merged tree: clippy clean, 258 unit tests, and 14 headless steps on both renderers, 667 lines, 0 failed.
+- 2026-12-23T17:05Z checked: Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
+- 2026-12-23T17:05Z checked: Our own apps scroll and glide exactly as before, by the checks that exist
+- 2026-12-23T17:05Z The coordinator read both runs on f352aa3d1: desktop 51382604386 and the framework's 51382598022, 0 failed. In our own apps two resting fingers stop a glide within 2 frames, one leaves it going, and a short flick goes as far as before.
+  - Pushed with tonight's main merged: c7dcb22cd. The coordinator lands it with the next joint tree. Left: the laptop.
+- 2026-12-23T17:18Z A program with GTK 3 only for its title bar was taken for a GTK 3 app: SDL's programs load libdecor, which maps it (seen in ScummVM's list by the agent of T876). Its scroll would have been divided by 3.4 to 7.9.
+  - GTK 3 no longer counts beside libdecor or SDL: such a program is unknown and its scroll is sent as it is. 18a3ac1a3, one commit on c7dcb22cd, for the next joint tree.
+  - Checked: clippy clean, 259 unit tests with a new one for this, and the scrolling and toolkits steps on both renderers, 145 lines, 0 failed. No SDL program was scrolled.
+- 2026-12-23T17:22Z Correction: the framework's run 51382598022 has not ended. Its arm64 and macOS jobs are green and were read by the coordinator; four x86_64 jobs (behaviour 1 to 3, unit-pictures) began at 17:10 UTC and still go. I wait for them.
+- 2026-12-23T17:26Z The framework's run 51382598022 has ended: 0 failed, x86_64 included (3,845 lines passed there, read line by line).
+  - On x86_64 the touchpad's own parts (hold, flick, scroll-points) were not judged: that run builds our compositor for arm64 only. So "our own apps glide as before" is shown on arm64, and on x86_64 by nothing yet.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T19:48Z blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
+- 2026-12-24T04:57Z The coordinator asks why KCalc counts as unknown, so that its finger scrolling is not divided: one app, or all of KDE's.
+  - One hosted job reads what eleven Qt apps from Flathub have open, and how far a finger moves their content. It answers a question for T251 too.
+- 2026-12-24T05:23Z KDE's apps read as "unknown": it is a kind, not KCalc alone (hosted job gh-51514729584, arm64)
+  - KDE's Breeze style links Qt Quick itself, so a plain widgets app has both libraries open: KCalc, Kate, Okular, Gwenview; Dolphin has QuickWidgets too
+  - QML apps (Filelight, KClock, Elisa) have libQt6QuickControls2.so as well; the widgets apps do not
+  - proposed rule, no code yet: widgets and quick without QuickControls2 and without QuickWidgets count as Qt Widgets; the rest stays unknown
+  - not measured: how far a finger moves these apps. The job ran without the compositor's test input, so no scroll reached any app; a second job is asked for
+- 2026-12-24T05:23Z The coordinator accepts the reading and asks for the number: one more hosted job
+  - the finger's distance in Kate or Okular, Dolphin, one QML app and one plain widgets app beside them
+  - the rule for KDE's widgets apps is written on kit/t755-breeze, and Kate or Okular measured again with it; dropped if the number says otherwise
+- 2026-12-24T05:27Z The rule is written on kit/t755-breeze, not committed yet; the job that measures it runs (gh-51517779805, arm64)
+  - eight real apps, from pictures, with today's program and with the rule built in
+  - beside them a small Qt probe that says its own scroll position, in Qt's plain style and in KDE's, so that the picture method has something to be checked against
+- 2026-12-24T05:42Z Measured: how far 100 points of a finger move the content of KDE's apps (hosted job gh-51517779805, arm64, Flathub, KDE's runtime 6.11)
+  - today: Kate 420, Okular 1200, Gwenview 1260, Dolphin 839, Elisa (written in QML) 600; Ark, which we already divide, 90
+  - with the rule built in: Kate 70, Okular 200, Gwenview 209; the others as before
+  - a plain Qt scroll area in KDE's style, which says its own position: 600 today, 100 with the rule. The pictures gave the same numbers as it did
+  - no number for KClock: its page of time zones did not open, and nothing else in it scrolls
+  - the rule stays; next: its texts, the commit and a full run of the head
+- 2026-12-24T05:43Z The rule is committed on kit/t755-breeze (5e73230fb), with unit tests, the headless check's cases and the numbers in docs/toolkits.md
+  - the full run of the compositor's checks is started on that head: 51520037534
+- 2026-12-24T05:57Z kit/t755-breeze is ready for the coordinator's reading (5e73230fb)
+  - the full run of the compositor's checks on it is green: 51520037534, arm64, 5,482 pass, 0 fail
+  - Dolphin goes 8 times too far and could be told by its files; Elisa, written in QML, goes 6 times too far. Neither is built
+  - not tested: a flick in these apps, which now get the compositor's glide; a real touchpad; x86_64
+- 2026-12-24T05:58Z Read whole by the coordinator with run 51520037534 (arm64: 5,482 pass, 0 fail; x86_64 not run) and merged into the next batch: KDE's apps of widgets are known although their style opens Quick's library too. For 100 points of a finger Kate goes 70 (420 before), Okular 200 (1,200), Gwenview 209 (1,260). Next, in one job: a flick in Kate and Okular, and Dolphin (839 today).
+- 2026-12-24T05:59Z 5e73230fb is accepted and goes into the next tree. The coordinator asks for one more job:
+  - a flick in Kate and Okular with our glide, against Ark and the plain probe: how far, how it ends, and whether the app coasts on its own after ours
+  - a rule for Dolphin (Quick inside widgets, but no Quick controls and no web engine), measured beside a browser of widgets that shows Qt's web pages
+  - Kirigami's apps get a task of their own
+- 2026-12-24T06:03Z The job for the flick, Dolphin's rule and Qt's web pages runs (gh-51523046694, arm64)
+  - where a page is during the glide is read from pictures, placed on a map of the page's own rows
+  - compared with our glide's own curve: how far, when it ends, a step back, anything after it
+- 2026-12-24T06:19Z Measured: a flick in KDE's apps with our glide, and Dolphin's rule (hosted job gh-51523046694, arm64)
+  - the same flick moves our apps' content 1,042 points; the plain probe 1,041, Ark 936, Kate 728, Dolphin 1,460, Okular 2,083, Gwenview 2,185: each its own distance times the glide
+  - all six end as the glide does, with no step back, and none coasts on its own after it, nor when two fingers catch it
+  - Dolphin with the rule: 139 for 100 points, 839 before
+  - Qt's web pages (Falkon, a browser of widgets) go 600 for 100 today and would go 100 with the 6; they are told from Dolphin by the web engine's library
+  - next: the texts, the commit, a full run of the head
+- 2026-12-24T06:19Z Dolphin's rule and the flick's numbers are committed on kit/t755-breeze (76124e4c2); the full run of the compositor's checks is started on it: 51525470831
+- 2026-12-24T06:34Z kit/t755-breeze is ready for the coordinator's reading again (76124e4c2)
+  - the full run of the compositor's checks on it is green: 51525470831, arm64, 5,482 pass, 0 fail
+  - open, for the coordinator: whether Qt's web pages get the 6 as well, after a flick is tried in one
+- 2026-12-24T06:36Z Dolphin's rule is accepted at 76124e4c2 and in the next tree (00f37ad95). The flick is right in Kate and Okular as it is: one glide, no jump.
+  - Qt's web pages (a sixth of the distance, with our glide) are a later step, with the KDE apps written in QML: T1267.
+- 2026-12-24T06:36Z 76124e4c2 is read and merged by the coordinator. Qt's web pages go to T1267 with the QML apps. Nothing of this part is open.
+- 2026-12-24T07:44Z KDE's apps of widgets and Dolphin are on main in 6fda0017b and 67e50127c; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the owner's trial on the laptop.

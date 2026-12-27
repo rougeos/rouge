@@ -17,6 +17,7 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1,
     wp::{
         fractional_scale::v1::client::{
             wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
@@ -92,6 +93,15 @@ impl Window {
         toplevel.set_app_id(format!("rouge-gfx-{}", args.mode));
         toplevel.set_min_size(args.width as i32, args.height as i32);
         toplevel.set_max_size(args.width as i32, args.height as i32);
+        // The token a launcher starts an app with, presented with the first
+        // window before it has a picture, as a toolkit does (T1397).
+        if args.activates {
+            if let Ok(token) = std::env::var("XDG_ACTIVATION_TOKEN") {
+                let activation: XdgActivationV1 = globals.bind(&qh, 1..=1, ()).map_err(|e| format!("xdg_activation_v1: {e}"))?;
+                activation.activate(token, &surface);
+                println!("{}: activation token presented", args.mode);
+            }
+        }
         surface.commit();
         let mut win = Window {
             conn,
@@ -168,6 +178,7 @@ delegate_noop!(State: WlShmPool);
 delegate_noop!(State: WpViewporter);
 delegate_noop!(State: WpViewport);
 delegate_noop!(State: WpFractionalScaleManagerV1);
+delegate_noop!(State: XdgActivationV1);
 
 impl Dispatch<XdgWmBase, ()> for State {
     fn event(_: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {

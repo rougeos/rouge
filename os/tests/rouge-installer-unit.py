@@ -1,0 +1,707 @@
+#!/usr/bin/env python3
+"""The installer's service (task T1561), with no disk:
+os/files/test-install/installer/rouge-installer, on a socket of its own, with
+rouge-install's readings replaced by facts. Run by the lint jobs.
+
+  python3 os/tests/rouge-installer-unit.py [SERVICE]
+
+The peer's credentials are Linux's (SO_PEERCRED): elsewhere they are given.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import socket
+import struct
+import sys
+import tempfile
+import threading
+import time
+
+here = os.path.dirname(os.path.abspath(__file__))
+files = os.path.join(here, "..", "files", "test-install")
+path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(files, "installer", "rouge-installer")
+
+
+def load(name, p):
+    loader = importlib.machinery.SourceFileLoader(name, p)
+    m = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(m)
+    return m
+
+
+s = load("rouge_installer", path)
+ri = s.ri = s.load_engine(os.path.join(files, "rouge-install"))
+ri.journal = lambda msg: None
+fails = 0
+
+
+def check(name, cond, got=""):
+    global fails
+    fails += not cond
+    print(f"{'ok  ' if cond else 'FAIL'} {name}{'' if cond else f': {got}'}")
+
+
+tmp = tempfile.mkdtemp(prefix="ri-service-", dir="/tmp")
+if not hasattr(socket, "SO_PEERCRED"):
+    socket.SO_PEERCRED = 17
+    real = socket.socket.getsockopt
+
+    def getsockopt(self, level, name, *more):
+        if name == socket.SO_PEERCRED and more == (12,):
+            return struct.pack("3i", 1, os.getuid(), 0)
+        return real(self, level, name, *more)
+
+    socket.socket.getsockopt = getsockopt
+
+# -- the computer and its disks, as facts --
+chip = {"refusal": None}
+
+
+def check_chip(without):
+    if chip["refusal"]:
+        raise ri.Refuse(chip["refusal"])
+
+
+def disk(seq, **more):
+    t = dict.fromkeys(ri.DESCRIPTION)
+    t.update(name="sdb", diskseq=seq, size=64 << 30, model="A model\x1b[2J" + "x" * 200, serial="S1", transport="usb",
+             holders=set(), mounted=set(), verdict=("erase", [], None))
+    t.update(more)
+    return t
+
+
+disks = {"sdb": disk(7), "sdc": disk(8, name="sdc", verdict=("not_offered", [], ri.Why("too_small", "sdc is\x1b[2J too small " + "y" * 500,
+                                                        needed_bytes=12, label="a\x07b")))}
+
+
+def describe(p):
+    name = p.rsplit("/", 1)[1]
+    t = disks[name] if name in disks else next(t for t in disks.values() if str(t["diskseq"]) == name)
+    if t.get("hangs"):
+        time.sleep(30)
+    return dict(t)
+
+
+ri.check_chip = check_chip
+ri.describe = describe
+ri.verdict = lambda t, running: t["verdict"]
+ri.running_disks = lambda: {"sda"}
+ri.check_image = lambda o, arch: {"self": True, "verity": "v" * 64, "digest": None, "shown": "x"}
+s.disk_names = lambda: sorted(disks)
+s.sequence = lambda name: disks[name]["diskseq"]
+s.sysfs_bytes = lambda name: disks[name]["size"]
+ri.MEMINFO = os.path.join(tmp, "meminfo")
+s.EFI_DIR = tmp
+with open(ri.MEMINFO, "w") as f:
+    f.write("MemTotal:    4000000 kB\n")
+s.FOLLOW_FILE = os.path.join(tmp, "follow")
+with open(s.FOLLOW_FILE, "w") as f:
+    f.write("ghcr.io/x/y:z\n")
+
+# The child: a stand-in that says what it was told and follows orders in files.
+CHILD = """
+import json, os, sys, time
+job = json.load(sys.stdin)
+d = sys.argv[1]
+json.dump(job, open(d + "/job", "w"))
+def ev(**e):
+    print(json.dumps(e), flush=True)
+ev(step="erasing")
+while not os.path.exists(d + "/go"):
+    time.sleep(0.02)
+how = open(d + "/go").read()
+ev(step="copying")
+if how == "die":
+    sys.exit(9)
+ev(result={"failed": how != "ok", "nothing_written": how == "early"})
+"""
+
+
+def server(uid=None, state="state.json"):
+    service = s.Service(os.path.join(tmp, state), child=[sys.executable, "-c", CHILD, tmp])
+    address = os.path.join(tmp, f"sock{len(os.listdir(tmp))}")
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(address)
+    listener.listen(32)
+    srv = s.Server(service, listener, os.getuid() if uid is None else uid)
+    threading.Thread(target=srv.serve, daemon=True).start()
+    return service, address
+
+
+def connect(address):
+    c = socket.socket(socket.AF_UNIX)
+    c.settimeout(20)
+    c.connect(address)
+    return c
+
+
+def reply(c, buffered=[b""]):
+    data = b""
+    while not data.endswith(b"\0"):
+        got = c.recv(1)
+        if not got:
+            return None
+        data += got
+    return json.loads(data[:-1])
+
+
+def raw(address, data):
+    c = connect(address)
+    try:
+        c.sendall(data)
+        return reply(c)
+    except (ConnectionError, BrokenPipeError):
+        return None
+    finally:
+        c.close()
+
+
+def call(address, method, parameters=None):
+    return raw(address, json.dumps({"method": f"com.rougeos.Installer.{method}",
+                                    "parameters": parameters or {}}).encode() + b"\0")
+
+
+def error(r):
+    return r and r.get("error", "").rsplit(".", 1)[-1]
+
+
+service, address = server()
+r = call(address, "Probe")["parameters"]
+check("Probe: the computer", r["computer"]["chip"] == "works" and r["computer"]["refusal"] is None, r)
+d = {x["id"]: x for x in r["disks"]}
+check("Probe: both disks, with verdicts", d[7]["verdict"] == "erase" and d[8]["verdict"] == "not_offered"
+      and d[8]["note"]["code"] == "too_small" and d[7]["note"] is None, r["disks"])
+n = d[8]["note"]
+check("a sentence and its names are printable and cut", "\x1b" not in n["sentence"] and len(n["sentence"]) == 300
+      and n["names"] == {"needed_bytes": "12", "label": "a?b"}, n)
+check("holds is a list", d[7]["holds"] == [] and d[8]["holds"] == [], d)
+check("text from a disk is printable and cut", "\x1b" not in d[7]["model"] and len(d[7]["model"]) == 64, d[7]["model"])
+
+chip["refusal"] = ri.NO_CHIP
+r = call(address, "Plan", {"disk": 7})
+check("no chip: ComputerRefused", error(r) == "ComputerRefused" and r["parameters"]["note"]["code"] == "no_chip", r)
+chip["refusal"] = None
+with open(ri.MEMINFO, "w") as f:
+    f.write("MemTotal:    500000 kB\n")
+r = call(address, "Plan", {"disk": 7})
+check("too little memory: ComputerRefused with the figures", error(r) == "ComputerRefused"
+      and r["parameters"]["note"]["code"] == "low_memory"
+      and r["parameters"]["note"]["names"] == {"needed_bytes": str(900 << 20), "memory_bytes": str(500000 << 10)}, r)
+with open(ri.MEMINFO, "w") as f:
+    f.write("MemTotal:    4000000 kB\n")
+kept_looked, s.looked = s.looked, lambda names: (_ for _ in ()).throw(OSError("a reading failed"))
+r = call(address, "Probe")
+check("a reading that fails: CannotCheck, not silence", error(r) == "CannotCheck", r)
+s.looked = kept_looked
+check("an unknown disk", error(call(address, "Plan", {"disk": 99})) == "UnknownDisk")
+r = call(address, "Plan", {"disk": 8})
+check("a disk not offered", error(r) == "DiskRefused" and r["parameters"]["note"]["code"] == "too_small", r)
+check("Start with no plan", error(call(address, "Start", {"plan": "x"})) == "UnknownPlan")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+check("a plan says what will be done", p["disk"]["id"] == 7 and p["follows"] == "ghcr.io/x/y:z" and p["swap_bytes"] == 0, p)
+check("Start with another plan's number", error(call(address, "Start", {"plan": "x" * 32})) == "UnknownPlan")
+disks["sdb"]["serial"] = "S2"
+r = call(address, "Start", {"plan": p["plan"]})
+check("a disk changed since the plan", error(r) == "DiskChanged" and not os.path.exists(tmp + "/job"), r)
+check("and the plan is gone", error(call(address, "Start", {"plan": p["plan"]})) == "UnknownPlan")
+
+for name, data, want in (
+        ("an unknown method", {"method": "com.rougeos.Installer.Format"}, "MethodNotFound"),
+        ("another interface", {"method": "org.other.Probe"}, "MethodNotFound"),
+        ("an extra field", {"method": "com.rougeos.Installer.Plan", "parameters": {"disk": 7, "path": "/dev/sda"}},
+         "InvalidParameter"),
+        ("a wrong type", {"method": "com.rougeos.Installer.Plan", "parameters": {"disk": "7"}}, "InvalidParameter"),
+        ("a truth for a number", {"method": "com.rougeos.Installer.Plan", "parameters": {"disk": True}},
+         "InvalidParameter"),
+        ("a missing field", {"method": "com.rougeos.Installer.Plan"}, "InvalidParameter"),
+        ("a restart to elsewhere", {"method": "com.rougeos.Installer.Restart", "parameters": {"target": "usb"}},
+         "InvalidParameter")):
+    r = raw(address, json.dumps(data).encode() + b"\0")
+    check(name, error(r) == want, r)
+check("not JSON", error(raw(address, b"erase everything\0")) == "InvalidParameter")
+check("a request too long is closed", raw(address, b"x" * 10000 + b"\0") is None)
+s.REQUEST_SECONDS = 1
+began = time.time()
+c = connect(address)
+check("a silent caller is closed", c.recv(1) == b"" and time.time() - began < 5)
+s.REQUEST_SECONDS = 10
+quiet = [connect(address) for _ in range(s.CONNECTIONS)]
+time.sleep(0.3)
+check("no more than its connections", call(address, "Probe") is None)
+for c in quiet:
+    c.close()
+time.sleep(0.5)
+check("and again once they left", call(address, "Watch") is not None)
+
+other_service, other = server(uid=os.getuid() + 1, state="other.json")
+check("another user is closed without a word", call(other, "Probe") is None)
+
+
+# -- an installation --
+def start():
+    for f in ("go", "job"):
+        if os.path.exists(f"{tmp}/{f}"):
+            os.unlink(f"{tmp}/{f}")
+    p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+    return call(address, "Start", {"plan": p["plan"]})
+
+
+def go(how):
+    with open(tmp + "/go.new", "w") as f:
+        f.write(how)
+    os.replace(tmp + "/go.new", tmp + "/go")
+
+
+def watcher():
+    c = connect(address)
+    c.sendall(b'{"method":"com.rougeos.Installer.Watch","more":true}\0')
+    return c
+
+
+def to_end(c):
+    seen = []
+    while True:
+        r = reply(c)
+        if r is None:
+            return seen
+        seen.append(r["parameters"])
+        if not r.get("continues"):
+            return seen
+
+
+check("idle", call(address, "Watch")["parameters"]["state"] == "idle")
+
+# The disk asked for is the disk described: a name that another disk took
+# between the two is no plan for that one.
+kept_sequence, s.sequence = s.sequence, lambda name: 99 if name == "sdb" else kept_sequence(name)
+r = call(address, "Plan", {"disk": 99})
+check("a plan is for the disk asked for or for none", error(r) == "UnknownDisk", r)
+s.sequence = kept_sequence
+r = start()
+check("Start", r == {"parameters": {}}, r)
+w1 = watcher()
+first = reply(w1)["parameters"]
+check("Watch says it runs", first["state"] == "running" and first["percent"] is None, first)
+for method, parameters in (("Probe", None), ("Plan", {"disk": 7}), ("Start", {"plan": "x"}),
+                           ("Restart", {"target": "system"})):
+    check(f"{method} while it runs: Busy", error(call(address, method, parameters)) == "Busy")
+w1.close()                                      # the screens die
+late = watcher()
+got = reply(late)["parameters"]
+check("one who joins late hears the same", got["state"] == "running" and got["plan"]["follows"] == "ghcr.io/x/y:z", got)
+with open(os.path.join(tmp, "state.json")) as f:
+    kept = f.read()
+go("ok")
+seen = to_end(late)
+check("and sees it end", seen[-1]["state"] == "installed" and seen[-1]["disk_untouched"] is False, seen)
+with open(tmp + "/job") as f:
+    job = json.load(f)
+check("the child gets the disk's facts and nothing from the caller",
+      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap"} and job["swap"] == 0, job)
+
+# The plan's swap: from the computer's memory and the disk's size, and the run
+# is told the same.
+kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], 512 * 10 ** 9
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+check("a large disk's plan has swap, at least 8 GiB", p["swap_bytes"] == 8 << 30, p)
+start()
+go("ok")
+to_end(watcher())
+with open(tmp + "/job") as f:
+    check("and the run is told the same", json.load(f)["swap"] == 8 << 30)
+disks["sdb"]["size"] = kept_size
+
+start()
+go("fail")
+end = to_end(watcher())[-1]
+check("a failed run names its step", end["state"] == "failed" and end["note"]["code"] == "copying"
+      and end["note"]["sentence"].startswith("The system could not be copied") and not end["disk_untouched"], end)
+start()
+go("early")
+end = to_end(watcher())[-1]
+check("a run refused before any write", end["note"]["code"] == "not_started" and end["disk_untouched"], end)
+start()
+go("die")
+end = to_end(watcher())[-1]
+check("a child that dies", end["note"]["code"] == "stopped" and not end["disk_untouched"], end)
+
+# The service died while it ran: the next one says so.
+with open(os.path.join(tmp, "was.json"), "w") as f:
+    f.write(kept)
+again_service, again = server(state="was.json")
+got = call(again, "Watch")["parameters"]
+check("after the service died", got["state"] == "failed" and got["note"]["code"] == "stopped"
+      and not got["disk_untouched"], got)
+
+# A watcher that does not look between a run's end and the next one's start is
+# told its own run's end.
+service.idle_only()
+start()
+w = watcher()
+reply(w)
+go("fail")
+to_end(watcher())
+start()
+end = to_end(w)[-1]
+check("a watcher gets its own run's end, the next one running", end["state"] == "failed" and service.running(), end)
+go("ok")
+to_end(watcher())
+
+# Restart answers, and does not wait for the restart.
+ran = []
+real_run, s.subprocess.run = s.subprocess.run, lambda cmd, **kw: ran.append(cmd) or type("R", (), {"returncode": 0})()
+r = call(address, "Restart", {"target": "firmware_settings"})
+s.subprocess.run = real_run
+check("Restart", r == {"parameters": {}} and ran == [["/usr/bin/systemctl", "reboot", "--no-block", "--firmware-setup"]],
+      (r, ran))
+
+# The state says a run goes on before the run is there.
+states = []
+real_popen = s.subprocess.Popen
+s.subprocess.Popen = lambda *a, **k: states.append(json.load(open(os.path.join(tmp, "state.json")))["state"]) or real_popen(*a, **k)
+start()
+s.subprocess.Popen = real_popen
+check("running is kept before the child starts", states == ["running"], states)
+go("ok")
+to_end(watcher())
+s.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(OSError("no"))
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+r = call(address, "Start", {"plan": p["plan"]})
+s.subprocess.Popen = real_popen
+got = call(address, "Watch")["parameters"]
+check("a run that cannot be started is told", error(r) == "CannotCheck" and got["state"] == "failed"
+      and got["disk_untouched"], (r, got))
+
+# The service stops: its run is stopped, and the state says failed when it
+# has ended.
+stubborn = CHILD.replace('ev(step="erasing")', 'import signal\nsignal.signal(signal.SIGTERM, lambda *a: (ev(result={"failed": True, '
+                         '"nothing_written": False, "stopped": True}), sys.exit(1)))\nev(step="erasing")')
+stop_service, stop_address = server(state="stop.json")
+stop_service.child = [sys.executable, "-c", stubborn, tmp]
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(stop_address, "Plan", {"disk": 7})["parameters"]["plan"]
+call(stop_address, "Start", {"plan": p["plan"]})
+w = connect(stop_address)
+w.sendall(b'{"method":"com.rougeos.Installer.Watch","more":true}\0')
+while not os.path.exists(f"{tmp}/job"):
+    time.sleep(0.02)
+time.sleep(0.3)
+stop_service.stop()
+with open(os.path.join(tmp, "stop.json")) as f:
+    got = json.load(f)
+check("stopped means stopped: the run ends and the state says failed", got["state"] == "failed"
+      and got["note"]["code"] == "stopped" and not got["disk_untouched"], got)
+check("and no run is started while it stops", error(call(stop_address, "Start", {"plan": p["plan"]})) == "Busy")
+
+# The last write was made and the run could not say so: the disk's own table
+# decides.
+for name, finished in (("root", True), ("rouge-incomplete", False)):
+    with open(os.path.join(tmp, "last.json"), "w") as f:
+        json.dump(dict(json.loads(kept), step="finishing"), f)
+    s.whole = lambda seq: finished
+    got = call(server(state="last.json")[1], "Watch")["parameters"]
+    check(f"the service died at the last step, the root named {name}",
+          got["state"] == ("installed" if finished else "failed"), got)
+
+# Disks that do not answer are listed as unreadable, not waited for one by one.
+s.DISK_SECONDS = 2
+disks["sdd"] = disk(9, name="sdd", hangs=True)
+disks["sde"] = disk(10, name="sde", hangs=True)
+disks["sdf"] = disk(11, name="sdf", hangs=True)
+began = time.time()
+r = call(address, "Probe")["parameters"]
+took = time.time() - began
+d = {x["id"]: x for x in r["disks"]}
+check("three disks that hang cost their time once", took < 4.5, took)
+check("and are not offered, the others are", all(d[n]["verdict"] == "not_offered" and d[n]["note"]["code"] == "unreadable"
+                                                 for n in (9, 10, 11)) and d[7]["verdict"] == "erase", r)
+began = time.time()
+# While what was left behind is still there, the disk gets no further look.
+looks = []
+kept_describe, ri.describe = ri.describe, lambda p: looks.append(p) or kept_describe(p)
+before = threading.active_count()
+r = call(address, "Probe")["parameters"]
+time.sleep(0.2)
+check("one look at a time for each disk", not {"/dev/sdd", "/dev/sde", "/dev/sdf"} & set(looks) and "/dev/sdb" in looks
+      and threading.active_count() <= before and next(x for x in r["disks"] if x["id"] == 9)["note"]["code"] == "unreadable",
+      (looks, before, threading.active_count()))
+ri.describe = kept_describe
+r = call(address, "Plan", {"disk": 7})
+check("a plan looks at its own disk alone", "parameters" in r and "plan" in r["parameters"] and time.time() - began < 1.5, r)
+
+# What the units say (A5, C12, C13).
+def unit(name):
+    with open(os.path.join(files, "installer", name)) as f:
+        return f.read().splitlines()
+
+
+service_unit, socket_unit = unit("rouge-installer.service"), unit("rouge-installer.socket")
+for line in ("StartLimitIntervalSec=0", "Restart=on-failure", "OOMPolicy=continue", "ManagedOOMPreference=omit"):
+    check(f"the service: {line}", line in service_unit)
+for line in ("TriggerLimitIntervalSec=0", "PollLimitIntervalSec=1s", "SocketMode=0600"):
+    check(f"the socket: {line}", line in socket_unit)
+
+# The interface file and the program agree on the methods.
+with open(os.path.join(files, "installer", "com.rougeos.Installer.varlink")) as f:
+    idl = f.read()
+import re
+check("the methods of the interface file",
+      sorted(re.findall(r"^method (\w+)", idl, re.M)) == sorted(s.METHODS), re.findall(r"^method (\w+)", idl, re.M))
+
+# -- the stick's mode: closed first, then what is masked --
+import shutil
+import subprocess
+
+GEN = os.path.join(files, "installer", "rouge-stick-generator")
+MASK = os.path.join(files, "installer", "rouge-stick-mask")
+g = load("rouge_stick_mask", MASK)
+root = os.path.join(tmp, "root")
+
+
+def put(p, text=""):
+    os.makedirs(os.path.dirname(f"{root}/{p}"), exist_ok=True)
+    with open(f"{root}/{p}", "w") as f:
+        f.write(text)
+
+
+LIST = "# kept\nrouge-installer.socket\nsystemd-udevd.service\nsystemd-backlight@.service  # the screen\ndbus.service\n"
+put("usr/lib/rouge/installer/may-run", LIST)
+# Unit files, wherever the image keeps them; nothing wants most of them.
+for name in ("systemd-udevd.service", "rouge-installer.socket", "systemd-backlight@.service", "systemd-firstboot.service",
+             "dbus-broker.service", "org.freedesktop.hostname1.busname.service", "systemd-hostnamed.service",
+             "a.service", "c.socket", "d.path", "mdmonitor.service", "mdadm-last-resort@.timer", "basic.target",
+             "sys-kernel-debug.mount", "getty@.service"):
+    put(f"usr/lib/systemd/system/{name}", "[Unit]\n")
+put("etc/systemd/system/sshd.socket", "[Unit]\n")
+put("run/systemd/system/x.timer", "[Unit]\n")
+put("run/systemd/generator/from-a-generator.service", "[Unit]\n")
+
+
+def alias(name, to):
+    os.symlink(to, f"{root}/usr/lib/systemd/system/{name}")
+
+
+alias("dbus.service", "dbus-broker.service")          # listed under its alias
+alias("dbus-org.freedesktop.hostname1.service", "systemd-hostnamed.service")
+alias("udev.service", "systemd-udevd.service")
+
+
+def generator(cmdline="quiet rouge.installer=1", mask=None, before=None):
+    """The real generator, then the real second half on the made-up root."""
+    early = os.path.join(tmp, "early")
+    shutil.rmtree(early, ignore_errors=True)
+    os.mkdir(early)
+    if before:
+        before(early)
+    with open(os.path.join(tmp, "cmdline"), "w") as f:
+        f.write(cmdline + "\n")
+    wrapper = os.path.join(tmp, "mask")
+    with open(wrapper, "w") as f:
+        f.write("#!/bin/sh\nexec " + (mask or f"""'{sys.executable}' -c 'import sys, importlib.machinery as m, importlib.util as u
+l = m.SourceFileLoader("x", "{MASK}"); x = u.module_from_spec(u.spec_from_loader("x", l)); l.exec_module(x)
+x.generate("{root}", sys.argv[2])' "$@" """) + "\n")
+    os.chmod(wrapper, 0o755)
+    r = subprocess.run(["sh", GEN, tmp + "/normal", early, tmp + "/late"], capture_output=True, text=True,
+                       env={**os.environ, "ROUGE_STICK_CMDLINE": os.path.join(tmp, "cmdline"), "ROUGE_STICK_MASK": wrapper})
+    return early, r
+
+
+def closed(early):
+    """Whether what was written leaves only the closing unit to start."""
+    try:
+        with open(f"{early}/rouge-stick.target") as f:
+            target = f.read()
+        with open(f"{early}/rouge-stick-closed.service") as f:
+            unit = f.read()
+    except OSError:
+        return False
+    return ("Requires=rouge-stick-closed.service\n" in target and "DefaultDependencies=no" in target
+            and "Wants=" not in target and "SuccessAction=poweroff-force" in unit and "cannot start" in unit
+            # It can be reached during an installation: it claims nothing of the disks.
+            and "changed" not in unit)
+
+
+def masks(early):
+    return sorted(n for n in os.listdir(early) if os.path.islink(f"{early}/{n}") and os.readlink(f"{early}/{n}") == "/dev/null")
+
+
+SHELLS = {"emergency.service", "rescue.service", "debug-shell.service", "getty@.service", "serial-getty@.service",
+          "autovt@.service", "console-getty.service", "systemd-ask-password-console.path",
+          "systemd-ask-password-wall.path"}
+for name, line in (("a normal start", "quiet"), ("another value", "rouge.installer=0"), ("a longer word", "xrouge.installer=1")):
+    early, r = generator(line)
+    check(f"{name}: nothing is written", r.returncode == 0 and os.listdir(early) == [], os.listdir(early))
+early, r = generator()
+got = set(masks(early))
+check("the mode opens: the closed target is gone", r.returncode == 0 and not os.path.exists(f"{early}/rouge-stick.target"),
+      (r.returncode, r.stderr[-300:]))
+want = {"a.service", "c.socket", "d.path", "mdadm-last-resort@.timer", "mdmonitor.service", "sshd.socket",
+        "systemd-firstboot.service", "x.timer", "systemd-hostnamed.service",
+        "dbus-org.freedesktop.hostname1.service"}
+check("every unit file that is not listed is masked, whoever would start it, under every name", want <= got,
+      sorted(want - got))
+check("what generators make is masked by name, their folders not read", set(g.GENERATED) <= got
+      and "from-a-generator.service" not in got, sorted(set(g.GENERATED) - got))
+check("shells and sign-ins are masked", SHELLS <= got, sorted(SHELLS - got))
+check("what is listed is not, nor another name of it; targets and mounts of the image are left",
+      not got & {"rouge-installer.socket", "systemd-udevd.service", "udev.service", "systemd-backlight@.service",
+                 "dbus.service", "dbus-broker.service", "sys-kernel-debug.mount", "basic.target"}, got)
+for t in ("emergency", "rescue"):
+    with open(f"{early}/{t}.target") as f:
+        text = f.read()
+    check(f"{t}.target leads to the closing unit", "Requires=rouge-stick-closed.service" in text, text)
+with open(f"{early}/systemd-udevd.service.d/50-rouge-stick.conf") as f:
+    dropin = f.read()
+check("udevd masks the assembly rules before it starts",
+      all(f"ln -sfn /dev/null /run/udev/rules.d/{r}\n" in dropin for r in
+          ("64-md-raid-assembly.rules", "69-dm-lvm.rules")) and "[Service]" in dropin, dropin)
+
+# Every failure ends closed.
+for name, text in (("the list missing", None), ("the list empty", ""), ("a list that is not whole", "systemd-udevd.service\n")):
+    if text is None:
+        os.unlink(f"{root}/usr/lib/rouge/installer/may-run")
+    else:
+        put("usr/lib/rouge/installer/may-run", text)
+    early, r = generator()
+    check(f"{name}: closed", r.returncode != 0 and closed(early) and SHELLS <= set(masks(early)), r.stderr[-200:])
+put("usr/lib/rouge/installer/may-run", LIST)
+early, r = generator(before=lambda d: os.mkdir(f"{d}/sshd.socket"))
+check("a link that cannot be made: closed", r.returncode != 0 and closed(early), r.stderr[-200:])
+early, r = generator(before=lambda d: open(f"{d}/getty@.service", "w").close())
+check("a shell's mask that cannot be made: closed", r.returncode != 0 and closed(early), r.stderr[-200:])
+early, r = generator(mask="/no/such/program")
+check("no second half at all: closed", r.returncode != 0 and closed(early), r.stderr[-200:])
+with open(os.path.join(files, "installer", "may-run")) as f:
+    may = g.listed(f.read())
+check("the image's list: the installer is in it, sign-ins and the network are not",
+      {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service", "systemd-poweroff.service",
+         "systemd-reboot.service", "systemd-fsck@.service", "systemd-logind.service"} <= may
+      and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
+                                "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
+                                "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)
+
+# -- the note codes and the stand-in, against the interface -------------------
+import ast
+import re
+
+with open(os.path.join(files, "installer", "com.rougeos.Installer.varlink")) as f:
+    INTERFACE = f.read()
+listed = {code: set(filter(None, names.split(", ")))
+          for code, names in re.findall(r"^#   (\w+) \(([\w, ]*)\): ", INTERFACE, re.M)}
+sent, unknown = {}, []
+for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "note")):
+    with open(source) as f:
+        for n in ast.walk(ast.parse(f.read())):
+            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == maker):
+                continue
+            names = {k.arg for k in n.keywords if k.arg}
+            if isinstance(n.args[0], ast.Constant):
+                sent.setdefault(n.args[0].value, set()).update(names)
+            elif ast.unparse(n.args[0]) not in ("why.code", "result['code']", "step"):
+                unknown.append(ast.unparse(n))
+for code in [*ri.TOLD, *s.FAILED]:
+    sent.setdefault(code, set())
+check("every note's code can be read from the source", not unknown, unknown)
+check("the interface lists the codes and names that are sent, and no other", listed == sent,
+      {c: (listed.get(c), sent.get(c)) for c in set(listed) ^ set(sent) | {c for c in set(listed) & set(sent)
+                                                                          if listed[c] != sent[c]}})
+
+
+def split(text):
+    """The parts of a list at its own commas."""
+    parts, depth, part = [], 0, ""
+    for c in text:
+        depth += (c == "(") - (c == ")")
+        if c == "," and not depth:
+            parts, part = [*parts, part], ""
+        else:
+            part += c
+    return [p.strip() for p in [*parts, part] if p.strip()]
+
+
+bare = re.sub(r"#.*", "", INTERFACE)
+
+
+def block(at):
+    """What is inside the parentheses that open at `at`, and where they end."""
+    depth = 0
+    for i in range(at, len(bare)):
+        depth += (bare[i] == "(") - (bare[i] == ")")
+        if not depth:
+            return bare[at + 1:i], i + 1
+
+
+types = {m[1]: "(" + block(m.end() - 1)[0] + ")" for m in re.finditer(r"^type (\w+) \(", bare, re.M)}
+replies = {}
+for m in re.finditer(r"^method (\w+)\(", bare, re.M):
+    end = block(m.end() - 1)[1]
+    replies[m[1]] = "(" + block(bare.index("(", end))[0] + ")"
+
+
+def fits(value, kind):
+    kind = kind.strip()
+    if kind.startswith("?"):
+        return value is None or fits(value, kind[1:])
+    if kind.startswith("[]"):
+        return isinstance(value, list) and all(fits(v, kind[2:]) for v in value)
+    if kind.startswith("[string]"):
+        return isinstance(value, dict) and all(fits(v, kind[8:]) for v in value.values())
+    if kind.startswith("("):
+        parts = split(kind[1:-1])
+        if parts and ":" not in parts[0]:
+            return value in parts
+        wanted = dict(p.split(":", 1) for p in parts)
+        return isinstance(value, dict) and set(value) == set(wanted) and all(fits(value[k], t) for k, t in wanted.items())
+    if kind in types:
+        return fits(value, types[kind])
+    return type(value) is {"bool": bool, "int": int, "string": str}[kind]
+
+
+STANDIN = os.path.join(here, "installer-standin.py")
+for ending, state, untouched, code in (
+        ("installed", "installed", False, None), ("failed_early", "failed", True, "not_started"),
+        ("failed_late", "failed", False, "copying"), ("room_short", "failed", False, "room_short"),
+        ("discard_stuck", "failed", False, "discard_stuck"), ("stopped", "failed", False, "stopped"),
+        ("disk_changed", None, None, "disk_changed")):
+    at = os.path.join(tmp, f"standin-{ending}")
+    standin = subprocess.Popen([sys.executable, STANDIN, at, ending, "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(200):
+            if os.path.exists(at):
+                break
+            time.sleep(0.05)
+        time.sleep(0.05)
+        probe = call(at, "Probe")["parameters"]
+        verdicts = sorted(d["verdict"] for d in probe["disks"])
+        codes = sorted(d["note"]["code"] for d in probe["disks"] if d["note"])
+        check(f"stand-in {ending}: Probe", fits(probe, replies["Probe"]) and codes == ["in_use", "too_small"]
+              and verdicts == ["erase", "erase_named", "not_offered", "not_offered"], probe)
+        plan = call(at, "Plan", {"disk": 12})["parameters"]
+        check(f"stand-in {ending}: Plan", fits(plan, replies["Plan"]), plan)
+        started = call(at, "Start", {"plan": plan["plan"]["plan"]})
+        if state is None:
+            got = started.get("parameters", {}).get("note")
+            check(f"stand-in {ending}: Start is refused", fits(got, "Note") and got["code"] == code, started)
+            continue
+        watching = connect(at)
+        watching.sendall(b'{"method":"com.rougeos.Installer.Watch","more":true}\0')
+        seen = to_end(watching)
+        check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
+              and seen[-1]["state"] == state and seen[-1]["disk_untouched"] is untouched
+              and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
+    finally:
+        standin.kill()
+        standin.wait()
+
+# Nothing on the stick puts a computer to sleep: logind's targets need these
+# services, which the mask leaves off while they are not listed.
+SLEEPS = {f"systemd-{n}.service" for n in ("suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate")}
+with open(os.path.join(files, "installer", "may-run")) as f:
+    may = {line.split("#")[0].strip() for line in f}
+check("no sleep service may run on the stick", not SLEEPS & may, SLEEPS & may)
+
+print(f"{fails} failed")
+sys.exit(1 if fails else 0)

@@ -1,0 +1,93 @@
+# Per-user display backlight and keyboard backlight control (`rouge-power`).
+# Socket: $XDG_RUNTIME_DIR/rouge-power/power (directory 0700, lock 0600, socket 0600).
+#
+# All brightness levels are integer basis points (0..=10000, where 10000 = 100.00%).
+# Display brightness is clamped at or above the machine's display minimum floor;
+# keyboard backlight may reach 0.
+interface com.rougeos.Power
+
+# Hardware channel targeted by SetBrightness and StepBrightness.
+type Target (display, keyboard)
+
+# Current ambient light sensor reading state.
+type SensorState (ok, no_data, unavailable)
+
+# Live state of one backlight channel (display or keyboard).
+type ChannelState (
+  available: bool,
+  auto_capable: bool,
+  auto_enabled: bool,
+  effective_bps: int,
+  manual_bps: int,
+  dimmed: bool,
+  sensor_state: SensorState
+)
+
+# Persisted per-user Stage 1 preferences ($XDG_STATE_HOME/rouge-power/state.json).
+type Preferences (
+  auto_brightness: bool,
+  # 0 disables keyboard idle dimming; valid range is 0..=3600 seconds.
+  keyboard_idle_timeout_sec: int
+)
+
+# Return the current snapshot of both lights, preferences, and top-level
+# automatic-brightness capability.
+method GetState() -> (
+  display: ChannelState,
+  keyboard: ChannelState,
+  prefs: Preferences,
+  # false immediately when no available light has a profile curve; null while
+  # waiting for the first net.hadess.SensorProxy HasAmbientLight answer;
+  # true or false once sensor presence is known (kept across SensorProxy restarts).
+  auto_brightness_capable: ?bool
+)
+
+# Set a light's brightness to an explicit basis-point level (0..=10000).
+# Applies immediately and debounce-saves to state.json after 1 s of rest.
+method SetBrightness(
+  target: Target,
+  level_bps: int
+) -> (
+  effective_bps: int
+)
+
+# Adjust a light's brightness by a signed basis-point delta (-10000..=10000),
+# starting from the currently visible level.
+method StepBrightness(
+  target: Target,
+  delta_bps: int
+) -> (
+  effective_bps: int
+)
+
+# Update persisted preferences. Replies only after state.json save completes or
+# fails without blocking brightness keys or other events.
+method SetPreferences(
+  auto_brightness: ?bool,
+  keyboard_idle_timeout_sec: ?int
+) -> (
+  prefs: Preferences
+)
+
+# Coalescing, rate-limited stream of state snapshots (must be called with more: true).
+method Subscribe() -> (
+  display: ChannelState,
+  keyboard: ChannelState,
+  prefs: Preferences,
+  auto_brightness_capable: ?bool
+)
+
+# Peer is not an unsandboxed process of the signed-in user.
+error NotAllowed ()
+
+# Malformed, non-object, or oversized (> 4096 bytes) Varlink frame.
+error BadRequest ()
+
+# Missing, unknown, duplicate, or out-of-range method parameter (or wrong `more` flag).
+error InvalidParameter ()
+
+# All 8 concurrent Subscribe slots are in use.
+error TooManySubscribers ()
+
+# Persisting state.json failed.
+error Failed ()

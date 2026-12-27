@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:15Z
+updated: 2026-12-27T00:03Z
+blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
 waiting: the owner
 parent: T118
-preview: canvas kit/t506-app: Running apps
+preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
 ---
 
 ## Goal
@@ -25,6 +26,15 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T14:13Z agent, state: I’m checking the two labels at the bottom together and at narrower widths. I’ll keep the table and search unchanged.
 - 2026-12-23T14:15Z agent, iteration 2: I grouped the sample label and CPU explanation into one centered line below the table. It stays centered at the minimum window width. The table and search are unchanged.
   - Does the spacing feel right now?
+- 2026-12-24T01:16Z owner: Does the text as it stands here really bring anything? If not, remove it. Also, let's add buttons to terminate.
+- 2026-12-24T01:16Z agent, state: The footer repeats the sample instructions. I’ll remove it and try Quit and Force Quit for the selected app. These will act only on the sample apps. I’ll keep the CPU explanation with the column if it needs one.
+- 2026-12-24T01:23Z agent, iteration 3: I removed the footer and put Quit and Force Quit next to Search. Select Splice Room and try Quit. Then select another app and try Force Quit. The warning names the app and defaults to Cancel.
+  - Only the twelve sample apps in this preview can disappear. No real apps are read or stopped.
+  - Does the placement work for you, and is the difference between the two actions clear?
+- 2026-12-26T11:55Z owner: After I clicked quit, it focused the search. But apart from that, this is good enough for now.
+- 2026-12-26T12:01Z agent, state: I’ll trace why Quit moves focus to Search. T1148 also covers expanding an app to see its individual launches.
+- 2026-12-26T13:23Z agent, iteration 4: Select one of the two times under Splice Room and press Quit. That copy should disappear and focus should return to the table. Please check whether Search still takes focus.
+  - Double-click Horizon or press Right to see each copy. Select the app row for the group action. The expansion arrow and indentation are still coming from Kit. Only sample apps can quit here.
 
 ## Done when
 
@@ -90,3 +100,38 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T14:15Z Reviewed the before and after drawings at 640 × 460 and 480 × 280, including the dark appearance. Verified the registered Running apps entry and local commit 317c56f10.
 - 2026-12-23T14:15Z The two notes are now one centered localized status line with room to wrap if a translation needs it. Compared the same generated table before and after at 640 × 460 and 480 × 280, in light and dark. The English line fits at both sizes.
   - Signed local 317c56f10 on kit/t506-app after Apps review. Only taskManager.tsx changed. Scoped types and a fresh offscreen draw from the registered checkout passed. The existing loader stays untouched. No window or workflow.
+- 2026-12-24T01:16Z Owner, 2026-12-24 at 01:16 UTC. “Does the text as it stands here really bring anything? If not, remove it. Also, let’s add buttons to terminate.”
+- 2026-12-24T01:18Z Starting a separate generated design for the two actions at the regular and minimum widths. The live reader and existing preview stay unchanged.
+- 2026-12-24T01:20Z Both appearances drew with Quit and Force Quit beside search. Without a selection the actions are disabled. The fake removes a row by object identity. The live reader exposes no action.
+  - The first combined draw of six copied presets timed out during entry loading. Checking the narrow layout and confirmation separately.
+- 2026-12-24T01:22Z The title and search initially clipped at 480 × 280. A shorter Search placeholder and a flexible field now leave room for the title, count, Quit and Force Quit at both widths. Search keeps the accessible name Search apps. The buttons name the selected sample app.
+  - The open dialog draws through Kit Preview in the copied presets, leaving the snapshot controls reachable. The interactive sample uses the standard destructive dialog with Cancel as default. It names the app and warns about unsaved work.
+  - Drew the unchanged entry point and eight copied presets in both appearances at 1× and 2× using the matched module. The 480 × 280 search example shows Splice and the clear control. Drawings in the actions worktree under build/t506/draw. No live reading, service, input, workflow or changes to the registered preview.
+- 2026-12-24T01:23Z Reviewed the two actions and the narrower toolbar in both appearances, including search at 2× and the warning in a copied preset. Signed local 834adea5f. Only the twelve sample rows in Running apps have an action. The live reader is unchanged. T1148 covers the separate question of multiple running copies.
+- 2026-12-24T01:23Z preview: canvas kit/t506-actions: Running apps
+- 2026-12-24T01:25Z Kit T1151 tracks desktop participation. The sample has only ordinary responsive apps with a window, so Force Quit asks for confirmation as proposed in T662. There is no simulated hang or windowless launch. Those follow the desktop decision.
+- 2026-12-24T08:26Z I checked the image request T853 against main. Only the live reader, package and tests are present. Told OS to wait for the reviewed window and an executable entry with its icon. Sample actions stay in the preview.
+- 2026-12-24T09:45Z T1369 confirmed that the same two-app count and unchanged memory use can hide a replacement launch. Keep a choice tied to the original launches and recheck those at confirmation. T1151 and T1371 cover the Kit interfaces. The live reader remains read-only.
+- 2026-12-24T12:46Z T1449 measured the running app on a private arm64 system. The first CPU value stayed unknown until the second measurement. All subsequent rates and memory readings agreed. The installed window itself, the second account and x86_64 remain separate.
+- 2026-12-24T13:08Z T1459 measured the live row after Files removed the installed app. The same session unit stayed in the controller under its app ID when the installed name disappeared. It left the list 738 ms after normal exit. Still check the visible list and its filter after design review.
+- 2026-12-24T13:26Z T1469 repeated the change in T1459 with a filtered list. The ID kept the right row after reordering. A replacement process can leave the aggregate unchanged, so a live Quit action needs the original launch information and a fresh check when invoked. T1148 remains open.
+- 2026-12-26T13:10Z started: Review how Quit moves focus in the registered sample and bring D541’s individual and grouped launch choices into an isolated design round. Only generated activity and simulated actions.
+- 2026-12-26T13:12Z The prior sample removes the selected row and disables both action buttons. With no requested focus destination, the renderer looks for the next available Tab stop in the toolbar. That is Search. The table’s initial focus option only applies on creation.
+  - Use the shared focus request when the action removes its target. Table offers Open but no visible disclosure, hierarchy or indentation yet. Kit T1661 tracks those missing parts. Keep the standard Open action for this draft.
+- 2026-12-26T13:13Z The owner on 26 December, on iteration 3
+  - “After I clicked quit, it focused the search. But apart from that, this is good enough for now.”
+  - Checking focus after the selected row exits. Kit T1661 covers Table disclosure for D541. The sample can try opening the row in the meantime.
+- 2026-12-26T13:17Z The draft uses generated launch IDs with two copies of Splice Room and three of Horizon. Only the selected launch set can leave the sample. The read-only reader on main is untouched.
+  - A successful Quit or Force Quit clears selection and requests table focus. Cancel preserves the chosen row and leaves the original button enabled for Kit to restore focus. Collapsing a selected child with Left clears it instead of targeting the full group. The typed sample uses Table Open and the panel’s Left and Right keys until T1661.
+  - The scoped type check passed. Checking the private drawings at both sizes.
+- 2026-12-26T13:22Z Signed the private design draft at 64e728c89 on kit/t506-flow. The registered preview remains unchanged for review.
+  - The scoped types passed. The Running apps entry and 16 private layouts rendered at 1× and 2× in light and dark, including the 480-point toolbar and three warning cases.
+  - Only generated samples were drawn. Focus and selection are traced in the code. No live input, service actions or verification suite ran.
+- 2026-12-26T13:23Z preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
+- 2026-12-26T13:23Z Reviewed the signed local draft 64e728c89 and four drawings at 640 and 480 points, including group and single-copy warnings in both appearances. After Quit the table requests focus and the selection clears. The drawings cannot verify where keyboard focus goes.
+  - T1661 will add the visible arrow and indentation. The draft uses the table’s open action and arrow keys. These are sample launches only. Real actions still depend on T1151.
+- 2026-12-26T13:23Z blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
+- 2026-12-26T22:30Z T1812 reproduced four substitutions with the same name, count and usage. Capture the group or single launch shown at selection. Keep a separate identity for each warning, including one reopened on the same choice.
+  - Only a deliberate new choice may include a later copy. Kit T1151 still needs to verify each original launch and T662 handles delivery and unsaved work. Partial groups remain open.
+- 2026-12-26T23:58Z Kit T1809 will return unknown for a lost reply after handoff. Check the latest launch list without repeating the action. Unavailable before handoff or a refusal can allow a fresh press on a still valid choice. T1854 checks the one-start function with a fake helper. T1151 still owns groups.
+- 2026-12-27T00:03Z T1854 found no automatic retry after a lost Force Quit reply, even if a replacement appeared. Keep the original outcome when a stale selection fails validation. A new reading can show which copies remain, but cannot establish why one disappeared. The comparison used an in-memory helper.

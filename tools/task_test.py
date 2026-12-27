@@ -720,6 +720,132 @@ class TaskToolTest(unittest.TestCase):
         self.assertIn(new, text)
         self.assertEqual(len(re.findall(r" line \d$", text, re.M)), 8)
 
+    # ---- reword
+
+    def reworded(self, path):
+        """The log entries that a reword wrote, without their times."""
+        text = self.read(path).split("## Log\n", 1)[1]
+        entries = re.split(r"^- \S+ ", text, flags=re.M)[1:]
+        return [e.rstrip("\n") for e in entries if e.startswith(("reworded", "wrote"))]
+
+    def refused(self, path, *args, says="", **kw):
+        before = self.read(path)
+        r = self.fails(*args, **kw)
+        self.assertIn(says, r.stderr)
+        self.assertEqual(self.read(path), before, args)
+
+    def test_reword_writes_the_new_words_and_logs_the_old(self):
+        tid, path = self.new("Old title", "--goal", "One line.\n\nTo do:\n- a tool\n- the texts",
+                             "--done-when", "Measured.", "--done-when", "On main.")
+        self.ok("check", tid, "2")
+        with open(path) as f:
+            before = f.read()
+        with open(path, "w") as f:  # an item that goes on under its first line
+            f.write(before.replace("- [ ] Measured.\n", "- [ ] Measured.\n  - On the Mac.\n"))
+
+        self.assertEqual(self.ok("reword", tid, "--title", "  A new   title ").stdout.strip(), f"{tid} title reworded")
+        self.assertIn(("title", "A new title"), self.fields(self.read(path)))
+        self.assertTrue(os.path.basename(path).endswith("-old-title.md"))  # the file keeps its name
+        self.assertEqual(self.ok("path", tid).stdout.strip(), path)
+
+        goal = "Another line.\n\nTo do:\n- the texts\n"
+        self.assertEqual(self.ok("reword", tid, "--goal", "-", stdin=goal).stdout.strip(), f"{tid} goal reworded")
+        self.assertIn("---\n\n## Goal\n\n" + goal + "\n## Done when\n", self.read(path))
+
+        self.ok("reword", tid, "--item", "1", "Measured twice.\nOn the Mac.\n- On Linux.")
+        self.assertIn("## Done when\n\n- [ ] Measured twice.\n  - On the Mac.\n  - On Linux.\n- [x] On main.\n\n## Log\n",
+                      self.read(path))
+        self.assertEqual(self.reworded(path), [
+            "reworded the title; it was: Old title",
+            "reworded the goal; it was:\n  - One line.\n  - To do:\n  - a tool\n  - the texts",
+            "reworded item 1 of 'Done when'; it was:\n  - Measured.\n  - On the Mac.",
+        ])
+        self.ok("validate")
+        # the same words again change nothing, not even the time or the log
+        after = self.read(path)
+        for same in (["--title", "A new title"], ["--goal", goal], ["--item", "1", "Measured twice.\nOn the Mac.\nOn Linux."]):
+            self.assertIn("unchanged", self.ok("reword", tid, *same).stdout)
+        self.assertEqual(self.read(path), after)
+        # `check` counts the items as before
+        self.ok("check", tid, "1")
+        self.assertIn("- [x] Measured twice.\n  - On the Mac.\n", self.read(path))
+
+    def test_reword_writes_a_goal_that_was_left_empty(self):
+        r = self.ok("new", "From the app", "--owner", "unassigned", "--area", "kit", "--done-when", "One.")
+        tid, path = r.stdout.split()
+        self.ok("reword", tid, "--goal", "What is wanted.")
+        self.assertIn("## Goal\n\nWhat is wanted.\n\n## Done when\n\n- [ ] One.\n", self.read(path))
+        self.assertEqual(self.reworded(path), ["wrote the goal; there was none"])
+        self.ok("validate")
+
+    def test_reword_refuses_what_is_settled_and_what_would_break_the_file(self):
+        tid, path = self.new("Settled", "--done-when", "One.", "--done-when", "Two.")
+        self.ok("check", tid, "1")
+        self.refused(path, "reword", tid, "--item", "1", "Another.", says="ticked")
+        self.refused(path, "reword", tid, "--item", "3", "Another.", says="has 2 item(s), not 3")
+        for bad in ("0", "two", "1.5"):
+            self.refused(path, "reword", tid, "--item", bad, "Another.", says="counted from 1")
+        self.refused(path, "reword", tid, "--item", "2", "Another.\n- [ ] And one more.", says="an item of its own")
+        self.refused(path, "reword", tid, "--item", "2", "  ", says="empty")
+        self.refused(path, "reword", tid, "--goal", " \n ", says="empty")
+        self.refused(path, "reword", tid, "--goal", "New.\n\n## Log\n\nx", says="heading")
+        self.refused(path, "reword", tid, "--goal", "New.\n```\nopen", says="does not close")
+        self.refused(path, "reword", tid, "--title", " ", says="empty")
+        self.fails("reword", "T999", "--title", "x")
+        before = self.read(path)
+        for args in ([], ["--title", "a", "--goal", "b"], ["--item", "2"]):  # one part at a time, and all of it
+            self.assertEqual(run(self.tasks, "reword", tid, *args).returncode, 2, args)
+        self.assertEqual(self.read(path), before)
+        self.ok("done", tid, "Built.", "--by", "coordinator")
+        for args in (["--title", "a"], ["--goal", "b"], ["--item", "2", "c"]):
+            self.refused(path, "reword", tid, *args, says="is done")
+
+    def test_reword_keeps_the_owners_words(self):
+        said = '"Make it bigger.\n\nAnd keep the edge, don\'t lose it."'
+        goal = f"It is small.\n\nThe owner, 2026-12-21: {said}\n\nThe button is named \"Open\"."
+        tid, path = self.new("Owner", "--goal", goal)
+        for bad in [
+            "It is small.",                                                          # the quote dropped
+            goal.replace("bigger", "larger"),                                       # a word of it changed
+            goal.replace(" don't lose it.", ""),                                    # cut short
+            goal.replace("lose it.", "lose it. Ship it."),                          # words put into it
+            goal.replace("bigger.\n\nAnd", 'bigger." Then: "And'),                   # cut in two
+            goal.replace("The owner, 2026-12-21: ", "Somewhere it says: "),         # no longer said to be the owner's
+            goal.replace(said, said.strip('"')),                                    # no longer a quote
+        ]:
+            self.refused(path, "reword", tid, "--goal", bad, says="words of the owner's")
+        # everything around it may change, the other quote too; and the quote may be laid out again
+        new = "All of it is small now.\n\nThe owner, on 2026-12-21:\n\n" + said.replace("\n\n", " ") + '\n\nThe button says "Go".'
+        self.ok("reword", tid, "--goal", new)
+        self.assertIn("## Goal\n\n" + new + "\n\n## Log\n", self.read(path))
+        self.ok("validate")
+
+    def test_reword_reads_the_quotes_people_write(self):
+        cases = [
+            # single marks, with apostrophes inside, over list items
+            ("Owner, 2026-12-21 (T1):\n- yes, with 'the apps' look, and don't\n- stop there. Same for \"it\".'", "stop there", "go on"),
+            # curly marks, and who said it after the quote
+            ("Smaller. \u201cIt isn\u2019t right.\u201d (the owner)", "isn\u2019t", "is"),
+            # the quote in a paragraph of its own, and a second one after it
+            ('The owner said:\n\n"First."\n\n"Second."', "First", "Third"),
+            # a mark that never closes keeps all that follows
+            ('The owner, 2026-12-21: "First. Then more.', "more", "less"),
+        ]
+        for i, (goal, a, b) in enumerate(cases):
+            tid, path = self.new(f"Case {i}", "--goal", goal)
+            self.assertIn(a, goal)
+            self.refused(path, "reword", tid, "--goal", goal.replace(a, b), says="words of the owner's")
+            self.ok("reword", tid, "--goal", "New.\n\n" + goal)
+        # not the owner's words: a name in quotes with nobody beside it, marks inside code, an apostrophe
+        goal = "Press \"Open\" in the apps' list, and it's done.\n\nThe owner's wish of 2026-12-21: no `echo \"` in the apps' logs."
+        tid, path = self.new("Not quotes", "--goal", goal)
+        self.ok("reword", tid, "--goal", "Press \"Go\".")
+        # a title and an item are held to the same rule
+        tid, path = self.new("The owner: \"bigger\"", "--done-when", "As the owner said on 2026-12-21, \"no line\".")
+        self.refused(path, "reword", tid, "--title", "The owner: \"smaller\"", says="words of the owner's")
+        self.refused(path, "reword", tid, "--item", "1", "No line.", says="words of the owner's")
+        self.ok("reword", tid, "--item", "1", "Shown to the owner, who said on 2026-12-21: \"no line\".")
+
     def test_a_log_entry_of_several_lines(self):
         self.areas()
         r = self.ok("new", "Entries", "--owner", "an agent", "--area", "kit", "--goal", "g")
@@ -883,6 +1009,55 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(self.read(path), before)
         self.assertFalse(os.path.exists(self.store()))
 
+    def test_preview_web(self):
+        import json
+        tid, path = self.new()
+        self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        self.ok("preview", tid, "--branch", "branding/t1645-home", "--route", "/a/b_c~d.e-f")
+        self.assertIn("preview: web branding/t1645-home: /a/b_c~d.e-f\n", self.read(path))
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {})
+        self.ok("validate")
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout), {"id": tid, "title": "Scroll bar insets", "kind": "web",
+                                                "branch": "branding/t1645-home", "route": "/a/b_c~d.e-f"})
+        # The canvas's rule is not asked: with a main to compare with and no such branch here, a
+        # canvas round would be refused.
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "main"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=self.dir, check=True, capture_output=True)
+        self.ok("thread", "iteration", tid, "first look")
+        self.ok("preview", tid, "--clear")
+        self.assertNotIn("preview:", self.read(path).split("## Log")[0])
+
+    def test_preview_web_refusals(self):
+        tid, path = self.new()
+        before = self.read(path)
+        for route in ("", "a", "//a", "/a//b", "/../a", "/a/..", "/a b", "/a;b", "/a?q=1", "/a#f", "/a\n", "/$(x)", "/\u00e9"):
+            self.fails("preview", tid, "--branch", "kit/x", "--route", route)
+        for branch in ("kit/../x", "kit//x", "kit/x/", "kit/x.lock", "kit/x\n", "-x"):
+            self.fails("preview", tid, "--branch=" + branch, "--route", "/")
+        for args in (["--branch", "kit/x", "--route", "/", "--entry", "A"],
+                     ["--branch", "kit/x", "--route", "/", "--url", "https://a.b"],
+                     ["--page", "P", "--url", "https://a.b", "--route", "/"],
+                     ["--clear", "--route", "/"],
+                     ["--print", "--route", "/"]):
+            self.fails("preview", tid, *args)
+        self.assertEqual(self.read(path), before)
+
+    def test_validate_a_bad_web_preview(self):
+        head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
+               "updated: 2026-12-01T10:00Z\npreview: {preview}\n---\n\n## Goal\n\ng\n"
+        previews = ["web kit/a: /", "web kit/a: /../x", "web kit/a: /a b", "web kit/a: /a;b", "web kit/a: a", "web kit/../a: /"]
+        os.makedirs(self.tasks)
+        for n, preview in enumerate(previews, 1):
+            with open(os.path.join(self.tasks, f"T00{n}-x.md"), "w") as f:
+                f.write(head.format(id=f"T00{n}", preview=preview))
+        out = run(self.tasks, "validate").stdout
+        self.assertNotIn("T001", out)
+        for n in range(2, len(previews) + 1):
+            self.assertIn(f"T00{n}-x.md: preview", out)
+
     def test_validate_a_bad_preview_and_thread(self):
         head = "---\nid: {id}\ntitle: t\nstatus: in-progress\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
                "updated: 2026-12-01T10:00Z\n{extra}---\n\n## Goal\n\ng\n"
@@ -913,6 +1088,83 @@ class TaskToolTest(unittest.TestCase):
         # show reads the entries, their further lines included
         r = self.ok("thread", "show", "T001")
         self.assertEqual(r.stdout.splitlines()[:2], ["2026-12-01T10:00Z agent, iteration 1: a", "  b"])
+
+    def test_an_iteration_with_an_older_canvas_than_mains_is_not_posted(self):
+        src = "kit/apps/canvas/src/"
+
+        def git(*args, cwd=self.dir):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=cwd, check=True, capture_output=True)
+
+        def write(path, text, cwd=self.dir):
+            os.makedirs(os.path.dirname(os.path.join(cwd, path)), exist_ok=True)
+            with open(os.path.join(cwd, path), "w") as f:
+                f.write(text)
+
+        def commit(message, cwd=self.dir):
+            git("add", "-A", "kit", cwd=cwd)
+            git("commit", "-q", "-m", message, cwd=cwd)
+
+        lines = [f"line {i}\n" for i in range(20)]
+        git("init", "-q", "-b", "main")
+        write(src + "zoom.ts", "".join(lines))
+        commit("the canvas")
+        tree = os.path.join(self.dir, "round")
+        git("worktree", "add", "-q", "-b", "kit/round", tree)
+        # The round changes the canvas too, away from what main will change.
+        write(src + "zoom.ts", "".join(lines[:-1]) + "the round's line\n", cwd=tree)
+        commit("the round", cwd=tree)
+        tid, path = self.new()
+        path = os.path.join(self.tasks, os.path.basename(path))
+        # No canvas preview, then one that has all of main: posted.
+        self.ok("thread", "iteration", tid, "one")
+        self.ok("preview", tid, "--branch", "kit/round", "--entry", "X")
+        self.ok("thread", "iteration", tid, "two")
+        # main moves elsewhere: nothing the preview lacks.
+        write("kit/other.ts", "x\n")
+        commit("not the canvas")
+        self.ok("thread", "iteration", tid, "three")
+        write(src + "zoom.ts", "main's line\n" + "".join(lines[1:]))
+        write(src + "pan.ts", "pan\n")
+        write("kit/packages/components/test/zoom.sh", "a check\n")
+        commit("Canvas: the zoom is right")
+        before = self.read(path)
+        r = self.fails("thread", "iteration", tid, "four")
+        self.assertIn("Canvas: the zoom is right", r.stderr)
+        self.assertNotIn("not the canvas", r.stderr)
+        self.assertEqual(self.read(path), before)
+        # A message is not held up; an iteration is posted when asked for, and says it.
+        self.ok("thread", "say", tid, "a word")
+        self.ok("thread", "iteration", tid, "four", "--older-canvas")
+        self.assertIn("iteration 4: four\n  - the canvas around it is older than main's\n", self.read(path))
+        # The command that the refusal gives is the one that repairs it, with no commit needed.
+        command = re.search(r"git diff .* --index", r.stderr).group(0)
+        # A change of the canvas made with the framework is not asked for: as a patch, it would import
+        # what the branch does not have. It is told, and the command does not bring it.
+        write(src + "host.ts", "import { New } from the framework\n")
+        write("kit/packages/react/src/index.ts", "export New\n")
+        commit("Framework: New, and the canvas on it")
+        r = self.fails("thread", "iteration", tid, "five")
+        self.assertIn("Canvas: the zoom is right", r.stderr)
+        self.assertNotIn("Framework: New", r.stderr)
+        self.assertEqual(re.search(r"git diff .* --index", r.stderr).group(0), command)
+        subprocess.run(command, shell=True, cwd=tree, check=True, capture_output=True)
+        with open(os.path.join(tree, src + "zoom.ts")) as f:
+            self.assertEqual(f.read(), "main's line\n" + "".join(lines[1:-1]) + "the round's line\n")
+        self.assertFalse(os.path.exists(os.path.join(tree, src + "host.ts")))
+        r = self.ok("thread", "iteration", tid, "five")
+        self.assertRegex(r.stderr, r"only a merge of main brings to kit/round: \w+ Framework: New, and the canvas on it\n$")
+        self.assertNotIn("five\n  - the canvas around", self.read(path))
+        # Committed, and with no worktree: the branch itself is read.
+        commit("main's canvas", cwd=tree)
+        git("worktree", "remove", "--force", tree)
+        self.ok("thread", "iteration", tid, "six")
+        # main takes a file away.
+        os.remove(os.path.join(self.dir, src + "pan.ts"))
+        commit("Canvas: no pan")
+        git("branch", "-f", "kit/late", "main~1")
+        self.ok("preview", tid, "--branch", "kit/late", "--entry", "X")
+        self.assertIn("Canvas: no pan", self.fails("thread", "iteration", tid, "seven").stderr)
 
     def test_thread_iterations_and_the_inbox(self):
         tid, path = self.new()
@@ -1369,6 +1621,27 @@ class ListenTest(unittest.TestCase):
             fh.write(whole)
         code, out, err = self.finish(p)
         self.assertEqual((code, out), (0, "T090 new: Written in two goes (unassigned, nobody has it yet)\n"), err)
+
+    def test_a_listener_of_named_tasks_reads_no_other_file(self):
+        a, b = self.new("Rows"), self.new("Bars")
+        # Whoever opens this one stands still: nobody writes to the pipe.
+        os.mkfifo(os.path.join(self.tasks, "T900-other.md"))
+        p = self.start("--as", "rows agent", "--task", a, "--task", f"{b}:90")
+        self.assertTrue(self.until(lambda: f"task {a}" in self.ok("listen", "--who").stdout))
+        path = self.ok("path", b).stdout.strip()
+        os.rename(path, os.path.join(self.tasks, f"{b}-bars-renamed.md"))
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())
+        self.ok("done", b, "--by", "coordinator")
+        code, out, _ = self.finish(p)
+        self.assertEqual((code, out), (0, f"{b} done: Bars\n"))
+        # with an area beside the task the whole board is read, so a new task is news
+        os.unlink(os.path.join(self.tasks, "T900-other.md"))
+        p = self.start("--as", "kit coordinator", "--task", a, "--area", "kit")
+        self.assertTrue(self.until(lambda: "area kit, task " + a in self.ok("listen", "--who").stdout))
+        time.sleep(1.5)
+        c = self.new("Lists", owner="unassigned")
+        self.assertEqual(self.finish(p)[1], f"{c} new: Lists (unassigned, nobody has it yet)\n")
 
     def test_an_event_while_nobody_listens_is_told_at_the_next_run_once(self):
         self.listen("--as", "k", "--area", "kit")

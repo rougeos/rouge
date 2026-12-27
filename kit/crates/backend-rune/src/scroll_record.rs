@@ -52,38 +52,45 @@ thread_local! {
 
 fn rec() -> Option<&'static Rec> {
     REC.get_or_init(|| {
-        let path = std::env::var_os("KIT_SCROLL_RECORD")?;
-        let mut file = match std::fs::File::create(&path) {
-            Ok(f) => std::io::BufWriter::new(f),
-            Err(e) => {
-                eprintln!("kit: KIT_SCROLL_RECORD: {e}");
-                return None;
-            }
-        };
-        let (tx, rx) = channel::<String>();
-        std::thread::Builder::new()
-            .name("kit-scroll-record".into())
-            .spawn(move || {
-                // Written as they come, flushed whenever the queue runs dry, so a recording survives
-                // the process being stopped.
-                while let Ok(line) = rx.recv() {
-                    let _ = writeln!(file, "{line}");
-                    while let Ok(line) = rx.try_recv() {
-                        let _ = writeln!(file, "{line}");
-                    }
-                    let _ = file.flush();
-                }
-            })
-            .ok()?;
+        let out = lines_to("KIT_SCROLL_RECORD", "kit-scroll-record")?;
         let keys = std::env::var("KIT_SCROLL_RECORD_KEYS")
             .unwrap_or_else(|_| "scroll-long,scroll-short,canvas-list".into())
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
-        Some(Rec { out: tx, start: Instant::now(), keys })
+        Some(Rec { out, start: Instant::now(), keys })
     })
     .as_ref()
+}
+
+/// The lines sent to the returned channel go to the file `var` names, on a thread called `thread`;
+/// none when the variable is unset or the file cannot be made. The probe log writes so too.
+pub(crate) fn lines_to(var: &str, thread: &str) -> Option<Sender<String>> {
+    let path = std::env::var_os(var)?;
+    let mut file = match std::fs::File::create(&path) {
+        Ok(f) => std::io::BufWriter::new(f),
+        Err(e) => {
+            eprintln!("kit: {var}: {e}");
+            return None;
+        }
+    };
+    let (tx, rx) = channel::<String>();
+    std::thread::Builder::new()
+        .name(thread.into())
+        .spawn(move || {
+            // Written as they come, flushed whenever the queue runs dry, so a recording survives
+            // the process being stopped.
+            while let Ok(line) = rx.recv() {
+                let _ = writeln!(file, "{line}");
+                while let Ok(line) = rx.try_recv() {
+                    let _ = writeln!(file, "{line}");
+                }
+                let _ = file.flush();
+            }
+        })
+        .ok()?;
+    Some(tx)
 }
 
 pub(crate) fn enabled() -> bool {
@@ -115,6 +122,7 @@ pub(crate) fn event(ev: &WindowEvent, os_momentum: bool) {
         _ => "other",
     };
     let now = t(r);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut, reason = "macOS adds the event's own time and phases"))]
     let mut line = serde_json::json!({
         "k": "ev", "t": now, "dx": dx, "dy": dy, "unit": unit, "phase": phase,
         "os_momentum": os_momentum,
@@ -216,9 +224,8 @@ fn resolve(rt: &Runtime<Host>, key: &str) -> Option<String> {
     if rt.scroll_offset_f64(key).is_some() {
         return Some(key.to_string());
     }
-    let mut keys: Vec<&str> = rt
-        .state
-        .tree
+    let tree = rt.state.tree();
+    let mut keys: Vec<&str> = tree
         .nodes
         .values()
         .map(|n| n.key.as_str())

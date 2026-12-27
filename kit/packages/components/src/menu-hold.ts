@@ -14,6 +14,9 @@ export interface MenuDrive {
   /** Chose an item; or was released over the menu on no item (a separator, a disabled row, an
    *  item with a submenu); or over none of its levels. */
   readonly up: (p: Pt) => "chose" | "inside" | "none";
+  /** The system shows the menu and has taken the press: the trigger is then told the press was
+   *  canceled, and the menu stays open. */
+  readonly isSystem: boolean;
 }
 
 /** Whether `p` is inside the rect `r` ([x, y, w, h], window points). */
@@ -71,7 +74,10 @@ export function useHold(ref: { current: any }, opts: { open: () => void; close: 
     setIsHeld(false);
     // The trigger's own press runs on this release too (inside it): it is this gesture's.
     quiet.current = Date.now() + 300;
-    if (e.canceled) return opts.close();
+    if (e.canceled) {
+      if (!drive.current?.isSystem) opts.close();
+      return;
+    }
     if (!s.hasMoved) return;
     const r = drive.current?.up(p) ?? "none";
     if (r === "none" && !(opts.isOnTrigger ?? (() => isInside(ref.current ? native.rect(ref.current) : null, p)))(p)) opts.close();

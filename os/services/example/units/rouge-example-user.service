@@ -18,6 +18,8 @@ UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes
@@ -32,7 +34,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 # It holds the person's secret: no core file.
 LimitCORE=0

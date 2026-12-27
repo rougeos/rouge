@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:12Z
+updated: 2026-12-23T20:10Z
 ---
 
 ## Goal
@@ -140,3 +140,4 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
   - For the panel's step: figures from the key press to the picture on screen, for the heavy photo and an ordinary one; and a check that thumbnail and picture fill the same box, with no empty frame between.
 - 2026-12-23T13:12Z Step 1, the call itself, is on main as a2f6ffe69, the same as the branch.
   - Left: the panel and the apps on it, the figures from the key press to the screen, and the call from inside a Flatpak.
+- 2026-12-23T20:10Z Apps T1014 is packaging the T910 Preview window. The current helperPath returns unavailable for any Flatpak, including for ordinary PNG and JPEG images. The viewer needs dimensions and a picture from the same selected document under D239. Please confirm the planned delivery of the Flatpak part of this task. The PDF programs in the extension can follow separately.

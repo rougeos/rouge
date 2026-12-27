@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T09:29Z
+updated: 2026-12-25T21:20Z
 ---
 
 ## Goal
@@ -222,3 +222,4 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
 - 2026-12-23T09:29Z OS coordinator: stage 2 landed on main at 45370f859, after the green full run 51288207933 on 6fcc97e7d.
   - Next, on a small branch with the next pin of the desktop's elements: kit-react package (at 4582bb74d or later) in place of our stand-in.
   - Waiting for the owner, when a first real app is near: the address, the storage, the real keys
+- 2026-12-25T21:20Z Measured on the stock Platform (T1017): an account's first app takes 1.4 GB on arm64 and 2.4 GB on the x86_64 test PC, where Flathub's Nvidia driver (1.0 GB) comes with it. Each account has its own copy. The framework's extension is 140 MB of it, once for all our apps.

@@ -20,6 +20,7 @@ import { Popover } from "./popover.tsx";
 import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Checkbox } from "./checkbox.tsx";
+import { RadioGroup } from "./radioGroup.tsx";
 import { Preview } from "./preview.tsx";
 
 
@@ -380,6 +381,13 @@ const JudgeDialogStage = tiwi.view`
   h-[320px]
 `;
 
+// Files' smallest window.
+const LowStage = tiwi.view`
+  relative
+  w-[680px]
+  h-[360px]
+`;
+
 const JudgePopoverStage = tiwi(Column)`
   items-start
   gap-2
@@ -424,7 +432,7 @@ const PopoverDemo: FC = () => {
         <Button testID="pop-trigger" isOpen={open} popup="dialog" onPress={() => setOpen(true)}>Details</Button>
       </Line4>
       {open ? (
-        <Popover anchor="pop-trigger" label="Details" onClose={() => setOpen(false)} align="start">
+        <Popover anchor="pop-trigger" label="Details" onClose={() => setOpen(false)} align="start" testID="pop">
           <Labeled>
             <Text $weight="medium">Quarterly report</Text>
             <Text $tone="secondary">Edited 2 hours ago</Text>
@@ -617,7 +625,7 @@ export const TooltipOpen = entry("Tooltip", () => (
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });
 
-export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Components/Popover", size: [480, 280] });
+export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Components/Popover", size: [480, 280], moving: ["pop"] });
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
@@ -648,4 +656,36 @@ export const DialogGuidelines = entry("Dialog: large controls, a fixed title", (
       </JudgePopoverStage>
     </JudgeRow>
   </Stage>
-), { group: "Components/Dialog", size: [1300, 540] });
+), { group: "Components/Dialog", size: [1300, 540], moving: ["guide-pop"] });
+
+export const DialogSecondChoice = entry("Dialog: a second choice", () => (
+  <Preview>
+    <JudgeRow>
+      <JudgeDialogStage>
+        <Dialog title="Open With" description="Choose an app for “Quarterly Report.txt”." confirmLabel="Open Once" alternate={{ label: "Always Open", onPress: () => {} }} onConfirm={() => {}} onCancel={() => {}} testID="choice-open">
+          <RadioGroup label="App" defaultValue="0" options={[{ value: "0", label: "Text Editor" }, { value: "1", label: "Web" }]} />
+        </Dialog>
+      </JudgeDialogStage>
+      <JudgeDialogStage>
+        <Dialog title="Change Extension?" description="“Notes.txt” may open in another app as “Notes.md”." confirmLabel="Use “.md”" cancelLabel="Keep Editing" alternate={{ label: "Keep “.txt”", onPress: () => {} }} onConfirm={() => {}} onCancel={() => {}} testID="choice-extension" />
+      </JudgeDialogStage>
+      <JudgeDialogStage>
+        <Dialog title="Öffnen mit" description="Wähle eine App für „Bericht.txt“." confirmLabel="Einmal öffnen" cancelLabel="Abbrechen" alternate={{ label: "Immer mit dieser App öffnen", onPress: () => {} }} onConfirm={() => {}} onCancel={() => {}} testID="choice-german" />
+      </JudgeDialogStage>
+    </JudgeRow>
+    <Note>The second choice stands at the left end; Cancel and the default stay together at the right. In a row too narrow for all three it has a line of its own above them.</Note>
+  </Preview>
+), { group: "Components/Dialog", size: [1400, 420] });
+
+export const DialogLow = entry("Dialog: a low window", () => (
+  <Preview>
+    <LowStage>
+      <Dialog title="Open With" description="Choose an app for “Quarterly Report.txt”." confirmLabel="Open Once" onConfirm={() => {}} onCancel={() => {}} testID="low">
+        <Text $tone="secondary">Plain text document</Text>
+        <RadioGroup label="App" defaultValue="0" options={["Text Editor", "Files", "Web", "Terminal", "Notes", "Pictures", "Music", "Mail", "Calendar"].map((label, i) => ({ value: String(i), label }))} />
+        <Checkbox>Always use this app</Checkbox>
+      </Dialog>
+    </LowStage>
+    <Note>In a window of 680 by 360 the panel keeps 16 pt above and below. The title and the buttons stay in view; what is between them scrolls, and fades where there is more.</Note>
+  </Preview>
+), { group: "Components/Dialog", size: [728, 480] });

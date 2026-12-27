@@ -19,7 +19,12 @@ depends:
 - freedesktop-sdk.bst:components/bash-config.bst
 - freedesktop-sdk.bst:components/btrfs-progs.bst
 - freedesktop-sdk.bst:components/ccid.bst
-- freedesktop-sdk.bst:components/cups-daemon.bst
+# CUPS and its filters: freedesktop-sdk's components/cups-daemon.bst less
+# the printer database (foomatic-db), 97 MB of XML and PPD files that CUPS
+# does not offer (T322). Printing (Q157) brings it back with one line here,
+# wired to CUPS then.
+- freedesktop-sdk.bst:components/cups-daemon-only.bst
+- freedesktop-sdk.bst:components/cups-filters.bst
 - freedesktop-sdk.bst:components/dbus.bst
 # update-desktop-database (T564): its integration command builds
 # /usr/share/applications/mimeinfo.cache when the image is composed, the
@@ -44,7 +49,6 @@ depends:
 - freedesktop-sdk.bst:components/os-release.bst
 - freedesktop-sdk.bst:components/pcsc-lite.bst
 - freedesktop-sdk.bst:components/pinentry-ncurses.bst
-- freedesktop-sdk.bst:components/plymouth.bst
 - freedesktop-sdk.bst:components/podman.bst
 - freedesktop-sdk.bst:components/polkit.bst
 - freedesktop-sdk.bst:components/shadow.bst
@@ -83,12 +87,34 @@ depends:
 - rouge/flatpak.bst
 - rouge/flatpak-config.bst
 - rouge/xdg-desktop-portal.bst
+# What lets one X11 app run on an X server of its own (D118, D196; task
+# T919), beside freedesktop-sdk's Xwayland above.
+- rouge/xwayland-satellite.bst
 # freedesktop-sdk's linux-firmware less the files that no driver of the
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Room for the partition's metadata, made once (os/metadata-room/README.md).
+- rouge/metadata-room.bst
+# The computer's language, keyboard, time zone and name (T863).
+- rouge/computer.bst
+# Paired Bluetooth devices, kept in that area (T896).
+- rouge/bluetooth.bst
+# UPower does not set the keyboard's light (T896).
+- rouge/upower-config.bst
+# What may wake the computer, and a record of each sleep (D166).
+- rouge/sleep.bst
+- rouge/idle-guard.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
+# The memory guard (T1308): watches, and pauses nothing as shipped.
+- rouge/memory-guard.bst
+# Kernel settings that keep running programs apart.
+- rouge/hardening.bst
+# The sound server's settings of ours (T1740).
+- rouge/sound.bst
+# The graphics card for a container that asks (spec 37, T1562).
+- rouge/gpu-cdi.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).
@@ -124,11 +150,15 @@ depends:
     depends:
       (>):
       - kernel/linux.bst
+      # The kernel's license texts (T1730), an element of their own.
+      - rouge/kernel-licenses.bst
 - variant == "pages16k":
     depends:
       (>):
       - variants/pages16k/kernel.bst
+      - rouge/kernel-licenses.bst
 - variant == "apple":
     depends:
       (>):
       - variants/apple/kernel.bst
+      - variants/apple/kernel-licenses.bst

@@ -29,14 +29,15 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_seat", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
-    // The owner, T609.
-    ("rouge_material_manager_v1", All),
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
-    // Not ruled on for apps yet: as they were before there was a table.
+    // The owner, T781: every app is told that something is copied, and what it
+    // is only right after the person's press in it (pasted.rs).
     ("wl_data_device_manager", All),
-    ("zwp_primary_selection_device_manager_v1", All),
+    // The owner, T609. (What is only selected is given to nobody: there is
+    // no primary selection here.)
+    ("rouge_material_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),
@@ -47,17 +48,36 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // An app names its windows, and finds each where it was (T423; sessions.rs).
+    // It learns nothing of another app, and what is kept for it has a bound.
+    ("xdg_session_manager_v1", All),
+    // An app asks which of its windows are to come back (T426; waiting.rs). It
+    // learns of its own ones only. Whether another maker's app may is open
+    // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
+    ("rouge_restore_manager_v1", NotApps),
+    // The owner, T1541, D246: a window says that it is a dialog, and modal
+    // (T664; dialogs.rs).
+    ("xdg_wm_dialog_v1", All),
+    // The owner, T1541, D246: a window's handle, for the portal to put a
+    // dialog above it (T664; foreign.rs). An app in a sandbox gives its own out and uses none: it has
+    // nothing to put above another app's window.
+    ("zxdg_exporter_v2", All),
+    ("zxdg_importer_v2", NotApps),
+    // How its own popup leaves the screen (leaving.rs). The owner, T769, D244.
+    ("rouge_popup_exit_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
+    // The owner, T764, D241: while the app is seen, with its name in the menu
+    // bar and a way to stop it there (awake.rs, and its cap for one app).
+    ("zwp_idle_inhibit_manager_v1", All),
+    // The same, asked through the portal: what its service says (T1119).
+    ("rouge_awake_manager_v1", NotApps),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
-    // How long a person has been away is private (D184), and keeping the
-    // screen on is the owner's to give to an app (T764; idle.rs). Neither has
-    // a cap on what one client asks for, because only our own pieces can:
-    // whoever opens one to apps adds the cap first.
+    // How long a person has been away is private (D184; idle.rs). It has no
+    // cap on what one client asks for, because only our own pieces can.
     ("ext_idle_notifier_v1", Shell),
-    ("zwp_idle_inhibit_manager_v1", Shell),
 ];
 
 fn rule(interface: &str) -> Rule {

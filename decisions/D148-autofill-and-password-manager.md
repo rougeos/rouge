@@ -1,6 +1,6 @@
 ---
 id: D148
-title: Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager
+title: "Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager"
 status: decided
 date: 2026-12-15
 decided_by: owner

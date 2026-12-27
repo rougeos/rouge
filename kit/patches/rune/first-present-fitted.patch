@@ -1,0 +1,441 @@
+Subject: [PATCH] window: a held first present released at a size chosen from the content
+
+AppHandle::release_first_present_fitted(fit) releases a window whose first present is held
+(App::hold_first_present), the window first taking the size that fit returns, so that the first
+frame shown already has it. While nothing is drawn, the content is laid out at the size the window
+has, and fit is called on the window's thread with that size and the room its screen gives it.
+What El::on_layout reported is then up to date: its reports wait in the queue for the frame after
+the one that laid out, so layout_undrawn runs that frame too, drawing nothing, and one more while
+handlers change the layout, at most MAX_POLL_ROUNDS. If the layout has not settled by then the
+window opens all the same, with what is known, and fit's last argument says so. After a change of
+size the content is laid out and fit asked once more, for content whose surroundings depend on
+the size.
+
+On Wayland the choice waits for the gate of the next frame, which comes only after the window's
+first configure. The hold's bound no longer counts from then on: spent, it would wake the loop at
+once, turn after turn, until the compositor answers. The room is the bounds that configure carried
+(WindowExtWayland::wayland_suggested_bounds, new). The size is applied as a requested inner size
+is, before any buffer, so the compositor places the window by it. On macOS the room is the
+screen's visible area less the window's own frame, the size is applied at once and centred, and
+the window is then ordered front. On X11 the window is on screen already: the change can be seen.
+
+A release with no window there keeps its choice for the next window made, which is then held for
+no time. A choice left by a window that closed before it was made is dropped.
+
+Tried under Wayland compositors only. No unit case is added.
+---
+ crates/rune-host/src/app/handle.rs                 |   19 +++++
+ crates/rune-host/src/app/requests.rs               |   47 +++++++++++-
+ crates/rune-host/src/app.rs                        |    2 -
+ .../rune-host/src/window/cpu_first/frame_host.rs   |    3 +
+ crates/rune-host/src/window/host/any_host/turn.rs  |    2 -
+ crates/rune-host/src/window/host/app.rs            |    6 ++
+ crates/rune-host/src/window/host/create/mod.rs     |   77 +++++++++++++++++++-
+ crates/rune-host/src/window/host/draw/frame.rs     |    3 +
+ .../rune-host/src/window/host/lifecycle/drain.rs   |    2 -
+ crates/rune-host/src/window/state/first_frame.rs   |    5 +
+ crates/rune-runtime/src/runtime/frame/hidden.rs    |   22 ++++++
+ crates/rune-window/src/platform/wayland.rs         |    6 ++
+ crates/rune-window/src/unix/wayland/window/mod.rs  |    4 +
+ 13 files changed, 186 insertions(+), 12 deletions(-)
+
+diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
+index 3183f39ae..962f4ffa2 100644
+--- a/crates/rune-host/src/app/handle.rs
++++ b/crates/rune-host/src/app/handle.rs
+@@ -101,6 +101,25 @@ impl<S: 'static> AppHandle<S> {
+     #[inline]
+     pub fn release_first_present(&self) { self.shared.core.release_first_present(); }
+ 
++    /// [`release_first_present`](Self::release_first_present), the window first taking a size
++    /// chosen from its content, so that the first frame shown already has it. While nothing is
++    /// drawn yet, the window is laid out at the size it has and `fit` is called on the window's
++    /// thread (what `El::on_layout` reported is up to date) with that size and with the room its
++    /// screen gives it: the bounds the compositor sent on Wayland, the screen's visible area on
++    /// macOS, `None` where neither is known. Its last argument is false when `on_layout` handlers
++    /// still changed the layout after the last round there is: the window opens all the same, with
++    /// what is known. The size it returns, in points, is held to the
++    /// window's limits (never to the room, which is `fit`'s to respect) and applied at once,
++    /// centred on macOS; `None` keeps the window's size. After a change the content is laid out
++    /// again and `fit` is called once more, for content whose surroundings depend on the size.
++    /// A maximized, tiled or fullscreen Wayland window keeps the size for when it floats again.
++    pub fn release_first_present_fitted(
++        &self,
++        fit: impl FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send + 'static,
++    ) {
++        self.shared.core.release_first_present_fitted(Box::new(fit));
++    }
++
+     /// Close the window as the close button would (`App::on_close` runs; without
+     /// `keep_running` the app quits).
+     #[inline]
+diff --git a/crates/rune-host/src/app/requests.rs b/crates/rune-host/src/app/requests.rs
+index 1283c4c51..abe2c3040 100644
+--- a/crates/rune-host/src/app/requests.rs
++++ b/crates/rune-host/src/app/requests.rs
+@@ -90,6 +90,10 @@ fn replace_handle_quit_consent(
+     }
+ }
+ 
++/// `AppHandle::release_first_present_fitted`'s choice of the window's first size: its size and
++/// the room its screen gives it, in points, and whether the layout settled, to the size it takes.
++#[doc(hidden)] pub type FirstPresentFit = Box<dyn FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send>;
++
+ /// The non-generic part of [`Requests<S>`], drained by the window host.
+ #[derive(Default)]
+ #[doc(hidden)] pub struct WindowRequests {
+@@ -112,6 +116,8 @@ fn replace_handle_quit_consent(
+     pub quit_consent: Option<HandleQuitConsent>,
+     /// `AppHandle::release_first_present`: the window's held first present may go.
+     pub release_first_present: bool,
++    /// The size the released window takes first (`AppHandle::release_first_present_fitted`).
++    pub first_present_fit: Option<FirstPresentFit>,
+     /// `AppHandle::wake` asked for `poll`.
+     pub woken: bool,
+     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
+@@ -218,6 +224,8 @@ impl Drop for SharedCoreId {
+     hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
+     /// A release that came while no window was there: the next window made is not held.
+     first_present_released: AtomicBool,
++    /// A released window's size, still to be chosen: the window stays held until it is.
++    first_present_fit: Mutex<Option<FirstPresentFit>>,
+     gpu_adapter_info: Mutex<Option<Arc<rune_gpu::AdapterInfo>>>,
+     /// Shared terminal GPU-loss latch synced from `App::gpu_loss_policy` so any `AppHandle`
+     /// cloned before or after `.gpu_loss_policy(...)` sees the app's latch.
+@@ -290,6 +298,7 @@ impl SharedCore {
+         let dropped_adapter = crate::sync::lock_unpoisoned(&self.gpu_adapter_info).take();
+         let dropped_wake = crate::sync::lock_unpoisoned(&self.wake).take();
+         let dropped_requests = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.requests));
++        let dropped_fit = self.take_first_present_fit();
+         let dropped_args = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.open_args));
+         let dropped_spotlight = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.spotlight_opens));
+         let dropped_services = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.services));
+@@ -301,7 +310,7 @@ impl SharedCore {
+         self.close_overlays();
+         #[cfg(target_arch = "wasm32")]
+         drop(std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.web_overlays)));
+-        drop((dropped_native, dropped_adapter, dropped_wake, dropped_requests, dropped_args, dropped_spotlight, dropped_services, dropped_shares));
++        drop((dropped_native, dropped_adapter, dropped_wake, dropped_requests, dropped_fit, dropped_args, dropped_spotlight, dropped_services, dropped_shares));
+         #[cfg(any(target_arch = "wasm32", test, feature = "test-hooks"))]
+         if let Some(purge) = purge_island_updates {
+             purge();
+@@ -413,23 +422,51 @@ impl SharedCore {
+     }
+ 
+     /// Whether a window made now holds its first present, and its bound: `None` when it does
+-    /// not, or when a release came before it was made (which that release spends).
++    /// not, or when a release came before it was made (which that release spends). Such a release
++    /// with a size to choose holds the window for no time: it is released, and sized, at once.
+     #[doc(hidden)] pub fn take_first_present_hold(&self) -> Option<Option<std::time::Duration>> {
+-        let hold = *crate::sync::lock_unpoisoned(&self.hold_first_present);
+-        hold.filter(|_| !self.first_present_released.swap(false, Ordering::AcqRel))
++        let hold = (*crate::sync::lock_unpoisoned(&self.hold_first_present))?;
++        let released = self.first_present_released.swap(false, Ordering::AcqRel);
++        let mut fit = crate::sync::lock_unpoisoned(&self.first_present_fit);
++        if !released {
++            // Left by a window that closed before its size was chosen.
++            *fit = None;
++            return Some(hold);
++        }
++        fit.is_some().then_some(Some(std::time::Duration::ZERO))
+     }
+ 
+     /// Whether a window made now would hold its first present (`take_first_present_hold`),
+     /// without spending an early release.
+     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+     #[doc(hidden)] pub fn first_present_hold_wanted(&self) -> bool {
+-        crate::sync::lock_unpoisoned(&self.hold_first_present).is_some() && !self.first_present_released.load(Ordering::Acquire)
++        crate::sync::lock_unpoisoned(&self.hold_first_present).is_some()
++            && (!self.first_present_released.load(Ordering::Acquire) || self.first_present_fit_waits())
+     }
+ 
+     #[doc(hidden)] pub fn release_first_present(&self) {
+         self.request(|q| q.release_first_present = true);
+     }
+ 
++    #[doc(hidden)] pub fn release_first_present_fitted(&self, fit: FirstPresentFit) {
++        self.request(|q| {
++            q.release_first_present = true;
++            q.first_present_fit = Some(fit);
++        });
++    }
++
++    #[doc(hidden)] pub fn set_first_present_fit(&self, fit: FirstPresentFit) {
++        *crate::sync::lock_unpoisoned(&self.first_present_fit) = Some(fit);
++    }
++
++    #[doc(hidden)] pub fn first_present_fit_waits(&self) -> bool {
++        crate::sync::lock_unpoisoned(&self.first_present_fit).is_some()
++    }
++
++    #[doc(hidden)] pub fn take_first_present_fit(&self) -> Option<FirstPresentFit> {
++        crate::sync::lock_unpoisoned(&self.first_present_fit).take()
++    }
++
+     /// A release with no window there: it is for the next window made.
+     #[doc(hidden)] pub fn first_present_released_early(&self) {
+         self.first_present_released.store(true, Ordering::Release);
+diff --git a/crates/rune-host/src/app.rs b/crates/rune-host/src/app.rs
+index ca400d779..75938b6b6 100644
+--- a/crates/rune-host/src/app.rs
++++ b/crates/rune-host/src/app.rs
+@@ -113,7 +113,7 @@ use app_args::{app_id_in, set_app_id_in};
+ #[doc(hidden)] pub use quit_request::{QuitCleanupHook, QuitKeyHook, QuitRequestHook};
+ #[cfg(any(test, feature = "test-hooks"))]
+ #[doc(hidden)] pub use requests::window_request_order;
+-#[doc(hidden)] pub use requests::{Activation, HandleQuitConsent, QuitDecisionCallback, Shared, SharedCore, WindowRequest, WindowRequests};
++#[doc(hidden)] pub use requests::{Activation, FirstPresentFit, HandleQuitConsent, QuitDecisionCallback, Shared, SharedCore, WindowRequest, WindowRequests};
+ #[doc(hidden)] pub use saved_state::SavedStateHooks;
+ #[doc(hidden)] pub use web::{DEFAULT_TEST_ID_ATTRIBUTE, DEFAULT_WEB_IDLE_SURFACE_RECONFIGURE, OnGpuFallback};
+ #[cfg(any(test, feature = "test-hooks"))]
+diff --git a/crates/rune-host/src/window/cpu_first/frame_host.rs b/crates/rune-host/src/window/cpu_first/frame_host.rs
+index 5920a09bd..d7689de44 100644
+--- a/crates/rune-host/src/window/cpu_first/frame_host.rs
++++ b/crates/rune-host/src/window/cpu_first/frame_host.rs
+@@ -301,7 +301,8 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
+         // A held first present (`App::hold_first_present`): no buffer is attached or committed.
+         if self.host.win.as_ref().is_some_and(|l| l.first_frame.held()) {
+             self.state.frame_scope.end();
+-            self.host.held_frame();
++            // Released with a size to choose: chosen now, and drawn by the next frame.
++            if !self.host.fit_first_present() { self.host.held_frame(); }
+             return Gate::Skip;
+         }
+         self.backend.gate(self.host, &mut self.state)
+diff --git a/crates/rune-host/src/window/host/any_host/turn.rs b/crates/rune-host/src/window/host/any_host/turn.rs
+index 60b1f9ab6..5d6bbd7e2 100644
+--- a/crates/rune-host/src/window/host/any_host/turn.rs
++++ b/crates/rune-host/src/window/host/any_host/turn.rs
+@@ -315,7 +315,7 @@ impl Host {
+         }
+         // A held first present's bound passed: the next frame is drawn and shown.
+         if self.win.as_ref().is_some_and(|w| w.first_frame.hold_deadline().is_some_and(|at| at <= crate::time::now())) {
+-            self.release_first_present();
++            self.release_first_present(None);
+         }
+         if let Some(w) = &mut self.win && let Some((retry, until)) = w.first_frame.deadline() && retry <= crate::time::now() {
+             if until <= crate::time::now() {
+diff --git a/crates/rune-host/src/window/host/app.rs b/crates/rune-host/src/window/host/app.rs
+index b4aaf4d0f..81fe467fd 100644
+--- a/crates/rune-host/src/window/host/app.rs
++++ b/crates/rune-host/src/window/host/app.rs
+@@ -308,6 +308,12 @@ impl dyn WindowApp + '_ {
+         self.driver(|rt, app| rt.build_for_show(app))
+     }
+ 
++    /// Runs the view and the layout now, drawing nothing, and what `El::on_layout` reports of it
++    /// (a held first present's size). Returns whether the layout settled.
++    #[doc(hidden)] pub fn layout_undrawn(&mut self) -> bool {
++        self.driver(|rt, app| rt.layout_undrawn(app))
++    }
++
+     #[doc(hidden)] pub fn content_height(&mut self) -> f32 {
+         self.driver(|rt, app| rt.content_height(app))
+     }
+diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
+index e8db6bde3..720020d0c 100644
+--- a/crates/rune-host/src/window/host/create/mod.rs
++++ b/crates/rune-host/src/window/host/create/mod.rs
+@@ -810,12 +810,85 @@ impl Host {
+     }
+ 
+     /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
+-    /// no window, the next one made is not held.
+-    #[doc(hidden)] pub fn release_first_present(&mut self) {
++    /// no window, the next one made is not held. With `fit`
++    /// (`AppHandle::release_first_present_fitted`), the window takes its size first.
++    #[doc(hidden)] pub fn release_first_present(&mut self, fit: Option<crate::app::FirstPresentFit>) {
++        let fits = fit.is_some();
++        if let Some(fit) = fit { self.shared.set_first_present_fit(fit); }
+         let Some(w) = self.win.as_mut() else {
+             self.shared.first_present_released_early();
+             return;
+         };
++        if !w.first_frame.held() {
++            if fits { self.shared.take_first_present_fit(); }
++            return;
++        }
++        // The size waits for the window's first configure, which says the room its screen gives
++        // it and its scale: for the gate of its next frame, which comes only after it. The hold's
++        // bound is spent (an early release's is no time at all): only the configure ends it now.
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        if self.wayland && self.shared.first_present_fit_waits() {
++            w.first_frame.unbound_hold();
++            w.request_redraw();
++            return;
++        }
++        if !self.fit_first_present() { self.show_released(); }
++    }
++
++    /// Chooses a released window's first size, if that is still to do, and lets it show. While
++    /// nothing is drawn, the content is laid out at the size the window has, and again after a
++    /// change. Returns whether there was a size to choose.
++    #[doc(hidden)] pub fn fit_first_present(&mut self) -> bool {
++        /// A second look after the first change, for surroundings that depend on the size (a
++        /// sidebar that folds away in a narrow window); a third size is not looked for.
++        const LOOKS: usize = 2;
++        let Some(mut fit) = self.shared.take_first_present_fit() else { return false };
++        for _ in 0..LOOKS {
++            // Not settled, the window opens all the same, at the size `fit` makes of what is known.
++            let settled = self.app.layout_undrawn();
++            self.clipboard.flush_core(self.app.rt_mut());
++            let size = self.app.rt().window_viewport();
++            let Some(to) = fit(size, self.screen_room(), settled) else { break };
++            if (to.0 - size.0).abs() < 0.5 && (to.1 - size.1).abs() < 0.5 { break; }
++            let request = crate::window::frame::FrameRequest {
++                size: Some(to),
++                center: true,
++                automatic: true,
++                ..Default::default()
++            };
++            let frame = &mut self.app.rt_mut().host.window_frame;
++            *frame = Some(frame.unwrap_or_default().merge(request));
++            self.take_frame_request(0.0, false);
++        }
++        self.show_released();
++        true
++    }
++
++    /// The most the window's content may take on its screen, in points: the bounds the compositor
++    /// sent on Wayland, the screen's visible area less the window's own frame on macOS.
++    fn screen_room(&self) -> Option<(f32, f32)> {
++        let w = self.win.as_ref()?;
++        #[cfg(target_os = "macos")]
++        {
++            let (_, visible, _) = crate::platform::macos::window_geometry(&w.window)?;
++            let (frame_w, frame_h) = crate::platform::macos::outer_size(&w.window, (0.0, 0.0))?;
++            Some((visible[2] - frame_w, visible[3] - frame_h))
++        }
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        {
++            use winit::platform::wayland::WindowExtWayland;
++            w.window.wayland_suggested_bounds().map(|(w, h)| (w as f32, h as f32))
++        }
++        #[cfg(not(any(target_os = "macos", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
++        {
++            let _ = w;
++            None
++        }
++    }
++
++    /// A held window's hold ends: it draws its next frame and shows it.
++    fn show_released(&mut self) {
++        let Some(w) = self.win.as_mut() else { return };
+         if !w.first_frame.release() {
+             return;
+         }
+diff --git a/crates/rune-host/src/window/host/draw/frame.rs b/crates/rune-host/src/window/host/draw/frame.rs
+index af4c6afdf..4f096018f 100644
+--- a/crates/rune-host/src/window/host/draw/frame.rs
++++ b/crates/rune-host/src/window/host/draw/frame.rs
+@@ -52,7 +52,8 @@ impl FrameHost for WindowFrame<'_> {
+         // A held first present (`App::hold_first_present`): nothing is drawn or presented.
+         if l.first_frame.held() {
+             self.state.frame_scope.end();
+-            self.host.held_frame();
++            // Released with a size to choose: chosen now, and drawn by the next frame.
++            if !self.host.fit_first_present() { self.host.held_frame(); }
+             return Gate::Skip;
+         }
+         let hidden = launcher && !self.host.life.shown();
+diff --git a/crates/rune-host/src/window/host/lifecycle/drain.rs b/crates/rune-host/src/window/host/lifecycle/drain.rs
+index aaa922237..56027723d 100644
+--- a/crates/rune-host/src/window/host/lifecycle/drain.rs
++++ b/crates/rune-host/src/window/host/lifecycle/drain.rs
+@@ -123,7 +123,7 @@ impl Host {
+         if let Some(place) = requests.place { self.place(event_loop, place); }
+         if let Some(request) = requests.window { self.window_request(event_loop, request); }
+         // After an open, so that a release sent with it is for the window it made.
+-        if requests.release_first_present { self.release_first_present(); }
++        if requests.release_first_present { self.release_first_present(requests.first_present_fit); }
+         if requests.activation == Some(Activation::Focus) { self.focus(event_loop); }
+         // After the show it may follow; `focus` and `minimize` are last-wins (`AppHandle`).
+         if requests.activation == Some(Activation::Minimize) {
+diff --git a/crates/rune-host/src/window/state/first_frame.rs b/crates/rune-host/src/window/state/first_frame.rs
+index 7d315d8be..6aa4a042f 100644
+--- a/crates/rune-host/src/window/state/first_frame.rs
++++ b/crates/rune-host/src/window/state/first_frame.rs
+@@ -264,6 +264,11 @@ impl FirstFrame {
+     #[doc(hidden)] pub fn held(&self) -> bool { self.held.is_some() }
+     /// The bound of a held first present.
+     #[doc(hidden)] pub fn hold_deadline(&self) -> Option<Instant> { self.held.flatten() }
++    /// The hold waits for something surer than its bound, which no longer ends it: a bound left in
++    /// the past would wake the loop at once, turn after turn.
++    #[doc(hidden)] pub fn unbound_hold(&mut self) {
++        if let Some(until) = &mut self.held { *until = None; }
++    }
+     /// Ends the hold: true when the window was held.
+     #[doc(hidden)] pub fn release(&mut self) -> bool { self.held.take().is_some() }
+ 
+diff --git a/crates/rune-runtime/src/runtime/frame/hidden.rs b/crates/rune-runtime/src/runtime/frame/hidden.rs
+index 19566606d..f96929446 100644
+--- a/crates/rune-runtime/src/runtime/frame/hidden.rs
++++ b/crates/rune-runtime/src/runtime/frame/hidden.rs
+@@ -33,6 +33,28 @@ impl RuntimeCore {
+         true
+     }
+ 
++    /// Builds and lays out what changed, drawing nothing, and delivers what the layout reported.
++    /// `El::on_layout` waits in the queue for the frame after the one that laid it out: that
++    /// frame runs now, and one more for each time a handler changed what is laid out, at most
++    /// [`drain::MAX_POLL_ROUNDS`]. Returns whether the layout settled. When it did not, the
++    /// caller goes on with what is known, the last reports delivered. What changed after them may
++    /// never be reported: past its own bound on echoes the layout falls quiet.
++    #[doc(hidden)] pub fn layout_undrawn(&mut self, app: &mut dyn AppDriver) -> bool {
++        self.hidden_timer_frame(app);
++        let polled = self.polled_at();
++        drain::drain_turn(
++            self,
++            // Not `has_input_waiting`: that leaves the layout's reports out.
++            |rt| !rt.frame.poll_capped() && rt.has_pending_input(),
++            |rt, _| {
++                rt.frame.set_follow_up_poll(polled);
++                rt.hidden_timer_frame(app);
++            },
++        );
++        // A layout fallen quiet leaves the queue empty too: that alone is not rest.
++        !self.has_pending_input() && self.layout_feedback_open()
++    }
++
+     /// A hidden or covered host's due timer or wake. `poll` and due timers run now; the view
+     /// and layout wait, dirty, for the frame that shows the host. Queued input and drag ends—
+     /// whether already waiting at entry or queued by `poll` (such as `Tx::send_key`,
+diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
+index 1287e2953..3e09de0a5 100644
+--- a/crates/rune-window/src/platform/wayland.rs
++++ b/crates/rune-window/src/platform/wayland.rs
+@@ -163,6 +163,9 @@ pub trait WindowExtWayland {
+ 
+     /// Returns the structured [`WaylandWmState`] configure snapshot, if configured.
+     fn wayland_wm_state_info(&self) -> Option<WaylandWmState>;
++    /// Returns the logical size the compositor last said a toplevel fits its screen in
++    /// (`xdg_toplevel.configure_bounds`), or `None` when it said none, or off Wayland.
++    fn wayland_suggested_bounds(&self) -> Option<(u32, u32)>;
+     /// Returns the most recently active entered pointer's surface-local position on Wayland.
+     fn wayland_pointer_position(&self) -> Option<(f64, f64)>;
+ }
+@@ -263,6 +266,9 @@ impl WindowExtWayland for Window {
+     fn wayland_wm_state_info(&self) -> Option<WaylandWmState> {
+         if_wayland!(as_wayland_window(self).and_then(WaylandWindow::wayland_wm_state), else None)
+     }
++    fn wayland_suggested_bounds(&self) -> Option<(u32, u32)> {
++        if_wayland!(as_wayland_window(self).and_then(WaylandWindow::wayland_suggested_bounds), else None)
++    }
+     fn wayland_pointer_position(&self) -> Option<(f64, f64)> {
+         if_wayland!(as_wayland_window(self).and_then(WaylandWindow::wayland_pointer_position), else None)
+     }
+diff --git a/crates/rune-window/src/unix/wayland/window/mod.rs b/crates/rune-window/src/unix/wayland/window/mod.rs
+index 81d13e324..7bbe65b2e 100644
+--- a/crates/rune-window/src/unix/wayland/window/mod.rs
++++ b/crates/rune-window/src/unix/wayland/window/mod.rs
+@@ -103,6 +103,10 @@ impl WaylandWindow {
+         self.state.lock().unwrap().wl_surface.clone()
+     }
+ 
++    pub(crate) fn wayland_suggested_bounds(&self) -> Option<(u32, u32)> {
++        self.state.lock().unwrap().pending_configure.suggested_bounds
++    }
++
+     pub(crate) fn wayland_toplevel(&self) -> XdgToplevel {
+         self.state.lock().unwrap().xdg_toplevel.clone()
+     }

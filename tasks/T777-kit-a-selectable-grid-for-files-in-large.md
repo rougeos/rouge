@@ -5,9 +5,10 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-26T12:14Z
+blocked: the owner sees the grid in Files' round (T775); Apps has the new state (2566d3e36)
 parent: T775
-preview: canvas kit/t777-grid: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
+preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
 
 ## Goal
@@ -41,3 +42,26 @@ Use stable keys and the existing selection and activation conventions. Coordinat
   - Two limits. Nothing in the kit cuts a text in its middle (the table cuts at the end too); the entry shows a stand-in by a count of characters. No event tells a component its width changed, so a hidden list measures it and the lines follow a frame or two late.
   - Later steps: laying out the lines in the core, which needs Rust; dragging a rectangle over items; a press on the empty area that clears the selection; more than 24 items a line.
 - 2026-12-23T12:16Z 6cc395e80: the grid's selection is in the accent while it has the focus, by default, as every list's now is; a disabled item's icon or picture fades with its name. Types clean, drawn off screen again.
+- 2026-12-23T16:33Z Apps asked for the grid on today's main, with the cursor an app controls and Space for Quick Look, to combine the design samples of T775 and T776.
+  - It goes on a branch of its own, kit/t777-grid-main; the preview on kit/t777-grid stays as it is.
+- 2026-12-23T16:34Z The grid on today's main is pushed: 985fe5e3f on kit/t777-grid-main, sent to Apps for the samples of T775 and T776. The preview branch is unchanged, and so are the grid's props.
+  - From main it takes the cursor that follows an app's selection, and Space, which goes on to the window's commands.
+  - Fixed on the way: a picture that arrives in a map the app keeps is now shown, as in the table; four breaches of the component rules in the grid's own files.
+  - Types clean; 127 plain tests of the components pass, three of them the grid's keys.
+  - Not checked: it is not drawn since the merge, and keys, pointer, Space and a change of width have not been tried in a live window. Those checks come after the owner's word on the look.
+- 2026-12-23T16:54Z blocked: waits behind T642, whose look is with the owner; the candidate is drawn, and Apps has it on main's state (985fe5e3f)
+- 2026-12-26T10:02Z Reviewed the dock's folder grid (T780) for its author, which borrows this tile.
+  - To take over here from it: a name cut in the middle of its two lines, and the pictures' corner and thin line the owner settled for rows in T642.
+- 2026-12-26T10:04Z From the dock's folder grid (T780): its tiles are now 112 wide with 8 at the sides at a 48 pt icon, so 96 for a name and at least 16 between two names. Of its twelve invented names, four were cut inside a word at 96 wide, two at 112.
+  - Mine is 96 wide at that size. To try at 112 before the owner sees this grid, so that the two agree.
+- 2026-12-26T10:20Z From the dock's round (T780), agreed with the coordinator: after the owner has answered both, the tile is stated once in the library, for this grid and the folder in the dock.
+  - Iteration 2 of the dock differs from this tile in one thing: 112 wide with 8 at the sides for a 48 pt icon, where this has 96 and 4. Two names are then never closer than 16.
+- 2026-12-26T12:11Z T642 has landed, so this goes on: the grid is brought to today's main for its round with the owner. It takes from main the real cut in a name's middle (T861), and the pictures' corner and line the owner settled for rows.
+- 2026-12-26T12:14Z preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
+- 2026-12-26T12:14Z The grid is on today's main at 2566d3e36, kit/t777-grid-main, with what the owner asked for in T775's thread this morning: "The icon view needs a border/rounded corner on images like a different agent has been building for images at small size."
+  - Pictures have a 4 pt corner and the rows' thin line, at each picture's own shape.
+  - A long name is cut in its middle, over two lines, and shown whole in a tooltip.
+  - Tiles are 112, 128 and 144 pt wide at icons of 48, 64 and 96; the first is the dock folder's.
+  - Checked: types, 193 plain tests, four entries drawn in light and dark, five of the eight pictures looked at. Not tried in a live window: keys, pointer, Space, a change of width.
+  - Open for the owner, in T775's round: one shape behind a selected item, on which a folder of one ink turns black, or one behind the icon and one behind the name, where the folder keeps its color.
+- 2026-12-26T12:14Z blocked: the owner sees the grid in Files' round (T775); Apps has the new state (2566d3e36)

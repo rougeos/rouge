@@ -70,8 +70,9 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Copy)]
-enum Act {
+pub(crate) enum Act {
     Create,
+    Mkdir,
     RemoveDir,
 }
 
@@ -81,7 +82,7 @@ fn valid_name(name: &str) -> bool {
 
 /// Run one act on `name` in the directory `dir` with the user's file
 /// identity, in a thread of its own; waits at most AS_USER_BOUND.
-fn as_user(dir: &OwnedFd, name: &str, uid: u32, gid: u32, act: Act) -> std::io::Result<()> {
+pub(crate) fn as_user(dir: &OwnedFd, name: &str, uid: u32, gid: u32, act: Act) -> std::io::Result<()> {
     if uid == 0 || gid == 0 || !valid_name(name) {
         return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
     }
@@ -127,6 +128,11 @@ fn as_user_here(dir: &OwnedFd, name: &std::ffi::CStr, uid: u32, gid: u32, act: A
                 // directory, as the fsuid; it fails if anything has that
                 // name (a link is never followed).
                 if libc::ioctl(dir.as_raw_fd(), BTRFS_IOC_SUBVOL_CREATE as _, &args as *const VolArgs) != 0 {
+                    return Err(err());
+                }
+            }
+            Act::Mkdir => {
+                if libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o700) != 0 {
                     return Err(err());
                 }
             }

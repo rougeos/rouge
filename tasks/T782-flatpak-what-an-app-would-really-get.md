@@ -1,11 +1,11 @@
 ---
 id: T782
 title: Flatpak: what an app would really get here, before it is installed (for the App Store)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:14Z
+updated: 2026-12-23T16:44Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Wanted: one answer from the base for an app that is not installed, from the same
 - [x] One command prints what an app from a source would get on this machine, without installing it, in the form `flatpak info --show-permissions` has
 - [x] It gives the same lines as `flatpak info --show-permissions` once that app is installed: checked on a list of real apps in the VM tests
 - [x] What was asked for and is not given can be read from it, for the store's page
-- [ ] The apps coordinator is told, with an example
+- [x] The apps coordinator is told, with an example
 
 ## Log
 
@@ -66,3 +66,10 @@ Wanted: one answer from the base for an app that is not installed, from the same
 - 2026-12-23T15:14Z OS coordinator: read whole, and the full run on both architectures is green. Landing now.
   - The two answers are compared, byte for byte, for ten apps made for the test under four sets of rules. The task asked for real apps: the lab machine shows two or three of them after the landing.
 - 2026-12-23T15:14Z checked: It gives the same lines as `flatpak info --show-permissions` once that app is installed: checked on a list of real apps in the VM tests
+- 2026-12-23T16:44Z OS coordinator: tried on the lab PC (image of fef56bfad) with four real apps from Flathub: Calculator, Firefox, Chromium, mpv.
+  - What each would get before the install and what it gets installed are the same, line for line, and so is what is refused. 0.11 to 0.20 s each. An app that is not there: exit 1.
+  - Found: an app that declares names under its own id shows them as refused, although it holds them (seen with Firefox on the running desktop). Repaired with T527's push.
+  - Found: with a source in two installations the command asks which, on standard output. A caller names one (--user). The page is corrected with the same push.
+  - The apps coordinator is told, with an example.
+- 2026-12-23T16:44Z checked: The apps coordinator is told, with an example
+- 2026-12-23T16:44Z done

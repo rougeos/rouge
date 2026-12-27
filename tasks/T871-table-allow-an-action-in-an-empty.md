@@ -1,11 +1,11 @@
 ---
 id: T871
 title: Table — Allow an action in an empty listing
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T16:54Z
 parent: T866
 ---
 
@@ -33,3 +33,8 @@ At 680 × 360, a Files folder that failed to load needs a Retry button and a sea
   - The hosted run 51362426530 on d315f9e58 is green on arm64. The new part table-empty ran there: 29 checks pass, 0 fail, 17 s.
   - After it main was merged in, with the inline editing of T754 in the same file: one line there now has both reasons for the table to claim no keys. Types and the package's plain tests pass on the merged head; its behavior checks have not run.
   - Files' agent has the prop, how to use it, and one correction: Space presses the button, Return does not.
+- 2026-12-23T16:54Z done
+
+## Result
+
+On main with 829a6291c. Read by the coordinator: kit run 51380399829 (arm64 and macOS), desktop run 51382890128; the landed tree is the tested one.

@@ -3,11 +3,12 @@
 // the window-content colour (white, #040404 in dark; T061; divided keeps the frame's surface-1),
 // its corner concentric with the window's: the window radius less the inset, 10
 // (`rounded-window-card`), with a 0.5 px line-1 hairline (a ring, taking no room) unless a
-// preview leaves it out.
+// preview leaves it out. In the app's own window it is what the window's first size is worked out
+// from (`<Window initialContentSize>`): the element says that it is the window's content.
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
 import { OnMaterial } from "./material-context.ts";
-import { useWindowLayout, WindowCardContext, WindowChromePreviewContext } from "./window-context.ts";
+import { AppWindowContext, useWindowLayout, WindowCardContext, WindowChromePreviewContext } from "./window-context.ts";
 
 //
 // Props.
@@ -62,9 +63,10 @@ export const WindowContent: FC<WindowContentProps> = props => {
   const { isAlone = false, testID, children } = props;
   const layout = useWindowLayout();
   const preview = useContext(WindowChromePreviewContext);
+  const isInAppWindow = useContext(AppWindowContext);
   const isUnified = layout === "unified";
   return (
-    <Content role="none" $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID}>
+    <Content role="none" isWindowContent={isInAppWindow} $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID}>
       <WindowCardContext.Provider value={isUnified}>
         <OnMaterial.Provider value={false}>{children}</OnMaterial.Provider>
       </WindowCardContext.Provider>

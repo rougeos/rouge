@@ -8,6 +8,7 @@
 // entry is idle, take a picture of `canvas-frame`, switch the appearance, take another, press
 // `snap-next`. On macOS the renderer's own offscreen host replaces sway (no window either).
 import { build } from "esbuild";
+import { interfaceLine } from "@rouge-kit/cli/interface-line";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -44,7 +45,7 @@ async function bundleCanvas(folders, outfile) {
     jsxImportSource: "@rouge-kit/react",
     define: { "process.env.NODE_ENV": '"production"' },
     external: ["bun:sqlite", "bun:jsc", "node:*"],
-    banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+    banner: { js: interfaceLine() + "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     // The workspace's packages, at the repository's root (beside kit/), for entries outside it.
     nodePaths: [join(dirname(KIT), "node_modules")],
     plugins: [

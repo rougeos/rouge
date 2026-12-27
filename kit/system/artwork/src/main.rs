@@ -4,5 +4,5 @@ use std::path::Path;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    kit_artwork::run(kit_artwork::Outside { decoder: Path::new("/usr/libexec/rouge/picture-helper").into(), group_of: kit_artwork::group_of })
+    kit_artwork::run(kit_artwork::Outside { decoder: Path::new("/usr/libexec/rouge/picture-helper").into(), group_of: kit_artwork::process::group_of })
 }

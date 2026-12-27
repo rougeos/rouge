@@ -1,8 +1,10 @@
 # Now playing: the picture of what is playing
 
-Status: a design for T677. Two outside readers have read its first form, and this one holds what the
-framework's coordinator took from them on 2026-12-23. The first step is built
-([The order of building](#the-order-of-building)); the second is not.
+**State: partly built** (T677). The first step is built, and its place in the image is T882's; the
+second is not ([The order of building](#the-order-of-building)).
+
+Two outside readers have read its first form, and this one holds what the
+framework's coordinator took from them on 2026-12-23.
 
 **To check** marks what comes from public documentation or from memory and has not been tried on
 our image.
@@ -54,10 +56,12 @@ the decoder's process together, whatever either does:
 
 - **Time:** 5 seconds, held by the program, so that the usual end is an answer; and by the unit a
   second later (`RuntimeMaxSec`), which ends everything in it, a decoder that hangs included.
-- **Memory:** one limit for the unit, the decoder within it. To be measured with an AVIF of 4,096
-  pixels a side: one of 24 megapixels took 243 MB at its peak.
+- **Memory and tasks:** one limit for the unit, the decoder within it: 768 MB and 128 tasks. The
+  largest picture, 4,096 pixels a side, took 553 MB and 35 tasks (measured by the base, T882).
 - **Number:** two connections at most (`MaxConnections`), and a request that has not come whole
-  within a second is dropped. The player helper has one run at a time and waits for its end.
+  within a second is dropped. A third connection is closed at once, but for a burst: while the
+  socket pauses, it waits up to a second first, and longer behind many others (12 seconds behind
+  300). The player helper has one run at a time and waits for its end.
 - **A burst never breaks the socket.** By default, too many starts put a socket into a failure that
   lasts until it is restarted: no artwork ever again. The polling limit is set below that one,
   since it only pauses the socket (`PollLimitBurst`, `TriggerLimitBurst`).
@@ -66,17 +70,26 @@ the decoder's process together, whatever either does:
 - No new privileges, few tasks.
 
 A request no longer wanted is canceled by closing the connection. The program watches for that the
-whole time and ends the web client and the decoder at once.
+whole time and ends the web client and the decoder at once. Closing only the writing side cancels
+too, so a caller keeps it open until it has the answer.
 
-**The unit confines little, so the program confines itself.** Two kinds of restriction cannot be
-used on the unit:
+**The unit confines little, so the program confines itself.** What stops the pictures, or may, stays
+out of the unit. The base tried each line alone on the image's own service manager, with a sandboxed
+app's picture inside its message and in its files (T882; aarch64, in a container, not yet in a booted
+machine).
 
-- `RestrictNamespaces` or a system-call filter: in such a unit the image's picture library was seen
-  to decode with no confinement and to say so only on its error output (T640). The decoding helper
-  asks for its sandbox by name and gives an error without it.
-- Anything that makes a mount namespace (`PrivateTmp`, `ProtectHome`, `ProtectSystem`): in an
-  account's service manager it puts the program in a user namespace of its own, from which it can
-  no longer read in `/proc` who the player is (met in T657).
+- **Every picture stopped:** a system-call filter, `RestrictNamespaces`, `ProtectHome=yes` and
+  `ProtectKernelTunables`. With one of the first two the image's picture library was once seen to
+  decode with no confinement and to say so only on its error output (T640). The decoding helper asks
+  for its sandbox by name and gives an error without it.
+- **Both pictures still came:** `PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `PrivateUsers`,
+  `ProtectSystem=strict`, `ProtectHome=read-only`, `ProtectControlGroups` and `ProtectProc=invisible`.
+  - Most of them make a mount namespace, which in an account's service manager brings a user namespace
+    too. From there most of another process in `/proc` is closed (met in T657), but not its control
+    group, which is all that today's program reads of a player. A later step that reads more would not
+    survive it.
+  - They stay out until one is shown to be worth having. `PrivateNetwork` stays out for good: this
+    program opens the connection to a web address (step 2).
 
 ### Three processes in one run
 
@@ -123,7 +136,14 @@ not those of what it says now, the answer is `changed`, before anything is opene
 song's picture was shown and kept with another's. A file is held to it a second time, once its picture
 is decoded, since a player can keep one file and write each song's picture into it. One written long
 before the player says its song is not caught. Both sides make it with one function, of a
-published algorithm with no key, since they are two processes and may be of two builds.
+published algorithm with no key, since they are two processes and may be of two builds. The song is
+its id, title, artists, album and address (`xesam:url`): a player with files that have no title can give
+one id to all of them. Of a text its length and its first 4096 bytes count, and of a list its length and
+its first 64.
+
+What this promises is for the song: a picture shown is one that was asked for that song. It is not
+always that of the address the player names now. When the same song gets a new address and that one
+gives no picture, the old one stays.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves
@@ -131,7 +151,9 @@ nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-
 which an app cannot leave. The number in it names the running instance, and its rights are in
 `$XDG_RUNTIME_DIR/.flatpak/<instance>/info`, as they are after the image's permission ceiling: the
 network is `shared=network;` there. The app cannot reach that file. The folder's `pid` file must name
-a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) An app's id is never taken
+a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) A browser may run a second
+instance of itself for its own sandboxed parts, with a scope of its own and no proxy: the player's
+proxy is in the first, which passes all of the above (seen with Chromium, the same day). An app's id is never taken
 from what the player says of itself: one browser gives another name there.
 
 | The player | May name |
@@ -157,17 +179,19 @@ At most 4 KB of text, but for `data:`. Whatever is not listed is "no picture": o
 ### `file:`
 
 The folders of a sandboxed app: its own `/tmp` (outside, `$XDG_RUNTIME_DIR/.flatpak/<app id>/tmp`),
-its data folder (`~/apps/<app id>/data`), and `$XDG_RUNTIME_DIR/app/<app id>`. The first is
+its `data`, `cache` and `tmp` in `~/apps/<app id>`, and `$XDG_RUNTIME_DIR/app/<app id>`. The first is
 shared by the app's running instances, and stays after they end. The path the player
 names, as it sees it, is turned into one of these; the app id is a single name in it, never `.` or
-`..`. Two browsers were seen to use the first two: each writes a page's picture to a file of its
-own and names that, so a page does not choose the path.
+`..`. Two browsers were seen to write a page's picture to a file of their own and name that, so a
+page does not choose the path: one in its `/tmp`, one in its `data` (T680). `cache` and `tmp`, which
+the app's `TMPDIR` names (T756), are as much its own, and other players may write there.
 
 1. **To the folder.** Every step from a root the app cannot write (`$HOME`, `$XDG_RUNTIME_DIR`) is
    taken with no link followed (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), and each must be a
-   directory of the account. An app that can write its own `~/apps/<app id>` could otherwise put a
-   link in the place of `data` that means nothing inside its sandbox and names a person's folder
-   outside.
+   directory of the account. So is the folder started from, except that `$HOME` may be root's, as on the
+   system's image, where nobody but root can then change what is in its place. An app that can
+   write its own `~/apps/<app id>` could otherwise put a link in the place of `data` that means
+   nothing inside its sandbox and names a person's folder outside.
 2. **Beneath it**, with `RESOLVE_BENEATH`, no link, and no other mount (`RESOLVE_NO_XDEV`), to a
    descriptor that opens nothing (`O_PATH`).
 3. **What it is** is read from that descriptor: a regular file of the account. Only then is that
@@ -234,18 +258,20 @@ number in both sources, so that a picture is never shown with another song. And:
 - **A new track, or a new address for the same track.** The same track at the same address is not
   asked again.
 - **One at a time.** A newer request cancels the one running; one waits at most, the latest.
-- **For each player:** three starts at once, then one a second; and ten for one track.
-- **For all players together:** 30 starts in any minute, canceled ones and second tries counted. A
-  player that changes its track every second, or takes a new name on the bus, spends this one.
-  Nothing has to be reset: the next start is allowed when the oldest is a minute old, and it is the
-  latest request that is then served.
+- **For each player:** three starts at once, then one a second; ten for one track; and 20 places,
+  which come back one every three seconds. So no player alone keeps another's picture waiting, and
+  whoever skips through a long list has the last song's picture within three seconds of stopping.
+- **For all players together:** 30 places, which come back one every two seconds, canceled starts and
+  second tries counted: 30 a minute in the long run, 60 in the first at most. A player that takes a
+  new name on the bus each time spends these. Nothing has to be reset, and it is the latest request
+  that has the next place.
 - **What is right stays.** While the track is the same, its picture stays until another has come,
   and an address that gives nothing takes nothing away.
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
   was lost, it is dropped. If the player said another song to the program, there is none, it counts
   in the limits, and the player's word of its change is the next request. With no such word in a
-  second, the player is read whole and asked once more, and what it says then is shown: some leave
-  out of a signal what they answer when read. The next mismatch is final, until the player itself
+  second, the player is read again and asked once more, and what it says then is shown: some go on
+  with no signal. The next mismatch is final, until the player itself
   says another song.
 - **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
   starts, so a new address for the same track is the usual case, not a rare one. A file that is not
@@ -340,4 +366,4 @@ usual ones have after the permission ceiling.
   request held to every rule here, the lookup's included.
 - Not covered: a picture handed over through the document portal; a file named by a player of the
   image's own, which runs as `app-<id>.service` and not in a sandbox. Such a player sends its
-  picture inside the message, or its folder (`$XDG_RUNTIME_DIR/app-tmp/<unit>`) is added here.
+  picture inside the message, or its folder is added here: `~/apps/<id>/tmp` since T756.

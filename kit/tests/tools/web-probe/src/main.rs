@@ -6,9 +6,13 @@
 //!
 //!   web-probe show [URL]       the browser-like scene, kept open (KIT_PROBE_SECONDS, default 60)
 //!   web-probe measure          the measurements, then quit
+//!   web-probe memory           the processes' memory with 1, 5 and 30 pages open
+//!   web-probe reading          one page over the whole window at 60 and at 120 pictures a second:
+//!                              what the engine hands over, and what each frame costs (run-linux.py)
 //!
 //! Needs the engine's environment (KIT_CEF_DIR, KIT_WEB_HELPER: crates/web-cef). KIT_INSPECT
 //! serves the inspect interface; snapshots go to KIT_PROBE_OUT (default ./probe-out).
+//! KIT_PROBE_COMPOSITOR names our compositor's control socket, for pictures of the screen too.
 
 mod pages;
 mod sys;
@@ -34,6 +38,10 @@ fn backend() -> &'static kit_backend_rune::RuneBackend {
 #[derive(Default)]
 struct Log {
     presents: VecDeque<(Instant, Layer, u32, u32)>,
+    /// What the main picture's frames were, how many of each.
+    kinds: std::collections::BTreeMap<String, u32>,
+    /// The file behind each of the main picture's dmabuf frames, in order: the producer's pool.
+    buffers: Vec<u64>,
     events: Vec<(Instant, WebEvent)>,
     cursors: Vec<ks::Cursor>,
 }
@@ -49,6 +57,11 @@ impl SurfaceHost for Tap {
         {
             let mut l = self.log.0.lock().unwrap();
             l.presents.push_back((now, layer, frame.width, frame.height));
+            if layer == Layer::Main {
+                let (kind, buffer) = described(&frame);
+                *l.kinds.entry(kind).or_default() += 1;
+                l.buffers.extend(buffer);
+            }
             if l.presents.len() > 20000 {
                 l.presents.pop_front();
             }
@@ -77,11 +90,37 @@ impl SurfaceHost for Tap {
     }
 }
 
+/// A frame's kind in words, and for a dmabuf the number of the file behind its first plane.
+fn described(frame: &Frame<'_>) -> (String, Option<u64>) {
+    let size = format!("{}x{}", frame.width, frame.height);
+    match frame.handle {
+        ks::FrameHandle::IoSurface(_) => (format!("IOSurface {size}"), None),
+        ks::FrameHandle::Bgra { .. } => (format!("memory (drawn by the processor or read back) {size}"), None),
+        ks::FrameHandle::Dmabuf { fourcc, modifier, planes } => {
+            let name: String = fourcc.to_le_bytes().iter().map(|b| *b as char).collect();
+            let file = planes.first().and_then(|p| std::fs::metadata(format!("/proc/self/fd/{}", p.fd)).ok());
+            #[cfg(unix)]
+            let file = file.map(|m| std::os::unix::fs::MetadataExt::ino(&m));
+            (format!("dmabuf {name} modifier {modifier:#018x}, {} plane(s), {size}", planes.len()), file)
+        }
+    }
+}
+
+/// The fewest frames between two uses of one buffer: 1 would be the buffer we are showing,
+/// written into at once.
+fn soonest_reuse(buffers: &[u64]) -> Option<usize> {
+    let mut last = std::collections::HashMap::new();
+    buffers.iter().enumerate().filter_map(|(i, b)| last.insert(*b, i).map(|j| i - j)).min()
+}
+
 struct Probe {
     engine: Arc<dyn WebEngine>,
+    #[allow(clippy::type_complexity, reason = "a measuring tool's own list")]
     views: Vec<(String, Arc<dyn WebView>, Arc<(Mutex<Log>, Condvar)>, Arc<RuneSurface>)>,
     seq: u64,
     next_id: u32,
+    /// The pictures a second asked of the engine (0: the engine's own, 60).
+    rate: u32,
     pages: std::path::PathBuf,
     out: std::path::PathBuf,
     started: Instant,
@@ -114,7 +153,7 @@ impl Probe {
             l2.0.lock().unwrap().events.push((Instant::now(), e));
             l2.1.notify_all();
         });
-        let view = self.engine.create(tap, ViewOptions { url: url.into(), transparent, frame_rate: 0 }, events).expect("view");
+        let view = self.engine.create(tap, ViewOptions { url: url.into(), transparent, frame_rate: self.rate }, events).expect("view");
         self.views.push((name.into(), view, log, kit_backend_rune::surface::get(name)));
         self.views.len() - 1
     }
@@ -157,6 +196,12 @@ impl Probe {
     }
 
     fn snapshot(&self, name: &str) {
+        if let Ok(sock) = std::env::var("KIT_PROBE_COMPOSITOR") {
+            match sys::compositor_picture(&sock, &self.out.join(format!("{name}-screen.png"))) {
+                Ok(()) => println!("screen {name}: saved"),
+                Err(e) => println!("screen {name}: {e}"),
+            }
+        }
         let Ok(sock) = std::env::var("KIT_INSPECT") else { return };
         let path = self.out.join(format!("{name}.png"));
         match sys::inspect(&sock, &json!({"op": "snapshot", "path": path.to_string_lossy()})) {
@@ -218,7 +263,7 @@ fn p95(v: &mut [f64]) -> f64 {
     v[((v.len() as f64) * 0.95).floor().min(v.len() as f64 - 1.0) as usize]
 }
 
-fn summary(name: &str, v: &mut Vec<f64>) {
+fn summary(name: &str, v: &mut [f64]) {
     println!("{name}: n={} median={:.2} p95={:.2} ms", v.len(), median(v), p95(v));
 }
 
@@ -232,8 +277,15 @@ fn measure(p: &mut Probe) {
     let v = p.open("page", &url(p, "chart"), true);
     let cold = p.first_frame_ms(v, Duration::from_secs(30));
     println!("cold first frame: {cold:?} ms (view created {:.1} ms after the window was ready)", ms(t0 - p.started));
-    let side = p.open("page2", "https://en.wikipedia.org/wiki/Web_browser", false);
-    println!("warm first frame (second view, network page): {:?} ms", p.first_frame_ms(side, Duration::from_secs(30)));
+    let side = p.open("page2", &url(p, "heavy"), false);
+    println!("warm first frame (second view, the heavy page): {:?} ms", p.first_frame_ms(side, Duration::from_secs(30)));
+    // The window is drawn some time after the engine's first frame (a renderer on the processor
+    // takes its time to start): wait for it to have drawn one, then for that to be on screen.
+    let end = Instant::now() + Duration::from_secs(20);
+    while p.views[v].3.take_stats().to_submit_ms.is_empty() && Instant::now() < end {
+        p.inject(v, Input::PointerMove { x: 1.0, y: 1.0, mods: ks::Mods::default() });
+        std::thread::sleep(Duration::from_millis(100));
+    }
     std::thread::sleep(Duration::from_millis(1500));
     p.snapshot("chart");
     for (t, e) in p.log(v).0.lock().unwrap().events.iter().take(8) {
@@ -293,7 +345,7 @@ fn measure(p: &mut Probe) {
     p.views[side].3.inject_layout(380.0, 836.0, 2.0);
     let t = Instant::now();
     p.wait(side, Duration::from_secs(3), |l| l.presents.iter().any(|(x, ly, w, _)| *x > t && *ly == Layer::Main && *w == 760));
-    let got = p.log(side).0.lock().unwrap().presents.iter().filter(|(x, ly, ..)| *x > t && *ly == Layer::Main).map(|(_, _, w, h)| (*w, *h)).last();
+    let got = p.log(side).0.lock().unwrap().presents.iter().filter(|(x, ly, ..)| *x > t && *ly == Layer::Main).map(|(_, _, w, h)| (*w, *h)).next_back();
     println!("scale 2: asked 380x836 points, frame {got:?} pixels after {:.0} ms", ms(Instant::now() - t));
     p.views[side].3.inject_layout(380.0, 836.0, 1.0);
     p.snapshot("after-resize");
@@ -383,7 +435,7 @@ fn measure(p: &mut Probe) {
     p.inject(v, Input::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy: 0.0, precise: true, phase: ks::WheelPhase::Began, mods });
     while s0.elapsed() < Duration::from_secs(3) {
         k += 1;
-        let dy = if (k / 90) % 2 == 0 { -6.0 } else { 6.0 };
+        let dy = if (k / 90).is_multiple_of(2) { -6.0 } else { 6.0 };
         p.inject(v, Input::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy, precise: true, phase: ks::WheelPhase::Moved, mods });
         std::thread::sleep(Duration::from_millis(16));
     }
@@ -425,6 +477,107 @@ fn measure(p: &mut Probe) {
     }
 }
 
+fn reading(p: &mut Probe) {
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    let secs: u64 = std::env::var("KIT_PROBE_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
+    p.submit(json!([
+        ["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0],
+        ["c", 2, "surface", {"id": "page", "source": "page", "tw": {"w": "full", "h": "full"}}], ["a", 1, 2, 0]
+    ]));
+    let rates: Vec<u32> = std::env::var("KIT_PROBE_RATES").ok().map(|s| s.split(',').filter_map(|r| r.parse().ok()).collect()).unwrap_or_else(|| vec![60, 120]);
+    for rate in rates {
+        println!("== {rate} pictures a second asked of the engine");
+        p.rate = rate;
+        let v = p.open("page", &url(p, "moving"), false);
+        let Some(first) = p.first_frame_ms(v, Duration::from_secs(20)) else {
+            println!("NO FRAME in 20 s");
+            p.views[v].1.close();
+            continue;
+        };
+        println!("first frame after {first:.0} ms");
+        std::thread::sleep(Duration::from_secs(3));
+        let _ = p.views[v].3.take_stats();
+        {
+            let mut l = p.log(v).0.lock().unwrap();
+            l.kinds.clear();
+            l.buffers.clear();
+        }
+        let imports = || kit_backend_rune::surface::DMABUF_IMPORTS.load(std::sync::atomic::Ordering::Relaxed);
+        let before = imports();
+        let cpu0 = sys::cpu_tree();
+        std::thread::sleep(Duration::from_secs(secs));
+        let cpu1 = sys::cpu_tree();
+        let mut st = p.views[v].3.take_stats();
+        {
+            let l = p.log(v).0.lock().unwrap();
+            let frames: u32 = l.kinds.values().sum();
+            println!("moving page: {:.1} frames a second from the engine", f64::from(frames) / secs as f64);
+            println!("  dmabufs new to us: {} in all, {} of them while these {frames} frames came", imports(), imports() - before);
+            for (kind, n) in &l.kinds {
+                println!("  {n} x {kind}");
+            }
+            if !l.buffers.is_empty() {
+                let pool: std::collections::BTreeSet<_> = l.buffers.iter().collect();
+                println!("  buffers in the engine's pool: {}; soonest reuse of one: {:?} frames later", pool.len(), soonest_reuse(&l.buffers));
+            }
+            let rates: Vec<&String> = l.events.iter().filter_map(|(_, e)| if let WebEvent::Title(s) = e { s.starts_with("fps:").then_some(s) } else { None }).collect();
+            println!("  page's own animation frames: {:?}", &rates[rates.len().saturating_sub(4)..]);
+        }
+        println!("  frames the window drew: {}", st.to_submit_ms.len());
+        summary("  time in present()", &mut st.present_ms);
+        summary("  engine's frame to our submit", &mut st.to_submit_ms);
+        summary("  engine's frame to the card done", &mut st.to_complete_ms);
+        sys::print_cpu("  CPU", &cpu0, &cpu1, secs as f64);
+        println!("  memory: {}", sys::footprint_tree());
+        // The pointer's way: a wheel notch to the first frame after the page said it scrolled.
+        p.views[v].1.navigate(&url(p, "input"));
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut lat = Vec::new();
+        for i in 0..30 {
+            let dy = if i < 15 { -40.0 } else { 40.0 };
+            let t = Instant::now();
+            p.inject(v, Input::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy, precise: false, phase: ks::WheelPhase::Moved, mods: ks::Mods::default() });
+            if let Some(f) = p.present_after(v, t, Duration::from_secs(1)) {
+                lat.push(ms(f - t));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        summary("  wheel to the engine's next frame", &mut lat);
+        p.views[v].1.close();
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The memory of all our processes with 1, 5 and 30 pages open, a browser's tabs: all of them
+/// shown (a hidden page is not yet told to the engine).
+fn memory(p: &mut Probe) {
+    for page in ["small", "heavy"] {
+        println!("== {page} page");
+        let mut opened = Vec::new();
+        for n in 1..=30 {
+            let name = format!("{page}{n}");
+            let id = p.id();
+            p.submit(json!([["c", id, "surface", {"id": name, "source": name, "tw": {"abs": [20 * (n % 10), 20 * (n / 10)], "w": 640, "h": 480}}], ["a", 1, id, 0]]));
+            let i = p.open(&name, &url(p, page), false);
+            opened.push((i, id));
+            if p.first_frame_ms(i, Duration::from_secs(30)).is_none() {
+                println!("  view {n}: NO FRAME in 30 s");
+            }
+            p.title_since(i, Instant::now() - Duration::from_secs(60), page, Duration::from_secs(30));
+            if [1, 5, 30].contains(&n) {
+                std::thread::sleep(Duration::from_secs(5));
+                println!("  {n} pages: {}", sys::footprint_tree());
+            }
+        }
+        for (i, id) in opened {
+            p.views[i].1.close();
+            p.submit(json!([["d", 1, id]]));
+            backend().drop_surface(&p.views[i].0);
+        }
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+
 fn show(p: &mut Probe, first: &str) {
     let v = p.open("page", first, false);
     let side = p.open("page2", &url(p, "chart"), true);
@@ -453,10 +606,19 @@ fn main() {
         let post = backend().post_ui().expect("post_ui");
         let data_dir = out.join("profile").to_string_lossy().to_string();
         let engine: Arc<dyn WebEngine> = kit_web_cef::engine(EngineConfig { post_ui: post, data_dir });
-        let mut p = Probe { engine: engine.clone(), views: Vec::new(), seq: 0, next_id: 0, pages: pages_dir, out, started };
-        scene(&mut p);
+        let mut p = Probe { engine: engine.clone(), views: Vec::new(), seq: 0, next_id: 0, rate: 0, pages: pages_dir, out, started };
+        match mode.as_str() {
+            "reading" => {}
+            "memory" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
+            _ => scene(&mut p),
+        }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode.as_str() {
             "measure" => measure(&mut p),
+            "reading" => reading(&mut p),
+            "memory" => {
+                p.next_id = 100;
+                memory(&mut p)
+            }
             _ => {
                 let u = first.unwrap_or_else(|| url(&p, "input"));
                 show(&mut p, &u)
@@ -474,10 +636,13 @@ fn main() {
         }
         backend().quit();
     });
+    // The window's size in points, `WxH`.
+    let window = std::env::var("KIT_PROBE_WINDOW").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
+    let (width, height) = window.unwrap_or((1280.0, 860.0));
     let spec = WindowSpec {
         title: "web-probe".into(),
-        width: 1280.0,
-        height: 860.0,
+        width,
+        height,
         inspect: std::env::var("KIT_INSPECT").ok(),
         backend_args: vec!["--inspect-background".into()],
         ..Default::default()

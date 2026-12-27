@@ -9,7 +9,9 @@
 //!
 //! What a sandbox says is taken as said: a program that can make a context
 //! is not in a sandbox, and so could connect as itself. A context therefore
-//! only ever takes from what a client may do, and never gives.
+//! takes from what a client may do and gives nothing, but for one thing: the
+//! first window of the app that the shell is opening has the keyboard by the
+//! context's id (docs/activation.md, "An app that shows no token").
 //!
 //! The protocol's code is ours and not Smithay's: that one hands on a source
 //! that takes the connections itself, and all of ours are taken in one way

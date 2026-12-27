@@ -38,6 +38,9 @@ build did not run, they draw the English as written.
 
 ## The part of MessageFormat 2 that is supported
 
+The Rust side, [`crates/intl`](../../crates/intl/README.md), reads and formats the same: both run
+the cases of `crates/intl/tests/cases.json`.
+
 Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the build writes it from
 `<Tr>` and `t`, and translators and agents read and fill it. This implementation is our own
 (D95), and reads and writes this subset:
@@ -60,6 +63,9 @@ Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the buil
   variant, each separated by one space.
 - English's plural rules and number formatting (CLDR's, through the platform's `Intl`), and the
   pseudo-language.
+- Values are inert: a text is put in as it is, never read as a message or a tag. The characters that
+  open or close a direction are taken out of it, and where right-to-left text is involved each of
+  its lines stands in an isolate (U+2068, U+2069).
 - A value that is missing shows as `{$name}`, and a choice on it takes the `*` variant, as MF2's
   fallback has it.
 
@@ -69,7 +75,8 @@ Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the buil
 - Any other function: `:date`, `:time`, `:datetime`, `:currency`, `:percent`, `:unit`, custom
   ones (`:kit:relative` and its siblings come with formatting in the core, stage 3).
 - A function with no value before it (`{:integer}`).
-- An option whose value is a variable (`{$n :number minimumFractionDigits=$digits}`).
+- Any other option of a function (`{$n :number minimumFractionDigits=2}`), so that none is read and
+  then not followed.
+- An option whose value is a variable (`{$n :number select=$kind}`).
 - Options on markup, and attributes (`@name=value`) anywhere.
-- Bidirectional isolation and the other text-direction marks (with right-to-left, later).
 - Other languages' rules and catalogs (stage 4).

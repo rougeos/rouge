@@ -17,12 +17,15 @@ use kit_core::tree::Node;
 use rune::{Drag, Live, Phase};
 use serde_json::{Value, json};
 
+use crate::host::Slot;
 use crate::live::shared;
 
 struct Element {
     declared: Draggable,
     key: String,
     parent: NodeId,
+    /// The window or the surface that draws it.
+    slot: Option<Slot>,
     offset: Live<[f32; 2]>,
     dragging: Dragging,
     is_rtl: bool,
@@ -58,6 +61,7 @@ pub(crate) fn declared(id: NodeId, node: Option<&Node>) {
         declared: Draggable::default(),
         key: String::new(),
         parent: node.parent,
+        slot: None,
         offset: shared().offset(id),
         dragging: Dragging::default(),
         is_rtl: false,
@@ -76,12 +80,13 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
     }
 }
 
-/// The element is built, in `parent`: the offset it is drawn at. Not smoothed: it is where the
+/// The element is built in `slot`, in `parent`: the offset it is drawn at. Not smoothed: it is where the
 /// pointer is. None in a picture's tree, where nothing is dragged.
-pub(crate) fn built(id: NodeId, parent: NodeId) -> Option<Live<[f32; 2]>> {
+pub(crate) fn built(slot: Slot, id: NodeId, parent: NodeId) -> Option<Live<[f32; 2]>> {
     let mut all = elements();
     let e = all.get_mut(&id)?;
     e.parent = parent;
+    e.slot = Some(slot);
     Some(e.offset.clone())
 }
 
@@ -124,9 +129,10 @@ pub(crate) fn answered(n: u64) {
     }
 }
 
-/// What the inspect interface's `drawn` adds for a draggable element (by `id` or key).
-pub(crate) fn dragging(key: &str) -> Option<Value> {
+/// What the inspect interface's `drawn` adds for a draggable element (by `id` or key), in the window
+/// `slot` when one is given: another window may have one of the same name.
+pub(crate) fn dragging(key: &str, slot: Option<Slot>) -> Option<Value> {
     let all = elements();
-    let e = all.values().find(|e| e.key == key)?;
+    let e = all.values().find(|e| e.key == key && (slot.is_none() || e.slot == slot))?;
     Some(json!({ "offset": e.offset.get(), "held": e.dragging.is_held() }))
 }

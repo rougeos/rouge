@@ -25,10 +25,12 @@ From that root, with `DESTDIR` set to the staging root, run this offline.
   app=${DESTDIR:?}/usr/lib/rouge/apps/files
   install -Dm644 package.json "$app/package.json"
   install -Dm644 dist/app.mjs "$app/dist/app.mjs"
+  node -p 'require("./package.json").kit.id' > "$app/app-id"
 )
 ```
 
-Those two files are the complete app directory. Files adds no external
+The launcher reads `app-id` to provision this app’s own folders. These
+three files are the complete app directory. Files adds no external
 npm or Cargo packages. The bundle uses the workspace’s React, React
 Reconciler and Scheduler. Kit supplies their licenses, the shared fonts
 and the runtime. Keep [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
@@ -49,10 +51,24 @@ The desktop entry, user unit and manual start all read those defaults.
 
 - Read and watch directory listings under `$HOME/user`, including hidden
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
-  directories without following links. Files does not read file contents.
-- Create `$HOME/apps/com.rougeos.Files/data` privately (0700). Read and
-  write `windows.sqlite` and its WAL and shared-memory sidecars there
-  via Node’s SQLite support.
+  directories without following links. For image thumbnails, Files opens
+  regular files from the listing and passes their handles to the
+  [picture helper](../../os/docs/picture-helper.md) through Kit.
+  JPEG, PNG, AVIF and SVG use the 16 point icon slot in List. The rows
+  appear before decoding. Two background slots serve all listings.
+  If the helper cannot read an image, the file icon stays in place.
+  The browser keeps these thumbnails in memory.
+- The launcher must provide a private data folder (0700) for this app ID.
+  Files opens `windows.sqlite` through Kit’s `LiveDb` in `appFolders().data`.
+  Kit manages the write-ahead log and its index. Keep all database access
+  in the app process on that interface. Opening and closing the file
+  separately, even for a checksum, can release SQLite’s process locks.
+  The installed database stays in
+  `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each
+  need their own folder. Files stops at startup if it has none.
+  From a checkout, use `kit-react dev` for automatic provisioning under
+  the development ID. A direct `kit-react start` needs `XDG_DATA_HOME`
+  set to an existing data folder for the declared ID.
 - Kit owns `com.rougeos.Files` on the session bus for this process. The app
   needs no extra base service, network connection or privileged helper.
   Activating an open window leaves its selection intact. Activation
@@ -66,42 +82,108 @@ The desktop entry, user unit and manual start all read those defaults.
   gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
   regular files before delivery. Files still checks the location and
   readability itself and declines multiple paths, links and `..` steps.
-- Closing the window retires only its key. The process keeps the watched
-  listing cache alive. Session end preserves any open window’s state.
+- Closing a browser retires its key and leaves the folder cache running.
+  Quitting or ending the session keeps the saved rows for open browsers.
 
-## Restoring a selection
+## Restoring a window
 
-The v2 window store keeps the exact selected keys, folder and sort order.
-A saved name can only become a highlight after checking the identity of
+Every new browser gets a fresh `window_key` in `windows.sqlite`. The
+row holds the folder, sort direction, exact selected keys, view, sidebar
+state and window size. A new browser copies the last focused browser’s
+view and preferred sidebar width. The first defaults are List and 200
+points. Restoring a saved browser instead keeps its own choices. Opening
+a row in the background does not count as focus.
+
+The store supports all three view names. The installed browser still
+draws List and opens one browser window.
+
+When a window closes explicitly, Files records its desktop placement ID
+and deletes its row in one transaction. The first new window may reuse
+that ID if no open or saved window holds it. The desktop can then place
+the new window where the old one was. Activation still opens Home and
+an Open request still shows the requested folder. Callbacks from the old
+window have only its retired key.
+
+Files supplies the placement ID on the first frame. Restoring an open
+window after a session restart also needs the desktop to return that ID
+and Files to match it to the saved key (T426, T1684).
+
+During a visit, a refresh or a trip Back or Forward keeps a highlight
+when the exact name and kind still match. A save that replaces a regular
+file with another can keep the highlight. Actions must check the item
+again before using it.
+
+After a restart, restoring a highlight requires checking the identity of
 its parent and the entry in that folder. An unavailable folder retains its
 saved state. An unavailable entry or a replacement stays unselected.
-Files accepts Kit’s `identifyEntries` as an injected query. It compares
-the entire opaque identity and exact name. The launcher still awaits
-the native operation. Without it Files restores the folder and order
-with no highlights.
+Linux startup uses Kit’s `identifyEntries` to capture and compare opaque
+identities in one batch per selection. If the volume cannot supply them,
+or the app quits before capture finishes, the folder and sort order can
+still return without a highlight.
 
-The upgrade adds a nullable proof column and a trigger in one transaction.
-Older rows retain their keys without proof. An existing v1 connection can
-still update a row. Changing the folder or ordered keys clears any proof
-or pending capture, even if the old values later return. Sorting alone
-preserves it. A positional v1 insert fails after upgrade. New inserts name
-their columns, and v2 writers check the schema in each write transaction.
+The [window store](src/windowState.ts) upgrades older databases to
+version 7 in one transaction.
+
+| Version | What happens to an existing window |
+| --- | --- |
+| 2 | Its keys survive. Until Files has evidence of the original selection, no saved name is highlighted. |
+| 3 | The sidebar starts visible with a saved width of 200 points. |
+| 4 | The window uses the manifest size until a resize is saved for its key. |
+| 5 | The transfer queue gains a separate table for requests, claims, progress and results. Existing windows keep their state. |
+| 6 | Existing rows continue to use their window key as the placement ID. A new row may inherit the last closed placement. |
+| 7 | Existing rows keep their sidebar widths and start in List. Focus identifies the browser whose choices a new window inherits. Closing it retains just those choices. |
+
+An already open v1 connection can still update a row. A trigger clears
+an old selection proof or pending capture if the folder or ordered keys
+change, even if the old values later return. Sorting alone preserves it.
+A positional v1 insert fails after upgrade. New inserts name their columns.
+The store refuses a newer schema on open. Window and transfer writes
+[check the schema version](src/writeFilesDb.ts) under the write lock
+before changing any rows.
+
+## Show in Files
+
+Kit’s [Show in Files request](../../kit/docs/proposals/show-in-files.md)
+carries the exact names and the identities measured for both the folder
+and the entry. Files checks them against the current listing before
+changing the browser. If either item changed, the request leaves the
+current search and selection alone.
+
+A match clears the filter and reveals the selected row. Files answers
+`shown` only after Kit reports a frame for that window and Files
+confirms the same visit and listing. Back returns to the previous
+search. The installed Settings action needs its own check (T802).
+
+## Transfer status
+
+The transfer queue shares the window database. A reader sees progress
+and results only after the write commits. A request left by another
+session can still be in progress. Files retains both locations but
+does not start the work again, report a live speed or offer controls
+for that request. The transfer window design is separate (T797).
 
 ## Session activation
 
-From the prepared `apps/files` directory, generate the three files for
-T519 with `OUT` set to an empty staging directory.
+From the prepared `apps/files` directory, generate the session files
+and the icon for T519 with `OUT` set to an empty staging directory.
 
 ```sh
 node ../../kit/packages/cli/node/cli.mjs service-files --installed /usr/lib/rouge/apps/files --out "$OUT"
 ```
 
-Install `applications/com.rougeos.Files.desktop` and
-`dbus-1/services/com.rougeos.Files.service` under `/usr/share`, and
+Install `applications/com.rougeos.Files.desktop`,
+`dbus-1/services/com.rougeos.Files.service` and
+`icons/hicolor/scalable/apps/com.rougeos.Files.svg` under `/usr/share`, and
 `systemd/user/app-com.rougeos.Files.service` under `/usr/lib`. The
-desktop entry passes paths with `--files %F`. The user unit starts Files
-in `app.slice` with `--windowless --from-bus`. Include the
-ID in the system app list. Install the generated files unchanged.
+desktop entry passes paths with `--files %F`. Keep the generated fields
+unchanged. Files accepts folders in Home, so the entry keeps
+`DBusActivatable=true`. Kit versions with T1315 also set
+`X-Rouge-OnBus=true` for the desktop launcher.
+
+Include the ID in the system app list. The [Files element](../../os/elements/apps/files.bst)
+links the user unit into `graphical-session.target.wants` to start Files at
+sign-in. It runs in `app.slice` with `--windowless --from-bus` and stops
+with the graphical session.
 
 ## Open and Save requests inside Files
 
@@ -115,13 +197,16 @@ the state used for a replacement prompt. Only an explicit Replace passes
 
 The caller's abort signal and the dialog's Cancel both cancel the request.
 Dispose of outstanding requests before closing the shared cache on shutdown.
-Only confirmation returns a target. It is a Home-relative Files key, which
-can contain internal byte names. Never use a display label as a key.
-The cache rechecks the directory identity and timestamps. Changes that
-leave these unchanged can go undetected. The listing check does not pin
-a file or reserve a destination.
+Confirmation returns one or more Home-relative Files keys. They can
+contain internal byte names. Never use a display label as a key. The cache
+rechecks the directory identity and timestamps. Changes that leave these
+unchanged can go undetected. The listing check alone cannot pin a file
+or reserve a destination.
 
-The real dialog windows and caller connection are pending. The portal
-still needs to handle access to a confirmed target, caller loss and
-failure of the Files process. This code neither opens the selected file
-nor writes a destination.
+The [request adapter](src/fileRequests.ts) passes the exact folder and
+entry bytes and their identities to Kit’s `pinChoice`. Connect each
+dialog’s `presented` callback to its own visible window and call the
+adapter’s `confirm` directly from the user action. Kit checks whether
+that action can confirm the choice. Only the winning pinned choice goes
+back to Kit. The shipped browser does not yet present these dialogs or
+serve desktop requests.

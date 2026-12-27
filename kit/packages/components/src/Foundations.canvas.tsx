@@ -1,4 +1,4 @@
-// Foundations: text and the type scale, fade truncation, rows and columns, icons, corners and the radius ladder.
+// Foundations: text and the type scale, fade and middle truncation, rows and columns, icons, corners and the radius ladder.
 import type { FC, ReactNode } from "react";
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -107,6 +107,25 @@ const ClampedText = tiwi(Text)`
   whitespace-normal
   line-clamp-2
   truncate-fade
+`;
+
+const FileName = tiwi(Text)`
+  truncate-middle
+`;
+
+const FileNameOnTwoLines = tiwi(Text)`
+  w-full
+  text-center
+  line-clamp-2
+  truncate-middle
+`;
+
+const IconNameBox = tiwi(Row)`
+  w-27
+  border
+  border-line-1
+  px-1.75
+  py-1
 `;
 
 const EdgeBox = tiwi(Column)`
@@ -390,6 +409,22 @@ const FadeSet: FC = () => (
   </Stack1>
 );
 
+// Middle truncation (packages/style/README.md, "Middle truncation"; T861): two revisions of a file
+// stay apart in a row and under a large icon; the cut never falls inside an emoji or an accented
+// letter; a name that fits is whole.
+const MiddleSet: FC = () => (
+  <Stack1>
+    <FadeBox><FileName>North coast survey 2026 rev 1.pdf</FileName></FadeBox>
+    <FadeBox><FileName>North coast survey 2026 rev 2.pdf</FileName></FadeBox>
+    <FadeBox><Text $truncate>North coast survey 2026 rev 2.pdf</Text></FadeBox>
+    <FadeBox><FileName>Été 👩‍💻👍🏽 résumé de l’équipe 🇫🇷 rév.pdf</FileName></FadeBox>
+    <FadeBox><FileName>סקר החוף הצפוני לשנת 2026 גרסה 2.pdf</FileName></FadeBox>
+    <FadeBox><FileName>Notes.txt</FileName></FadeBox>
+    <IconNameBox><FileNameOnTwoLines>North coast survey 2026 rev 1.pdf</FileNameOnTwoLines></IconNameBox>
+    <IconNameBox><FileNameOnTwoLines>North coast survey 2026 rev 2.pdf</FileNameOnTwoLines></IconNameBox>
+  </Stack1>
+);
+
 //
 // Entries.
 //
@@ -426,6 +461,8 @@ export const TextLadder = entry("Text", () => (
     </Line6>
   </Stack4>
 ), { group: "Foundations/Type", size: "content" });
+
+export const MiddleTruncation = entry("Middle truncation", () => <MiddleSet />, { group: "Foundations/Type", size: "content" });
 
 export const FadeTruncation = entry("Fade truncation", () => (
   <Line4>
@@ -508,7 +545,7 @@ export const IconTwins = entry("Icon twins", () => (
 ), { group: "Foundations/Icons", size: "content" });
 
 // The corner check: the same shape with circular and with continuous corners, outlined, large, so
-// the snapshot test can compare the curve with a circular arc (test/measure.test.mjs). Under it,
+// the snapshot test can compare the curve with a circular arc (test/picture.mjs). Under it,
 // the radius tokens (theme.css), with continuous corners as the components draw them.
 export const Corners = entry("Corners", () => (
   <Preview>

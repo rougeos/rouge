@@ -5,10 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-26T13:31Z
+blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.
 waiting: the owner
 parent: T103
-preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
+preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 ---
 
 ## Goal
@@ -45,6 +46,23 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Your first choice matches [Apple’s default for images](https://support.apple.com/guide/preview/if-images-or-pdfs-arent-the-correct-size-prvw15556/mac). [Preview’s image settings](https://support.apple.com/guide/preview/change-preview-settings-prvw5518ecc0/mac) specify one image pixel per screen point.
   - Compare 100% at 2× now opens with that choice. The 864 × 540 picture occupies 864 × 540 points on either display. I checked both appearances in the simulation. The test Mac has a 1× display.
   - The two remaining window questions are in T685. No need to repeat the spacing or scale choice there.
+- 2026-12-23T23:52Z owner: Ok. We're good here then!
+- 2026-12-23T23:53Z agent, state: Design approved. I’ll take the image and PDF windows into verification and keep the separate window choices in T685.
+- 2026-12-23T23:53Z owner: Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
+- 2026-12-23T23:54Z agent, state: I’ll keep the approved layout and add a motion pass for zoom, two-finger pinch and two-finger pan. The gestures and animation will live in Kit so other apps can use them too.
+- 2026-12-24T00:58Z agent, state: The shared Kit view passed 56 simulated checks on Linux and 13 on macOS. Zoom animates unless Reduce Motion is on. The native preview build and a physical pinch are still pending. Your approved layout remains in place.
+- 2026-12-24T01:10Z agent, iteration 6: The approved layout now uses Kit’s shared zoom and pan control. Start with View a large image in Fit. Put the pointer over the lighthouse and pinch out, then pan diagonally with two fingers. The image should move while the surrounding canvas stays still.
+  - Try a few quick presses of Zoom In, then Fit. Zoom animates unless Reduce Motion is on. Read a PDF has the same controls on three sample pages.
+  - Kit checked simulated input on Linux and macOS. A physical trackpad is still unverified. Does zoom stay where you expect, and does panning feel right at the edges?
+- 2026-12-26T11:10Z owner: That's pretty good.
+  - When zoomed smaller than window size, there's a bug where the content disappears to the right. In the same way, zoom to fit is glitchy.
+  - Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.
+  - When zooming in/out, the scrollbars don't change size seamlessly.
+  - Overall: good direction, but very buggy as-is.
+- 2026-12-26T11:56Z agent, state: I read your December 26 report. I’ll trace the centering and Fit glitches and scrollbar motion in the shared Kit control. Preview also needs menu commands and shortcuts for Zoom In, Zoom Out, Actual Size and Zoom to Fit.
+- 2026-12-26T13:31Z agent, iteration 7: Try View a small image, zoom out and check whether the picture stays centered. Then open the large image, zoom in, pan and press ⌘0 while it’s still gliding. Watch how the scrollbars resize.
+  - The View menu now has Zoom In (⌘+), Zoom Out (⌘−), Actual Size (⌘1) and Zoom to Fit (⌘0). Linux and Mac motion trials passed. A real trackpad pinch is still unverified.
+  - Do you still see any drift or jump?
 
 ## Done when
 
@@ -116,3 +134,30 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T14:03Z checked: Review a focused design with the owner using sample content.
 - 2026-12-23T14:03Z Reviewed both appearances, the point-first scale comparison, the small picture at minimum size and the PDF controls. All six entries resolve in Open Preview. The shared title adjustment is with Kit under T667.
   - The owner’s preferred scale agrees with the documented default. The separate viewer and clean-install checks remain outstanding.
+- 2026-12-23T19:45Z T997 found a comparisonGap used by the spacing sample. Keep the example separate, use the settled T667 title gap in the product, and preserve the 500 × 320 minimum in its manifest on T910 integration.
+- 2026-12-23T23:53Z Owner, 2026-12-23, on iteration 5
+  - Ok. We're good here then!
+- 2026-12-23T23:54Z Owner, 2026-12-23, after approving the layout
+  - Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
+- 2026-12-23T23:56Z Kit T1118 covers a shared control for animated commands and two-finger zoom and pan. Apps T1120 will use it in this design round. T910 is reviewing the first window separately.
+- 2026-12-23T23:59Z Preserved the approved layout on kit/t643-preview-window at the signed local revision a14a7b9cf. The six Apps/Preview entries and original local canvas helpers remain available.
+  - View an image shows 864 × 540 points in an 880 × 592 window. View a small image centers the postcard in a 500 × 320 window. Read a PDF shows a sample in 920 × 620. T685 still owns the default PDF size.
+  - The chosen title spacing is 2 px wider than the original. At 100% each image pixel occupies one point. The comparison control stays in the local sample. T1120 uses the shared title from T667.
+- 2026-12-24T00:22Z T1120 has a sample for the approved sizes, a large image starting in Fit and a multipage document. The shared Kit control now accounts for interrupted zoom commands that return to the original position.
+  - Keep the approved preview in place until the matching Kit module can draw the new motion. No trackpad trial yet.
+- 2026-12-24T00:22Z blocked: The layout is approved. The motion iteration needs the shared T1118 control and T1120 design drawing.
+- 2026-12-24T00:34Z T1118 reports a synthetic pinch from Fit across both display scales within 0.032 pixel of its anchor. A command animated back to Fit, and diagonal pans reached all four corners. Kit is rechecking the focused canvas and correcting failed trial expectations before Apps uses the matching build. Physical gestures remain unverified.
+- 2026-12-24T01:10Z unblocked: The four motion examples use the shared T1118 Kit control. The original layout remains approved.
+- 2026-12-24T01:10Z Reviewed the four generated examples at d796f537a on Kit d434b46a3 using the stamped hosted module. The larger images were blank in the initial 2× light captures and visible on redraw. Kit saw the same snapshot issue with a plain image.
+  - The shared control passed 56 simulated checks on arm64 Linux and 13 on macOS. These do not cover a physical pinch in Preview.
+- 2026-12-24T01:10Z preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
+- 2026-12-26T12:02Z The owner on 26 December, “Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.”
+  - The motion pass still has defects. T1118 has the two zoom cases and scrollbar issue. T1120 traces the View menu and keyboard path.
+- 2026-12-26T12:45Z Preparing the four View menu items with the same commands as the toolbar and keyboard. Kit T1118 reproduced the centering and scrollbar issues. Both changes stay separate until review.
+- 2026-12-26T12:53Z View now sits beside the existing zoom controls on a separate local draft. It uses the same commands as the toolbar. Zoom to Fit keeps ⌘0 even though its checkmark replaces the shortcut label per T337.
+  - The registered sample is unchanged. The new shared motion build is still pending for the next review.
+- 2026-12-26T12:56Z Reviewed the compact light and wide dark View menus on 18b400313. Kit reproduced a 557 point shift when Fit reset a moving image and reported that the new module corrects it on Linux. A capture with the earlier build cannot confirm the Mac fix.
+- 2026-12-26T13:28Z The corrected edge return passed Kit’s trials. Combined that revision and the View menu in ce63b82ac. The old sample remains registered until the matching Mac drawing module arrives.
+- 2026-12-26T13:31Z preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+- 2026-12-26T13:31Z Checked the corrected module against the local candidate and drew the four examples at both scales. The View menu has four zoom actions, using the same commands as the toolbar. The checkmark on Zoom to Fit takes the shortcut column. Command-0 is still registered. Physical input awaits the owner.
+- 2026-12-26T13:31Z blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.

@@ -80,7 +80,6 @@ struct Move {
 #[derive(Clone, Default)]
 struct Frame {
     seq: u64,
-    start: f64,
     /// From the previous frame's start (or its end, where the start is not known).
     interval: Option<f64>,
     update: Option<f64>,
@@ -212,7 +211,6 @@ pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
     let gpu = f.gpu_stats();
     let frame = Frame {
         seq: f.seq(),
-        start,
         interval: r.last_frame.map(|l| start - l),
         update: f.update_ms(),
         encode: f.encode_ms(),

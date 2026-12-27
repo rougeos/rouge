@@ -35,6 +35,11 @@ on:
       # job): the label seal-image sets here (aarch64, and the rehearsal's
       # x86_64 stand-in); the lab job's image carries it on x86_64.
       version: {type: string, required: true}
+    outputs:
+      # The manifest digest of rouge-dev:SHA-ARCH as this call pushed it:
+      # base.yml's job dev-sign signs that and nothing else (task T1546).
+      digest:
+        value: ${{ jobs.disk.outputs.digest }}
 
 permissions:
   contents: read
@@ -70,6 +75,8 @@ jobs:
       contents: read
       actions: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     env:
       ARCH: ${{ inputs.arch }}
       SHA: ${{ github.sha }}
@@ -85,13 +92,11 @@ jobs:
         os/tools/ci-apt-install btrfs-progs dosfstools fsverity skopeo zstd
         mkdir -p out disk
         echo "publish=$PUBLISH arch=$ARCH commit=$SHA" | tee out/mode.txt
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+    - name: Fetch image-${{ inputs.arch }}
       if: env.ARCH == 'aarch64' || env.PUBLISH != 'true'
-      with:
-        name: image-${{ inputs.arch }}
-        path: in
-        run-id: ${{ inputs.run-id }}
-        github-token: ${{ github.token }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact "image-$ARCH" in --run "${{ inputs.run-id }}"
     - name: The registry (on main ghcr.io; anywhere else one on this runner)
       run: |
         if [ "$PUBLISH" = true ]; then
@@ -170,6 +175,7 @@ jobs:
     # rehearsal does the same copy on the runner's registry, from a stand-in
     # pushed first as rouge-lab:SHA.
     - name: Push rouge-dev:${{ github.sha }}-${{ inputs.arch }}
+      id: push
       env:
         GH_TOKEN: ${{ github.token }}
         LAB: ${{ inputs.lab-digest }}
@@ -189,6 +195,7 @@ jobs:
         sudo -E os/tools/dev-publish push "$src" "$dest" | tee out/push.txt
         d=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
         echo "$d" > disk/rouge-dev-$ARCH.digest
+        echo "digest=$d" >> "$GITHUB_OUTPUT"
         echo "pushed: $dest @ $d (from $src)" | tee -a out/sealed-by.txt >> "$GITHUB_STEP_SUMMARY"
         sudo -E os/tools/dev-publish pull "$REG/rouge-dev@$d" containers-storage:localhost/rouge-dev:published
     - name: The sealed image for the rehearsal
@@ -265,10 +272,10 @@ jobs:
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         command -v zstd > /dev/null || os/tools/ci-apt-install zstd
         mkdir -p out release
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: dev-disk-aarch64
-        path: disk
+    - name: Fetch dev-disk-aarch64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact dev-disk-aarch64 disk
     - name: Compress at level 19
       run: |
         set -o pipefail
@@ -328,10 +335,10 @@ jobs:
           echo "ACCEL=tcg" >> "$GITHUB_ENV"; echo "/dev/kvm: absent, QEMU emulates (TCG)" | tee out/accel.txt
         fi
         nproc | sed 's/^/processors: /' | tee -a out/accel.txt
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: dev-disk-aarch64
-        path: disk
+    - name: Fetch dev-disk-aarch64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact dev-disk-aarch64 disk
     - name: The downloaded file is the one described
       run: |
         cd disk && sha256sum -c rouge-dev-aarch64.raw.zst.sha256

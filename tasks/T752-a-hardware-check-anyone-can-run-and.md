@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:08Z
+updated: 2026-12-26T02:57Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ Waits until after the launch's critical path.
 ## Done when
 
 - [ ] A proposal: the list of checks with what each can really tell, what is kept of a crash and for how long, and the interface for the desktop
+
+## Log
+
+- 2026-12-26T02:57Z From T1574: one check worth having is a computer that is hot while every fan stands still, for instance after a sleep. The fans take up to a minute to stop, so it cannot be read at the moment of waking. A written proposal exists; it is built with this task, not before.

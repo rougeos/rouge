@@ -31,12 +31,11 @@ interface BarFilletProps {
 // Style.
 //
 
-// It moves with the shape it belongs to, on the same spring.
+// It moves with the shape it belongs to, in the same time.
 const Box = tiwi.view`
   absolute
   overflow-hidden
   transition
-  spring-smooth
 `;
 
 const Ring = tiwi.view`

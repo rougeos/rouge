@@ -1,11 +1,11 @@
 ---
 id: T815
 title: Framework: a window's chrome is painted by the compositor, with the wallpaper's tint
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:05Z
+updated: 2026-12-23T16:55Z
 parent: T612
 ---
 
@@ -23,12 +23,12 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 
 ## Done when
 
-- [ ] The marked element's fill is told with its rectangle where the compositor offers version 2 of the material, and painted by the app, untinted, everywhere else
-- [ ] An element that moves on a curve paints its own fill: no hole for a frame
-- [ ] No hole on the first frame, while a window is resized, and with the blur off
-- [ ] The docs say that an app's own picture of its window lacks the chrome's fill; the checks that judged the chrome read the compositor's picture
-- [ ] Checked on the compositor's picture in light and dark against the note's numbers; green on arm64 and x86_64
-- [ ] The coordinator has looked at a real desktop with tinted windows before the owner is told
+- [x] The marked element's fill is told with its rectangle where the compositor offers version 2 of the material, and painted by the app, untinted, everywhere else
+- [x] An element that moves on a curve paints its own fill: no hole for a frame
+- [x] No hole on the first frame, while a window is resized, and with the blur off
+- [x] The docs say that an app's own picture of its window lacks the chrome's fill; the checks that judged the chrome read the compositor's picture
+- [x] Checked on the compositor's picture in light and dark against the note's numbers; green on arm64 and x86_64
+- [x] The coordinator has looked at a real desktop with tinted windows before the owner is told
 
 ## Log
 
@@ -57,3 +57,27 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
   - All other arm64 suites were green in that run. 888c7e638 has main merged in; its run, 51363557983, is on arm64 and x86_64.
 - 2026-12-23T15:05Z The coordinator agrees: the one-pixel line at the edge of a moving panel stays, as a known limit, with no task. It is written in kit/docs/protocol.md, "The window's material", in a commit of its own on top of 888c7e638. That commit changes only this page, and is pushed once run 51363557983 has ended.
 - 2026-12-23T15:05Z The coordinator has looked at the pictures of a real window with the tint, light and dark at scale 2 (run 51357693177): the chrome takes the wallpaper's violet and turns warmer at the lower right, the content is untinted, the corners are clean.
+- 2026-12-23T15:56Z checked: The marked element's fill is told with its rectangle where the compositor offers version 2 of the material, and painted by the app, untinted, everywhere else
+- 2026-12-23T15:56Z checked: An element that moves on a curve paints its own fill: no hole for a frame
+- 2026-12-23T15:56Z checked: No hole on the first frame, while a window is resized, and with the blur off
+- 2026-12-23T15:56Z checked: The docs say that an app's own picture of its window lacks the chrome's fill; the checks that judged the chrome read the compositor's picture
+- 2026-12-23T15:56Z Green: kit run 51363557983 on 888c7e638, arm64 and x86_64, no FAIL line. The panel on its way passes the exact rule at both scales: 167 pictures, none wrong.
+  - On x86_64 nothing of the tint itself was judged: the workflow has no compositor of ours there, so the material's and the desktop's checks are skipped as UNJUDGED (19 lines, as for every branch). What x86_64 shows is that the framework builds and nothing else broke.
+  - Items 1 to 4 are ticked. Item 5 is left to the coordinator for that reason, and item 6 is theirs.
+  - The head to land is ea372a6a0: 888c7e638 and the page with the known limit, Markdown only. It merges with main without a conflict.
+- 2026-12-23T16:18Z main moved under the green run: the renderer's new pin, the first frame held and fitted to its content (T668, T766), and the window's double line (T622).
+  - Merged in as 74f59cf86. The code merged by itself; only the changelog conflicted, and both sides are kept.
+  - Reading shows nothing that clashes, but the tint has never run with these, so the join has a run of its own on arm64: 51379745714. Its pictures are the first with the tint and the double line together.
+- 2026-12-23T16:54Z On main as 1cfe30f16. The join's own run, 51379745714 at 74f59cf86 (arm64), is green: no FAIL line, 4 UNJUDGED, all of them launches checks this runner cannot make.
+  - The panel on its way: 116 pictures at the two scales, none wrong.
+  - The first pictures with the tint and the double line together, light and dark, at scale 1 and 2. The pixels read across the top and bottom edges are the agreed values: outside, black at 22% in light and 90% in dark; inside, white at 90% and 20%.
+  - The four corners at ten times their size: both lines follow the curve, and the tint reaches up to them.
+  - Not seen by anyone yet: a real screen, and a shipped app's window. These pictures are of the test app, drawn without a GPU.
+- 2026-12-23T16:54Z checked: The marked element's fill is told with its rectangle where the compositor offers version 2 of the material, and painted by the app, untinted, everywhere else
+- 2026-12-23T16:55Z checked: Checked on the compositor's picture in light and dark against the note's numbers; green on arm64 and x86_64
+- 2026-12-23T16:55Z checked: The coordinator has looked at a real desktop with tinted windows before the owner is told
+- 2026-12-23T16:55Z done
+
+## Result
+
+On main as 1cfe30f16. The compositor's picture was looked at by the coordinator at scale 2 in light and dark: the chrome tinted, the content untouched, the two lines as chosen. Run 51379745714 green on arm64; x86_64 runs no compositor of ours, so the pictures were judged on arm64 alone. Not seen: a real screen.

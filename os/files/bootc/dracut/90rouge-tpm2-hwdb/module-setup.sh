@@ -45,4 +45,17 @@ install() {
     fi
     inst_simple "$tmp/usr/lib/udev/hwdb.bin" "${udevdir}/hwdb.bin"
     rm -rf "$tmp"
+
+    # No NvPCRs (T1548; presets/50-rouge-no-nvpcr.conf): dracut's pcrextend
+    # module copies systemd's definitions into the initramfs, where the TPM
+    # setup would write them, so each is masked here as in the system.
+    local def
+    mkdir -p "${initdir}/etc/nvpcr"
+    for def in "${dracutsysrootdir-}"/usr/lib/nvpcr/*.nvpcr; do
+        [[ -e $def ]] || {
+            derror "rouge-tpm2-hwdb: no NvPCR definition to mask"
+            return 1
+        }
+        ln -s /dev/null "${initdir}/etc/nvpcr/${def##*/}" || return 1
+    done
 }

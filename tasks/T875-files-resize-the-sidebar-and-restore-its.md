@@ -2,17 +2,26 @@
 id: T875
 title: Files — Resize the sidebar and restore its width with the window
 status: in-progress
-owner: Files sidebar design agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:40Z
-blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+updated: 2026-12-26T16:40Z
 parent: T822
+preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
 ---
 
 ## Goal
 
 Use the shared split view from Kit T822. A person can drag the sidebar divider, hide the sidebar and restore it. Keep the folder listing intact and let it use the rest of the window. Preserve the existing view and selection across changes.
+
+## Thread
+
+- 2026-12-23T15:59Z agent, iteration 1: Drag the divider next to Favorites, then hide and show the sidebar with the toolbar button. The narrow and hidden examples start with Documents selected.
+  - At 680 × 360 the sidebar can use up to 200 points, leaving 480 for the list. These examples use sample files and reset when closed. Does the divider feel easy to find, and does the narrow layout leave enough room for filenames?
+- 2026-12-26T09:16Z owner: That works.
+  - When the sidebar items are longer, we'll need a standard way to truncate, as part of the base controls. I'd like to try doing this with a fade, like in [the reference app].
+  - Also take inspiration on [the reference app] to materialize windows in the SQLite db, and save sidebar sizes per window + restore from most recent window when opening a new one.
+- 2026-12-26T12:02Z agent, state: I’ll use each saved window’s width and inherit the most recent one for a new window. I’ve asked Kit about the shared fade for long labels.
 
 ## Done when
 
@@ -49,3 +58,36 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-23T15:10Z Verified the signed four-file change 051b604be and the clean merge with main. Sent Kit the independent persistence change for shared checking. The design waits for T822.
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 - 2026-12-23T15:40Z Reviewed Kit T822 at 9cb4591e6. Its width on release and independent collapse match the window controller in 051b604be. Sent the narrow-window and cancelled-collapse cases to Kit. Await a stable control before a Files design round.
+- 2026-12-23T15:49Z unblocked: Kit T822 is ready for a Files design trial at 0483bfb38. Trying it separately from the saved width change under test on 51369992705. The Kit design review and both landings are still open.
+- 2026-12-23T15:50Z Starting a separate Files drawing with Kit T822 at 0483bfb38 and the reviewed sidebar state from 051b604be. Generated listings only. The existing joint run and its source stay unchanged.
+- 2026-12-23T15:54Z First offscreen Files drafts drawn in both themes using the existing Mac snapshot host, without opening a window. The reviewed state from 051b604be is in 5dfa68d00. The T822 components and renderer focus change are isolated under build because the complete older renderer lacks other Files dependencies.
+  - The 980 × 600 view uses 200 points. At 680 × 360 a 280 point preference shows 248 points. The hidden entry draws a full-width listing with the same generated selection. Considering more room for filenames at that size. Scoped Files typecheck passed. Sent the draft for review. Interaction and persistence checks remain for after design approval.
+- 2026-12-23T15:54Z A second drawing reserves 480 points for Name and Kind together. At 680 × 360 this limits the sidebar to 200 points and gives the filename column another 48 points. Sent both alternatives for review. Only the three Files view and canvas files differ.
+- 2026-12-23T15:54Z blocked: Waiting for the Apps coordinator to choose the compact layout before a local design commit. Kit’s own design round is also open.
+- 2026-12-23T15:55Z unblocked: Compared the normal, narrow and hidden layouts in both themes. Use the 480 point minimum listing for the design trial. It gives filenames another 48 points at 680 × 360 while preserving the wider saved sidebar preference.
+- 2026-12-23T15:56Z The trial on the joint source exposed conflicting changes to two Kit window files. Apps approved a clean design base instead. Use T822 at 0483bfb38 and merge only the four reviewed Files state files at 051b604be, leaving the earlier draft base safe. No Kit code changes.
+- 2026-12-23T15:57Z Signed the clean prerequisite merge 7841f66a4 on the isolated design branch. Checked the focused canvas routing from this worktree using the project’s kit and apps roots. Both framework imports resolve to the actual checked-out source. The Mac module matches the branch’s inputs and the existing workspace packages match the lock.
+  - The Files typecheck passed. Reviewed all three final entries in both themes. The content minimum is 480 points. At 680 × 360 the sidebar takes 200 points, and when hidden the table reaches the left card inset. The earlier draft had a different outer window hairline from its Kit dependencies.
+- 2026-12-23T15:57Z Signed e80972007 locally on kit/t875-files-design. Only the three Files design files changed. Final entries are Browse Home, Browse Home: narrow sidebar layout and Browse Home: hidden sidebar. The worktree is clean.
+  - Sent the drawings to Apps for review. No registration, owner message, window, behavioral check, push or workflow. Keyboard, focus and persistence still need verification after approval.
+- 2026-12-23T15:59Z preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
+- 2026-12-23T15:59Z Reviewed all six final drawings at e80972007. The 480 point minimum keeps 48 more points for filenames in the compact window. The hidden example keeps the same selection and fills the card. Verified both signatures, the focused titles and the clean design worktree.
+- 2026-12-23T15:59Z blocked: Waiting for the sidebar design review. After approval, check the keyboard, focus, cancelled drags and saved widths with Kit T822 on both Linux targets.
+- 2026-12-23T16:01Z The separate width and visibility checks are also in shared run 51375569159 on 1fb2b3752. The design worktree remains separate from this run.
+- 2026-12-23T16:32Z The saved-state checks passed on arm64. Kit Quick Look prevented x86_64 from starting in that run. Run 51380399829 includes the correction. No change to the design review.
+- 2026-12-23T16:54Z The sidebar state code landed in 4ce887d5f. The shared arm64 Files tests passed. The x86_64 check and interaction with the actual divider remain open. The design review is unchanged.
+- 2026-12-23T17:23Z Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main. The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T19:03Z The later x86_64 Files suite passed in 51398035679. The current divider and the design review still need separate checks.
+- 2026-12-23T19:45Z T997 confirmed the separate T822 split view is still needed on b7b300fd6. Retain the registered design until integrating that control.
+- 2026-12-26T14:19Z started: The owner approved sizing. Follow D530 for each window’s width and use the most recent window for the initial value.
+- 2026-12-26T14:19Z blocked: The shared long label treatment is in Kit T1626. Apply it to the approved sidebar alongside the saved widths and divider checks.
+- 2026-12-26T16:36Z unblocked: The owner approved sizing and collapse. T1720 now supplies the saved width. Check their integration while the shared fade design stays with Kit on T1626.
+- 2026-12-26T16:36Z started: Apply the approved T875 layout on the T1720 candidate, retain the current launcher and check saved dimensions and keyboard behavior separately from long names.
+- 2026-12-26T16:36Z Reviewing the approved e80972007 sizing and collapse on 51b1cafe4 against the saved layout and the current Kit split view. The registered preview stays separate.
+  - The owner said on 26 December 2026, “That works.” Shared fade for long labels remains with Kit T1626.
+- 2026-12-26T16:38Z 51b1cafe4 and main do not export SplitView. T822’s panel iteration f98feda13 still awaits review. Its two-pane API keeps the approved sizing, so the Files patch can proceed, with that exact Kit change in a private check copy only.
+  - T1720 preserves hidden state in each restored row. A fresh browser inherits view and width only and starts visible. The current Browse Home fixture must also fake the saved sidebar controller to render.
+- 2026-12-26T16:40Z Ported the 160–320 pt sidebar, 480 pt listing minimum and toolbar control. The current reveal, listing, navigation, shortcuts and launcher stay in place. Added only a sidebar fake to the existing Browse Home entry.
+  - With T822 in a private copy, the Files types and five existing table checks passed. A first headless trace saw 200 → 252 → cancel restore 200 without a save. Release at 280 saved 280 and Return on the focused divider produced a focus request for the file table.
+- 2026-12-26T16:40Z As in T161, the private app’s name in the owner’s words appears here as “[the reference app]”.

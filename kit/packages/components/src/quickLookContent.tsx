@@ -4,13 +4,13 @@
 // icon, until the file's own picture is on screen.
 import { chevronLeft, chevronRight, externalLink, fileText, image, x, type Icon as IconData } from "@rouge-kit/icons";
 import { select, t, Tr, type Text } from "@rouge-kit/intl";
-import { Image, type ImageErrorKind } from "@rouge-kit/react";
+import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useState, type FC } from "react";
 import { Icon } from "./icon.tsx";
 import { Pressable } from "./pressable.tsx";
 import type { QuickLookItem } from "./quickLook.tsx";
-import { useQuickLookPicture, type PictureSize } from "./useQuickLookPicture.ts";
+import { useQuickLookPicture } from "./useQuickLookPicture.ts";
 
 //
 // Constants.
@@ -83,6 +83,7 @@ const Detail = tiwi.text`
   shrink-0
 `;
 
+// Its size is what a picture is decoded for (`AREA`, useQuickLookPicture.ts).
 const Stage = tiwi.view`
   relative
   flex
@@ -124,14 +125,9 @@ const HeaderButton: FC<HeaderButtonProps> = props => {
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
   const { item, testID, onStep, onOpen, onClose } = props;
   const { name, kind, thumbnail } = item;
-  const { picture, failure: readFailure } = useQuickLookPicture(item);
-  const [loadedSize, setLoadedSize] = useState<PictureSize>();
-  const [drawFailure, setDrawFailure] = useState<ImageErrorKind>();
+  const { picture, failure } = useQuickLookPicture(item);
   const [isSlow, setIsSlow] = useState(false);
-  const failure = readFailure ?? drawFailure;
-  // Known once the picture is on screen: pixels are in the frame that is given them, a file's bytes
-  // when they are decoded.
-  const size = picture && "pixels" in picture ? picture.originalSize : loadedSize;
+  const size = picture?.originalSize;
 
   useEffect(() => {
     const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
@@ -151,7 +147,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
         <HeaderButton label={t`Open`} icon={externalLink} testID={testID && `${testID}-open`} onPress={onOpen} />
       </Header>
       <Stage>
-        {failure || (!size && !thumbnail) ? <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} /> : undefined}
+        {failure || (!picture && !thumbnail) ? <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} /> : undefined}
         {failure ? (
           <Reason testID={testID && `${testID}-failure`}>
             {t`${select(failure, {
@@ -162,11 +158,10 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
             })}`}
           </Reason>
         ) : undefined}
-        {/* Under the picture until that is on screen: an image draws nothing while it decodes. */}
-        {thumbnail && !size && !failure ? <Picture source={{ pixels: thumbnail }} isDecorative testID={testID && `${testID}-thumbnail`} /> : undefined}
-        {picture && !failure ? (
-          <Picture source={picture} label={name} onLoad={setLoadedSize} onError={error => setDrawFailure(error.kind)} testID={testID && `${testID}-picture`} />
-        ) : undefined}
+        {/* The picture is drawn by the frame that is given its pixels, so it takes the thumbnail's
+            place with no frame of neither. */}
+        {thumbnail && !picture && !failure ? <Picture source={{ pixels: thumbnail }} isDecorative testID={testID && `${testID}-thumbnail`} /> : undefined}
+        {picture ? <Picture source={{ pixels: picture.pixels }} label={name} testID={testID && `${testID}-picture`} /> : undefined}
       </Stage>
     </>
   );

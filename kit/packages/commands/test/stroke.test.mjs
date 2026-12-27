@@ -85,6 +85,9 @@ test("the standard commands follow each platform", () => {
   assert.equal(km.shortcut("edit.copy", "mac"), "Mod+C");
   assert.deepEqual(km.strokes("edit.redo", "other").map(notation), ["Shift+Mod+Z", "Mod+Y"]);
   assert.deepEqual(km.strokes("edit.redo", "mac").map(notation), ["Shift+Mod+Z"]);
+  assert.deepEqual(km.strokes("go.back", "other").map(notation), ["Mod+[", "Alt+Left"]);
+  assert.deepEqual(km.strokes("go.forward", "other").map(notation), ["Mod+]", "Alt+Right"]);
+  assert.deepEqual(km.strokes("go.back", "mac").map(notation), ["Mod+["], "macOS moves by a word with it, and has no other key");
   assert.equal(km.shortcut("window.minimize", "other"), undefined);
   assert.equal(km.shortcut("app.settings", "mac"), "Mod+,");
   assert.equal(km.shortcut("file.quickLook", "mac"), "Space");

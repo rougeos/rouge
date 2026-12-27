@@ -242,8 +242,7 @@ def scene(renderer, scale, target, work, out, also_print):
     hc.SIZE = (round(SIZE[0] * scale), round(SIZE[1] * scale))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     # The test painter for the windows' shadows as the design states them
-    # (T155: straight down), so the pictures read as the product's; on
-    # pixman it gives the corner masks too.
+    # (T155: straight down), so the pictures read as the product's.
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     shells = ["--shell", f"{pc} --connect {sock}", "--shell", f"{tp} --set s --design-shadow"]
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env, ("--no-shell-folders", "--scale", str(scale), *shells))

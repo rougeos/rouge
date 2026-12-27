@@ -26,6 +26,9 @@ export interface TemplateListProps<T extends object> {
   readonly items: readonly T[];
   /** The record field that identifies a record: events report it, and a row keeps its identity by it. */
   readonly keyField: keyof T & string;
+  /** The record field that says whether a row is one of those a screen reader counts ("row 3 of 12"):
+   *  a heading between the rows is not. Without it every row is. */
+  readonly countedField?: keyof T & string;
   readonly rowHeight: number;
   /** The row, written once; `r` stands for any record. */
   readonly row: (r: Fields<T>) => ReactNode;
@@ -38,7 +41,8 @@ export interface TemplateListProps<T extends object> {
   /** The list's node, for `native.scroll`, `native.rect`, `native.scrollTo` and `native.show`. */
   readonly listRef?: Ref<HostNode>;
   /** Where the list shows from when it is built, before its first frame: its start, its end, or
-   *  a row by key. Later moves: `native.show` from a layout effect. */
+   *  a row by key (`{ top: key }`: that row first in view). Later moves: `native.show` from a
+   *  layout effect. */
   readonly initialScroll?: ScrollPlace;
   /** Follows its end, as a conversation does: opens at its end, and while it is there, records
    *  added at the end stay in view in the frame that draws them; scrolled away, it stays put. */
@@ -61,7 +65,7 @@ export interface TemplateListProps<T extends object> {
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
+  const { items, keyField, countedField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -83,7 +87,7 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   const reactKey = reactRow?.key;
   const reactIndex = useMemo(() => (reactKey === undefined ? -1 : items.findIndex((it) => String((it as any)[keyField]) === reactKey)), [items, keyField, reactKey]);
   return (
-    <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
+    <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight}
       onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
       {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
     </tlist>

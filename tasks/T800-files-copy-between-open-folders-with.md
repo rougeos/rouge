@@ -1,11 +1,11 @@
 ---
 id: T800
 title: Files — Copy between open folders with progress and safe cancellation
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:36Z
+updated: 2026-12-23T16:54Z
 parent: T797
 ---
 
@@ -97,3 +97,13 @@ Propose the smallest cancellable Kit operation. Detect conflicts, preserve exist
   - File checks 87 of 87, and the copy's checks 30 times more without a failure.
   - The new check catches both faults it is for, each by its name: the hidden file given the copy's name without a look, and removed without a look.
   - A third fault, a hidden file that is never found, fails nine checks.
+- 2026-12-23T16:04Z Hosted run 51364495556 at c2f135484 ended in success on arm64, macOS and x86_64. One line of the README comes after it, 21b54066a.
+  - x86_64: file checks 87 of 87 on btrfs and on ext4, with exFAT and FAT; the package's 60 of 60.
+  - arm64 the same counts; macOS 57 passed, 3 skipped.
+  - The check of the changed hidden file passes on both architectures and catches both faults it is for (build machine job 20261223-150626-ee65). It does not run on macOS.
+- 2026-12-23T16:06Z The apps coordinator read both unit logs of run 51364495556 and confirms the repair of the hidden file, which was their finding.
+- 2026-12-23T16:54Z done
+
+## Result
+
+On main with 829a6291c. Read by the coordinator: kit run 51380399829 (arm64 and macOS), desktop run 51382890128; the landed tree is the tested one.

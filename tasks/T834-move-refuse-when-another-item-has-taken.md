@@ -1,11 +1,11 @@
 ---
 id: T834
 title: Move: refuse when another item has taken the name
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:22Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -48,3 +48,9 @@ The comparison is made just before the rename, in the same native call. The syst
 - 2026-12-23T14:56Z Hosted run 51356930423 at 33db2df96: arm64 and macOS are green, every job. The move's item is refused and moved as it should on btrfs, ext4 and macOS. x86_64 is being built.
 - 2026-12-23T15:08Z T834 now travels with T800's repair, on kit/t800-own-file at c2f135484 (hosted run 51364495556). kit/t834-move-item is not to be landed by itself.
 - 2026-12-23T15:22Z Hosted run 51356930423 at 33db2df96 ended in success on arm64, macOS and x86_64: file checks 86 of 86 on btrfs and on ext4, the package's 60 of 60 on x86_64. The task lands with T800's repaired head, c2f135484, whose run 51364495556 is still going.
+- 2026-12-23T16:04Z Hosted run 51364495556 at c2f135484, T800's repaired head with this task in it, ended in success on arm64, macOS and x86_64. It lands with T800.
+- 2026-12-23T16:54Z done
+
+## Result
+
+On main with 829a6291c. Read by the coordinator: kit run 51380399829 (arm64 and macOS), desktop run 51382890128; the landed tree is the tested one.

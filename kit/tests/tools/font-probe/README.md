@@ -9,7 +9,8 @@ A line in each script that our own fonts (Inter, Fira Code) lack is drawn at 400
 - Arabic, Hebrew, Thai and Devanagari;
 - emoji;
 - the same three Han characters alone and beside kana, bopomofo and Hangul, to show which
-  regional forms Han takes when the text has no language.
+  regional forms Han takes when the text has no language, or in the app's (`--language ja`): three
+  characters that Noto Sans CJK draws in four ways (Japanese and Korean share the forms of many).
 
 `probe.py` first starts the app as an app starts and takes a picture of each line. Then it starts
 the app again for each candidate face, with a fontconfig that holds that one face (copied out of
@@ -22,7 +23,8 @@ upstream's head included. The candidates and the report are described at the top
 
 `--only he,ar` draws those lines alone, so that their script's fallback is the first the app
 loads. With the whole page, the emoji line loads the symbol families first, DejaVu Sans among
-them, and the result differs.
+them, and the result differs. `--only forms --language ja` draws the Han characters alone, in an app
+whose language is Japanese.
 
 `queries.py` asks fontconfig what the renderer asks it, the same way (in process: the family
 sans-serif, the script's sample characters, FcConfigSubstitute, FcDefaultSubstitute, FcFontSort),
@@ -56,7 +58,7 @@ workflow artifact. On the remote machine:
 `run.sh --pack font-probe.tar` writes the bundle, `probe.py`, `queries.py` and `lines.json` to one
 archive. Unpack it on the image and run the probe as the session's user, inside the session, with
 the environment the image's `kit-react` wrapper sets (`KIT_ADDON`, `KIT_FONT_INTERFACE`,
-`KIT_FONT_CODE`):
+`KIT_FONT_CODE`, `KIT_FONT_SCRIPTS`, whose files the probe tries as faces too):
 
     python3 font-probe/probe.py --bundle font-probe/fontProbe.mjs --out /var/tmp/font-probe \
       --cli /usr/lib/rouge/kit/kit-react.mjs \

@@ -10,11 +10,19 @@
 
 The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface, placement of ordinary app preferences and service design are still proposals.
 
+## Automatic sleep
+
+The computer sleeps after 10 minutes of inactivity on battery or 30 minutes plugged in by default. Settings offers a separate time for each power source, including **Never** when plugged in. **Never** applies only to the idle timer. If the computer wakes and nobody interacts with it, it still goes back to sleep after two minutes. Closing the lid follows [separate rules](22-sleep-and-power.md).
+
+[D430](../decisions/D430-when-an-unused-computer-sleeps.md) sets the defaults. The OS team proposes one pair of settings shared by everyone on the computer. Whether to allow **Never** on battery is still open. The system interface and the controls in Settings are pending (T090, T498).
+
 ## Default apps
 
 [Settings offers common choices and a searchable list of file types](../decisions/D506-choosing-default-apps.md) (T572, T645). A person can set a default without first locating an example file. Files can change the same preference.
 
-Apps can invite someone to a specific choice. For example, a PDF reader can link directly to the PDF setting. Opening that page never changes the default by itself. The launch interface is still to be designed in T646.
+On a press by the person, an installed app can [invite them to a page in Settings](../decisions/D234-an-app-invites-to-a-page-of-settings.md) (T646). For example, a PDF reader can link directly to the PDF setting. The invitation cannot name an app to choose. Only the person can change the default inside Settings. The requesting app learns only whether the invitation was delivered.
+
+The first page is `apps.defaults`. The same handler receives the first invitation and later ones (T998). Resolve a requested file type, browser or mail choice through the system’s list (T999). Use the local name for a recognized type. Never display text supplied in the link. Ignore an unknown page. If the type is missing or unknown, show the page without selecting a type. A slow answer to an earlier request must leave a newer selection alone.
 
 ## Who owns the page
 

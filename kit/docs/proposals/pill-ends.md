@@ -1,5 +1,7 @@
 # A smoother, longer end for pills (T347)
 
+**State: built** (T347): the utility `corner-smoothing-*`, with one value.
+
 The proposal written for the design round, kept as its record. The owner, 2026-12-21, in the
 system overlays round (T344): "I'm not fully satisfied with the shape of the pill though, the
 rounded corners are still too sharp (nor enough curvature continuity), and they could be a little

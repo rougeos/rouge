@@ -70,11 +70,17 @@ impl ScrollFade {
     /// The most either end's full fade can be: the room a row brought into view keeps from the
     /// edges (the keyboard moving a selection stops clear of the fade).
     pub fn clearance(&self) -> f32 {
-        (self.start.length + self.start.inset).max(self.end.length + self.end.inset)
+        self.start.clearance().max(self.end.clearance())
     }
 }
 
 impl FadeEnd {
+    /// The most this end's full fade can be, from the edge: the room a row placed at this end
+    /// keeps from it.
+    pub fn clearance(&self) -> f32 {
+        self.length + self.inset
+    }
+
     /// The fade's length at this end, in points, with `hidden` points of content past this edge
     /// in a scroller `viewport` points long along its axis (less its insets), for a fade of
     /// `share`.

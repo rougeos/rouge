@@ -1,0 +1,5 @@
+/* The Tailwind entry of the edit in a long list (tests/bench/list_edit/main.tsx): the library's theme. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+@import "../../../design/theme.css" theme(inline);

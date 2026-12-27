@@ -16,10 +16,12 @@
 // start that hangs or starts cold is: the window's first commit comes that late.
 // FIRST_CONTENT_PICTURE: "1" renders an off-screen picture before the window's first render, while
 // its window is held, and notes how long it took (`picture`): off-screen pictures are never held.
+// FIRST_CONTENT_CLOSING_MS: the app takes that long to close, as one with a write to finish does, and
+// notes that it was told to (`closing`).
 // FIRST_CONTENT_OUT: a JSON line for each render's state change and each launch, with `at`.
 import { appendFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
-import { onLaunch, render, renderPicture, Window } from "@rouge-kit/react";
+import { onClosing, onLaunch, render, renderPicture, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -32,6 +34,7 @@ const AGAIN_MS = Number(process.env.FIRST_CONTENT_AGAIN_MS ?? 0);
 const SHOWN_AT_CONTENT = process.env.FIRST_CONTENT_SHOWN_AT_CONTENT === "1";
 const OUT = process.env.FIRST_CONTENT_OUT ?? "";
 const BLOCK_MS = Number(process.env.FIRST_CONTENT_BLOCK_MS ?? 0);
+const CLOSING_MS = Number(process.env.FIRST_CONTENT_CLOSING_MS ?? 0);
 const PICTURE = process.env.FIRST_CONTENT_PICTURE === "1";
 const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
 
@@ -115,6 +118,13 @@ const App: FC = () => {
     </Window>
   );
 };
+
+if (CLOSING_MS > 0) {
+  onClosing(reason => {
+    note({ event: "closing", reason });
+    return new Promise(done => setTimeout(done, CLOSING_MS));
+  });
+}
 
 if (BLOCK_MS > 0) {
   note({ event: "block", ms: BLOCK_MS });

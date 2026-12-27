@@ -51,9 +51,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "flick.mjs")
 SCALE = 2
@@ -82,7 +82,7 @@ TABLE = "--table" in sys.argv
 CODE_STEP, CODE_GLIDE_MS, CODE_LOOK_MS = 3000.0, 600, 120
 
 
-def start(work, name):
+def start(work, name, renderer="pixman"):
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -92,7 +92,7 @@ def start(work, name):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * SCALE}x{OUTPUT[1] * SCALE}", "--scale", str(SCALE),
-         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders"],
+         "--renderer", renderer, "--socket", name, "--control", "--no-shell-folders"],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):

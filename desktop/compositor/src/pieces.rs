@@ -29,6 +29,8 @@ pub const DEFAULT_FOLDERS: [&str; 2] = ["/usr/share/rouge/shell.d", "/etc/rouge/
 const MAX_FILE: usize = 4096;
 const DEFAULT_ORDER: u32 = 500;
 const MAX_ORDER: u32 = 999;
+/// The longest namespace of a surface that a file names.
+const MAX_NAMESPACE: usize = 128;
 
 /// Whether a folder or file of the default folders, or the program a piece
 /// names, may be trusted: owned by root and writable by nobody else.
@@ -75,6 +77,10 @@ pub struct Decl {
     /// `reserves = yes`: the piece keeps space from windows (an exclusive
     /// zone), so READY=1 waits for that zone (shell.rs; T351).
     pub reserves: bool,
+    /// `shows = no`: the piece makes no surface (a service that only
+    /// listens), so READY=1 does not wait for it (shell.rs; T1505). Cannot be
+    /// with `reserves = yes` or a `launcher`, which are surfaces of its.
+    pub shows: bool,
     /// `feed = yes`: the piece is handed the focused window's feed (feed.rs;
     /// T431). Only a piece that shows it asks.
     pub feed: bool,
@@ -82,6 +88,39 @@ pub struct Decl {
     /// compositor keeps (volume, brightness, the keyboard's light, the media
     /// keys) and of Caps Lock's state (feed.rs; T555). Needs `feed = yes`.
     pub keys: bool,
+    /// `awake = yes`: the piece is told on its feed which apps keep the screen
+    /// on, and says there which one the person stops (awake.rs; T868). Needs
+    /// `feed = yes`.
+    pub awake: bool,
+    /// `apps = yes`: the piece is told on its feed how each of the person's
+    /// apps is, and may have it asked or a program ended there (apps.rs; T662).
+    /// Needs `feed = yes`.
+    pub apps: bool,
+    /// `restores = yes`: the piece is told on its feed which apps of the last
+    /// session it is to start, and says there what the person wants of them
+    /// (restore.rs; T426). Needs `feed = yes`.
+    pub restores: bool,
+    /// `may_lock = yes`: the piece may ask on its feed for the screen to be
+    /// locked, and is told there whether it can be (feed.rs; T1516). Needs
+    /// `feed = yes`.
+    pub may_lock: bool,
+    /// `launcher = com.example.Shell.launcher`: the namespace of the layer
+    /// surface of its that is kept off the screen and shown at the launcher's
+    /// key (launcher.rs; T972). Needs `feed = yes`.
+    pub launcher: Option<String>,
+    /// `area = com.example.Shell.column`: the piece may have the end edge of the
+    /// desktop's area moved in, on its feed, and this is the namespace of the layer
+    /// surface of its that lies beside it (edge.rs; T1731). It also says there
+    /// whether motion is reduced. Needs `feed = yes`.
+    pub area: Option<String>,
+}
+
+/// Whether `value` can be a layer surface's namespace, as `key` gives it.
+fn check_namespace(key: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() || value.len() > MAX_NAMESPACE || !value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')) {
+        return Err(format!("`{key}` must be a surface's namespace (letters, digits, `.`, `-` and `_`, at most {MAX_NAMESPACE}), not `{value}`"));
+    }
+    Ok(())
 }
 
 /// A piece's file, parsed: `None` if it is empty (only blanks and line
@@ -90,7 +129,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut feed, mut keys) = (None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut area) =
+        (None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -104,8 +144,15 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "command" => &mut command,
             "order" => &mut order,
             "reserves" => &mut reserves,
+            "shows" => &mut shows,
             "feed" => &mut feed,
             "keys" => &mut keys,
+            "awake" => &mut awake,
+            "apps" => &mut apps,
+            "restores" => &mut restores,
+            "may_lock" => &mut may_lock,
+            "launcher" => &mut launcher,
+            "area" => &mut area,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -130,6 +177,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         Some("yes") => true,
         Some(r) => return Err(format!("`reserves` must be `yes` or `no`, not `{r}`")),
     };
+    let shows = match shows.as_deref() {
+        None | Some("yes") => true,
+        Some("no") => false,
+        Some(s) => return Err(format!("`shows` must be `yes` or `no`, not `{s}`")),
+    };
+    if reserves && !shows {
+        return Err("`reserves = yes` keeps space with a surface, so it cannot be `shows = no`".into());
+    }
     let feed = match feed.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -143,7 +198,60 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if keys && !feed {
         return Err("`keys = system` comes on the feed, so it needs `feed = yes`".into());
     }
-    Ok(Some(Decl { order, argv, reserves, feed, keys }))
+    let awake = match awake.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(a) => return Err(format!("`awake` must be `yes` or `no`, not `{a}`")),
+    };
+    if awake && !feed {
+        return Err("`awake = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
+    let apps = match apps.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(a) => return Err(format!("`apps` must be `yes` or `no`, not `{a}`")),
+    };
+    if apps && !feed {
+        return Err("`apps = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
+    let restores = match restores.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(r) => return Err(format!("`restores` must be `yes` or `no`, not `{r}`")),
+    };
+    if restores && !feed {
+        return Err("`restores = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
+    let may_lock = match may_lock.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(m) => return Err(format!("`may_lock` must be `yes` or `no`, not `{m}`")),
+    };
+    if may_lock && !feed {
+        return Err("`may_lock = yes` is asked for on the feed, so it needs `feed = yes`".into());
+    }
+    if let Some(l) = &launcher {
+        check_namespace("launcher", l)?;
+        if !feed {
+            return Err("`launcher` is told on the feed, so it needs `feed = yes`".into());
+        }
+    }
+    if launcher.is_some() && !shows {
+        return Err("`launcher` is a surface of the piece's, so it cannot be `shows = no`".into());
+    }
+    if let Some(a) = &area {
+        check_namespace("area", a)?;
+        if !feed {
+            return Err("`area` is asked for on the feed, so it needs `feed = yes`".into());
+        }
+        if !shows {
+            return Err("`area` names a surface of the piece's, so it cannot be `shows = no`".into());
+        }
+        if area == launcher {
+            return Err("`area` and `launcher` are two surfaces, so they need two names".into());
+        }
+    }
+    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, area }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -256,20 +364,20 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, S
     Ok(Some(decl))
 }
 
-/// The system keys go to one piece (T555): the first, in the order they
-/// start, that asks. The others that ask start without them; their names
+/// The system keys go to one piece (T555), and so do what keeps the screen on
+/// (T868), the launcher (T972), the last session's apps (T426), the order to
+/// lock (T1516) and the desktop's area (T1731): the first, in the order they
+/// start, that asks (`asked`). The others that ask start without; their names
 /// are returned, for the log.
-fn one_with_the_keys(list: &mut [(u32, String, Decl)]) -> Vec<String> {
-    let mut refused = Vec::new();
-    let mut taken = false;
-    for (_, name, d) in list.iter_mut().filter(|(_, _, d)| d.keys) {
-        if taken {
-            d.keys = false;
-            refused.push(name.clone());
-        }
-        taken = true;
-    }
-    refused
+fn one_with<T: Default + PartialEq>(asked: fn(&mut Decl) -> &mut T, list: &mut [(u32, String, Decl)]) -> Vec<String> {
+    let asking = list.iter_mut().filter_map(|(_, name, d)| Some(asked(d)).filter(|a| **a != T::default()).map(|a| (name, a)));
+    asking
+        .skip(1)
+        .map(|(name, a)| {
+            *a = T::default();
+            name.clone()
+        })
+        .collect()
 }
 
 /// The pieces the folders declare, in the order they start. `strict`: the
@@ -335,10 +443,28 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     }
     let mut list: Vec<(u32, String, Decl)> = pieces.into_iter().map(|(n, d)| (d.order, n, d)).collect();
     list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    for name in one_with_the_keys(&mut list) {
+    for name in one_with(|d| &mut d.keys, &mut list) {
         tracing::warn!("shell piece `{name}`: `keys = system` refused, an earlier piece has the system keys; it starts without them");
     }
-    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves, d.feed, d.keys)).collect()
+    for name in one_with(|d| &mut d.awake, &mut list) {
+        tracing::warn!("shell piece `{name}`: `awake = yes` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.apps, &mut list) {
+        tracing::warn!("shell piece `{name}`: `apps = yes` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.restores, &mut list) {
+        tracing::warn!("shell piece `{name}`: `restores = yes` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.may_lock, &mut list) {
+        tracing::warn!("shell piece `{name}`: `may_lock = yes` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.launcher, &mut list) {
+        tracing::warn!("shell piece `{name}`: `launcher` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.area, &mut list) {
+        tracing::warn!("shell piece `{name}`: `area` refused, an earlier piece has it; it starts without");
+    }
+    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d)).collect()
 }
 
 #[cfg(test)]
@@ -372,7 +498,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false, keys: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, area: None })
     }
 
     #[test]
@@ -402,11 +528,110 @@ mod tests {
     }
 
     #[test]
+    fn awake_is_yes_or_no_and_needs_the_feed() {
+        // T868.
+        let d = parse_text("command = /a\nfeed = yes\nawake = yes\n").unwrap().unwrap();
+        assert!(d.awake && d.feed && !d.keys);
+        assert!(!parse_text("command = /a\nfeed = yes\nawake = no\n").unwrap().unwrap().awake);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().awake);
+        for bad in ["", "Yes", "true", "system", "yes please"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nawake = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nawake = yes\n").unwrap_err(), "`awake = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nawake = yes\nawake = yes\n").unwrap_err(), "line 4: `awake` given twice");
+    }
+
+    #[test]
+    fn apps_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\napps = yes\n").unwrap().unwrap();
+        assert!(d.apps && d.feed && !d.awake);
+        assert!(!parse_text("command = /a\nfeed = yes\napps = no\n").unwrap().unwrap().apps);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().apps);
+        for bad in ["true", "", "YES"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\napps = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\napps = yes\n").unwrap_err(), "`apps = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\napps = yes\napps = yes\n").unwrap_err(), "line 4: `apps` given twice");
+    }
+
+    #[test]
+    fn restores_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\nrestores = yes\n").unwrap().unwrap();
+        assert!(d.restores && d.feed && !d.apps);
+        assert!(!parse_text("command = /a\nfeed = yes\nrestores = no\n").unwrap().unwrap().restores);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().restores);
+        for bad in ["Yes", "true", ""] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nrestores = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nrestores = yes\n").unwrap_err(), "`restores = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nrestores = yes\nrestores = yes\n").unwrap_err(), "line 4: `restores` given twice");
+    }
+
+    #[test]
+    fn may_lock_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\nmay_lock = yes\n").unwrap().unwrap();
+        assert!(d.may_lock && d.feed && !d.apps);
+        assert!(!parse_text("command = /a\nfeed = yes\nmay_lock = no\n").unwrap().unwrap().may_lock);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().may_lock);
+        for bad in ["true", "", "YES"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nmay_lock = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nmay_lock = yes\n").unwrap_err(), "`may_lock = yes` is asked for on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nmay_lock = yes\nmay_lock = yes\n").unwrap_err(), "line 4: `may_lock` given twice");
+    }
+
+    #[test]
+    fn launcher_is_a_namespace_and_needs_the_feed() {
+        // T972.
+        let d = parse_text("command = /a\nfeed = yes\nlauncher = com.example.Shell.launcher\n").unwrap().unwrap();
+        assert_eq!(d.launcher.as_deref(), Some("com.example.Shell.launcher"));
+        assert_eq!(parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().launcher, None);
+        for bad in ["", "a b", "a/b", "é", &"a".repeat(129)] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nlauncher = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nlauncher = a.b\n").unwrap_err(), "`launcher` is told on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nlauncher = a\nlauncher = b\n").unwrap_err(), "line 4: `launcher` given twice");
+    }
+
+    #[test]
+    fn area_is_a_namespace_of_its_own_and_needs_the_feed() {
+        // T1731.
+        let d = parse_text("command = /a\nfeed = yes\narea = com.example.Shell.column\n").unwrap().unwrap();
+        assert_eq!((d.area.as_deref(), d.launcher), (Some("com.example.Shell.column"), None));
+        assert_eq!(parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().area, None);
+        for bad in ["", "a b", "a/b", "é", &"a".repeat(129)] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\narea = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\narea = a.b\n").unwrap_err(), "`area` is asked for on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\narea = a\nshows = no\n").unwrap_err(), "`area` names a surface of the piece's, so it cannot be `shows = no`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\narea = a\nlauncher = a\n").unwrap_err(), "`area` and `launcher` are two surfaces, so they need two names");
+        assert_eq!(parse_text("command = /a\nfeed = yes\narea = a\narea = b\n").unwrap_err(), "line 4: `area` given twice");
+    }
+
+    #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, feed: true, keys: true };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), area: (order != 10).then(|| "a.c".into()) };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
-        assert_eq!(one_with_the_keys(&mut list), ["late", "later"]);
+        assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
+        // T868: the same, each on its own.
+        assert_eq!(one_with(|d| &mut d.awake, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.awake).collect::<Vec<_>>(), [false, true, false, false]);
+        // T662: and the apps.
+        assert_eq!(one_with(|d| &mut d.apps, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.apps).collect::<Vec<_>>(), [true, false, false, false]);
+        // T426: and the last session's.
+        assert_eq!(one_with(|d| &mut d.restores, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.restores).collect::<Vec<_>>(), [false, true, false, false]);
+        // T1516: and who may lock.
+        assert_eq!(one_with(|d| &mut d.may_lock, &mut list), ["later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.may_lock).collect::<Vec<_>>(), [false, false, true, false]);
+        // T972: and the launcher.
+        assert_eq!(one_with(|d| &mut d.launcher, &mut list), ["later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.launcher.is_some()).collect::<Vec<_>>(), [false, false, true, false]);
+        // T1731: and the desktop's area.
+        assert_eq!(one_with(|d| &mut d.area, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.area.is_some()).collect::<Vec<_>>(), [false, true, false, false]);
         // The refused keep their feed.
         assert!(list.iter().all(|(_, _, d)| d.feed));
     }
@@ -421,6 +646,22 @@ mod tests {
             assert!(parse_text(&format!("command = /a\nreserves = {bad}\n")).is_err(), "{bad}");
         }
         assert_eq!(parse_text("command = /a\nreserves = yes\nreserves = yes\n").unwrap_err(), "line 3: `reserves` given twice");
+    }
+
+    #[test]
+    fn shows_is_yes_or_no_and_no_needs_no_surface() {
+        // T1505.
+        assert!(!parse_text("command = /a\nshows = no\n").unwrap().unwrap().shows);
+        assert!(parse_text("command = /a\nshows = yes\n").unwrap().unwrap().shows);
+        assert!(parse_text("command = /a\n").unwrap().unwrap().shows);
+        for bad in ["", "No", "false", "0", "no please"] {
+            assert!(parse_text(&format!("command = /a\nshows = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nshows = no\nshows = no\n").unwrap_err(), "line 3: `shows` given twice");
+        assert_eq!(parse_text("command = /a\nshows = no\nreserves = yes\n").unwrap_err(), "`reserves = yes` keeps space with a surface, so it cannot be `shows = no`");
+        assert!(parse_text("command = /a\nshows = no\nreserves = no\n").is_ok());
+        assert!(parse_text("command = /a\nshows = yes\nreserves = yes\n").is_ok());
+        assert_eq!(parse_text("command = /a\nfeed = yes\nlauncher = a\nshows = no\n").unwrap_err(), "`launcher` is a surface of the piece's, so it cannot be `shows = no`");
     }
 
     #[test]

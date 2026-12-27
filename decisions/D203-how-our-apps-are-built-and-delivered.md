@@ -1,12 +1,12 @@
 ---
 id: D203
-title: How our own apps are built and delivered; installed apps share one framework Flatpak, and the desktop, Settings and Files ship in the OS image
+title: Our apps live in this repository; installed apps share one framework Flatpak; the desktop, Settings and Files ship in the OS image
 status: decided
 date: 2026-12-21
 decided_by: owner on the orchestrator's proposal
 supersedes: []
 superseded_by: []
-refined_by: [D191]
+refined_by: [D191, D402]
 refines: [D21, D73]
 specs:
   - specs/10-reactive-data.md

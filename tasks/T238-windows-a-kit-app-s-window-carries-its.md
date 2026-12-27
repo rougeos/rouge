@@ -1,11 +1,11 @@
 ---
 id: T238
 title: Windows: a kit app's window carries its app id on Wayland
-status: queued
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:44Z
+updated: 2026-12-23T19:12Z
 ---
 
 ## Goal
@@ -24,3 +24,8 @@ An app built on the framework should set it from its own id, with nothing writte
 ## Log
 
 - 2026-12-19T04:44Z Folded into T242: the app id is set by the same code that opens a window or a shell surface.
+- 2026-12-23T19:12Z done
+
+## Result
+
+On main since a95dccb61 (T242): a window has its app's declared id; the base system's integrity test finds two apps by it. Not checked by anything: the matching identity on macOS. Read in T982.

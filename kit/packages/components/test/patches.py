@@ -24,8 +24,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, CLI, NODE  # noqa: E402
-from behaviour import check, failures  # noqa: E402
-from painter import COMPOSITOR  # noqa: E402
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR  # noqa: E402
 import shape  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "dialogs.mjs")

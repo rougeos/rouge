@@ -18,6 +18,11 @@
 //!   nothing is put off, so nothing is owed and no frame is asked for that. The caps bound the
 //!   frame's work and its memory together: at most `ADMIT_MAX` blurs, of pictures that sum to
 //!   the memory cap.
+//! - **Wide** (OpenGL ES, `decide`): a material that only moved, or changed its size, over things
+//!   at rest is given a picture of more than its box, from which the next frames draw their part.
+//!   A blur's cost is bounded whatever changes behind (blur.rs, `WIDE_COSTS`), and only where it
+//!   was quiet (`Stirred`): where something keeps changing each frame blurs the box, and the two
+//!   do not take turns. At rest for `REST` it is given the picture of its box again.
 //! - **Frozen** (pixman's move rule, `decide`): a material whose window the compositor's own
 //!   grab moves, whose picture only moved (same size) and whose last blurs were slow, keeps its
 //!   picture, moved with it. Decided from this frame and the picture's own record.
@@ -34,6 +39,14 @@ pub const FAILS_MAX: u32 = 3;
 /// most the wait grows to (doubling at each try that fails).
 pub const RETRY_FIRST: Duration = Duration::from_secs(10);
 pub const RETRY_MAX: Duration = Duration::from_secs(300);
+
+/// How long nothing has to have changed behind a material before a wide picture is made. A choice,
+/// not a measurement: longer than the time between two pictures of anything that plays, and short
+/// against a drag.
+pub const QUIET: Duration = Duration::from_millis(100);
+/// How long after its last move a material keeps its wide picture. A choice, not a measurement:
+/// longer than a hand rests within a drag, and short for what the memory is held for.
+pub const REST: Duration = Duration::from_millis(500);
 
 /// The most materials looked at for admission in a frame (whether each is on the output and
 /// not wholly covered, which reads what is in front of it): past them, drawn without.
@@ -69,15 +82,43 @@ pub fn admit(ranks: &[u8], max: usize, kept_max: usize, mut look: impl FnMut(usi
 pub enum Decision {
     /// Its picture as it is (nothing behind it changed), or moved with it (frozen).
     Keep,
-    /// Blurred now.
+    /// Blurred now, its box.
     Blur,
+    /// Blurred now, more than its box: the next frames draw from it.
+    Wide,
+}
+
+/// When what is behind a material changed, where its blur reads.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stirred {
+    last: Option<Instant>,
+    /// Nothing had changed for `QUIET` before the last change.
+    alone: bool,
+}
+
+impl Stirred {
+    /// It changed at `now`.
+    pub fn stir(&mut self, now: Instant) {
+        self.alone = self.rests(now);
+        self.last = Some(now);
+    }
+
+    fn rests(&self, now: Instant) -> bool {
+        self.last.is_none_or(|t| now.saturating_duration_since(t) >= QUIET)
+    }
+
+    /// Whether it may be taken to stay as it is for a while: nothing changed for `QUIET`, or not
+    /// for that long before the last change (a caret that blinks, not something that plays).
+    pub fn quiet(&self, now: Instant) -> bool {
+        self.alone || self.rests(now)
+    }
 }
 
 /// An admitted material, as its picture's record and this frame have it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Now {
-    /// Its picture does not show what is behind it now (none, another size, scale or mask, a
-    /// new place, or what is behind changed where its blur reads).
+    /// Its picture does not show what is behind it now (none, another scale or mask, one that does
+    /// not hold its box, what is behind changed where its blur reads), or is wide after a rest.
     pub stale: bool,
     /// Its picture can be drawn as it is, moved with it (same size, scale and mask).
     pub reusable: bool,
@@ -87,13 +128,24 @@ pub struct Now {
     pub grabbed: bool,
     /// pixman: its last blurs were slow (`blur::FREEZE_OVER_MS`), or the check's forcing.
     pub slow: bool,
+    /// Its box is not the one of the frame before, which had a picture.
+    pub moves: bool,
+    /// What is behind changed in this frame, where its blur reads.
+    pub changed: bool,
+    /// It was quiet there (`Stirred::quiet`).
+    pub quiet: bool,
+    /// There is a wide picture to make: room for it, and of use in the next frame (blur.rs).
+    pub wide: bool,
 }
 
-/// Keep or blur; and whether a kept picture is a frozen one (moved with its material).
+/// Keep or blur, and how much; and whether a kept picture is a frozen one (moved with its
+/// material).
 pub fn decide(m: Now) -> (Decision, bool) {
     let frozen = m.grabbed && m.reusable && m.moved && m.slow;
     if frozen {
         (Decision::Keep, true)
+    } else if m.stale && m.moves && !m.changed && m.quiet && m.wide {
+        (Decision::Wide, false)
     } else if m.stale {
         (Decision::Blur, false)
     } else {
@@ -303,13 +355,69 @@ mod tests {
     /// Keep, blur, frozen.
     #[test]
     fn decisions() {
-        let base = Now { stale: true, reusable: true, moved: true, grabbed: true, slow: true };
+        let base = Now { stale: true, reusable: true, moved: true, grabbed: true, slow: true, ..Default::default() };
         assert_eq!(decide(base), (Decision::Keep, true), "a slow grab: frozen");
         assert_eq!(decide(Now { slow: false, ..base }), (Decision::Blur, false), "a fast one: live");
         assert_eq!(decide(Now { grabbed: false, ..base }), (Decision::Blur, false), "a client's own move: blurred");
         assert_eq!(decide(Now { reusable: false, ..base }), (Decision::Blur, false), "resized: blurred");
         assert_eq!(decide(Now { stale: false, moved: false, ..base }), (Decision::Keep, false));
         assert_eq!(decide(Now::default()), (Decision::Keep, false));
+        let moves = Now { stale: true, moves: true, quiet: true, wide: true, ..Default::default() };
+        assert_eq!(decide(moves), (Decision::Wide, false), "only its place changed");
+        assert_eq!(decide(Now { stale: false, ..moves }), (Decision::Keep, false), "its picture holds the new place");
+        assert_eq!(decide(Now { changed: true, ..moves }), (Decision::Blur, false), "something behind changed in this frame");
+        assert_eq!(decide(Now { quiet: false, ..moves }), (Decision::Blur, false), "something behind keeps changing");
+        assert_eq!(decide(Now { wide: false, ..moves }), (Decision::Blur, false), "no room, or of no use");
+        assert_eq!(decide(Now { moves: false, ..moves }), (Decision::Blur, false), "at rest: the box");
+    }
+
+    /// Something that plays is never quiet, a caret that blinks is.
+    #[test]
+    fn what_plays_is_not_quiet() {
+        let ms = Duration::from_millis;
+        let t0 = Instant::now();
+        let mut s = Stirred::default();
+        assert!(s.quiet(t0), "nothing ever changed");
+        s.stir(t0);
+        assert!(s.quiet(t0 + ms(1)), "one change after a long time");
+        for k in 1..60 {
+            s.stir(t0 + ms(42 * k));
+            assert!(!s.quiet(t0 + ms(42 * k + 41)), "24 pictures a second");
+        }
+        assert!(s.quiet(t0 + ms(42 * 59) + QUIET));
+        for k in 1..10 {
+            s.stir(t0 + ms(5000 + 530 * k));
+            assert!(s.quiet(t0 + ms(5000 + 530 * k + 16)), "a caret");
+        }
+    }
+
+    /// Whatever changes behind a material that moves in every frame, and whenever: over a while
+    /// it costs at most a quarter more than a blur of the box in each frame, with a wide picture
+    /// at its dearest, two of them. Every pattern of twelve frames, over and over.
+    #[test]
+    fn the_worst_that_changes_behind_can_do() {
+        let t0 = Instant::now();
+        let frames = 12 * 20;
+        let mut most = 0;
+        for pattern in 0u32..1 << 12 {
+            let (mut s, mut wide, mut cost) = (Stirred::default(), false, 0);
+            for k in 0..frames {
+                let now = t0 + Duration::from_micros(16_667) * k;
+                let changed = (pattern >> (k % 12)) & 1 == 1;
+                if changed {
+                    s.stir(now);
+                }
+                let (d, _) = decide(Now { stale: changed || !wide, moves: true, changed, quiet: s.quiet(now), wide: true, ..Default::default() });
+                match d {
+                    Decision::Keep => assert!(wide && !changed, "a picture that shows something else is kept"),
+                    Decision::Blur => (wide, cost) = (false, cost + 1),
+                    Decision::Wide => (wide, cost) = (true, cost + 2),
+                }
+            }
+            most = most.max(cost);
+        }
+        assert!(most * 4 <= frames * 5, "{most} blurs of the box in {frames} frames");
+        assert!(most > frames, "a wide picture is not free: {most}");
     }
 
     /// Three failing frames in a row turn it off, once; a clean frame between, never.

@@ -27,7 +27,8 @@ import fcntl, json, os, socket, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
-from behaviour import check, failures  # noqa: E402
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "feedProbe.mjs")
 PAINTER_BUNDLE = os.path.join(HERE, "app", "dist", "painterProbe.mjs")

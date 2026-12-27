@@ -46,13 +46,14 @@ test("every component file follows the structure", () => {
 
 test("what the tests write is not read", () => {
   const run = join(kit, "tests/run");
+  const apps = join(kit, "../apps");
   mkdirSync(run, { recursive: true });
-  const dir = mkdtempSync(join(run, "structure-"));
+  const dirs = [mkdtempSync(join(run, "structure-")), mkdtempSync(join(apps, "create-test-structure-"))];
   try {
-    writeFileSync(join(dir, "written.tsx"), "");
-    assert.deepEqual(componentFiles().filter((f) => f.startsWith("tests/run/")), []);
+    for (const dir of dirs) writeFileSync(join(dir, "written.tsx"), "");
+    assert.deepEqual([...componentFiles(), ...componentFiles(apps)].filter((f) => f.endsWith("/written.tsx")), []);
   } finally {
-    rmSync(dir, { recursive: true });
+    for (const dir of dirs) rmSync(dir, { recursive: true });
   }
 });
 

@@ -75,9 +75,16 @@ usleep(400_000)
 let before = top(at: at)
 let start = uptime() + 0.05
 var posted: [Double] = []
+var previous = 0.0
 for e in events {
-    let wait = start + number(e, "t") - uptime()
-    if wait > 0 { usleep(useconds_t(wait * 1e6)) }
+    // Its place in the gesture, and never sooner after the event posted before it than the gesture
+    // has it: a poster that fell behind would otherwise send the late ones together, and movements
+    // under 2 ms apart hold no speed (T1497).
+    let due = max(start + number(e, "t"), (posted.last ?? start) + number(e, "t") - previous)
+    previous = number(e, "t")
+    // Watched, not slept for: on a hosted runner a 16 ms sleep wakes up to 90 ms late, too slow a
+    // stroke to glide. The whole gesture is under 2 s.
+    while uptime() < due {}
     look()
     let dy = number(e, "dy")
     guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(dy.rounded()), wheel2: 0, wheel3: 0) else { continue }
