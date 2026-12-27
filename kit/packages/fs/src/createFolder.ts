@@ -22,12 +22,13 @@ export type CreateFolderResult =
   | { readonly kind: "unproven"; readonly reason: "otherItem" }
   /** The same, since the system refused to open the folder: its code, such as `EMFILE`. */
   | { readonly kind: "unproven"; readonly reason: "failed"; readonly code: string }
-  /** Nothing proves an item in this directory (`identifyEntries`), or the system is not Linux. */
+  /** Nothing can be held in this directory (`holdEntries`), or the system is not Linux. */
   | { readonly kind: "unsupported" }
   /** The volume is full, or the person's share of it. */
   | { readonly kind: "noSpace" }
-  /** The name is not one entry's name: refused before any call. */
-  | { readonly kind: "invalidName" }
+  /** The name is not one entry's name: refused before any call. With `reason`, it is one that the
+   *  disk does not take. */
+  | { readonly kind: "invalidName"; readonly reason?: "fileSystem" }
   /** The system refused to make it for another reason: its code, such as `EACCES`. */
   | { readonly kind: "failed"; readonly code: string };
 
@@ -67,6 +68,8 @@ export async function createFolder(
       return answer.errno === undefined
         ? { kind: "unproven", reason: "otherItem" }
         : { kind: "unproven", reason: "failed", code: getSystemErrorName(-answer.errno) };
+    case "invalidName":
+      return { kind: answer.kind, ...(answer.reason && { reason: answer.reason }) };
     default:
       return { kind: answer.kind };
   }

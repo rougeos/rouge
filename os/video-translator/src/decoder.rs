@@ -70,12 +70,15 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         ));
     }
     let mut format = (kind.new)();
-    let controls = format.start(&abilities, film)?;
-    video.set(&controls, None).map_err(failed)?;
+    let opening = format.start(&abilities, film)?;
+    let sequence = std::slice::from_ref(&opening.sequence);
+    video.set(&opening.ways, None).map_err(failed)?;
+    video.set(sequence, None).map_err(failed)?;
     if let Some(media) = media {
-        // A request of another device's media file is refused here ("Request API").
+        // A request of another device's media file is refused here ("Request API"). The sequence
+        // alone: a decoder need not take the others in a request.
         let request = media.request().map_err(failed)?;
-        video.set(&controls, Some(&request)).map_err(failed)?;
+        video.set(sequence, Some(&request)).map_err(failed)?;
     }
 
     let pixel_format = if film.depth > 8 { PIX_P010 } else { PIX_NV12 };
@@ -193,12 +196,12 @@ impl Decoder {
         Media::open(&self.media)
     }
 
-    /// Memory for one picture, before anyone knows which format will fill it: as large as the most
-    /// that the decoder wants for it, over the formats we offer. The decoder makes it and is
-    /// closed again; the memory stays for as long as somebody holds its file.
-    pub fn picture(&self, width: u32, height: u32, depth: u8) -> Result<Picture, Refusal> {
-        let films = self.profiles.iter().filter(|(_, it)| *it == depth);
-        let opened = films.map(|(profile, _)| {
+    /// Memory for one picture before anyone knows which film will fill it: as large as the most that
+    /// the decoder wants for it, over the profiles we offer. The film itself is held against its own
+    /// layout later, so one that fits is enough.
+    pub fn any_picture(&self, width: u32, height: u32, depth: u8) -> Result<Picture, Refusal> {
+        let profiles = self.profiles.iter().filter(|(_, it)| *it == depth);
+        let opened = profiles.map(|(profile, _)| {
             self.open(&Film {
                 profile: *profile,
                 width,
@@ -206,19 +209,13 @@ impl Decoder {
                 depth,
             })
         });
-        // The film itself is held against its own format's answer later, so one that fits is enough.
         let largest = opened.filter_map(Result::ok).max_by_key(|it| it.layout.size);
-        let Opened { video, layout, .. } = largest.ok_or(Refusal::Size)?;
-        if video.reserve(Side::Pictures, Memory::Own, 1).map_err(failed)? == 0 {
-            return Err(Refusal::Decoder("memory for a picture"));
-        }
-        let file = video.export(0).map_err(failed)?;
-        Ok(Picture {
-            file,
-            layout,
-            depth,
-            seen: Mutex::new(None),
-        })
+        Picture::made_by(largest.ok_or(Refusal::Size)?, depth)
+    }
+
+    /// Memory for one picture of a film.
+    pub fn picture(&self, film: &Film) -> Result<Picture, Refusal> {
+        Picture::made_by(self.open(film)?, film.depth)
     }
 }
 
@@ -231,6 +228,21 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// The decoder makes the memory and is closed again. The memory stays for as long as somebody
+    /// holds its file.
+    fn made_by(decoder: Opened, depth: u8) -> Result<Picture, Refusal> {
+        let Opened { video, layout, .. } = decoder;
+        if video.reserve(Side::Pictures, Memory::Own, 1).map_err(failed)? == 0 {
+            return Err(Refusal::Decoder("memory for a picture"));
+        }
+        Ok(Picture {
+            file: video.export(0).map_err(failed)?,
+            layout,
+            depth,
+            seen: Mutex::new(None),
+        })
+    }
+
     pub fn file(&self) -> BorrowedFd<'_> {
         self.file.as_fd()
     }

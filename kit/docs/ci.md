@@ -80,6 +80,7 @@ started from the prepared image when there is one.
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | unit: volumes | on the runner itself, after the suite (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
+| unit: small state | on the runner itself, after the volumes (`tests/ci/state-room.sh`): a privileged container of the suite's image mounts a small btrfs volume, makes the app's `reserved` folder as the system does, and fills the volume while an app writes through `LiveDb.openState` (`packages/live-query/trial/full-volume.mjs`; T2063) |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 | macos-27 (arm64) | on `main` and with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run (below) |
@@ -1016,7 +1017,7 @@ A worktree whose Rust is main's does not compile the native module for macOS on 
 Mac: it takes the one the workflow `kit-mac-module` made (T673). On the evening of 2026-12-22 eight
 builds stood in line on that Mac, and the previews of the design rounds waited behind them.
 
-- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` only, builds the module as the
+- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` (and by hand on a branch, below), builds the module as the
   macOS job above does, stamps it (`apps/canvas/dev/addon-inputs`), loads it once in Node and keeps
   it as the artifact `kit-mac-module-<key>` for 3 days (about 16 MB). The key is a hash of the
   module's inputs, so a state that has its module already ends in seconds.
@@ -1034,6 +1035,28 @@ builds stood in line on that Mac, and the previews of the design rounds waited b
   pinned; it has no `pull_request` trigger and must not get one, since what it makes runs on a
   person's own machine. The unit job checks these (`tests/ci/mac_module_test.py`).
 - **Who uses it.** The previews and the pictures of a worktree. The main checkout compiles its own.
+
+**A branch's module** (T2087). A branch that changes Rust has its own built the same way, after the
+push:
+
+```sh
+kit/tests/tools/ci module --branch kit/NAME   # says the run
+```
+
+- Measured on 2026-12-27 (run 52126580199, a change in the core's Rust): the run 3 min 33 s from its
+  start, the fetch 6 s, the first picture 8 s more. About four minutes, and nothing compiled on the
+  Mac.
+- The workflow runs on a `kit/` branch only when started by hand. A branch has a line of its own, so
+  it never holds up main's; a second start cancels the first. It keeps no renderer build.
+- A worktree takes main's module first. Only when there is none does it take the branch's: a run by
+  hand on the branch it has checked out, whose commit is on that branch as `origin` has it and in the
+  worktree's own history, with the same inputs. A later push that changes nothing the module is made
+  of needs no new run. Digest, facts and stamp are checked as for main's.
+- **Trust.** A module runs on the owner's Mac with their rights. A branch's code is compiled and run
+  there already, by an agent's hand, for its preview; our workflow building the same pushed code adds
+  no new source of code. The worktree that fetches it writes the branch into the stamp, so no other
+  branch's checkout takes it, and never the main checkout.
+- The branch needs this workflow in its own copy: merge `main` first.
 
 ## The renderer's compile on a 16 GB runner
 

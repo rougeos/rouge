@@ -46,7 +46,13 @@ pub trait Format: Send {
     /// Among the settings is a sequence made from the film's size and depth alone, as plain as the
     /// format allows. The decoder chooses its pictures' layout by it, and refuses it now if the
     /// film is beyond it. It is asked for surfaces too, before there is a film.
-    fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Vec<Control>, Refusal>;
+    fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Opening, Refusal>;
+
+    /// The size that a picture's own parameters state, if they are whole. It may be a little larger
+    /// than what the player opened: 1088 rows for a film that shows 1080.
+    fn size(&self, _sent: &Sent) -> Option<(u32, u32)> {
+        None
+    }
 
     /// One picture as the player sent it, as one or more requests for the kernel.
     fn picture(&mut self, sent: &Sent, references: &References) -> Result<Vec<Request>, Fault>;
@@ -111,6 +117,15 @@ impl Abilities {
     pub fn entries(&self, control: u32) -> usize {
         self.controls.get(&control).map_or(0, |it| it.entries as usize)
     }
+}
+
+/// What opens the decoder for a film.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opening {
+    /// How data is handed over: the same for the whole film, and set on the decoder only.
+    pub ways: Vec<Control>,
+    /// A sequence made from the film's size and depth. Later each picture's request has one too.
+    pub sequence: Control,
 }
 
 /// One of the kernel's controls and its bytes (`border::plain::bytes`).

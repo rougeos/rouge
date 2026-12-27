@@ -6,101 +6,19 @@
 #
 # It shows the way through and the parameters. Whether a picture is right, only a decoder can show.
 #
-# For a machine that is thrown away afterwards: it installs packages, loads kernel modules and
-# opens the device files to everyone. Usage: tests/virtual-decoder FORMAT FOLDER_FOR_RESULTS
-# (FORMAT: a file in tests/formats).
+# For a machine that is thrown away afterwards (tests/on-visl).
+# Usage: tests/virtual-decoder FORMAT FOLDER_FOR_RESULTS (FORMAT: a file in tests/formats).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 format=$1
 out=$2
 . "tests/formats/$format"
 mkdir -p "$out"
-tracing=/sys/kernel/tracing
 pictures=50
-failed=0
-faults='BUG:\|Oops\|Unable to handle\|general protection\|refcount_t'
-
-echo "== build"
-cargo build --release --locked
-drivers=$out/drivers
-mkdir -p "$drivers"
-cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
-export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=all
-tests/needs "$drivers/translator_drv_video.so" 2.34
-# The same, but for handing over slices one by one; and with a decoder that stops answering.
-for feature in by-slice silent; do
-    mkdir -p "$drivers/$feature"
-    cargo build --release --locked --features $feature
-    cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/$feature/translator_drv_video.so"
-done
-
-echo "== machine"
-sudo apt-get update -qq
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    gstreamer1.0-plugins-bad mpv strace >"$out/apt.log" 2>&1
-sudo modprobe visl
-# libva wants a graphics card's file to open; it is asked for nothing.
-sudo modprobe vgem || sudo modprobe vkms
-sudo udevadm settle
-sudo chmod a+rw /dev/video* /dev/media* /dev/dri/*
-ls -l /dev/video* /dev/media* /dev/dri
-card=$(find /dev/dri -name 'renderD*' | head -1)
-card=${card:-$(find /dev/dri -name 'card*' | head -1)}
-echo 40000 | sudo tee $tracing/buffer_size_kb >/dev/null
-
-# judge WHAT COMMAND...: the command must succeed.
-judge() {
-    local what=$1
-    shift
-    if "$@"; then
-        echo "  passed: $what"
-    else
-        echo "  FAILED: $what"
-        failed=$((failed + 1))
-    fi
-}
-
-# stuck NAME PROCESS: a player that has not ended. What the kernel said and what each thread waits
-# for, before anything is stopped.
-stuck() {
-    sudo dmesg >"$out/$1.kernel"
-    local process task
-    for process in $(pgrep -g "$2"); do
-        for task in /proc/"$process"/task/*; do
-            echo "$(cat "$task/comm"), $(awk '/^State/ { print $2 }' "$task/status"), waits in $(cat "$task/wchan"), call $(sudo cat "$task/syscall" | cut -d' ' -f1-4)"
-            sudo cat "$task/stack" | sed 's/^/    /' | head -14
-        done
-    done >"$out/$1.stuck"
-}
-
-# played NAME COMMAND...: runs a player with a hard limit, keeping what it said and what the
-# decoder was given.
-played() {
-    local name=$1 event status=0
-    shift
-    echo 0 | sudo tee $tracing/events/enable >/dev/null
-    echo | sudo tee $tracing/trace >/dev/null
-    for event in $(sudo ls "$tracing/events/$events"); do
-        # shellcheck disable=SC2254 # a pattern
-        case $event in
-        $skipped | enable | filter) ;;
-        *) echo 1 | sudo tee "$tracing/events/$events/$event/enable" >/dev/null ;;
-        esac
-    done
-    timeout -k 5 40 "$@" >"$out/$name.log" 2>&1 &
-    local player=$!
-    (sleep 25; stuck "$name" $player) >/dev/null 2>&1 &
-    local watcher=$!
-    wait $player || status=$?
-    kill $watcher 2>/dev/null || true
-    [ ! -s "$out/$name.stuck" ] || { cat "$out/$name.stuck"; tail -5 "$out/$name.log"; tail -40 "$out/$name.kernel"; }
-    sudo cat $tracing/trace | grep -v '^#' >"$out/$name.trace" || true
-    echo "$name: exit $status, $(given "$name") requests to the decoder"
-    return $status
-}
-given() { grep -c "$once:" "$out/$1.trace" || true; }
-said() { tr '\r' '\n' <"$out/$1.log" | grep -a -i -m "${3:-12}" "$2" | cut -c1-260 || true; }
+features="by-picture by-slice few-places silent"
+. tests/on-visl
+tests/needs "$drivers/translator_drv_video.so" 2.33
+tests/loads "$drivers/translator_drv_video.so"
 
 film() { # NAME SIZE ENCODER ARGUMENTS...
     local name=$1 size=$2
@@ -124,7 +42,8 @@ for path in "$out"/*."$suffix"; do
     name=$(basename "$path" ".$suffix")
     [ "$name" != "$beyond" ] || continue
     echo "== $name"
-    judge "FFmpeg plays it" played "$name-ours" \
+    judge "FFmpeg plays it, picture by picture" played "$name-ours" \
+        env LIBVA_DRIVERS_PATH="$drivers/by-picture" \
         ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
     said "$name-ours" 'frames decoded\|video-translator: [^rp]'
     judge "all of it, without an error" \
@@ -154,6 +73,25 @@ if [ -n "$beyond" ]; then
         grep -q "$pictures frames decoded; 0 decode errors" "$out/$beyond.log"
     judge "nothing by the decoder" test "$(given "$beyond")" = 0
 fi
+
+echo "== a slow decoder, and as few places for pictures as can do"
+# Several pictures are always under way, and what they read must stay in its place until they are done.
+slowly() { # MILLISECONDS for each picture
+    sudo modprobe -r visl
+    sudo modprobe visl visl_transtime_ms="$1"
+    sudo udevadm settle
+    sudo chmod a+rw /dev/video* /dev/media*
+}
+slowly 30
+for path in "$out"/*."$suffix"; do
+    name=$(basename "$path" ".$suffix")
+    [ "$name" != "$beyond" ] || continue
+    judge "FFmpeg plays $name" played "$name-few" env LIBVA_DRIVERS_PATH="$drivers/few-places" \
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-few.log"
+done
+slowly 0
 
 echo "== a decoder that stops answering, and whose closing never ends"
 # Two films in one player. The first one's decoder is silent from its tenth picture on.

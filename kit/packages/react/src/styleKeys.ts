@@ -14,8 +14,8 @@ const VALUES =
   "edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b " +
   "edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight " +
   "lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade wrap_text lines " +
-  "select cursor caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail " +
-  "loop group ring_off";
+  "select cursor caret ph sel motion presence enter enter_delay exit exit_delay child_exit blur_fade " +
+  "blur_trail loop group ring_off";
 
 /** The keys that hold a style themselves: what applies in one state, appearance or width. */
 const PARTS =

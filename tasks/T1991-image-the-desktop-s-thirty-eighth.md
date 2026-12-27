@@ -1,12 +1,11 @@
 ---
 id: T1991
 title: Image: the desktop's thirty-eighth version, with our emoji font
-status: in-progress
+status: done
 owner: t1894-desktop-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:34Z
-blocked: Everything is in the eleventh joint branch; its full run and the landing on main are the coordinator's.
+updated: 2026-12-27T15:44Z
 parent: T1966
 ---
 
@@ -23,7 +22,7 @@ The two belong together: the new size rule without the new font draws emoji too 
 - [x] All desktop elements name the new version, and the emoji font's element is in the test and development images
 - [x] On the image the emoji font is ours, by its version and checksum, and an app in a sandbox sees it too
 - [x] A line with an emoji is looked at in a picture: one of our apps, a GTK program
-- [ ] A full run is green and read
+- [x] A full run is green and read
 
 ## Log
 
@@ -47,3 +46,14 @@ The two belong together: the new size rule without the new font draws emoji too 
 - 2026-12-27T10:09Z The GTK picture is looked at by the coordinator (run 52088767782, green): the emoji is whole and its line no taller. Told Kit that a narrow window's title is cut though there is room.
 - 2026-12-27T10:09Z blocked: Everything is in the eleventh joint branch; its full run and the landing on main are the coordinator's.
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba); main's own run is under way.
+- 2026-12-27T15:44Z checked: A full run is green and read
+- 2026-12-27T15:44Z done
+
+## Result
+
+The emoji are ours in every development and test image: as tall as the line beside them, also in sandboxed apps.
+
+- On `main` with the eleventh joint branch, whose own full run ended green (52119376345, all 70 jobs).
+- Looked at in pictures of Files, a GTK program and the test PC.
+- The download grew by about 48 MB, all of it the font.

@@ -23,7 +23,7 @@ use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 
-use super::{Identity, IdentityError, Which, entry_name, identify_entries, stat_at, sys};
+use super::{Identity, IdentityError, Item, Still, Which, entry_name, identify_entries, is_refused, stat_at, sys};
 
 /// Why an entry was not moved. Nothing was changed in each case.
 #[derive(Debug)]
@@ -42,6 +42,8 @@ pub enum MoveError {
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
+    /// The destination's file system does not take such a name; nothing was tried.
+    NameRefused(Which),
     /// The system refused for another reason (no permission, a read-only file system, a destination
     /// directory that was removed, ...): its own error, which names no path.
     Other(io::Error),
@@ -58,6 +60,7 @@ impl fmt::Display for MoveError {
             MoveError::Unsupported => f.write_str("this file system cannot promise a move that does not replace"),
             MoveError::InvalidName(Which::Source) => f.write_str("the name in the source is not a single entry's name"),
             MoveError::InvalidName(Which::Destination) => f.write_str("the name in the destination is not a single entry's name"),
+            MoveError::NameRefused(_) => f.write_str("the destination's file system does not take such a name"),
             MoveError::Other(e) => write!(f, "the move failed: {e}"),
         }
     }
@@ -75,31 +78,55 @@ impl std::error::Error for MoveError {
 /// Moves the entry `from` of `from_directory` to `to_directory`, as `to`, only if no entry is named
 /// `to` there; one call of the system's, so that no item can appear under `to` between a check and
 /// the move. Both names are single entries, compared and passed as their bytes. Given `item`, only if
-/// `from` is still the item of that identity just before the call.
+/// `from` is still that item just before the call.
 pub fn move_without_replacing(
     from_directory: BorrowedFd<'_>,
     from: &OsStr,
-    item: Option<&[u8]>,
+    item: Option<Item<'_>>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
 ) -> Result<(), MoveError> {
     let name = from;
     let from = entry_name(from).ok_or(MoveError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(MoveError::InvalidName(Which::Destination))?;
-    if item.is_some() {
-        is_item(&identify_entries(from_directory, [name]).entries.pop().expect("one answer for one name"), item)?;
+    match item {
+        Some(Item::Identity(_)) => {
+            is_item(from_directory, name, &identify_entries(from_directory, [name]).entries.pop().expect("one answer for one name"), item)?
+        }
+        // Held: compared by its number, which needs no identity.
+        Some(Item::Held(held)) => is_held(held.is_at(from_directory, Some(name)))?,
+        None => {}
     }
     let (from_directory, to_directory) = (from_directory.as_raw_fd(), to_directory.as_raw_fd());
+    if is_refused(to_directory, &to) {
+        return Err(MoveError::NameRefused(Which::Destination));
+    }
     sys::rename(from_directory, &from, to_directory, &to).map_err(|e| reason(e, from_directory, &from, to_directory))
 }
 
-/// Refuses an entry that is not there and, given `item`, one that is not proven to be it.
-pub(super) fn is_item(found: &Result<Identity, IdentityError>, item: Option<&[u8]>) -> Result<(), MoveError> {
+/// Refuses an entry that is not there and, given `item`, one that is not proven to be it. `found`
+/// is the identity of the entry `name` of `directory`.
+pub(super) fn is_item(
+    directory: BorrowedFd<'_>,
+    name: &OsStr,
+    found: &Result<Identity, IdentityError>,
+    item: Option<Item<'_>>,
+) -> Result<(), MoveError> {
     match (found, item) {
         (Err(IdentityError::Missing), _) => Err(MoveError::Missing),
         (_, None) => Ok(()),
-        (Ok(found), Some(item)) if found.as_bytes() == item => Ok(()),
+        (Ok(found), Some(Item::Identity(item))) if found.as_bytes() == item => Ok(()),
+        (_, Some(Item::Held(held))) => is_held(held.is_at(directory, Some(name))),
         _ => Err(MoveError::OtherItem),
+    }
+}
+
+fn is_held(still: Still) -> Result<(), MoveError> {
+    match still {
+        Still::Same => Ok(()),
+        Still::Missing => Err(MoveError::Missing),
+        Still::Other | Still::Released => Err(MoveError::OtherItem),
+        Still::Failed(e) => Err(MoveError::Other(e)),
     }
 }
 
@@ -275,7 +302,7 @@ mod tests {
         for place in [std::env::temp_dir(), "/dev/shm".into()].iter().filter(|p| p.is_dir()) {
             let (work, archive) = (Scratch::within(place, "meant-work"), Scratch::within(place, "meant-archive"));
             let (from, to) = (work.dir(), archive.dir());
-            let go = |item: &[u8]| move_without_replacing(from.as_fd(), OsStr::new("a"), Some(item), to.as_fd(), OsStr::new("b"));
+            let go = |item: &[u8]| move_without_replacing(from.as_fd(), OsStr::new("a"), Some(Item::Identity(item)), to.as_fd(), OsStr::new("b"));
             let identity = || identify_entries(from.as_fd(), ["a"]).entries.pop().unwrap().ok().map(|i| i.as_bytes().to_vec());
             work.write(b"a", "seen");
             let result = go(b"any");

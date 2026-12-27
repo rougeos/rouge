@@ -32,7 +32,8 @@ decoder has no 10-bit layout. No real decoder has been tried.
 | --- | --- |
 | `src/driver.rs` | What a player opened: films, pictures, buffers. libva's calls end here |
 | `src/decoder.rs` | Finds the kernel's decoder, and the pictures' memory with the layout it asks for |
-| `src/queue.rs` | One film's way through the decoder: requests, slots, waiting |
+| `src/queue.rs` | One film's way through the decoder: requests and waiting |
+| `src/places.rs` | Which picture lies in which of the decoder's places, and which are still read |
 | `src/formats/` | One file a format: from what a player sent to what the kernel wants |
 | `src/bits.rs` | Reads the bits of a film's headers |
 | `src/border/` | libva's and the kernel's structures, and all unsafe code |
@@ -45,18 +46,25 @@ A format is one file in `src/formats/` with one type that implements `Format`
 (`src/formats/mod.rs`). `hevc.rs` is the example.
 
 `start` is called once, before the first picture. It gets the decoder's controls (`Abilities`) and
-the film's profile, size and depth. It returns the controls that open the decoder, or a `Refusal`.
-Refuse here all that can be known here. Among the controls is a sequence made from the film's size
-and depth alone: the decoder chooses its pictures' layout by it, and refuses it at once if the
-film is beyond it.
+the film's profile, size and depth. It returns what opens the decoder (`Opening`), or a `Refusal`.
+Refuse here all that can be known here. `ways` says how data is handed over: it is set on the
+decoder, never in a request. `sequence` is made from the film's size and depth alone: the decoder
+chooses its pictures' layout by it, and refuses it at once if the film is beyond it.
+
+`size` gives the size that a picture's own parameters state. The decoder is opened again when a
+film goes on in another size, or states a little more than the player's surfaces have (1088 rows
+for 1080). Leave it out if the format's own rounding covers that.
 
 `picture` is called for each picture. `Sent` holds libva's structures as bytes, none of them
-checked. It returns one `Request`, or several when the decoder takes one slice at a time.
+checked. It returns one `Request`, or several when the decoder takes one slice at a time. Choose
+whole pictures only where the most slices that any film may have fit: a film may start with one
+slice a picture and have hundreds later, and then it is too late to change over.
 
 - `References` gives a decoded picture's timestamp, which is how the kernel finds it. Ask for
   every picture that the player lists, also one that this picture does not use: one that is not
-  asked for may lose its place in the decoder. A picture that was never decoded has no timestamp;
-  choose a stand-in, or return `Fault::Reference`.
+  asked for may lose its place in the decoder. One that is asked for keeps it until this picture
+  is done. A picture that was never decoded has no timestamp; choose a stand-in, or return
+  `Fault::Reference`.
 - A tool that the controls cannot carry is `Fault::NotOffered`, with its name.
 - Size, depth and colour in the picture's parameters must be those of the film: the pictures'
   memory was made for them.
@@ -97,12 +105,14 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 
 - `tests/virtual-decoder FORMAT FOLDER`: generated films through this library and through
   GStreamer, into the kernel's virtual decoder (`visl`), which traces each control that it gets.
-  Both programs must have meant the same (`tests/compare-traces`). Then mpv plays a film, and a
-  decoder that stops answering must not hold up the player or a second film. It installs packages
+  Both programs must have meant the same (`tests/compare-traces`), picture by picture and slice by
+  slice. The films are played again by a slow decoder with as few places for pictures as can do. A
+  decoder that stops answering must not hold up the player or a second film. And mpv plays a film. It installs packages
   and loads kernel modules: only for a machine that is thrown away. The workflow
   `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
+- `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER` makes a folder for a computer with a real decoder, and
   `tests/real-decoder` is the script in it (`run`): each film is decoded by the processor and by the
   decoder, and every picture must have the same checksum. Nothing is installed there. The plainest
@@ -186,12 +196,13 @@ other file is opened. It is off unless set. If it is not two paths, nothing is o
 
 ## The app runtimes
 
-The library is loaded inside apps, next to the glibc of the app's runtime. Built on Ubuntu 24.04 it
-needs glibc 2.34, for three functions only: `pthread_key_create`, `pthread_key_delete` and
-`pthread_setspecific`. They moved from `libpthread` into `libc` in that version and are not new.
-`stat64` and `fstat64` ask for 2.33 in the same way.
+The library is loaded inside apps, next to the glibc of the app's runtime. **It needs glibc 2.33 or
+newer**, whatever it was built with. That covers the runtimes made from Freedesktop 21.08 and later:
+GNOME 41 and later, and KDE's of the same age. GNOME 41, with one app, is the oldest runtime still in
+use on Flathub (December 2026).
 
-The oldest runtime still in use on Flathub (December 2026) is GNOME 41, with one app. It is made
-from Freedesktop 21.08, whose glibc is 2.33. **Proposed:** link the library against Freedesktop SDK
-21.08, and hold the result with `tests/needs LIBRARY 2.33`. Linked there, the three functions come
-from `libpthread`, under their old version. This has not been tried yet.
+What is linked today would ask for 2.34, for functions that are much older: in that version glibc
+moved libpthread and libdl into libc and gave their functions a new version. `build.rs` makes two
+empty libraries with the old names and versions, and links against those. No old system is needed for
+the build. `tests/needs` reads what the library asks for, and `tests/loads` loads it on a system with
+glibc 2.33.

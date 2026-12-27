@@ -5,7 +5,9 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:51Z
+updated: 2026-12-27T16:15Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T2031
 ---
 
@@ -14,6 +16,33 @@ parent: T2031
 Files needs to list external storage available to the active account and request access to a volume. It must distinguish two volumes on one disk, reused names, reconnection, unavailable and read-only filesystems, and removal during use. T322 already exercises on-demand disk detection.
 
 Please assess the existing disk service and session permissions with Kit. Provide a way to associate requests with one attachment, receive changes, and learn whether a whole disk can safely be removed. Keep internal disks and other accounts’ data out of this interface. Coordinate busy errors with T113 and T111.
+
+## Choice
+
+Four rules for external disks: USB sticks, memory cards, disks in a case. A trial on the system is done, and I need your word before Files can use it.
+
+When a disk opens (by itself, or when you click it) is a question of its own, in T2036.
+
+a) Whose is a disk when two people are signed in?
+Example: Ann opens a USB stick and copies a film to it. Then Bob comes to the front while Ann stays signed in.
+Recommended: a disk is nobody's until somebody opens it. Then it is theirs until it is closed. Bob sees "in use by Ann", and can neither read it nor eject it. Ann's copy goes on.
+
+b) A disk that holds files of other people.
+Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare.
+Recommended: open the disk and show what the rights on it allow. We never change the owners on it, because the disk may go back to where it came from.
+
+c) May an app get a whole external disk?
+Example: a photo app asks for a folder, and you pick the top of the stick.
+Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes.
+
+d) Erasing and formatting a disk.
+Recommended: not in the first version of Files, and closed to every program until we have designed it well. Today the Linux part under it lets any program of yours outside a sandbox erase a stick without asking. That is closed in any case.
+
+1. All four as recommended
+2. I answer point by point
+3. Let an app have a whole disk too, the rest as recommended
+
+Lean: 1
 
 ## Done when
 
@@ -66,3 +95,45 @@ Please assess the existing disk service and session permissions with Kit. Provid
 - 2026-12-27T13:51Z The trial's last open question is answered: renewing an app's grant makes the portal let go of the volume, and the app keeps its file. So a refused eject ends nothing.
   - The page is complete and ready to be read once more.
   - One case of the test itself is corrected again (the disk inside the computer had no file system the disk service could see); its run is under way.
+- 2026-12-27T14:11Z asked: Four rules for external disks: USB sticks, memory cards, disks in a case. A trial on the system is done, and I need your word before Files can use it. When a disk opens (by itself, or when you click it) is a question of its own, in T2036. a) Whose is a disk when two people are signed in? Example: Ann opens a USB stick and copies a film to it. Then Bob comes to the front while Ann stays signed in. Recommended: a disk is nobody's until somebody opens it. Then it is theirs until it is closed. Bob sees "in use by Ann", and can neither read it nor eject it. Ann's copy goes on. b) A disk that holds files of other people. Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare. Recommended: open the disk and show what the rights on it allow. We never change the owners on it, because the disk may go back to where it came from. c) May an app get a whole external disk? Example: a photo app asks for a folder, and you pick the top of the stick. Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes. d) Erasing and formatting a disk. Recommended: not in the first version of Files, and closed to every program until we have designed it well. Today the Linux part under it lets any program of yours outside a sandbox erase a stick without asking. That is closed in any case. (1: All four as recommended; 2: I answer point by point; 3: Let an app have a whole disk too, the rest as recommended)
+- 2026-12-27T14:11Z The page is accepted (build/t2034/design.md, third draft). A small service of ours, com.rougeos.Disks, stands in front of the disk service of the base.
+  - Why not the base's own alone: in the trial it answered "ok" to an eject that had lost data, twice. Ours says "you can unplug it" only once the disk itself has written everything and reported no error.
+  - A folder's name is new at every opening, so nothing given out earlier leads to another disk.
+  - Next: the interface file with its examples, for the desktop's and the apps' coordinators to read; then the service, read by both outside readers before it lands.
+  - The last test case (a disk inside the computer stays closed) is in its run.
+- 2026-12-27T14:11Z The page is accepted. Building in this order: the interface with its examples, the base's text files, the service (first the one sequence not tried as a whole: exclusive open, flush and error count without root), the renewing in rouge-portal, then G29 as the service's test.
+- 2026-12-27T14:14Z The interface stands on the work branch: os/services/disks, with 57 examples that show every state, word and refusal once.
+- 2026-12-27T14:18Z Run 52118349156 is read: G29 is red on one case, the disk inside the computer.
+  - Two answers of it were 'no file system there' where a refusal was wanted. Every other case of G29 is as wanted.
+  - udisks showed no file system on that disk. Why is not known yet: the next run shows it.
+  - The next run also tries the whole eject with the service's own rights, on a good disk and on one that fails a write, and a stick without a table of partitions.
+- 2026-12-27T14:23Z Step 2 is written and waits for the run under way to end before it is pushed.
+  - The base's text files are in os/files/disks-rights, with an element of their own that goes in only with the service. The product images do not change yet.
+  - G29 tries the image with and without each of the four files: bus, polkit, mount options, udev.
+  - User 858 is registered, with the element services/disks/disks.bst (user and interface so far).
+- 2026-12-27T14:32Z Step 4 is written, in a commit of its own (desktop/portal, not pushed yet).
+  - When a disk is closing, rouge-portal gives each app's grant for its files again, with an empty list of rights. No app gains or loses a right.
+  - Checked against a stand-in for the document portal: once for each eject, within 0.06 s, also after a restart of the program, and a portal that does not answer holds up nothing else.
+  - G29 tries the same call against the real one in its next run.
+- 2026-12-27T15:22Z The untried sequence works with the service's own rights (run 52121621906): its own user, no capability, only reading.
+  - Open the disk alone, have it written out, read its count of errors, then switch it off: on a good disk and on one that fails a write.
+  - On the failing disk the write-out reported no error. Only the count (6 against 0) shows it, so the count decides.
+  - A stick without a table of partitions opens and is ejected like any other.
+  - Still red: opening the disk inside the computer. udisks does not see the file system that was just made on it, though udev does.
+- 2026-12-27T15:33Z Steps 2 and 4 are pushed; run 52130863236 tries them (G29 only).
+  - In it: the base's text files, each with and without; rouge-portal letting go of a disk's files at `closing` (b520d3b35, 2da76beb3); the service's messages with their tests.
+  - The portal's check of what it holds at its end: my part of the late descriptor is fixed. Under a loaded machine main's version shows one too (10 at the start, 11 at the end), so that part was there before.
+  - Next: the service itself.
+- 2026-12-27T16:04Z Run 52130863236 read. It is red, and not by the base's files.
+  - Each text file (bus, polkit, mount options, udev) shows a difference without it.
+  - An app that has looked at a disk's file keeps the volume busy (11 tries), and its grant given again lets it go at the first try, with the real document portal. The app's file works after it. The case without the call right before the call is written, not run yet.
+  - The order as a whole works as the service's own user: alone on the disk, flush, count of errors, switched off. The disk that fails writes shows 6 errors although every answer was ok.
+  - Three lines are the test's own faults. The internal disk had no file system in the disk service's eyes, so nothing was refused there: it gets a partition.
+  - Without the udev file the raw disk could still be read: the disk had not been plugged in again, so it may have kept its group from before. Not certain yet: the next run plugs it in again and says the group.
+- 2026-12-27T16:04Z The service rouge-disks is written, on the branch only (not pushed): 33 unit tests and clippy pass.
+  - Its unit started in a build machine, with another user: 34 threads, 4 MB. It was 64 MB first, from the C library's big pages; two settings in the unit turn them off.
+  - Against stand-ins for the disk service and the sign-in service it opened, said busy, refused who is behind, followed a sign-out and a restart. An eject that ends well could not be shown there: the stand-in disk refuses to be flushed. G29 has to show it.
+- 2026-12-27T16:15Z Pushed: the service rouge-disks with its units, element, licences and README (threat list), and G29 rewritten against it. A run with G29 alone has started.
+  - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
+  - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
+  - G29 has an optical disc now too, in a virtual USB drive.

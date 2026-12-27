@@ -50,6 +50,12 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
+
+**A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
+
+For the engine check, deliver the page’s visit, download and new tab in that order, then repeat with the new tab before the download. Start delivery after the accepting handler returns. The surviving tab receives its own visit after its own handler returns, possibly after the first page’s close notification. Both orders worked in the model. Actual delivery, download lifetime and account isolation still need the live engine (T2054, T503).
+
 **Video in Cosmos ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Cosmos should use hardware decoding on supported devices. Check the decoder used during playback of a known clip in the signed browser with default settings. Record the codec, engine build and hardware. The window prototype uses sample pages and cannot verify playback.
 
 ## Standalone apps
@@ -150,6 +156,10 @@ Across three sets of four timed reads after warm-up, batching reduced the reader
 When one source publishes a new catalog, share one background read across windows. Flatpak exposes a local snapshot for that source and architecture. It does not enumerate changed listings. Recheck the source and catalog marks before publishing. A canceled or incomplete read must never look like a deletion. The choice of how to write a new snapshot remains open.
 
 T2066 tried storing the full revision key once per source, processor and language. An unchanged key needed no listing scan or write. For one edit, one removal and an insertion at the same position among 3,430 prepared builds, comparing and updating took 2.5–2.8 ms and wrote 49 KB to the SQLite journal. Replacing the catalog took 9.5–11.5 ms and wrote 2.25 MB. Moving the insertion 3,000 positions away pushed the first method to 8.9–10.8 ms and 1.43 MB. These are warm medians from two runs on generated data. They exclude parsing, preparing the listings and checkpointing. The trial still held all incoming rows in memory.
+
+**Interrupted import (T2106).** A truncated catalog produced all 3,430 listings before the reader reported failure. Treat listings as provisional until the final count agrees, the output ends cleanly and the reader exits successfully. Canceling after 128 listings also left the previous index intact. After restart both search views could still use it when the source matched. When the source changed or the views disagreed, they showed only the unaffected source.
+
+In three generated runs on an arm64 Mac, replacement took a median 22 ms from starting the read to updating both views. The native reader used about 2.2 MiB in samples. The headless test process went from 99.0 MiB before replacement to a peak of 102.6 MiB through publication. It held the incoming records in memory. The trial used a temporary importer and simulated inventory replies. Check larger, translated catalogs in the installed app.
 
 **Delivery trial.** Start with a native reader bundled with Software. The base toolchain can build it offline. The WebAssembly alternative needs a Rust target and LLVM backend missing from that toolchain. Kit T2067 and OS T2068 cover packaging and pinned inputs. Test the signed app on both Linux architectures in T2069, including licenses, a memory limit, an open catalog file and shutdown with the app. If the native package cannot ship, bring that choice back to the owner before changing the design.
 

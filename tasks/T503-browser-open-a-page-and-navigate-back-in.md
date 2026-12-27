@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T14:02Z
+updated: 2026-12-27T16:29Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -44,3 +44,10 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - “We need all videos apps to do hardware decoding.”
   - D442 applies to Cosmos. In a signed browser, check which decoder plays a known supported clip with default settings. Record the engine build, platform and codec. The sample pages in T2058 cannot establish this. OS T2071 is checking the path for each GPU.
 - 2026-12-27T14:02Z D445 calls for the shared Chromium build to support hardware decoding on Apple silicon. The signed app still needs a playback check. D444 covers the separately supplied translation library for players.
+- 2026-12-27T14:16Z In T2084 a delayed visit and a child page stayed with the opener’s profile even with the same site in two profiles. Asked Kit how a child can acquire its own handlers before its first visit. Actual history, per-profile site storage and page release await the real engine.
+- 2026-12-27T14:49Z Kit T2086 specifies that an offered page keeps its opener’s profile. Reserve its tab before accepting so its first visit, download and any further tabs use that profile. Closing the opener does not invalidate the offer.
+  - T2094 uses generated events. With the real engine verify the opener link, retention of early events, site data isolation and actual closure separately.
+- 2026-12-27T14:51Z T2094 checked both interpretations when the offered child closes early. Delivering queued events gave one visit and one download callback. Discarding them gave neither. Kit has the question for the live engine. No real browsing or downloads in this trial.
+- 2026-12-27T15:00Z Kit d5a5af37b supplies a synchronous page state in the proposal. Keep a closed page hidden. Deliver held events after the handler returns, in order, and finish with one close notification.
+  - T2097 passed both orders with five placements of the next page’s own visit. Sent the examples to Kit for T2054. This replaces the immediate delivery assumption from the earlier T2094 trial.
+- 2026-12-27T16:29Z OS T1737 landed in fc0859799. On supported hardware an app allowed to use the graphics card also gets decoder access. Check actual decoding in the signed app once the new image is available. The Apple silicon driver work remains separate.

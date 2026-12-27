@@ -2,7 +2,7 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. Stages 1 and 2 are built.
+# where that is not the first. Stages 1 to 3 are built.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
 # Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
@@ -91,8 +91,9 @@ type Account (
   # The sign-in name. It never changes.
   name: string,
 
-  # Absent: not known until this person signs in the next time. Then nothing is
-  # known of their language and keyboard either.
+  # Absent: not known until this person signs in the next time, as for an account
+  # that came back with its folder. Then nothing is known of their language and
+  # keyboard either, and `name` is all there is to call them by.
   display_name: ?string,
 
   administrator: bool,
@@ -166,8 +167,9 @@ method Confirm() -> (revision: int)
 # new account the first time, and has the form of a new_password.
 method Add(password: string, name: string, display_name: string, first_password: string, administrator: bool) -> (account: string)
 
-# Stage 3. Another person's account and everything in it. signed_in: whether
-# the page said that they are signed in, and that their session ends with this.
+# Stage 3. Another person's account and everything in it; the caller's own is
+# Refused `value`, `account`. signed_in: whether the page said that they are
+# signed in, and that their session ends with this.
 method Remove(password: string, account: string, revision: int, signed_in: bool) -> ()
 
 # Stage 3. Of any account, the caller's own too.

@@ -19,6 +19,7 @@ use crate::overlay;
 use kit_core::motion::Curve;
 use crate::paint::{self, color, spring};
 use crate::{STATS, emit};
+use crate::field_edits::Off;
 
 pub use crate::host::Host;
 pub use crate::keys::on_key;
@@ -126,6 +127,9 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
+        // What keeps the keyboard while it is switched off changes with no change of the tree: it,
+        // what is around it and what is switched off with it are built again (field_edits.rs).
+        ver = mix(ver, h.keyboard_mark(id));
         // What a menu in a popup paints (popups.rs, `blur_behind`).
         #[cfg(feature = "overlay-surfaces")]
         {
@@ -168,6 +172,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
     let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
+    let off = h.off(id);
+    // What keeps the keyboard while it is switched off (field_edits.rs): no ring, no look of a
+    // hover or a press.
+    let is_kept = h.field_edits.kept == Some(id);
+    if is_kept {
+        (st.hover, st.press, st.focus, st.focus_visible, st.group_focus_visible) = (None, None, None, None, None);
+    }
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
     // A box that clips its children and casts a shadow holds them in a box of their own (clip_box.rs).
@@ -400,6 +411,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, h.slot, id, c.start)
     }
+    if p.needs_window_controls {
+        e = crate::window::with_controls(e, h.slot)
+    }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
@@ -541,12 +555,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else if let Some(c) = p.checked.or(is_menu_choice.then_some(p.selected)) {
         e = e.checked(c)
     }
-    if p.disabled {
-        // The renderer gives the focus of what is disabled to the next element. A password field that is
-        // disabled while it is typed in (it is being sent) keeps it, or what the person still types would
-        // go there.
-        let keeps_focus = p.password.is_some() && h.field_edits.focused == Some(id);
-        e = if keeps_focus { e.aria_disabled(true) } else { e.disabled(true) }
+    match off {
+        Off::No => {}
+        Off::Fully => e = e.disabled(true),
+        Off::Around => e = e.aria_disabled(true),
+    }
+    if is_kept {
+        // The renderer's own ring, which an element that asks for none has too.
+        e = e.no_focus_ring()
     }
     if let Some(kind) = p.popup.as_deref() {
         e = e
@@ -626,7 +642,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     let keys = p.keys.clone().filter(|k| !k.is_empty() && p.listens(listen::KEY));
     let is_password = n.kind == Kind::Input && p.password.is_some();
-    if keys.is_some() || is_password {
+    if is_kept {
+        // Nothing typed reaches this element, what is around it, the default button or the window.
+        let swallow = |_: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+            tx.live_only();
+            !crate::field_edits::passes_on(k)
+        };
+        e = if n.kind == Kind::Input { e.on_key_preview(swallow) } else { e.on_key(swallow) };
+    } else if keys.is_some() || is_password {
         let keys = keys.unwrap_or_default();
         // A text field handles keys such as Escape itself; its own `keys` come first.
         let handler = move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
@@ -637,7 +660,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if (is_password || crate::password::has_keyboard(h)) && !crate::password::may_tell(k) {
                 return false;
             }
-            let Some(key) = key_name(&k.key) else { return false };
+            let Some(key) = key_name(k) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl && !k.mods.logo;
             // A chord the element does not name goes on to the window (`claims_key`).
@@ -655,6 +678,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // `focusFirst` answers by).
     if let Some(f) = p.focusable() {
         e = e.focusable(f)
+    }
+    if is_kept {
+        e = e.focusable(true)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
     // the pressed element's shape for the whole drag): the platform's own on macOS. An element
@@ -694,9 +720,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let listens_focus = p.listens(listen::FOCUS);
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
-    if listens_focus || n.kind == Kind::Input {
+    if listens_focus || n.kind == Kind::Input || is_kept {
         e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
             h.focus_moved(tx);
+            // Once the keyboard has left it, it is switched off as any other.
+            if !on && h.field_edits.kept == Some(id) {
+                h.field_edits.kept = None;
+            }
             if on && selects_initially {
                 h.initial_selections.remove(&id);
             }

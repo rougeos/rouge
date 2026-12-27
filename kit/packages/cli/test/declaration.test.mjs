@@ -2,8 +2,8 @@
 // sets from it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -192,6 +192,39 @@ test("only Settings declares the links to its pages, and no app another scheme (
   // Nor as a kind of file it opens, which would put it in the desktop entry all the same.
   for (const kind of ["x-scheme-handler/https", "X-Scheme-Handler/rouge-settings", "x-scheme-handler/*"]) {
     assert.throws(() => withApp({ opens: [kind] }, readDeclaration), /is a scheme of links/, kind);
+  }
+});
+
+test("the app's one compiled helper has a plain name and a purpose (T2067)", () => {
+  const helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" };
+  assert.deepEqual(withApp({ helper }, readDeclaration).helper, helper);
+  assert.equal(withApp({}, readDeclaration).helper, undefined);
+  for (const name of [undefined, "", "Reader", "-reader", "reader-", "a--b", "../reader", "a/b", "a.b", "a b", "1st", "a".repeat(33), ["a"]]) {
+    assert.throws(() => withApp({ helper: { ...helper, name } }, readDeclaration), /kit\.helper\.name must be/, String(name));
+  }
+  for (const purpose of [undefined, "", " ", "a\nb", 1]) assert.throws(() => withApp({ helper: { ...helper, purpose } }, readDeclaration), /kit\.helper\.purpose must be one line/);
+  for (const none of [null, "catalog-reader", [helper, helper]]) assert.throws(() => withApp({ helper: none }, readDeclaration), /kit\.helper\.name must be/);
+  assert.throws(() => withApp({ helper: { ...helper, args: [] } }, readDeclaration), /a field other than name and purpose: args/);
+  assert.throws(() => withApp({ helper, hasWindow: false }, readDeclaration), /kit\.helper is for an app with a window/);
+});
+
+test("the launcher names the app's helper where it lies, and none that is not there", () => {
+  const helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" };
+  const saved = { ...process.env };
+  const dir = mkdtempSync(join(tmpdir(), "kit-helper-"));
+  const put = (path) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), ""); return join(dir, path); };
+  const told = (decl) => { applyDeclaration({ id: "com.rougeos.Tasks", ...decl }, { dir }); return process.env.KIT_APP_HELPER; };
+  try {
+    process.env.KIT_APP_HELPER = "/usr/bin/true"; // from outside: never believed
+    assert.equal(told({ helper }), undefined);
+    const built = put("catalog-reader/target/release/catalog-reader");
+    assert.equal(told({ helper }), built);
+    const packaged = put("bin/catalog-reader");
+    assert.equal(told({ helper }), packaged);
+    assert.equal(told({}), undefined);
+  } finally {
+    process.env = saved;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

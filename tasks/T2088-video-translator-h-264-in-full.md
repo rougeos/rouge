@@ -1,0 +1,46 @@
+---
+id: T2088
+title: Video translator: H.264 in full
+status: in-progress
+owner: t2088-h264
+area: os
+created: 2026-12-27
+updated: 2026-12-27T16:11Z
+parent: T2078
+---
+
+## Goal
+
+The video translator (T2078, D444) gets its second format: H.264 in full, from what a player sends through VA-API to what the kernel's stateless decoder wants.
+
+It is one file beside HEVC's, written against the shared trait in `os/video-translator/src/formats/mod.rs`. It covers Constrained Baseline, Main and High, and High 10 and High 4:2:2 where the decoder offers them.
+
+Interlaced films are refused for now, because the decoder's driver does not take them.
+
+The owner on 2026-12-27: "Let's have agents start work now to implement the component. If it's a lot of work, better start early. And goal should be full HEVC + Full H264."
+
+## Done when
+
+- [x] The format is written against the trait, with no unsafe code of its own, and its tests from bytes made by hand pass
+- [x] The fuzz target runs a minute without a fault
+- [ ] Every public H.264 conformance film passes against the kernel's virtual decoder or is refused, with the reason beside it
+
+## Log
+
+- 2026-12-27T14:27Z assigned: t2088-h264
+- 2026-12-27T14:28Z started
+- 2026-12-27T14:38Z Merged the parent's 870b04e17. Sources used: the kernel's documentation and UAPI headers, libva 2.22.0's va.h, H.264 (06/2026) from the ITU; no other library's source. The format is written (start returns a plain sequence too); building and testing next. A build waited on the shared light lock.
+- 2026-12-27T15:08Z Committed and pushed the format: 20 unit tests pass (15 planted faults each caught), clippy and rustfmt clean, the fuzz target ran 61 s (10 million runs) without a fault and found a planted one. Next: the list of conformance films; they are downloading.
+- 2026-12-27T15:26Z Pushed. The parent's driver is merged in. New since the first push:
+  - H.264 is in the list of formats; zeros after a slice are left off; every listed picture is asked for. 26 tests pass.
+  - High 4:2:2 comes after the first try on a Mac (the pinned libva 2.24.1 has a profile for it).
+  - High 10 is offered only once the common part reads the decoder's profile menu (asked of T2078's author, coming).
+  - Not yet on the virtual decoder: its test takes no format argument yet, and this Mac's Linux machine has no visl. Films for the conformance list are downloading.
+- 2026-12-27T15:54Z checked: The format is written against the trait, with no unsafe code of its own, and its tests from bytes made by hand pass
+- 2026-12-27T15:54Z checked: The fuzz target runs a minute without a fault
+- 2026-12-27T15:54Z Format and fuzz target are proven on 0eb36440b: 30 tests of the crate pass, clippy and rustfmt clean, fuzz/run h264 60 made 9 million runs without a fault.
+  - The third item stays open: H.264 has not been on the virtual decoder yet (waiting for word that its test is steady), and the conformance films need the recorder. The list (242 films, fetched by checksum) and the fetch script are in tests/conformance.
+  - Open for the comparison: the order of the scaling lists, how libva's slice lists and the PFRAME/BFRAME flags read against GStreamer's.
+- 2026-12-27T15:57Z Merged the translator's head; added tests/formats/h264, the h264 comparison entry and h264 in the workflow's matrix (fb98145aa). The push also started an image build on base/video-h264 (base.yml takes os/**, and both commits went in one push): cancelled it; further code pushes go alone with [skip ci].
+- 2026-12-27T16:10Z Run 52134639211: all H.264 films but the conformance one pass on x86_64 and arm64, whole and by slice, controls the same as GStreamer's. BASQP1_Sony_C (20 slices a picture) plays whole but stops slice by slice: queue.rs queues the picture's buffer only after all of a picture's requests, and has 8 requests, so the ninth waits for one that cannot be done. This is in the common part (T2078); reported to the coordinator.
+- 2026-12-27T16:11Z README now has one line a point of what is and is not shown (scaling lists, final lists, weights, PFRAME/BFRAME, sizes without added bytes: a film each; long-term numbers and start codes: open). The sizes line rests on the slice-by-slice comparison of BASQP1_Sony_C, which waits for the queue's repair. Removed the 4 GB of downloaded films (conformance/h264.sh fetches them again).
