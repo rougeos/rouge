@@ -416,7 +416,7 @@ async function powerCut(work, bundle) {
 
 const FAULTS = {
   "no-keep": ["platform.ts", "if (options?.keepsLog) keepLog(mod, raw);", ""],
-  "no-room": ["index.ts", "db.exec(\"CREATE TABLE kit_room(b BLOB)\");", "return;"],
+  "no-room": ["index.ts", "db.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);", "db.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`); return;"],
   "no-cap": ["index.ts", "        keepWithin(raw, path);\n", ""],
   "shared-index": ["platform.ts", "isFile && !options?.isShared ? forOneProcess(path) : path", "path"],
   cow: undefined,
