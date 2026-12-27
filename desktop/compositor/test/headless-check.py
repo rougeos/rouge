@@ -24027,9 +24027,12 @@ def edge(renderer, target, work):
         time.sleep(0.3)
 
         def since(got):
-            """How long the edge had moved as each frame began: one refresh in the first."""
+            """How long the edge had moved as each frame began: one refresh in the first. If that missed
+            its refresh, the second is one on from it all the same (spring.rs)."""
             began = got[min(got)][0] - 0.05 * min(got) if got else 0
-            return [t - began for t, _ in got.values()]
+            gap = got[2][0] - got[1][0] if 1 in got and 2 in got else 0.05
+            waited = gap - 0.05 if gap >= 0.075 else 0
+            return [t - began - (waited if k > 1 else 0) for k, (t, _) in got.items()]
 
         def compared(seen, want):
             """The largest difference, in points, between where the edge is and where it is to be."""
