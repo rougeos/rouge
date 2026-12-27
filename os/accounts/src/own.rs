@@ -1820,7 +1820,8 @@ fn boot_ms() -> u64 {
 /// the disk does, so it is made before the files' lock is taken, and only here.
 /// A request never waits for one.
 fn commit_and_publish() {
-    space::commit_changes();
+    // A commit that failed leaves the figures marked as lacking a change.
+    let _ = space::commit_changes();
     publish();
     keyboards_again();
 }

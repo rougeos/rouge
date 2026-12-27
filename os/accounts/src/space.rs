@@ -2124,8 +2124,14 @@ fn image_of(user: &str, id: u64) -> Option<Arc<File>> {
 /// that commit is made (measured: a punch, and an allocation, were not
 /// seen by statfs until then).
 pub fn partition() -> Res<(u64, u64)> {
-    commit_partition();
-    statfs_path(crate::folder::IMAGES)
+    read_committed(crate::folder::IMAGES)
+}
+
+/// The figures of `dir`'s file system, or why its commit failed: they would
+/// not be the ones asked for.
+fn read_committed(dir: &str) -> Res<(u64, u64)> {
+    commit_at(dir)?;
+    statfs_path(dir)
 }
 
 /// The partition as it reads without a commit, but for one after the
@@ -2134,16 +2140,17 @@ pub fn partition() -> Res<(u64, u64)> {
 /// itself (every 30 s at most); before the pass acts on what it sees, it
 /// commits and looks again.
 pub fn partition_seen() -> Res<(u64, u64)> {
-    commit_changes();
+    commit_changes()?;
     statfs_path(crate::folder::IMAGES)
 }
 
 /// Commit, where the partition's free space does not yet show all of the
 /// service's changes.
-pub fn commit_changes() {
+pub fn commit_changes() -> Res<()> {
     if uncommitted() {
-        commit_partition();
+        commit_at(crate::folder::IMAGES)?;
     }
+    Ok(())
 }
 
 /// `partition_seen` without the commit, for a caller that must not wait for
@@ -2157,14 +2164,14 @@ pub fn partition_as_is() -> (bool, Res<(u64, u64)>) {
 
 /// Commit the partition's running transaction and wait for it
 /// (`commit`): metadata only, no data flushed.
-pub fn commit_partition() {
+fn commit_at(dir: &str) -> Res<()> {
     #[cfg(test)]
     COMMITS.set(COMMITS.get() + 1);
     // Read before the commit: a change made during it asks for another one.
     let made = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
-    if File::open(crate::folder::IMAGES).map_err(|e| e.to_string()).and_then(|d| commit(&d)).is_ok() {
-        COMMITTED.fetch_max(made, std::sync::atomic::Ordering::SeqCst);
-    }
+    File::open(dir).map_err(|e| format!("{dir}: {e}")).and_then(|d| commit(&d))?;
+    COMMITTED.fetch_max(made, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
 }
 
 // --- planning (pure, unit-tested) --------------------------------------------
@@ -3817,6 +3824,15 @@ mod tests {
         Have { size, free, max: 1000 * G }
     }
 
+    // Task T178: no figure is read after a commit that failed. `/proc` can be
+    // opened and read, and cannot be committed.
+    #[test]
+    fn a_commit_that_fails_gives_no_figures() {
+        assert!(statfs_path("/proc").is_ok());
+        let e = read_committed("/proc").unwrap_err();
+        assert!(!e.is_empty(), "{e}");
+    }
+
     // Task T178: nothing is punched on the word of a superblock that may be wrong.
     #[test]
     fn a_size_is_punched_beyond_only_from_a_superblock_that_holds() {
@@ -5330,7 +5346,7 @@ mod root {
         let known: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
         std::fs::write(format!("{home}/user/known"), &known).unwrap();
         assert!(sh(&format!("rm -rf {}/.fill; sync", folder::IMAGES)));
-        commit_partition();
+        partition().unwrap();
         // A growth told to stop goes on, as the resizer's does.
         let flag = slow_resize(&base, r#"trap '' TERM; exec 3<"$at"; sleep 8"#);
         std::fs::write(&flag, b"").unwrap();
