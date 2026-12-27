@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:45Z
+updated: 2026-12-27T05:24Z
 parent: T1887
 ---
 
@@ -37,3 +37,4 @@ Only the test machines change. What an app of a person's leaves behind when it c
 - 2026-12-27T04:03Z Run 52047717443: the cores' folder was wrong (1 MiB), so no core; the start crash of T1887 happened in G7 again. The module in the image grew by 1.8 MB; two builds give the same artifact (52047827671). Both fixes are committed on the branch, not pushed or run.
 - 2026-12-27T04:05Z The report now has the kernel's own fault lines. Pushed without a run; the two-builds check of the module is started, then a merge of main and one image run.
 - 2026-12-27T04:45Z Two builds of the module with the fix give the same artifact (52054458416, 3916 files). Size and names are checked from the image run, which waits for main's image jobs.
+- 2026-12-27T05:24Z Main merged into the branch and the one image run is pushed (52062308430, image and the play group).

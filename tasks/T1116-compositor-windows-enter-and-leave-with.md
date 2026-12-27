@@ -5,8 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:58Z
-waiting: the owner
+updated: 2026-12-27T05:10Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -43,12 +42,16 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - Two things differ. The translucent parts of the windows are a little less red over warm wallpapers. The first time you pick a wallpaper, give it about a second before you press Open: the blur is still being made.
   - The desktop itself is to do the same, but opening a window with blur is not built there yet, so I cannot promise its speed from this page.
   - Your turn, with Translucent on: which animation do you want? My lean is still Top first (tilt) from the dock icon, and Standard for every other window.
+- 2026-12-27T03:37Z owner: Let's go with the standard animation. We will need work on the minimize animation though. Not sure if another agent is already working on this.
+- 2026-12-27T03:37Z agent, state: seen
+- 2026-12-27T03:39Z agent: Standard it is, for every window, including one opened from the dock. It is now being built into the desktop.
+  - Nobody is working on the minimize animation yet. The dock's task has minimizing itself, but not how it moves. I have asked the coordinator to give it a task of its own.
 
 ## Done when
 
 - [x] Measured with real apps (Electron with a hidden window, GTK, Qt, a browser, an app under XWayland): what the compositor sees when a window goes from hidden to shown, the first time and later, and that each of them can play the animation
 - [x] A page in desktop/compositor/docs/proposals: when a window enters and leaves (opened, shown again, closed by its app, its app gone), what is drawn for a window that is already gone, what the keyboard and the pointer do meanwhile, Reduce Motion, what it costs a frame, and that it never makes a window wait
-- [ ] A round with the owner on the look and the values, in the canvas, from the page of T146 and the motion standards of D229
+- [x] A round with the owner on the look and the values, in the canvas, from the page of T146 and the motion standards of D229
 - [ ] Built in the compositor and checked, with each check seen to fail
 
 ## Log
@@ -117,3 +120,40 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - Measured off screen on the Mac at scale 2, other work running, one held frame through to its pixels, median of 40, three rounds each: 32 to 37 ms before, 16 to 24 now, 22 to 30 with Opaque.
   - Pictures before and after compared, light and dark, at rest and held: the difference is in the translucent chrome, a little less red over warm wallpapers (14 of 255 on Files' bar in light, up to 46 at a window's edge in dark), as a picture stops at full red.
   - Not checked: how smooth it is on a screen. windows.test.mjs has two failures from the earlier commits of the round, left for the checks after the design is right.
+- 2026-12-27T03:38Z The owner has chosen the look, in the thread, 2026-12-27: "Let's go with the standard animation. We will need work on the minimize animation though. Not sure if another agent is already working on this."
+  - The compositor's half starts now (t674-canvas-zoom), on kit/t1116-standard, from main at 0ac2504d3. It takes the place of kit/t1116-leaving, which began from a joint tree and no longer merges cleanly.
+  - First the fade of a window that leaves, carried over to today's main: several screens, the lock, the front window's own bounds.
+  - Then the entrance: 4% smaller and from transparent, 0.25 s, about the window's middle. No tilt, and nothing out of the dock's icon.
+  - Minimizing: T780 (the dock) has the minimizing itself. I found no task for its animation.
+- 2026-12-27T03:39Z The owner has chosen the look, in the thread, 2026-12-27T03:37Z: "Let's go with the standard animation. We will need work on the minimize animation though. Not sure if another agent is already working on this."
+  - Settled: Standard for every window, from the dock too. The tilt and the way out of the dock's icon fall away.
+  - Its values, as the page had them when the owner chose: opening from 96% of the size and transparent, 0.25 s; closing to the same, 0.2 s; springs with no bounce, about the window's center, no travel. With reduced motion a fade alone, 0.15 s.
+  - They are the durations and the scale of Appear in kit/docs/motion.md (enter-standard and exit-standard, without the blur of the -blur names).
+  - The minimize animation is not part of this change. No task on the board has it: T780 has minimizing itself, and calls its animation a separate track in the owner's words of 2026-12-26. Passed to the coordinator to place.
+  - The compositor's half is t674-canvas-zoom's, begun on kit/t1116-standard.
+- 2026-12-27T03:39Z checked: A round with the owner on the look and the values, in the canvas, from the page of T146 and the motion standards of D229
+- 2026-12-27T03:47Z The entrance is written, on kit/t1116-standard: a window's parts are drawn into one picture, its blur made once for its place at rest, and the picture fades and grows. Not compiled yet.
+  - The fade of a window that leaves is carried over to today's main (74b28f27a): with two screens it leaves on the one that shows most of it, and a lock ends it. A hosted job (gh-52052117296) compiles that and runs both exits' checks now.
+  - Next: the same for the entrance with its new check, window_enter, faults put in one at a time, then the desktop workflow. The lab only on the coordinator's word.
+- 2026-12-27T03:59Z Third commit on kit/t1116-standard (817eaa3c7), a hosted job on it is running (gh-52053853204).
+  - The job before (gh-52052862449) compiled the whole branch: 468 unit tests pass, 8 checks failed and one lint.
+  - The 8 were faults of the checks themselves (a window that was never dragged to the second screen, a material given to a window not shown); both are changed, and the job says whether that was all.
+  - Pictures of a window coming and going, at twice the size, on both painters: corners, shadow, blur and fill move as one.
+- 2026-12-27T04:08Z All checks of the leaving and the entrance pass on both painters, 468 unit tests and the lint too (gh-52053853204, 817eaa3c7, hosted arm64).
+  - On its own a window enters in 19 frames and about 0.36 s until the last trace, then no frame at all; its material is blurred once.
+  - Running now: 16 faults put in on purpose, in two jobs (gh-52054718331, gh-52054725271), and the desktop's whole workflow on 4ea1cb897.
+  - Not measured yet: a graphics card, a real screen.
+- 2026-12-27T04:22Z Faults put in on purpose: 15 of 16 caught (gh-52054718331, gh-52054725271). The one missed, "the last pass's frame", was a hole in the check, not the test client's end: that end ("Bad pool size") is one the check makes on purpose, and it is in the green runs too.
+  - The check held the fade after it had set up the order of the screens' passes, and the hold draws every screen again.
+  - 33ed0cddc holds first, and asks that the last pass is the other screen's. Main is merged in locally (7dd901c45), with no conflict.
+  - Next: that fault again on both painters, then the whole desktop workflow on both processor types.
+- 2026-12-27T04:33Z The desktop's whole workflow on 4ea1cb897 (run 52054739228): 11 of 12 jobs green, one check red on x86_64.
+  - The red one is the blur's own: two materials of different sizes, "the same picture to the byte" (T1587), OpenGL ES only.
+  - Not judged yet whether this branch causes it. The same check is being repeated 75 times on this branch (gh-52057281054) and 75 times on the same compositor without it (gh-52057303855).
+  - Also pushed: the speed trial's pack has a scene of a window that comes and goes (--motion), for the two real machines; it is being built and tried in gh-52057161456.
+- 2026-12-27T05:04Z The missed fault is caught now, on both painters (gh-52057155126): 16 of 16.
+  - The blur's red check did not come back: none of 274 comparisons with this branch, none of 288 without it, in the same order of steps (gh-52058017222, gh-52058023445, x86_64). Its cause is not known, and this branch is not cleared by it. The check now says where two pictures differ, for the next time.
+  - The trial for the real machines measured the wrong thing in half its turns: the window that came back unasked came behind another. It now comes with a press's token, and the trial says so if it is not in front. That is being tried (gh-52060044203).
+- 2026-12-27T05:10Z Correction of the entry on the blur's red check: "none of 274" was wrong.
+  - My repeats' own code crashed at a difference and did not count it. 14 comparisons of 288 are missing on this branch and none without it, which fits 7 runs of 144 with a difference.
+  - So this branch most likely causes it, and does not land before that is understood. The repeats run again with code that says what differs.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T05:07Z
+updated: 2026-12-27T05:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -106,3 +106,17 @@ Lean: 1
   - After a failed join the computer is back on its old network about 4 seconds later.
   - A network that turns the computer away whatever the password ends as one that is not there; the service tells the two apart by its own list.
   - The service now joins, leaves, looks around and says how things are: 30 tests of its own, and a trial against the real NetworkManager with our bus and polkit rules. Pushed for its tests on the image: NW4 to NW10, NW13, NW14, and one that the apps' service reads the file.
+- 2026-12-27T05:18Z The image run 52060717996 is being built. Its check of the sources has failed already: the service was not on the list of licence notices. That is mended here and goes with the next push.
+  - Found meanwhile and mended, also for the next push:
+  - After Leave, the computer stayed off that network even once Wi-Fi was turned off and on, against what the interface says. The service now goes back to it itself.
+  - A network that has gone out of range was at risk of being called one that refuses.
+  - Main is merged; the 30 tests pass on the merged tree.
+- 2026-12-27T05:20Z The first image run (52060717996) built no image: my element for the service's folder and start needed the whole of NetworkManager to build, for two files. Mended, and pushed once with everything collected since (52061939078): the image, then NW4 to NW10, NW13, NW14 and NW16.
+- 2026-12-27T05:27Z The part that joins, leaves and looks around is read by the coordinator and accepted; its run on the image (52061939078) is under way.
+  - Known now with virtual radios: a wrong password is told for certain (3 s with WPA2, at once with WPA3), and is never mixed up with a network that is out of reach.
+  - After a failed join the computer is back on the network it had in about 4 s.
+  - Six small points went back, none of them changes the interface. Then the two outside readers, on the head whose tests are green.
+- 2026-12-27T05:28Z The coordinator accepted network.rs, manager.rs, the bus file and the polkit rule; six small points go in the commit after the image run's result: a full channel is a new read, tidying does not repeat itself, the room for 300 networks is measured, NW0 by name only, Leave after off and on in the interface, a private note.
+- 2026-12-27T05:39Z Four of the six points are written, tested and committed on the Mac, not pushed while run 52061939078 is under way.
+  - A message that is dropped leads to a new read; a profile that was asked to be saved or taken away is not asked again for ten minutes, by profile and by what was asked. Three new tests, each seen to fail without its change (33 in all).
+  - NW0 runs only by its name. The room for 300 networks is measured on the image (new test NW17).

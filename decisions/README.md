@@ -201,6 +201,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
 | [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
+| [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 
 ### Apps
 
@@ -354,7 +355,6 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D53](D053-native-text-controls-on-macos.md) | On macOS, text handling uses the platform's native controls | decided | 2026-12-14 |
 | [D54](D054-no-gtk-dependency-optimise-for-speed.md) | The framework does not depend on GTK and is optimised for speed | decided | 2026-12-14 |
 | [D55](D055-linux-platform-pieces-are-ours.md) | On our platform, controls and accessibility are built by us, not inherited | decided | 2026-12-14 |
-| [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 | [D56](D056-accessibility-on-macos-is-required.md) | Accessibility on macOS is required of the framework | decided | 2026-12-15 |
 | [D57](D057-styled-components-with-tailwind-classes.md) | Styling is written as styled components with Tailwind classes, in TypeScript and in Rust | decided | 2026-12-15 |
 | [D58](D058-our-own-developer-interface-over-rune.md) | Our own developer interface, with Rune as the renderer underneath | decided | 2026-12-15 |

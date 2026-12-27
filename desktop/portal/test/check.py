@@ -9,7 +9,7 @@ Needs dbus-daemon and GLib's Python module (python3-gi); no display and no sessi
 makes is in a folder of its own that it removes. A machine without the front end is a failure
 unless --no-front-end says that it is known.
 """
-import argparse, contextlib, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, threading, time, warnings
+import argparse, contextlib, json, os, re, shutil, signal, socket, statistics, subprocess, sys, tempfile, threading, time, warnings
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -516,6 +516,48 @@ def unheard(bus):
     program.wait()
 
 
+def watched(bus):
+    """The signs of life that the service manager waits for. test/unit.py has the manager itself."""
+    bus.clear()
+    bus.stop()
+    environment = {"DBUS_SESSION_BUS_ADDRESS": bus.address, "PATH": "/usr/bin:/bin", "HOME": str(bus.work / "home"), "NOTIFY_SOCKET": str(bus.work / "run/notify")}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager, open(bus.log, "a") as log:
+        manager.bind(environment["NOTIFY_SOCKET"])
+        manager.setblocking(False)
+
+        def signs(seconds):
+            until(lambda: False, seconds)
+            heard = []
+            with contextlib.suppress(BlockingIOError):
+                while True:
+                    heard.append(manager.recv(100))
+            return heard
+
+        start = lambda **more: subprocess.Popen([bus.program, "--folder", str(bus.folder)], stderr=log, env={**environment, **more})
+        program = start(WATCHDOG_USEC="400000")
+        until(bus.is_running)
+        signs(0)
+        seen = signs(1.0)
+        check("watched: two signs of life in the time allowed", set(seen) == {b"WATCHDOG=1"} and 4 <= len(seen) <= 6, f"{len(seen)} in 1 s, of 0.4 s allowed")
+        os.kill(program.pid, signal.SIGSTOP)
+        signs(0.05)
+        check("it stands still: none", (seen := signs(1.0)) == [], len(seen))
+        os.kill(program.pid, signal.SIGCONT)
+        check("it goes on: again", len(seen := signs(1.0)) >= 4, len(seen))
+        # Nobody reads them, and it still answers.
+        until(lambda: False, 4)
+        seconds = timed(bus.read_all)
+        check("signs that nobody reads hold nothing up", seconds < AT_ONCE and program.poll() is None, f"{seconds * 1000:.1f} ms")
+        bus.stop()
+        program.wait()
+        signs(0)
+        program = start()
+        until(bus.is_running)
+        check("not watched: none", (seen := signs(0.6)) == [] and bus.is_running(), len(seen))
+        bus.stop()
+        program.wait()
+
+
 def bus_ends(bus):
     """The last step: the bus is gone after it."""
     bus.read_all()
@@ -525,7 +567,7 @@ def bus_ends(bus):
     check("and it says why", "the session bus went away" in bus.log.read_text())
 
 
-STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, front_end, bus_ends]
+STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, watched, front_end, bus_ends]
 
 
 def main():

@@ -128,6 +128,8 @@ pub enum Op {
     InsertText { id: NodeId, text: String },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
+    /// Empty a password field ([`crate::props::Password`]).
+    ClearPassword { id: NodeId },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
@@ -456,6 +458,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 edit: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("edit: {e}"))?,
             },
+            "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
@@ -503,6 +506,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
+            Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
@@ -612,9 +616,22 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
     },
-    /// The user edited a text input. `seq` counts the user's edits of this field.
+    /// The user edited a text input. `seq` counts the user's edits of this field. Never of a
+    /// password field: [`Event::Password`].
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
+    /// What the interface may know of a password field ([`crate::props::Password`]), when it
+    /// changes: whether it is `empty`, whether it is the `same` as the one it repeats (never while
+    /// empty), and that it was emptied because nobody had touched it for its time (`expired`).
+    /// Its `submit` carries no text.
+    #[serde(rename = "password")]
+    Password {
+        id: NodeId,
+        empty: bool,
+        same: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        expired: bool,
+    },
     #[serde(rename = "submit")]
     Submit {
         id: NodeId,
