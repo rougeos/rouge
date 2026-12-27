@@ -276,17 +276,12 @@ const LISTED: readonly Listed[] = [
   { id: "notes", name: "Notes.txt", modified: "18 December 2026" },
 ];
 const LISTED_COLUMNS: readonly TableColumn<Listed>[] = [
-  { id: "name", title: "Name", value: one => one.name },
+  // The icons as Files' own list has them.
+  { id: "name", title: "Name", value: one => one.name, isIconFilled: true, icon: one => one.name.endsWith(".txt") ? fileText : folder,
+    iconTone: one => one.name.endsWith(".txt") ? "secondary" : "accent" },
   { id: "modified", title: "Date Modified", value: one => one.modified },
 ];
 const listedKey = (one: Listed) => one.id;
-
-const ReorderStage = tiwi.view`
-  flex
-  flex-col
-  gap-3
-  items-center
-`;
 
 const ReorderBody = tiwi.view`
   flex
@@ -304,46 +299,43 @@ const ReorderSide = tiwi.view`
   h-full
 `;
 
-const ReorderNote = tiwi.text`
-  w-[760px]
-  text-xs
-  text-secondary
-`;
-
 const Reorderable: FC = () => {
   const [items, setItems] = useState(MOVABLE);
   const entries = (rows: readonly string[]): MenuEntry[] => {
     const at = items.findIndex(one => one.id === rows[0]);
 
     return at < 0 ? [] : [
+      { value: "remove", label: t`Remove from Favorites` },
+      { separator: true },
       { value: "up", label: t`Move Up`, isDisabled: at === 0 },
       { value: "down", label: t`Move Down`, isDisabled: at === items.length - 1 },
     ];
   };
-  const move = (value: string, rows: readonly string[]) => {
+  const act = (value: string, rows: readonly string[]) => {
+    if (value === "remove") {
+      setItems(all => all.filter(one => one.id !== rows[0]));
+      return;
+    }
     const at = items.findIndex(one => one.id === rows[0]);
     const before = value === "up" ? items[at - 1]?.id : items[at + 2]?.id;
     setItems(all => moved(all, rows[0]!, before ?? null));
   };
 
   return (
-    <ReorderStage>
-      <WindowFrame title="Home" width={760} height={480} layout="unified" toolbar={<Toolbar label="Home"><ToolbarTitle title="Home" /></Toolbar>}>
-        <ReorderBody>
-          <ReorderSide>
-            <ContextMenu label="Favorite" entries={entries} onAction={move} shouldFill testID="sb-reorder-menu">
-              <Sidebar label="Places" testID="sb-reorder" defaultSelected="home" defaultExpanded={["documents"]}
-                sections={[{ id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }, FIXED]}
-                onReorder={(id, before) => setItems(all => moved(all, id, before))} />
-            </ContextMenu>
-          </ReorderSide>
-          <WindowContent>
-            <Table columns={LISTED_COLUMNS} rows={LISTED} rowKey={listedKey} label="Home" />
-          </WindowContent>
-        </ReorderBody>
-      </WindowFrame>
-      <ReorderNote>A screen reader says a row's new place once after it is moved: its name, then its place in its section, such as "Projects, 3 of 5".</ReorderNote>
-    </ReorderStage>
+    <WindowFrame title="Home" width={760} height={480} layout="unified" toolbar={<Toolbar label="Home"><ToolbarTitle title="Home" /></Toolbar>}>
+      <ReorderBody>
+        <ReorderSide>
+          <ContextMenu label="Favorite" entries={entries} onAction={act} shouldFill testID="sb-reorder-menu">
+            <Sidebar label="Places" testID="sb-reorder" defaultSelected="home" defaultExpanded={["documents"]}
+              sections={[{ id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }, FIXED]}
+              onReorder={(id, before) => setItems(all => moved(all, id, before))} />
+          </ContextMenu>
+        </ReorderSide>
+        <WindowContent>
+          <Table columns={LISTED_COLUMNS} rows={LISTED} rowKey={listedKey} label="Home" />
+        </WindowContent>
+      </ReorderBody>
+    </WindowFrame>
   );
 };
 
