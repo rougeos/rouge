@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:03Z
+updated: 2026-12-27T12:08Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -54,3 +54,9 @@ Start with a focused design round and the interface with the system. Check the i
   - Verifying that the check precedes the first access is still open. An exact clone may be indistinguishable after sleep.
 - 2026-12-27T12:03Z T2039 kept both original mount references through queueing, a name conflict and a retry. On restart, all three unfinished requests were refused and the committed copy stayed final.
   - The private test refused dispatch during wake checks. The native producer still needs to bind and check both folders before acting, including when the relative paths and file identities match.
+- 2026-12-27T12:06Z Two drives can have the same name and capacity, with identical volume names. Asked OS and Kit about a shared distinguishing hint that stays with the attachment.
+  - Check the visible and spoken eject names against the system message after reordering, removal of the other drive and a delayed confirmation.
+- 2026-12-27T12:07Z Kit proposed shared names for identical disks. Keep any distinguishing number attached to the same disk while it is present and while its eject or removal is still shown. An actual label ending in a digit must remain distinct from this number.
+  - T2032 will show a case with matching devices. Any safe notice belongs to one attachment and eject request only.
+- 2026-12-27T12:08Z OS and Kit accepted the duplicate-name case for the shared examples. The service keeps the number separate from the name and reserves it through the last eject or disappearance record. Files should retire an old notice when its record leaves.
+  - T2041 passed two distinct directory handles to a simulated copy, checked both openings through selection and the handoff, then refreshed only the original destination. A loss of access after publication left the copy final. Native tests still require the real service and Kit.
