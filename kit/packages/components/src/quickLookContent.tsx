@@ -78,7 +78,13 @@ const End = tiwi(Row)`
 
 const Detail = tiwi.text`
   text-xs
-  text-secondary
+
+  ${{
+    look: {
+      flush: "text-secondary",
+      inset: "text-secondary-material",
+    },
+  }}
 `;
 
 // Match the actual size label, including localized digits. Like TextInput's
@@ -98,7 +104,7 @@ const Stage = tiwi(Column)`
   justify-center
   gap-3
   overflow-hidden
-  text-tertiary
+  text-secondary
 
   ${{
     look: {
@@ -156,7 +162,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
     <>
       <Header style={{ h: BAR_HEIGHT }} role="none">
         <Start role="none">
-          <Balance role="none">{detail}</Balance>
+          <Balance $look={look} role="none">{detail}</Balance>
           <Light role="none" onHoverChange={setIsOver}>
             <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
           </Light>
@@ -167,7 +173,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
         </Name>
         <Spacer role="none" />
         <End role="none" testID={testID && `${testID}-detail`}>
-          {detail && <Detail testID={testID && `${testID}-${isSlow ? "loading" : "size"}`}>{detail}</Detail>}
+          {detail && <Detail $look={look} testID={testID && `${testID}-${isSlow ? "loading" : "size"}`}>{detail}</Detail>}
         </End>
       </Header>
       <Stage $look={look} role="none">

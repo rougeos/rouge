@@ -366,7 +366,7 @@ impl Comp {
         let Started { guard, is_written, verdict } = start;
         let Kept { entries, is_on, .. } = kept.clone().unwrap_or_default();
         self.places_opened();
-        let is_nothing_done = self.space.elements().next().is_none() && self.activation.presses.commands() == self.restore.commands;
+        let is_nothing_done = self.windows().next().is_none() && self.activation.presses.commands() == self.restore.commands;
         let r = &mut self.restore;
         let now = r.now();
         let date = r.date_at(now);
@@ -702,7 +702,7 @@ impl Comp {
     pub fn restore_stack(&mut self, w: &Window) {
         let rank_of = |w: &Window| sessions::with(&dialogs::root_of(w), |s| s.rank).flatten();
         let Some(rank) = rank_of(w) else { return };
-        let others: Vec<Window> = self.space.elements().filter(|o| *o != w).cloned().collect();
+        let others: Vec<Window> = self.windows_in_sight().filter(|o| *o != w).cloned().collect();
         let Some(above) = others.iter().position(|o| rank_of(o).is_none_or(|r| r < rank)) else { return };
         match others[..above].last() {
             Some(under) => self.space.raise_element_above(w, under, false),
@@ -743,7 +743,7 @@ impl Comp {
     fn entries_open(&self) -> Vec<Entry> {
         let focus = self.window_with_keyboard();
         let name_of = |w: &Window| sessions::with(w, |s| s.last_name()).flatten();
-        self.space.elements().rev().filter_map(|w| self.entry_of(w, name_of(w), focus.as_ref() == Some(w))).collect()
+        self.windows().rev().filter_map(|w| self.entry_of(w, name_of(w), focus.as_ref() == Some(w))).collect()
     }
 
     /// The person asked for a window to be closed.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-27T01:45Z
+updated: 2026-12-27T03:25Z
+blocked: The eighth joint branch on main; its full run is under way.
 parent: T863
 ---
 
@@ -55,3 +56,4 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
   - One test was red, HC7: the known refusal of an eighth account from the older T1557 that this branch carries. Its repair is in base/joint-8.
 - 2026-12-27T01:45Z checked: In a session the person's own language and keyboard are in force, and the computer's where the account has none
 - 2026-12-27T01:45Z checked: An image test signs in a person whose keyboard and language differ from the computer's
+- 2026-12-27T03:25Z blocked: The eighth joint branch on main; its full run is under way.
