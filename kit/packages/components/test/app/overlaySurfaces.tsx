@@ -15,12 +15,13 @@
 // text fields: one there at once, a secure one that arrives a moment later, and some in the rows
 // of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
 // one that closes as the focus leaves it, from which Inner opens a second popover with a field.
-// Plain opens one whose two fields ask for no focus. The window has a field of its own.
+// Plain opens one whose two fields ask for no focus. The window has a field of its own. Buttons and
+// Listed open one each whose first focus is a button, and a list.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render, usePassword } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, Popover, Select, TextInput, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, Popover, Select, TextInput, List, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -46,6 +47,7 @@ const ROWS = Array.from({ length: 200 }, (_, i) => i);
 // The second field of APP_FIELD's popover is there this long after the press that opens it.
 const LATE_AFTER_MS = 2000;
 const FIELD_ROWS = [0, 1, 2];
+const LISTED = [{ id: "a", title: "Ash" }, { id: "b", title: "Birch" }];
 const SECRET = "b".repeat(20);
 // Tick counts TICKS times, one every TICK_MS.
 const TICK_MS = 50;
@@ -208,6 +210,11 @@ const App: FC = () => {
   const [isPlainOpen, setIsPlainOpen] = useState(false);
   const [plain, setPlain] = useState("");
   const [windowTyped, setWindowTyped] = useState("");
+  const [isButtonsOpen, setIsButtonsOpen] = useState(false);
+  const [buttonsTold, setButtonsTold] = useState("");
+  const [isListedOpen, setIsListedOpen] = useState(false);
+  const [listedTold, setListedTold] = useState("");
+  const [innerTold, setInnerTold] = useState("");
   const asked = usePassword();
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
@@ -251,6 +258,12 @@ const App: FC = () => {
           <Button testID="outer" onPress={() => setIsOuterOpen(true)}>Outer</Button>
           <Button testID="plain" onPress={() => setIsPlainOpen(true)}>Plain</Button>
           <Out id="out-window" v={windowTyped} />
+        </Top>
+      )}
+      {process.env.APP_FIELD && (
+        <Top>
+          <Button testID="buttons" onPress={() => setIsButtonsOpen(true)}>Buttons</Button>
+          <Button testID="listed" onPress={() => setIsListedOpen(true)}>Listed</Button>
         </Top>
       )}
       {process.env.APP_FIELD && <TextInput label="Window" testID="field-window" spelling="off" onChange={setWindowTyped} />}
@@ -301,6 +314,22 @@ const App: FC = () => {
             <TextInput label="Two" testID="field-two" spelling="off" onChange={(v) => setPlain(`two:${v}`)} />
           </Popover>
         )}
+        {isButtonsOpen && (
+          <Popover label="Buttons" anchor="buttons" onClose={() => setIsButtonsOpen(false)}>
+            <Out id="out-buttons-told" v={buttonsTold} />
+            <FocusArea onFocusWithin={(isWithin) => setButtonsTold((before) => before + (isWithin ? "+" : "-"))}>
+              <Button testID="in-buttons">In</Button>
+            </FocusArea>
+          </Popover>
+        )}
+        {isListedOpen && (
+          <Popover label="Listed" anchor="listed" onClose={() => setIsListedOpen(false)}>
+            <Out id="out-listed-told" v={listedTold} />
+            <FocusArea onFocusWithin={(isWithin) => setListedTold((before) => before + (isWithin ? "+" : "-"))}>
+              <List testID="listed-list" label="Trees" items={LISTED} shouldAutoFocus />
+            </FocusArea>
+          </Popover>
+        )}
         {isBareOpen && (
           <Popover label="Bare" anchor="bare" onClose={() => setIsBareOpen(false)}>
             <Readout>Bare</Readout>
@@ -317,7 +346,10 @@ const App: FC = () => {
         {isInnerOpen && (
           <Popover label="Inner" anchor="edge" onClose={() => setIsInnerOpen(false)}>
             <Out id="out-inner" v={inner} />
-            <TextInput label="Inner" testID="field-inner" shouldAutoFocus spelling="off" onChange={setInner} />
+            <Out id="out-inner-told" v={innerTold} />
+            <FocusArea onFocusWithin={(isWithin) => setInnerTold((before) => before + (isWithin ? "+" : "-"))}>
+              <TextInput label="Inner" testID="field-inner" shouldAutoFocus spelling="off" onChange={setInner} />
+            </FocusArea>
           </Popover>
         )}
         {isScrollOpen && (

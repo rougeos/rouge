@@ -1130,6 +1130,8 @@ def popover_fields(work, surfaces):
         got = wait_for(lambda: a.p.poll() is None and readout(a, "out-inner") == "a", 3)
         check(f"os.{path}.field.from-leaving", bool(had and inner and left and got),
               {"outer": had, "inner": inner, "outer-left": left, "heard": bool(got), "app-ended": a.p.poll()})
+        told = readout(a, "out-inner-told")
+        check(f"os.{path}.field.told-inner", told == "+", {"told": told})
         key(ctl, ESC)
         wait_for(lambda: bounds("field-inner") is None, 3)
         settle(a)
@@ -1152,6 +1154,18 @@ def popover_fields(work, surfaces):
         key(ctl, ESC)
         wait_for(lambda: bounds("field-two") is None, 3)
         settle(a)
+        # A popover whose first focus is a button, and one whose is a list: told once each.
+        for name, inside in (("buttons", "in-buttons"), ("listed", "listed-list")):
+            press(name)
+            there = wait_for(lambda: bounds(inside), 5, 0.05)
+            settle(a)
+            told = readout(a, f"out-{name}-told") if a.p.poll() is None else None
+            check(f"os.{path}.field.told-{name}", bool(there) and told == "+", {"told": told, "app-ended": a.p.poll()})
+            if a.p.poll() is not None:
+                return
+            key(ctl, ESC)
+            wait_for(lambda: bounds(inside) is None, 3)
+            settle(a)
         # The window's own field, through twenty redraws of the window and a popover opened and
         # closed over it.
         press("field-window")

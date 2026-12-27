@@ -278,9 +278,6 @@ pub struct Host {
     /// editor when it is made, and again when the app replaces the text, until the input first
     /// takes the focus (view.rs).
     pub initial_selections: HashSet<NodeId>,
-    /// Who took the focus while a popup was only measured (`is_focus_told`), by node and by
-    /// whether it is the focus within.
-    measured_focus: HashSet<(NodeId, bool)>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
@@ -737,18 +734,6 @@ impl Host {
     /// that its text inputs went.
     pub(crate) fn forget_inputs(&mut self) {
         self.editors.keys().copied().collect::<Vec<_>>().into_iter().for_each(|id| self.forget_input(id));
-    }
-
-    /// Whether a change of focus of node `id` (of what is within it, when `is_within`) counts. A
-    /// popup's content is first laid out only to be measured, takes the focus there, and loses it
-    /// as the popup takes the content: neither is told, so that the app hears the popup's own
-    /// focus, once (T2043).
-    pub(crate) fn is_focus_told(&mut self, id: NodeId, is_within: bool, on: bool) -> bool {
-        if crate::popups::is_measuring() {
-            self.measured_focus.insert((id, is_within));
-            return false;
-        }
-        !self.measured_focus.remove(&(id, is_within)) || on
     }
 
     pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {

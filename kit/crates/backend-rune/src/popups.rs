@@ -215,8 +215,11 @@ struct Popups {
 }
 
 thread_local! {
-    /// A popup's content is being laid out to be measured (`open_fitted`).
-    static IS_MEASURING: Cell<bool> = const { Cell::new(false) };
+    /// The overlay whose popup's content is being laid out to be measured (`open_fitted`).
+    static MEASURING: Cell<Option<NodeId>> = const { Cell::new(None) };
+    /// Who took the focus in a popup that was only measured (`is_focus_told`): by window, node and
+    /// whether it is the focus within, the overlay measured.
+    static MEASURED_FOCUS: RefCell<HashMap<(Slot, NodeId, bool), NodeId>> = RefCell::new(HashMap::new());
     static ALL: RefCell<HashMap<Slot, Rc<Popups>>> = RefCell::new(HashMap::new());
     /// Whose view is running, or ran last.
     static BUILT_FOR: Cell<Slot> = const { Cell::new(OWN_WINDOW) };
@@ -753,20 +756,30 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
     crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit).child(crate::overlay::layer())
 }
 
-/// Whether a popup's content is being measured: what takes the focus there is not the popup the
-/// app asked for, and the app is not told (view.rs, T2043).
-pub(crate) fn is_measuring() -> bool {
-    IS_MEASURING.get()
+/// Whether a change of focus of node `id` (of what is within it, when `is_within`) is the app's to
+/// hear (view.rs). A popup's content is first laid out only to be measured, takes the focus there,
+/// and loses it as the popup takes the content: neither is told, so that the app hears the popup's
+/// own focus, once. A loss of what did not take the focus while measured is told as any (T2043).
+pub(crate) fn is_focus_told(h: &Host, id: NodeId, is_within: bool, on: bool) -> bool {
+    MEASURED_FOCUS.with_borrow_mut(|measured| {
+        if on && let Some(overlay) = MEASURING.get() {
+            measured.retain(|&(slot, node, _), _| slot != h.slot || h.tree().nodes.contains_key(&node));
+            measured.insert((h.slot, id, is_within), overlay);
+            return false;
+        }
+        measured.remove(&(h.slot, id, is_within)).is_none() || on
+    })
 }
 
 /// Whether the layout that opens a popup of node `id`'s content calls a handler that asks for the
-/// window's state: a text field's (its text, and the focus it takes), or those of what asks for the
-/// focus and hears of it (view.rs). Such a popup opens only while the state is lent (T2043). Read
+/// window's state: a text field's (its text, and the focus it takes), or those of what hears of the
+/// focus (view.rs), which the popup gives of itself, asked for or not. Such a popup opens only while the state is lent (T2043). Read
 /// from the tree, so one in a part that is laid out only later counts too.
 fn needs_state(tree: &Tree, id: NodeId) -> bool {
     tree.nodes.get(&id).is_some_and(|n| {
         n.kind == Kind::Input
-            || (n.props.autofocus && (n.props.listens(listen::FOCUS) || n.props.listens(listen::FOCUS_WITHIN)))
+            || n.props.listens(listen::FOCUS)
+            || n.props.listens(listen::FOCUS_WITHIN)
             || n.children.iter().any(|&child| needs_state(tree, child))
     })
 }
@@ -824,9 +837,12 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                     eprintln!("kit: overlay-step id={id} opening ms={:.2} parent={parent:?} after-layout={opening_only}", t.elapsed().as_secs_f64() * 1e3);
                 }
                 let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room), parent);
-                IS_MEASURING.set(true);
+                MEASURING.set(Some(id));
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
-                IS_MEASURING.set(false);
+                MEASURING.set(None);
+                if !matches!(outcome, PopupOutcome::Native(_)) {
+                    MEASURED_FOCUS.with_borrow_mut(|measured| measured.retain(|&(slot, ..), &mut overlay| slot != popups.at || overlay != id));
+                }
                 if let PopupOutcome::Native(handle) = outcome {
                     if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                         eprintln!("kit: overlay-step id={id} opened ms={:.2} fitted={}x{}", t.elapsed().as_secs_f64() * 1e3, fitted.0, fitted.1);
