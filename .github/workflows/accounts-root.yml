@@ -144,6 +144,18 @@ jobs:
         run rest /var/tmp/accounts-root/btrfs "mount --bind passwd /etc/passwd && mount --bind group /etc/group &&"
         { echo "### $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    [a-z_]+::|panicked|^held sign-out|^taken back, attempt' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
         exit "$rc"
+    # TEST ONLY, DO NOT MERGE: one test, twenty times (T178).
+    - name: One test, 20 times
+      if: matrix.part == 'others'
+      run: |
+        cd /var/tmp/accounts-root
+        ok=0
+        for n in $(seq 20); do
+          if sudo env TMPDIR=/var/tmp/accounts-root/tmp unshare -m --propagation private ./this --ignored --exact --test-threads=1 --nocapture space::root::a_request_does_not_wait_for_a_resize_that_nobody_waits_for > one.log 2>&1; then ok=$((ok+1)); else grep -A2 panicked one.log || tail -5 one.log; fi
+          grep -E "^MEASURE creation:|grown from 5[0-9]{3}" one.log || true
+        done
+        echo "$ok of 20 passed" | tee -a "$GITHUB_STEP_SUMMARY"
+        [ "$ok" -eq 20 ]
     - name: rouge-metadata-room on real file systems
       if: matrix.part == 'others'
       working-directory: os/metadata-room
