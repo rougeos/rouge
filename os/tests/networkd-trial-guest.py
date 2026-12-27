@@ -601,7 +601,8 @@ def part_rank(rounds):
         reload()
         time.sleep(3)
         print(f"\n[{name}: routes and rules before]\n" + sh("ip", "route") + "\n" + sh("ip", "-6", "route") + "\n" + sh("ip", "rule") + "\n" + sh("ip", "-6", "rule"))
-        for i in range(2 * rounds):
+        # The first is there to compare: its old connections stall.
+        for i in range(2 * (rounds if name != "rank only" else min(rounds, 3))):
             first, then = (1, 2) if i % 2 == 0 else (2, 1)
             streams = [Stream(4), Stream(6)]
             time.sleep(0.5)
@@ -926,6 +927,7 @@ ProtectProc=invisible
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectKernelTunables=yes
+ReadWritePaths=/proc/sys/net/ipv4/conf /proc/sys/net/ipv6/conf
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
@@ -949,8 +951,6 @@ OWN_BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configura
 <busconfig>
   <policy user="rouge-wifi">
     <allow own="fi.w1.wpa_supplicant1"/>
-    <allow send_destination="fi.w1.wpa_supplicant1"/>
-    <allow receive_sender="fi.w1.wpa_supplicant1"/>
   </policy>
 </busconfig>
 """
