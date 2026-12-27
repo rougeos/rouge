@@ -6,7 +6,7 @@
 
 What it changes, and puts back, also when it is stopped: the kept drawing programs of the test person are
 moved aside and back (never deleted; the ones its own starts made are removed); their session is ended and
-started 11 times; rouge-dev-apps.service is masked for the run; apps are opened and ended; a keyboard of the
+started 12 times; rouge-dev-apps.service is masked for the run; apps are opened and ended; a keyboard of the
 kernel and a kernel trace of one thread come and go. Root does the last two and the session, no more.
 
 It refuses, before it touches anything, when an app is open, the screen is off or locked, or the session is
@@ -112,13 +112,15 @@ class Machine:
             raise Stop("the session was started with settings of its own, which a new start would lose")
         if not any(open(f).read().strip() == "On" for f in glob.glob("/sys/class/drm/card*-*/dpms")):
             raise Stop("the screen is off")
-        control = lab.Control(path)
-        if control.ask("lock_state")["stage"] != "open":
-            raise Stop("the screen is locked")
-        if control.ask("windows")["windows"]:
-            raise Stop(f"{len(control.ask('windows')['windows'])} windows are open; close every app first")
+        self.refuse_busy(lab.Control(path))
         os.setegid(self.gid)
         os.seteuid(self.uid)
+
+    def refuse_busy(self, control):
+        if control.ask("lock_state")["lock"]["stage"] != "open":
+            raise Stop("the screen is locked")
+        if windows := control.ask("windows")["windows"]:
+            raise Stop(f"{len(windows)} windows are open; close every app first")
 
     def session_stop(self):
         self.run(["rouge-session", "stop", PERSON])
@@ -340,42 +342,47 @@ class Run:
 
     def app_starts(self):
         self.say(f"2. T590, Files from its start to the frame that shows its first content, {STARTS} starts, ms")
-        content, frames = [], []
+        self.say("   'asked': from the command that starts its unit to the arrival of the app's line that says the frame is out.")
+        self.say("   'launcher': from the framework's launcher starting, inside that unit, by the app's own clock.")
+        asked, content, frames = [], [], []
         for n in range(STARTS):
             unit = f"app-com.rougeos.Files@looks{n}.service"
-            env = {"KIT_TRACE_LAUNCH": "1", "KIT_LAUNCHED_AT": f"{time.time() * 1000:.0f}"}
-            process = self.m.start_app(unit, env, self.m.files_words())
+            began = time.monotonic()
+            process = self.m.start_app(unit, {"KIT_TRACE_LAUNCH": "1"}, self.m.files_words())
             self.apps_running = (unit, process)
-            found = self.lines_until(process, '"what":"first-frame"', 15)
+            found, seen_at = self.lines_until(process, '"what":"first-frame"', 15)
             self.m.stop_app(unit, process)
             self.apps_running = None
             times = {r["what"]: r["ms"] for r in (json.loads(l) for l in found if l.startswith('{"event":"trace-launch"'))}
             if "first-frame" not in times:
                 self.heard(found)
                 raise Stop(f"start {n + 1} said no first frame in 15 s")
+            asked.append((seen_at - began) * 1000)
             content.append(times.get("first-commit", float("nan")))
             frames.append(times["first-frame"])
             time.sleep(0.3)
-        self.say("   each: " + " ".join(f"{v:.0f}" for v in frames))
-        for name, values in (("content ready", content), ("first frame", frames)):
+        self.say("   each, asked: " + " ".join(f"{v:.0f}" for v in asked))
+        self.say("   each, launcher: " + " ".join(f"{v:.0f}" for v in frames))
+        for name, values in (("asked to first frame", asked), ("launcher to content ready", content), ("launcher to first frame", frames)):
             v = sorted(values)
             self.say(f"   {name}: the first {values[0]:.0f}, the middle one {statistics.median(v):.0f}, the slowest {v[-1]:.0f}")
 
     def lines_until(self, process, mark, seconds):
         """The app's lines until one holds `mark`, or the time is over; what comes later is read and dropped."""
-        lines, seen = [], threading.Event()
+        lines, seen, at = [], threading.Event(), []
 
         def read():
             for line in process.stderr:
                 if not seen.is_set():
                     lines.append(line.strip())
                     if mark in line:
+                        at.append(time.monotonic())
                         seen.set()
             seen.set()
 
         threading.Thread(target=read, daemon=True).start()
         seen.wait(seconds)
-        return list(lines)
+        return list(lines), at[0] if at else None
 
     # --- T061 and T535 ----------------------------------------------------------------
 
@@ -556,8 +563,8 @@ def main(machine):
         return run.all()
     except Ended as e:
         sys.exit(f"run.py: {e}")
-    except (lab.Stop, FileNotFoundError) as e:
-        sys.exit(f"run.py: nothing was measured: {e}")
+    except Exception as e:
+        sys.exit(f"run.py: nothing was measured: {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

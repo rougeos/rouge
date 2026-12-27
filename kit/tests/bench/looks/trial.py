@@ -57,6 +57,8 @@ class Trial(run.Machine):
 
         if not lab.wait_for(is_up, 30, 0.2):
             raise run.Stop("the desktop's program does not run")
+        # The control socket's answers as the compositor gives them.
+        self.refuse_busy(self.control())
 
     def session_start(self):
         import launcher
@@ -180,6 +182,7 @@ class Cut(BaseException):
 
 
 def parts(work):
+    refusals()
     # The thread works 0 to 30 ms with a sleep of 1 ms in it, sleeps 5, works 10; preempted time counts as work.
     line = lambda t, prev, state, after: f"x-1 [000] d..2. {t:.6f}: sched_switch: prev_comm=a b prev_pid={prev} prev_prio=120 prev_state={state} ==> next_comm=c next_pid={after} next_prio=120"
     trace = "\n".join([line(1.000, 0, "S", 7), line(1.010, 7, "R", 0), line(1.013, 0, "S", 7), line(1.020, 7, "S", 0), line(1.021, 0, "S", 7),
@@ -233,6 +236,53 @@ def parts(work):
         if not is_so or os.path.exists(r.journal) or os.path.exists(os.path.join(machine.home, "cache", "nvidia")):
             check(f"putback.after-rename-{after}", False, seen)
     check("putback.cut-after-every-rename", steps >= 10, f"{steps} places to cut at, each put back unless said above")
+
+
+def refusals():
+    """run.py's own look before it touches anything, over a system that is made up."""
+    import types
+    ok = {"root": 0, "person": "dev", "sessions": {"1": (1000, "wayland", "user")}, "own": False, "dpms": "On",
+          "stage": "open", "windows": []}
+    cases = [("a machine at rest", {}, None), ("without root", {"root": 1000}, "root"), ("another account's session", {"person": "sam"}, "test account"),
+             ("somebody else at the screen", {"sessions": {"1": (1000, "wayland", "user"), "2": (1001, "wayland", "user")}}, "another person"),
+             ("somebody over SSH", {"sessions": {"1": (1000, "wayland", "user"), "2": (0, "tty", "user")}}, None),
+             ("a session with settings", {"own": True}, "settings"), ("a screen off", {"dpms": "Off"}, "screen is off"),
+             ("a locked screen", {"stage": "locked"}, "locked"), ("an app open", {"windows": [{}]}, "windows are open")]
+    for name, changes, word in cases:
+        has, became = {**ok, **changes}, []
+
+        class Control:
+            def __init__(self, path):
+                pass
+
+            def ask(self, cmd):
+                return {"lock_state": {"lock": {"stage": has["stage"]}}, "windows": {"windows": has["windows"]}}[cmd]
+
+        def loginctl(cmd, **kw):
+            if cmd[1] == "list-sessions":
+                return types.SimpleNamespace(stdout="".join(f"{n} x\n" for n in has["sessions"]))
+            uid, kind, cls = has["sessions"][cmd[2]]
+            return types.SimpleNamespace(stdout=f"User={uid}\nType={kind}\nClass={cls}\n")
+
+        fakes = {(os, "getuid"): lambda: has["root"], (os, "seteuid"): became.append, (os, "setegid"): lambda g: None,
+                 (os.path, "exists"): lambda p: has["own"], (run.glob, "glob"): lambda p: ["dpms"],
+                 (run.subprocess, "run"): loginctl, (lab, "find_session"): lambda: ("socket", 1000), (lab, "Control"): Control,
+                 (run.pwd, "getpwuid"): lambda uid: types.SimpleNamespace(pw_name=has["person"], pw_gid=1000, pw_dir="/home/x")}
+        real = {key: getattr(*key) for key in fakes}
+        run.open = lambda path: __import__("io").StringIO(has["dpms"] + "\n")
+        for (on, attr), fake in fakes.items():
+            setattr(on, attr, fake)
+        try:
+            run.Machine().find()
+            said = None
+        except lab.Stop as why:
+            said = str(why)
+        finally:
+            del run.open
+            for (on, attr), was in real.items():
+                setattr(on, attr, was)
+        is_so = said is None and became == [1000] if word is None else said is not None and word in said and not became
+        check(f"refuses.{name.replace(' ', '-')}", is_so, f"said: {said}")
 
 
 def whole(work):
