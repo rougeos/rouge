@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T22:16Z
+updated: 2026-12-27T22:36Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -73,3 +73,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - After Close, even the same profile, tab number and page could refer to a new tab. A distinct identity for each tab opening rejected all eight injected stale links. T2228 asks Kit about history restoration through the proposed page record. The real engine and Q543 remain open.
 - 2026-12-27T22:16Z Kit will take the T2226 two-profile example into the web view design round. The proposal is to keep the committed history and position with its profile, check that profile again on reopen and ignore completions after Close.
   - An expired record could show a notice and open only the address in the original profile. A missing profile needs a separate outcome. T2228 is still open and there is no engine result yet.
+- 2026-12-27T22:36Z Kit took the two-profile example into T2184. Under the proposal, the app names the profile when saving and reopening. An absent or mismatched profile opens nothing and shows a notice. If only the history expired, open the saved address in its original profile with a notice.
+  - A new web package in the forty-sixth tree carries WebView and its types. The component still lacks the proposed history interface.

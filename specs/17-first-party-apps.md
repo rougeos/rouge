@@ -56,7 +56,11 @@ Across the apps:
 
 **Reopening the app (T2226, D501).** In a trial with generated histories, Personal and Studio reopened the same article in tab 3. Each profile had its own previous page. Studio also had a Forward entry. Even within Personal, the same number and address could later refer to an unrelated tab. A distinct identity for each opening kept the Favorite attached to the original tab until Close. The saved front page survived Close.
 
-When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. This leaves storage and retention policy open. T2228 asks how Kit’s proposed `page.keep()` record can reopen the committed visit in the correct profile with its place in history, including when another page was still loading.
+When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. Storage and retention policy remain open.
+
+**Proposed restore (Kit T2184, T2228).** A `page.keep()` record would save the committed visit and its place in the history, even with another request pending. Supply the profile at save and again at reopen. Restore the visit once. Discard a save that completes after the tab closes.
+
+If the history alone has expired, explain what was lost and open the saved address in the original profile. If the profile is missing or different, explain why the page could not be opened and load nothing. This still needs an engine trial.
 
 **A question during a swipe (walkthrough T2183).** Both Personal and Studio have *Last light* open at the same address in tab 2. If Personal asks to use the camera, a cancelled swipe leaves that page selected. After a switch to Studio and back, consult the current question on Personal’s page. The old document may have been replaced at the same address. A new document or a closed page retires the previous question. Kit proposes a notice when a question disappears and a result indicating whether an answer counted (T2184). The component does not yet expose those two signals. How to signal a waiting question in another profile and which answers to remember remain open.
 
