@@ -78,6 +78,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
 | [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 | [organization-review/2026-12-23.md](organization-review/2026-12-23.md) | The weekly review of how kit and the desktop are organized, ranked, with what to do about each (T1022) |
+| [renderer-upstream/2026-12-27.md](renderer-upstream/2026-12-27.md) | What the renderer's upstream did since 2026-12-24, which of its open reports concern our pin, and why the move stays in January (T1950) |
 | [renderer-upstream/2026-12-24.md](renderer-upstream/2026-12-24.md) | What the renderer's upstream did since 2026-12-21, a trial of our patches on its head, and when to move (T385) |
 | [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
 | [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
