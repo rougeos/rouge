@@ -7,10 +7,9 @@ it hands each picture to the kernel's decoder.
 
 **State:** in work. HEVC (Main and Main 10) and H.264 (Constrained Baseline, Main, High and High 10)
 decode on a Mac with an M1: every picture of our own films is right. So is every public conformance film
-that was played there: all that are not refused, but for five of H.264's High 10, which are still to be
-played. The kernel's virtual decoder, which decodes nothing, checks the way through and the parameters of
-8-bit films on every change, with the public films too (`tests/conformance` lists each, with the reason
-where it is refused or cannot be tried that way).
+that is not refused: all of them were played there. The kernel's virtual decoder, which decodes nothing,
+checks the way through and the parameters of 8-bit films on every change, with the public films too
+(`tests/conformance` lists each, with the reason where it is refused or cannot be tried that way).
 
 ## Rules
 
