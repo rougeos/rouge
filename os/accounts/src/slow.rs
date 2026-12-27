@@ -30,6 +30,7 @@ const LIMITS: &[(&str, u64)] = &[
     ("list", 2),
     ("status", 2),
     ("space", 2),
+    ("computer-state", 2),
     ("ping", 2),
     ("reconcile", 2),
     ("check", 5),

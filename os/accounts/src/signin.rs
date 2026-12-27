@@ -31,12 +31,17 @@ impl Password {
 /// range, text that is not UTF-8, a caller that does not send them in time, or
 /// no memory to lock.
 pub fn password(s: &mut UnixStream, length: usize) -> Option<Password> {
+    password_by(s, length, Instant::now() + ARRIVE)
+}
+
+/// As `password`, all of it there by `end`.
+pub(crate) fn password_by(s: &mut UnixStream, length: usize, end: Instant) -> Option<Password> {
     if !(1..=form::MAX).contains(&length) {
         return None;
     }
     let mut block = Block::new().map_err(|e| eprintln!("signin: the password's memory: {e}")).ok()?;
     let (raw, out) = block.parts();
-    check::read_by(s, &mut raw[..length], Instant::now() + ARRIVE)?;
+    check::read_by(s, &mut raw[..length], end)?;
     let len = form::write(std::str::from_utf8(&raw[..length]).ok()?, out)?;
     util::zero_bytes(raw);
     Some(Password { block, len })

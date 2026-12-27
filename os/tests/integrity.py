@@ -2198,6 +2198,10 @@ def t_greeter():
     qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
     # The TEST image shows the sign-in screen only where it is asked for.
     qmp += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.greeter=1"]
+    # This computer has no account and no developer's key, so it would show the
+    # first start's setup (G26): these drop-ins turn that off.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service"):
+        qmp += smbios_cred(f"systemd.unit-dropin.{unit}~90-g20", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
     ev, checks = [], {}
     t0 = time.time()
 
@@ -2264,6 +2268,287 @@ def t_greeter():
         v.stop()
     ev.insert(0, f"--- G20 took {time.time() - t0:.0f} s")
     record("G20", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
+def shown_word(user):
+    """A drop-in that says `shown 1` for `user`'s session once it is in front.
+    PLAYED BY THE TEST: the account service waits for that word, and no desktop
+    says it yet (task T1934). Where the desktop says it itself, nothing is said
+    here, and the journal says which it was."""
+    unit = f"rouge-session@{user}.service"
+    front = ('"$$(loginctl show-session "$$(loginctl show-seat seat0 -p ActiveSession --value)" -p Name --value '
+             '2>/dev/null)" = ' + user)
+    script = (f"( for i in $$(seq 900); do if [ {front} ]; then sleep 0.5; "
+              f'case "$$(systemctl show -P StatusText {unit})" in '
+              'shown*) echo "g26: the desktop says shown itself" ;; '
+              '*) systemd-notify --status="shown 1"; echo "g26: shown 1 played by the test (T1934)" ;; '
+              "esac; break; fi; sleep 0.1; done ) &")
+    return f"[Service]\nNotifyAccess=all\nExecStartPost=+-/bin/sh -c '{script}'\n"
+
+
+def t_setup():
+    """G26 (task T1757): a new computer starts into the setup by itself. No
+    developer's key, so the image's own screen rules decide; the stand-in for
+    the setup's program (os/files/test-setup-standin) enters what a credential
+    tells it."""
+    import base64
+    title = "A new computer starts into its setup, and only then (TEST image)"
+    crit = ("With the sign-in screen asked for and no account: the setup runs in its place with the stick's "
+            "suggestions checked (a hostile file is {\"version\":1}), its user may set the language, keyboard, time "
+            "zone and name and nothing else, and the lock screen's password check never answers it. A power cut with "
+            "the recovery key on the screen brings the setup again, as do the program's death, the compositor's and a "
+            "restart of the account service. Once confirmed it signs the person in, and ends only once their session "
+            "runs; nothing of it is left (no progress, no stick's file, no process or session of its user) and the "
+            "next start shows the sign-in screen. The word `shown` that the sign-in waits for is played by the test "
+            "(task T1934). Where no session says it, the try ends as failed at `frame`, the account stays and the "
+            "person signs in at the sign-in screen. A sign-in that fails ends on the sign-in screen.")
+    unit = "rouge-setup-first.service"
+    progress = "/var/lib/rouge/area/services/rouge-setup"
+    esp_file = "loader/rouge/setup.json"
+    said = {"language": "fr_FR.UTF-8", "layout": "fr", "variant": "oss", "timeZone": "Europe/Paris",
+            "hostname": "ada-computer", "user": "ada", "name": "Ada Test", "password": "correct-horse-battery-9"}
+    stick = {"version": 1, "language": "fr_FR.UTF-8", "keyboard": {"layout": "fr", "variant": "oss"},
+             "timeZone": "Europe/Paris", "accessibility": {"largerText": True, "lessMotion": False}}
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g26-"), "qmp.sock")
+    base = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    base += smbios_cred("rouge.test.greeter", "1")
+    ev, checks = [], {}
+    t0 = time.time()
+
+    def wait(v, test, seconds):
+        return v.run(f"(for i in $(seq {seconds * 2}); do {test} && exit 0; sleep 0.5; done; exit 1)",
+                     timeout=seconds + 60)[0] == 0
+
+    def says(v, command):
+        return v.run(command, timeout=120)[1].replace("\r", "").strip()
+
+    # The setup's processes are in its login session's scope: their lines are
+    # read by the name the unit gives its log, not by the unit.
+    journal = "journalctl -b -t rouge-setup -o cat --no-pager"
+
+    def log(v):
+        out = says(v, f"journalctl -b -u {unit} -u rouge-setup-suggestions -u rouge-setup-over -u rouge-screen "
+                      "-u rouge-accounts -u rouge-computer -o short-monotonic --no-pager | tail -50")
+        ev.append(f"--- the journal\n{out}")
+        out = says(v, f"{journal} | grep -a -e setup-standin -e Traceback -e Error -e shell | tail -30; "
+                      f"echo \"progress: $(ls -A {progress} | tr '\\n' ' ')\"; systemctl --failed --no-legend --plain")
+        ev.append(f"--- the setup's program\n{out}")
+
+    d = overlay("G26")
+    with os_root(d) as (_, _, esp):
+        os.makedirs(os.path.join(esp, "loader", "rouge"), exist_ok=True)
+        with open(os.path.join(esp, esp_file), "w") as f:
+            f.write('{"version":1,"timeZone":"Europe/Paris","a":' + "[" * 2000)
+    v = vm(d, "G26", extra_args=base + smbios_cred("rouge.test.setup", json.dumps({**said, "stop": "key"})))
+    try:
+        v.start()
+        v.login(300)
+        if v.run(f"test -e /usr/lib/systemd/system/{unit}")[0] != 0:
+            v.poweroff()
+            record("G26", title, crit, "recorded", "this image has no first start's setup")
+            return
+        checks["the setup comes by itself and gets as far as the key"] = \
+            wait(v, f"{journal} | grep -qF 'the recovery key is on the screen'", 180)
+        log(v)
+        checks["in the sign-in screen's place"] = says(v, f"systemctl is-active {unit} rouge-greeter.service").split() == ["active", "inactive"]
+        told = says(v, journal)
+        checks["it is told where it runs and where its progress goes"] = \
+            "ROUGE_SETUP=computer" in told and f"ROUGE_SETUP_PROGRESS={progress}" in told
+        checks["a hostile file suggests nothing"] = says(v, "cat /run/rouge/setup/suggestions.json") == '{"version":1}'
+        checks["the suggestions are the setup's to read"] = says(
+            v, "stat -c %a:%U:%G /run/rouge/setup /run/rouge/setup/suggestions.json").split() == \
+            ["750:rouge-setup:rouge-setup", "640:rouge-setup:rouge-setup"]
+        checks["its progress is its own"] = says(v, f"stat -c %a:%U {progress}; ls {progress}").split() == \
+            ["700:rouge-setup", "progress.json"]
+        wait(v, f"grep -qF {said['hostname']} {CA_LIST}", 30)
+        kept = says(v, f"cat {CA_LIST}")
+        try:
+            got = json.loads(kept)["kept"]
+        except (ValueError, KeyError):
+            got = {}
+        checks["the four settings are kept"] = got == {"language": said["language"], "timeZone": said["timeZone"],
+                                                      "keyboard": {"layout": "fr", "variant": "oss"}, "name": said["hostname"]}
+        ev.append(f"--- kept: {kept}")
+        # A good file, as the stick writes it.
+        v.run("mkdir -p /run/g26 && mount /dev/vda1 /run/g26", check=True)
+        push = base64.b64encode(json.dumps(stick).encode()).decode()
+        v.run(f"echo {push} | base64 -d > /run/g26/{esp_file} && umount /run/g26", check=True)
+        for again in range(5):
+            v.run("systemctl restart rouge-setup-suggestions.service", check=True)
+            try:
+                offered = json.loads(says(v, "cat /run/rouge/setup/suggestions.json"))
+            except ValueError:
+                offered = None
+            if offered == stick:
+                break
+            time.sleep(3)
+        checks["what the stick was told is suggested"] = offered == stick
+        ev.append(f"--- suggested after {again + 1} tries: {offered}; the ESP's mounts: {says(v, 'grep -a vda1 /proc/mounts')!r}")
+        # The program itself: the compositor's command line names it too.
+        program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-setup/program')"
+        rule = []
+        for action, want in (("locale1.set-locale", True), ("locale1.set-keyboard", True), ("timedate1.set-timezone", True),
+                             ("hostname1.set-static-hostname", True),
+                             # systemd's policy gives it with the static one.
+                             ("hostname1.set-hostname", True),
+                             ("timedate1.set-time", False), ("login1.reboot", False), ("systemd1.manage-units", False)):
+            rc = v.run(f"pkcheck -a org.freedesktop.{action} -p {program}")[0]
+            rule.append((action, rc, (rc == 0) == want))
+        checks["its user may set those four and nothing else"] = all(ok for _, _, ok in rule)
+        ev.append(f"--- the rule (action, pkcheck's status, as wanted): {rule}")
+        processes = says(v, "ps -u rouge-setup -o args= | sort")
+        ev.append(f"--- the processes of rouge-setup\n{processes}")
+        wanted = (r"/usr/lib/systemd/systemd --user", r"\(sd-pam\)", r"/usr/libexec/rouge-compositor ",
+                  r"\S*python3 /usr/libexec/rouge-setup/program", r"\S*dbus-broker", r"\S*dbus-daemon ")
+        checks["nothing runs beside the compositor, the program and what they need"] = \
+            bool(processes) and all(any(re.match(w, line.strip()) for w in wanted) for line in processes.splitlines())
+        ask = ("import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect('/run/rouge/accounts-check'); "
+               "print('answered', s.recv(100))")
+        for who in ("rouge-setup", "rouge-greeter"):
+            out = says(v, f'setpriv --reuid=$(id -u {who}) --regid=$(id -g {who}) --clear-groups python3 -I -c "{ask}" 2>&1 | tail -1')
+            checks[f"the lock screen's check closes on {who} with no word"] = \
+                out == "answered b''" and v.run("test -S /run/rouge/accounts-check")[0] == 0
+            ev.append(f"--- the check asked by {who}: {out}")
+        limits = says(v, f"grep 'Max core file size' /proc/{program}/limits")
+        env = says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | cut -d= -f1")
+        checks["no core dump and no KIT_ variable for the program"] = limits.split()[4:6] == ["0", "0"] and \
+            "ROUGE_SETUP" in env and not any(name.startswith("KIT_") for name in env.split())
+        ev.append(f"--- {limits}")
+        checks["the program has no STATE_DIRECTORY"] = "STATE_DIRECTORY" not in env.split()
+        checks["the program's HOME is the folder in memory"] = \
+            says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | grep '^HOME='") == "HOME=/run/rouge-setup"
+        keys = f"$({journal} | grep -cF 'the recovery key is on the screen')"
+        news = f"$({journal} | grep -cF \"state: {{'answer': 'new'}}\")"
+        for what, death in (("the program dies", f"kill -SEGV {program}"),
+                            # Not SEGV: a Rust program lets the first one sent to it pass.
+                            ("the compositor dies", f"kill -ABRT $(systemctl show -P MainPID {unit})"),
+                            ("the account service is restarted", "systemctl restart rouge-accounts.service")):
+            before = says(v, f"echo {keys} {news}").split()
+            v.run(death, check=True)
+            checks[f"{what} at the key: the computer is new again and the setup goes on"] = \
+                wait(v, f"[ {keys} -gt {before[0]} ] && [ {news} -gt {before[1]} ]", 120)
+        # After the restarts: nothing of the compositor's is in the program's folder.
+        checks["the progress folder holds the program's file alone"] = says(v, f"ls -A {progress}") == "progress.json"
+        record_folder = "/run/rouge-setup/.local/state/rouge-compositor"
+        checks["the compositor keeps its record in memory"] = v.run(f"test -e {record_folder}/guard.json")[0] == 0
+        said_of_it = says(v, f"{journal} | grep -F \"windows' places\" | tail -5")
+        ev.append(f"--- the compositor's record: {says(v, f'ls -A {record_folder}')}; its lines: {said_of_it!r}")
+        # A recovery key is eight groups of eight of these letters.
+        key = "([bcdefghijklnrtuv]{8}-){7}[bcdefghijklnrtuv]{8}"
+        found = says(v, f"{{ journalctl -b -o cat --no-pager; cat {progress}/*; }} | grep -cE '{said['password']}|{key}'; "
+                        "ls /var/lib/systemd/coredump 2>/dev/null | grep -c \"\\.$(id -u rouge-setup)\\.\"")
+        checks["neither secret is in the journal, the progress folder or a dump"] = found.split() == ["0", "0"]
+        log(v)
+        v.power_cut()
+
+        v.extra_args = base + smbios_cred("rouge.test.setup", json.dumps(said))
+        v.extra_args += smbios_cred(f"systemd.unit-dropin.rouge-session@{said['user']}.service~90-g26",
+                                    shown_word(said["user"]))
+        mark = v.mark()
+        v.start()
+        if not relogin(v, mark):
+            raise RuntimeError("no login after the power cut")
+        session = f"rouge-session@{said['user']}.service"
+        checks["after the cut the setup comes again and signs the person in"] = \
+            wait(v, f"systemctl -q is-active {session} && ! systemctl -q is-active {unit}", 240)
+        log(v)
+        out = says(v, f"systemctl show -p ActiveState -p Result -p NRestarts -p StatusText {session}; "
+                      f"journalctl -b -u {session} -u rouge-screen@{said['user']}.service -o short-monotonic --no-pager | tail -20; "
+                      f"journalctl -b -t rouge-compositor -o short-monotonic --no-pager | tail -20; "
+                      "journalctl -b -o cat --no-pager | grep -a -e 'greet:' -e 'session-up' -e 'g26:' | tail -8")
+        ev.append(f"--- the person's session\n{out}")
+        told = says(v, journal)
+        checks["the computer was new again"] = "state: {'answer': 'new'}" in told and "confirm: {'answer': 'done'}" in told
+        checks["the person's session is in front"] = wait(
+            v, f'[ "$(loginctl show-session "$(loginctl show-seat seat0 -p ActiveSession --value)" -p Name --value)" = {said["user"]} ]', 30)
+        checks["the setup has ended and what it left is gone"] = wait(
+            v, f'[ "$(systemctl show -P ActiveState {unit})" = inactive ] && [ -e {progress}/.done ] && '
+               '[ "$(systemctl show -P ActiveState rouge-setup-over.service)" = inactive ]', 60)
+        # By the journal: a unit that has ended may be forgotten, its times with it.
+        order = says(v, "journalctl -b -o cat --no-pager _PID=1 | grep -a -e '^Started Graphical session of' "
+                        "-e '^Stopped First setup of a new computer'").split("\n")
+        status = says(v, f"systemctl show -P StatusText {session}")
+        ev.append(f"--- the session's start and the setup's end: {order}; the session says: {status!r}")
+        checks["the setup ended only after the person's session had begun and shown a frame"] = \
+            [line.split()[0] for line in order if line] == ["Started", "Stopped"] and status.startswith("shown ")
+        checks["no process of the setup's user is left"] = wait(v, "! pgrep -u rouge-setup >/dev/null", 60)
+        checks["nor a session of it"] = wait(v, "! loginctl list-sessions --no-legend | grep -qw rouge-setup", 60)
+        checks["its progress is gone"] = says(v, f"ls -A {progress}") == ".done"
+        checks["the suggestions are gone"] = v.run("test -e /run/rouge/setup")[0] != 0
+        v.run("mkdir -p /run/g26 && mount /dev/vda1 /run/g26", check=True)
+        checks["the stick's file is gone from the ESP"] = v.run(f"test -e /run/g26/{esp_file}")[0] != 0
+        v.run("umount /run/g26", check=True)
+        v.poweroff()
+
+        v.extra_args = base
+        mark = v.mark()
+        v.start()
+        if not relogin(v, mark):
+            raise RuntimeError("no login at the third start")
+        checks["the next start shows the sign-in screen"] = wait(v, "systemctl -q is-active rouge-greeter.service", 90)
+        checks["and no setup"] = v.run(f"systemctl -q is-active {unit} || pgrep -u rouge-setup")[0] != 0
+        checks["the account service says the computer is not new"] = \
+            '"not-new"' in says(v, "rouge-accounts computer-state")
+        log(v)
+        v.poweroff()
+
+        # Another new computer, on which no session says `shown`: the try ends,
+        # and the person signs in at the sign-in screen, which a stand-in of
+        # G20's plays (os/tests/greeter-guest.py).
+        v = vm(overlay("G26-noword"), "G26-noword", extra_args=base + smbios_cred("rouge.test.setup", json.dumps(said)))
+        v.start()
+        v.login(300)
+        checks["with no word of a frame the sign-in screen comes"] = wait(
+            v, f"systemctl -q is-active rouge-greeter.service && ! systemctl -q is-active {unit} && "
+               f"! systemctl -q is-active {session}", 240)
+        told = says(v, journal)
+        checks["the setup is told the try failed at frame"] = "signin: {'answer': 'failed', 'at': 'frame'}" in told
+        times = says(v, "journalctl -b -o short-monotonic --no-pager _PID=1 | grep -a -e 'Started Graphical session of' "
+                        "-e 'Stopping Graphical session of'")
+        stamps = [float(x) for x in re.findall(r"^\[ *([0-9.]+)\]", times, re.M)]
+        checks["after 3 s for the frame"] = len(stamps) == 2 and 3 <= stamps[1] - stamps[0] <= 10
+        checks["the account is there, its folder closed"] = '"not-new"' in says(v, "rouge-accounts computer-state") and \
+            v.run(f"mountpoint -q /home/{said['user']}")[0] != 0
+        ev.append(f"--- no word of a frame\n{times}")
+        log(v)
+        guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
+        v.run("mkdir -p /run/g20 && chmod 777 /run/g20", check=True)
+        push_file(v, guest, "/run/g20/greeter-guest.py")
+        word = base64.b64encode(shown_word(said["user"]).encode()).decode()
+        stand = base64.b64encode(("[Service]\nExecStart=\nExecStart=/usr/bin/python3 /run/g20/greeter-guest.py greeter\n")
+                                 .encode()).decode()
+        again = base64.b64encode(json.dumps({"op": "signin", "user": said["user"], "password": said["password"]}).encode()).decode()
+        v.run(f"chmod 644 /run/g20/greeter-guest.py && mkdir -p /run/systemd/system/{session}.d "
+              "/run/systemd/system/rouge-greeter.service.d && "
+              f"echo {word} | base64 -d > /run/systemd/system/{session}.d/90-g26.conf && "
+              f"echo {stand} | base64 -d > /run/systemd/system/rouge-greeter.service.d/90-g26.conf && "
+              "systemctl daemon-reload && systemctl restart rouge-greeter.service", check=True)
+        wait(v, "systemctl -q is-active rouge-greeter.service", 30)
+        time.sleep(2)
+        v.run(f"echo {again} | base64 -d > /run/g20/cmd.new && chmod 666 /run/g20/cmd.new && mv /run/g20/cmd.new /run/g20/cmd", check=True)
+        checks["a second try at the sign-in screen signs the person in"] = wait(
+            v, f"grep -qF '\"done\"' /run/g20/out && systemctl -q is-active {session}", 60)
+        ev.append(f"--- the second try: {says(v, 'cat /run/g20/out')}")
+        v.poweroff()
+
+        # Another new computer, on which the sign-in after confirm fails.
+        v = vm(overlay("G26-wrong"), "G26-wrong",
+               extra_args=base + smbios_cred("rouge.test.setup", json.dumps({**said, "signin_password": "not-the-password"})))
+        v.start()
+        v.login(300)
+        checks["a sign-in that fails ends on the sign-in screen"] = wait(
+            v, f"systemctl -q is-active rouge-greeter.service && ! systemctl -q is-active {unit} && "
+               f"! systemctl -q is-active rouge-session@{said['user']}.service", 240)
+        checks["with the account made"] = '"not-new"' in says(v, "rouge-accounts computer-state")
+        log(v)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G26 took {time.time() - t0:.0f} s")
+    record("G26", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_graphics():
@@ -8917,6 +9202,7 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
+TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

@@ -28,7 +28,7 @@ use crate::util;
 use rouge_peer::session::{self, Real};
 use serde_json::{json, Value};
 use std::io::{self, Write};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
@@ -315,9 +315,11 @@ fn until(limit: Duration, mut done: impl FnMut() -> Option<bool>) -> bool {
 }
 
 /// `caller`: the connection of a sign-in; none where tries are taken back at
-/// the start.
+/// the start. `screen`: the unit whose screen asked, which comes forward
+/// again after a failed try.
 struct System<'a> {
     caller: Option<&'a UnixStream>,
+    screen: &'static str,
 }
 
 impl World for System<'_> {
@@ -457,7 +459,7 @@ impl World for System<'_> {
 
     fn back(&mut self, user: &str) {
         if may_cover(user, loginctl) {
-            activate_unit(GREETER_UNIT);
+            activate_unit(self.screen);
         }
     }
 
@@ -480,7 +482,7 @@ fn remove(path: &str) -> bool {
 /// Take back the tries that the service's last run left under way. Before the
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
-    undo_left(&mut System { caller: None });
+    undo_left(&mut System { caller: None, screen: GREETER_UNIT });
 }
 
 /// A try as its note says it.
@@ -528,6 +530,9 @@ fn list(s: &mut UnixStream, leader: &OwnedFd) {
     }
 }
 
+/// One try at a time, whichever screen asks: the tries share their notes.
+pub(crate) static ONE_TRY: Mutex<()> = Mutex::new(());
+
 /// The one sign-in's place, waited for `limit` at most and not once the
 /// caller has gone.
 pub(crate) fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
@@ -558,7 +563,7 @@ pub(crate) fn line<const MAX: usize>(s: &mut UnixStream, end: Instant) -> Option
     None
 }
 
-fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
+fn serve(mut s: UnixStream, leader: OwnedFd) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
     if !check::ready(&mut s, leader.as_raw_fd()) {
         return;
@@ -575,35 +580,72 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
                 return;
             };
             let gone = || hung_up(s.as_raw_fd()) || check::ended(leader.as_raw_fd());
-            let Some(one) = turn(busy, TURN, gone) else {
+            let Some(one) = turn(&ONE_TRY, TURN, gone) else {
                 send(&mut (&s), &json!({"answer": "busy"}));
                 return;
             };
-            let mut to = &s;
-            let answer = attempt(&mut System { caller: Some(&s) }, user, password, &gone, &mut |v| {
-                if !check::ended(leader.as_raw_fd()) {
-                    let _ = to.write_all(format!("{v}\n").as_bytes());
-                }
-            });
-            if let Some(answer) = answer {
-                if !check::ended(leader.as_raw_fd()) {
-                    send(&mut (&s), &answer);
-                }
-                // Once answered: it is the sign-in screen that asked. The
-                // place is held until it is gone, so that no try after this
-                // one acts over the session just shown.
-                if answer["answer"] == "done" {
-                    systemctl(&["stop", GREETER_UNIT]);
-                    // The rules once more: a session that has ended since
-                    // it was shown found the sign-in screen still there.
-                    systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
-                }
+            // The turn is held until the screen that asked is gone, so that
+            // no try after this one acts over the session just shown.
+            if answered(&s, leader.as_raw_fd(), GREETER_UNIT, user, password) {
+                close_screen(GREETER_UNIT, user);
             }
             drop(one);
         }
         _ => {
             send(&mut s, &json!({"answer": "unavailable", "reason": "request"}));
         }
+    }
+}
+
+/// One try for the screen in the unit `screen`, its lines and its answer sent
+/// on `s`. True when the person's session is shown: the screen is then to be
+/// closed.
+pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user: &str, password: Password) -> bool {
+    let gone = || hung_up(s.as_raw_fd()) || check::ended(leader);
+    let mut to = s;
+    let answer = attempt(&mut System { caller: Some(s), screen }, user, password, &gone, &mut |v| {
+        if !check::ended(leader) {
+            let _ = to.write_all(format!("{v}\n").as_bytes());
+        }
+    });
+    let Some(answer) = answer else {
+        eprintln!("greet: the try from {screen} was given up: its caller has gone");
+        return false;
+    };
+    if answer["answer"] != "done" {
+        eprintln!("greet: the try from {screen} ended: {} {}", answer["answer"], answer["at"]);
+    }
+    if !check::ended(leader) {
+        send(&mut to, &answer);
+    }
+    answer["answer"] == "done"
+}
+
+/// The screen in the unit `screen` gives way to `user`'s session.
+pub(crate) fn close_screen(screen: &str, user: &str) {
+    systemctl(&["stop", screen]);
+    // The rules once more: a session that has ended since it was shown found
+    // the screen still there.
+    systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
+}
+
+/// The screen rules say again what comes.
+pub(crate) fn ask_rules() {
+    systemctl(&["restart", "--no-block", "rouge-screen.service"]);
+}
+
+/// The screen in the unit `screen` ends with nobody signed in, whatever state
+/// the unit is in: the screen rules then say what comes.
+pub(crate) fn leave_screen(screen: &str) {
+    systemctl(&["stop", screen]);
+    ask_rules();
+}
+
+/// `leave_screen` only where that screen runs or starts: elsewhere, as on the
+/// installer's stick, nothing is done.
+pub(crate) fn end_screen(screen: &str) {
+    if matches!(property(screen, "ActiveState").as_str(), "active" | "activating") {
+        leave_screen(screen);
     }
 }
 
@@ -629,9 +671,8 @@ pub fn start() -> io::Result<()> {
     let Some(uid) = uid_of(c"rouge-greeter") else { return Ok(()) };
     let listener = check::listen(SOCKET, Some(uid))?;
     std::thread::Builder::new().name("greet".into()).spawn(move || {
-        let busy = Arc::new(Mutex::new(()));
         let admit = |peer: &Real| session::leads(peer, GREETER).filter(|s| s.uid == uid).map(|s| ((), s));
-        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader, &busy)));
+        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader)));
     })?;
     Ok(())
 }
@@ -779,6 +820,34 @@ mod tests {
     }
 
     const HERE: fn() -> bool = || false;
+
+    /// The setup's `signin` says these lines too (first-account.jsonl).
+    #[test]
+    fn the_setups_file_of_lines_has_every_line_of_a_try() {
+        let mut said = std::collections::BTreeSet::new();
+        let mut tried = |reply: Value, fails: &'static str| {
+            let mut w = fake(reply, false, fails);
+            let (mut a_end, mut b_end) = UnixStream::pair().unwrap();
+            a_end.write_all(b"p").unwrap();
+            let password = signin::password(&mut b_end, 1).unwrap();
+            let answer = attempt(&mut w, "u", password, &HERE, &mut |v| {
+                said.insert(v.to_string());
+            });
+            said.insert(answer.unwrap().to_string());
+        };
+        tried(done(false), "");
+        for fails in ["start", "ready", "front", "frame"] {
+            tried(done(false), fails);
+        }
+        tried(json!({"answer": "wrong", "seconds": 3}), "");
+        tried(json!({"answer": "early", "seconds": 9}), "");
+        tried(json!({"answer": "busy"}), "");
+        for why in ["error", "closing", "space", "memory", "image", "repair", "account"] {
+            tried(json!({"answer": "unavailable", "reason": why}), "");
+        }
+        let file = crate::first::tests::lines("answer").into_iter().filter(|(name, _)| name.starts_with("signin-"));
+        assert_eq!(said, file.map(|(_, v)| v.to_string()).collect());
+    }
 
     #[test]
     fn a_sign_in_starts_the_session_and_shows_it() {
@@ -1028,7 +1097,7 @@ mod tests {
         assert!(fd >= 0);
         // SAFETY: as above.
         let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd as i32) };
-        let t = std::thread::spawn(move || serve(far, leader, &Mutex::new(())));
+        let t = std::thread::spawn(move || serve(far, leader));
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut got = [0; 19];
         near.read_exact(&mut got).unwrap();
