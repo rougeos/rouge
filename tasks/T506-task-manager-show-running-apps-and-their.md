@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:04Z
+updated: 2026-12-27T04:29Z
 blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.
 parent: T118
 preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
@@ -144,3 +144,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - 2 copies text is not really obvious. Maybe 2 processes?
   - Let's indent the subprocesses so that it's clear they're under the parent.”
 - 2026-12-27T04:04Z blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.
+- 2026-12-27T04:29Z Kit T1661 will expose childRows for the disclosure. Send one parent with children. Remove the double click, flattened list and app arrow handling together. Use the same process count wording for the row and its actions. The preview waits for the shared control.
