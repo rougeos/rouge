@@ -8,7 +8,8 @@ images, so that what runs there and what runs here never differ.
 The checks run side by side. Those marked TIMED judge how long something
 takes, or read what a program says while it works, and on a busy processor
 they fail for no fault: they start when the others have ended, and run beside
-each other only. One line for each, then the output of those that failed; exit
+each other only: on Linux, where the runners have few processors. Elsewhere
+all start at once, so that a push waits less. One line for each, then the output of those that failed; exit
 1 when any failed. The last line says how busy the processors were.
 Off Linux, a check that needs it is named as
 not run, with why. Nothing is installed. A new check of this kind is a line in
@@ -150,13 +151,14 @@ def main():
     started, failed, left = time.monotonic(), [], 0
     here = [c for c in CHECKS if not (c[2] and sys.platform != "linux")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:
-        jobs = {c[0]: pool.submit(run, c) for c in here if not c[3]}
+        later = {c[0] for c in here if c[3] and sys.platform == "linux"}
+        jobs = {c[0]: pool.submit(run, c) for c in here if c[0] not in later}
         first = list(jobs.values())
         # From a thread of its own, so that the lines below come out as they are known.
         def then(entry):
             concurrent.futures.wait(first)
             return run(entry)
-        jobs.update({c[0]: pool.submit(then, c) for c in here if c[3]})
+        jobs.update({c[0]: pool.submit(then, c) for c in here if c[0] in later})
         for name, _, linux, _ in CHECKS:
             if name not in jobs:
                 left += 1
