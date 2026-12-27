@@ -181,6 +181,11 @@ const Blue = tiwi.view`
   bg-[#0000ff]
 `;
 
+const Tall = tiwi.view`
+  h-32
+  w-48
+`;
+
 //
 // Component.
 //
@@ -326,7 +331,10 @@ const App: FC = () => {
           <Popover label="Listed" anchor="listed" onClose={() => setIsListedOpen(false)}>
             <Out id="out-listed-told" v={listedTold} />
             <FocusArea onFocusWithin={(isWithin) => setListedTold((before) => before + (isWithin ? "+" : "-"))}>
-              <List testID="listed-list" label="Trees" items={LISTED} shouldAutoFocus />
+              {/* A list takes its height from what is around it, and one of no height no focus. */}
+              <Tall>
+                <List testID="listed-list" label="Trees" items={LISTED} shouldAutoFocus />
+              </Tall>
             </FocusArea>
           </Popover>
         )}
