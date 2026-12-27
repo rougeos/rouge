@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:58Z
+updated: 2026-12-27T06:34Z
 parent: T1939
 ---
 
@@ -54,3 +54,11 @@ What is missing:
 - 2026-12-27T04:39Z G27 now also asks what the readers of the design raised (devices at a locked screen, sound release, a crash behind, paused apps, weights).
 - 2026-12-27T05:23Z G27 pushed to base/two-people after main's image jobs passed; the run is under way.
 - 2026-12-27T05:58Z First G27 run passed (run 52062318271): keys and pictures hold with two people. Second run pushed to fix four faults of the test's own measurements.
+- 2026-12-27T06:32Z Two rounds of G27 green (runs 52062318271 and 52065862138, branch base/two-people at a86def2b0). Facts are with the OS coordinator. Not tried: camera, headphones (no such device in the VM).
+- 2026-12-27T06:34Z The trial with two people is read by the coordinator, and its answers are with the desktop's side for the page (T1939). What it says for the base system:
+  - Sound goes over to the person in front within 0.1 s, by itself.
+  - When the one in front signs out and another stays, the screen stays black today. The first piece repairs that.
+  - A smaller share of the processor for those behind works on a whole person, not on their apps alone. It is raised again before a change begins.
+  - A second desktop takes 350 to 400 MB, about 540 with its first apps.
+  - Not tried: a camera, Bluetooth headphones, real hardware.
+  - The trial's test (G27) stays on its branch and grows into the tests of the pieces.

@@ -51,7 +51,7 @@ On how large an emoji is beside text, 2026-12-27:
 
 ## Why
 
-- The owner chose the set by its look, and gave no reason in words. It is the open set closest to Apple's.
+- The owner asked to see the set in our apps before choosing, and gave no reason in words. What the comparison had said for it: of the open sets it is the closest to Apple's, and it is complete.
 - 48 and 96 pixels are the closest of the published sizes to what our text needs, in the smallest file. Other sizes later change the font alone, and nothing in an app.
 
 ## What it costs, and what follows

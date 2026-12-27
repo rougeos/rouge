@@ -323,10 +323,11 @@ impl Comp {
     /// those dragged past its edge too. With more, those that `mark_windows`
     /// found to reach it, and those its last frame still had: a window that has left a screen is in
     /// one more of its passes, which lets go of what that screen holds of it (its output above all,
-    /// without which it would hear of the other's frames only once a second).
+    /// without which it would hear of the other's frames only once a second). And while the
+    /// screen's row moves, those of the desktops that are seen (row.rs).
     pub fn windows_shown(&self, screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> {
         let only = self.pass_of(screen);
-        self.windows_in_sight().filter(move |w| only.is_none_or(|s| in_pass(w, s)))
+        self.windows_seen(screen).filter(move |w| only.is_none_or(|s| in_pass(w, s)))
     }
 
     /// The screen whose windows a pass of `screen` asks for; none with one screen, which has all.
@@ -339,7 +340,7 @@ impl Comp {
         if self.screens.is_one() {
             return;
         }
-        for w in self.windows_in_sight() {
+        for w in self.windows_seen(screen) {
             let reaches = self.window_screens(w) & screen.bit();
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let passes = &mut d.borrow_mut().passes;
@@ -350,7 +351,7 @@ impl Comp {
 
     /// After a frame of `screen`: a window that no longer reaches it is in no further pass of it.
     pub fn windows_passed(&self, screen: ScreenId) {
-        for w in self.windows_in_sight() {
+        for w in self.windows_seen(screen) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let passes = &mut d.borrow_mut().passes;
                 passes.showed = (passes.showed & !screen.bit()) | (passes.reaches & screen.bit());

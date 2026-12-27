@@ -5,7 +5,7 @@ status: done
 owner: Onboarding integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:17Z
+updated: 2026-12-27T08:00Z
 parent: T497
 ---
 
@@ -38,6 +38,9 @@ Use generated replies only. The stick has no network. T1757 takes the computerâ€
 - 2026-12-26T19:17Z Independently replayed the four files from 2c4d6d525 in 4.50 seconds. All outcomes matched. Recovery used 26 Watch calls instead of 27. Reconnecting during copying found the same plan. Discard the previous planâ€™s success when a Start reply is lost and follow the matching operation without repeating Start.
   - With no percentages reported, show the actual step. The shared disk warning was a local check only. T1757 imports suggestions that the person reviews on first start.
 - 2026-12-26T19:17Z done
+- 2026-12-27T07:41Z OS clarified the installation screen for T1759. Show the required disk size in decimal GB and rely on the service to allow a disk up to 5% under the advertised size.
+  - The installer chooses the system and swap space. Neither needs a prompt.
+- 2026-12-27T08:00Z OS T1759 can report an unreadable installation source during Watch as well as Plan. Its failure note will say when the disk was already erased. Preserve the complete warning.
 
 ## Result
 
