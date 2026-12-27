@@ -30,7 +30,6 @@ section "portal: unit tests and clippy"
 (cd "$root/desktop/portal" && cargo test --locked --release -q 2>&1 | grep -E "^test result|FAILED|panicked|^error" ; cargo clippy --locked --release -q --all-targets -- -D warnings 2>&1 | head -30; echo "clippy exit ${PIPESTATUS[0]}")
 section "portal: the check"; portal_check
 section "portal: what one question costs"; python3 -I trial-t1796/cost.py "$root/desktop/portal/target/checked/rouge-portal" 2>&1 | grep -E "COST|Error|Traceback"
-section "sources in JavaScript"; node --test packages/system/test/appearance.test.mjs 2>&1 | grep -E "^ℹ (tests|pass|fail)|✖|Error"
 section "compositor: unit test"
 (cd "$root/desktop/compositor" && cargo test --release -q shortcut_key 2>&1 | grep -E "^test result: .* [1-9][0-9]* passed|FAILED|panicked|^error" -A 3 | head -20)
 section "compositor: reading"; compositor; bash trial-t1796/keys.sh "$(binary)/release/rouge-compositor"

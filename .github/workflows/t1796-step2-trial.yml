@@ -1,0 +1,21 @@
+# Trial (T1796), never lands.
+name: t1796-step2-trial
+on:
+  push:
+    branches: [trial/t1796-choice]
+permissions:
+  contents: read
+jobs:
+  step2:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: The trial
+      working-directory: kit
+      run: |
+        if ! command -v rustup >/dev/null; then curl -sSf --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none; fi
+        export PATH="$HOME/.cargo/bin:$PATH"
+        bash trial-t1796/step2.sh
