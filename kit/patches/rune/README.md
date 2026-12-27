@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-26u   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-26v   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -394,6 +394,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`, in the pin from `ed9fbb93`) | pictures: `small-blurs.*` (`apps/canvas/test/small-blurs.mjs`, on the canvas entry "Small blurs, at rest"): text blurred by 0.1, 0.25 and 0.5 points against 1 point and none, which fails without the patch | T1714, T1791 |
 | Off macOS a character pressed with the logo key is never typed (`logo-never-types.patch`, `9b4d3aa8`, in the pin from `918b033e`) | behaviour `command-key.*.a-letter-with-the-logo-key-types-nothing` | T1796 |
 | A program can make the logo key its Command key (`command-is-logo.patch`, `918b033e`, in the pin from `918b033e`) | behaviour `command-key.ours.*`: copy, paste, undo, a command and a click that adds a row by the logo key, Control doing none of it, Alt typing nothing and AltGr typing | T1796 |
+| An element can ask for a shortest time for its pressed look (`press-hold.patch`, `e3ccc6ce`, in the pin from `4edb758c`) | behaviour `press-hold.tap.*`, `.key.*`, `.action`, `.cancel` and `.replaced.*`: a click over in one turn is drawn pressed for 80 ms | T1592 |
+| What a pipe read leaves behind is wiped (`wipe-pipe-reads.patch`, `533db788`, in the pin from `4edb758c`) | no check | T1825 |
+| A clipboard read that nobody takes is wiped (`wipe-unread-clipboard.patch`, `cf11e801`, in the pin from `4edb758c`) | no check | T1825 |
+| A secure field's paste reads the text alone (`secure-paste-text-alone.patch`, `4edb758c`, in the pin from `4edb758c`) | no check | T1825 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -503,6 +507,10 @@ This is the renderer's part of the running list of patches that their own projec
 | The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`) | yes | a plain fault: an entrance with a blur snaps sharp at its end |
 | Off macOS a character pressed with the logo key is never typed (`logo-never-types.patch`, `9b4d3aa8`) | yes | a plain fault: such a press replaces the selected text with its letter |
 | A program can make the logo key its Command key (`command-is-logo.patch`, `918b033e`) | perhaps | opt-in, but only a desktop with a Command key of its own has a use for it |
+| An element can ask for a shortest time for its pressed look (`press-hold.patch`, `e3ccc6ce`) | perhaps | opt-in, and nothing changes without the call; how short a click may look is a taste |
+| What a pipe read leaves behind is wiped (`wipe-pipe-reads.patch`, `533db788`) | yes | a password pasted into a secure field could stay in freed memory |
+| A clipboard read that nobody takes is wiped (`wipe-unread-clipboard.patch`, `cf11e801`) | yes | the same, for an answer that came too late |
+| A secure field's paste reads the text alone (`secure-paste-text-alone.patch`, `4edb758c`) | yes | the other forms were read for nothing |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3203,3 +3211,32 @@ size.
   German layout; the Option lines are red without the second patch's rule for Alt.
 - **Upstream**: the first is a candidate; the second has no other user today.
 - **In the pin** since 2026-12-26: `9b4d3aa8` on `ed9fbb93`, and `918b033e` (tag `pin-2026-12-26u`) on it.
+
+### A short click is seen (T1592)
+
+- **What**: `press-hold.patch`. `El::press_hold(seconds)`: an element that asks is drawn pressed until
+  that long after its press began, however soon the pointer, Space or Return is over; one frame is then
+  woken to draw it at rest. `on_pressing_change(false)` waits with the look.
+- **Why**: a click whose press and release land in one turn showed nothing, and a key press on a button
+  showed nothing at all. It is in the renderer because the thread that paints knows when the press
+  began; the app's thread answers a frame or more later.
+- **Unchanged**: `on_press` runs where it did; an element that does not ask; a press cancelled or let go
+  outside; a press longer than the time.
+- **In the framework**: a prop, `pressHold`, which the library's buttons and `Pressable` set (80 ms).
+- **Tests**: none in the renderer. Behaviour `press-hold.*`.
+- **Upstream**: not offered yet.
+- **In the pin** since 2026-12-26: `e3ccc6ce` on `918b033e` (tag `pin-2026-12-26v`, its head `4edb758c`).
+
+### What is pasted into a secure field is wiped (T1825)
+
+- **What**: three patches. `wipe-pipe-reads.patch`: a clipboard, primary selection or drop read is wiped
+  on every way out, and its buffer grows by hand so that the allocation it leaves is wiped too.
+  `wipe-unread-clipboard.patch`: a Wayland clipboard answer is wiped wherever it is dropped.
+  `secure-paste-text-alone.patch`: a secure field's paste asks for the text alone.
+- **Why**: a secure field wipes its own text, so a password pasted into it could outlive the field in
+  these copies.
+- **Measured**: on Wayland only; X11 and macOS are not measured.
+- **Tests**: none in the renderer, and no check in the framework: what they change was measured once,
+  by hand. The password check pastes into the field and passes with and without them.
+- **In the pin** since 2026-12-26: `533db788`, `cf11e801` and `4edb758c` (tag `pin-2026-12-26v`), on
+  `e3ccc6ce`.
