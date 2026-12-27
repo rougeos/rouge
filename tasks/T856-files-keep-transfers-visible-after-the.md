@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T21:30Z
+updated: 2026-12-27T23:50Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -130,3 +130,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - If both writes fail, Finish can still wait on a choice neither reader sees. Keep this case in the transfer window review after T797.
 - 2026-12-27T21:30Z T2199 confirmed that after two refused conflict writes a fresh Finish on main still cannot show the choice. A private trial saved one live conflict on an explicit Finish after unlock. Two conflicts took two Quit questions.
   - In the window review, cover a lock outlasting Finish and two hidden conflicts together. Keep Cancel Finish and Stop reachable. The trial did not exercise real shutdown or change the queue.
+- 2026-12-27T23:50Z T2247 reproduced four cases where the conflict came back after a brief database lock, but the success or failure of its neighbor stayed unknown on reopen. One delayed save per live claim recovered both results with no extra copy.
+  - A queued third transfer can miss its initial claim during the same lock. Keep that separate from recovery of completed results.
