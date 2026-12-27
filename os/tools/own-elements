@@ -191,7 +191,7 @@ if [ "${1:-}" = check ]; then
   refuse() { # refuse WHAT NAMES
     [ -z "$2" ] || { echo "own-elements: in no $1 (add each to one, or to the kinds left out on purpose, with the reason):" >&2; sed 's/^/  /' <<<"$2" >&2; bad=1; }
   }
-  cached="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache kernel node kit kitbuild; do
+  cached="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache blobs kernel node kit kitbuild; do
     "$0" "$a" rouge "$acc" "$w"; done; done; done | sort -u)"
   grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
@@ -313,8 +313,17 @@ again_rust() {
   "$0" "${arch}" "${kernel}" "${accounts}" kitbuild
 }
 
+# Large and cheap to copy from their sources, and the same on nearly every
+# branch: an entry of their own, so that main's serves them all and no branch
+# keeps a second copy (task T2107: 1.1 of the 1.8 GB of our elements' entry).
+blob_elements() {
+  echo rouge/firmware.bst
+  if nvidia; then echo nvidia/userspace.bst; fi
+}
+
 case "${what}" in
-  cache) cache_elements ;;
+  cache) cache_elements | grep -vxF -f <(blob_elements) ;;
+  blobs) blob_elements ;;
   kernel) kernel_elements ;;
   vtools) vtools_elements ;;
   node) echo rouge/nodejs.bst ;;
@@ -328,5 +337,5 @@ case "${what}" in
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
-  *) echo "own-elements: cache, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
+  *) echo "own-elements: cache, blobs, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
 esac
