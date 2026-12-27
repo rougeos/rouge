@@ -31,7 +31,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: bdbc2b254ce16e15fea45f77fcd4809e3d113ed6
+  ref: 67e6c03100f8f9e2ef1cc52eb25c047b76920005
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -111,7 +111,9 @@ config:
   # (T1731: the surface of the Control Center, without which the clock opens
   # nothing), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
-  # bar keeping its band from windows. The seven lines are checked.
+  # bar keeping its band from windows; and `awake = yes` (T868:
+  # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
+  # without it no app can). The lines are checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -123,7 +125,7 @@ config:
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
-                "area = com.rougeos.Shell.column"; do
+                "area = com.rougeos.Shell.column" "awake = yes"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }

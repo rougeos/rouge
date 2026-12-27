@@ -246,6 +246,22 @@ def portal(fx, where=None, old="", new="", gone=None):
     return fx.paths("rouge-portal", element="services/portal/portal.bst")
 
 
+NBUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge-notices.service"
+NTEXT = "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge-notices\nExec=/bin/false\nSystemdService=rouge-portal-notices.service\n"
+
+
+def notices(fx, old="", new="", extra=()):
+    """The portal service with its second name, its unit and its bus file."""
+    portal(fx)
+    assert old in NTEXT
+    files = {NBUS: NTEXT.replace(old, new, 1),
+             f"{USER_UNIT}/rouge-portal-notices.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n", **dict(extra)}
+    for rel, text in files.items():
+        fx.write(fx.out, rel, text)
+        fx.append(fx.repo, "os/files/services/portal/allowed-paths", rel + "\n")
+    return fx.paths("rouge-portal", element="services/portal/portal.bst")
+
+
 SBUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge-secrets.service"
 SPORTAL = "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"
 
@@ -461,6 +477,17 @@ CASES = [
     ("portal: portal: the desktop's takes the secrets", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.Secret;"), 1, "nobody else answers it"),
     ("portal: one of the three files missing", "", lambda fx: portal(fx, gone=PCONF), 1, "is not there as a regular file"),
     ("portal: one of the three as a link", "", portal_link, 1, "is not there as a regular file"),
+    # The second name (T1832): a bus file, no .portal file, and no Notification yet.
+    ("ok: notices: the second name passes", "", notices, 0, ""),
+    ("notices: bus: another name", "", lambda fx: notices(fx, "desktop.rouge-notices", "desktop.gtk"), 1, "as the file is named"),
+    ("notices: bus: a program in Exec=", "", lambda fx: notices(fx, "/bin/false", "/bin/sh"), 1, "it must be /bin/false"),
+    ("notices: bus: another's unit", "", lambda fx: notices(fx, "rouge-portal-notices.service", "pipewire.service"), 1, "is not one of the service's own user units"),
+    ("notices: a .portal file of its own", "", lambda fx: notices(fx, extra=[("usr/share/xdg-desktop-portal/portals/rouge-notices.portal", "[portal]\n")]), 1, "rouge-notices.portal: outside the paths a service may use"),
+    ("notices: another service with its bus file", "", lambda fx: (fx.write(fx.out, NBUS, NTEXT), allow(fx, NBUS), fx.paths())[-1], 1, f"{NBUS}: outside the paths a service may use"),
+    ("notices: the desktop's .portal file lists Notification", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.Notification;"), 1, "not listed yet"),
+    ("notices: conf: a line for Notification", "", lambda fx: portal(fx, PCONF, "secrets\n", "secrets\norg.freedesktop.impl.portal.Notification=rouge-notices\n"), 1, "Notification= is not allowed in this file"),
+    ("notices: conf: the second name in default=", "", lambda fx: portal(fx, PCONF, "rouge-secrets\n", "rouge-secrets;rouge-notices\n"), 1, "it must be rouge;rouge-secrets"),
+    ("portals: an image with a .portal file of the second name", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/rouge-notices.portal"), 1, "not ours"),
     # The Secret portal's backend (T1536): a bus file and a .portal file, no settings.
     ("ok: secrets: the Secret portal's backend passes", "", secrets, 0, ""),
     ("secrets: the front end's settings", "", lambda fx: secrets(fx, extra=PCONF), 1, f"{PCONF}: outside the paths a service may use"),
