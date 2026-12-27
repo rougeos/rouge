@@ -134,6 +134,28 @@ Tried on the image on 2026-12-23: a program in an app's own unit (`app-<id>.serv
 
 Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
 
+### Closing what cannot say it is unsaved (T933, proposed, not built)
+
+An app that is not ours cannot take a line that says it has something unsaved, and the end is SIGTERM. So the desktop asks its windows to close first, and the app asks its own question. The compositor does the asking, on one order of its feed, since it has the windows. Our own apps save their state and are not asked.
+
+The order with the base's call:
+
+- **`com.rougeos.Leave.Prepare(what: "signOut" | "restart" | "shutDown")`**, on a connection that stays open. It looks at all that the call looks at and does nothing: `ready`, or `Held`, `AdministratorNeeded`, `NotAllowed`, `Failed` (`unknown`, `refused`). `asking` with `continues` comes first where it asks for the administrator's password, then `ready`. A state we do not know means wait.
+- **Every refusal is shown before anything has closed,** so "Nothing has been closed" is true there.
+- **Then** the question about unfinished work, if there is any; then the windows; then `Restart()` (the call that was named) on that same connection, with the answers we know.
+
+The windows:
+
+1. The desktop reads the list of unfinished work.
+2. It orders "end begins": the compositor writes its record as it stands, not as final. The record stays as at the press until the order is taken back or the feed closes.
+3. The compositor sends `xdg_toplevel` close to every window that is not ours, and tells the feed which remain. An app that does not respond is not waited for. A window that is only hidden counts as gone.
+4. A window that stays is brought forward. The bar says "Restart is waiting for X", with Cancel and Restart Anyway.
+5. None is left, or the person chose Anyway: `Restart()`.
+
+Cancel, or a refusal: the desktop orders "end taken back" and closes the connection. The record runs on from what is open then, and what has closed stays closed.
+
+The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen (the desktop closes it at the lock). The closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
+
 ## 6. The sign-in screen (not built)
 
 It is drawn by the desktop, runs before anyone is signed in, and hands over to the user's session. Three ways, with what each needs from the base system:
