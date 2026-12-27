@@ -130,11 +130,18 @@ fn resting(share: f32) -> Travel {
 /// The element for `share` of the ring. Takes the turn's loop out of `st` where the arc turns by
 /// its own track.
 pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke: f32, color: rune::Color) -> El {
-    // The round ends reach half the line past each end: short of done, the arc stops where the
-    // ring still shows a gap, so that 99% does not read as done.
-    let most = 1.0 - (stroke + GAP) / (RADIUS * TAU);
-    let share = if share >= 1.0 { 1.0 } else if share > 0.0 { share.clamp(DOT, most) } else { 0.0 };
     let is_reduced = paint::is_motion_reduced();
+    let is_known = st.loop_.as_ref().is_none_or(|l| l.kind != LoopKind::Turn);
+    // The round ends reach half the line past each end. A share is spread over what is left of the
+    // ring beside them and a small gap, so that it moves to the last percent and 99% does not read
+    // as done; done closes the gap.
+    let share = if !is_known || share >= 1.0 {
+        share.clamp(0.0, 1.0)
+    } else if share > 0.0 {
+        (share * (1.0 - (stroke + GAP) / (RADIUS * TAU))).max(DOT)
+    } else {
+        0.0
+    };
     let period = st.loop_.as_ref().filter(|l| l.kind == LoopKind::Turn && !is_reduced).map(|l| l.period);
     if period.is_some() {
         st.loop_ = None;

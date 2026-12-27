@@ -60,8 +60,14 @@ const Selected = tiwi(Line)`
   w-72
   rounded-lg
   bg-accent
-  text-on-accent
+  text-accent-ink
   p-2
+`;
+
+// The accent where a person has chosen blue, with the ink it takes.
+const SelectedBlue = tiwi(Selected)`
+  bg-[#0a6cff]
+  text-[#ffffff]
 `;
 
 const Update = tiwi(Line)`
@@ -128,7 +134,7 @@ export const Sizes = entry("Spinner", () => (
 
 export const Wait = entry("Spinner: the wait before it shows", () => <Delay />, { group: "Components/Spinner", size: "content" });
 
-const Progress: FC = () => {
+const Shared: FC = () => {
   const value = STEPS[useStep(STEPS.length)];
   const later = LATER[useStep(LATER.length)];
 
@@ -160,16 +166,15 @@ const Progress: FC = () => {
           <ProgressBar label="Updating Notes" value={value} />
         </view>
       </Update>
-      <Selected>
-        <Spinner value={value} />
-        <Text>Selected, the text's color</Text>
-      </Selected>
-      <Selected>
-        <Spinner tone="accent" value={value} />
-        <Text>Selected, the accent</Text>
-      </Selected>
+      {[Selected, SelectedBlue].map((Row, i) => (
+        <Row key={i}>
+          <Spinner value={value} />
+          <Spinner />
+          <text>Selected row</text>
+        </Row>
+      ))}
     </Page>
   );
 };
 
-export const Shares = entry("Spinner: progress", () => <Progress />, { group: "Components/Spinner", size: "content", moving: true });
+export const Shares = entry("Spinner: shares", () => <Shared />, { group: "Components/Spinner", size: "content", moving: true });
