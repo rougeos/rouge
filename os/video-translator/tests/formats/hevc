@@ -24,19 +24,21 @@ x265() { # NAME SIZE PIXELS PARAMETERS
     film "$1" "$2" libx265 -pix_fmt "$3" -preset fast -x265-params "log-level=error:$4"
 }
 lopsided() { # The encoder's file of lists: each has its name, then its rows.
-    local size side kind part row column
+    # Nor are two lists alike: the encoder points from one to the other then, and gets it wrong.
+    local size side kind part row column number=0
     for size in 4 8 16 32; do
         side=$((size > 8 ? 8 : size))
         for kind in INTRA INTER; do
             for part in LUMA CHROMAU CHROMAV; do
+                number=$((number + 1))
                 echo "${kind}${size}X${size}_$part ="
                 for ((row = 0; row < side; row++)); do
                     for ((column = 0; column < side; column++)); do
-                        printf '%d,' $((16 + 5 * row + column + ${#kind} + ${#part}))
+                        printf '%d,' $((16 + 5 * row + column + 2 * number))
                     done
                     echo
                 done
-                [ $size -lt 16 ] || printf '%s\n%d,\n' "${kind}${size}X${size}_${part}_DC =" $((17 + size))
+                [ $size -lt 16 ] || printf '%s\n%d,\n' "${kind}${size}X${size}_${part}_DC =" $((17 + number))
             done
         done
     done

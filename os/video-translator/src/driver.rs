@@ -6,7 +6,7 @@ use crate::border::kernel::{sync, Media};
 use crate::border::plain::Shared;
 use crate::decoder::{Decoder, Opened, Part, Picture};
 use crate::formats::{Film, Format, Refusal, Sent, Slice};
-use crate::queue::{Queue, State, Unsent, PATIENCE};
+use crate::queue::{Queue, State, Unsent, GRACE, PATIENCE};
 use crate::say::say;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -130,8 +130,18 @@ struct Run {
     pictures: u64,
 }
 
+impl Run {
+    /// Gives up the decoder. The next picture opens it again.
+    fn close(&mut self, patience: Duration) {
+        if let Some(queue) = self.queue.take() {
+            queue.close(patience);
+        }
+    }
+}
+
 impl Drop for Run {
     fn drop(&mut self) {
+        self.close(PATIENCE);
         say(format_args!("closed after {} pictures", self.pictures));
     }
 }
@@ -464,7 +474,7 @@ impl Driver {
                 ..run.film
             };
             // The old one goes first: a decoder may allow only so many.
-            run.queue = None;
+            run.close(PATIENCE);
             *run = Run::open(&self.decoder, &self.media, film)?;
         }
         // The memory was made for the most that any format wants; the rows must be this one's.
@@ -486,7 +496,7 @@ impl Driver {
             Ok(()) => run.pictures += 1,
             Err(Unsent::Refused) => return Err(Status::DecodingError),
             Err(Unsent::Lost) => {
-                run.queue = None;
+                run.close(GRACE);
                 return Err(Status::DecodingError);
             }
         }
@@ -511,7 +521,7 @@ impl Driver {
                     return Err(Status::DecodingError);
                 };
                 if queue.collect().is_err() {
-                    run.queue = None;
+                    run.close(GRACE);
                     return Err(Status::DecodingError);
                 }
                 match queue.state(surface) {
@@ -523,7 +533,7 @@ impl Driver {
             if Instant::now() >= until {
                 // Given up for good only when we chose how long, not the player.
                 if patience >= PATIENCE {
-                    hold(&run).queue = None;
+                    hold(&run).close(GRACE);
                 }
                 return Err(Status::TimedOut);
             }

@@ -39,7 +39,8 @@ impl Format for Hevc {
         } else {
             HEVC_PROFILE_MAIN
         };
-        // A decoder that does not say is tried: the sequence below is of the film's depth and size.
+        // A decoder without the menu is tried: Main and Main 10 differ in depth and size only, and
+        // the sequence below shows both.
         if decoder.takes(HEVC_PROFILE, profile) == Some(false) {
             return Err(Refusal::Profile);
         }

@@ -1,0 +1,101 @@
+#!/bin/bash
+# Whether this computer's video decoder gives the right pictures through the translator. Each film
+# is decoded twice, by the processor and by the decoder, and the two checksums of every picture
+# must be the same.
+#
+#   tests/real-decoder            in the folder that tests/pack made: nothing to install or build
+#   FFMPEG=ffmpeg tests/real-decoder FOLDER_WITH_driver_AND_films
+#
+# It writes only into the folder's `results`. It needs no root, but the right to open the decoder's
+# files. Exit status: 0 when every film passed.
+set -uo pipefail
+here=$(cd "${1:-$(dirname "$0")}" && pwd)
+out=$here/results
+rm -rf "$out"
+mkdir -p "$out"
+exec > >(tee "$out/results.txt") 2>&1
+
+export LIBVA_DRIVERS_PATH=$here/driver LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=1
+ffmpeg() {
+    if [ -n "${FFMPEG:-}" ]; then
+        timeout -k 5 120 "$FFMPEG" -nostdin -hide_banner -y "$@"
+    else
+        timeout -k 5 120 "$here"/lib/ld-linux-*.so.1 --library-path "$here/lib" \
+            "$here/bin/ffmpeg" -nostdin -hide_banner -y "$@"
+    fi
+}
+stop() {
+    echo
+    echo "VERDICT: not tried. $1"
+    exit 2
+}
+
+echo "kernel $(uname -r), $(uname -m), $(date -u +%Y-%m-%dT%H:%MZ)"
+card=
+for it in /dev/dri/renderD*; do
+    [ ! -r "$it" ] || [ ! -w "$it" ] || { card=$it; break; }
+done
+[ -n "$card" ] || stop "No graphics card's file in /dev/dri that this account may open."
+count=0 shut=0
+for it in /dev/video* /dev/media*; do
+    [ -c "$it" ] || continue
+    count=$((count + 1))
+    [ -r "$it" ] && [ -w "$it" ] || shut=$((shut + 1))
+done
+[ $count -gt 0 ] || stop "No /dev/video or /dev/media: the decoder's kernel driver is not there."
+echo "$count video and media files, $shut of them closed to this account"
+[ $shut -lt $count ] || stop "This account may not open them. Try again with sudo."
+
+passed=0 failed=0
+# sums FILE: one checksum a picture
+sums() { grep -v '^#' "$1" 2>/dev/null | awk '{ print $NF }'; }
+seconds() { sed -n 's/.*bench: utime=\([0-9.]*\)s.*rtime=\([0-9.]*\)s.*/\1 s of processor time in \2 s/p' "$1" | tail -1; }
+
+while read -r film pixels what <&3; do
+    case $film in '' | '#'*) continue ;; esac
+    name=${film%.*}
+    echo
+    echo "== $name: $what"
+    ffmpeg -v info -benchmark -i "$here/films/$film" -pix_fmt "$pixels" -f framemd5 "$out/$name.right" \
+        >"$out/$name.processor.log" 2>&1
+    status=0
+    ffmpeg -v verbose -benchmark -hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi \
+        -i "$here/films/$film" -vf "hwdownload,format=$pixels" -f framemd5 "$out/$name.ours" \
+        >"$out/$name.decoder.log" 2>&1 || status=$?
+    all=$(sums "$out/$name.right" | wc -l)
+    got=$(sums "$out/$name.ours" | wc -l)
+    wrong=$(paste -d' ' <(sums "$out/$name.right") <(sums "$out/$name.ours") | awk '$1 != $2 { print NR - 1 }')
+    echo "   processor: $all pictures, $(seconds "$out/$name.processor.log")"
+    echo "   decoder:   $got pictures, $(seconds "$out/$name.decoder.log")"
+    if [ "$all" -gt 0 ] && [ "$got" = "$all" ] && [ -z "$wrong" ] && [ $status = 0 ]; then
+        echo "   PASSED: every picture is the same"
+        passed=$((passed + 1))
+        rm -f "$out/$name".{right,ours}
+        continue
+    fi
+    failed=$((failed + 1))
+    if [ $status = 124 ] || [ $status = 137 ]; then
+        echo "   FAILED: no end after two minutes"
+    elif [ "$got" = 0 ]; then
+        echo "   FAILED: no picture from the decoder (exit $status)"
+    else
+        echo "   FAILED: $(wc -w <<<"$wrong") of $all pictures differ, the first is number $(head -1 <<<"$wrong") (exit $status)"
+        # The first wrong picture, and what it should be.
+        pick="select=eq(n\\,$(head -1 <<<"$wrong"))"
+        ffmpeg -v error -i "$here/films/$film" -vf "$pick" -frames:v 1 "$out/$name.right.png"
+        ffmpeg -v error -hwaccel vaapi -hwaccel_device "$card" -hwaccel_output_format vaapi \
+            -i "$here/films/$film" -vf "hwdownload,format=$pixels,$pick" -frames:v 1 "$out/$name.ours.png" 2>/dev/null
+    fi
+    grep -a 'video-translator: \|rror' "$out/$name.decoder.log" | sort | uniq -c | sort -rn | head -12 | cut -c1-240
+done 3<"$here/films/list"
+
+echo
+echo "The kernel's last lines, if this account may read them:"
+{ dmesg 2>/dev/null || journalctl -k -b --no-pager -q 2>/dev/null; } | tail -15 | cut -c1-200
+echo
+if [ $failed = 0 ] && [ $passed -gt 0 ]; then
+    echo "VERDICT: passed, all $passed films."
+else
+    echo "VERDICT: $failed of $((passed + failed)) films failed. Please send back the folder $out."
+    exit 1
+fi
