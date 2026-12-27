@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T07:18Z
+updated: 2026-12-27T08:59Z
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -374,3 +374,15 @@ Lean: 1
 - 2026-12-27T07:18Z checked: The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
 - 2026-12-27T07:18Z checked: A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
 - 2026-12-27T07:18Z The owner's choice is recorded: D253 (Noto 3D, 48 and 96 px, under the OFL 1.1, as large as on a Mac). The license is checked against the project's: data in the image alone, with its notice. Left: the font seen on an image.
+- 2026-12-27T08:58Z The work asked for is done; the task now waits for the desktop's thirty-eighth build to be on main
+  - The renderer's rule, its switch and the check of the sizes are in that build, whose whole run the coordinator reads.
+  - The font waits on its own branch, and the coordinator hands it to the base system once that build is on main, so that both reach the same image.
+  - Still not checked: the font built as an element, an image with it, x86_64.
+- 2026-12-27T08:59Z Correction of the entry above (08:58Z): the thirty-eighth build is on main already, as the entry of 07:09Z says
+  - Read on main just now: the renderer's pin fe146d9d, the switch in text_look and the check of the sizes are there.
+  - The font is not on main yet. It is on its own branch at 77de795dd, handed to the base system for the first image that has that build.
+  - Left: the font built as an element and seen on an image, on both architectures.
+- 2026-12-27T08:59Z The font's way into the image is T1991 (area os), and it is further than the entry above says
+  - By that task's log, its first run (52073866289) built the image with the font: the picture shows the emoji whole and as high as the text in Files.
+  - Its second run (52081710318) repeats the check of a sandboxed app, whose test was at fault, and takes a GTK program's own picture.
+  - This task waits for T1991; nothing is asked of its agent now.

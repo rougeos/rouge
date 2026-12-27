@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T08:34Z
+updated: 2026-12-27T08:53Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -108,3 +108,4 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
 - 2026-12-27T08:30Z Compositor repairs green with each of the seven taken out seen red (gh-52079520762: clippy, 470 unit tests, 21 finish lines); unit tests and clippy green (gh-52079539747). Behavior parts on both processor types still running.
 - 2026-12-27T08:34Z Both behavior runs green before the 39th (545 and 546 passed, none failed; image-fonts not judged, the fonts are not on the runner). Merged the 39th (cab255aac); the overlaps read by hand. Running: compositor popup checks with both renderers on both processor types, behavior parts on both, unit tests.
+- 2026-12-27T08:53Z The second outside reading found nothing that stops the change; its five small points are done (53c64c9c8), being checked on both processor types.

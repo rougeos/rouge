@@ -5,8 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T03:11Z
-blocked: the base's side of the setup on main (T1757). Then the tests read the service's own file of lines and our copy goes, and the operation is tried against the real service.
+updated: 2026-12-27T09:05Z
 parent: T497
 ---
 
@@ -70,3 +69,14 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-27T01:31Z On main (bdbc2b254), with its page, its stand-in and its checks on both processor types.
   - It stays open until it has met the base's own service, which is not on main yet.
 - 2026-12-27T03:11Z blocked: the base's side of the setup on main (T1757). Then the tests read the service's own file of lines and our copy goes, and the operation is tried against the real service.
+- 2026-12-27T09:01Z unblocked
+- 2026-12-27T09:01Z The base's half is on main (T1757, cea48e6ac). What is left of ours goes on: the tests read the service's own file of lines and our copy goes; the page is read against os/docs/setup.md.
+- 2026-12-27T09:01Z started
+- 2026-12-27T09:05Z The rest is written, on `kit/t1817-rest` at `8382b54a1`: 60 of 60 in Node on the Mac.
+  - The tests read the service's own file of lines, our copy is gone, and a change of that file starts the workflow. The test jobs have the whole tree.
+  - After a start again the first page says so if a key had been shown before; the page of the design follows what is built.
+  - The faults run on the Mac and on hosted x86_64 (gh-52085477779) and arm64 (gh-52085489413).
+- 2026-12-27T09:05Z What the trial against the real service on an image has to show:
+  - From the first start to the signed-in person, and the key that was shown opens the folder at a later sign-in.
+  - Started again with the key on the screen, the program and then the computer: the computer is new, and the first page says that the key shown before opens nothing.
+  - The service ended during `confirm` and during `signin`: never a picture that stays, and neither secret in the journal or the setup's folder.

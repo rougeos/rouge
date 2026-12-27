@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T08:34Z
+updated: 2026-12-27T08:59Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -201,3 +201,7 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T08:34Z row_windows passes on both painters on f8230e0ba (gh-52079313522): once the row moves the pictures are the same to the byte as without the animation, in every case. The checks near it, 486 unit tests and the lint pass.
   - Six of the seven faults are caught by a red line. With the seventh (what the row's desktops said of their windows taken as the pass's own) the compositor itself ended, so the step ends in an error, which is red as well.
   - Main (1b52ac40f) is merged: deefde9d8, the desktop's code unchanged by it. The desktop's whole workflow runs on that head, on both processor types.
+- 2026-12-27T08:58Z The desktop's whole workflow is green on deefde9d8, 12 of 12 jobs on both processor types (run 52082128627). The branch's head is 3edfa9e6d: on top of that only the measured time of the new step in the check's table (row_windows, 23 and 25 s).
+  - Handed to the coordinator for the fortieth.
+  - Not seen on a real screen: windows that come and go together with desktops that move. The two real machines measured the animation before that merge.
+- 2026-12-27T08:59Z The whole desktop workflow is green on both processor types (run 52082128627), read job by job: no check of the reference is gone, 139 are new. Joined into the fortieth joint branch; it lands with the others.
