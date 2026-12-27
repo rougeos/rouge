@@ -1,0 +1,31 @@
+---
+id: T2110
+title: Builds: a size limit for the image, waiting for a run that was started again, three images sealed side by side
+status: in-progress
+owner: t-ci-small
+area: os
+created: 2026-12-27
+updated: 2026-12-27T15:21Z
+parent: T2098
+---
+
+## Goal
+
+Three small cuts of the weekly review (T2098).
+
+- Nothing limits the size of the product image today. It got 11 to 15 % smaller this week, and could grow back unseen.
+- `ci-wait wait` answers at once with the old result when a run was just started again. It has led to a wrong reading three times.
+- Every updates job seals its three images one after the other, about four and a half minutes in 18 jobs of each run.
+
+## Done when
+
+- [ ] The lint jobs fail when /usr is over 3,100 MB or the packed layers are more than 3 % over a tracked figure; the commit that needs more raises it and says why
+- [ ] ci-wait waits for the attempt that was asked for, and says so when a rerun was never queued
+- [ ] The three images are sealed side by side, with the time before and after
+
+## Log
+
+- 2026-12-27T15:17Z started
+- 2026-12-27T15:19Z Read: ci-wait/github_runs, lint steps and reports of main's run 52106199605 (x86 /usr 2986 MiB, aarch64 /usr 3484 MiB, so aarch64 and Nvidia need limits of their own; layers in the image archive are uncompressed, so packed sizes are computed at the publishing compression)
+- 2026-12-27T15:19Z ci-wait committed: wait takes only an answer asked for after it began; --rerun starts the failed jobs, checks the attempt rose, asks twice, else says never queued (exit 3). Self-test of 10 recorded cases passes
+- 2026-12-27T15:21Z Size limit committed (not pushed yet): os/tools/image-size-check with self-test, limits in os/files/image-size-limits. Packed sizes come from the manifest of the image re-compressed as published. The first run is meant to be red: one limit deliberately low, the Nvidia lines missing, to read the figures

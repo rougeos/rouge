@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:10Z
+updated: 2026-12-27T15:21Z
 parent: T2071
 ---
 
@@ -78,3 +78,7 @@ Whoever writes it has not read the source of the existing one, and does not read
   - The virtual decoder decodes nothing, so this shows the way through, not that a picture is right.
   - The hang was in the kernel, not in the driver: the virtual decoder's trace of an optional control that a request leaves out reads address 0. The test now leaves those two traces off.
   - The pictures' parameters agree with GStreamer's but for the order of the list of earlier pictures. A comparison by meaning, over all of HEVC's controls, runs next.
+- 2026-12-27T15:21Z mpv plays an HEVC film through the driver on the virtual decoder: 50 of 50 pictures by the decoder, x86_64 and arm64 (run 52128927970).
+  - Two 8-bit films give the decoder the same as GStreamer does, 98 fields over 50 pictures. Two fields differ and cannot be known through libva; the README says why nothing is lost.
+  - Not yet: a 10-bit film with many tools is refused by the driver at each picture, and VLC did not get as far as the driver on the test's virtual screen. Both are being looked into.
+  - Found by reading and fixed: a slice list with one entry point only, and a decoder that takes one slice at a time but also offers whole pictures.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:32Z
+updated: 2026-12-27T15:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -115,3 +115,8 @@ Lean: 1
   - When a disk is closing, rouge-portal gives each app's grant for its files again, with an empty list of rights. No app gains or loses a right.
   - Checked against a stand-in for the document portal: once for each eject, within 0.06 s, also after a restart of the program, and a portal that does not answer holds up nothing else.
   - G29 tries the same call against the real one in its next run.
+- 2026-12-27T15:22Z The untried sequence works with the service's own rights (run 52121621906): its own user, no capability, only reading.
+  - Open the disk alone, have it written out, read its count of errors, then switch it off: on a good disk and on one that fails a write.
+  - On the failing disk the write-out reported no error. Only the count (6 against 0) shows it, so the count decides.
+  - A stick without a table of partitions opens and is ejected like any other.
+  - Still red: opening the disk inside the computer. udisks does not see the file system that was just made on it, though udev does.
