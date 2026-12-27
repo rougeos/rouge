@@ -5642,6 +5642,10 @@ def windows_come_back(renderer, target, work):
         time.sleep(0.03)
         return bool(wait_for(lambda: not places()["due"], 5))
 
+    def seen(w):
+        """It has been in sight, within 5 s (T2165): a frame has to say it."""
+        return bool(wait_for(lambda: any(x["title"] == f"title of {w}" and x["seen"] for x in ask(now["ctl"], {"cmd": "windows"})["windows"]), 5))
+
     def shown():
         """The windows, from the front to the back, and which has the keyboard."""
         ws = [w for w in ask(now["ctl"], {"cmd": "windows"})["windows"] if w["mapped"]][::-1]
@@ -5747,14 +5751,16 @@ def windows_come_back(renderer, target, work):
             p(f"s close {w}")
         last = app(LAST)
         last("s get last - 1")
-        last("s open l 200 100 aa5533 server")
+        # (Large enough that some of it lies beside those in front of it: T2165.)
+        last("s open l 500 300 aa5533 server")
+        in_sight = seen("l")
         settled()
         r = [e for e in on_disk() if e not in FIVE]
         last("s open k 200 100 aa5533 in=last server name=main")
         last("s close k")
         last("s remove last main")
         settled()
-        says(r == [("Last", None, False, False)] and on_disk() == FIVE, f"a window without a name counts as long as its app has named none, and none from the first that it names, with none of those open: {r}, {on_disk()}")
+        says(in_sight and r == [("Last", None, False, False)] and on_disk() == FIVE, f"a window without a name counts as long as its app has named none, and none from the first that it names, with none of those open: {r}, {on_disk()}")
         last("s close l")
         # Which desktop of its row a window is on (T629), the first one left out.
         one, two = ask(now["ctl"], {"cmd": "desktops"})["rows"][0]["in_sight"], ask(now["ctl"], {"cmd": "test_desktop_add"})["desktop"]
@@ -6099,13 +6105,14 @@ def windows_come_back(renderer, target, work):
         begin(slow=1500)
         last = app(LAST)
         last("s open l 200 100 aa5533 server")
+        in_sight = seen("l")
         s = call()
         wait_for(lambda: places()["restore"]["ends"], 1)
         last("s close l")
         r = answer(s), on_disk() == FIVE, marks()
         wait_for(lambda: marks() == (False, False), 5)
         end()
-        says(r == (DONE, True, None) and [e[0] for e in on_disk()] == ["Last", *(e[0] for e in FIVE)], f"what was open as the end was told is in it, whatever went since, beside what the last session left: {r}, {on_disk()}")
+        says(in_sight and r == (DONE, True, None) and [e[0] for e in on_disk()] == ["Last", *(e[0] for e in FIVE)], f"what was open as the end was told is in it, whatever went since, beside what the last session left: {r}, {on_disk()}")
 
         # An app that asks before it is decided what comes back.
         for what, shift, want in (("no Shift", False, ("two one done", (True, True), ([], []))), ("Shift held", True, ("done", (False, True), ([], ALL)))):
@@ -6815,7 +6822,8 @@ def windows_come_back(renderer, target, work):
 
         # Only a window that a person has seen comes back (T2165).
         def written():
-            return sorted(e[0] for e in on_disk())
+            # (With nothing to write there is no file.)
+            return sorted(e[0] for e in on_disk()) if os.path.exists(record) else []
 
         def new():
             for path in (record, guard):
@@ -6869,6 +6877,28 @@ def windows_come_back(renderer, target, work):
         settled()
         r = at("h") is not None, written()
         says(locked and r == (True, []), f"nor one that opened while the screen was locked: {locked}, {r} (T2165)")
+        end()
+
+        # Under a window with round corners of ours, and then beside it.
+        new()
+        upper = app(SEEN)
+        upper("s open U 600 450 3355aa server")
+        ask(now["ctl"], {"cmd": "test_radius", "id": next(w["id"] for w in ask(now["ctl"], {"cmd": "windows"})["windows"] if w["title"] == "title of U"), "radius": 12})
+        x, y, *_ = at("U")
+        ask(now["ctl"], {"cmd": "test_click", "x": x + 10, "y": y + 10})
+        under = app(UNDER)
+        under("s open L 200 150 aa5533 server")
+        time.sleep(0.2)
+        settled()
+        (ux, uy, uw, uh), (lx, ly, lw, lh) = at("U"), at("L")
+        premise = shown()[0], ux + 12 <= lx and uy + 12 <= ly - 30 and lx + lw <= ux + uw - 12 and ly + lh <= uy + uh - 12
+        r = written()
+        drag("U", lx + 60 - ux, 0)
+        moved = at("U")[0] - lx
+        time.sleep(0.2)
+        settled()
+        says(premise == (["U", "L"], True) and r == ["Seen"], f"one that is covered by a window with round corners of ours is not seen: {premise}, {r}, U at {(ux, uy, uw, uh)}, L at {(lx, ly, lw, lh)} (T2165)")
+        says(moved == 60 and written() == ["Seen", "Under"], f"and is, and is written there and then, once 60 points of it show: {moved}, {written()} (T2165)")
         end()
 
         # One that came back, and that nobody looks at.

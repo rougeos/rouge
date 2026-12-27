@@ -17,7 +17,7 @@
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
 //! - **A window comes back if a person has seen it:** once in the session, `LEAST`
 //!   points each way of it on a screen, in a picture that the display was given, and
-//!   not behind another window, under the lock or at the sign-in screen. One that
+//!   not covered by a window that says it is opaque, nor under the lock or at the sign-in screen. One that
 //!   came back by itself and has not been seen since counts too, if it is that large:
 //!   only what was seen got into the record. Whether a picture has anything to see
 //!   in it is not asked: that would mean reading its pixels.

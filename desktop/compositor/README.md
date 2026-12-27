@@ -1998,7 +1998,8 @@ What a client can and cannot do today:
     back, with its place and whether it had the keyboard; and the person's setting. No dialog, and no program
     that is no app. Of an app that names its windows, those that have a name or had one. Of another, the one in front.
   - **Only a window that a person has seen** (T2165): 50 by 50 points of it or more, once in the session, in a picture
-    that the display was given, and not behind another window, under the lock or at the sign-in screen. Once is enough.
+    that the display was given, and not covered by another window, as far as that one says that it is opaque, nor under
+    the lock or at the sign-in screen. Once is enough.
     One that came back by itself and was not seen since counts too, while it is that large. A window that its app
     closes and opens again under the same name is a new one, and counts once it is seen. Whether a picture has anything
     in it is not asked (that would mean reading its pixels), so a fully see-through window counts.
