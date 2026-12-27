@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:23Z
+updated: 2026-12-27T05:28Z
 parent: T118
 ---
 
@@ -41,6 +41,7 @@ Check which background jobs still serve current work when memory pressure delays
   - OS checked continued pressure, normal pressure and recovery on a copy. I checked the installed script and shell syntax. Jobs already running were left alone.
 - 2026-12-27T05:22Z Found a Git log waiting 41 minutes for its pager in T1949. The Mac coordinator ended that pager. I confirmed that the pager, the Git command and the host client all exited. They held little memory. The larger compiler and test VM were progressing. Apps deferred a repeat check during the warning, then ran it at normal pressure.
 - 2026-12-27T05:23Z The Mac reached warning twice during consecutive compiles alongside a test VM with about 2.2 GiB resident. The swap-out count held steady. Pressure returned to normal after the second compile. Asked OS to include the VM in the shared queue for future runs.
+- 2026-12-27T05:28Z OS confirmed that the running VM started outside the shared queue. Further runs will use the heavy queue with a 30-minute limit. Memory pressure was normal and the swap-out count remained unchanged at 05:27 UTC.
 
 ## Result
 
