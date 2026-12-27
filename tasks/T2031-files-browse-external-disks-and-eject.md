@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:59Z
+updated: 2026-12-27T17:07Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -93,3 +93,8 @@ Start with a focused design round and the interface with the system. Check the i
   - At the subsequent handoff the service lacks a lasting file number on FAT and exFAT. Test the two stages separately. T2137 is queued behind T2045.
 - 2026-12-27T16:59Z My T2135 replay passed 41 existing checks and 20 simulated calls with no leaked holds. Closing during Keep Both canceled the second attempt in history and stopped it from starting. A running copy kept its item until the reply.
   - The draft takes two open files per selected source and one for the shared destination. Bound that cost before trying larger selections. The native copy, installed eject and trusted openings still need checking.
+- 2026-12-27T17:05Z T2139 exposed a wait that could hang on eject in the T2045 branch. When a folder closes again from its own stop notification, one caller never receives completion even after the handle closes.
+  - I reproduced the problem on f1e8f0c36. Ordinary double close worked. Sent the small example to Kit and the T2045 owner for correction before integration.
+- 2026-12-27T17:06Z Kit fixed repeated close on 7c5b1fb85. My replay passed on the JavaScript wrapper with simulated Linux handles. Even a completed cache request can leave a folder open. Wait for its final close separately and verify eject with the system.
+- 2026-12-27T17:07Z T2138 passed 40 simulated schedules using the Kit copy wrapper. Read both openings and destination access again immediately before dispatch. Without that last check one read-only target received a copy request.
+  - The reader in T2139 needed a count of work from the start of open until the final close. Four reconnect and retirement cases kept the old result off the new disk.
