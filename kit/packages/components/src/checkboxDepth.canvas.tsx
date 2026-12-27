@@ -215,8 +215,9 @@ const Face = tiwi.view`
         bg-linear-to-b
         from-white
         to-[#eeeeee]
-        dark:from-[rgb(255_255_255/0.23)]
-        dark:to-[rgb(255_255_255/0.15)]
+        dark:bg-[rgb(255_255_255/0.16)]
+        dark:from-[rgb(255_255_255/0.12)]
+        dark:to-[rgb(255_255_255/0.004)]
         shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12),0_0.5px_1.5px_rgb(0_0_0/0.22)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.18),0_0.5px_1px_rgb(0_0_0/0.4)]
       `,
@@ -224,8 +225,9 @@ const Face = tiwi.view`
         bg-linear-to-b
         from-[#e2e2e2]
         to-[#e9e9e9]
-        dark:from-[rgb(255_255_255/0.28)]
-        dark:to-[rgb(255_255_255/0.32)]
+        dark:bg-[rgb(255_255_255/0.3)]
+        dark:from-[rgb(255_255_255/0.004)]
+        dark:to-[rgb(255_255_255/0.04)]
         shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.18)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.12)]
       `,
