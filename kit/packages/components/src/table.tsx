@@ -283,14 +283,9 @@ interface Rec {
   dg?: IconData;
   disclose?: string;
   di?: GlyphInk;
-  // The next are only in the records of a table that was given `group`.
-  /** A row, not a heading: what a screen reader counts. */
+  /** Only in a table given `group`: a row, not a heading, which is what a screen reader counts. A
+   *  heading's record has this and its key, and React draws it. */
   isRow?: boolean;
-  isHeading?: boolean;
-  groupKey?: string;
-  /** A heading's text, and its name with the count. */
-  heading?: string;
-  headingName?: string;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -1214,7 +1209,7 @@ export function Table<T>(props: TableProps<T>) {
   // that arrives, or rows made anew by the app at each render send only the records that changed. It
   // is not even made again while its row, its picture and its selection are the same.
   const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
-  const headings = useRef(new Map<string, { sig: string; rec: Rec }>());
+  const headings = useRef(new Map<string, Rec>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
     const out = rows.map((row, i) => {
@@ -1259,21 +1254,8 @@ export function Table<T>(props: TableProps<T>) {
       if (typeof line === "number") {
         return out[line]!;
       }
-      const { key, title, count, group: groupKey } = line;
-      const sig = `${title}${HEADING}${count}${canAnyOpen}`;
-      const old = headings.current.get(key);
-      if (old?.sig === sig) {
-        return old.rec;
-      }
-      // Every field a row's parts read has a value, though a heading draws none of them.
-      const rec: Rec = {
-        key, isSelected: false, sel: "rest", isCursor: false, band: "even", g0: null, gi: "row", p0: null, cannotOpen: undefined,
-        ...(tree && { hasSlot: false, isParent: false, isExpanded: null, depth: "d0" as const, dg: chevronShut, di: "row" as const, disclose: "" }),
-        isRow: false, isHeading: true, groupKey, heading: title,
-        headingName: t.string`${title}, ${plural(count, { one: "# item", other: "# items" })}`,
-        c0: "", c1: "", c2: "", c3: "", c4: "", c5: "", c6: "", c7: "",
-      };
-      headings.current.set(key, { sig, rec });
+      const rec = headings.current.get(line.key) ?? ({ key: line.key, isRow: false } as Rec);
+      headings.current.set(line.key, rec);
       return rec;
     });
   }, [rows, order, grouping, s.state.selected, s.state.cursor, disabled, shut, family, look, isAlternating, cols, pictures, tree, open, chevronShut]);
@@ -1471,6 +1453,17 @@ export function Table<T>(props: TableProps<T>) {
     }),
   } : undefined;
 
+  const headingRows = grouping?.lines.filter((line) => typeof line !== "number").map(({ key, title, count, group: id }) => ({
+    key,
+    content: (
+      // The secondary press stops here: a menu around the table is about rows.
+      <GroupHeading role="heading" aria-label={t`${title}, ${plural(count, { one: "# item", other: "# items" })}`}
+        testID={`${testID}-group-${id}`} onContextMenu={noMenu}>
+        <GroupTitle role="none">{title}</GroupTitle>
+      </GroupHeading>
+    ),
+  }));
+
   return (
     <Rows
       ref={s.wrapRef}
@@ -1576,8 +1569,6 @@ export function Table<T>(props: TableProps<T>) {
         ) : (
           <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
             <Scroller
-              // The row is written into the list once: another list where it gains or loses a part.
-              key={`${!!childRows}${!!group}`}
               items={records}
               keyField="key"
               rowHeight={rowHeight}
@@ -1587,27 +1578,11 @@ export function Table<T>(props: TableProps<T>) {
               $bar={isRounded ? "rounded" : "square"}
               $bounce={shouldBounce}
               testID={`${testID}-list`}
-              reactRow={editedRow}
+              reactRows={headingRows || editedRow ? [...(headingRows ?? []), ...(editedRow ? [editedRow] : [])] : undefined}
               countedField={group ? "isRow" : undefined}
-              row={(r) => {
-                const drawn = drawRow({
-                  record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
-                });
-                if (!group) {
-                  return drawn;
-                }
-                return (
-                  <RowFrame role="none" style={{ h: rowHeight }}>
-                    {when(r.isRow, drawn)}
-                    {when(r.isHeading, (
-                      // The secondary press stops here: a menu around the table is about rows.
-                      <GroupHeading role="heading" aria-label={r.headingName} testID={`${testID}-group-${r.groupKey}`} onContextMenu={noMenu}>
-                        <GroupTitle role="none">{r.heading}</GroupTitle>
-                      </GroupHeading>
-                    ))}
-                  </RowFrame>
-                );
-              }}
+              row={(r) => drawRow({
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
+              })}
             />
           </CutNames>
         )}
