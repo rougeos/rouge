@@ -8128,6 +8128,295 @@ def press_key(qsock, qcode):
             time.sleep(0.1)
 
 
+def qmp(qsock, *commands):
+    """Commands of the machine's monitor, in turn; the answers."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(30)
+    s.connect(qsock)
+    got = []
+    with contextlib.closing(s), s.makefile("rw") as f:
+        f.readline()
+        for name, args in (("qmp_capabilities", {}), *commands):
+            f.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "return" in r or "error" in r:
+                    break
+            got.append(r)
+    return got[1:]
+
+
+def same_picture(one, two):
+    """The share of the two screens' pixels that are equal, below the menu
+    bar's rows (its clock changes)."""
+    w, h, a = one
+    if (w, h) != two[:2]:
+        return 0.0
+    b, rows = two[2], range(40, h)
+    equal = sum(a[y * w * 3 + x * 3:y * w * 3 + x * 3 + 3] == b[y * w * 3 + x * 3:y * w * 3 + x * 3 + 3]
+                for y in rows for x in range(0, w, 4))
+    return equal / (len(rows) * len(range(0, w, 4)))
+
+
+def t_two_people():
+    """G27 (task T1940, first piece; D252): a trial of two people signed in at
+    once, each with a desktop, in a VM with a virtio display, a sound card and a
+    USB stick. Facts are recorded (G27F); checked is only what is certain and
+    wanted: each person's keys reach their own app alone, and a desktop that
+    comes back to the front has its picture again. The second session gets
+    terminal 9 by a drop-in the test writes (os/tests/two-people-guest.py)."""
+    title = "Two people signed in at once: keys stay with the desktop in front, and a desktop comes back as it was"
+    crit = ("With two people's sessions running (the second on terminal 9 by a drop-in of the test), keys pressed "
+            "on the machine's keyboard reach the app of the person in front and never the other's; a desktop brought "
+            "back to the front, by loginctl and by chvt, shows its picture again after an unlock (99 % of the pixels "
+            "below the menu bar equal) within 15 s")
+    title_f = "Two people signed in at once: what happens to the devices, the sound, memory and the ends of a session"
+    crit_f = "Recorded, with no pass mark: the facts of the trial, for the design of several people (T1939, T1940)"
+    here = os.path.dirname(os.path.abspath(__file__))
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g27-"), "qmp.sock")
+    sticks = []
+    for label in ("G27A", "G27B"):
+        img = os.path.join(A.work, f"{label}.img")
+        with open(img, "wb") as f:
+            f.truncate(64 << 20)
+        sh("mkfs.vfat", "-n", label, img)
+        sticks.append(img)
+    hardware = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                "-qmp", f"unix:{qsock},server=on,wait=off",
+                "-audiodev", "none,id=g27snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=g27snd",
+                "-device", "qemu-xhci,id=g27usb",
+                "-drive", f"if=none,id=g27a,format=raw,file={sticks[0]}",
+                "-device", "usb-storage,bus=g27usb.0,drive=g27a,removable=on",
+                # The image shows the sign-in screen only where it is asked for.
+                "-smbios", "type=11,value=io.systemd.credential:rouge.test.greeter=1"]
+    ev, facts, checks = [], [], {}
+    guest = "/run/g27/two-people-guest.py"
+    a, b = "g27a", "g27b"
+    t0 = time.time()
+    v = vm(overlay("G27"), "G27", memory=6144, extra_args=hardware)
+
+    def g(cmd, timeout=300):
+        """A command of the guest's script: its lines into the facts, its checks
+        into the checks."""
+        _, out = v.run(f"python3 -I {guest} {cmd} 2>&1", timeout=timeout)
+        out = out.replace("\r", "")
+        for name, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[name] = ok == "True" and checks.get(name, True)
+        # A command that failed in the guest would leave its checks unmade.
+        if "Traceback (most recent call last)" in out:
+            checks[f"the guest ran: {cmd}"] = False
+        facts.append(f"=== {cmd}  [{time.time() - t0:.0f} s]\n{out[-24000:]}")
+        print(facts[-1], flush=True)
+        return out
+
+    def note(text):
+        facts.append(f"=== {text}  [{time.time() - t0:.0f} s]")
+        print(facts[-1], flush=True)
+
+    def shot(name):
+        return screendump(qsock, f"G27-{name}")
+
+    def pixels(picture, colour):
+        return picture[2].count(bytes.fromhex(colour))
+
+    def type_(codes):
+        for q in codes:
+            press_key(qsock, q)
+            time.sleep(0.3)
+
+    def focus(user):
+        """A press on the person's own window, so that it has the keyboard."""
+        at = re.search(r"^click (\d+) (\d+)$", g(f"focus {user}"), re.M)
+        if at:
+            press(qsock, int(at.group(1)), int(at.group(2)))
+            time.sleep(1)
+
+    def cur():
+        return g("cursor").strip().splitlines()[-1]
+
+    def back(user, how, ref, label):
+        """USER's session to the front: what shows at once, then after an
+        unlock, against REF; the time to it."""
+        t = time.time()
+        g(f"activate {user} {how}")
+        first = shot(f"{label}-first")
+        share = same_picture(ref, first)
+        note(f"{label}: {time.time() - t:.2f} s after the order the screen is {share:.3f} equal to {user}'s picture")
+        time.sleep(3)
+        locked = shot(f"{label}-before-unlock")
+        note(f"{label}: 3 s later, before any unlock: {same_picture(ref, locked):.3f} equal")
+        t = time.time()
+        g(f"unlock {user}")
+        while True:
+            now = shot(f"{label}-back")
+            share = same_picture(ref, now)
+            if share >= 0.99 or time.time() - t > 15:
+                break
+            time.sleep(0.2)
+        note(f"{label}: {time.time() - t:.2f} s after the unlock's order, {share:.3f} equal (serial console and "
+             "screendump times included)")
+        checks[f"{label}: {user}'s picture is there again"] = share >= 0.99
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("command -v rouge-session && command -v rouge-test-graphics")[0] != 0:
+            v.poweroff()
+            record("G27", title, crit, "recorded", "this image has no rouge-session (accounts variant without our service)")
+            return
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("two-people-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py", check=True)
+        g("setup", timeout=900)
+        g("config")
+
+        # A alone.
+        g(f"start {a}")
+        time.sleep(20)
+        g("mem 'A alone, desktop only'")
+        g(f"role {a} client e01b24")
+        time.sleep(5)
+        focus(a)
+        type_(["a"])
+        g(f"keys 'A alone' {a} {b} 30")
+        g(f"stick {a} mount G27A")
+        g(f"stick-write {a}")
+        for role in ("compute", "player", "holder"):
+            g(f"role {a} {role}")
+        time.sleep(8)
+        g("snap 'A in front, alone'")
+        g("rates 5")
+        ref_a = shot("ref-A")
+        checks["A's own window is on the screen"] = pixels(ref_a, "e01b24") > 30000
+
+        # B signs in and starts: A goes behind.
+        c1 = cur()
+        g("tty9")
+        g(f"start {b}")
+        # A behind, B's screen locked: nobody has typed B's password yet.
+        g(f"lock {b}")
+        time.sleep(8)
+        shot("B-locked")
+        g("snap 'A behind, B at the locked screen'")
+        g("opens 'B at the locked screen'")
+        g("rates 5")
+        g(f"unlock {b}")
+        time.sleep(3)
+        shot("B-first")
+        g("opens 'B with its desktop open'")
+        g(f"events {a}")
+        g("snap 'B started: A behind, B has played nothing'")
+        g(f"logs '{c1}'")
+        g("mem 'both, desktop only, A behind'")
+        g(f"role {b} client 1c71d8")
+        time.sleep(5)
+        focus(b)
+        type_(["b", "c", "e"])
+        g(f"keys 'B in front' {b} {a} 48 46 18")
+        g(f"role {b} player")
+        time.sleep(10)
+        g("snap 'B in front and playing'")
+        g("rates 15")
+        ref_b = shot("ref-B")
+        checks["B's own window is on the screen"] = pixels(ref_b, "1c71d8") > 30000
+        checks["nothing of A's window is on B's screen"] = pixels(ref_b, "e01b24") == 0
+        g(f"behind-draws {a}")
+
+        # The stick, with B in front and A behind.
+        g(f"stick {b} unmount G27A")
+        g(f"stick {b} mount G27A")
+        note("a second stick is plugged in while B is in front: " + str(qmp(
+            qsock, ("blockdev-add", {"driver": "raw", "node-name": "g27b", "file": {"driver": "file", "filename": sticks[1]}}),
+            ("device_add", {"driver": "usb-storage", "bus": "g27usb.0", "drive": "g27b", "removable": True, "id": "g27stick2"}))))
+        time.sleep(5)
+        g("snap 'after the second stick'")
+        g(f"stick {a} mount G27B")
+        g(f"stick {a} unmount G27B")
+        g(f"stick {b} mount G27B")
+        g(f"stick {a} unmount G27B")
+
+        # Back to A, then to B and to A again.
+        c2 = cur()
+        back(a, "loginctl", ref_a, "back to A")
+        type_(["d"])
+        g(f"keys 'A back' {a} {b} 32")
+        time.sleep(8)
+        g(f"events {a}")
+        g("snap 'A in front again, B behind'")
+        g(f"logs '{c2}'")
+        g("rates 10")
+        c3 = cur()
+        back(b, "chvt", ref_b, "back to B")
+        type_(["f"])
+        g(f"keys 'B back' {b} {a} 33")
+        time.sleep(8)
+        g("snap 'B in front again'")
+        g("rates 5")
+        g(f"logs '{c3}'")
+        back(a, "chvt", ref_a, "back to A by chvt")
+
+        # What a second desktop costs, with the first apps; weights.
+        g(f"stick {a} unmount G27A")
+        g(f"stop {a} g27-stickwriter")
+        g(f"stick {a} unmount G27A")
+        # A's sound card at a change: given up, told, or stopped.
+        g("release running", timeout=200)
+        g(f"activate {a} loginctl")
+        time.sleep(5)
+        g("release stopped", timeout=200)
+        # A's compositor ends while behind.
+        time.sleep(3)
+        g(f"abrt {a}", timeout=200)
+        for user in (a, b):
+            for unit in ("g27-client", "g27-player", "g27-holder", "g27-compute"):
+                g(f"stop {user} {unit}")
+        g("mem 'both, desktop only, after the roles'")
+        g("apps", timeout=600)
+        g("mem 'both with the first apps, B in front'")
+        g(f"freeze {a}")
+        g(f"weights {b} {a}", timeout=600)
+
+        # The ends of a session.
+        g(f"activate {b} loginctl")
+        g(f"signout {b}")
+        shot("after-front-signout")
+        g("mem 'A alone with the first apps, after B left'")
+        g("rules")
+        shot("after-rules")
+        g("greet", timeout=600)
+        g(f"signout {b}")
+        g(f"again {b}")
+        g("tty9")
+        g(f"start {b}")
+        g(f"activate {a} loginctl")
+        g(f"signout {b}")
+        g(f"again {b}")
+        g(f"start {b}")
+        g(f"activate {a} loginctl")
+        g(f"signout {a}")
+        shot("after-front-signout-with-B-behind")
+        g(f"signout {b}")
+        g(f"again {a}")
+        g(f"again {b}")
+        g(f"start {a}")
+        g("same-terminal", timeout=600)
+        shot("same-terminal")
+        checks["ran to its end"] = True
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G27 took {time.time() - t0:.0f} s")
+    ev += [f for f in facts if "check " in f or f.startswith("=== back")]
+    record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+    record("G27F", title_f, crit_f, "recorded", "\n".join(facts))
+
+
 def t_delivery():
     """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
@@ -8917,6 +9206,7 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
+TESTS["G27"] = t_two_people  # a trial of two people signed in at once (task T1940); records G27 and G27F
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

@@ -174,6 +174,10 @@ GROUPS = {
         # The sign-in screen and its helper (T1306): two boots.
         "G20",
     ],
+    "people": [
+        # Two people signed in at once (T1940): a trial, one boot.
+        "G27",
+    ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
