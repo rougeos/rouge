@@ -109,7 +109,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.
   - T1420 follows those warnings through the queue when the last browser closes or a transfer moves to its own window.
   - T1421 keeps a completed warning visible after the last browser closes. Closing the result leaves transfers in other windows alone.
-- **Quick Look (T1062).** Make every PDF page readable. In T1930 a late page appeared under the wrong number when only the file identified the request. Kit T102 checks the page too and limits active reads to one. Keep the panel work with Kit T102 and the image motion review in T650.
+- **Quick Look (T1062).** Make every PDF page readable. In T1930 a late page appeared under the wrong number when only the file identified the request. Kit T102 checks the page too and limits active reads to one. Compare page width and a thumbnail strip in T1938. Keep the panel work with Kit T102 and the image motion review in T650.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
 
 ## Shared checks
