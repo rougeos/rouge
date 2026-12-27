@@ -537,6 +537,7 @@ pub fn settle_provisional(ctx: &Ctx, user: &str, known: &Record) -> Res<Record> 
     let mut rec = record_of(ctx, user)?;
     rec.real_name = known.real_name.clone();
     (rec.language, rec.layout, rec.variant) = (known.language.clone(), known.layout.clone(), known.variant.clone());
+    (rec.more_languages, rec.formats) = (known.more_languages.clone(), known.formats.clone());
     rec.provisional = false;
     ctx.area.write_record(&rec)?;
     Ok(rec)
@@ -607,6 +608,8 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             real_name: a.real_name.to_string(),
             admin: a.admin,
             language: a.language.map(String::from),
+            more_languages: Vec::new(),
+            formats: None,
             layout: a.layout.map(String::from),
             variant: a.variant.map(String::from),
             luks_uuid: keys.uuid(),

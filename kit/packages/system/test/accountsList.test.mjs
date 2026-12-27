@@ -82,8 +82,8 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   const { types } = readInterface(readFileSync(INTERFACE, "utf8"));
   assert.deepEqual(Object.keys(types.List.fields), ["version", "complete", "accounts"]);
   assert.deepEqual(Object.keys(types.Account.fields), [
-    "account", "revision", "own", "name", "display_name", "administrator", "signed_in", "may", "language", "keyboard",
-    "recovery_key_seen",
+    "account", "revision", "own", "name", "display_name", "administrator", "signed_in", "may", "language", "more_languages",
+    "formats", "keyboard", "recovery_key_seen",
   ]);
   assert.deepEqual(Object.keys(types.Keyboard.fields), ["layout", "variant"]);
 });

@@ -3505,7 +3505,9 @@ def t_own_language():
     visits = [f"{who}_{what}" for who in ("noa_image", "mia_image", "mia_computer", "noa_computer")
               for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "every_process", "layout",
                            "system_same", "signed_out")]
-    checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "computer_chosen",
+    visits += [f"mia_more_{what}" for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "bus",
+                                               "every_process", "layout", "system_same", "signed_out")]
+    checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "mia_takes_more", "computer_chosen",
               "screen_anew", "screen_computer", "screen_after_mia", "file_after_visits", "service_anew",
               "file_after_service", "file_wiped", "finished"]
     crit = ("The first account, made as the setup screen makes it, has Swiss French of its own, words and keys, the second has "
@@ -3516,7 +3518,10 @@ def t_own_language():
             "sign-in through login's and sshd's PAM stacks, and in no process another; LANGUAGE and LC_ are nowhere, and the "
             "system's own LANG stays the image's. The keymap that the desktop gives a program has the Swiss French layout "
             "both times, and for the other the American and then the German one. The sign-in screen has the image's language, then the "
-            "computer's once it is started again, also after the person with her own. The file is the same one after the "
+            "computer's once it is started again, also after the person with her own. Then the person with her own takes three more "
+            "languages and other formats (T172): from her next sign-in LANGUAGE goes up to her first English one, PANGO_LANGUAGE has "
+            "them all but the one that the image lacks, and eight LC_ have the formats, in each of those places and in a program "
+            "that the session's bus starts. The file is the same one after the "
             "sign-outs and after the service's stop and start, and is gone once the account is wiped")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []

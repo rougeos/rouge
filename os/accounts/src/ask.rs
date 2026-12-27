@@ -128,6 +128,10 @@ pub struct Change {
     #[serde(default, deserialize_with = "given")]
     language: Option<String>,
     #[serde(default, deserialize_with = "given")]
+    more_languages: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "given")]
+    formats: Option<String>,
+    #[serde(default, deserialize_with = "given")]
     keyboard: Option<Keyboard>,
 }
 
@@ -161,6 +165,10 @@ impl Change {
             Some("display_name")
         } else if !self.language.as_ref().is_none_or(language) {
             Some("language")
+        } else if !self.more_languages.as_ref().is_none_or(|l| record::valid_more_languages(l)) {
+            Some("more_languages")
+        } else if !self.formats.as_ref().is_none_or(language) {
+            Some("formats")
         } else if !self.keyboard.as_ref().is_none_or(keyboard) {
             Some("keyboard")
         } else {
@@ -174,6 +182,12 @@ impl Change {
         }
         if let Some(language) = &self.language {
             r.language = Some(language.clone()).filter(|l| !l.is_empty());
+        }
+        if let Some(more) = &self.more_languages {
+            r.more_languages = more.clone();
+        }
+        if let Some(formats) = &self.formats {
+            r.formats = Some(formats.clone()).filter(|l| !l.is_empty());
         }
         if let Some(Keyboard { layout, variant }) = &self.keyboard {
             // A record may have a layout without saying that its variant is "".
@@ -345,6 +359,10 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
     }
     let mut after = before.clone();
     want.put(&mut after);
+    // They come after the person's own, not after the computer's.
+    if after.language.is_none() && !after.more_languages.is_empty() {
+        return Said::Value("language");
+    }
     if after == before {
         return Said::Done(before.generation);
     }
@@ -564,7 +582,7 @@ mod tests {
             assert_eq!(revision, 7, "{call}");
             now += 1;
         }
-        assert_eq!((now, later), (9, 6));
+        assert_eq!((now, later), (11, 6));
     }
 
     #[test]
@@ -575,6 +593,8 @@ mod tests {
             ("refused-changed", Said::Refused("changed")),
             ("refused-value-display-name", Said::Value("display_name")),
             ("refused-value-language", Said::Value("language")),
+            ("refused-value-more-languages", Said::Value("more_languages")),
+            ("refused-value-formats", Said::Value("formats")),
             ("refused-value-keyboard", Said::Value("keyboard")),
             ("refused-value-new-password", Said::Value("new_password")),
             ("set-password-done", Said::Done(8)),
@@ -631,6 +651,7 @@ mod tests {
         ].map(String::from).into_iter().chain([
             "{}", r#"{"revision":-1}"#, r#"{"revision":7.0}"#, r#"{"revision":"7"}"#, r#"{"revision":9007199254740992}"#,
             r#"{"revision":7,"revision":8}"#, r#"{"revision":7,"display_name":null}"#, r#"{"revision":7,"language":null}"#,
+            r#"{"revision":7,"more_languages":null}"#, r#"{"revision":7,"more_languages":"de"}"#, r#"{"revision":7,"formats":null}"#,
             r#"{"revision":7,"keyboard":null}"#, r#"{"revision":7,"keyboard":{"layout":"ch"}}"#, r#"{"revision":7,"keyboard":"ch"}"#,
             r#"{"revision":7,"keyboard":{"layout":"ch","variant":"","model":""}}"#, r#"{"revision":7,"administrator":true}"#,
             r#"{"revision":7,"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1"}"#, r#"{"revision":7,"display_name":7}"#,
@@ -776,6 +797,13 @@ mod tests {
             (json!({"language": "fr CH"}), Some("language")),
             (json!({"language": "../x"}), Some("language")),
             (json!({"language": ""}), None),
+            (json!({"more_languages": [""]}), Some("more_languages")),
+            (json!({"more_languages": ["de_CH.UTF-8", "fr:de"]}), Some("more_languages")),
+            (json!({"more_languages": vec!["de"; 9]}), Some("more_languages")),
+            (json!({"more_languages": vec!["de"; 8]}), None),
+            (json!({"more_languages": []}), None),
+            (json!({"formats": "de CH"}), Some("formats")),
+            (json!({"formats": ""}), None),
             (json!({"keyboard": {"layout": "", "variant": "fr"}}), Some("keyboard")),
             (json!({"keyboard": {"layout": "ch\nX", "variant": ""}}), Some("keyboard")),
             (json!({"keyboard": {"layout": "ch", "variant": "f r"}}), Some("keyboard")),
@@ -825,6 +853,14 @@ mod tests {
             assert_eq!(now(&record()), (3, "Ann M".into(), some("de_CH.UTF-8"), some("us"), None));
         }
         assert_eq!(ask(json!({"revision": 3, "language": "", "keyboard": {"layout": "", "variant": ""}})), Said::Done(4));
+        // More languages come after one's own only.
+        assert_eq!(ask(json!({"revision": 4, "more_languages": ["de_CH.UTF-8"]})), Said::Value("language"));
+        assert_eq!(ask(json!({"revision": 4, "language": "en_US.UTF-8", "more_languages": ["de_CH.UTF-8"], "formats": "fr_CH.UTF-8"})), Said::Done(5));
+        let r = record();
+        assert_eq!((r.language, r.more_languages, r.formats), (some("en_US.UTF-8"), vec!["de_CH.UTF-8".to_string()], some("fr_CH.UTF-8")));
+        assert_eq!(ask(json!({"revision": 5, "language": ""})), Said::Value("language"));
+        assert_eq!(ask(json!({"revision": 5, "language": "", "more_languages": [], "formats": ""})), Said::Done(6));
+        b.area.write_record(&Record { generation: 4, ..record() }).unwrap();
         // Nothing but what was asked is another than at first.
         assert_eq!(record(), Record { generation: 4, real_name: "Ann M".into(), ..first.clone() });
 

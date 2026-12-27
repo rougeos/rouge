@@ -539,7 +539,7 @@ fn give_lines(name: &str, uid: u32) -> Res<()> {
 fn give_lines_locked(name: &str, uid: u32) -> Res<()> {
     let mut with_new = svc().area.records()?;
     with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, language: None,
-                           layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
+                           more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
                            generation: 0, provisional: false });
     subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
     Ok(())

@@ -77,6 +77,12 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
         if let Some(language) = &r.language {
             v["language"] = json!(language);
         }
+        if !r.more_languages.is_empty() {
+            v["more_languages"] = json!(r.more_languages);
+        }
+        if let Some(formats) = &r.formats {
+            v["formats"] = json!(formats);
+        }
         if let Some(layout) = &r.layout {
             v["keyboard"] = json!({"layout": layout, "variant": r.variant.as_deref().unwrap_or("")});
         }
@@ -175,6 +181,8 @@ mod tests {
                     provisional: a.get("display_name").is_none(),
                     real_name: text(&a["display_name"]).unwrap_or_default(),
                     language: text(&a["language"]),
+                    more_languages: a["more_languages"].as_array().into_iter().flatten().filter_map(text).collect(),
+                    formats: text(&a["formats"]),
                     layout: text(&a["keyboard"]["layout"]),
                     // Not said in a record that was made with a layout alone.
                     variant: text(&a["keyboard"]["variant"]).filter(|v| !v.is_empty()),
@@ -197,7 +205,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 10);
+        assert_eq!(seen, 11);
     }
 
     /// The interface ties the three together: no display name, and nothing is

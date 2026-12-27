@@ -281,9 +281,11 @@ The record decides: where it is there and its folder can be synced, a failed rec
 
 **A cut just after `confirm`** leaves no account, or a whole one whose key was seen. This answers section 15, question 2 for the first account only.
 
-**Language and keyboard.** Three optional fields of the record, at most 128 characters each. As the display name, they are in the area's copy and the in-folder one, and not in the header, which can be read offline.
+**Language and keyboard.** Five optional fields of the record, at most 128 characters each name. As the display name, they are in the area's copy and the in-folder one, and not in the header, which can be read offline.
 
 - `language`, as `LANG` has it: `fr_CH.UTF-8`.
+- `moreLanguages` (T172): the languages after it that the person reads, in order, at most 8 and only beside a `language`.
+- `formats` (T172): the locale of numbers, dates and paper, in the form of `language`. Without it they are those of `language`.
 - `layout` and `variant`, as localed has them in `XKBLAYOUT` and `XKBVARIANT`: `ch` and `fr`, or lists with commas in the same order. A layout may have no variant, so `variant` may be empty, or `,oss`.
 - Only their form is checked: each name begins with a letter or a digit, and `..` is refused.
 
@@ -292,7 +294,13 @@ They reach the person's session so (D421, T1776), from the next sign-in on:
 - **The language** is `preferredLanguage` in the user record that systemd gets from us (section 9). `pam_systemd` sets `LANG` from it, and is in the PAM stack of `rouge-signin`, of a text sign-in (`login`, `sshd`, `su`) and of the user's service manager, so there is no other place to keep in step.
   - An account without one gets the computer's, as `/run/rouge-computer/answered.json` has it at that moment. Where that says none, or cannot be read, the field is absent and the session has the image's language. The list is read only for such an account, at the question, and the service does not wait for the program that writes it.
   - A language that the image does not have changes nothing: `pam_systemd` passes over it.
-  - `LANGUAGE` would win over `LANG`. `pam_systemd` sets it for a record with `additionalLanguages`, which ours never has.
+  - `LANGUAGE` wins over `LANG`. `pam_systemd` sets it for a record with `additionalLanguages`, which ours never has: it would have what comes after English.
+- **The other languages and the formats** are `environment` in the same record, for the same places. Without the two fields there is none, and nothing changes.
+  - `LANGUAGE` is the list up to and with its first English, and is there only when that is more than one. Programs are written in English and have no translation to it, so with German after English they would show German.
+  - `PANGO_LANGUAGE` is the whole list, only when `LANGUAGE` left some out: for the shapes of Chinese, Japanese and Korean.
+  - `LC_NUMERIC`, `LC_TIME`, `LC_MONETARY`, `LC_MEASUREMENT`, `LC_PAPER`, `LC_ADDRESS`, `LC_TELEPHONE` and `LC_NAME` are the formats. `LC_TIME` follows them with the names of days and months.
+  - What the image lacks is left out at each question: one `LC_` that it lacks turns a whole program to English.
+  - After a rollback an earlier image passes over the two fields, and loses them if it writes the record. The person sets them again (accepted).
 - **The keyboard** is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}`, for every account that has a layout, signed in or not. It is root's and anyone may read it (0644, in a folder 0755).
   - The service writes it at its start and after every change, by a rename, and only where its text changes. It is removed when the account has no layout any more or is wiped, and stays when the service ends. What could not be written is tried again every few seconds, at the space manager's next pass.
   - `variant` is always there, `""` where there is none. No file: the computer's keyboard holds. The compositor reads and watches it (T1774).

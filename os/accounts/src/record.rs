@@ -42,6 +42,11 @@ pub struct Record {
     /// its variant (`fr`, or empty), as the first setup asked them. None: the
     /// computer's.
     pub language: Option<String>,
+    /// Those that the person reads after it, in order. None without it.
+    pub more_languages: Vec<String>,
+    /// The locale of numbers, dates and paper (`de_CH.UTF-8`). None: that of
+    /// `language`.
+    pub formats: Option<String>,
     pub layout: Option<String>,
     pub variant: Option<String>,
     pub luks_uuid: String,
@@ -175,6 +180,7 @@ pub fn valid_real_name(s: &str) -> bool {
 
 /// The longest of the three below.
 pub const LOCALE_MAX: usize = 128;
+const MORE_LANGUAGES_MAX: usize = 8;
 
 /// One name in them: only its form is checked, since whether the image has it
 /// can change with an update.
@@ -186,6 +192,10 @@ fn locale_part(s: &str, more: &[u8]) -> bool {
 /// A language, as LANG has it.
 pub fn valid_language(s: &str) -> bool {
     s.len() <= LOCALE_MAX && locale_part(s, b"_-.@")
+}
+
+pub fn valid_more_languages(all: &[String]) -> bool {
+    all.len() <= MORE_LANGUAGES_MAX && all.iter().all(|l| valid_language(l))
 }
 
 /// Keyboard layouts, as localed has them in XKBLAYOUT: one, or a list with
@@ -208,6 +218,12 @@ fn locale_name(v: &Value, k: &str, valid: fn(&str) -> bool) -> Res<Option<String
     }
 }
 
+/// Absent from a record made before it was kept.
+fn more_languages(v: &Value) -> Res<Vec<String>> {
+    let Some(all) = v.get("moreLanguages") else { return Ok(Vec::new()) };
+    serde_json::from_value(all.clone()).ok().filter(|all: &Vec<String>| valid_more_languages(all)).ok_or_else(|| "record: bad moreLanguages".into())
+}
+
 fn real_name(v: &Value) -> Res<String> {
     let n = text(v, "realName")?;
     if !valid_real_name(&n) {
@@ -224,7 +240,7 @@ impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
                "realName": self.real_name, "admin": self.admin, "luksUuid": self.luks_uuid,
-               "language": self.language, "layout": self.layout, "variant": self.variant,
+               "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
 
@@ -240,6 +256,8 @@ impl Record {
             real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
             language: locale_name(v, "language", valid_language)?,
+            more_languages: more_languages(v)?,
+            formats: locale_name(v, "formats", valid_language)?,
             layout: locale_name(v, "layout", valid_layout)?,
             variant: locale_name(v, "variant", valid_variant)?,
             luks_uuid: text(v, "luksUuid")?,
@@ -334,6 +352,8 @@ impl Record {
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             language: None,
+            more_languages: Vec::new(),
+            formats: None,
             layout: None,
             variant: None,
             luks_uuid: luks_uuid.to_string(),
@@ -406,6 +426,8 @@ pub fn sample(name: &str) -> Record {
         real_name: format!("{name} Example"),
         admin: true,
         language: Some("fr_CH.UTF-8".into()),
+        more_languages: Vec::new(),
+        formats: None,
         layout: Some("ch".into()),
         variant: Some("fr".into()),
         luks_uuid: "0b7c2c5e-0000-4000-8000-000000000001".into(),
@@ -479,7 +501,9 @@ mod tests {
         }
         let mut recs: Vec<Value> = Vec::new();
         for (k, v) in [("uid", json!(4294967296u64)), ("uid", json!(-1)), ("gid", json!(1u64 << 40)), ("keys", json!([{"slot": 1u64 << 33, "kind": "password"}])),
-                       ("keys", json!("x")), ("realName", json!("a:b")), ("language", json!("fr\nX=1")), ("layout", json!("")), ("layout", json!(7)), ("variant", json!("..")), ("realName", json!("a\nb")), ("userName", json!("../x")),
+                       ("keys", json!("x")), ("realName", json!("a:b")), ("language", json!("fr\nX=1")),
+                       ("moreLanguages", json!("de")), ("moreLanguages", json!([""])), ("moreLanguages", json!([7])), ("moreLanguages", json!(vec!["de"; 9])), ("formats", json!("de\nX=1")),
+                       ("layout", json!("")), ("layout", json!(7)), ("variant", json!("..")), ("realName", json!("a\nb")), ("userName", json!("../x")),
                        ("realName", json!("x".repeat(10000)))] {
             let mut j = good.to_json();
             j[k] = v;

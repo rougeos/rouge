@@ -114,6 +114,13 @@ type Account (
   # holds from the next sign-in: LANG says which one holds now.
   language: ?string,
 
+  # The languages after it that they read, in order. Absent: none.
+  more_languages: ?[]string,
+
+  # The locale of numbers, dates and paper, such as de_CH.UTF-8. Absent: that of
+  # the language. Both hold from the next sign-in, as the language does.
+  formats: ?string,
+
   # What is saved. Absent: the computer's holds. A new one holds at once.
   keyboard: ?Keyboard,
 
@@ -139,10 +146,13 @@ type Keyboard (
 # nothing else named the revision does too.
 # display_name: 1 to 256 characters, none a control character or a colon.
 # language: "" for the computer's again.
+# more_languages: at most 8, [] for none. They come after a language of one's
+# own: without one, the refusal (value) names language, whichever was sent.
+# formats: "" for those of the language.
 # keyboard: layout "" and variant "" for the computer's again.
 # Of a language and a keyboard only the form is checked, not whether this
 # computer has them.
-method Change(revision: int, display_name: ?string, language: ?string, keyboard: ?Keyboard) -> (revision: int)
+method Change(revision: int, display_name: ?string, language: ?string, more_languages: ?[]string, formats: ?string, keyboard: ?Keyboard) -> (revision: int)
 
 # Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form.
 method SetPassword(revision: int, password: string, new_password: string) -> (revision: int)

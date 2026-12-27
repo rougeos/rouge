@@ -22,6 +22,24 @@ PASSWORD = "g25-trial-12345"
 MIA, NOA = "mia", "noa"
 OWN, COMPUTERS, IMAGES = (("fr_CH.UTF-8", "French (Switzerland)"), ("de_DE.UTF-8", "German"),
                           ("en_US.UTF-8", "English (US)"))
+# What mia takes later (task T172), and what her sessions have of it: the words
+# end with English, and the language that the image lacks is nowhere.
+MORE = {"more_languages": ["en_US.UTF-8", "xx_XX.UTF-8", "ko_KR.UTF-8"], "formats": "de_CH.UTF-8"}
+OF_MORE = {"LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8", "PANGO_LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8:ko_KR.UTF-8",
+           **{f"LC_{x}": MORE["formats"] for x in ("NUMERIC", "TIME", "MONETARY", "MEASUREMENT", "PAPER", "ADDRESS", "TELEPHONE", "NAME")}}
+
+# The caller's own change of their account, and the answer.
+CHANGE = r'''
+import json, os, socket, sys
+row = next(r for r in json.load(open(f"/run/rouge/accounts-list/{os.getuid()}.json"))["accounts"] if r["own"])
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(30)
+s.connect("/run/rouge/accounts-ask")
+s.sendall(json.dumps({"method": "com.rougeos.Accounts.Change", "parameters": {"revision": row["revision"], **json.loads(sys.argv[1])}}).encode() + b"\0")
+answer = json.loads(s.recv(65536).rstrip(b"\0"))
+row = next(r for r in json.load(open(f"/run/rouge/accounts-list/{os.getuid()}.json"))["accounts"] if r["own"])
+print(json.dumps({"answer": answer, "revision": row["revision"], "row": {k: row.get(k) for k in json.loads(sys.argv[1])}}))
+'''
 
 # A program in a session: the name of the layout in the first keymap that the
 # compositor gives it. Only what that takes of Wayland's wire format.
@@ -77,8 +95,9 @@ def wait(cond, limit):
 
 
 def languages(lines):
-    """LANG, LANGUAGE and what begins with LC_, of an environment's lines."""
-    return dict(x.split("=", 1) for x in lines if x.startswith(("LANG=", "LANGUAGE=", "LC_")))
+    """LANG, LANGUAGE, PANGO_LANGUAGE and what begins with LC_, of an
+    environment's lines."""
+    return dict(x.split("=", 1) for x in lines if x.startswith(("LANG=", "LANGUAGE=", "PANGO_LANGUAGE=", "LC_")))
 
 
 def of_process(pid):
@@ -99,15 +118,37 @@ def started_anew(name, unit, how):
     check(name, up and before and run() not in ("", before) and all(rc == 0 for rc, _ in done), (before, run(), done))
 
 
-def visit(name, user, uid, own):
+def as_person(uid):
+    return f"setpriv --reuid={uid} --regid={uid} --init-groups env -i PATH=/usr/bin XDG_RUNTIME_DIR=/run/user/{uid}"
+
+
+def started_by_the_bus(uid):
+    """The variables of a program that the session's bus starts, as it starts an
+    app that is asked for by its name. This one never takes the name."""
+    run, name = f"/run/user/{uid}", "org.rouge.Test.Speaks"
+    bus = f"{as_person(uid)} busctl --user call org.freedesktop.DBus / org.freedesktop.DBus"
+    os.makedirs(f"{run}/dbus-1/services")
+    with open(f"{run}/says", "w") as f:
+        f.write(f"env > {run}/said.new; mv {run}/said.new {run}/said\n")
+    with open(f"{run}/dbus-1/services/{name}.service", "w") as f:
+        f.write(f"[D-BUS Service]\nName={name}\nExec=/bin/sh {run}/says\n")
+    said = sh(f"{bus} ReloadConfig; timeout 5 {bus} StartServiceByName su {name} 0 2>&1")
+    wait(lambda: os.path.exists(f"{run}/said"), 10)
+    try:
+        with open(f"{run}/said") as f:
+            return languages(f.read().splitlines())
+    except OSError as e:
+        return str((e, said))
+
+
+def visit(name, user, uid, own, more=None):
     """One sign-in of `user`, with a session, and the sign-out. In each way into
     the session, and in each process it has, the language is `own`'s, with
-    neither LANGUAGE nor an LC_ of any kind; and so is the keyboard."""
+    neither LANGUAGE nor an LC_ of any kind but `more`; and so is the keyboard."""
     lang, layout = own
-    want = {"LANG": lang}
+    want = {"LANG": lang, **(more or {})}
     # Started by the person's service manager, as their programs are.
-    program = (f"setpriv --reuid={uid} --regid={uid} --init-groups env -i PATH=/usr/bin XDG_RUNTIME_DIR=/run/user/{uid} "
-               "systemd-run --user -q --pipe --wait --expand-environment=no")
+    program = f"{as_person(uid)} systemd-run --user -q --pipe --wait --expand-environment=no"
 
     def has(what, got):
         check(f"{name}_{what}", got == want, got)
@@ -120,13 +161,16 @@ def visit(name, user, uid, own):
     has("compositor", of_process(out(f"systemctl show -P MainPID rouge-session@{user}.service")))
     for stack in ("login", "sshd"):
         has(stack, languages(out(f"systemd-run -q --pipe --wait -p User={user} -p PAMName={stack} env").splitlines()))
+    if more:
+        has("bus", started_by_the_bus(uid))
     seen = {}
     for pid in out(f"pgrep -u {uid}").split():
         got = of_process(pid)
         if got is not None:
-            seen.setdefault(json.dumps(got), []).append(out(f"cat /proc/{pid}/comm"))
+            seen.setdefault(json.dumps(got, sort_keys=True), []).append(out(f"cat /proc/{pid}/comm"))
     # One that was started with an environment of its own has none.
-    check(f"{name}_every_process", json.dumps(want) in seen and set(seen) <= {json.dumps(want), "{}"}, seen)
+    as_wanted = json.dumps(want, sort_keys=True)
+    check(f"{name}_every_process", as_wanted in seen and set(seen) <= {as_wanted, "{}"}, seen)
 
     # The computer's comes from a service that is asked once the desktop runs.
     given = []
@@ -190,6 +234,18 @@ def main():
     visit("mia_computer", MIA, mia, OWN)
     screen("screen_after_mia", COMPUTERS)
     visit("noa_computer", NOA, noa, COMPUTERS)
+
+    # Other languages and formats, taken in a session, hold from the next one.
+    sh(f"rouge-accounts signin {MIA}", env={"PASSWORD": PASSWORD})
+    rc, said = sh(f"{as_person(mia)} python3 -I -c \"$CHANGE\" '{json.dumps(MORE)}' 2>&1", env={"CHANGE": CHANGE})
+    try:
+        took = json.loads(said)
+        ok = took["answer"] == {"parameters": {"revision": took["revision"]}} and took["row"] == MORE
+    except (ValueError, KeyError):
+        ok = False
+    check("mia_takes_more", ok, (rc, said))
+    sh(f"rouge-accounts signout {MIA}")
+    visit("mia_more", MIA, mia, OWN, OF_MORE)
 
     check("file_after_visits", files() == before, files())
     started_anew("service_anew", "rouge-accounts", ("stop", "start"))

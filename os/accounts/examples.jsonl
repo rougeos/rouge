@@ -1,5 +1,6 @@
 {"name":"list-own","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","display_name":"Ann","administrator":false,"signed_in":true,"may":["change","password","remove"],"language":"fr_CH.UTF-8","keyboard":{"layout":"ch","variant":"fr"}}]}}
 {"name":"list-own-takes-the-computers","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","display_name":"Ann","administrator":false,"signed_in":true,"may":["change","password","remove"]}]}}
+{"name":"list-own-languages-and-formats","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","display_name":"Ann","administrator":false,"signed_in":true,"may":["change","password","remove"],"language":"en_US.UTF-8","more_languages":["ko_KR.UTF-8","fr_CH.UTF-8"],"formats":"de_CH.UTF-8"}]}}
 {"name":"list-own-plain-layout","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","display_name":"Ann","administrator":false,"signed_in":true,"may":["change","password","remove"],"keyboard":{"layout":"us","variant":""}}]}}
 {"name":"list-own-two-layouts","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","display_name":"Ann","administrator":false,"signed_in":true,"may":["change","password","remove"],"keyboard":{"layout":"us,ch","variant":",fr"}}]}}
 {"name":"list-own-not-known-yet","list":{"version":1,"complete":true,"accounts":[{"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1","revision":7,"own":true,"name":"ann","administrator":false,"signed_in":true,"may":[]}]}}
@@ -14,6 +15,8 @@
 {"name":"change-display-name","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"display_name":"Ann Muller"}}}
 {"name":"change-language","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"language":"de_CH.UTF-8"}}}
 {"name":"change-language-to-the-computers","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"language":""}}}
+{"name":"change-more-languages-and-formats","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"language":"en_US.UTF-8","more_languages":["ko_KR.UTF-8","fr_CH.UTF-8"],"formats":"de_CH.UTF-8"}}}
+{"name":"change-to-one-language-and-its-formats","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"more_languages":[],"formats":""}}}
 {"name":"change-keyboard","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"keyboard":{"layout":"ch","variant":"fr"}}}}
 {"name":"change-keyboard-to-the-plain-layout","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"keyboard":{"layout":"us","variant":""}}}}
 {"name":"change-keyboard-to-the-computers","request":{"method":"com.rougeos.Accounts.Change","parameters":{"revision":7,"keyboard":{"layout":"","variant":""}}}}
@@ -38,6 +41,8 @@
 {"name":"refused-changed","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"changed"}}}
 {"name":"refused-value-display-name","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"display_name"}}}
 {"name":"refused-value-language","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"language"}}}
+{"name":"refused-value-more-languages","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"more_languages"}}}
+{"name":"refused-value-formats","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"formats"}}}
 {"name":"refused-value-keyboard","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"keyboard"}}}
 {"name":"refused-value-new-password","stage":2,"answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"new_password"}}}
 {"name":"refused-value-first-password","stage":4,"answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"first_password"}}}

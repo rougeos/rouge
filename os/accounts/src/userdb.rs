@@ -10,7 +10,8 @@
 //!
 //! A person's language goes to their sessions this way too (task T1776):
 //! pam_systemd, which is in the PAM stack of every sign-in and of the user's
-//! service manager, sets LANG to the record's `preferredLanguage`.
+//! service manager, sets LANG to the record's `preferredLanguage`, and what the
+//! record has as `environment` (their other languages and their formats, T172).
 
 use crate::record::{valid_language, Record};
 use serde_json::{json, Map, Value};
@@ -144,18 +145,66 @@ fn computers_language(list: &str) -> Option<String> {
     language(v["kept"]["language"].as_str()?).map(String::from)
 }
 
+/// Whether the image has it.
+fn has_locale(name: &str) -> bool {
+    let Ok(name) = std::ffi::CString::new(name) else { return false };
+    // SAFETY: a text that lives through the call; what it gives is freed once.
+    unsafe {
+        let l = libc::newlocale(libc::LC_ALL_MASK, name.as_ptr(), std::ptr::null_mut());
+        if !l.is_null() {
+            libc::freelocale(l);
+        }
+        !l.is_null()
+    }
+}
+
+/// What the person's formats are for (task T172). Not the words, nor the order
+/// of letters.
+const FORMATS: [&str; 8] =
+    ["LC_NUMERIC", "LC_TIME", "LC_MONETARY", "LC_MEASUREMENT", "LC_PAPER", "LC_ADDRESS", "LC_TELEPHONE", "LC_NAME"];
+
+/// The first language of the person's sessions, and the variables for the others
+/// and for the formats. What the image lacks (`has`) is left out: one LC_ that
+/// it lacks turns a whole program to English.
+fn session<'a>(r: &'a Record, first: Option<&'a str>, has: impl Fn(&str) -> bool) -> (Option<&'a str>, Vec<String>) {
+    let more = if r.language.is_some() { &r.more_languages[..] } else { &[] };
+    if more.is_empty() && r.formats.is_none() {
+        return (first, Vec::new());
+    }
+    let there = |l: &&str| language(l).is_some() && has(l);
+    let all: Vec<&str> = first.into_iter().chain(more.iter().map(String::as_str)).filter(there).collect();
+    // Programs are written in English and say of no translation to it, so with
+    // one after it LANGUAGE would give that one.
+    let is_english = |l: &&str| matches!(l.split(['_', '.', '@']).next(), Some("en" | "C" | "POSIX"));
+    let words = all.iter().position(is_english).map_or(all.len(), |i| i + 1);
+    let mut set = Vec::new();
+    if words > 1 {
+        set.push(format!("LANGUAGE={}", all[..words].join(":")));
+    }
+    // For the shapes of Chinese, Japanese and Korean.
+    if words < all.len() {
+        set.push(format!("PANGO_LANGUAGE={}", all.join(":")));
+    }
+    if let Some(l) = r.formats.as_deref().filter(there) {
+        set.extend(FORMATS.map(|k| format!("{k}={l}")));
+    }
+    (all.first().copied().or(first), set)
+}
+
 /// `language`: of the person's sessions. With none they have the image's.
-fn user_record(r: &Record, language: Option<&str>) -> Value {
+fn user_record(r: &Record, language: Option<&str>, environment: &[String]) -> Value {
     let mut v = json!({"userName": r.user_name, "uid": r.uid, "gid": r.gid, "realName": r.real_name,
                        "homeDirectory": format!("/home/{}", r.user_name), "shell": "/bin/bash",
                        "disposition": "regular", "service": SERVICE});
     if r.admin {
         v["memberOf"] = json!([ADMIN_GROUP]);
     }
-    // Never `additionalLanguages`: with it a session also gets LANGUAGE, which
-    // wins over LANG.
+    // Never `additionalLanguages`: LANGUAGE would have what comes after English.
     if let Some(l) = language {
         v["preferredLanguage"] = json!(l);
+    }
+    if !environment.is_empty() {
+        v["environment"] = json!(environment);
     }
     v
 }
@@ -170,12 +219,12 @@ fn err(name: &str) -> Value {
 
 /// The replies to one call (each a full message), or an error.
 pub fn answer(call: &Value, records: &[Record]) -> Vec<Value> {
-    answer_with(call, records, || computers_language(COMPUTER))
+    answer_with(call, records, || computers_language(COMPUTER), has_locale)
 }
 
 /// `computers`: the language of an account that has none of its own (D421),
-/// asked only for such a one, and once.
-fn answer_with(call: &Value, records: &[Record], computers: impl FnOnce() -> Option<String>) -> Vec<Value> {
+/// asked only for such a one, and once. `has`: whether the image has a locale.
+fn answer_with(call: &Value, records: &[Record], computers: impl FnOnce() -> Option<String>, has: impl Fn(&str) -> bool) -> Vec<Value> {
     // Never serve a record that names a system account or an ID outside the
     // accounts' range, however it got here (security re-review finding 1).
     let records: Vec<&Record> =
@@ -199,7 +248,8 @@ fn answer_with(call: &Value, records: &[Record], computers: impl FnOnce() -> Opt
             .filter(|r| n("uid").map(|x| x == r.uid as u64).unwrap_or(true))
             .map(|r| {
                 let language = r.language.as_deref().and_then(language).or_else(|| computers.as_deref());
-                json!({"record": user_record(r, language), "incomplete": false})
+                let (language, environment) = session(r, language, &has);
+                json!({"record": user_record(r, language, &environment), "incomplete": false})
             })
             .collect(),
         "io.systemd.UserDatabase.GetGroupRecord" => records
@@ -352,7 +402,7 @@ mod tests {
                 asked.set(asked.get() + 1);
                 computers_language(&list)
             };
-            let a = answer_with(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}}), &[r], computers);
+            let a = answer_with(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}}), &[r], computers, |_| unreachable!());
             let v = a[0]["parameters"]["record"].clone();
             assert!(v["userName"] == "u1" && v.get("additionalLanguages").is_none() && v.get("environment").is_none(), "{v}");
             v.get("preferredLanguage").map(|l| l.as_str().unwrap().to_string())
@@ -388,6 +438,39 @@ mod tests {
         std::fs::create_dir(&list).unwrap();
         assert_eq!(says(None), None);
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    // Task T172. The image of this test lacks sv and is_IS.
+    #[test]
+    fn a_record_says_the_other_languages_and_the_formats() {
+        let formats = |l: &str| FORMATS.map(|k| format!("{k}={l}")).to_vec();
+        for (own, more, dates, lang, set) in [
+            (Some("fr"), vec!["de"], None, Some("fr"), vec!["LANGUAGE=fr:de".to_string()]),
+            (Some("fr"), vec!["en_GB.UTF-8", "de"], None, Some("fr"), vec!["LANGUAGE=fr:en_GB.UTF-8".into(), "PANGO_LANGUAGE=fr:en_GB.UTF-8:de".into()]),
+            (Some("en_US.UTF-8"), vec!["ko"], None, Some("en_US.UTF-8"), vec!["PANGO_LANGUAGE=en_US.UTF-8:ko".into()]),
+            (Some("fr"), vec!["en"], None, Some("fr"), vec!["LANGUAGE=fr:en".into()]),
+            (Some("en"), vec![], Some("de_CH.UTF-8"), Some("en"), formats("de_CH.UTF-8")),
+            (Some("de"), vec!["fr"], Some("fr"), Some("de"), [vec!["LANGUAGE=de:fr".into()], formats("fr")].concat()),
+            // Formats alone, in the computer's language.
+            (None, vec![], Some("fr"), Some("it"), formats("fr")),
+            // Not there: left out, and the next one is the first.
+            (Some("sv"), vec!["de", "fr"], Some("is_IS"), Some("de"), vec!["LANGUAGE=de:fr".into()]),
+            (Some("de"), vec!["sv"], None, Some("de"), vec![]),
+            // None is there: as without the others.
+            (Some("sv"), vec!["sv"], None, Some("sv"), vec![]),
+            // What no call can make.
+            (None, vec!["de"], None, Some("it"), vec![]),
+            (Some("fr"), vec!["de:x", "a\nB=1"], Some("a b"), Some("fr"), vec![]),
+        ] {
+            let r = Record { language: own.map(String::from), more_languages: more.iter().map(|l| l.to_string()).collect(),
+                             formats: dates.map(String::from), ..sample("u1") };
+            let call = json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}});
+            let a = answer_with(&call, &[r], || Some("it".into()), |l| !matches!(l, "sv" | "is_IS"));
+            let v = &a[0]["parameters"]["record"];
+            let said: Vec<String> = v.get("environment").map_or(vec![], |e| serde_json::from_value(e.clone()).unwrap());
+            assert_eq!((v["preferredLanguage"].as_str(), said), (lang, set), "{own:?} {more:?} {dates:?}");
+        }
+        assert!(has_locale("C") && !has_locale("xx_XX.UTF-8") && !has_locale("a\0b"));
     }
 
     fn server(tag: &str) -> (std::path::PathBuf, String) {
