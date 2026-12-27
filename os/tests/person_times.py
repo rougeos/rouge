@@ -20,6 +20,7 @@ import re
 import socket
 import sys
 import tempfile
+import threading
 import time
 import zlib
 
@@ -72,6 +73,12 @@ RECORDS, FAULTS, TIMES = [], [], []
 SEEN = {"machines": 0}
 
 
+# Seconds after an order at which a machine that is still on its way is asked
+# what its tasks wait for (VM.what_waits). The first is before the service
+# manager's 90 s limit on a stop, which ends what hangs; the second after it.
+ASK_AT = {"off": (30, 100), "restart": (60, 130)}
+
+
 class Machine:
     """One QEMU, from its start to its end, over the boots it makes."""
 
@@ -79,6 +86,7 @@ class Machine:
         self.name, self.cpu, self.boots = name, "", 0
         self.line = ""
         self.ending = self.gone = False
+        self.asked = []
         self.begin(power_on=now)
 
     def begin(self, power_on=None):
@@ -99,7 +107,22 @@ class Machine:
     def ordered(self, kind, now):
         """`kind`: "off" or "restart"."""
         if not self.cut:
-            self.order = {"kind": kind, "t": now, "down": False}
+            self.order = {"kind": kind, "t": now, "down": False, "asked": 0}
+            self.asked = []
+
+    def overdue(self, now):
+        """The seconds a stop has been on its way, when it is time to ask the
+        machine what it waits for; None otherwise. Not once it went down: what
+        is typed then would reach the firmware or the boot menu."""
+        o = self.order
+        if not o or o["down"]:
+            return None
+        at = ASK_AT[o["kind"]]
+        if o["asked"] >= len(at) or now - o["t"] < at[o["asked"]]:
+            return None
+        o["asked"] += 1
+        self.asked.append(round(now - o["t"]))
+        return now - o["t"]
 
     def feed(self, data, now):
         """What the console said, at `now`; nothing, when QEMU has ended."""
@@ -171,8 +194,22 @@ class Machine:
         elif not self.prompt and "(automatic login)" in console and self.power_on is not None:
             fault = "its console shows a login that was not timed"
         if fault:
+            if self.asked:
+                fault += (f" (what its tasks waited for was asked at {' and '.join(map(str, self.asked))} s: "
+                          "\"sysrq: Show\" in its serial log)")
             tail = "\n".join([l for l in console.replace("\r", "").splitlines() if l.strip()][-15:])
             FAULTS.append(f"{self.name}, boot {self.boots}: {fault}; the console ends:\n{tail}")
+
+
+def watch(v, machine, every=1.0):
+    """Until QEMU ends, ask a machine that is overdue what it waits for."""
+    while v.alive():
+        time.sleep(every)
+        if machine.overdue(time.monotonic()) is not None:
+            try:
+                v.what_waits()
+            except Exception as e:
+                print(f"{machine.name}: could not ask what it waits for: {e!r}", flush=True)
 
 
 # -- what a test says -----------------------------------------------------------
@@ -352,6 +389,7 @@ def install(vmtest):
         self.person = Machine(name, time.monotonic())
         SEEN["machines"] += 1
         self.sock = Tap(self.sock, self.person)
+        threading.Thread(target=watch, args=(self, self.person), daemon=True).start()
         reader(self)
 
     def timed_send(self, s):
