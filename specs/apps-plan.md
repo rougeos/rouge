@@ -121,7 +121,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
-- T1873 retired 125 unused Apps waits. Both area watches still cover the active design threads. OS stopped an abandoned 2.3 GiB test machine. An image unpack increased swap use by 3.4 GiB in 31 seconds. Later, two image unpacks and a starting VM coincided with 7.46 GiB of swap writes. Measure the next unpack with the 6 GiB soft threshold.
+- T1873 retired 125 unused Apps waits. Both area watches still cover the active design threads. OS stopped an abandoned 2.3 GiB test machine. An image unpack increased swap use by 3.4 GiB in 31 seconds. Later, two image unpacks and a starting VM coincided with 7.46 GiB of swap writes. With the 6 GiB soft threshold, a full image build still put the host under warning pressure in 26 of 46 readings. Keep native builds separate from full image work. OS will compare identical jobs in its performance review.
   - In T1878 a listener for one task used about 26 MiB less memory when it read only that task on a generated board. Kit T1880 landed in a1593a890. On a copy of the board a single-task listener used 22 MB, down from 48 MB. In T2007 keeping only the fields of finished tasks cut one area listener from 52.61 to 34.73 MiB on a generated board. Kit T2010 covers the proposed change. T1879 found no live Git monitors tied to finished Apps worktrees.
 
 - T1426 landed fourteen Files, Software and Settings changes on the existing framework. T1373 and T1367 verified Preview’s placement request on main in 604d05e9f. A desktop restart remains separate.

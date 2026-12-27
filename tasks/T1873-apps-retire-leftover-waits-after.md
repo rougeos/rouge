@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T08:25Z
+updated: 2026-12-27T08:40Z
 parent: T118
 ---
 
@@ -79,6 +79,9 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T08:24Z The Mac wrote 6.1 GiB to swap in 52 seconds from 08:22:21 UTC. At the warning the Linux VM helper accounted for 22 GiB in top, including 20 GiB compressed. A native build, an OS test and a virtual machine were running. I asked Kit and OS to separate large jobs when possible.
   - I flagged the idle T1980 guest to OS. It held 1.7 GiB, mostly compressed. I confirmed it had exited by 08:24:31. Pressure was normal. At 08:24:39 the Linux helper measured about 9 GiB. The effect of the new session threshold on a full run remains unmeasured.
 - 2026-12-27T08:25Z Timing correction to the preceding entry. The first 52 seconds accounted for 5.93 GiB. The full minute to 08:23:21 accounted for 6.13 GiB. The host wrote no further pages to swap between 08:24:08 and 08:25:03.
+- 2026-12-27T08:40Z I read the two image build samples with OS and Mac. With the 6 GiB soft threshold, the measured group peaked at 6,149 MiB. The host helper still reached 16,070 MiB resident and 26 of 46 readings showed warning pressure. Its resident size fell to 3,451 MiB by the last reading.
+  - Peak swap use rose 2,441 MiB over the starting level. The host wrote 3.52 GiB to swap between 08:37:17 and 08:38:47 UTC, during sealing and installation. The earlier run only unpacked an image. These runs cannot tell us how much the threshold helped.
+  - OS will compare the same workload on a quiet machine in the performance review. Keep full image work separate from native builds. Both pairs of Apps watches are still running.
 
 ## Result
 
