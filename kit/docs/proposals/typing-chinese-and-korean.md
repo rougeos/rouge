@@ -40,7 +40,7 @@ Sizes are one distribution's x86_64 packages ([package search][arch]) [R]. **Mem
 What they type well and badly (thin evidence):
 
 - **Korean.** libhangul is what both common frameworks use, with two-set and three-set layouts [J]. It does not predict. Reports are about order: a space landing before the last syllable in some apps ([1][kr1], [2][kr2]) [R].
-- **libime.** It forgives neighbouring-key typos, but its statistics are small and dated, so long sentences go wrong more often ([a project that sells a bigger model][wx]) [R]. The same page calls its word list derived from Sogou's, a commercial product. **The list's origin must be settled before we ship it.**
+- **libime.** It forgives neighboring-key typos, but its statistics are small and dated, so long sentences go wrong more often ([a project that sells a bigger model][wx]) [R]. The same page calls its word list derived from Sogou's, a commercial product. **The list's origin must be settled before we ship it.**
 - **Rime.** Very adjustable, set up by editing files. With rime-ice it is what enthusiasts pick [J]. Without an extra model its long sentences are no better ([same page][wx]) [R].
 - **libpinyin.** Reported weak on long sentences ([a third party's tool][imd]) [R].
 
@@ -51,7 +51,7 @@ What they type well and badly (thin evidence):
 | | (a) An existing framework, unchanged | (b) The libraries behind our own service | (c) Our own engine |
 | --- | --- | --- | --- |
 | The person gets | What Linux users know, in our look | Only what we have written | The same, later |
-| We maintain | Packages, the look, Settings | All behaviour: candidates, punctuation, full-width, learning, forgetting | For Korean a small composer; for Chinese a decoder, word list and statistics |
+| We maintain | Packages, the look, Settings | All behavior: candidates, punctuation, full-width, learning, forgetting | For Korean a small composer; for Chinese a decoder, word list and statistics |
 | Apps reached | As in section 4 | The same | The same |
 | Qt 5 and X11 apps (GTK 3 needs no plugin) | A plugin and an X11 server exist; letting sandboxed apps reach them is our work | We write them too | We write them too |
 | Someone switching loses | Little | Their engine's settings and add-ons | Everything |
@@ -149,7 +149,7 @@ Piece 1 decides the date: key order and GTK 4 may need work we cannot size yet.
 **1. What do we ship to do the typing?**
 
 - **fcitx5 with its engines (my pick).** Soonest and best behaved. LGPL-2.1+ programs, separate from our code; shipping them means offering their source, including our changes to them. A lot of others' code sees typing, shut off from the network.
-- **Our own service around libhangul and a Chinese library.** Less code and all of its behaviour ours. Much longer. It would still use LGPL libraries, linked as replaceable libraries.
+- **Our own service around libhangul and a Chinese library.** Less code and all of its behavior ours. Much longer. It would still use LGPL libraries, linked as replaceable libraries.
 - **IBus.** The other known framework. Its engines are **GPL**.
 
 **2. Which Chinese can be typed in the first release?** (Which translations is T1923.)
