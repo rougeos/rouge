@@ -9,8 +9,10 @@ import importlib.util
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import types
@@ -1187,7 +1189,15 @@ check("a refused image stops the command before the question and the disk is lef
       and "signature" in said.lines[0] and said.lines[0].endswith("nothing written"), (status, ran, executed, said.lines))
 
 # The question itself, with the real skopeo and a policy of the test's own.
+# Before 1.14 its image proxy asks the system's policy only, never --policy's
+# (skopeo's "Use globalOptions.getPolicyContext", 2023): Ubuntu 24.04's is
+# 1.13. An installed image's refusal is I1's (updates.py).
+version = (0, 0)
 if sys.platform == "linux" and shutil.which("skopeo"):
+    said_ = subprocess.run([shutil.which("skopeo"), "--version"], capture_output=True, text=True).stdout
+    found = re.search(r"version (\d+)\.(\d+)", said_)
+    version = (int(found[1]), int(found[2])) if found else (0, 0)
+if version >= (1, 14):
     with tempfile.TemporaryDirectory() as d:
         config = b'{"architecture": "amd64", "os": "linux", "rootfs": {"type": "layers", "diff_ids": []}}'
         with open(os.path.join(d, hashlib.sha256(config).hexdigest()), "wb") as f:
@@ -1214,7 +1224,7 @@ if sys.platform == "linux" and shutil.which("skopeo"):
     check("skopeo's image proxy refuses what the policy refuses", "rejected" in str(answers["reject"]), answers)
     check("and takes what it accepts", answers["insecureAcceptAnything"] is None, answers)
 else:
-    print("skip  the policy asked of the real skopeo (Linux with skopeo only)")
+    print(f"skip  the policy asked of the real skopeo (Linux, 1.14 or later; here {version[0]}.{version[1]})")
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)
