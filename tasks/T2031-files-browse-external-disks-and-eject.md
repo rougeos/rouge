@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:42Z
+updated: 2026-12-27T21:27Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -124,3 +124,5 @@ Start with a focused design round and the interface with the system. Check the i
   - Both simulated windows rejected the four stale callbacks. Removal during sleep gives no unplug warning. Keep evidence of possible interrupted writes.
   - The system records do not tell a restarted process what a person already saw. Kit has the case for T2035. Shared delivery and physical checks remain open.
 - 2026-12-27T20:42Z Kit added the two-window notice example to T2035, including the separate disappearance during sleep.
+- 2026-12-27T21:27Z OS shared a draft update to the T2034 interface before landing. A failed eject marked after_sleep means completion of writes is uncertain. It differs from a disappearance during sleep. Only a current done result confirms removal.
+  - After a lost reply, look for closing or the matching eject result. A service restart clears both event lists. Missing evidence leaves the outcome unknown. A failed eject stays failed until a volume is opened again.

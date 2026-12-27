@@ -55,7 +55,13 @@ On `closing`, stop new work and release idle handles across windows and dialogs 
 
 Check the current system state after a reply or lost connection. Only `done` for that eject confirms that the disk can be removed, including a reader that remains powered. If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again.
 
+**Proposed service update (T2034, T2203).** Once `closing` appears, eject continues even if the connection closes. After a lost reply, look for that pending eject or its matching end in `ejected`. The service clears `ejected` and `vanished` when it restarts. If neither the pending operation nor its outcome can be identified, the result is unknown.
+
+An `Unavailable` reply with reason `busy` means the service has reached the caller’s limit of eight concurrent requests. Offer to try later. A `NotEjected` reply with reason `busy` identifies volumes still held open. A refusal with reason `closing` can mean the system is shutting down or restarting. For Open it can also mean the disk is being ejected. An Open request still in the queue when it expires or its caller disappears will never start. Check the current state for an opening already in progress.
+
 **Sleep and wake (planned in T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
+
+A failed eject with `after_sleep` means the computer slept with the volume open and the system cannot confirm that all writes finished. Data loss is unconfirmed. If the same disk is present, suggest opening a volume and ejecting again. Repeating Eject alone keeps returning `failed` until a volume has been reopened. Keep that choice with the person.
 
 The proposed system interface marks a removal during sleep with `during_sleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
 
