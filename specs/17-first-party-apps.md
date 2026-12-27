@@ -50,6 +50,8 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Video in Cosmos ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Cosmos should use hardware decoding on supported devices. Check the decoder used during playback of a known clip in the signed browser with default settings. Record the codec, engine build and hardware. The window prototype uses sample pages and cannot verify playback.
+
 ## Standalone apps
 
 [Publish Cosmos and Apple ecosystem support separately](../decisions/D544-standalone-apps.md). Each will have its own [download page](39-website.md#6-standalone-app-sub-sites-decided-2026-12-26) in the same family as the main site (T1663). Kit is researching the shared web view (T1656). Separate engine updates on Linux remain a proposal (T1662).
@@ -65,6 +67,8 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 ## Video player
 
 **Decided (D92, T504).** Start with local files. Opening, playing and seeking a local video should work without a server or account.
+
+**Hardware decoding ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Apps allowed to use the graphics card may also use the video decoder. The goal is hardware playback by default wherever the computer supports the format. Verify the active decoder in the installed player while checking sound, pause and seeking. Record any software fallback separately. OS is checking support across devices and runtimes in T2071.
 
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
