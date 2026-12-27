@@ -31166,7 +31166,7 @@ def desktops(renderer, target, work):
         k.gone(c)
         got += k.shown(), k.keyboard()
         say(got == (["a"], "c", [], None), f"one that ends out of sight takes nothing along, and the last one of a desktop gives the keyboard to nobody: {got}")
-        stage = lambda want: bool(wait_for(lambda: k.do("lock_state")["stage"] == want, 5))
+        stage = lambda want: bool(wait_for(lambda: lock_state(k.ctl)["stage"] == want, 5))
         k.do("lock")
         locked = stage("locked"), k.go(one)["ok"], k.keyboard()
         k.do("unlock")
@@ -31340,7 +31340,7 @@ def desktops_long(renderer, target, work):
                 return len(rows)
 
             def lock():
-                stage = lambda want: wait_for(lambda: k.do("lock_state")["stage"] == want, 5)
+                stage = lambda want: wait_for(lambda: lock_state(k.ctl)["stage"] == want, 5)
                 k.do("lock")
                 stage("locked")
                 r = go()
