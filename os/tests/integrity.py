@@ -10108,6 +10108,72 @@ def t_product_credentials():
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+# G33: every folder the person's service manager takes units from, by priority
+# ({uid} and {user} are the person's), and every generator it runs at its start.
+# A new entry is a new place from which something could start at a sign-in
+# (spec 32 section 3.2): what a person is shown of those must know it before it
+# is written here.
+G33_UNIT_PATH = [
+    "/home/{user}/.config/systemd/user.control",
+    "/run/user/{uid}/systemd/user.control",
+    "/run/user/{uid}/systemd/transient",
+    "/run/user/{uid}/systemd/generator.early",
+    "/home/{user}/.config/systemd/user",
+    "/home/{user}/.config/systemd/user.attached",
+    "/etc/systemd/user",
+    "/run/user/{uid}/systemd/user",
+    "/run/user/{uid}/systemd/user.attached",
+    "/run/systemd/user",
+    "/run/user/{uid}/systemd/generator",
+    "/home/{user}/.local/share/systemd/user",
+    "/var/lib/flatpak/exports/share/systemd/user",
+    "/usr/local/share/systemd/user",
+    "/usr/share/systemd/user",
+    "/usr/local/lib/systemd/user",
+    "/usr/lib/systemd/user",
+    "/run/user/{uid}/systemd/generator.late",
+]
+G33_GENERATORS = [
+    "/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator",
+    "/usr/lib/systemd/user-environment-generators/50-rouge-session",
+    "/usr/lib/systemd/user-environment-generators/60-flatpak",
+    "/usr/lib/systemd/user-generators/podman-user-generator",
+    "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
+]
+
+
+def t_start_places():
+    """G33 (task T2150): where a person's service manager takes what it starts
+    from, against the lists above. It plants nothing: it reads what the manager
+    of a signed-in person says, and which generators the image holds."""
+    crit = ("a signed-in person's service manager has the unit folders that are written down, in that order, and "
+            "the image holds the generators that are written down and no other")
+    user, pw = "noa", "Sign-in-33"
+    d = overlay("G33")
+    with vm(d, "G33") as v:
+        v.login(300)
+        rc1, out1 = v.run(f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G", timeout=120)
+        rc2, out2 = v.run(f"PASSWORD='{pw}' rouge-accounts signin {user} && systemctl start user@$(id -u {user}).service",
+                          timeout=120)
+        _, uid = v.run(f"id -u {user}")
+        uid = uid.strip()
+        _, paths = v.run(f"setpriv --reuid={uid} --regid=$(id -g {user}) --init-groups env "
+                         f"XDG_RUNTIME_DIR=/run/user/{uid} systemctl --user show -P UnitPath")
+        _, generators = v.run("for d in {/run,/etc,/usr/local/lib,/usr/lib}/systemd/user{,-environment}-generators; "
+                              'do for f in "$d"/*; do [ ! -e "$f" ] || echo "$f"; done; done')
+        v.poweroff()
+    want = [p.format(user=user, uid=uid) for p in G33_UNIT_PATH]
+    got = paths.split()
+    found = sorted(generators.split())
+    checks = {"signed in": rc1 == 0 and rc2 == 0, "unit folders": got == want, "generators": found == G33_GENERATORS}
+    record("G33", "The places a sign-in starts things from are the ones written down", crit, all(checks.values()),
+           f"checks: {checks}\nunit folders not written down: {[p for p in got if p not in want]}; "
+           f"written down and not there: {[p for p in want if p not in got]}\n" + "\n".join(got) +
+           f"\n--- generators\n{generators}" +
+           # The account's own words only when it failed: they hold its recovery key.
+           ("" if checks["signed in"] else f"\n--- account (rc {rc1}, {rc2})\n{out1[-500:]}\n{out2[-500:]}"))
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
@@ -10123,6 +10189,7 @@ TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
+TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

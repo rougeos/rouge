@@ -55,6 +55,9 @@ GROUPS = {
         "T10",
         # Update and factory reset; also records U2.
         "U1",
+        # The places a sign-in starts things from, against the list (T2150): one
+        # start and one account.
+        "G33",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [
