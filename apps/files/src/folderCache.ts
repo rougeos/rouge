@@ -102,6 +102,36 @@ class FolderDetails {
   }
 }
 
+interface PendingRead {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  thumbnails?: Set<() => void>;
+}
+
+// Share one callback on the refresh. A scroll can retire many rows before
+// it finishes, and a callback attached to a promise cannot be removed.
+function thumbnailWaiters(pending: PendingRead) {
+  if (!pending.thumbnails) {
+    const waiters = new Set<() => void>();
+    pending.thumbnails = waiters;
+    void pending.promise.then(() => waiters.forEach(finish => finish()));
+  }
+  return pending.thumbnails;
+}
+
+function sameAfterRefresh(pending: PendingRead, signal: AbortSignal, isCurrent: () => boolean) {
+  const waiters = thumbnailWaiters(pending);
+  return new Promise<boolean>(resolve => {
+    const finish = () => {
+      waiters.delete(finish);
+      signal.removeEventListener("abort", finish);
+      resolve(!signal.aborted && isCurrent());
+    };
+    waiters.add(finish);
+    signal.addEventListener("abort", finish);
+  });
+}
+
 class Folder {
   readonly listeners = new Set<() => void>();
   snapshot?: FolderSnapshot;
@@ -110,7 +140,7 @@ class Folder {
   retry?: NodeJS.Timeout;
   identity?: string;
   stamp?: string;
-  pending?: { promise: Promise<void>; resolve: () => void };
+  pending?: PendingRead;
   reading = false;
   dirty = false;
   isStale = false;
@@ -1009,7 +1039,7 @@ export class FolderCache {
       // A thumbnail can yield its slot. A refresh already in flight may
       // keep the same snapshot and therefore send no notification.
       const sameListing = folder.isStale
-        ? folder.pending?.promise.then(() => !signal.aborted && this.folders.get(path) === folder
+        ? folder.pending && sameAfterRefresh(folder.pending, signal, () => this.folders.get(path) === folder
           && !folder.isStale && folder.snapshot === listing)
         : folder.snapshot === listing && folder.stamp !== stamp ? Promise.resolve(true) : undefined;
       return { kind: "staleListing", sameListing };
