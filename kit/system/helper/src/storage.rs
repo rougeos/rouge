@@ -192,8 +192,10 @@ impl Watch {
             let mut child = file;
             while let (Some(parent), Some(name)) = (child.parent(), child.file_name()) {
                 let gone = WatchFlags::ONLYDIR | WatchFlags::DELETE_SELF | WatchFlags::MOVE_SELF | WatchFlags::CREATE | WatchFlags::MOVED_TO;
-                // In the file's folder, also the file's going and a change of its mode or owner.
-                let mask = if child == file { gone | WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::ATTRIB | WatchFlags::CLOSE_WRITE } else { gone };
+                // The awaited name's going too: a file where a folder should be can be taken away.
+                // In the file's folder, also a change of the file's mode or owner.
+                let gone = gone | WatchFlags::DELETE | WatchFlags::MOVED_FROM;
+                let mask = if child == file { gone | WatchFlags::ATTRIB | WatchFlags::CLOSE_WRITE } else { gone };
                 match inotify::add_watch(&inotify, parent, mask) {
                     Ok(_) if child != file && child.is_dir() => continue 'again,
                     Ok(_) => return Ok(Watch { inotify, name: name.to_owned() }),

@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:37Z
+updated: 2026-12-27T19:52Z
+blocked: Accepted. Lands with the fifteenth joint branch.
 parent: T1888
 ---
 
@@ -20,7 +21,7 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 ## Done when
 
 - [x] Each of our programs that is built to stop at an internal error drops a line it cannot write, and goes on
-- [ ] A test for the account service and the apps service: their log's reader goes away in the middle of a change, and the change is finished
+- [x] A test for the account service and the apps service: their log's reader goes away in the middle of a change, and the change is finished
 - [x] A check refuses a new program of ours without it
 
 ## Log
@@ -35,3 +36,12 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 - 2026-12-27T18:37Z checked: A check refuses a new program of ours without it
 - 2026-12-27T18:37Z unblocked
 - 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The account service's own lines are changed too. Left: the test with a log's reader really gone, in the account service and in the apps service.
+- 2026-12-27T18:53Z Item 2: a test each for the account service and the apps service, branch base/log-reader-gone (033d46b1b). Green and red seen in the build machine; runs under way.
+  - Account service: the real program, built as the image builds it; with the old print line it ended with SIGABRT in the middle of the change.
+  - Apps service: the service's code in a process of its own (the service answers only a caller of a person's session); with the old print line the process ended.
+  - The log is a stream socket in both, as the journal's is.
+- 2026-12-27T19:51Z Item 2 is ready for the coordinator: base/log-reader-gone, head 033d46b1b.
+  - Runs: base 52155458451 green ([image]; both elements were built, so their cargo tests ran), accounts-root 52155401192 green (the new root test ran and passed, on 757d22854; the later commit changes only the apps test).
+- 2026-12-27T19:52Z checked: A test for the account service and the apps service: their log's reader goes away in the middle of a change, and the change is finished
+- 2026-12-27T19:52Z Read and accepted: base/log-reader-gone at 033d46b1b, two tests and the step that builds the program they need. With the old way of writing a log line both fail; with ours the change is finished and the service still answers.
+- 2026-12-27T19:52Z blocked: Accepted. Lands with the fifteenth joint branch.
