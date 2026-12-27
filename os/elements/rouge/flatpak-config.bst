@@ -96,7 +96,11 @@ config:
   - |
     set -eu
     # Five words or more in each line, and a card that is one.
-    awk '/^(#|$)/ { next } NF < 5 || ($2 != "any" && $2 != "nvidia") { print "not a line: " $0; bad = 1 } END { exit bad }' settings
+    while read -r app card file unless line; do
+      case "$app" in ''|'#'*) continue ;; esac
+      case "$card" in any|nvidia) ;; *) echo "not a card: $app $card"; exit 1 ;; esac
+      test -n "$line" || { echo "not a line: $app $card $file $unless"; exit 1; }
+    done < settings
 
   install-commands:
   - install -Dm644 settings "%{install-root}%{datadir}/rouge/flatpak/settings"
