@@ -5,7 +5,7 @@ status: in-progress
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:06Z
+updated: 2026-12-27T02:50Z
 parent: T1753
 ---
 
@@ -57,3 +57,5 @@ First to find out:
 - 2026-12-27T01:30Z A fourth pack is being built on branch kit/t1803-stamps (not to land): each pass's processor and wall time, its calls to the card and render passes as counted, and the long passes set against the others. Both types are on the hosted stand-in.
 - 2026-12-27T01:53Z The fourth pack is made for both types and was tried on the hosted stand-in: all five scenes measured, a planted call is counted, missing stamps are said. The calls counted there match those worked out from the code. Not tried on a card. Handed to the coordinator.
 - 2026-12-27T02:06Z The fourth pack was read on both machines: the trial's reader cut a long answer and is repaired (branch kit/t1803-ask, with a check seen to fail on the old reader). What makes the slow pictures on each machine, and what is worth doing, went to the coordinator.
+- 2026-12-27T02:33Z A fifth pack is made and tried on the hosted stand-in: each pass's core and clock, whether the whole speed was granted, and turns with a spare call after each pass. Not tried on a card. Handed to the coordinator.
+- 2026-12-27T02:50Z The fifth readings were judged: the slow pictures are of two kinds on one machine and one on the other, the core-clock reading does not answer what it was meant to, and a spare call after a picture does not help. Sent to the coordinator with what is worth doing.

@@ -349,6 +349,8 @@ The industry is converging on a hybrid:
 
 ## 5. Virtual invisible desktops for agents
 
+The person's own apps, signed in, on a desktop of the agent's that nobody sees, are decided since 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)). They are windows of the person's own compositor ([38](38-agents-use-apps.md), part e; T1927). What follows is about the other kind: the screen of an agent's closed environment, with empty copies of apps.
+
 ### 5.1 Two designs
 
 | | One compositor, many headless outputs and seats | One compositor process per agent desktop (recommended) |
@@ -1564,7 +1566,7 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - The system is multi-user. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by that user's password at our own sign-in screen, the only prompt after power-on.
 - The sign-in screen is ours: a compositor session that runs before any user's folder is unlocked. The proposed route is that it talks to systemd-homed directly.
 - It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
-- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session.
+- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
 
 **Added by D106 and D111 to D114 (2026-12-11)**

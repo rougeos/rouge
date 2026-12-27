@@ -5,8 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T11:15Z
-waiting: the owner
+updated: 2026-12-27T02:42Z
 parent: T490
 preview: canvas kit/t1604-look: Material: four choices; Material: on the whole screen
 ---
@@ -42,6 +41,9 @@ A design round: the choices side by side in the focused canvas, over several wal
   - 3: #f2f2f2 at 84%, #1b1b1b at 85%
   - 4: #ffffff at 88%, #1e1e1e at 88%
   - Your turn: which one, for light and for dark?
+- 2026-12-27T02:29Z owner: Let's go with the in-between option.
+- 2026-12-27T02:29Z agent, state: seen
+- 2026-12-27T02:29Z agent: In between it is, for light and dark. I put it into the framework and the desktop now, together with the fix that takes the gray veil away.
 
 ## Done when
 
@@ -82,3 +84,22 @@ A design round: the choices side by side in the focused canvas, over several wal
   - Waiting for the owner: which material, for light and for dark.
 - 2026-12-26T11:15Z checked: The repair of T490 (no shadow under a window's own material) is in the round's branch, and the canvas and our compositor are read against each other for each choice: the difference is stated.
 - 2026-12-26T11:15Z checked: The choices side by side over at least five wallpapers (one very bright, one dark, one gray), light and dark, active window and one behind, with the wallpaper's tint as the desktop has it.
+- 2026-12-27T02:29Z The owner chose (2026-12-27T02:29Z), in their words: "Let's go with the in-between option."
+  - That is number 3, for light and for dark: #f2f2f2 at 84%, and #1b1b1b at 85%. The blur, the saturation and the wallpaper's tint stay as they are.
+  - Next: find every place that holds the material's values, and a plan to the coordinator for landing them with T490's repair.
+- 2026-12-27T02:31Z The values are in: --color-material is #f2f2f2 at 84% and #1b1b1b at 85% (ef51679df on kit/t1604-material, pushed with [skip ci]). It is the one place: the framework reads it, and an app tells the compositor its fill from it.
+  - With it: the design notes, the canvas's swatch, the prototypes' copy, the entry in the list of changes, and the four checks that held the old numbers.
+  - The opaque dark tone comes out at #181818 again, so the window's opaque chrome does not change. A menu with nothing blurred behind it is #f4f4f4 in light now; it was white.
+  - Under way (hosted job gh-52044819167): whether the check of a window's shadow still catches its two faults, since less shows through a more solid material; and the theme's own material against the compositor's.
+  - Next: the full runs, once the coordinator has said on which branch it lands.
+- 2026-12-27T02:37Z The trial with the new values (gh-52044819167, at ef51679df):
+  - The theme's material against the compositor's, levels of 255, mean and worst: light 1.5 and 5, dark 1.9 and 5 with the GPU painter; 1.3 and 4, 1.7 and 4 with the CPU one.
+  - The check of a window's shadow passes at both scales. With the shadow put back under the window it fails in all four cases, by 5 to 13 levels, where 1 is allowed.
+  - My second fault proved nothing: I made the box clip, and since T1047 a box that clips keeps its shadow. It runs again with the shadow really taken away (gh-52045465046).
+  - Two comments still said that clipping loses the shadow; corrected (56b45ebd9).
+- 2026-12-27T02:40Z The coordinator's word on the landing: it goes into the thirty-seventh joined landing, on main and not on joint-dd, once the thirty-sixth (with T862's colors) is on main. T490 lands with it. The round's prototype stays out. No whole run of its own; its own checks run as a hosted job after the merge.
+  - The text for D226 is with the coordinator.
+- 2026-12-27T02:42Z The shadow check's second fault, run again (gh-52045465046 at 56b45ebd9): with the window's shadow taken away, all four "outside" checks fail at scales 1 and 2 (darker by 0.0 where 19 to 70 is expected 4 pt below the window).
+  - With the frame as it is, all eight checks pass at both scales, and the material alone is the content's color to the level: 224 in light, 42 in dark.
+  - So the check now fails for both faults it is there for: a shadow under the window (gh-52044819167) and no shadow outside it.
+  - Next: the landing branch from main, when the coordinator says that the thirty-sixth landing is in.
