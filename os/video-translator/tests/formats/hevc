@@ -53,6 +53,9 @@ tskip=1:cu-lossless=1:constrained-intra=1:cbqpoffs=2:crqpoffs=-3:deblock=2,-1:re
 strong-intra-smoothing=0:temporal-mvp=0"
     # Four rows of blocks in two slices: one entry point in each.
     x265 pairs 416x240 yuv420p slices=2
+    # More slices than may be on their way at once (`REQUESTS` in src/queue.rs). The encoder has no
+    # more than 12.
+    x265 many 640x360 yuv420p slices=12:ctu=32
     # Scaling lists of its own, no two rows or columns alike: the usual ones are symmetrical, and
     # would hide rows given as columns.
     lopsided >"$out/lists.txt"

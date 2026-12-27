@@ -27,6 +27,9 @@ struct Input {
     request: Arc<Request>,
     /// The picture's time while the decoder has it.
     sent: Option<u64>,
+    /// Counts up with each request sent. A picture of many slices uses an input again and again,
+    /// so an input's place says nothing of what is older.
+    order: u64,
 }
 
 /// A place in the decoder's list of pictures. The decoder finds a reference by its place's time,
@@ -72,6 +75,8 @@ pub struct Queue {
     inputs: Vec<Input>,
     slots: Vec<Slot>,
     time: u64,
+    /// How many requests were sent.
+    sent: u64,
     /// For a test: a decoder that stops answering.
     is_silent: bool,
 }
@@ -100,6 +105,7 @@ impl Queue {
                     map: video.map(at)?,
                     request: Arc::new(media.request()?),
                     sent: None,
+                    order: 0,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -115,6 +121,7 @@ impl Queue {
             inputs,
             slots: (0..slots).map(|_| Slot::default()).collect(),
             time: 0,
+            sent: 0,
             is_silent: is_silent(),
         })
     }
@@ -159,8 +166,8 @@ impl Queue {
         // The last one of the picture, if it has several.
         self.inputs
             .iter()
-            .rev()
-            .find(|it| it.sent == Some(held.time))
+            .filter(|it| it.sent == Some(held.time))
+            .max_by_key(|it| it.order)
             .map(|it| it.request.clone())
     }
 
@@ -251,21 +258,25 @@ impl Queue {
                 request.is_continued
             ));
             input.request.queue()?;
-            input.sent = Some(time);
+            self.sent += 1;
+            (input.sent, input.order) = (Some(time), self.sent);
+            // After the first request, so that a picture that is refused leaves no memory waiting
+            // for nothing. Before the second: no request is done without memory to fill, and a
+            // picture of more slices than there are inputs waits for its own first ones.
+            if count == 0 {
+                say_all(format_args!("picture {time} gets place {slot}"));
+                if !self.is_silent || time < 10_000 {
+                    self.video
+                        .queue_picture(slot as u32, picture.file(), picture.layout.size)?;
+                }
+                self.slots[slot].held = Some(Held {
+                    surface,
+                    _picture: picture.clone(),
+                    time,
+                    state: State::Decoding,
+                });
+            }
         }
-        // Last, so that a request that was refused leaves no picture waiting for nothing.
-        say_all(format_args!("picture {time} gets place {slot}"));
-        // Without a picture to fill, a request is never done.
-        if !self.is_silent || time < 10_000 {
-            self.video
-                .queue_picture(slot as u32, picture.file(), picture.layout.size)?;
-        }
-        self.slots[slot].held = Some(Held {
-            surface,
-            _picture: picture.clone(),
-            time,
-            state: State::Decoding,
-        });
         Ok(())
     }
 
@@ -294,7 +305,7 @@ impl Queue {
             let oldest = self
                 .inputs
                 .iter()
-                .min_by_key(|it| it.sent)
+                .min_by_key(|it| it.order)
                 .map(|it| it.request.clone());
             let oldest = oldest.ok_or(Error::other("no requests"))?;
             self.wait(&oldest, until)?;
