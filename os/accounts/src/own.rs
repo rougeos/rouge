@@ -232,23 +232,27 @@ fn with_user_as<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>)
 }
 
 /// The same for a request that derives a key from a password (sign-in,
-/// password change, repair) and for one of a person's own (ask.rs): behind a
-/// sign-out or a wipe of the account that waits for its lock
-/// (`turns::behind_hurry`).
-fn with_password_user<T>(name: &str, despite_repair: bool, caller: Option<&UnixStream>, f: impl FnOnce() -> Res<T>) -> Res<T> {
+/// password change, repair).
+fn with_password_user(name: &str, despite_repair: bool, caller: Option<&UnixStream>, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
+    let _u = lock_behind(&ul, name, caller)?;
+    with_user_locked(name, despite_repair, f)
+}
+
+/// The account's lock `ul`, behind a sign-out or a wipe of the account that
+/// waits for it (`turns::behind_hurry`).
+fn lock_behind<'a>(ul: &'a Mutex<()>, name: &str, caller: Option<&UnixStream>) -> Res<std::sync::MutexGuard<'a, ()>> {
     // Never given up here, as the lock itself is not, but for the sign-in
-    // screen and a person's own (`caller`), which wait as a check does.
+    // screen and a person's own program (`caller`), which wait as a check does.
     let end = Instant::now() + CHECK_WAIT;
     let given_up = || caller.is_some_and(|c| turns::hung_up(c.as_raw_fd()) || Instant::now() >= end);
-    let _u = slow::timed(USERS_LOCK, || {
+    slow::timed(USERS_LOCK, || {
         turns::behind_hurry(name, &given_up, || match caller {
-            Some(c) => lock_by(&ul, end, Some(c)),
+            Some(c) => lock_by(ul, end, Some(c)),
             None => Some(ul.lock().unwrap_or_else(|e| e.into_inner())),
         })
     })
-    .ok_or_else(|| turns::BUSY.to_string())?;
-    with_user_locked(name, despite_repair, f)
+    .ok_or_else(|| turns::BUSY.to_string())
 }
 
 fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>) -> Res<T> {
@@ -716,35 +720,50 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
 
 // --- what a person's own programs (ask.rs) ask of the service ---------------
 
-/// The name of the account with this user ID.
 pub(crate) fn account(uid: u32) -> Option<String> {
-    svc().snap.read().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.uid == uid).map(|r| r.user_name.clone())
+    let known = svc().snap.read().unwrap_or_else(|e| e.into_inner()).clone();
+    ask::account(&known, &svc().area, uid)
 }
 
-pub(crate) fn is_administrator(name: &str) -> Res<bool> {
-    record(name).map(|r| r.admin)
+pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
+    ask::is_administrator(&svc().area, uid, name)
 }
 
 /// `want` made of the caller's own account. Every reader's file is new before
-/// this returns, whatever it returns.
+/// this returns, whatever it returns. A call that touches no record is not in
+/// ops.log, and nothing is written for it.
 pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Change) -> ask::Said {
-    let mut said = ask::BUSY;
-    // Not begun for a caller that has gone, and not logged either.
-    if turns::hung_up(caller.as_raw_fd()) {
-        return said;
-    }
-    let _ = logged("change", name, || {
-        let r = with_password_user(name, false, Some(caller), || Ok(ask::change(&ctx(), uid, name, want)));
-        said = r.unwrap_or_else(|e| {
-            // Busy is nobody's fault: a line for each would fill the journal.
-            if e != turns::BUSY {
-                eprintln!("change {name:?}: {e}");
-            }
-            ask::not_begun(&e)
+    let (t0, started, mut begun) = (Instant::now(), util::now_ns(), false);
+    let ul = user_lock(name);
+    let said = lock_behind(&ul, name, Some(caller)).map(|_u| {
+        // What an earlier change left is finished or undone first.
+        let left = !matches!(svc().area.read_intent(name), Ok(None));
+        let said = steps::begin_request(&ctx(), name, false).map(|done| {
+            done.iter().for_each(|d| recovered(d));
+            ask::change(&ctx(), uid, name, want, || {
+                begun = true;
+                log_start("change", name, started);
+            })
         });
-        Ok(json!({}))
+        if left || begun {
+            refresh();
+        }
+        said
     });
-    let _ = hook_at("change", name, 1);
+    let said = said.flatten().unwrap_or_else(|e| {
+        // Busy is nobody's fault: a line for each would fill the journal.
+        if e != turns::BUSY {
+            eprintln!("change {name:?}: {e}");
+        }
+        ask::not_begun(&e)
+    });
+    if begun {
+        log_end("change", name, t0, started, &said.logged());
+        let _ = hook_at("change", name, 1);
+    } else {
+        // Of no request that is logged.
+        slow::taken();
+    }
     said
 }
 
@@ -1898,6 +1917,7 @@ pub fn run() {
     let listener = UnixListener::bind(SOCKET).expect("bind socket");
     std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
     eprintln!("listening on {SOCKET}");
+    let account = |uid| svc().snap.read().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.uid == uid).map(|r| r.user_name.clone());
     if let Err(e) = check::start(account, check_password) {
         // Sign-in and the rest go on without it.
         eprintln!("password check: {e}");

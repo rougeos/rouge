@@ -2111,15 +2111,15 @@ AC = {
     "AC2": ("A person's program changes their own account alone", "display name, language and keyboard, then the computer's again: the "
             "caller's file and the administrator's say so at the reply, the third person's is not written and the others' records are "
             "as they were; the same press again is refused as changed, a value that cannot be is named, a call that names an account "
-            "is none, and 8192 bytes are read and no more"),
+            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
     "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
             "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
             "and not there yet for an administrator; a record that cannot be read: its account's file gone, the administrator's "
-            "list not complete, an ordinary account's file not written; whole again after"),
+            "list not complete, an ordinary account's file not written; whole again after, and its own program answered at once"),
     "AC4": ("Only a person's own programs may ask, outside a sandbox", "an app in a sandbox as Flatpak makes one, given the socket, root, a "
             "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),
-    "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, and in the middle of the "
-            "change: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
+    "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, between the record and "
+            "the file, and before the record: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
             "done; a new file that cannot be written: done, with no old file left, and written once it can be; no file while the "
             "service is stopped"),
     "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
@@ -3384,7 +3384,7 @@ TABLE = [
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4", "B-frontend"),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
-    # What a person's own programs ask of the accounts (not measured on a runner yet).
+    # What a person's own programs ask of the accounts (110 s).
     Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 6)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).

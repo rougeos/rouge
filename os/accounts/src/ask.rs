@@ -12,12 +12,13 @@ use crate::own;
 use crate::people::REVISION_MAX;
 use crate::record::{self, Record, Res};
 use crate::steps::{self, Ctx};
+use crate::store::Area;
 use crate::turns;
 use crate::util;
 use rouge_peer::{read_message, write_message, ReadError, Slots};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
@@ -45,8 +46,6 @@ pub enum Said {
     BadRequest,
 }
 
-pub const BUSY: Said = Said::Refused("busy");
-
 impl Said {
     fn message(&self) -> String {
         let (error, parameters) = match self {
@@ -58,6 +57,15 @@ impl Said {
             Said::BadRequest => ("BadRequest", json!({})),
         };
         json!({"error": format!("{INTERFACE}.{error}"), "parameters": parameters}).to_string()
+    }
+
+    /// The end of a change that was begun, for ops.log.
+    pub fn logged(&self) -> Value {
+        match self {
+            Said::Done(_) => json!({"ok": true}),
+            Said::Refused(reason) => json!({"ok": false, "error": reason}),
+            _ => json!({"ok": false, "error": "not known whether it was done"}),
+        }
     }
 }
 
@@ -105,7 +113,11 @@ impl Change {
         let language = |l: &String| l.is_empty() || record::valid_language(l);
         let keyboard = |k: &Keyboard| match k.layout.as_str() {
             "" => k.variant.is_empty(),
-            layout => record::valid_layout(layout) && record::valid_variant(&k.variant),
+            // A variant is that of the layout in its place.
+            layout => {
+                let parts = |s: &str| s.split(',').count();
+                record::valid_layout(layout) && record::valid_variant(&k.variant) && parts(&k.variant) <= parts(layout)
+            }
         };
         if !self.display_name.as_ref().is_none_or(name) {
             Some("display_name")
@@ -158,11 +170,39 @@ fn answer(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>, change: 
     }
 }
 
+// --- who asks -----------------------------------------------------------------------
+
+/// The name of the account of the user `uid`. `known`: the records as they
+/// were last served. One that could not be read then may be readable again,
+/// and its person's file says so already.
+pub fn account(known: &[Record], area: &Area, uid: u32) -> Option<String> {
+    let name = |v: &[Record]| v.iter().find(|r| r.uid == uid).map(|r| r.user_name.clone());
+    name(known).or_else(|| match area.records() {
+        Ok(v) => name(&v),
+        Err(e) => {
+            eprintln!("the account of user {uid}: {e}");
+            None
+        }
+    })
+}
+
+/// Whether `name`, still the account of the user `uid`, is an administrator's.
+pub fn is_administrator(area: &Area, uid: u32, name: &str) -> Res<bool> {
+    match area.read_record(name) {
+        Ok(r) => Ok(r.is_some_and(|r| r.uid == uid && r.admin)),
+        Err(e) => {
+            eprintln!("whether {name:?} is an administrator: {e}");
+            Err(e)
+        }
+    }
+}
+
 // --- the change ---------------------------------------------------------------------
 
 /// `want` made of the account `name` of the user `uid`, the caller holding its
-/// lock with nothing left under way.
-pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change) -> Said {
+/// lock with nothing left under way. `begin` is called before the first thing
+/// is written, and not at all where nothing is.
+pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce()) -> Said {
     let before = match ctx.area.read_record(name) {
         Ok(Some(r)) if r.uid == uid && r.generation == want.revision => r,
         // Changed, or gone since the caller was looked up, the name perhaps
@@ -173,17 +213,24 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change) -> Said {
             return Said::Refused("failed");
         }
     };
+    let failed = |why: &str| {
+        eprintln!("change {name:?}: {why}");
+        Said::Refused("failed")
+    };
+    // Before anything is compared: what is there is not what the person has.
+    if before.provisional {
+        return failed("the display name, language and keyboard are not known before the next sign-in");
+    }
     let mut after = before.clone();
     want.put(&mut after);
     if after == before {
         return Said::Done(before.generation);
     }
-    // The display name is not known before the next sign-in, or there is no
-    // revision after this one.
-    if before.provisional || before.generation == REVISION_MAX {
-        eprintln!("change {name:?}: not with this record (provisional: {}, generation {})", before.provisional, before.generation);
-        return Said::Refused("failed");
+    if before.generation == REVISION_MAX {
+        return failed("there is no revision after this one");
     }
+    after.generation += 1;
+    begin();
     match steps::update(ctx, name, |r| want.put(r)) {
         Ok(r) => Said::Done(r.generation),
         Err(e) => {
@@ -197,7 +244,7 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change) -> Said {
             }
             match (ctx.area.read_intent(name), ctx.area.read_record(name)) {
                 (Ok(None), Ok(Some(r))) if r == before => Said::Refused("failed"),
-                (Ok(None), Ok(Some(r))) if r.generation == before.generation + 1 => Said::Done(r.generation),
+                (Ok(None), Ok(Some(r))) if r == after => Said::Done(r.generation),
                 _ => Said::NotKnown,
             }
         }
@@ -207,7 +254,7 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change) -> Said {
 /// What an error from before the change began is called here.
 pub fn not_begun(e: &str) -> Said {
     if e == turns::BUSY {
-        BUSY
+        Said::Refused("busy")
     } else if e.starts_with(steps::NEEDS_REPAIR) {
         Said::Refused("repair")
     } else {
@@ -245,7 +292,7 @@ pub fn start() -> io::Result<()> {
         let e = rouge_peer::serve(&listener, &Slots::new(PER_PERSON, TOTAL), refusal, |mut s, caller| {
             let uid = caller.uid();
             let account = caller.is_user_unsandboxed().then(|| own::account(uid)).flatten();
-            serve_one(&mut s, account.as_deref(), own::is_administrator, |s, name, asked| own::change(s, uid, name, asked));
+            serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), |s, name, asked| own::change(s, uid, name, asked));
         });
         eprintln!("accounts-ask: {e}; again in 10 s");
         std::thread::sleep(Duration::from_secs(10));
@@ -259,7 +306,6 @@ mod tests {
     use crate::steps::tests::{Bed, Imgs};
     use crate::steps::NoHook;
     use crate::store::crash;
-    use serde_json::Value;
     use std::io::{Read, Write};
     use std::time::Instant;
 
@@ -280,6 +326,13 @@ mod tests {
 
     fn asked(parameters: Value) -> Change {
         serde_json::from_value(parameters).unwrap()
+    }
+
+    /// How a change ends, and whether it was begun.
+    fn changed(ctx: &Ctx, uid: u32, name: &str, parameters: Value) -> (Said, bool) {
+        let mut begun = false;
+        let said = change(ctx, uid, name, &asked(parameters), || begun = true);
+        (said, begun)
     }
 
     #[test]
@@ -388,6 +441,9 @@ mod tests {
             (json!({"keyboard": {"layout": "ch", "variant": "f r"}}), Some("keyboard")),
             (json!({"keyboard": {"layout": "", "variant": ""}}), None),
             (json!({"keyboard": {"layout": "us,ch", "variant": ",fr"}}), None),
+            (json!({"keyboard": {"layout": "us,ch", "variant": "intl"}}), None),
+            (json!({"keyboard": {"layout": "us", "variant": ",fr"}}), Some("keyboard")),
+            (json!({"keyboard": {"layout": "us,ch", "variant": ",fr,"}}), Some("keyboard")),
         ] {
             let mut call = parameters.clone();
             call["revision"] = json!(7);
@@ -404,7 +460,13 @@ mod tests {
         let ctx = b.ctx(&images, &NoHook);
         let record = || b.area.read_record("ann").unwrap().unwrap();
         let first = record();
-        let ask = |parameters: Value| change(&ctx, first.uid, "ann", &asked(parameters));
+        let ask = |parameters: Value| {
+            let before = record().generation;
+            let (said, begun) = changed(&ctx, first.uid, "ann", parameters);
+            // Begun is what the logs have, and what everybody's files are looked at after.
+            assert_eq!(begun, record().generation != before, "{said:?}");
+            said
+        };
         let now = |r: &Record| (r.generation, r.real_name.clone(), r.language.clone(), r.layout.clone(), r.variant.clone());
         let some = |s: &str| Some(s.to_string());
 
@@ -427,17 +489,77 @@ mod tests {
         assert_eq!(record(), Record { generation: 4, real_name: "Ann M".into(), ..first.clone() });
 
         // The name is another person's by now, or nobody's.
-        let want = asked(json!({"revision": 4, "display_name": "X"}));
-        assert_eq!(change(&ctx, first.uid + 1, "ann", &want), Said::Refused("changed"));
-        assert_eq!(change(&ctx, first.uid, "ben", &want), Said::Refused("changed"));
-        // Not known what it would change, and no revision left.
+        let want = json!({"revision": 4, "display_name": "X"});
+        assert_eq!(changed(&ctx, first.uid + 1, "ann", want.clone()), (Said::Refused("changed"), false));
+        assert_eq!(changed(&ctx, first.uid, "ben", want.clone()), (Said::Refused("changed"), false));
+        // Not known what it would change, nor what is so already; and no
+        // revision left.
         b.area.write_record(&Record { provisional: true, ..record() }).unwrap();
-        assert_eq!(ask(json!({"revision": 4, "display_name": "X"})), Said::Refused("failed"));
+        for any in [want.clone(), json!({"revision": 4, "display_name": "Ann M"}), json!({"revision": 4})] {
+            assert_eq!(ask(any), Said::Refused("failed"));
+        }
         b.area.write_record(&Record { provisional: false, generation: REVISION_MAX, ..record() }).unwrap();
         assert_eq!(ask(json!({"revision": REVISION_MAX, "display_name": "X"})), Said::Refused("failed"));
         assert_eq!(record().real_name, "Ann M");
         std::fs::write(b.dir.join("accounts/users/ann.json"), "{").unwrap();
-        assert_eq!(ask(json!({"revision": 4, "display_name": "X"})), Said::Refused("failed"));
+        assert_eq!(changed(&ctx, first.uid, "ann", want), (Said::Refused("failed"), false));
+    }
+
+    /// The change is cut short, and the record that is found then has the next
+    /// revision, but is not the one that was to be written.
+    #[test]
+    fn another_record_with_the_revision_that_was_to_be_is_not_this_change() {
+        struct Meanwhile<'a>(&'a Area);
+        impl steps::Hook for Meanwhile<'_> {
+            fn at(&self, op: &str, user: &str, step: u32) -> Res<()> {
+                assert_eq!((op, step), ("update", 1));
+                let r = self.0.read_record(user)?.unwrap();
+                self.0.write_record(&Record { generation: r.generation + 1, real_name: "Another".into(), ..r })?;
+                self.0.remove_intent(user)?;
+                Err("cut short".into())
+            }
+        }
+        let b = Bed::new("ask-another");
+        b.account("ann", "pw");
+        let images = Imgs(b.disk.clone());
+        let hook = Meanwhile(&b.area);
+        let ctx = b.ctx(&images, &hook);
+        let uid = b.area.read_record("ann").unwrap().unwrap().uid;
+        assert_eq!(changed(&ctx, uid, "ann", json!({"revision": 1, "display_name": "Ann M"})), (Said::NotKnown, true));
+    }
+
+    #[test]
+    fn whose_program_it_is_and_what_they_may_is_read_from_the_records_as_they_are() {
+        let b = Bed::new("ask-who");
+        b.account("ann", "pw");
+        let ann = b.area.read_record("ann").unwrap().unwrap();
+        let path = b.dir.join("accounts/users/ann.json");
+        let whole = std::fs::read(&path).unwrap();
+        let known = [ann.clone()];
+        let name = Some("ann".to_string());
+        assert_eq!(account(&known, &b.area, ann.uid), name);
+        assert_eq!(account(&known, &b.area, ann.uid + 1), None);
+        let administrator = |uid| is_administrator(&b.area, uid, "ann");
+        assert_eq!((administrator(ann.uid), administrator(ann.uid + 1)), (Ok(true), Ok(false)));
+        assert_eq!(is_administrator(&b.area, ann.uid, "ben"), Ok(false));
+
+        // It could not be read as the records were served, and still cannot.
+        std::fs::write(&path, "{").unwrap();
+        let served = b.area.records().unwrap();
+        assert_eq!((served.len(), account(&served, &b.area, ann.uid)), (0, None));
+        assert!(administrator(ann.uid).is_err());
+        // Readable again, before they are served again.
+        std::fs::write(&path, whole).unwrap();
+        assert_eq!(account(&served, &b.area, ann.uid), name);
+        b.area.write_record(&Record { admin: false, ..ann.clone() }).unwrap();
+        assert_eq!(administrator(ann.uid), Ok(false));
+    }
+
+    #[test]
+    fn the_log_has_the_end_that_the_caller_is_told() {
+        assert_eq!(Said::Done(8).logged(), json!({"ok": true}));
+        assert_eq!(Said::Refused("failed").logged(), json!({"ok": false, "error": "failed"}));
+        assert_eq!(Said::NotKnown.logged()["ok"], false);
     }
 
     /// The change with a fault at each point where something is written: one
@@ -455,7 +577,8 @@ mod tests {
                 let ctx = b.ctx(&images, &NoHook);
                 let uid = b.area.read_record("ann").unwrap().unwrap().uid;
                 crash::ST.set(crash::State { armed: true, passing, kill_at: Some(n), ..Default::default() });
-                let said = change(&ctx, uid, "ann", &asked(json!({"revision": 1, "display_name": "Ann M"})));
+                let (said, begun) = changed(&ctx, uid, "ann", json!({"revision": 1, "display_name": "Ann M"}));
+                assert!(begun);
                 let reached = crash::ST.take().count >= n;
                 // The service's next look, with nothing failing any more.
                 steps::recover(&ctx, "ann").unwrap();

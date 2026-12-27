@@ -375,13 +375,12 @@ impl Files {
             let mut answer = body.clone();
             answer["serial"] = json!(serial);
             answer["taken"] = json!(now);
-            match put(&path, who.gid, format!("{answer}\n").as_bytes()) {
+            match replace(&path, who.gid, format!("{answer}\n").as_bytes()) {
                 Ok(()) => {
                     self.written.insert(who.uid, (body, serial, now));
                 }
-                // No file is no reading: an old one is not left to stand.
+                // No file is no reading.
                 Err(e) => {
-                    let _ = std::fs::remove_file(&path);
                     self.written.remove(&who.uid);
                     fault.get_or_insert(format!("the file for user {}: {e}", who.uid));
                 }
@@ -462,17 +461,32 @@ pub fn forget(dir: &Path, uid: u32) -> std::io::Result<()> {
 
 /// `data` at `path`, readable by `gid` alone beside the owner, in place only
 /// once it is whole.
-pub(crate) fn put(path: &Path, gid: u32, data: &[u8]) -> std::io::Result<()> {
+fn put(path: &Path, gid: u32, data: &[u8]) -> std::io::Result<()> {
     let new = path.with_extension("new");
     let _ = std::fs::remove_file(&new);
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o400).open(&new)?;
-    f.write_all(data)?;
-    // SAFETY: a descriptor we hold; the owner stays.
-    if unsafe { libc::fchown(f.as_raw_fd(), u32::MAX, gid) } != 0 {
-        return Err(std::io::Error::last_os_error());
+    let done = f.write_all(data).and_then(|()| {
+        // SAFETY: a descriptor we hold; the owner stays.
+        if unsafe { libc::fchown(f.as_raw_fd(), u32::MAX, gid) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        f.set_permissions(std::fs::Permissions::from_mode(0o440))?;
+        std::fs::rename(&new, path)
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&new);
     }
-    f.set_permissions(std::fs::Permissions::from_mode(0o440))?;
-    std::fs::rename(&new, path)
+    done
+}
+
+/// The same, and where it fails, the old file goes: it is not left to stand
+/// for what is so now.
+pub(crate) fn replace(path: &Path, gid: u32, data: &[u8]) -> Result<(), String> {
+    let Err(e) = put(path, gid, data) else { return Ok(()) };
+    match std::fs::remove_file(path) {
+        Err(kept) if kept.kind() != std::io::ErrorKind::NotFound => Err(format!("{e}; and the old one cannot be taken away: {kept}")),
+        _ => Err(e.to_string()),
+    }
 }
 
 #[cfg(test)]

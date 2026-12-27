@@ -56,18 +56,21 @@ fn list(all: &All, reader: &Record) -> Value {
 
 fn row(p: &Person, own: bool) -> Value {
     let r = &p.record;
-    // A record taken back in has no display name before the next sign-in, and
-    // cannot be changed until then.
-    let may: &[&str] = if own && !r.provisional { &["change"] } else { &[] };
     let mut v = json!({"account": r.luks_uuid, "revision": r.generation, "own": own, "name": r.user_name, "administrator": r.admin,
-                       "may": may});
-    if !r.provisional && !r.real_name.is_empty() {
-        v["display_name"] = json!(r.real_name);
-    }
+                       "may": []});
     if p.state != "unknown" {
         v["signed_in"] = json!(p.state != "inactive");
     }
+    // Of a record taken back in, these are not known before the next sign-in,
+    // and cannot be changed until then.
+    if r.provisional {
+        return v;
+    }
+    if !r.real_name.is_empty() {
+        v["display_name"] = json!(r.real_name);
+    }
     if own {
+        v["may"] = json!(["change"]);
         if let Some(language) = &r.language {
             v["language"] = json!(language);
         }
@@ -112,8 +115,7 @@ impl Files {
             if std::fs::read(&path).is_ok_and(|b| b == text.as_bytes()) {
                 continue;
             }
-            if let Err(e) = answer::put(&path, *gid, text.as_bytes()) {
-                let _ = std::fs::remove_file(&path);
+            if let Err(e) = answer::replace(&path, *gid, text.as_bytes()) {
                 faults.push(format!("{name}: {e}"));
             }
         }
@@ -193,6 +195,18 @@ mod tests {
             seen += 1;
         }
         assert_eq!(seen, 9);
+    }
+
+    /// The interface ties the three together: no display name, and nothing is
+    /// known of the other two.
+    #[test]
+    fn of_a_record_taken_back_in_nothing_is_said_that_is_not_known() {
+        let mut p = person(1000, "ann", false, "active");
+        (p.record.language, p.record.layout) = (Some("de_CH.UTF-8".into()), Some("ch".into()));
+        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true).get(k).is_some());
+        assert_eq!((said(&p), &row(&p, true)["may"]), ([true; 3], &json!(["change"])));
+        p.record.provisional = true;
+        assert_eq!((said(&p), &row(&p, true)["may"]), ([false; 3], &json!([])));
     }
 
     #[test]
@@ -292,6 +306,19 @@ mod tests {
         assert!(files.fault.is_some());
         // Tried again at the next writing.
         std::fs::remove_dir(dir.join("1001.new")).unwrap();
+        files.write(&Ok(everybody()));
+        assert_eq!((names().len(), &files.fault), (4, &None));
+
+        // It is made, but cannot be put in place, nor what is there be taken
+        // away: nothing half done is left, and both are said.
+        let ben = dir.join("1001.json");
+        std::fs::remove_file(&ben).unwrap();
+        std::fs::create_dir(&ben).unwrap();
+        files.write(&Ok(everybody()));
+        assert!(!dir.join("1001.new").exists());
+        let fault = files.fault.clone().unwrap();
+        assert!(fault.starts_with("1001.json: ") && fault.contains("the old one cannot be taken away"), "{fault}");
+        std::fs::remove_dir(&ben).unwrap();
         files.write(&Ok(everybody()));
         assert_eq!((names().len(), &files.fault), (4, &None));
 
