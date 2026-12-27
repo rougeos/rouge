@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-27T03:55Z
+updated: 2026-12-27T03:57Z
 parent: T863
 ---
 
@@ -21,7 +21,7 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 
 - [x] In a session the person's own language and keyboard are in force, and the computer's where the account has none
 - [ ] The sign-in screen uses the computer's
-- [ ] Kit has agreed how the desktop is told, and Apps what an app sees
+- [x] Kit has agreed how the desktop is told, and Apps what an app sees
 - [x] An image test signs in a person whose keyboard and language differ from the computer's
 
 ## Log
@@ -58,3 +58,6 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 - 2026-12-27T03:25Z blocked: The eighth joint branch on main; its full run is under way.
 - 2026-12-27T03:55Z unblocked
 - 2026-12-27T03:55Z On main with the eighth joint branch; the image test (G25) passes: a person's own language and keyboard reach their session, and the computer's where the account has none. Left: the sign-in screen's own keyboard seen on an image, and the apps coordinator's word on what an app sees.
+- 2026-12-27T03:57Z checked: Kit has agreed how the desktop is told, and Apps what an app sees
+- 2026-12-27T03:57Z Kit had agreed how the desktop is told; the apps coordinator agrees now with what an app sees: LANG from the session, the layout applied by the desktop, both falling back to the computer's settings, and no question per app.
+  - Left: the sign-in screen's own keyboard, seen on an image. The test does not check it, and the desktop's sign-in screen comes with its thirty-seventh build.

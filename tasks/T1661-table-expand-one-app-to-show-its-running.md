@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:12Z
+updated: 2026-12-27T04:04Z
 parent: T506
 ---
 
@@ -19,3 +19,7 @@ For example, a row with two copies expands into two indented rows with their own
 
 - [ ] A pointer can expand and collapse a group in Table with a visible disclosure. The children align under the group's first column and the remaining columns line up.
 - [ ] Keyboard and assistive technology can identify and change expansion. Collapsing a selected child keeps focus in the table. Cover the two-copy and single-copy example and document the public interface.
+
+## Log
+
+- 2026-12-27T04:04Z The owner confirmed in T506 that double-click was hard to discover. A click on the row selects it. Only the chevron toggles the group with a pointer. Indent the children and keep their numerical columns aligned.

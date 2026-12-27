@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:43Z
+updated: 2026-12-27T03:55Z
 ---
 
 ## Goal
@@ -39,3 +39,6 @@ It is not urgent: scans up to the helper's limit work today, slowly.
   - What does not change: the decoder reads the same bytes, has nothing else, and can write nowhere.
   - A file that gets shorter while it is read ends the decoder, not the helper. To be shown in the test.
   - It improves a piece that works, so it comes after the pieces that others wait for.
+- 2026-12-27T03:55Z Kit asks for one thing more in the same change (2026-12-27): the sizes of all pages at the start, so that Quick Look gives a wide page among tall ones its own room.
+  - Agreed: a request of its own, since the ordinary answer is one line of 1,024 bytes at most. The helper keeps only the last 64 KiB of what the page counter prints; for this request that limit has to go up, or the line with the number of pages is lost.
+  - The sizes come from the file, so the caller checks them as it does a page's.

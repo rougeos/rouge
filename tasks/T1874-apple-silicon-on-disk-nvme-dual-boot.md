@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T02:11Z
+updated: 2026-12-27T03:58Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Handed mac/esp-bundle (20f5f6ee91) to os-coordinator for D186 merge onto main.
 - 2026-12-27T02:11Z The start-up bundle for the Mac (20f5f6ee9) is read and accepted by the OS coordinator. It lands together with the eighth joint branch.
 - 2026-12-27T02:11Z os-coordinator (#12492) read and accepted mac/esp-bundle (20f5f6ee9) for merge onto main alongside base/joint-8. Noted T261 rule: any future change to kernel DTBs, aura, or u-boot changes bundle.bin and must be flagged in hand-over for os/files/update/steps until 1.0. T1876 is running 4096-byte virtual disk trials now.
+- 2026-12-27T03:58Z mac/esp-bundle (20f5f6ee9) landed on main in ac4e2031b (CI run 52047068637); removed merged worktree and branch. Standing by for T1876 (4096-byte sectors + given-partition rouge-install).

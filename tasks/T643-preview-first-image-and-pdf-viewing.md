@@ -5,9 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:31Z
-blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.
-waiting: the owner
+updated: 2026-12-27T04:07Z
+blocked: Kit T1118 needs to address fast zooming out and the 100% stop before the next comparison.
 parent: T103
 preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 ---
@@ -63,6 +62,9 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-26T13:31Z agent, iteration 7: Try View a small image, zoom out and check whether the picture stays centered. Then open the large image, zoom in, pan and press ⌘0 while it’s still gliding. Watch how the scrollbars resize.
   - The View menu now has Zoom In (⌘+), Zoom Out (⌘−), Actual Size (⌘1) and Zoom to Fit (⌘0). Linux and Mac motion trials passed. A real trackpad pinch is still unverified.
   - Do you still see any drift or jump?
+- 2026-12-27T04:06Z owner: - Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
+  - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.
+- 2026-12-27T04:07Z agent, state: I’ll keep the rapid zoom-out bug open. The image needs to stay visible throughout the gesture. I’ll work with Kit on a stop at 100% that takes a little more movement to leave.
 
 ## Done when
 
@@ -161,3 +163,8 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-26T13:31Z preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 - 2026-12-26T13:31Z Checked the corrected module against the local candidate and drew the four examples at both scales. The View menu has four zoom actions, using the same commands as the toolbar. The checkmark on Zoom to Fit takes the shortcut column. Command-0 is still registered. Physical input awaits the owner.
 - 2026-12-26T13:31Z blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.
+- 2026-12-27T04:07Z unblocked: The owner reproduced a problem on the trackpad.
+- 2026-12-27T04:07Z Owner, 2026-12-27 UTC in T643
+  - “- Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
+  - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.”
+- 2026-12-27T04:07Z blocked: Kit T1118 needs to address fast zooming out and the 100% stop before the next comparison.
