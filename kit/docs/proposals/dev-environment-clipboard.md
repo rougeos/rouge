@@ -106,7 +106,6 @@ VS Code can hand on is limited by what the desktop gives VS Code: only right aft
 - **The desktop's clipboard protocol, given to environments by name.** Every program in one could then read each copy, at
   any time, with no press and no window.
 - **Only the person's own copy and paste.** Safest, but `"+y` in an editor and every script that copies would fail.
-
 - **A question for each environment, or a yes without asking.** The page recommended the question. The owner chose never.
 
 ## Still open: an editor that puts back its own copy
