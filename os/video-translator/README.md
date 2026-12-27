@@ -5,9 +5,9 @@ reached another way: through the kernel's stateless V4L2 interface, with one req
 This library stands between the two. It is a VA-API driver: a player loads it through libva, and
 it hands each picture to the kernel's decoder.
 
-**State:** in work. HEVC, Main and Main 10, plays through the driver on the kernel's virtual
-decoder, which checks the way through and the parameters but decodes nothing. It has not yet
-played on a machine with a real decoder of this kind.
+**State:** in work. 8-bit HEVC (Main) goes through the driver into the kernel's virtual decoder,
+which checks the way through and the parameters but decodes nothing. Main 10 is written and has not
+played anywhere yet: the virtual decoder has no 10-bit layout. No real decoder has been tried.
 
 ## Rules
 
@@ -97,7 +97,8 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - `tests/virtual-decoder FORMAT FOLDER`: generated films through this library and through
   GStreamer, into the kernel's virtual decoder (`visl`), which traces each control that it gets.
   Both programs must have meant the same (`tests/compare-traces`). Then mpv plays a film, and a
-  decoder that stops answering must not hold up the player or a second film. It installs packages and loads kernel modules: only for a machine that is thrown away. The workflow
+  decoder that stops answering must not hold up the player or a second film. It installs packages
+  and loads kernel modules: only for a machine that is thrown away. The workflow
   `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
