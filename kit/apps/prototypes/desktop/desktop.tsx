@@ -142,6 +142,8 @@ export interface DesktopProps {
   /** Previews only: false draws no windows, for a preview that shows only the bar (a strip of
    *  the screen's top, T313); the bar keeps the focused app's menus. */
   readonly hasWindows?: boolean;
+  /** With the black bar: the system menu in place of the asterisk that opens nothing (T1902). */
+  readonly systemMenu?: ReactNode;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
@@ -644,7 +646,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, systemMenu, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
@@ -707,7 +709,7 @@ export const Desktop: FC<DesktopProps> = props => {
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
-          {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
+          {isBlack ? systemMenu ?? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
           {focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{NAME[focused]}</Text></AppName>
