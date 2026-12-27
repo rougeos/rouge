@@ -118,6 +118,10 @@ MEMINFO = "/proc/meminfo"
 CMDLINE = "/proc/cmdline"
 # The computer's PCI devices: a folder each, with its class and its numbers.
 PCI = "/sys/bus/pci/devices"
+# Nvidia's driver supports the cards numbered from here up, and no older one.
+# The build compares this with the list in the driver's own package
+# (os/elements/nvidia/userspace.bst).
+NVIDIA_FIRST = 0x1E00
 # bootc's command for the images in this system's own store. An installer's
 # stick can hold a second system there (task T1759, os/tools/make-stick).
 STORE = ("internals", "cfs", "--no-upgrade", "--repo", "/sysroot/composefs", "oci")
@@ -1838,7 +1842,7 @@ def nvidia_card():
         except (OSError, ValueError):
             unread.append(d)
             continue
-        if card is None and kind >> 16 == 0x03 and vendor == 0x10DE and number >= 0x1E00:
+        if card is None and kind >> 16 == 0x03 and vendor == 0x10DE and number >= NVIDIA_FIRST:
             card = f"{number:04X}"
     if unread:
         journal(f"not readable, looking for the graphics cards: {', '.join(unread)}")

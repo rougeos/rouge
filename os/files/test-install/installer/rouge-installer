@@ -117,7 +117,9 @@ def system_for_here():
     should hold that one and does not is refused later, never passed over."""
     with open(FOLLOW_FILE) as f:
         names = dict(line.split() for line in f)
-    stored = "nvidia" if "nvidia" in names and ri.nvidia_card() else None
+    card = ri.nvidia_card()
+    stored = "nvidia" if card and "nvidia" in names else None
+    ri.journal(f"a graphics card of Nvidia's driver: {card or 'none'}; the system to install: {stored or 'standard'}")
     return stored, ri.check_ref(names[stored or "standard"])
 
 

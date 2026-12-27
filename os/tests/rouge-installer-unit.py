@@ -102,6 +102,25 @@ s.FOLLOW_FILE = os.path.join(tmp, "follow")
 with open(s.FOLLOW_FILE, "w") as f:
     f.write("standard ghcr.io/x/y:z\n")
 
+# Which system: by the card, and only one that the image's file names.
+kept, said = (ri.nvidia_card, ri.journal), []
+ri.journal = said.append
+for what, lines, card, want in (
+        ("the standard one without such a card", "standard a.b/c:d\nnvidia a.b/n:d\n", None, (None, "a.b/c:d")),
+        ("Nvidia's with one", "standard a.b/c:d\nnvidia a.b/n:d\n", "2684", ("nvidia", "a.b/n:d")),
+        ("the only one there is", "standard a.b/c:d\n", "2684", (None, "a.b/c:d"))):
+    with open(s.FOLLOW_FILE, "w") as f:
+        f.write(lines)
+    ri.nvidia_card = lambda card=card: card
+    said.clear()
+    got = s.system_for_here()
+    check(f"the system: {what}", got == want and len(said) == 1 and (card or "none") in said[0]
+          and (want[0] or "standard") in said[0], (got, said))
+ri.nvidia_card, ri.journal = kept
+ri.nvidia_card = lambda: None
+with open(s.FOLLOW_FILE, "w") as f:
+    f.write("standard ghcr.io/x/y:z\n")
+
 # The child: a stand-in that says what it was told and follows orders in files.
 CHILD = """
 import json, os, sys, time

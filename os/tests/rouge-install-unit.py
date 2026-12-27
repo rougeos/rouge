@@ -1973,15 +1973,28 @@ with tempfile.TemporaryDirectory() as d:
     said = []
     ri.PCI, ri.journal = os.path.join(d, "pci"), said.append
     check("no list of devices: no card, and it is said", ri.nvidia_card() is None and len(said) == 1, said)
-    for n, facts_ in enumerate((None, ("0x030000", "0x10de", "0x2684"))):
-        os.makedirs(f"{ri.PCI}/0000:0{n}:00.0")
-        for name, value in zip(("class", "vendor", "device"), facts_ or ()):
-            with open(f"{ri.PCI}/0000:0{n}:00.0/{name}", "w") as f:
-                f.write(value + "\n")
-    said.clear()
-    check("a device that cannot be read does not hide the card after it", ri.nvidia_card() == "2684" and len(said) == 1
-          and "0000:00:00.0" in said[0], said)
-    ri.CMDLINE, ri.sh, ri.PCI, ri.journal = kept
+    INTEL, OLD, NEW = ("0x030000", "0x8086", "0x9a49"), ("0x030000", "0x10de", "0x1df6"), ("0x030000", "0x10de", "0x1e02")
+    for what, devices, want in (
+            ("no graphics card", [("0x010802", "0x144d", "0xa80a")], None), ("Intel's", [INTEL], None),
+            ("an old one of Nvidia's", [OLD], None), ("the first that the driver supports", [NEW], "1E02"),
+            ("a laptop's second one", [INTEL, ("0x030200", "0x10de", "0x2820")], "2820"),
+            ("an old and a new one", [OLD, NEW], "1E02"),
+            ("the sound of a new one alone", [("0x040300", "0x10de", "0x22ba")], None),
+            ("a new one after a device that cannot be read", [None, NEW], "1E02"),
+            ("a number that is none", [("0x030000", "0x10de", "?")], None)):
+        shutil.rmtree(ri.PCI, ignore_errors=True)
+        said.clear()
+        for n, values in enumerate(devices):
+            os.makedirs(f"{ri.PCI}/0000:0{n}:00.0")
+            for name, value in zip(("class", "vendor", "device"), values or ()):
+                with open(f"{ri.PCI}/0000:0{n}:00.0/{name}", "w") as f:
+                    f.write(value + "\n")
+        got = ri.nvidia_card()
+        check(f"the graphics card: {what}", got == want and len(said) == (None in devices or "?" in str(devices)), (got, said))
+with open(os.path.join(here, "..", "elements", "nvidia", "userspace.bst")) as f:
+    first = re.findall(r"^ *first=([0-9A-F]{4})$", f.read(), re.M)
+check("the build compares the driver's list with this rule", first == [f"{ri.NVIDIA_FIRST:04X}"], first)
+ri.CMDLINE, ri.sh, ri.PCI, ri.journal = kept
 
 with tempfile.TemporaryDirectory() as d:
     signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")
