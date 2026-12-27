@@ -175,9 +175,9 @@ the edge (Q167), one of the two has to give way.
 ## 6. How it is built
 
 **The windows out of sight.** Some functions of the compositor want every window there is, and others
-only what is in sight. T985 gave the two questions two names. But 55 functions in 17 files still go
-through the library's list directly (R, main of 2026-12-26), and each has to be read and given one of the
-two.
+only what is in sight. T985 gave the two questions two names. But 52 functions in 17 files still went
+through the library's list directly (R, main of 2026-12-26), and each had to be read and given one of the
+two: that is piece 1 of section 9.
 
 The library's list, its `Space`, then holds only what is in sight. Each desktop out of sight has a `Space`
 of its own, which keeps its windows' places and their order. Taking a window out of the first one tells
@@ -323,6 +323,7 @@ fingers feel.
 ## 10. Questions for the owner
 
 Held for now: none has been asked. The first goes together with T985's question on the menu bar.
+The first build has my picks for questions 2 and 5. Question 2 is asked once the owner has used it.
 
 1. **With several screens: does each have its own desktops, or do all screens change together?**
    My pick: each its own. On macOS one setting decides this and, by users' reports (U, [17]), whether
