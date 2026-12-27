@@ -45,6 +45,8 @@ how often goes by the number of hand-overs.
 `./run.sh --motion` reads what a window costs as it comes and as it goes (`motion.txt`, T1116), over
 one that draws at every refresh and two still ones. Held halfway in and halfway out, against the
 window at rest, by turns; then twelve times at its own pace, against as long with nothing coming or
-going: the slowest picture of each time, and the refreshes at 120 Hz that got none.
+going: the slowest picture of each time, and the refreshes at 120 Hz that got none. Each turn says
+where the windows are and how many blurs a picture has, and leaves a picture of itself: two turns of
+one name are to be the same scene. Where one is not what it says, the report says `NOT AS MEANT`.
 
 The last scene of the first reads what the trial's own telling of the fence costs, with and without.

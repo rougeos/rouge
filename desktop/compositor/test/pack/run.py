@@ -424,16 +424,34 @@ def motion(scene, kind, seconds, clocks):
     def goes():
         said(d.apps[k]("unmap"), "the window goes")
 
-    def comes():
+    def ready():
+        """All but its picture: that comes when it is drawn. A press asked for it, as when the person
+        opens an app: else it comes behind the window in front."""
         said(d.apps[k]("remap bare"), "the window comes")
+        said(d.apps[k](f"activate {asked(d.ctl, cmd='test_token')['token']}"), "its token")
+
+    def comes():
+        ready()
         d.once(k)
+
+    def in_front():
+        """Whether it is, whole, where it was first."""
+        last = [w for w in asked(d.ctl, cmd="windows")["windows"] if w["mapped"]][-1]
+        return (last["x"], last["y"], last["width"], last["height"], last["id"]) == place
 
     def turn(name):
         got = {w: [round(x["strength"], 2) for x in on_way(w)["windows"]] for w in HELD}
         # Else the turn is not of what it says it is.
-        if any(bool(got[w]) != (w == name) or any(not 0.2 < x < 0.8 for x in got[w]) for w in HELD):
-            say(f"  THE WINDOW IS NOT AS MEANT IN THE TURN BELOW: {got}")
+        if any(bool(got[w]) != (w == name) or any(not 0.2 < x < 0.8 for x in got[w]) for w in HELD) or in_front() != (name != "leaving"):
+            say(f"  THE WINDOW IS NOT AS MEANT IN THE TURN BELOW: {got}, in front: {in_front()}")
+        blurs = lambda: asked(d.ctl, cmd="material")["stats"]["blurs"]
+        b0, f0 = blurs(), asked(d.ctl, cmd="frames")["frames"]["drawn"]
         run = watch(d, seconds)
+        # What the turn drew, so that two turns that should be the same are seen to be.
+        run["blurs"] = (blurs() - b0) / max(1, asked(d.ctl, cmd="frames")["frames"]["drawn"] - f0)
+        run["places"] = [(w["x"], w["y"], w["width"], w["height"]) for w in asked(d.ctl, cmd="windows")["windows"] if w["mapped"]]
+        with open(os.path.join(OUT, f"{scene[0]}-turn{len(runs) + 1}-{name.replace(' ', '-')}.png"), "wb") as f:
+            f.write(hc.ask(d.ctl, {"cmd": "picture"}, timeout=60)["png"])
         asked(d.ctl, cmd="card_times", mode="one")
         time.sleep(3)
         times = asked(d.ctl, cmd="card_times", mode="off")["times"]
@@ -443,7 +461,7 @@ def motion(scene, kind, seconds, clocks):
         c = times["card"]["one"]
         run.update(turn=name, held=got, card=c)
         card = "  ".join(f"{c[x]:6.2f}" for x in ("median", "p95", "p99", "max")) if c else f"not told ({times['why']})"
-        say(f"  held: {name}, {len(run['passes'])} passes")
+        say(f"  held: {name}, {len(run['passes'])} passes, {run['blurs']:.1f} blurs in each; the windows, back to front, at {run['places']}")
         say(f"    the pass, the compositor's own  {four(p['ms'] for p in run['passes'])}   CPU ms a pass {run['cpu_ms'] / len(run['passes']):.2f}")
         say(f"    to the card's fence             {four(p['whole'] for p in run['passes'])}")
         say(f"    the desktop's work on the card  {card}")
@@ -465,6 +483,7 @@ def motion(scene, kind, seconds, clocks):
     try:
         k = d.comer()
         time.sleep(1)
+        place = next((w["x"], w["y"], w["width"], w["height"], w["id"]) for w in reversed(asked(d.ctl, cmd="windows")["windows"]) if w["mapped"])
         say(f"\n== {scene[0]}: a window that comes and goes; ms, the 50th, 95th, 99th of 100 and the longest")
         runs = []
         for name in ("at rest", "entering", "leaving", "leaving", "entering", "at rest"):
@@ -484,10 +503,14 @@ def motion(scene, kind, seconds, clocks):
                     time.sleep(1)
         took = {"comes": [], "goes": [], "nothing": []}
         was = {w: on_way(w) for w in HELD}
+        behind = 0
         for _ in range(12):
-            for name, what in (("goes", goes), ("comes", comes), ("nothing", lambda: None)):
+            for name, what in (("goes", goes), ("comes", lambda: d.once(k)), ("nothing", lambda: None)):
+                if name == "comes":
+                    ready()
                 took[name].append(after(what))
                 time.sleep(0.3)
+            behind += not in_front()
         now = {w: on_way(w) for w in HELD}
         entered = now["entering"]["stats"]["entered"] - was["entering"]["stats"]["entered"]
         left = now["leaving"]["window_stats"]["made"] - was["leaving"]["window_stats"]["made"]
@@ -496,8 +519,8 @@ def motion(scene, kind, seconds, clocks):
         d.close()
     runs[0]["told"] = run["told"]
     say("  at its own pace, 12 times: the slowest picture of each time; refreshes at 120 Hz with no picture, of all")
-    if (entered, left) != (12, 12):
-        say(f"  THE WINDOW DID NOT COME AND GO AS MEANT: {entered} entrances and {left} exits seen, of 12")
+    if (entered, left, behind) != (12, 12, 0):
+        say(f"  THE WINDOW DID NOT COME AND GO AS MEANT: {entered} entrances and {left} exits seen, of 12; not in front after {behind}")
     for name, all_ in took.items():
         pictures = sum(x["passes"] for x in all_)
         say(f"    {name:8} the pass {four(x['ms'] for x in all_)}   to the fence {four(x['whole'] for x in all_)}   without {sum(x['missed'] for x in all_)} of {pictures + sum(x['missed'] for x in all_)}")
