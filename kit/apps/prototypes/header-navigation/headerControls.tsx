@@ -131,7 +131,7 @@ export const HeaderControls: FC<HeaderControlsProps> = props => {
       </Section>
       <Section title="Between the Toolbar's Buttons">
         <PointsRow label="Between the toolbar's buttons" value={spacing.buttonGap} min={2} max={12} testID={`${testID}-gap`} onChange={(buttonGap) => onSpacing({ ...spacing, buttonGap })} />
-        <Note>Files has 10 today.</Note>
+        <Note>For every toolbar, Files included. They have 10 today.</Note>
       </Section>
       <Section title="Top and Bottom of the Panel">
         <PointsRow label="Top and bottom of the panel" value={spacing.panelInset} min={8} max={48} testID={`${testID}-inset`} onChange={(panelInset) => onSpacing({ ...spacing, panelInset })} />

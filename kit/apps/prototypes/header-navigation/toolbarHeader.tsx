@@ -117,7 +117,7 @@ const Title = tiwi(Row)`
   text-xs
   font-semibold
   text-primary
-  inactive:text-tertiary
+  inactive:text-secondary
 `;
 
 // At most as wide as Files' own.

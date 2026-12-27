@@ -518,8 +518,7 @@ impl Comp {
         let under = self.window_at(at);
         let keyed = keyboard.current_focus().and_then(|f| self.window_of(&f));
         let full: Vec<Window> = self
-            .space
-            .elements()
+            .windows_in_sight()
             .chain(self.unmapped.iter())
             .filter(|o| matches!(mode_of(o), Mode::Fullscreen { .. }))
             .cloned()
@@ -781,7 +780,7 @@ impl Comp {
     /// sent only when the size or states it carries change.
     pub fn mode_refit(&mut self) -> Vec<ToplevelSurface> {
         let mut sent = Vec::new();
-        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).filter(|w| mode_of(w) != Mode::Normal).cloned().collect();
+        let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).filter(|w| mode_of(w) != Mode::Normal).cloned().collect();
         for w in windows {
             let Some(tl) = w.toplevel().cloned() else { continue };
             self.mode_set_pending(&w, &tl, None);
@@ -860,18 +859,18 @@ impl Comp {
 
     /// Whether `w` is on the screen and over the whole of it, wherever in the stack (scanout.rs).
     pub fn still_fullscreen(&self, w: &Window) -> bool {
-        matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.elements().any(|e| e == w)
+        matches!(mode_of(w), Mode::Fullscreen { .. }) && self.windows_in_sight().any(|e| e == w)
     }
 
     /// The fullscreen window that is in front, or under the dialog in front.
     pub fn front_fullscreen(&self, screen: ScreenId) -> Option<Window> {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
         // (Asked at every pass: without one full screen there is no window to place.)
-        if !self.windows().any(is_full) {
+        if !self.windows_in_sight().any(is_full) {
             return None;
         }
-        // Of every window: asked outside a pass too.
-        let front = self.windows().rev().find(|w| self.window_screen(w) == screen)?;
+        // Not of a pass's windows: asked outside one too.
+        let front = self.windows_in_sight().rev().find(|w| self.window_screen(w) == screen)?;
         if is_full(front) {
             return Some(front.clone());
         }

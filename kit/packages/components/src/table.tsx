@@ -13,8 +13,8 @@
 // descending; the indicator is a chevron at the column's end, up for ascending.
 // Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 14 pt text (the control scale);
 // cell text 8 pt inside the selection, as AppKit's; header titles 12 pt (the smallest of our
-// ladder); the selection's look as the sidebar's (`fill` by default, `accent` the macOS look),
-// both put to the owner in compare entries, as are alternating rows and the row height.
+// ladder); the selection's look `accent` by default, as macOS draws it (owner, 2026-12-23), where a
+// sidebar's is `fill`; alternating rows and the row height were put to the owner in compare entries.
 //
 // Its edges (owner, 2026-12-18, T126: "the table should go all the way to the top and not have
 // margin"): a table fills its area with no outer margin. Its header runs edge to edge, the 10 pt
@@ -82,8 +82,9 @@
 // it takes no ink, and keeps its colors on a selected row. It comes as decoded pixels
 // (`decodedImage`), drawn by the frame that is given them: the icon stays until then, and there is
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
-// picture that arrives sends its own row's record and no other. A corner or a hairline is the
-// owner's to choose (`pictureLook`, for the compare entry); the default has neither.
+// picture that arrives sends its own row's record and no other. It has a small corner and a hairline,
+// at its own shape (owner, 2026-12-23: "yes for the outlined look for images"): the core gives both to
+// the fitted picture where the box is set by classes alone, so `Picture` takes no size of its own.
 //
 // Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
 // dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
@@ -148,9 +149,6 @@ export interface TableColumn<T> {
    *  picture up, make none here. To show one that has arrived, render the table again; the same
    *  object for the same picture keeps the row as it is, and another object replaces it. */
   readonly picture?: (row: T) => DecodedImage | undefined;
-  /** For the canvas's compare entry only, until the owner has chosen: how the picture's edge is
-   *  drawn. */
-  readonly pictureLook?: PictureLook;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -160,8 +158,6 @@ export interface TableColumn<T> {
   /** The widest a drag makes it. Default: as wide as the table leaves room for. */
   readonly maxWidth?: number;
 }
-
-export type PictureLook = "plain" | "rounded" | "outlined";
 
 export type SortDirection = "ascending" | "descending";
 
@@ -183,8 +179,11 @@ export interface TableEdit {
   readonly text: string;
   /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
   readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** The draft cannot be used: the field's border says so. The words are the app's. */
-  readonly isInvalid?: boolean;
+  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
+   *  drawn under it, over the rows below, and said by assistive technology; nothing moves. It stays
+   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
+   *  can be used. */
+  readonly error?: Text;
   readonly onChange?: (text: string) => void;
   /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
    *  none; while it gives it, the field keeps its draft, its caret and the focus. */
@@ -251,6 +250,10 @@ const TITLE_CHROME = { text: 32, numeric: 36 } as const;
 // The rows' inset above the first and below the last, in points: the Scroller's `py-2`, which
 // must say the same.
 const ROW_INSET = 8;
+// The table's key while a cell is edited, one its field takes first. A press focuses what takes keys:
+// with none, the press that ends the edit would leave nothing focused for a frame, and the selection
+// gray in it.
+const EDITING_KEYS = ["Escape"];
 
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
@@ -288,9 +291,9 @@ export interface TableProps<T> {
   readonly rowHeight?: number;
   /** A faint band on every other row. */
   readonly isAlternating?: boolean;
-  /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
-   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
-   *  by contrast); `tint` (selection-look.ts).
+  /** `accent` (default, every list's): the accent while the table has the focus, as macOS draws it,
+   *  under the accent's ink (`accent-ink`, chosen by contrast), and a neutral fill without it.
+   *  `fill`: the neutral fill, focused or not (the sidebar's default); `tint` (selection-look.ts).
    *  A SelectionLookContext above sets it for every table inside. */
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
@@ -425,7 +428,6 @@ const HeaderCell = tiwi.view`
   min-w-0
   text-secondary
   active:bg-fill-2
-  inactive:text-tertiary
 
   ${{
     start: {
@@ -512,18 +514,9 @@ const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
-
-  ${{
-    look: {
-      plain: "",
-      rounded: "rounded-[3px]",
-      outlined: `
-        rounded-[3px]
-        border-hairline
-        border-line-2
-      `,
-    },
-  }}
+  rounded-[3px]
+  border-hairline
+  border-line-2
 `;
 
 // The last header cell's 1 pt, where the others give theirs to the separator after them.
@@ -561,7 +554,7 @@ const EmptyLayout = tiwi.view`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Around the rows, whose scroll view fills the room.
@@ -636,7 +629,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      off: "text-tertiary",
+      off: "opacity-disabled",
       f1: `
         rounded-md
         bg-fill-3
@@ -732,14 +725,17 @@ const Cell = tiwi.view`
   px-2
 `;
 
-// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
+// The icon's 16 pt box before the first cell's text. It begins where a cell's text does, and so
+// under the start of its heading, and not centered in 22 pt as the list's and the sidebar's, which
+// have no heading (owner, T1133: "in the Name column, it doesn't really look aligned with the
+// icons"; T1671). A picture is fitted in the same box.
 const CellIcon = tiwi.view`
-  w-[22px]
+  w-4
   h-full
   shrink-0
   items-center
   justify-center
-  me-1
+  me-2
 
   ${{
     ink: {
@@ -797,7 +793,7 @@ const CellNumber = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`, emptyContent,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
@@ -822,8 +818,8 @@ export function Table<T>(props: TableProps<T>) {
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
-  // An edit of a row and a column that are here. The table looks as focused while it lasts: the focus
-  // is in it, and the selection must not change color.
+  // An edit of a row and a column that are here. The table looks as focused from the frame that opens
+  // it, before the field has the focus.
   const editIndex = useMemo(() => (edit ? order.indexOf(edit.row) : -1), [order, edit?.row]);
   const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
   const isEditing = useRef(false);
@@ -893,10 +889,20 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
+  // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
+  const [isEditAway, setEditAway] = useState(false);
+  const editAt = useRef(editIndex);
+  editAt.current = editIndex;
+  const lookForEdit = useCallback(() => {
+    const at = editAt.current, r = range.current;
+    setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
+  }, []);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
+    lookForEdit();
   }, [reportInView]);
+  useLayoutEffect(lookForEdit, [editIndex]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1105,7 +1111,7 @@ export function Table<T>(props: TableProps<T>) {
                     {i === 0 && iconOf ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {pictureOf ? when(v.hasNoPicture, icon) : icon}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                       </CellIcon>
                     ) : undefined}
                     {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
@@ -1129,7 +1135,8 @@ export function Table<T>(props: TableProps<T>) {
           label={editing.label}
           text={editing.text}
           initialSelection={editing.initialSelection}
-          isInvalid={editing.isInvalid}
+          error={editing.error}
+          isAway={isEditAway}
           isPreview={!!forced.forceState?.includes("focus")}
           metrics={m}
           height={rowHeight - 4}
@@ -1164,10 +1171,12 @@ export function Table<T>(props: TableProps<T>) {
       forceState={forced.forceState}
       // While a cell is edited its field has the keys: a letter typed there selects no row. The same
       // for the controls of an empty table: it would take their Space.
-      keys={editing || hasEmptyContent ? undefined : SELECTABLE_KEYS}
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
-      onFocus={() => s.setFocused(true)}
-      onBlur={() => s.setFocused(false)}
+      // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
+      // press takes it to another row, the table never was without it, and the selection keeps its
+      // color in every frame.
+      onFocusWithin={s.setFocused}
     >
       <Header role="row" testID={`${testID}-header`}>
         {cols.map((c, i) => {

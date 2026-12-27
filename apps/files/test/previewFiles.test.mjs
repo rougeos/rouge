@@ -121,12 +121,56 @@ test("a pending refresh can keep the snapshot without stranding a thumbnail or Q
   assert.equal(entry(), selected);
 });
 
+test("aborted thumbnail retries settle while a shared refresh is still reading", async t => {
+  const { cache, path, entry, refresh, signal, files } = await fixture(t);
+  const selected = entry();
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const read = fs.promises.readdir;
+  t.mock.method(fs.promises, "readdir", async (...args) => {
+    const entries = await read(...args);
+    started.resolve();
+    await release.promise;
+    return entries;
+  });
+  syncBuiltinESMExports();
+
+  const busy = refresh("note");
+  const leaving = Array.from({ length: 24 }, () => new AbortController());
+  const replies = [];
+  const settled = [];
+  try {
+    await started.promise;
+    const readers = [...leaving.map(cancel => cancel.signal), signal];
+    for (const [index, reader] of readers.entries()) {
+      const stale = await cache.readThumbnail(path, selected, reader, () => assert.fail("decode during refresh"));
+      assert.equal(stale.kind, "staleListing");
+      settled.push(stale.sameListing.then(same => { replies[index] = same; }));
+    }
+    for (const cancel of leaving) cancel.abort();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(replies, leaving.map(() => false));
+    assert.equal(files.length, 0);
+  } finally {
+    release.resolve();
+    await busy;
+  }
+  await Promise.all(settled);
+  assert.deepEqual(replies, [...leaving.map(() => false), true]);
+  assert.equal(entry(), selected);
+  assert.equal(await cache.readThumbnail(path, selected, signal, async () => 42), 42);
+});
+
 test("a known same-name replacement or ambiguous change retires the affected rows", async t => {
   const { cache, path, dir, entry, refresh, signal } = await fixture(t);
   const old = entry(), proof = entry(pdf), note = entry("note");
   await writeFile(join(dir, "new"), "new");
   await rename(join(dir, "new"), join(dir, photo));
+  const busy = refresh("note");
+  const stale = await cache.readThumbnail(path, old, signal, () => assert.fail("decode during refresh"));
   await refresh(photo);
+  await busy;
+  assert.equal(await stale.sameListing, false);
   assert.notEqual(entry(), old);
   assert.equal(entry(pdf), proof);
   await assert.rejects(cache.openForQuickLook(path, old, signal), { code: "ESTALE" });

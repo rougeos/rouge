@@ -127,7 +127,7 @@ const Rest = tiwi.view`
 
 const Stamp = tiwi.text`
   self-center
-  text-tertiary
+  text-secondary
   pt-2
   pb-1
 `;
@@ -272,7 +272,7 @@ const Empty = tiwi.view`
 `;
 
 const EmptyText = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Unified: the content runs to the window's top. The window frame keeps its bar (the window's
@@ -323,7 +323,7 @@ const HeaderTitle = tiwi.text`
   text-primary
   truncate
   min-w-0
-  inactive:text-tertiary
+  inactive:text-secondary
 `;
 
 //
@@ -428,7 +428,7 @@ export const Messages: FC<MessagesProps> = props => {
   // New Message is not built yet: the button is there, and does nothing (the entry's note).
   const compose = <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />;
   const toolbar = headerSpacing ? (
-    <ToolbarHeader title={person} leading={compose} actions={HEADER_ACTIONS} buttonGap={headerSpacing.buttonGap} testID={`${testID}-header`}
+    <ToolbarHeader title={person} leading={compose} actions={open == null ? [] : HEADER_ACTIONS} buttonGap={headerSpacing.buttonGap} testID={`${testID}-header`}
       search={{ label: strings.search, placeholder: strings.search, value: search, onChange: setSearch }} />
   ) : isUnified ? <view role="none" /> : (
     <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>

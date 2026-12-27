@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T08:47Z
+updated: 2026-12-26T16:07Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - The app's own second render came 114 ms after its first, where 40 are asked for. So the machine was late at each step.
   - Seen once. To be counted with the others in this review, and the rule widened only with an argument.
 - 2026-12-25T08:47Z For the review: the compositor's frame-time check (T586) knows a machine loaded by other programs, and not one that is slow by itself. On 2026-12-25 it failed on such a runner, 5.37 ms where 5.0 is allowed, with four free cores and no waiting (51750804543); the same code takes 1.1 ms elsewhere. The framework's canvas check measures the runner's own speed first; the same could be done here.
+- 2026-12-26T16:07Z For this review, from T1714: without a graphics card a blurred entrance of a panel of 640 by 300 points takes 58 ms a frame at scale 1 and 227 ms at scale 2 on a hosted runner, so it has room for a few frames only.
+  - To measure first: a notice, which is much smaller. To weigh then: whether the software painter leaves the blur out of an entrance and only fades and scales.

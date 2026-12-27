@@ -20,6 +20,10 @@
 // strategy is good. Ship it."). Under reduced motion the renderer drops the blur and keeps a short
 // fade.
 //
+// It leaves in 0.25 s, as long as it takes to come, where the standard's exit is 0.2 s (D229): a
+// written exception (T1596). The two layers cross, and with the shorter exit the more opaque of them
+// would fall under half (to 0.44 by calculation, against 0.50) before the new one is there.
+//
 // A text longer than the room it is given ends in an ellipsis, with no class from its author: the
 // box, its layer and the text shrink (T547, found with a page's long title in a header, T545), so
 // both layers of a change are cut to the box. An element does not shrink below its own size.

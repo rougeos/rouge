@@ -72,7 +72,7 @@ const End = tiwi(Row)`
 
 const Chevron = tiwi.view`
   shrink-0
-  text-tertiary
+  text-secondary
 `;
 
 //

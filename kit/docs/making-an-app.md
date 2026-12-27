@@ -149,7 +149,7 @@ Everything comes from the app's `package.json`. Beside what the app has already 
 | --- | --- |
 | `summary` | One line that says what the app does: `"Browse folders in Home"`. |
 | `description` | A few sentences about the app, on one line: the text of its page in a store. |
-| `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. |
+| `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. For one of our own apps it is a copy of its drawing in [design/app-icons/](../design/app-icons.md), where it is changed. |
 
 What the folder holds is in the proposal's
 [section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).

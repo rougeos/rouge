@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T23:21Z
+updated: 2026-12-26T12:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,23 +22,23 @@ The answer to the sign-out is still read when it comes, for a failure is said th
 
 ## Choice
 
-Locking and signing in: do these five choices suit you?
+Thank you: four of the five are settled. You asked what else is possible for a second person while the first one's screen is locked.
 
-The look is the one you settled. These are about how it behaves. Each has my pick first; you can take all five at once, or name the ones to change.
+Here are the ways we see. In all of them the first person's things stay private.
 
-Locking by itself. My pick: after 10 minutes without a touch, with the screen dimming 15 seconds before, and each person can change the time or turn it off. An app that keeps the screen on, for a film, also keeps it from locking; the menu bar shows which one, and you can stop it there. The other ways: only when you ask or when the computer sleeps, or only on battery.
+As on a Mac: the lock screen also shows the other people. Marie picks her name and signs in to a desktop of her own, and yours stays locked behind it with your apps still open. It is the most comfortable way, and the most work: two desktops share one screen, the sound, the camera and the memory. The first version would come later for it.
 
-Wrong passwords. My pick: five free tries, then waits of 30 seconds, 1, 5 and at most 15 minutes. Restarting gives no new tries. A child at the keyboard then locks you out for a quarter of an hour at most. A Mac is stricter: 1 minute from the fourth try, and up to 8 hours.
+The first person is signed out: the lock screen offers "Sign out and use another account". Your apps are asked to save first, and they come back where they were when you sign in again. It is much less work, as we are building both signing out and coming back anyway. But an app of another maker that does not save by itself could lose something, so it would need the password of someone who looks after the computer, or yours.
 
-A second person, while the first one's screen is locked. My pick: not in the first version. The first person signs out, or the computer is restarted, which closes their open apps. It is the largest piece of work here, and it would come right after. The other way: it is part of the first version, which then comes later.
+Not at all: only the person who locked the screen can open it. Anyone else has to restart the computer. That closes your open apps without asking them, which is worse than the second way.
 
-What a locked screen shows. My pick: nothing of what is open, so no notifications and no song title. Later, a setting to show how many notifications wait and from which apps. Whoever stands there can still press Play, and join a Wi-Fi network the computer already knows, as you may need both before you unlock.
+I would start with the second way, and bring the first one right after the first version. What we build for the second is needed for the first as well, so nothing is thrown away.
 
-How you know that it is the real lock screen. An app in full screen could draw a copy and ask for your password. My pick: the one key that always leads back to the desktop. On a copy it brings the desktop back; on the real lock screen it does nothing. That key is still to be chosen. The other way: a small picture you choose, which only the real screen can show.
+What should a second person be able to do in the first version?
 
-1. Yes to all five, as picked
-2. Yes, but for the ones I name in my answer
-3. Not yet: I want to talk about it first
+1. Sign the first person out, with a password that allows it. A desktop of their own beside it comes right after
+2. Sign in beside the first one from the start, as on a Mac. The first version comes later for it
+3. Nothing: the first person unlocks or signs out, or the computer is restarted
 
 Lean: 1
 
@@ -98,3 +98,10 @@ Lean: 1
   - The 2 s that a session took to get ready behind the greeter were the power program's alone, which shows nothing. T1505 repairs that, in the fourteenth build.
   - On a computer whose graphics card has no driver, the greeter is drawn by software after some seconds. If the real card comes late, the greeter's card goes away and its unit starts it again on the new one: 'The graphics card is lost' in the page's table covers that.
 - 2026-12-24T23:21Z Step 3, the password in the compositor, has its own task: T1516. It begins once the session's own unit is on main (T1317).
+- 2026-12-26T12:17Z answered: 1. Yes. 2. Yes. We can be strict and follow a mac's timing. 8h max sounds reasonable. 3. What are other possibilities here? 4. Yes. 5. Yes for the key. Also, on mac even fullscreen apps still show the menu bar on auto-hide when the cursor is all the way to the top. I think we could use the same logic (even for games, it's annoying when some programs prevent you from interacting with core OS features).
+- 2026-12-26T12:31Z asked: Thank you: four of the five are settled. You asked what else is possible for a second person while the first one's screen is locked. Here are the ways we see. In all of them the first person's things stay private. As on a Mac: the lock screen also shows the other people. Marie picks her name and signs in to a desktop of her own, and yours stays locked behind it with your apps still open. It is the most comfortable way, and the most work: two desktops share one screen, the sound, the camera and the memory. The first version would come later for it. The first person is signed out: the lock screen offers "Sign out and use another account". Your apps are asked to save first, and they come back where they were when you sign in again. It is much less work, as signing out and coming back exist already. But an app of another maker that does not save by itself could lose something, so it would need the password of someone who looks after the computer, or yours. Not at all: only the person who locked the screen can open it. Anyone else has to restart the computer. That closes your open apps without asking them, which is worse than the second way. I would start with the second way, and bring the first one right after the first version. What we build for the second is needed for the first as well, so nothing is thrown away. What should a second person be able to do in the first version? (1: Sign the first person out, with a password that allows it. A desktop of their own beside it comes right after; 2: Sign in beside the first one from the start, as on a Mac. The first version comes later for it; 3: Nothing: the first person unlocks or signs out, or the computer is restarted)
+- 2026-12-26T12:31Z The owner settled four of the five points on 2026-12-26: it locks by itself after 10 minutes, with a dim 15 seconds before; nothing of what is open is shown; the one key that always leads back tells the real screen from a copy.
+  - Wrong passwords wait as on a Mac: three free tries, then 1 minute, 5, 15, 1 hour, 3 hours, and 8 hours at most (Apple's public security guide has this row of waits).
+  - The fifth answer adds something new: over an app in full screen the menu bar comes down when the pointer is at the very top, games included. That is a task of its own.
+  - Open: what a second person can do, asked again with the ways there are.
+- 2026-12-26T12:31Z reworded: Thank you: four of the five are settled. You asked what else is possible for a second person while the first one's screen is locked. Here are the ways we see. In all of them the first person's things stay private. As on a Mac: the lock screen also shows the other people. Marie picks her name and signs in to a desktop of her own, and yours stays locked behind it with your apps still open. It is the most comfortable way, and the most work: two desktops share one screen, the sound, the camera and the memory. The first version would come later for it. The first person is signed out: the lock screen offers "Sign out and use another account". Your apps are asked to save first, and they come back where they were when you sign in again. It is much less work, as we are building both signing out and coming back anyway. But an app of another maker that does not save by itself could lose something, so it would need the password of someone who looks after the computer, or yours. Not at all: only the person who locked the screen can open it. Anyone else has to restart the computer. That closes your open apps without asking them, which is worse than the second way. I would start with the second way, and bring the first one right after the first version. What we build for the second is needed for the first as well, so nothing is thrown away. What should a second person be able to do in the first version? (1: Sign the first person out, with a password that allows it. A desktop of their own beside it comes right after; 2: Sign in beside the first one from the start, as on a Mac. The first version comes later for it; 3: Nothing: the first person unlocks or signs out, or the computer is restarted)

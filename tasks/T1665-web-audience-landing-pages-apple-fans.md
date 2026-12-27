@@ -1,0 +1,92 @@
+---
+id: T1665
+title: Web: audience landing pages (Apple fans, families, old hardware, developers)
+status: queued
+owner: unassigned
+area: branding
+created: 2026-12-26
+updated: 2026-12-26T13:27Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+Design and build dedicated, localized audience landing pages under web/ so every group of prospective users hears the product explained in their own language — from advanced developers to families, children, older relatives and people reviving older computers.
+
+The owner asked (2026-12-26): "Let's also make sure we understand as part of the coms strategy WHO are potential users (advanced devs on one hand, but it's also the perfect OS for children, older folks, less technical users), and communicate to these people properly. Including landing pages. Like 'The free OS for Apple fans', 'The safe system for everyone in the family', 'Give old hardware a 2nd life', and so on."
+
+Initial audience landing page set (refinable in T1657 and design rounds):
+- /for/apple-fans — The free OS for Apple fans (classic pre-Liquid-Glass craft, Quick Look/Preview, Time Machine-simple backup, Apple Silicon & ecosystem adapters)
+- /for/families — The safe system for everyone in the family (children, parents, older folks, non-technical users: unbreakable updates, no random untrusted downloads, separate private accounts, always-visible camera/mic/background indicators, never stuck in an app, zero ads)
+- /for/old-hardware — Give old hardware a second life (fast native desktop with zero Electron bloat, tiny updates, clean USB installer, honest hardware & security-chip guidance per D188)
+- /for/developers — Built from source for developers and AI agents (reproducible builds, rootless Podman dev environments, agent-first OS MCP & 15-min snapshot undo, Kit app framework, public RFDs)
+
+Each page follows the Apple 2022-2023 editorial aesthetic, uses plain jargon-free copy tailored to its reader, respects all cross-area public disclosure rules, is fully mobile-responsive and localized from day one, and links cleanly to the main OS overview, User Guide and standalone app sub-sites.
+
+## Choice
+
+Based on late-2026 desktop OS market research (StatCounter, Windows 10 EOL and Windows 11 Recall/Copilot backlash, macOS Tahoe Liquid Glass reception, Arc Browser's Dec 22 sunset, ChromeOS Flex gaps, the 2026 AI coding agent sandbox crisis, European digital sovereignty directives, and top Linux switching barriers), here is our recommended audience and landing page roadmap.
+
+Key Market Findings:
+
+- Desktop Linux just crossed ~6% globally and >10% in the US, fueled by Windows 10 EOL (240M-400M+ PCs stranded) and Windows 11 Recall/Copilot/ads backlash.
+- Arc Browser was formally sunset on Dec 22, 2026. The leading community successor (Zen) is Firefox/Gecko-based, leaving a wide-open Chromium vacuum for Cosmos.
+- macOS Tahoe's Liquid Glass backlash is pushing Mac power users to look around, but losing mobile continuity (AirDrop, Universal Clipboard, iCloud) is the main reason they switch back.
+- For families, children and older relatives, ChromeOS Flex is the only unbreakable free option, but it forces a Google account, tracks telemetry and struggles offline. Nobody owns the unbreakable, offline-capable, zero-tracking family OS slot.
+- Developers running Claude Code and Codex CLI face a 2026 sandbox crisis (permission fatigue vs. Yolo-mode file/credential disasters), making native agent isolation plus 15-min snapshot undo a standout hook.
+- European digital sovereignty (France DINUM, Germany Schleswig-Holstein, GDPR schools) is a huge Wave 2 tailwind for a reproducible, MIT, self-hostable OS.
+- Important product alignment catch on Old Hardware: our main product image requires a security chip (TPM / Secure Enclave, D188) and puts non-TPM PCs on a separate variant. Leading with 'revive any 12-year-old PC' before that variant and USB installer ship would cause installer-rejection bounces.
+
+Recommended Wave 1 Landing Pages (Build First):
+
+(1) /cosmos (standalone sub-site, T1663) — Arc Browser refugees and Mac/Windows power users. Lowest-friction top-of-funnel wedge: Chromium compatibility + Arc/Chrome layout + native speed, no OS wipe needed.
+
+(2) /for/developers — Systems engineers and AI-native agent builders. Solves the 2026 local AI agent safety crisis (7-tool OS MCP + 15-min snapshot undo) alongside reproducible BuildStream base, built-in rootless Podman, real laptop sleep, Kit framework and public RFDs. Also recruits the 'family IT people' who install it for relatives.
+
+(3) /for/apple-fans (paired with Apple ecosystem sub-site, T1663) — Frustrated macOS Tahoe users and priced-out Mac fans. Classic pre-Liquid-Glass craft (D63), Quick Look/Preview, Time Machine-simple backup, trackpad physics, Apple Silicon live scorecard, and ecosystem continuity.
+
+(4) /for/windows-switchers — Windows 11 Recall/Copilot/ads refugees and modern Windows 10 holdouts (2018+ TPM PCs). Largest sheer switcher volume: 'Your PC isn't slow — Windows is.' Zero ads, offline setup equal choice, quiet ~62.5 MiB updates, strict sandboxing, plus an honest note for older non-TPM PCs.
+
+(5) /for/families — Children, parents, older relatives and the 'family IT' person setting up their laptop. Zero Linux jargon: unbreakable updates, random web downloads cannot run outside the sandbox, Five Hard Guarantees (never stuck in a scam popup, camera/mic dots always visible), private encrypted space per person, automatic backups, works offline, zero tracking.
+
+Recommended Wave 2 Landing Pages (Stage Behind Backing Features):
+
+(6) /for/old-hardware — Dedicated SEO/anti-e-waste spoke once the non-TPM variant (D188) and guided USB creator/installer (D428, D511) are live and tested.
+
+(7) /for/sovereign (or /for/organizations) — European digital sovereignty, schools and privacy-first SMBs once French/German localization (D95) and the productivity suite (D537) mature.
+
+(8) /for/creators — Non-Adobe photographers, writers and video editors once Display P3/color profiles (T529) and bulletproof SMB/NAS support (D169) are proven.
+
+Explicitly Do Not Target (Avoid Quitter Cliffs):
+
+- Competitive multiplayer gamers blocked by kernel anti-cheat (Valorant, Fortnite, Call of Duty).
+- Adobe Creative Cloud / AutoCAD dependent pros (be transparent upfront in the FAQ/Guide).
+
+Questions for Sign-Off:
+
+(a) Do you approve this Wave 1 lineup (/cosmos + /for/developers, /for/apple-fans, /for/windows-switchers, /for/families) and staging /for/old-hardware, /for/sovereign and /for/creators in Wave 2?
+
+(b) Any segment you want moved up to Wave 1, cut, or renamed (for example, merging /for/windows-switchers and /for/old-hardware, or prioritizing European digital sovereignty earlier)?
+
+## Done when
+
+- [ ] Audience landing page layout and reusable templates built in web/ (fully responsive, light/dark, localized)
+- [ ] Initial audience pages (/for/apple-fans, /for/families, /for/old-hardware, /for/developers) reviewed with the owner via live preview design rounds
+- [ ] Footer and navigation cleanly surface audience pages without cluttering the primary header
+- [ ] Checked by the branding coordinator and landed on main
+
+## Log
+
+- 2026-12-26T13:24Z asked: Based on late-2026 desktop OS market research (StatCounter, Windows 10 EOL and Windows 11 Recall/Copilot backlash, macOS Tahoe Liquid Glass reception, Arc Browser's Dec 22 sunset, ChromeOS Flex gaps, the 2026 AI coding agent sandbox crisis, European digital sovereignty directives, and top Linux switching barriers), here is our recommended audience and landing page roadmap. Key Market Findings: - Desktop Linux just crossed ~6% globally and >10% in the US, fueled by Windows 10 EOL (240M-400M+ PCs stranded) and Windows 11 Recall/Copilot/ads backlash. - Arc Browser was formally sunset on Dec 22, 2026. The leading community successor (Zen) is Firefox/Gecko-based, leaving a wide-open Chromium vacuum for Cosmos. - macOS Tahoe's Liquid Glass backlash is pushing Mac power users to look around, but losing mobile continuity (AirDrop, Universal Clipboard, iCloud) is the main reason they switch back. - For families, children and older relatives, ChromeOS Flex is the only unbreakable free option, but it forces a Google account, tracks telemetry and struggles offline. Nobody owns the unbreakable, offline-capable, zero-tracking family OS slot. - Developers running Claude Code and Codex CLI face a 2026 sandbox crisis (permission fatigue vs. Yolo-mode file/credential disasters), making native agent isolation plus 15-min snapshot undo a standout hook. - European digital sovereignty (France DINUM, Germany Schleswig-Holstein, GDPR schools) is a huge Wave 2 tailwind for a reproducible, MIT, self-hostable OS. - Important product alignment catch on Old Hardware: our main product image requires a security chip (TPM / Secure Enclave, D188) and puts non-TPM PCs on a separate variant. Leading with 'revive any 12-year-old PC' before that variant and USB installer ship would cause installer-rejection bounces. Recommended Wave 1 Landing Pages (Build First): (1) /cosmos (standalone sub-site, T1663) — Arc Browser refugees and Mac/Windows power users. Lowest-friction top-of-funnel wedge: Chromium compatibility + Arc/Chrome layout + native speed, no OS wipe needed. (2) /for/developers — Systems engineers and AI-native agent builders. Solves the 2026 local AI agent safety crisis (7-tool OS MCP + 15-min snapshot undo) alongside reproducible BuildStream base, built-in rootless Podman, real laptop sleep, Kit framework and public RFDs. Also recruits the 'family IT people' who install it for relatives. (3) /for/apple-fans (paired with Apple ecosystem sub-site, T1663) — Frustrated macOS Tahoe users and priced-out Mac fans. Classic pre-Liquid-Glass craft (D63), Quick Look/Preview, Time Machine-simple backup, trackpad physics, Apple Silicon live scorecard, and ecosystem continuity. (4) /for/windows-switchers — Windows 11 Recall/Copilot/ads refugees and modern Windows 10 holdouts (2018+ TPM PCs). Largest sheer switcher volume: 'Your PC isn't slow — Windows is.' Zero ads, offline setup equal choice, quiet ~62.5 MiB updates, strict sandboxing, plus an honest note for older non-TPM PCs. (5) /for/families — Children, parents, older relatives and the 'family IT' person setting up their laptop. Zero Linux jargon: unbreakable updates, random web downloads cannot run outside the sandbox, Five Hard Guarantees (never stuck in a scam popup, camera/mic dots always visible), private encrypted space per person, automatic backups, works offline, zero tracking. Recommended Wave 2 Landing Pages (Stage Behind Backing Features): (6) /for/old-hardware — Dedicated SEO/anti-e-waste spoke once the non-TPM variant (D188) and guided USB creator/installer (D428, D511) are live and tested. (7) /for/sovereign (or /for/organizations) — European digital sovereignty, schools and privacy-first SMBs once French/German localization (D95) and the productivity suite (D537) mature. (8) /for/creators — Non-Adobe photographers, writers and video editors once Display P3/color profiles (T529) and bulletproof SMB/NAS support (D169) are proven. Explicitly Do Not Target (Avoid Quitter Cliffs): - Competitive multiplayer gamers blocked by kernel anti-cheat (Valorant, Fortnite, Call of Duty). - Adobe Creative Cloud / AutoCAD dependent pros (be transparent upfront in the FAQ/Guide). Questions for Sign-Off: (a) Do you approve this Wave 1 lineup (/cosmos + /for/developers, /for/apple-fans, /for/windows-switchers, /for/families) and staging /for/old-hardware, /for/sovereign and /for/creators in Wave 2? (b) Any segment you want moved up to Wave 1, cut, or renamed (for example, merging /for/windows-switchers and /for/old-hardware, or prioritizing European digital sovereignty earlier)?
+- 2026-12-26T13:26Z Completed broader late-2026 macro-trend research across education, child safety, AI, local-first, calm tech and right-to-repair:
+  - AI Paradox: position around 'AI only when you ask — never secretly in the background' (zero forced Copilot/Recall bloat + local on-device dictation for everyday users; isolated agent environments + 7-tool OS MCP + 15-min snapshot undo for builders).
+  - Child Safety / OS Parental Controls wave (CA AB 1043, state app-store laws, federal Parents Decide Act): 'Safe by architecture without ID surveillance' (strict sandbox, no exposed terminal, separate encrypted accounts, camera/mic dots); flagged local zero-surveillance Family/Kid account controls as a future product opportunity.
+  - Chromebook Remorse & Education pullback: avoid slow US K-12 RFP procurement on day one; surf parent/homeschool/student demand for a calm, offline-capable study computer with no Google tracking or artificial Auto Update Expiration.
+  - Subscription Fatigue -> Local-First & Self-Hosting: highlight local SQLite apps, equal offline setup, self-hostable sync and open restic backups.
+  - Digital Minimalism & Calm Tech: lead with classic pre-Liquid-Glass clarity, zero OS ads and the Five Hard Guarantees ('nothing runs unseen').
+  - Right to Repair & EU Ecodesign (Jul-Sep 2026): pair Framework 13 sleep reference and Certified Hardware with hardware longevity.
+- 2026-12-26T13:27Z Owner update (2026-12-26) on gaming and recurring trend radar:
+  - Researched how Omarchy 4.6 runs Fortnite: Epic Games launched an official Fortnite Linux beta (Dec 2026) via Proton + Easy Anti-Cheat (EAC) Linux v2 — no kernel module; requires Secure Boot + TPM 2.0 + signed/locked-down kernel + IOMMU + disabled kexec + scoped service (even SteamOS lacks Secure Boot/TPM attestation today).
+  - Because Rouge's verified-boot + TPM 2.0 + Nvidia-day-one architecture already matches EAC Linux v2's core security stack, PC gaming + dedicated Game Mode (D182 / T274) shifts from 'avoid' to a major candidate landing page (/for/gaming) once OS and Kit verify EAC Linux v2 compatibility and Game Mode — while staying honest about non-EAC kernel anti-cheat games (e.g. Valorant).
+  - Flagged to os-coordinator and kit-coordinator via agentcom; scheduled weekly Monday trend & trending-projects radar.
