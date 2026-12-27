@@ -37,6 +37,9 @@ Of games (2026-12-27):
   pointer leaves the app, and from then on no press there reaches it.
 - **It goes** 0.3 seconds after the pointer has left it, or at a press in the app. It stays while one of its menus or
   panels is open.
+- **A key brings it too** (T1790; which key is open), in full screen or not: the bar comes with its first menu open
+  and the first item chosen. Left and right go along the menus, up and down within one, and Escape closes it: the bar
+  goes and the keyboard is back where it was. The preview stands Control and the period in for it.
 - **It holds a way out.** At its left end, before the app's menus, is the button that leaves full screen. So nobody has
   to know a key for it.
 - **No app can keep it away.** It asks nothing of the app, so it also comes over one that hangs, one of any toolkit,
