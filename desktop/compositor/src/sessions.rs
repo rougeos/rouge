@@ -483,7 +483,7 @@ impl Comp {
             let client = w.toplevel().and_then(|t| t.wl_surface().client());
             client.as_ref().and_then(owner_of).is_some_and(|o| o.0.as_deref() == Some(app))
         };
-        let all = self.space.elements().chain(&self.unmapped).filter(move |w| is_its(w));
+        let all = self.windows().chain(&self.unmapped).filter(move |w| is_its(w));
         all.filter_map(move |w| with(w, |s| s.last_name()).flatten().filter(|n| n.session == session).map(|n| n.name))
     }
 
@@ -658,7 +658,7 @@ impl Comp {
     /// A name that is forgotten, or that another window has now, is not that of a
     /// window that had it before (`None`: all names of the session).
     fn name_had_no_more(&self, session: &str, name: Option<&str>) {
-        for w in self.space.elements().chain(&self.unmapped) {
+        for w in self.windows().chain(&self.unmapped) {
             with(w, |s| s.had.take_if(|had| had.session == session && name.is_none_or(|name| had.name == name)));
         }
     }

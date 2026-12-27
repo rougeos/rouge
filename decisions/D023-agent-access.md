@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D437]
 specs:
   - specs/05-agent-runtime.md
   - specs/04-state-model.md

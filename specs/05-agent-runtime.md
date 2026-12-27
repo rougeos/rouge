@@ -129,7 +129,9 @@ The agent runs a headless instance of our compositor inside its own container: o
 - **Input in:** when the user takes control, input events are forwarded to the agent's compositor over the same channel. The agent's own input comes through our agent-UI interface (an accessibility-tree API, per D4) served by the compositor inside the container.
 - **Why inside, not in the host compositor:** if agent apps connected to the user's compositor, even on an invisible output, every agent app would be a client of the compositor that holds the user's real windows, clipboard and input. One missing permission check would let an agent read the user's screen or inject input. With the compositor inside the container, only a video stream and an input channel controlled by envd cross the boundary.
 
-### Flatpak apps in agent environments (Q29, proposal for the owner)
+### Flatpak apps in agent environments (Q29)
+
+Since 2026-12-27 an agent uses the person's own apps, with their data and sign-ins, once each app is allowed ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)). They run in the person's session, not in the environment, and the agent reaches them only through the system's interface ([38](38-agents-use-apps.md)). So points 3 and 4 below are answered another way. What remains of this proposal is the empty copy, for testing.
 
 Earlier drafts conflicted. [03](03-app-model.md) had apps run on the host, launched by the agent manager with `WAYLAND_DISPLAY` pointed at the agent's desktop; this spec keeps the agent's apps inside its container. Under D23 and D24 the host-run version does not hold: an app run on the host for an agent uses the user's app data in `~/apps/<id>/data` (signed-in sessions, browser profiles, mail), which D23 keeps from agents without a specific permission. It also uses the host's network namespace, outside the agent's network policy, so an agent could reach the network through it. And a Flatpak sandbox escape would land on the host as the user, not inside the agent's container.
 

@@ -32,7 +32,7 @@ const Layout = tiwi(Row)`
   h-14
   gap-3
   px-4
-  text-secondary
+  text-secondary-material
 `;
 
 const Input = tiwi.input`
@@ -44,7 +44,7 @@ const Input = tiwi.input`
   text-[22px]
   leading-[26px]
   text-primary
-  placeholder:text-placeholder
+  placeholder:text-secondary-material
   selection:bg-selection
 `;
 

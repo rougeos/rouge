@@ -41,6 +41,35 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
+  field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
+  use.", and show them nowhere else.
+  - The field gets a red border and a red ring. The reason is drawn under it with a warning sign, over
+    the rows below, or above it on the last rows. No row moves, and a press goes through it to the row.
+  - The table says it to a screen reader, once for each refusal: take away a status of your own.
+  - It stays as long as you give it. Take it away in `onChange`, since only the app knows which name can
+    be used, and in `onCancel`. While the edited row is scrolled out of view the reason hides with it.
+- **Act: `text-tertiary`, `text-tertiary-solid` and `text-placeholder` are gone** (T862, D250; the
+  owner: "Yes to all the proposed."). A class that names one is refused at build, as an unknown class. Write:
+  - `text-secondary` for all of it: a count, a date, a section's title, an empty list's words, a
+    placeholder. `<Text $tone="tertiary">` and `<AnimatedNumber tone="tertiary">` become `"secondary"`.
+  - `text-disabled` for words alone that cannot be used. A control, a row of a `List`, a `Table` or
+    a `Sidebar` and a menu's item have `isDisabled`, and need no color from you.
+- **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
+  both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
+  What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
+- **Note: in a window behind another, a sidebar's names and icons are in the second gray** (T862), as
+  the window's title is. `Sidebar` does it; nothing to change.
+- **New: `text-secondary-material`** (T862): the second gray on the see-through material, 68% white in
+  dark where `text-secondary` is 58%. `Sidebar`, `List`, `ToolbarTitle`, `SegmentedControl`, the light
+  `TextInput` and the menus take it by themselves. An app writes it only for words of its own drawn
+  straight on a window's bar or sidebar in the unified layout.
+- **Act: no words in the accent, and no text color without a name** (T862; the owner: "I don't think
+  we should use the accent as text for now. Let's go with black/white."). An action's words are
+  `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
+  apps' sources too (`packages/components/test/text-colors.test.mjs`): `text-white`, `text-[#828282]`
+  and `text-primary/60` are refused. A color that must have none is listed there, with its reason.
+
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
   windows that wait, its window comes up behind what the person does, and it must not count on a
@@ -55,12 +84,18 @@ Each entry says what changed, and one of:
   manager goes after it was asked to end an app, and when brightness is sent and its answer is lost. A `switch`
   over every kind of `refusal` or result needs the case; an app that offers "try again" on `unavailable` alone
   is now right to.
+- **New. A kind's name says which language it is in: `KindApps.nameLanguage`** of `@rouge-kit/apps` (T1858;
+  [README](../packages/apps/README.md#kinds-of-file)). Settings' search: lower-case each row's name and the query
+  by that language, not by the interface's.
 - **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
   `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
   [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
   tests). Each is what is in force and what is kept on the disk. A write is done only once it is on the disk.
   `useSystemWrite`'s `refusal` has two more kinds for these, `notKept` and `unknown`: a `switch` over every
   kind needs them.
+- **New. `copyWithoutReplacing` of `@rouge-kit/fs` takes a file that is already open as its source**
+  (T1865; [README](../packages/fs/README.md#copying-a-file-that-is-already-open)). Open with
+  `openRegularFile`, ask what you have to ask, then copy the open file: no name is looked up again.
 - **New. `power.battery` says how low the battery is by the power service's own word: `warning`**
   (`none`, `low`, `critical`, `action`; T1781). Code that makes a whole `Battery` by hand (a canvas
   entry's fake) gives it too: `warning: "none"`.
@@ -1549,14 +1584,14 @@ Each entry says what changed, and one of:
   ```tsx
   <Table … edit={editing && {
     row: editing.id, column: "name", label: t`Name`, text: editing.name,
-    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+    initialSelection: { start: 0, end: stemEnd }, error, onChange, onCommit, onCancel,
   }} />
   ```
 
   - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
     field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
     table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
-    the focus, and `isInvalid` marks it. The words that say why are yours.
+    the focus, and `error` says why (T887; until 2026-12-26 this was `isInvalid`).
   - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
     An edit still given after a press on another row reads as refused, and that press selects nothing.
   - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with

@@ -1507,7 +1507,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestFocus { id } => {
-            let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
+            let w = state.windows().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
                 Some(s) => {
                     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
@@ -1518,7 +1518,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::TestPing { id } => {
-            let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
+            let w = state.windows().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
             match w {
                 Some(w) => {
                     state.ping_window(&w);
@@ -1538,7 +1538,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestRadius { id, radius } => {
-            let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
+            let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.user_data().get::<RefCell<crate::state::WinData>>()) {
                 Some(d) => {
                     d.borrow_mut().radius = (radius > 0).then_some(radius);
@@ -1549,7 +1549,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Close { id } => {
-            let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
+            let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
             match w {
                 Some(w) => {
                     state.ping_window(&w);
@@ -1684,8 +1684,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
 fn windows(state: &Comp) -> Vec<Value> {
     let focus = state.seat.get_keyboard().and_then(|k| k.current_focus());
     state
-        .space
-        .elements()
+        .windows()
         .chain(state.unmapped.iter())
         .map(|w| {
             let tl = w.toplevel().unwrap();

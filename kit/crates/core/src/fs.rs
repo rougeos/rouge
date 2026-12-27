@@ -56,7 +56,7 @@ mod moving;
 mod open;
 mod trash;
 
-pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_without_replacing};
+pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open_without_replacing, copy_without_replacing};
 pub use folder::{CreateFolderError, Unproven, create_folder};
 #[cfg(target_os = "linux")]
 pub use identity::identify_pinned;
