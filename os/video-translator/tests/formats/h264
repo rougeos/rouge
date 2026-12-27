@@ -35,6 +35,11 @@ interlaced() {
     said interlaced 'frames decoded\|video-translator: [^rp]'
     judge "an interlaced film is refused" grep -q 'interlaced pictures' "$out/interlaced.log"
     judge "nothing of it reaches the decoder" test "$(given interlaced)" = 0
+    # What a person sees then: the frames that mpv gives out. It writes them as checksums.
+    played interlaced-mpv mpv --no-config -v --hwdec=vaapi-copy --vaapi-device="$card" --ao=no \
+        --of=framemd5 --ovc=rawvideo --o="$out/interlaced-mpv.frames" "$out/interlaced.es" || true
+    said interlaced-mpv 'hardware\|software\|fallback\|error\|fail\|video-translator: [^rp]' 30
+    echo "  mpv gave out $(grep -vc '^#' "$out/interlaced-mpv.frames" || true) of $pictures frames"
 }
 films() {
     interlaced
