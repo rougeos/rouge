@@ -404,6 +404,19 @@ def keep_awake():
         c.press(f"{AWAKE}-detail")
         rows = wait_for(lambda: all(find_words(c.d.tree(), w) for w in ("For 1 hour", "Film", "Slides")), 3, 0.05)
         time.sleep(0.2)
+
+        def ends(node):
+            x, _, w, _ = (node or {}).get("bounds", (0, 0, 0, 0))
+            return x + w
+
+        def menu_of(node):
+            if node.get("role") == "menu":
+                return node
+            return next((found for child in node.get("children") or [] if (found := menu_of(child))), None)
+
+        menu, arrow = menu_of(c.d.tree()), c.d.node(f"{AWAKE}-detail")
+        check("column.keep-awake-the-menu-ends-where-the-tile-ends", bool(menu) and abs(ends(menu) - ends(arrow)) <= 1,
+              {"menu": (menu or {}).get("bounds"), "arrow": (arrow or {}).get("bounds")})
         keys(DOWN, DOWN, DOWN, ENTER)  # the hour, Film, Slides
         ok, r = says("Keep Awake, Film", True)
         check("column.keep-awake-the-menu-stops-one", bool(rows) and ok, {"rows": bool(rows), "tile": r})
