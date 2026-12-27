@@ -157,6 +157,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let count = data.records.len();
     let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
+    // For what a drag draws beside the rows, which keep `inh` for themselves.
+    let drag_inh = inh.clone();
     let list_key = key.to_string();
     // A list whose rows are put in order by dragging (reorder.rs), and the drag it shows.
     let is_reorderable = data.reorder_fields.is_some();
@@ -248,13 +250,13 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             let tree = h.tree();
             let child = tree.nodes.get(&id)?.children.iter().copied().find(|c| tree.nodes.get(c).is_some_and(|c| c.props.slot.as_deref() == Some(name)));
             drop(tree);
-            child.map(|c| build(h, c, &inh, env, None))
+            child.map(|c| build(h, c, &drag_inh, env, None))
         };
         if let Some(at) = d.line {
             let line = col().absolute(0.0, at - 1.0).w_full().inert().children(part("reorder-line"));
             content = content.child(line);
         }
-        if let Some(copy) = copy_of(h, id, &d.block, &inh, env) {
+        if let Some(copy) = copy_of(h, id, &d.block, &drag_inh, env) {
             let lifted = col().absolute(0.0, 0.0).w_full().h(est).inert().live_offset(&d.copy).children(part("reorder-lift")).child(col().absolute(0.0, 0.0).w_full().h(est).child(copy));
             content = content.child(lifted);
         }
