@@ -31,12 +31,12 @@ use smithay::{
 };
 
 use crate::{
-    test_hooks::{self, Hook},
     card_times,
     scene_input,
     render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
     screens::{SCREENS_MAX, ScreenId, ScreenState},
     state::Comp,
+    test_hooks::{self, Hook},
     udev::{ScreenRenderer, Udev},
 };
 
@@ -572,7 +572,7 @@ impl Head {
             damage: OutputDamageTracker::from_output(output),
             age: 0,
             next_refresh: None,
-            flips: (test_hooks::is_one(Hook::Flips)).then(|| Flips { epoch: Instant::now(), pending: false }),
+            flips: test_hooks::is_one(Hook::Flips).then(|| Flips { epoch: Instant::now(), pending: false }),
             seq: 0,
             draw_time: Duration::from_millis(test_hooks::parsed(Hook::DrawMs).unwrap_or(0)),
             draw_once: Duration::ZERO,
