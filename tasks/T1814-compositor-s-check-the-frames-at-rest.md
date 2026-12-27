@@ -1,11 +1,11 @@
 ---
 id: T1814
 title: Compositor's check: the frames at rest after a drag are counted too early
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:41Z
+updated: 2026-12-27T00:45Z
 parent: T1587
 ---
 
@@ -32,3 +32,8 @@ The reading of the memory in the same check had the same fault and was repaired 
   - With the count begun at once as the hand lets go: red at scale 1 and at 1.5 in both runs, with exactly the one frame. At scale 2 it was clean both times. The larger picture that is read just before probably takes longer than the half second; that was not measured.
 - 2026-12-26T22:41Z checked: The count at rest after a drag begins once the drag's working pictures have gone; six repeats are green
 - 2026-12-26T22:41Z checked: Begun at once instead, the count holds the one frame, so the cause is shown
+- 2026-12-27T00:45Z done
+
+## Result
+
+On main in c2607f420. The count at rest begins once the working pictures of the drag have gone; the frame it used to count was that pass.

@@ -1,12 +1,11 @@
 ---
 id: T1846
 title: Files — Keep a visible folder link usable across two refreshes
-status: in-progress
+status: done
 owner: Files navigation agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:15Z
-blocked: Waiting for Kit to land the combined change so I can compare both files on main.
+updated: 2026-12-27T00:45Z
 parent: T943
 ---
 
@@ -19,7 +18,7 @@ Take the reviewed fix through the existing Files checks. Wait for an outstanding
 ## Done when
 
 - [x] Make a signed work branch with only the folder cache change and the navigation regression. Confirm the old failure on the parent and both unchanged and changed readings after the fix. Report strict types, focused checks and platform skips.
-- [ ] Compare the two files with the combined branch. Read both Linux results for the original and new link tests, then check the landed files on main.
+- [x] Compare the two files with the combined branch. Read both Linux results for the original and new link tests, then check the landed files on main.
 
 ## Log
 
@@ -41,3 +40,10 @@ Take the reviewed fix through the existing Files checks. Wait for an outstanding
 - 2026-12-27T00:09Z Both refresh checks passed on x86_64 in job 160866944064. Both architectures now have the same Files result. Check the landed source on main after Kit’s combined run.
 - 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
 - 2026-12-27T00:15Z blocked: Waiting for Kit to land the combined change so I can compare both files on main.
+- 2026-12-27T00:45Z Compared both landed files on main at 694932adf with 033266914. Both matched. The navigation checks passed on both Linux targets in 52027175067.
+- 2026-12-27T00:45Z checked: Compare the two files with the combined branch. Read both Linux results for the original and new link tests, then check the landed files on main.
+- 2026-12-27T00:45Z done
+
+## Result
+
+A visible folder link remains usable through two unchanged refreshes. A changed reading still replaces stale information. The original timeout had no event trace to establish its cause.

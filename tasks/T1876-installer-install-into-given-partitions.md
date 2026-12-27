@@ -1,0 +1,54 @@
+---
+id: T1876
+title: Installer: install into given partitions, also on a disk with 4096-byte sectors
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-27
+updated: 2026-12-27T02:23Z
+parent: T1619
+---
+
+## Goal
+
+The installer's engine installs into partitions it is given, on a disk that holds another system, and leaves the rest of that disk as it was.
+
+The first user is a Mac that keeps macOS: its disk has 4096-byte sectors, which the engine refuses today.
+
+It comes before the rest of T1619 because the Mac's first installation on its own disk waits for it (asked by mac-coordinator, 2026-12-27). Making room beside Windows stays in T1619.
+
+## Done when
+
+- [x] The engine takes the start-up partition and the root partition by their unique ids, checks what they are, and never writes the disk's partition table
+- [x] A start-up partition that already holds files keeps them, and a second one on the disk is not touched
+- [x] Disks with 4096-byte sectors work, whole and into given partitions
+- [ ] A test on a disk with 4096-byte sectors and another system's partitions: every byte outside the given partitions is the same afterwards, the system starts, and an update and a way back work
+- [ ] A power cut at each step leaves the other system whole and the given partitions recognized as unfinished
+
+## Log
+
+- 2026-12-27T00:48Z started
+- 2026-12-27T00:50Z Settled by the coordinators: a disk with a second start-up partition is refused before anything is written, and bootc stays unpatched. The Mac's disk has only ours, with its early boot files already on it. The second one stays for the piece beside Windows (T1619).
+- 2026-12-27T00:53Z Read the engine, bootc's and systemd's choice of partitions, and tried 4096-byte sectors on a file-backed loop device.
+  - mkfs.vfat needs no option there: 4096-byte sectors, one a cluster, 261,599 clusters on 1 GiB, a valid FAT32.
+  - The mark can be cleared together with the name that lets the system start, in one btrfs transaction (seen on the superblock's counter).
+  - A design goes to the coordinator before the engine is changed.
+- 2026-12-27T00:54Z The design is agreed; the engine is being changed.
+  - Unfinished means: the label says so and there is no @os. The state between the two last writes counts as finished and is refused.
+  - Our leftovers on the start-up partition are named in the question and removed after it.
+  - The other partition types that the system would put to use by itself are refused, each with its reason in the page.
+- 2026-12-27T00:57Z Committed: the table's script counts in the disk's own sectors (512 or 4096 bytes), with unit tests. Not run on a disk yet.
+- 2026-12-27T00:58Z Committed: the chip check asks a hardware variant's own keeper before the TPM's, found by machine-secret's own rule. Tested with stand-in keepers only.
+- 2026-12-27T01:12Z Committed: --into-esp, --into-root, --into-swap, with unit tests for every new decision.
+  - Run on a file-backed disk with 4096-byte sectors that held another system, with the real bootc of a TEST image (aarch64): refused what it should, killed inside bootc and between the two last writes, installed after both. Every byte outside the given partitions was the same each time, and the other files on the start-up partition too.
+  - Next: that disk started in an emulated machine, the page, then the test I15.
+- 2026-12-27T01:14Z The installed disk (4096-byte sectors, another system's partitions around ours) starts in an emulated machine (aarch64, NVMe, TPM, no Secure Boot): sign-in after 95 s, machine area active, nothing failed. The other system's /home partition is not mounted, no partition is swapped to, the other files on the start-up partition are as they were.
+  - I15 and the page are written, not run yet. Part IC took 1089 s in its last green run, 18 of the 20 minutes allowed, so I15 gets a part of its own (IG).
+- 2026-12-27T01:24Z A whole file-backed disk installs with 4096-byte and with 512-byte sectors, and the given-partitions trial gives the same results on 512-byte sectors.
+  - A root partition marked not to be used by itself was missed when sfdisk writes the mark with another one; fixed, with a test.
+  - I15 is being run as written, in an emulated aarch64 machine, since the workflow can only run it once this branch is pushed.
+- 2026-12-27T01:26Z checked: The engine takes the start-up partition and the root partition by their unique ids, checks what they are, and never writes the disk's partition table
+- 2026-12-27T01:26Z checked: A start-up partition that already holds files keeps them, and a second one on the disk is not touched
+- 2026-12-27T01:26Z checked: Disks with 4096-byte sectors work, whole and into given partitions
+- 2026-12-27T02:23Z I15's first steps passed in an emulated machine: set up, the question, and a power cut inside bootc install (the machine killed) that left every byte outside the two given partitions as before.
+  - A whole installation takes over 20 minutes emulated, so for the rest of the test's checks the installations are done beside the machine, by the same engine and bootc on the same disk. Each start waits until the memory of the computer it runs on is fine.

@@ -4,7 +4,7 @@ GTK's controls are a third larger than ours, so the compositor shows GTK apps at
 
 This page is about the program that raises it, `rouge-gtk-style`, and the switch it leaves for the compositor. How the scale works is in the compositor's README, and what was tried is in [the study](../../docs/proposals/gtk-three-quarters.md).
 
-**It is off.** Sandboxed apps are not given the two files yet (T1188). "On" before that would shrink their text.
+**It is on**, since 2026-12-24. Sandboxed apps may read the two files and cannot change them (T1188, D243).
 
 ## What it does
 
@@ -53,6 +53,14 @@ gtk-4.0
 - It is written last and taken away first, so no app is scaled without the raised text.
 - Sandboxed apps do not see this folder. A program outside a sandbox could write the switch, and gain larger or smaller windows of GTK apps by it.
 - No file, or anything but a plain one, is "off".
+
+## Text and size are decided in two places
+
+Every GTK app gets the larger text, by the file. Only the apps that the compositor recognizes are shown smaller. **One that it does not recognize has text a third too large.**
+
+- The compositor goes by the libraries that an app has loaded at its first window (`desktop/compositor/src/toolkit.rs`). An app that also loads SDL or libdecor is left out, because those draw windows of their own.
+- Apps built on wxWidgets load SDL to play sounds, and were left out by that rule until T1844.
+- The file cannot wait for the compositor: GTK 3 reads it once, as it starts, before the app has a window (read in `settings_init_style` of [3.24.51](https://gitlab.gnome.org/GNOME/gtk/-/blob/3.24.51/gtk/gtksettings.c)).
 
 ## Checks
 

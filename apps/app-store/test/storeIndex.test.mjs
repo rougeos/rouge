@@ -23,6 +23,8 @@ await build({
       export { storeJobs } from "./src/useStoreJobs.ts";
       export { useStoreActions } from "./src/useStoreActions.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
+      export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
+      export { storeRefreshes, useStoreRefresh } from "./src/useStoreRefresh.ts";
       export { useStoreIcons } from "./src/useStoreIcons.ts";
     `,
     resolveDir: app,
@@ -35,11 +37,12 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const { LiveDb, setDb, appsService, catalogKey, createStoreIndex, useStoreIndex, prepareListings, prepareSearch,
-  resolveListings, searchKeys, storeJobs, useStoreActions, useStoreInventory, useStoreIcons } = await import(pathToFileURL(bundle).href);
+  resolveListings, searchKeys, storeJobs, useStoreActions, useStoreInventory, useStoreIcons,
+  storeRefreshes, useStoreRefresh, useStoreCatalogs } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const main = { name: "main", title: "Store", ours: true, state: "on", branch: "stable", mark: "one",
-  catalogue: { path: "/generated/apps", asked: 50, mark: "edition" } };
+  catalogue: { path: "/generated/apps", asked: 50, mark: "edition", source_mark: "one" } };
 const other = { ...main, name: "other" };
 const id = "org.example.Studio";
 function item(name, branch = "stable", appId = id, cpu = "x86_64") {
@@ -160,7 +163,7 @@ test("both readers filter before paging and reject a withdrawn source even after
   s.check(0, []);
   await s.list([{ ...main, state: "off" }, other]);
   s.check(1, ["Other"]);
-  const replacement = { ...main, mark: "two" };
+  const replacement = { ...main, mark: "two", catalogue: { ...main.catalogue, source_mark: "two" } };
   for (const changed of [replacement, { ...main, catalogue: { ...main.catalogue, mark: "next" } },
       { ...main, branch: "beta" }, { ...main, mark: undefined }, { ...main, catalogue: { ...main.catalogue, mark: undefined } }]) {
     await s.reread([changed, other]);
@@ -187,6 +190,28 @@ test("both readers filter before paging and reject a withdrawn source even after
   await reopened.list([other, replacement]);
   reopened.check(2, ["Other", "Replacement"]);
   assert.equal(reopened.calls.length, 0);
+});
+
+test("even an exact saved key waits for the source that supplied the catalog", async t => {
+  const s = await session(t, "origin.db", [main, other]);
+  await act(() => {
+    publish(s.db, main, [item("Main")]);
+    publish(s.db, other, [item("Other")]);
+  });
+  s.check(2, ["Main", "Other"]);
+  const before = s.page;
+  for (const source_mark of [undefined, "previous"]) {
+    const input = { ...main, catalogue: { ...main.catalogue, source_mark } };
+    await s.reread([input, other]);
+    s.check(1, ["Other"]);
+    const [source] = s.store.inventory.sources;
+    assert.equal(catalogKey(source, "x86_64", "fr-CA"), undefined);
+    assert.equal(resolveListings(source, "x86_64", [item("Main")]).rows.length, 0);
+  }
+  await s.reread([main, other]);
+  s.check(2, ["Main", "Other"]);
+  assert.equal(before.selectionFor(before.matches[0]), undefined);
+  assert.equal(s.calls.length, 0);
 });
 
 test("use Store search order and locale for every query and retire previous visits and publications", async t => {
@@ -236,7 +261,7 @@ test("only a fresh Look selects the exact branch for artwork, and a retired icon
   ]));
   const row = s.page.matches[0];
   const selection = s.page.selectionFor(row);
-  assert.deepEqual(selection, { id, offer: { source: "main" } });
+  assert.deepEqual(selection, { id, sourceMark: "one", offer: { source: "main" } });
   assert.deepEqual(row.artwork.map(icon => icon.name), ["small.png"]);
   await s.render({ selection });
   assert.equal(s.page.pageCatalog, undefined);
@@ -281,14 +306,14 @@ test("Watch retires a catalog press before render and rereads locally without se
   assert.equal(released, 1);
   await s.list([{ ...main, state: "off" }, other], "B");
   s.check(1, ["Studio B"]);
-  const replacement = { ...main, mark: "replacement" };
+  const replacement = { ...main, mark: "replacement", catalogue: { ...main.catalogue, source_mark: "replacement" } };
   await act(() => watch.send("C"));
   await s.list([replacement, other], "C");
   s.check(1, ["Studio B"]);
   await act(() => publish(s.db, replacement, [item("New Studio")]));
   s.check(2, ["Studio B", "New Studio"]);
   await act(() => watch.send("D"));
-  await s.list([{ ...replacement, catalogue: { ...main.catalogue, mark: "next" } }, other], "D");
+  await s.list([{ ...replacement, catalogue: { ...replacement.catalogue, mark: "next" } }, other], "D");
   s.check(1, ["Studio B"]);
   assert.equal(before.selectionFor(row), undefined);
   assert.equal(s.icons.results.size, 0);
@@ -402,8 +427,180 @@ for (const reconnect of [false, true]) {
     assert.equal(released, 1);
     assert.equal(s.icons.results.size, 0);
     assert.equal(before.selectionFor(row), undefined);
-    assert.deepEqual(s.page.selectionFor(s.page.matches[0]), { id, offer: { source: "other" } });
+    assert.deepEqual(s.page.selectionFor(s.page.matches[0]), { id, sourceMark: "one", offer: { source: "other" } });
     await act(() => current.send(undefined));
     assert.equal(s.calls.length, 0);
   });
 }
+
+// One direct reader and one saved index in the same opening. Each window
+// can sample a different source under the same name before the next Watch.
+const moved = { ...main, mark: "two" };
+const fetched = { ...moved, catalogue: { ...main.catalogue, source_mark: "two" } };
+async function windows(t, name) {
+  const db = await LiveDb.open(join(folder, name));
+  createStoreIndex(db);
+  setDb(db);
+  const entries = source => [item(source.name)];
+  for (const source of [main, other]) publish(db, source, entries(source));
+  const calls = [];
+  const live = [];
+  const selections = [];
+  function client(win) {
+    return (method, args, { signal, onProgress }) => {
+      const { promise, resolve } = Promise.withResolvers();
+      calls.push({ win, method, args, signal, onProgress, resolve });
+      return promise;
+    };
+  }
+  const follow = client(-1);
+  const jobs = storeJobs(follow);
+  const shared = storeRefreshes(jobs, follow);
+  const clients = [client(0), client(1)];
+  const read = async source => entries(source);
+  function Direct({ store, actions }) {
+    const search = useStoreCatalogs(store, actions.catalogs, "x86_64", read, "fr-CA");
+    live[0] = { store, actions, search };
+    return null;
+  }
+  function Saved({ store, actions }) {
+    const search = useStoreIndex(store, actions.catalogs, "x86_64", "fr-CA", "");
+    live[1] = { store, actions, search };
+    return null;
+  }
+  function Window({ win, selection }) {
+    const inventory = useStoreInventory(selection, clients[win], follow, shared);
+    const actions = useStoreActions(inventory, jobs, clients[win]);
+    const store = useStoreRefresh(inventory, actions.catalogs, shared);
+    return createElement(win === 0 ? Direct : Saved, { store, actions });
+  }
+  let root;
+  const render = () => act(() => root.update([0, 1].map(win =>
+    createElement(Window, { key: win, win, selection: selections[win] }))));
+  const all = method => calls.filter(c => c.method === method);
+  async function answer(method, win, fields) {
+    const call = all(method).find(c => c.win === win && !c.done && !c.signal.aborted);
+    assert.ok(call, `expected ${method.method} for window ${win}`);
+    call.done = true;
+    await act(async () => call.resolve(fields ? { kind: "done", value: method.read(fields) } : { kind: "unknown", reason: "closed" }));
+  }
+  const watch = (jobs = [], mark) => act(() => all(appsService.watch)[0].onProgress(appsService.watch.read({
+    jobs, updates: "on", sources_mark: mark, sources_mark_missing: mark ? undefined : "not-known",
+  })));
+  const list = (win, source, apps = [], mark) => answer(appsService.list, win, {
+    apps, sources: [source, other], image_apps: "known", sources_mark: mark,
+    sources_mark_missing: mark ? undefined : "not-known",
+  });
+  const look = win => answer(appsService.look, win, {
+    id, source: "main", branch: "stable", commit: "v1", name: "Studio", can: "yes", disk: 4, download: 3, brings: [],
+  });
+  await act(() => { root = create(null); });
+  t.after(async () => {
+    await act(() => root.unmount());
+    db.raw.close();
+    assert.equal(all(appsService.watch).length, 1);
+    assert.ok(calls.every(c => c.done || c.signal.aborted));
+  });
+  await render();
+  await watch();
+  await list(0, main);
+  await list(1, main);
+  for (const { search } of live) assert.deepEqual(search.matches.map(row => row.source), ["main", "other"]);
+  return {
+    live, all, answer, watch, list, look,
+    reload: () => act(() => live.forEach(w => w.store.reload())),
+    publish: () => act(() => publish(db, fetched, entries(fetched))),
+    async show(win) {
+      const { search } = live[win];
+      selections[win] = search.selectionFor(search.matches[0]);
+      await render();
+      await look(win);
+      assert.ok(live[win].actions.install);
+    },
+  };
+}
+
+test("shared Store withholds a disputed listing during Refresh and retains another source", async t => {
+  const s = await windows(t, "disputed.db");
+  const previous = s.live[1].search;
+  await s.reload();
+  await s.list(0, moved);
+  await s.list(1, main);
+  for (const { search } of s.live) {
+    assert.deepEqual(search.matches.map(row => row.source), ["other"]);
+    assert.ok(search.selectionFor(search.matches[0]));
+  }
+  assert.equal(previous.selectionFor(previous.matches[0]), undefined);
+  assert.equal(s.all(appsService.refresh).length, 1);
+});
+
+test("shared Store does not repeat a failed Refresh after a conflicting List", async t => {
+  const s = await windows(t, "retry.db");
+  await s.reload();
+  await s.list(0, moved);
+  await s.list(1, main);
+  await s.answer(appsService.refresh, -1);
+  for (const win of [0, 1]) await s.list(win, moved);
+  assert.equal(s.all(appsService.refresh).length, 1);
+  await act(() => s.live.forEach(w => w.store.refresh("main")));
+  assert.equal(s.all(appsService.refresh).length, 2);
+  await s.answer(appsService.refresh, -1, { step: "done", changed: false });
+  for (const win of [0, 1]) await s.list(win, fetched);
+  assert.deepEqual(s.live[1].search.matches.map(row => row.source), ["other"]);
+  await s.publish();
+  for (const { search } of s.live) assert.equal(search.selectionFor(search.matches[0]).sourceMark, "two");
+  assert.equal(s.all(appsService.look).length, 0);
+});
+
+test("shared Store withdraws Install when an earlier read contradicts a later one", async t => {
+  const s = await windows(t, "offer.db");
+  await s.show(1);
+  await s.reload();
+  await s.list(1, main);
+  await s.look(1);
+  const press = s.live[1].actions.install;
+  assert.ok(press);
+  await s.list(0, moved);
+  const disputed = s.live[1].actions.install;
+  await act(() => { press(); disputed?.(); });
+  assert.equal(s.all(appsService.install).length, 0);
+  assert.equal(disputed, undefined);
+  assert.equal(s.all(appsService.refresh).length, 0);
+  await s.watch([], "next");
+  for (const win of [0, 1]) await s.list(win, fetched, [], "next");
+  await s.publish();
+  assert.equal(s.live[1].actions.install, undefined);
+  await s.show(1);
+  await act(() => press());
+  assert.equal(s.all(appsService.install).length, 0);
+});
+
+test("shared Store keeps Done separate from a disputed source confirmation", async t => {
+  const s = await windows(t, "receipt.db");
+  await s.show(0);
+  await s.show(1);
+  await act(() => s.live.forEach(w => w.actions.install()));
+  assert.deepEqual(s.all(appsService.install).map(c => c.args), [{ id, source: "main", commit: "v1" }]);
+  const job = { job: "install", kind: "install", id, source: "main", by: "person", step: "waiting" };
+  await s.answer(appsService.install, 0, { job: job.job });
+  await s.watch([job]);
+  await s.watch([{ ...job, step: "done", changed: true, restart: false }]);
+  const apps = [{ id, branch: "stable", commit: "v1", source: "main", place: "account", installation: "new",
+    disk: 100, in_image: false, running: false, update: false, others: [] }];
+  await s.list(1, main, apps);
+  await s.list(0, moved, apps);
+  const results = s.live.map(w => w.actions.job);
+  for (const result of results) assert.equal(result.step, "done");
+  assert.deepEqual(s.live.map(w => w.actions.installSource), ["unknown", "unknown"]);
+  for (const [mark, source, expected] of [["next", fetched, "changed"], ["back", main, "verified"]]) {
+    await s.watch([], mark);
+    for (const win of [0, 1]) await s.list(win, source, apps, mark);
+    for (const [win, { actions }] of s.live.entries()) {
+      assert.equal(actions.job, results[win]);
+      assert.equal(actions.request.isPending, false);
+      assert.equal(actions.installSource, expected);
+    }
+  }
+  assert.equal(s.all(appsService.install).length, 1);
+  assert.equal(s.all(appsService.look).length, 2);
+});

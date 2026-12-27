@@ -1,0 +1,49 @@
+---
+id: T1924
+title: Files: try the app in other languages, first the made-up long one
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T03:05Z
+blocked: Waiting for T1921 on main to gather the Files messages, fill both draft catalogs and exercise German and Korean. The current browser has no displayed sizes to check.
+---
+
+## Goal
+
+Files shows that the framework's localization works in a real app, and what does not work is found there.
+
+The owner, 2026-12-27, in the chat with the framework's coordinator: "By the way, how are we doing on the kit localization framework? Can the apps coordinator exercise it on the Files app to make sure everything's working as expected?"
+
+It goes in two steps:
+
+- **Now, with what is on main.** `KIT_LANG=pseudo-long` starts an app with every text accented, longer and in brackets. A text without brackets was never made translatable, and a text that is cut shows where the layout has no room. Plurals, counts and sizes of files are worth a look too.
+- **When T1921 is on main.** The translation files and the tool that makes them, with drafts for Files in German and Korean. Then the whole way is tried: gather the texts, fill a language, start Files in it.
+
+Names of files, folders and kinds are not the app's own text and stay as they are (T1858 says which language a kind's name is in).
+
+## Done when
+
+- [x] Files is run in the made-up long language: every text that shows without brackets was never made translatable, and each is repaired
+- [x] Every text that is cut or pushes something away in the long language is named with a picture, and is repaired or handed to the framework as a task
+- [ ] With T1921 on main: Files runs in one language written in Latin letters and in Korean or Chinese, and what does not work is reported to the framework
+
+## Log
+
+- 2026-12-27T02:45Z started: Compare the running Files browser in English and the long test language on main. Check file names separately from translated labels.
+- 2026-12-27T02:46Z In the current Files browser, only Name and Kind are shown. File sizes are not displayed. Byte counts and rates stay numeric in transferProgress.ts.
+  - The four generic kind labels in filesTable.tsx are messages. Directory names in the sidebar and window title come from actual folder names. Home and Favorites are messages.
+- 2026-12-27T02:47Z Kit extracted 25 message occurrences with 23 distinct IDs from the 46 production modules. All five TSX files passed its unwrapped text check. Every message gained brackets in pseudo-long.
+  - The two toolbar counts and three transfer summaries each passed at 0, 1, 2 and 12,345, including singular forms and digit grouping. These are formatting checks only. The browser uses the total count when nothing is selected.
+  - No untranslated app text surfaced in source review. The small probe and results are in build/t1924-text. Layout and real-language catalogs need separate checks.
+- 2026-12-27T02:48Z I rendered Browse Home and 11 other views with the current main components and sample folders in English and pseudo-long, in both appearances. Files used 980 by 600 and its 680 by 360 minimum. The pictures and trees are under build/t1924.
+  - The app is restricted to Linux at startup. The Mac renders use the offscreen Kit host and the actual Files component. The Home entry uses its own navigation controller. Other views supply specific folder, selection and search states.
+- 2026-12-27T02:50Z In 12 pairs of accessibility trees, 409 messages had brackets. All 209 fields without brackets were folder and file names or search input preserved from English. This includes a Korean file name and a Chinese name.
+  - The 48 pictures include empty, loading, unavailable, no matches, ordinary and selected counts and all four generic kinds. I saw no cut message. At 680 by 360 even the 12,345 selection left 246 points before Search. Only text widths and the centering of status messages changed. No app or framework fix emerged.
+- 2026-12-27T02:50Z checked: Files is run in the made-up long language: every text that shows without brackets was never made translatable, and each is repaired
+- 2026-12-27T02:50Z checked: Every text that is cut or pushes something away in the long language is named with a picture, and is repaired or handed to the framework as a task
+- 2026-12-27T02:50Z blocked: Waiting for T1921 on main to gather the Files messages, fill both draft catalogs and exercise German and Korean. The current browser has no displayed sizes to check.
+- 2026-12-27T02:56Z For the real-language comparison, include T658 and T1690. D407 already calls for translated standard folder labels. Show how the sidebar, title, table, terminal path and rename field differ before asking about any remaining choices.
+- 2026-12-27T03:05Z Before the main check, I ran the candidate at aedd1397e offscreen. Each catalog had 23 drafts, with no missing, broken or stale messages. The follow-up 2268102ed only changes the declaration tool.
+  - I compared 12 Files cases per language against English, including Browse Home, a failed folder, counts and search. The 209 data fields in each language stayed unchanged. At 680 by 360 the largest selection left 273 points before Search in German and 315 in Korean. No clipping found.
+  - Kit has the results. Pictures and trees are in build/t1924/draft-de and draft-ko. This leaves the check on main and the Linux app launch open.

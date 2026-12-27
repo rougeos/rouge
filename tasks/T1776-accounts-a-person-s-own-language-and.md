@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:58Z
+updated: 2026-12-27T01:45Z
 parent: T863
 ---
 
@@ -19,10 +19,10 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 
 ## Done when
 
-- [ ] In a session the person's own language and keyboard are in force, and the computer's where the account has none
+- [x] In a session the person's own language and keyboard are in force, and the computer's where the account has none
 - [ ] The sign-in screen uses the computer's
 - [ ] Kit has agreed how the desktop is told, and Apps what an app sees
-- [ ] An image test signs in a person whose keyboard and language differ from the computer's
+- [x] An image test signs in a person whose keyboard and language differ from the computer's
 
 ## Log
 
@@ -48,3 +48,10 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
   - Waiting for the seventh joint branch on main, then one full run.
 - 2026-12-26T23:58Z Settled: the test, not the screen. G25's machine was never given the credential that turns the sign-in screen on in the TEST image; G20's was, and there the screen came back after each sign-out. G25 has it now (b0f471bb8), not yet run on an image.
   - That run did not check which layout a program is given: its desktop does not read a person's keyboard yet. The next run does.
+- 2026-12-27T00:27Z Main with the seventh joint branch taken in (d4a90c287) and pushed: one full run, 52031399629, and the root tests, 52031399469.
+  - 265 unit tests of the service and 40 of the computer's answers pass on it. The image's desktop now reads a person's keyboard, so G25 can check it.
+- 2026-12-27T01:20Z In the eighth joint branch; its full run has started (52037241345).
+- 2026-12-27T01:45Z Full run 52031399629 of d4a90c287: G25 passed whole, all 54 checks. Each person's language and keyboard reach their session, and the computer's where they have none.
+  - One test was red, HC7: the known refusal of an eighth account from the older T1557 that this branch carries. Its repair is in base/joint-8.
+- 2026-12-27T01:45Z checked: In a session the person's own language and keyboard are in force, and the computer's where the account has none
+- 2026-12-27T01:45Z checked: An image test signs in a person whose keyboard and language differ from the computer's

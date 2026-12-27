@@ -15,6 +15,7 @@ mod appearance;
 mod apps;
 mod artwork;
 mod bus;
+mod computer;
 mod dump;
 mod entry;
 mod folders;
@@ -22,6 +23,7 @@ mod icons;
 mod input;
 mod levels;
 mod lines;
+mod notices;
 mod player;
 mod power;
 mod reads;
@@ -47,6 +49,12 @@ pub struct Outside {
     /// whose files are believed there: root.
     pub space: PathBuf,
     pub space_owner: u32,
+    /// The folder of the base's list of what the computer keeps, and the user that list is of: root.
+    pub computer: PathBuf,
+    pub computer_owner: u32,
+    /// The folder where the account service writes what it has to say to a session; its files are
+    /// believed of `space_owner` too.
+    pub notices: PathBuf,
 }
 
 unsafe extern "C" {
@@ -62,8 +70,8 @@ pub fn run(outside: Outside) -> ExitCode {
     // piece, and then keeps up to 64 MB for good.
     mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps", "units", "storage", "appearance"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance");
+    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "computer", "notices"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|computer|notices");
         return ExitCode::from(2);
     }
     // An app that somebody said to end is ended, though who asked has gone.
@@ -80,12 +88,15 @@ pub fn run(outside: Outside) -> ExitCode {
         return appearance::run();
     }
 
-    // Power, the apps and the storage report take no writes: their input only ends them. The others read their own.
-    if family != "player" && family != "units" {
+    // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
+    if family != "player" && family != "units" && family != "computer" {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {
         apps::run();
+    }
+    if family == "notices" {
+        notices::run(&outside.notices, outside.space_owner);
     }
     if family == "storage" {
         return storage::run(&outside.space, outside.space_owner);
@@ -100,6 +111,7 @@ pub fn run(outside: Outside) -> ExitCode {
         .build()
         .expect("a runtime of one thread");
     match family.as_str() {
+        "computer" => return runtime.block_on(computer::run(&outside.computer, outside.computer_owner)),
         "power" => runtime.block_on(power::run()),
         "units" => runtime.block_on(units::run()),
         _ => runtime.block_on(player::run(outside)),

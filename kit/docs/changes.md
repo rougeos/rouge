@@ -29,6 +29,52 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
+  An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
+  windows that wait, its window comes up behind what the person does, and it must not count on a
+  press. An app that already runs, as Files does from the sign-in on, is asked once more on the bus
+  where it is still listed, and gets `restore` then. Such a call is never an `activate` of an app
+  that is there: with nothing left to restore it hears nothing. `startApp` takes two new options for such
+  callers, `isWithoutPress` and `isAlreadyRunning`.
+
+- **Note. A change whose end nobody heard is `unknown` in every family, never `unavailable`** (T1809). From
+  `useSystemWrite`, `forceQuit` and `write`, `unavailable` now proves that nothing was sent. `unknown` comes when
+  a helper goes with a write under way, when the sound's tool or a player does not answer, when the service
+  manager goes after it was asked to end an app, and when brightness is sent and its answer is lost. A `switch`
+  over every kind of `refusal` or result needs the case; an app that offers "try again" on `unavailable` alone
+  is now right to.
+- **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
+  `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
+  [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
+  tests). Each is what is in force and what is kept on the disk. A write is done only once it is on the disk.
+  `useSystemWrite`'s `refusal` has two more kinds for these, `notKept` and `unknown`: a `switch` over every
+  kind needs them.
+- **New. `power.battery` says how low the battery is by the power service's own word: `warning`**
+  (`none`, `low`, `critical`, `action`; T1781). Code that makes a whole `Battery` by hand (a canvas
+  entry's fake) gives it too: `warning: "none"`.
+- **New. `notices.session` of `@rouge-kit/system`** (T1781): what is said to a session at its start
+  (the last changes before a power cut may be missing). For the desktop.
+- **Act, when an app or its test asks which key is Command. On our desktop the logo key is Command**
+  (T1796; [commands.md](commands.md#the-platforms)). `Mod` shortcuts, the fields' Copy, Cut, Paste,
+  Select All and Undo, and a click that adds a row to a selection take the logo key there, and a
+  shortcut is written with the Mac's signs. Control no longer copies or runs a `Mod` command there.
+  Under another desktop nothing changes. Ask `currentPlatform()` of `@rouge-kit/commands` or
+  `isCommandLogo()` of `@rouge-kit/react`, not `process.platform`; a test sets `isCommandLogo` on the
+  host it records with, as `apps/files/test/filesTable.test.mjs` does.
+- **Note. A letter pressed with the logo key types nothing in a field, under any desktop** (T1796).
+  Before, it replaced the selected text with that letter (Control-Z brought the text back).
+- **Note. Fix: a system service that refuses a caller before reading its call is now heard** (T1859): the
+  result is its error (`NotAllowed`), not `unknown`; one that closes so and says nothing is `notSent`.
+- **New, for the setup program only. The first account of a new computer: `useFirstAccount` in
+  `@rouge-kit/system/first-account`** (T1817;
+  [README](../packages/system/README.md#the-first-account-for-the-setup-program), and
+  [its page](proposals/first-account.md) with an example and every way it can end). One operation from the password
+  to the signed-in person. Its state holds the moves that are possible there, and `isSlow` when the account or the
+  sign-in has taken a minute.
+  - `fakeFirstAccount` in `@rouge-kit/system/first-account/testing` runs the same operation with the answers you
+    list: `fake(useAccountSetup, setup.useFirstAccount)` on a canvas entry. A name or a language of a wrong form is
+    refused there as the service refuses it.
+  - The sign-in at its end is not in the image yet.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is

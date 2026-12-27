@@ -1303,6 +1303,11 @@ pub const TOKEN_VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP
 /// The names of the same in the platform data of a call on the session bus.
 pub const TOKENS_IN_CALL: [&str; 2] = ["activation-token", "desktop-startup-id"];
 
+/// In a call's platform data, `true`: nobody pressed for it, the desktop starts the app again as it
+/// was (T1806). An app of ours that was not started for this very call is given no launch for it
+/// (backend-rune's launches.rs, `ask_for_windows`). Any other app does not know the word.
+pub const WITHOUT_PRESS_IN_CALL: &str = "x-rouge-without-press";
+
 /// What a program started now is given for its window to come forward with the keyboard: `token`
 /// under each of its names, or nothing without one.
 pub fn token_environment(token: Option<&str>) -> BTreeMap<&'static str, String> {
