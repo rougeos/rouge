@@ -414,8 +414,10 @@ def keep_awake():
         check("column.keep-awake-a-press-stops-all-and-allows-all", ok and ok2, {"stopped": r, "allowed": r2})
 
         # Covered whole by the maximized window: neither is named, and the column is opened again after it.
+        # (The first press closes the column, the second brings the maximized window forward.)
         ask_ok(c.d.ctl, {"cmd": "test_click", "x": 20, "y": 700})
         c.is_back()
+        ask_ok(c.d.ctl, {"cmd": "test_click", "x": 20, "y": 700})
         front = bool(wait_for(lambda: not kept(), 5, 0.05))
         c.press_clock()
         c.is_in()
