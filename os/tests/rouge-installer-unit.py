@@ -88,7 +88,11 @@ def describe(p):
 
 ri.check_chip = check_chip
 ri.describe = describe
-ri.verdict = lambda t, running: t["verdict"]
+asked_size = []
+ri.verdict = lambda t, running, sold: asked_size.append(sold) or t["verdict"]
+s.SMALLEST_FILE = os.path.join(tmp, "smallest-disk")
+with open(s.SMALLEST_FILE, "w") as f:
+    f.write("64000000000\n")
 ri.running_disks = lambda: {"sda"}
 ri.check_image = lambda o, arch: {"self": True, "verity": "v" * 64, "digest": None, "shown": "x"}
 s.disk_names = lambda: sorted(disks)
@@ -101,6 +105,16 @@ with open(ri.MEMINFO, "w") as f:
 s.FOLLOW_FILE = os.path.join(tmp, "follow")
 with open(s.FOLLOW_FILE, "w") as f:
     f.write("standard ghcr.io/x/y:z\n")
+
+# The smallest disk is the file's, and without the file none is offered.
+check("the smallest disk asked for", s.look("/dev/sdb", {"sda"})[1]["verdict"] != "not_offered" and asked_size[-1] == 64 * 10 ** 9, asked_size)
+os.rename(s.SMALLEST_FILE, s.SMALLEST_FILE + ".away")
+kept_journal, ri.journal = ri.journal, lambda msg: None
+check("no file, no disk", {d["verdict"] for _, d in s.looked(sorted(disks))} == {"not_offered"})
+ri.journal = kept_journal
+os.rename(s.SMALLEST_FILE + ".away", s.SMALLEST_FILE)
+with open(os.path.join(files, "installer", "smallest-disk")) as f:
+    check("the TEST image's smallest disk is the engine's", int(f.read()) == ri.MIN_BYTES)
 
 # Which system: by the card, and only one that the image's file names.
 kept, said = (ri.nvidia_card, ri.journal), []

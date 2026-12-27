@@ -37,6 +37,7 @@ import time
 
 ENGINE = "/usr/bin/rouge-install"
 FOLLOW_FILE = "/usr/lib/rouge/installer/follow"
+SMALLEST_FILE = "/usr/lib/rouge/installer/smallest-disk"
 STATE_FILE = "/run/rouge-installer/state.json"
 EFI_DIR = "/sys/firmware/efi"
 SCREENS_USER = "rouge-setup"
@@ -121,6 +122,13 @@ def system_for_here():
     stored = "nvidia" if card and "nvidia" in names else None
     ri.journal(f"a graphics card of Nvidia's driver: {card or 'none'}; the system to install: {stored or 'standard'}")
     return stored, ri.check_ref(names[stored or "standard"])
+
+
+def smallest_disk():
+    """The smallest disk the screens ask for, in bytes, as it is sold: a file
+    that the image's build writes. Without it no disk is offered."""
+    with open(SMALLEST_FILE) as f:
+        return int(f.read())
 
 
 def system_version():
@@ -227,7 +235,7 @@ def look(path, running):
     t = ri.describe(path)
     if t.get("diskseq") is None or not t.get("size"):
         return None, None
-    v, holds, why = ri.verdict(t, running)
+    v, holds, why = ri.verdict(t, running, sold=smallest_disk())
     if holds:
         ri.journal(f"{path}: {v}: {ri.holds_sentence(holds)}")
     return t, {"id": t["diskseq"], "model": cut(t.get("model")), "serial": cut(t.get("serial")),

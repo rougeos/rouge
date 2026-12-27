@@ -458,6 +458,19 @@ check("and on one sold as 128 GB", ri.swap_for(64 * GIB, 128_035_676_160) == 32 
 check("none on a 64 GB disk", ri.swap_for(64 * GIB, 64 * 10 ** 9) == 0)
 # With today's sizes every disk past the limit holds both; were the system's
 # smallest size to grow, the swap gives way.
+# The size the screens ask for (task T1759), as disks are sold.
+GB = 10 ** 9
+for what, size, sold, ok, told_ in (
+        ("a 60 GB disk where 64 GB is asked for", 60_022_480_896, 64 * GB, False, 64 * GB),
+        ("flash sold as 64 GB", 62 * GB, 64 * GB, True, None), ("5 % less", 60_800_000_000, 64 * GB, True, None),
+        ("a sector under 5 % less", 60_800_000_000 - 512, 64 * GB, False, 64 * GB),
+        ("a 64 GB disk", 64_023_257_088, 64 * GB, True, None),
+        ("24 GiB on the TEST image", 24 * GIB, 24 * GIB, True, None),
+        ("a sector under 24 GiB there: no 5 % off the engine's own", 24 * GIB - 512, 24 * GIB, False, 24 * GIB),
+        ("a file that says less than the engine", 20 * GB, 10 * GB, False, 24 * GIB)):
+    got, why = ri.check_target(disk(SDB, size=size), RUN, sold=sold)
+    check(f"the smallest disk: {what}", got == ok and (ok or why.names == {"needed_bytes": str(told_), "size_bytes": str(size)}), why)
+check("and in words", "at least 64 GB," in ri.check_target(disk(SDB, size=60 * GB), RUN, sold=64 * GB)[1])
 kept_min, ri.MIN_BYTES = ri.MIN_BYTES, 100 * GIB
 check("a disk that cannot hold both gets no swap", ri.swap_for(32 * GIB, 128 * 10 ** 9) == 0
       and ri.check_target(disk(SDB, size=128 * 10 ** 9), RUN, ri.swap_for(32 * GIB, 128 * 10 ** 9))[0])

@@ -526,14 +526,16 @@ def unfinished(t):
                                         for p, w in zip(parts, ours))
 
 
-def check_target(t, running, swap=0, sets=False, given=False):
+def check_target(t, running, swap=0, sets=False, given=False, sold=None):
     """Whether the disk described by facts t may be erased. running: the
     names of the disks the system runs from (empty means unknown); swap: the
     bytes of the swap partition asked for. sets: a member of a storage set is
     not refused here (verdict() says what erasing it means), but for one of a
     set the computer's firmware makes. given: only partitions given by their
     ids are written (check_given), so what the others hold is no reason; what
-    the disk itself is part of still is."""
+    the disk itself is part of still is. sold: the smallest disk the screens
+    ask for, in bytes, as such a disk is sold. Built-in flash is up to a few per
+    cent smaller than its name, so 5 % less is taken; never less than MIN_BYTES."""
     if not running:
         return False, Why("running_unknown", "the disk this system runs from cannot be told, so nothing is written")
     if t["is_partition"]:
@@ -549,11 +551,15 @@ def check_target(t, running, swap=0, sets=False, given=False):
         return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
         return False, Why("unreadable", f"{t['name']} has no disk sequence number")
-    if t["size"] < MIN_BYTES + swap and not given:
-        needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
+    least, told = MIN_BYTES + swap, MIN_BYTES + swap
+    needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
+    if sold is not None:
+        least, told = max(MIN_BYTES, sold * 95 // 100), max(MIN_BYTES, sold)
+        needed = f"{-(-told // 10 ** 9)} GB"
+    if t["size"] < least and not given:
         return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least "
                                         f"{needed}, so that the system can update itself"),
-                          needed_bytes=MIN_BYTES + swap, size_bytes=t["size"])
+                          needed_bytes=told, size_bytes=t["size"])
     if t.get("ro"):
         return False, Why("read_only", f"{t['name']} is write-protected: nothing can be written to it")
     if t["holders"]:
@@ -891,7 +897,7 @@ def what_it_holds(sigs, types, unknown):
     return [h for h in HOLDS if h in found]
 
 
-def verdict(t, running, swap=0):
+def verdict(t, running, swap=0, sold=None):
     """(verdict, holds, why) for the disk described by t. verdict: "erase",
     "erase_named", "erase_shared" (other disks can lose data) or
     "not_offered". holds: what is on it, for the two in the middle. why: a
@@ -899,7 +905,7 @@ def verdict(t, running, swap=0):
     is not offered."""
     cannot = ("not_offered", [], Why("unreadable", "This disk cannot be read."))
     try:
-        ok, why = check_target(t, running, swap, sets=True)
+        ok, why = check_target(t, running, swap, sets=True, sold=sold)
         if not ok:
             return "not_offered", [], why
         if unfinished(t):
