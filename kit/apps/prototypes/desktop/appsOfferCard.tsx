@@ -1,7 +1,9 @@
 // The offer to open the apps a person had, as a notice of ours (T1806, D242): the desktop's own
 // notice card, so that it looks and moves as every other notice. Two designs to choose between:
-// "buttons", the card as it is today, its two answers in its corner under the pointer; and
-// "icons", which shows the apps' icons and keeps the two answers in sight, since it is a question.
+// "buttons", the card as it is today, its two answers in its corner under the pointer, where
+// "Not Now" ends the offer; and "icons", which shows the apps' icons and keeps the answers in sight,
+// since it is a question. There "Not Now" only puts the banner away: the offer waits in the column,
+// where it has no "Not Now", and clearing it there is what ends it.
 // The words hold for every reason the apps were not opened by themselves, so they name none.
 import type { FC } from "react";
 import { Button, Column, Row } from "@rouge-kit/components";
@@ -95,7 +97,7 @@ export const AppsOfferCard: FC<AppsOfferCardProps> = props => {
           </Apps>
           <Answers role="none">
             <Button size="small" variant="primary" testID={`${testID}-open-apps`} onPress={onOpen}>{open}</Button>
-            <Button size="small" testID={`${testID}-not-now`} onPress={onDismiss}>{t`Not Now`}</Button>
+            {place === "banner" ? <Button size="small" testID={`${testID}-not-now`} onPress={onDismiss}>{t`Not Now`}</Button> : null}
           </Answers>
         </Footer>
       ) : undefined}
