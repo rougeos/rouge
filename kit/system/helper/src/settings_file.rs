@@ -6,6 +6,8 @@
 //!   this one writes it.
 //! - `keyboard.settings`, `keyboard.json`: which key is for shortcuts (D257). The portal service
 //!   and the compositor read it.
+//! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
+//!   file of this one that cannot be taken is told as not known, never as nothing set.
 //!
 //! A write is made under a lock on the folder: the file is read again there, one key is changed, and
 //! a new file is renamed over the old one. So two writers lose nothing of each other's, and a disk
@@ -36,10 +38,14 @@ pub struct Kind {
     file: &'static str,
     /// Whether the value is one that the key takes. None for a key that is not one of ours.
     takes: fn(&str, &Json) -> Option<bool>,
+    /// A file that is there and cannot be taken, or a key of ours in it with a value it does not
+    /// take, is told as not known: "nothing set" would mean a choice the person may not have made.
+    is_unknown_when_bad: bool,
 }
 
-pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance };
-pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard };
+pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false };
+pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false };
+pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true };
 
 /// The portal service takes no larger file.
 const MAX: u64 = 16 * 1024;
@@ -78,12 +84,14 @@ pub fn run(kind: &'static Kind) -> ExitCode {
 }
 
 /// Writes the source's value, and again at each change. A file that cannot be taken changes
-/// nothing: what was last understood stays, and at the start that is nothing set.
+/// nothing: what was last understood stays, and at the start that is nothing set. Where the kind
+/// says so it is told as not known instead, until a file can be taken again.
 fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno> {
     // Never armed: the watch is the storage family's, which also waits for a time.
     let timer = timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::CLOEXEC)?;
     let file = folder.join(kind.file);
     let mut set = Map::new();
+    let mut is_known = true;
     let mut last = String::new();
     let mut said = String::new();
     loop {
@@ -91,21 +99,32 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
         let watch = Watch::new(&file)?;
         let started = Instant::now();
         let why = match read(&file) {
-            Found::None => {
+            Found::NoFolder if kind.is_unknown_when_bad => "a part of its path is not a folder".into(),
+            Found::None | Found::NoFolder => {
                 set = Map::new();
+                is_known = true;
                 String::new()
             }
             Found::File(object) => {
                 set = understood(kind, &object);
+                is_known = !kind.is_unknown_when_bad || !object.iter().any(|(key, value)| (kind.takes)(key, value) == Some(false));
                 String::new()
             }
             Found::Broken(why) | Found::Unread(why) => why,
         };
-        if why != said && !why.is_empty() {
-            eprintln!("kit-system: {}: {}: nothing is changed: {why}", kind.family, kind.file);
+        if !why.is_empty() {
+            is_known &= !kind.is_unknown_when_bad;
+            if why != said {
+                let then = if kind.is_unknown_when_bad { "its value is not known" } else { "nothing is changed" };
+                eprintln!("kit-system: {}: {}: {then}: {why}", kind.family, kind.file);
+            }
         }
         said = why;
-        let line = json!({ "source": kind.source, "state": "value", "value": set });
+        let line = if is_known {
+            json!({ "source": kind.source, "state": "value", "value": set })
+        } else {
+            json!({ "source": kind.source, "state": "unknown" })
+        };
         let text = line.to_string();
         if text != last {
             lines::send(&line);
@@ -119,6 +138,8 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
 /// What is in the file's place.
 enum Found {
     None,
+    /// No file, because something in its path is not a folder.
+    NoFolder,
     File(Map<String, Json>),
     /// Something that a write puts aside.
     Broken(String),
@@ -131,7 +152,8 @@ fn read(path: &Path) -> Found {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
     let file = match open(path, flags, Mode::empty()) {
         Ok(file) => File::from(file),
-        Err(Errno::NOENT | Errno::NOTDIR) => return Found::None,
+        Err(Errno::NOENT) => return Found::None,
+        Err(Errno::NOTDIR) => return Found::NoFolder,
         Err(Errno::LOOP) => return Found::Broken("it is a link".into()),
         // What a socket answers.
         Err(Errno::NXIO) => return Found::Broken("it is not a plain file".into()),
@@ -171,6 +193,10 @@ fn appearance(key: &str, value: &Json) -> Option<bool> {
 
 fn keyboard(key: &str, value: &Json) -> Option<bool> {
     (key == "shortcutKey").then(|| matches!(value.as_str(), Some("command" | "control")))
+}
+
+fn network(key: &str, value: &Json) -> Option<bool> {
+    (key == "isSignInCheckOn").then(|| value.is_boolean())
 }
 
 /// The keys of ours that are set to something understood. Every other is the default.
@@ -228,7 +254,7 @@ fn write(kind: &Kind, folder: &Path, key: &str, value: &Json) -> Result<(), Fail
     let held = lock(folder)?;
     let file = folder.join(name);
     let (mut object, broken) = match read(&file) {
-        Found::None => (Map::new(), None),
+        Found::None | Found::NoFolder => (Map::new(), None),
         Found::File(object) => (object, None),
         Found::Broken(why) => (Map::new(), Some(why)),
         Found::Unread(why) => return Err(unavailable(format!("{name} cannot be read: {why}"))),

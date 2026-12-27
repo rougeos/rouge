@@ -292,6 +292,9 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   const isNewInstance = newInstanceAllowed(decl, { dev: !!dev, newInstance });
   const addon = addonPath();
   const host = createRequire(import.meta.url)(addon);
+  // Before the app's thread exists: it starts programs, and a graphics driver that is closed while
+  // one starts ends the app (T1887). An older native module has no such call.
+  host.keepGraphicsDrivers?.();
   const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
   globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
   globalThis.__kitShellDisplay = shellDisplay; // the painter's own connection (platform.ts, takeShellDisplay)

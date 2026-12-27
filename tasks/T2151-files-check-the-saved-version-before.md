@@ -1,12 +1,11 @@
 ---
 id: T2151
 title: Files — Check the saved version before opening the window database
-status: in-progress
+status: done
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:47Z
-blocked: Waiting for Kit to include dc4e74b62 and check both Linux targets. Verify the reader on main after landing.
+updated: 2026-12-27T20:24Z
 parent: T1207
 ---
 
@@ -47,3 +46,11 @@ Keep the guard inside each write transaction. Leave startup presentation, window
   - All eight selected launch checks passed with the native extension and again without. Sent to Kit for joint 44. Installed rollback and the launch decision stay in T1207.
 - 2026-12-27T18:46Z blocked: Waiting for Kit to include dc4e74b62 and check both Linux targets. Verify the reader on main after landing.
 - 2026-12-27T18:47Z Read and joined to the framework's forty-fourth version.
+- 2026-12-27T20:22Z On main with 263f8fea7 (the framework's forty-fourth version). The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600. Apps' coordinator verifies and closes.
+- 2026-12-27T20:24Z I matched the three source files and both test files on main to dc4e74b62. The DELETE, WAL and damaged database cases passed on both architectures in 52160502494. The separate x86_64 List timing failure is covered by T2180.
+- 2026-12-27T20:24Z done
+
+## Result
+
+Landed in 01f448c93. Files checks the saved version before opening the database and again before writes. A newer version in the write ahead log is enough to refuse the open.
+Installed rollback and the choice of a temporary window remain open in T1207.

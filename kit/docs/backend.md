@@ -497,9 +497,9 @@ and `why`, the reason there is none. The app's log says the same in one line eac
 
 On Linux a window opens on the processor's painter, and the card takes it over once the card is
 ready. A machine with no card is known by its device files, before any driver is loaded (T420): there
-is no render node in `/dev/dri`, or only a virtual machine's without 3D. The app then loads neither
-Vulkan nor Mesa's software GPU, and stays on the painter. Whatever cannot be read counts as a card,
-and Vulkan is asked.
+is no render node in `/dev/dri`, or only a virtual machine's without 3D. The app then loads no
+driver, Mesa's software GPU included, and stays on the painter. (Vulkan's loader, a small library, is
+in every app from its start: T1887.) Whatever cannot be read counts as a card, and Vulkan is asked.
 
 What that saves, in the demo on a machine with no card (arm64, five starts each, two pools): 148 MB
 to 117 with its share of what is shared. Most of it is the drivers' files, which all apps share, so

@@ -128,7 +128,7 @@ tag)
   ;;
 image)
   # The two prepared images for this machine's architecture: without Rust (the test jobs), and
-  # with it on top (the build and unit jobs), so the second adds one layer to the first. A tag
+  # with it on top (the build and unit-rust jobs), so the second adds one layer to the first. A tag
   # that exists is never pushed again. The repository is mounted read-only: the image holds
   # nothing of the checkout.
   push=; [ "${2:-}" = --push ] && push=1

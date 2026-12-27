@@ -5,7 +5,8 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T18:37Z
+updated: 2026-12-27T21:13Z
+blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 ---
 
 ## Goal
@@ -85,3 +86,14 @@ The OS owes:
   - It found one thing on the way: the compositor's fixed list of variables for the desktop's own pieces has no PANGO_LANGUAGE. They do not draw with Pango, so nothing is seen of it. The test names the exception; the list is Kit's.
 - 2026-12-27T18:30Z Merged into T1607's branch (a124b262c); its full run 52152607280 and root tests 52152607177 judge both. When it meets the joint branch, the one new log line in userdb.rs has to use the services' log macro.
 - 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. Fonts and formats for the first release's languages are in it. An account's further languages and formats come with the fourteenth.
+- 2026-12-27T18:41Z The fonts, the locale data and the services' part of the formats are on main (831c39738). The worktrees languages and languages-fetch are removed; languages-account stays until the fourteenth has landed.
+- 2026-12-27T20:21Z blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
+- 2026-12-27T20:50Z On main with the fourteenth joint branch: an account's further languages and its formats. Next: apps from the store get the person's further languages too.
+- 2026-12-27T21:02Z The follow-up begins on base/languages-apps: an app that a person installs has their further languages and their formats' language too.
+- 2026-12-27T21:13Z The follow-up is on base/languages-apps (5e4bf344e); full run 52172292132.
+  - The apps service takes the person's other languages and the one of their formats into Flatpak's own setting, beside their own language. An app that is installed later has them all.
+  - A language that is added is fetched at once, by the daily round's rules. One less, or another order, fetches nothing; before, it made a round for nothing.
+  - No word of an interface changes.
+  - The unit tests pass (121), the two changed ones seen red first. F28 has two checks more, and runs on GitHub for the first time.
+  - The page on our image says now that Noto is in it.
+  - The three old worktrees, their local branches and the build cache are gone.

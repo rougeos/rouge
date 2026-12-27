@@ -1,16 +1,17 @@
 // A stand-in for a service of the system's, for tests (@rouge-kit/system/testing; T817): it listens
 // on a socket of its own in a temporary folder and answers each call as the test says, whole or cut
 // anywhere. A canvas entry needs none of it: it fakes the controller (D209).
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
-import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
+import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -211,8 +212,14 @@ export const unreadableImage = {
 export interface FakeAnswers {
   /** `answersService`, asked of this stand-in. */
   readonly service: AnswersService;
+  /** `answers`, of this stand-in. */
+  readonly answers: Answers;
   /** Its socket. */
   readonly path: string;
+  /** Where it writes the person's revision, as the service does. */
+  readonly folder: string;
+  /** The service started again: the revision's file is gone until the next call. */
+  readonly restart: () => void;
   /** The calls that came, by method, in order. */
   readonly calls: readonly string[];
   /** What `rouge-apps` does when an app is removed (`Forget`): its answers are gone, and the revision is
@@ -235,13 +242,26 @@ export async function startFakeAnswers(
     const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
     return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
   };
+  let folder = "";
+  const file = () => join(folder, `${process.getuid!()}.json`);
+  /** As the service writes it: before the reply, whole, and only when it says something new. */
+  const say = () => {
+    const text = `{"version":1,"revision":${revision}}\n`;
+    if (existsSync(file()) && readFileSync(file(), "utf8") === text) return;
+    writeFileSync(`${file()}.new`, text);
+    renameSync(`${file()}.new`, file());
+  };
   const forget = (app: string) => {
     kept.delete(app);
     revision++;
+    say();
   };
   const serve = (call: FakeCall) => {
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
-    if (call.method === "Read") return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+    if (call.method === "Read") {
+      say();
+      return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+    }
     if (call.method === "Forget" && app !== undefined) {
       forget(app);
       return call.answer({});
@@ -251,12 +271,17 @@ export async function startFakeAnswers(
     if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
     for (const { yes } of given) kept.set(app, yes);
     revision++;
+    say();
     call.answer({ app: appOf(app), revision });
   };
   const fake = await startFakeService({ interface: "com.rougeos.Answers", socket: { path: "" } }, (call) => onCall(call, () => serve(call)));
   const path = join(fake.folder, "service");
+  folder = join(fake.folder, "answers");
+  mkdirSync(folder);
+  const { service, ...followed } = answersAt(path, folder);
   return {
-    path, service: answersServiceAt(path), calls: fake.calls, forget, stop: fake.stop,
+    path, folder, service, answers: followed, calls: fake.calls, forget, stop: fake.stop,
+    restart: () => rmSync(file(), { force: true }),
   };
 }
 
@@ -455,11 +480,18 @@ export type FakeAccountsServe = (how?: { readonly isLost: boolean }) => Promise<
 
 type AccountRow = Readonly<Record<string, unknown>>;
 
+// The form accepted by Accounts (record.rs). Availability depends on the installed image.
+function isLocale(value: unknown): boolean {
+  return typeof value === "string" && value.length <= 128 && !value.includes("..") && /^[a-z0-9][a-z0-9_.@-]*$/i.test(value);
+}
+
 /** A stand-in for the accounts service: its file and its socket. With no `list`, the file's folder is not
  *  there, as on a system without the service.
  *
- *  A call changes the list as the service would, and ends as `changed` for another revision than the row
- *  has. It judges nothing else. A test that wants another end takes the call in `onCall`: `call.fail`
+ *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
+ *  pre-prompt rules for permission, unchanged values and older revisions. Change checks the languages
+ *  and formats and keeps the revision when nothing changes. Other calls check no rights.
+ *  A test that wants another end takes the call in `onCall`: `call.fail`
  *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
  *  comes, or `serve` for the usual one.
  *
@@ -498,6 +530,19 @@ export async function startFakeAccounts(
       return answer({ account: id });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
+    if (call.method === "SetAppDataChanges") {
+      const admin = rows.some((one) => one.own && one.administrator);
+      const on = given.app_data_changes;
+      if (!admin && (!row?.own || on)) return refuse("not_allowed");
+      if (!row) return refuse("changed");
+      if ((row.app_data_changes ?? false) === on) return answer({ revision: row.revision });
+      if (on && row.revision !== given.revision) return refuse("changed");
+      const revision = (row.revision as number) + 1;
+      const may = admin ? row.may : (row.may as string[]).filter((word) => word !== "app_data_changes");
+      const updated = { ...row, revision, app_data_changes: on, may };
+      await put(rows.map((one) => (one === row ? updated : one)));
+      return answer({ revision });
+    }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {
@@ -507,11 +552,25 @@ export async function startFakeAccounts(
     const next: Record<string, unknown> = { ...row, revision: (given.revision as number) + 1 };
     if (call.method === "SetAdministrator") next.administrator = given.administrator;
     if (call.method === "Change") {
-      const { display_name: displayName, language, keyboard } = given as { display_name?: string; language?: string; keyboard?: { layout: string } };
+      const { display_name: displayName, language, more_languages: moreLanguages, formats, keyboard } = given as {
+        display_name?: string; language?: string; more_languages?: readonly string[]; formats?: string; keyboard?: { layout: string };
+      };
+      const invalid = (field: string) => call.fail("Refused", { reason: "value", field });
+      if (language !== undefined && language !== "" && !isLocale(language)) return invalid("language");
+      if (moreLanguages !== undefined && (!Array.isArray(moreLanguages) || moreLanguages.length > 8 || !moreLanguages.every(isLocale))) {
+        return invalid("more_languages");
+      }
+      if (formats !== undefined && formats !== "" && !isLocale(formats)) return invalid("formats");
       if (displayName !== undefined) next.display_name = displayName;
-      // Empty is the computer's again, which the file says by leaving the field out.
+      // The file leaves out a setting that was reset.
       if (language !== undefined) next.language = language || undefined;
+      if (moreLanguages !== undefined) next.more_languages = moreLanguages.length ? [...moreLanguages] : undefined;
+      if (formats !== undefined) next.formats = formats || undefined;
       if (keyboard !== undefined) next.keyboard = keyboard.layout ? keyboard : undefined;
+      if (!next.language && (next.more_languages as readonly string[] | undefined)?.length) return invalid("language");
+      if (Object.keys(given).every((key) => key === "revision" || isDeepStrictEqual(row[key], next[key]))) {
+        return answer({ revision: row.revision });
+      }
     }
     await put(rows.map((one) => (one === row ? next : one)));
     answer({ revision: next.revision });
@@ -525,7 +584,7 @@ export async function startFakeAccounts(
   );
   const source = listAt(file);
   return {
-    accounts: { list: source.list },
+    accounts: { list: source.list, read: source.read },
     service: accountsServiceOver({ path: join(folder, "service") }, undefined, source.reread),
     file, calls: service.calls, setList,
     stop: async () => {

@@ -22,10 +22,16 @@ writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
 }, keyboard: {
   lines: [{ protocol: 1, family: "keyboard" }, { source: "keyboard.settings", state: "value", value: { shortcutKey: "alt" } }],
   then: "wait",
+}, network: {
+  lines: [{ protocol: 1, family: "network" },
+    { source: "network.settings", state: "value", value: { isSignInCheckOn: false } },
+    { source: "network.settings", state: "unknown" },
+    { source: "network.settings", state: "value", value: {} }],
+  then: "wait",
 } }));
 
 const { current, watch, write } = await import("../src/family.ts");
-const { appearance, keyboard } = await import("../src/sources.ts");
+const { appearance, keyboard, networkSettings } = await import("../src/sources.ts");
 
 test("what is not set is undefined, and a write names one key, with null for the default", async (t) => {
   const stop = watch(appearance.settings, () => {});
@@ -60,4 +66,22 @@ test("the key for shortcuts: a word not understood is not set, and undefined goe
   assert.deepEqual(written, ['keyboard write {"shortcutKey":"control"}', 'keyboard write {"shortcutKey":null}']);
   stop();
   while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("keyboard ended\n") && Date.now() < end) await sleep(10);
+});
+
+test("the sign-in choice: not known drops the last value, and no choice reads as on", async (t) => {
+  const seen = [];
+  const stop = watch(networkSettings, () => seen.push(current(networkSettings)));
+  t.after(stop);
+  const end = Date.now() + 60_000;
+  while (seen.length < 3 && Date.now() < end) await sleep(10);
+  assert.deepEqual(seen, [
+    { kind: "value", value: { isSignInCheckOn: false } },
+    { kind: "unknown" },
+    { kind: "value", value: { isSignInCheckOn: true } },
+  ]);
+  assert.deepEqual(await write(networkSettings, { isSignInCheckOn: false }), { kind: "done" });
+  const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("network write "));
+  assert.deepEqual(written, ['network write {"isSignInCheckOn":false}']);
+  stop();
+  while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("network ended\n") && Date.now() < end) await sleep(10);
 });

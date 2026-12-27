@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-27T18:31Z
+updated: 2026-12-27T21:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -66,3 +66,24 @@ Lean: 1
 - 2026-12-27T18:31Z The check and its place in the service are written, with their tests (9 and 59 pass on the build machine).
   - The program is called rouge-online: the registry refuses a name that is another service's name with more after a dash. It has no crate and follows, looks up and opens nothing.
   - Next: the units, the element, the texts, then the tests on the image.
+- 2026-12-27T18:44Z main is merged (the thirteenth joint branch is in it).
+  - As settled with the desktop and the apps: a join, a sleep and a wake each take away what was found, until the first answer after them; the service hears the sleep from the login service itself. Whoever asks within three seconds hears the last answer and no error.
+  - 61 tests of the service and 9 of the new program pass. The tests on the image, NW19 to NW23, are written; the first run of them comes now.
+- 2026-12-27T19:29Z The first version's text is read by the coordinator: a small program that asks one address that is nobody's, reads one reply and ends, and a call for it in the network service. Both outside readings of it have begun. The run on an image is under way.
+- 2026-12-27T19:38Z Both outside readings are judged: review points to repair, among them an answer that came back after a cable was plugged in and out.
+  - One thing gets simpler: the address of the network's page is no longer handed on. The sign-in window always opens the one fixed address, and the network sends it on to its page.
+- 2026-12-27T19:44Z Review points repaired: the check hands on no page address any more, only sign_in or unknown.
+  - What was found goes for good as soon as the computer is on anything else (cable in and out again, a sleep, a wake).
+  - 60 + 5 unit tests pass; the first image run is in its tests, the next push waits for it.
+- 2026-12-27T20:07Z First image run: the sign-in screen, the setup and another service are refused, and nobody asks by itself (10 checks); a hotel's network is noticed, once per question (9 checks).
+  - A sleep takes the answer away while NetworkManager stands still: seen. Then the test took its stand-in for the sleep away too early and the machine really slept: a fault of the test, repaired.
+  - NetworkManager 1.58.1 does not ask for a network's own announcement (option 114) and hands none on, so it is not used.
+  - Second run is on its way, with the review points in it.
+- 2026-12-27T20:08Z The version after the review is read and accepted by the coordinator. Left: this image run, one run with the check taken out, the fourteenth, a full run.
+- 2026-12-27T20:09Z The version after the review is read and accepted: the service that asks looks at one line of the reply and says one of two words; the page's address is not kept at all. Its image tests are running.
+- 2026-12-27T20:50Z Second image run: NW19 to NW22 pass (44 checks), the sleep and the wake among them; in NW23 one of 19 checks is red.
+  - That one is G22's comparison of a unit's locks with its process. The unit has one line more now, and `service-check` asks for it in every unit.
+  - Next is the run with the check taken out, which has to be red.
+- 2026-12-27T21:25Z With the check taken out, NW19 is red as it has to be: the answer is unknown at once, and the test's hotel sees no request. That commit is undone.
+  - New rule in service-check: a unit with ProtectKernelTunables=yes also has PrivateNetwork=yes or BindReadOnlyPaths=/sys. It refuses no unit of today.
+  - The fourteenth is merged; the full run is on its way.

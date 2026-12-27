@@ -1,11 +1,11 @@
 ---
 id: T2144
 title: Accounts — Expose the app data switch to Settings and Files
-status: in-progress
+status: done
 owner: apps-store-writer
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:17Z
+updated: 2026-12-27T20:51Z
 parent: T1607
 ---
 
@@ -41,3 +41,13 @@ A person can have editing off with permission to enable it or on with permission
 - 2026-12-27T17:38Z Apps reviewed and pushed the signed ff24632d0 on kit/t2144-app-data for joint 44. Our replay passed the system types and 48 tests with the OS examples at a72bd1006. A late success at revision 8 left the newer off reading at 9.
   - Kit can integrate after T1607 lands with the same examples. We accounted for T172 in the test without changing the language API. The installed service and both apps still need checking.
 - 2026-12-27T18:17Z Read together with T2154 at 3f32c72ba and accepted for the forty-fourth version. It lands after the base's T1607, whose example file a test compares.
+- 2026-12-27T19:00Z OS and Kit plan one landing with OS group 14. Main merges cleanly into 3f32c72ba. The OS branch itself has an earlier T172 change to two Kit test files.
+  - Check both against the final examples and interface at a124b262c and keep the exact field checks.
+- 2026-12-27T19:07Z Merged main 927774d97 and added T2170 in b4426fca6 for OS group 14. The account reader and Change now cover additional languages and regional formats directly.
+  - The two Kit files that conflict with OS a124b262c match the service when taken from b4426fca6. The local merge passed the system type check and all 82 tests. Sent OS and Kit the signed head and resolution.
+- 2026-12-27T20:47Z The base's fourteenth build is green in all its jobs (base run 52159072118, framework run 52162628015). It lands next; then this is closed.
+- 2026-12-27T20:51Z done
+
+## Result
+
+On `main` with the base's fourteenth version (8cfe21dde). Settings and Files can read whether a person may change the data of apps, and Settings can set it. A person who is no administrator is refused until the question for an administrator's password is built (T878).

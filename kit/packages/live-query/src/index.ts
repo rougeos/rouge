@@ -62,6 +62,9 @@ const ROOM = 512 * 1024;
 /** Pages the log takes before it is written into the file and starts over (SQLite's own is 1000): about
  *  half of `ROOM`, which leaves the other half for the transaction that crosses the line. */
 const LOG_PAGES = 64;
+/** How long a write waits for the log to be started over before it is made anyway (`beginWithinRoom`):
+ *  the app's thread stands still while it does. */
+const RESTART_WAIT_MS = 100;
 /** How long a write of one connection waits for another's to end. Other databases tell a writer at once;
  *  here a write not made is a window forgotten, and each takes milliseconds, on a full disk too. */
 const WRITERS_WAIT_MS = 1000;
@@ -131,6 +134,8 @@ export class LiveDb {
   private revision = 0;
   private written = new Map<string, number>();
   private everything = 0;
+  /** Begins a write transaction of the app's small state (`openState`), and no other database's. */
+  private beginWithinRoom: (() => void) | undefined;
   /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
   private follow: (() => () => void) | undefined;
   private stopFollowing: (() => void) | undefined;
@@ -193,7 +198,17 @@ export class LiveDb {
         const isNew = raw.get("SELECT 1 FROM sqlite_schema WHERE name <> 'kit_room'") === undefined;
         setAside(raw, path);
         keepWithin(raw, path);
-        return { db: new LiveDb(raw), path, isNew };
+        // A second connection, which only asks how long the log is: the one that writes cannot ask while
+        // it holds the writer's lock. It closes first, so that the log is kept by the last one.
+        const asker = await openSqlite(path, { keepsLog: true, openWaitMs: OPEN_WAIT_MS });
+        const close = raw.close;
+        raw.close = () => {
+          asker.close();
+          close();
+        };
+        const db = new LiveDb(raw);
+        db.beginWithinRoom = beginWithinRoom(raw, asker);
+        return { db, path, isNew };
       } catch (error) {
         raw?.close();
         const code = sqliteCode(error);
@@ -349,7 +364,11 @@ export class LiveDb {
 
   /** The one write path. `tables` are those the statement changes. What it throws outside a
    *  transaction, and the one error that comes after the write was saved: see `transaction`. */
-  run(sql: string, params: Param[], tables: string[]) {
+  run(sql: string, params: Param[], tables: string[]): { changes: number } {
+    // A write of the app's small state begins as its transactions do, so that the log stays in its room.
+    if (this.depth === 0 && this.beginWithinRoom) {
+      return this.transaction(() => this.run(sql, params, tables));
+    }
     const r = this.raw.run(sql, params);
     if (r.changes > 0) {
       for (const t of tables) {
@@ -379,7 +398,11 @@ export class LiveDb {
     if (this.depth > 0) {
       return this.savepoint(fn);
     }
-    this.raw.exec("BEGIN IMMEDIATE");
+    if (this.beginWithinRoom) {
+      this.beginWithinRoom();
+    } else {
+      this.raw.exec("BEGIN IMMEDIATE");
+    }
     this.depth = 1;
     let value: T;
     try {
@@ -648,6 +671,59 @@ function isFullOfFiles(folder: string) {
   return false;
 }
 
+/** Begins a write transaction with no more than `LOG_PAGES` pages in the log, so that the log stays in
+ *  the room set aside for it, however many connections write. SQLite starts a log over only between two
+ *  writes, and with two connections writing that moment does not come by itself.
+ *
+ *  The sum: the log's room is `ROOM`, 127 pages and more. The length is asked while this connection holds
+ *  the writer's lock, so no other adds a page between the answer and this write: 64 pages at most, and
+ *  the transaction's own, up to 63 (250 KB), stay inside. Where the log cannot be started over within
+ *  `RESTART_WAIT_MS` (a reading held open, or another that does not stop writing), the write is made
+ *  all the same, and takes what room is left. So too where asking or starting over throws: the write says
+ *  itself whether it goes. */
+function beginWithinRoom(db: SyncDb, asker: SyncDb): () => void {
+  const version = () => db.get<{ data_version: number }>("PRAGMA data_version")!.data_version;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  return () => {
+    const began = performance.now();
+    // What `version` was when the log was last told to start over.
+    let restartedAt: number | undefined;
+    for (;;) {
+      db.exec("BEGIN IMMEDIATE");
+      // NOOP is SQLite 3.51's. An older one takes the word for PASSIVE, which answers the same, but -1
+      // while another is writing the log into the file: not known, which is not "short".
+      let log: number;
+      try {
+        ({ log } = asker.get<{ log: number }>("PRAGMA wal_checkpoint(NOOP)")!);
+      } catch {
+        return;
+      }
+      const left = RESTART_WAIT_MS - (performance.now() - began);
+      // A log that was told to start over, with no commit since, starts over at this write.
+      if ((log >= 0 && log <= LOG_PAGES) || restartedAt === version() || left <= 0) {
+        return;
+      }
+      db.exec("ROLLBACK");
+      const before = version();
+      db.exec(`PRAGMA busy_timeout = ${Math.ceil(left)}`);
+      let busy = 0;
+      try {
+        ({ busy } = db.get<{ busy: number }>("PRAGMA wal_checkpoint(RESTART)")!);
+      } catch {
+        // The write is made as after a restart that went well.
+      } finally {
+        // Left short, every later write would give up on another's early.
+        db.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
+      }
+      restartedAt = busy ? undefined : before;
+      if (busy) {
+        // Another is writing the log into the file, or reading: SQLite does not wait for the former.
+        Atomics.wait(pause, 0, 0, 1);
+      }
+    }
+  };
+}
+
 /** The database grows no further than its file. A page past it would be taken into the log but not into
  *  the file on a full disk, and the log, which starts over only once all of it is in the file, would then
  *  grow to its end: every write would fail, a window's new place too. */
@@ -762,7 +838,14 @@ function shallowEqual(a: any, b: any) {
 }
 
 let current: LiveDb | undefined;
-export function setDb(db: LiveDb) {
+let isKept = false;
+/** Says which database `useLiveQuery` reads. With `isForGood` it is the process's one database: the
+ *  call is refused where one was set before, and no other is taken after. */
+export function setDb(db: LiveDb, options?: { readonly isForGood?: boolean }) {
+  if (isKept || (options?.isForGood && current)) {
+    throw new Error("setDb(): this process has its database, and takes no other");
+  }
+  isKept = options?.isForGood === true;
   current = db;
 }
 export function getDb(): LiveDb {

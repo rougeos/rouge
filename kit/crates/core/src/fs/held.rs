@@ -129,8 +129,13 @@ impl Held {
         }
     }
 
+    /// Whether it was let go, by its holder or by a release of its volume.
+    pub fn is_released(&self) -> bool {
+        self.state().is_none()
+    }
+
     /// Whether the open `file` is the held item: false once it is released.
-    pub(super) fn is_open_file(&self, file: &File) -> bool {
+    pub fn is_open_file(&self, file: &File) -> bool {
         let state = self.state();
         let found = match state.as_ref().map(|item| &item.place) {
             None => return false,

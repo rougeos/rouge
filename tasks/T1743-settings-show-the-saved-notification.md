@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T19:03Z
+updated: 2026-12-27T21:23Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -67,3 +67,15 @@ Start with a private controller trial against generated replies. Keep the Settin
   - The file contains no choices. Keep Apps.Watch and List for installation changes separately. Kit T1744 owns the change signal.
 - 2026-12-27T19:03Z In T2168, a fresh Answers read alone could return a retained yes from the previous installation. An edit refused as Changed could then offer a new press before the first question was recognized.
   - On Changed or a lost reply, retire that visit and check List, Access and Read together. Never repeat the press. Until T1744, changes from another window can remain unseen until activation.
+- 2026-12-27T19:39Z Kit’s T1744 branch now follows the notification revision through answers.list. It refreshes after a save. Ask again on activation or Try Again. A failed read cannot tell us whether someone refused.
+  - T2178 will compare answer and installation changes in both orders while the window stays active. The Kit change is still on its branch. The installed service and T372 review remain separate.
+- 2026-12-27T19:48Z In T2178 the Kit candidate followed another window’s save. Both reinstall orders hid the previous choice when a first question was pending. A delayed read still exposed a stale press.
+  - A Save can return before the reread after two seconds. Keep a refused revision unavailable while waiting. I sent Kit the timing. Check the installed receiver and uncertain commits separately.
+- 2026-12-27T19:50Z In fda8b3bea Kit skips a reading if a newer revision notice reached it before the answer. An unseen change can still arrive too late. Kit plans to run the bounded version in group 45.
+  - I asked for a refresh result that distinguishes reaching the deadline from confirming the same revision. A save with an uncertain result must never run again automatically.
+- 2026-12-27T19:54Z Kit’s c269220a5 candidate answers refresh with isCurrent. False can mean the two-second deadline elapsed or there was no active watch. True still requires checking the list for an unavailable service or a failed read. A save keeps its own separate result.
+  - Check the caller against the final Kit branch before using it. The previous T2178 exercise predates this flag.
+- 2026-12-27T20:01Z T2181 confirmed that Try Again can distinguish an unchanged answer from a timeout. Require both a completed refresh and readable data. On expiry keep the switch inactive until a confirmed retry.
+  - Two fresh reads can still precede a late commit. Keep checking the revision on every new press. The generated service refused a separate stale edit, and no press ran twice. Check service ordering once the installed pieces are available.
+- 2026-12-27T21:23Z Kit T1744 landed in 6c6e27247. Use answers.list and request answers.refresh() on activation or Try Again. Check both isCurrent and the reading.
+  - The Kit trial used a stand-in. The Settings design and the installed service with change notifications remain outstanding.

@@ -1,11 +1,11 @@
 ---
 id: T2154
 title: Accounts — Read the current account again before a Files edit
-status: in-progress
+status: done
 owner: apps-store-writer
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:17Z
+updated: 2026-12-27T20:51Z
 parent: T2144
 ---
 
@@ -48,3 +48,13 @@ Give Files a public way through Kit System to read that list again after prepara
   - The two independent processes sent only the unchanged and newly prepared work. In this run four checks took 0.27 to 0.73 ms each. The pending edit stopped on 9 off, or 12 on after missing 11 off. No Linux or installed file work.
 - 2026-12-27T18:17Z Kit accepted 3f32c72ba together with T2144 for group 44 after OS T1607. The recorded examples still match the OS candidate.
 - 2026-12-27T18:17Z Read and accepted with T2144 at 3f32c72ba: an explicit reading begins at once, and an uncertain moment ends as not known.
+- 2026-12-27T19:01Z Kit and OS moved the shared reader from desktop group 44 to OS group 14 with T2144. Repeat the account checks after merging main.
+- 2026-12-27T19:03Z On the Mac one run at the merged 8487180a0 missed a recreated account folder without a file in five seconds. The other 22 account list checks passed.
+  - Six separate repeats of the same case passed in 681 to 721 ms without a timeout change. Compare the same transition on main and the candidate.
+- 2026-12-27T19:07Z The combined reader passed all 82 checks twice under T2170. The empty folder case passed both times without changing its timeout. Other Mac delays are with Kit in T2052.
+- 2026-12-27T20:47Z The base's fourteenth build is green in all its jobs (base run 52159072118, framework run 52162628015). It lands next; then this is closed.
+- 2026-12-27T20:51Z done
+
+## Result
+
+On `main` with the base's fourteenth version (8cfe21dde). An app can ask for the account's present state right before it acts, and gets a reading made after the question or a plain "not known".

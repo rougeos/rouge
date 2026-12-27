@@ -473,6 +473,16 @@ def install(user):
     note("the exported command", entry)
     # Started with no file: %F is replaced by nothing, between Flatpak's marks.
     entry = re.sub(r" %[fFuU]", "", entry)
+    # What the app's helper reads (files/delivery/helper-check.ts): the
+    # catalogue of our source as Flatpak fetched it, compressed, in the app's
+    # own data folder, which its sandbox sees.
+    arch = sh("flatpak --default-arch", check=True)[1]
+    # Written from inside the sandbox, by the framework's Node: the stand-in
+    # Platform has a shell and little more.
+    write = 'require("fs");process.stdin.pipe(fs.createWriteStream(process.env.XDG_DATA_HOME+"/catalog.xml.gz"))'
+    rc, out = u(f'gzip -c "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active/appstream.xml" | '
+                f"flatpak run --user --command=/app/lib/kit/bin/node {APP} -e 'const fs={write}'")
+    note(f"the catalogue given to the app (rc {rc})", out)
     u.background("app-delivery-app", f"exec {entry}")
     w = None
     for _ in range(60):
@@ -483,6 +493,7 @@ def install(user):
     note("windows", w)
     checks["its window is open in the session"] = bool(w) and w.count(APP) == 1
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
+    helper(u, arch)
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
     if is_stock():
@@ -498,6 +509,27 @@ def install(user):
     w = u.windows()
     checks["started again while it is open, it ends well and its one window stays"] = rc == 0 and bool(w) and w.count(APP) == 1
     note(f"a second start (rc {rc}); windows after it, focused, asking for attention: {u.windows('focused', 'attention')}", out)
+
+
+def helper(u, arch):
+    """The app's own compiled program (T2068): what the app said it made of the
+    catalogue (files/delivery/helper-check.ts)."""
+    said = None
+    for _ in range(30):
+        try:
+            with open(f"{u.home}/apps/{APP}/data/helper.json") as f:
+                said = json.load(f)
+            break
+        except OSError:
+            time.sleep(1)
+    note("the helper, as the app said it", json.dumps(said))
+    said = said or {}
+    whole, cut = said.get("whole") or {}, said.get("cut") or {}
+    rows = [json.loads(row) for row in whole.get("rows", [])]
+    checks["the app's appHelper() names the program its package holds"] = said.get("path") == "/app/lib/app/bin/catalog-reader"
+    checks["the program reads our source's catalogue and lists the TEST app"] = (
+        whole.get("status") == 0 and [(r.get("bundle"), r.get("name")) for r in rows] == [(f"app/{APP}/{arch}/stable", "Sample")])
+    checks["and refuses the same catalogue cut short"] = cut.get("status") == 1
 
 
 def update(user):

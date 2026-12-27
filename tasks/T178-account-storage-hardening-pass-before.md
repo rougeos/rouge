@@ -5,8 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T18:37Z
-blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
+updated: 2026-12-27T21:17Z
 ---
 
 ## Goal
@@ -18,12 +17,13 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 ## Done when
 
 - [x] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
-- [ ] A slow growth of one folder does not fail another user's sign-in with Busy
-- [ ] Shutdown and a concurrent sign-in cannot interleave
+- [x] A slow growth of one folder does not fail another user's sign-in with Busy
+- [x] Shutdown and a concurrent sign-in cannot interleave
 - [ ] Space left set aside by an interrupted operation is found and given back
 - [ ] A folder that an outside operation keeps from opening is retried, and the user is told why
 - [ ] Free space is read again after a partial growth; a shrink that ran out of time says so; a commit that fails is not followed by a read of free space as if it had passed
-- [ ] The user's folder is mounted noatime (asked by the file index, T144)
+- [ ] noatime for the user's folder: dropped. The default already writes an access time at most once a day, inside room the folder's image has set aside, and no cost of it has been measured.
+  - The file index's own request (T144) stays with that task.
 - [ ] Reviewed by an outside harness, merged, and checked on the lab machine
 
 ## Log
@@ -192,3 +192,21 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - On a much faster machine a run can still end unjudged (not tried).
 - 2026-12-27T17:41Z Run 52143262404: the corrected root test passed 20 of 20 on the runner, and the whole accounts-root run is green (55 tests in the main part).
 - 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The test of a shrink that has to stop is steadier with it.
+- 2026-12-27T19:35Z unblocked
+- 2026-12-27T19:35Z The shut-down that hangs (T2027) is closed. Next, before anything is written: each of the seven items is looked at on today's main. Some may be true already since the later changes of the account service; for the others a test shows the fault first.
+- 2026-12-27T19:37Z The open items read against today's code (page in build/t178/left.md, not committed). Two are true already (a slow growth and another's sign-in; shut-down and a sign-in).
+  - One is worth a branch: space set aside by a sign-in that then fails stays set aside until that account signs in and out. It loses disk space, not files.
+  - The rest is small or can be dropped. The order waits for the coordinator.
+- 2026-12-27T19:38Z Looked at on today's code: two of the seven items are true since other changes, noatime has no reason without the file index, and nothing that is left loses files.
+  - One branch takes the rest: a sign-in that fails gives back the room it had set aside, a full look before a folder is made smaller, and two answers that say more exactly what went wrong.
+- 2026-12-27T19:54Z checked: A slow growth of one folder does not fail another user's sign-in with Busy
+- 2026-12-27T19:54Z checked: Shutdown and a concurrent sign-in cannot interleave
+- 2026-12-27T19:54Z reworded item 7 of 'Done when'; it was: The user's folder is mounted noatime (asked by the file index, T144)
+- 2026-12-27T19:54Z Items 2 and 3 ticked: both were already true from changes merged since this list was written (T1557; the resizer of our own).
+  - T922 and T354 go into one work branch with this task's repairs (base/account-room), not merged yet:
+  - a shrink that nobody waits for takes nothing back for a folder that is only busy, or for a free-space figure that is short for a moment;
+  - a sign-in that fails gives back the room it had set aside.
+- 2026-12-27T21:06Z Both outside readings are done and judged. The answer to the main point is a simpler design: a sign-in that fails gives back the room it had set aside, before anything is mounted, and the larger form goes.
+- 2026-12-27T21:17Z The simpler form (61e4b7416) is read by the coordinator and accepted. Its runs decide: accounts-root 52172632753 and the full run 52172632919.
+  - A sign-in that fails before the folder is opened gives back exactly the room it had set aside. From the opening on, nothing is given back.
+  - At the service's stop nothing is opened any more until it has ended.

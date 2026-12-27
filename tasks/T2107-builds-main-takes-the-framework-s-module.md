@@ -5,7 +5,8 @@ status: in-progress
 owner: t1491-module
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:00Z
+updated: 2026-12-27T20:50Z
+blocked: Accepted and in the fourteenth. Waits until that is on main; then main's first image builds are read.
 parent: T2098
 ---
 
@@ -21,7 +22,7 @@ The cause, measured in T2098: main takes a module only from a run of the head th
 ## Done when
 
 - [ ] After a joint landing main's image jobs take the module instead of compiling it, seen on a real run
-- [ ] The changed condition was read by both outside readers before it landed
+- [x] The changed condition was read by both outside readers before it landed
 - [ ] The Actions cache stays under 45 GB for two days, with no entry of main's lost
 
 ## Log
@@ -47,3 +48,6 @@ The cause, measured in T2098: main takes a module only from a run of the head th
   - One-entry sizes per branch: 0.42 GB x86_64, 0.46 GB aarch64; firmware and graphics user space 0.70 and 0.73 GB.
   - Store: 44.2 GB in 49 entries at this reading.
   - The root tests of the accounts service fail one timing test, on this branch and on main alike.
+- 2026-12-27T19:45Z blocked: Accepted and in the fourteenth. Waits until that is on main; then main's first image builds are read.
+- 2026-12-27T20:50Z checked: The changed condition was read by both outside readers before it landed
+- 2026-12-27T20:50Z On main with the fourteenth joint branch. Next: main's first image jobs are read: was the module taken or compiled, and the cache's size.

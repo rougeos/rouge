@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-27T18:40Z
+updated: 2026-12-27T19:28Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 - 2026-12-27T18:30Z Warm-intended Apple variant CI run 52139148199 on mac/t474-als-biometrics (971660255) passed all checks (lint sources, variant-check apple, bootc container lint, firmware check, initramfs_required, seal-image); handed to os-coordinator for D186 merge onto main.
 - 2026-12-27T18:37Z The branch is read by the OS coordinator: the unit, the service's folder and the two pins with all the code they bring in. It lands beside the thirteenth joint branch.
 - 2026-12-27T18:40Z Phase 2 packaging merged onto main at 831c39738 (os-coordinator #13992: rouge-apple-fwextract-als.service, area.d/rouge-apple-fwextract.conf, config.bst, fwextract.bst pin 62ed2c99d). Verified ancestry and deleted merged branch mac/t474-als-biometrics and its Actions caches.
+- 2026-12-27T19:28Z Verified Phase 2 packaging live on bare-metal M1 booted from sealed run 52139148199 image (matching main 831c39738 Apple elements): rouge-machine-area applied /usr/lib/rouge/area.d/rouge-apple-fwextract.conf (1 MiB btrfs qgroup on /var/lib/rouge/area/services/rouge-apple-fwextract, 0700 owned by rouge-apple-fwextract), and rouge-apple-fwextract-als.service exited 0 with clean skip when aop-als-cal.bin is absent, 0 failed units.
