@@ -613,9 +613,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.default_action {
         e = e.default_button()
     }
-    if let Some(seconds) = p.press_hold
-        && !is_kept
-    {
+    if let Some(seconds) = p.press_hold {
         e = e.press_hold(seconds)
     }
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
@@ -687,7 +685,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = st.cursor {
         e = e.cursor(crate::surface::cursor(c))
     }
-    if p.listens(listen::PRESS) && !is_kept {
+    if p.listens(listen::PRESS) {
         // Classic macOS: Return belongs to the window's default button whatever has focus, and
         // Space presses the focused control. Only a link, a menu item or a list option takes
         // Return itself (a field with a submit handler and multi-line text decide in the field).
@@ -699,7 +697,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::DOUBLE_PRESS) && !is_kept {
+    if p.listens(listen::DOUBLE_PRESS) {
         e = e.on_double_press(move |h: &mut Host, tx: &mut Tx| {
             emit(Event::DoublePress { id, early: crate::signals::early(h, tx, 2) });
             tx.live_only();
@@ -708,7 +706,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A press held still for half a second, the renderer's own time, with at most 4 pt of movement
     // from a mouse. The press ends there, so nothing else follows when it lifts, and a scroll under
     // it ends both.
-    if p.listens(listen::LONG_PRESS) && !is_kept {
+    if p.listens(listen::LONG_PRESS) {
         e = e.on_long_press(move |h: &mut Host, _at, tx: &mut Tx| {
             emit(Event::LongPress { id, mods: press_mods(h, tx, 1) });
             tx.live_only();
@@ -782,7 +780,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             true
         });
     }
-    if p.listens(listen::CONTEXT) && !is_kept {
+    if p.listens(listen::CONTEXT) {
         e = e.on_secondary_press(move |_h: &mut Host, at: rune::PointerPress, tx: &mut Tx| {
             emit(Event::Context { id, x: at.x, y: at.y });
             tx.live_only();

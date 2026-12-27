@@ -277,14 +277,19 @@ def own_press(a):
     check("kept.own-press.tab", has_keyboard(a, "after-send"), focused(a))
 
 
+def back_reaches_field(a):
+    """From `place`, two steps back: the field is two before it."""
+    key("shift+Tab", "shift+Tab")
+    settled(a)
+    return focused(a) in (["field"], [])
+
+
 def page_moves(a):
     ok = tab_to(a, "field")
     switch_off(a)
     key("ctrl+g")
     ok = ok and has_keyboard(a, "place")
-    key("shift+Tab")
-    settled(a)
-    check("kept.page.puts-the-focus-elsewhere", ok and "field" not in focused(a), focused(a))
+    check("kept.page.puts-the-focus-elsewhere", ok and not back_reaches_field(a), focused(a))
     switch_off(a, False)
     ok = tab_to(a, "field")
     forget(a)
@@ -292,7 +297,8 @@ def page_moves(a):
     ok = ok and is_out(a, "off", "yes") and has_keyboard(a, "place")
     typed("x")
     settled(a)
-    check("kept.page.by-the-change-that-switches-it-off", ok and heard(a) == ["window:x"], (focused(a), heard(a)))
+    said = heard(a)
+    check("kept.page.by-the-change-that-switches-it-off", ok and said == ["window:x"] and not back_reaches_field(a), (focused(a), said))
     switch_off(a, False)
 
 
