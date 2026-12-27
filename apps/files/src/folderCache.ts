@@ -162,6 +162,8 @@ export class FolderCache {
   private readonly openFile: typeof openRegularFile;
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
+  private detailReads = 0;
+  private readonly waitingDetails = new Map<Folder, string>();
   private closed = false;
 
   readonly transfers: TransferQueue;
@@ -273,9 +275,12 @@ export class FolderCache {
       if (!readers.size && details.readers.get(name) === readers) {
         details.readers.delete(name);
         details.requested.delete(name);
-        if (!details.readers.size && folder.details === details) {
-          folder.details = undefined;
-          this.trim();
+        if (folder.details === details && !details.requested.size) {
+          this.waitingDetails.delete(folder);
+          if (!details.readers.size) {
+            folder.details = undefined;
+            this.trim();
+          }
         }
       }
     };
@@ -288,6 +293,13 @@ export class FolderCache {
     if (!details || !stamp || folder.readingDetails || folder.isStale || !details.requested.size) {
       return;
     }
+    // Keep listing slots independent. A stalled lookup holds its folder
+    // open even after eviction, so count it until the handle closes.
+    if (this.detailReads === MAX_READS) {
+      this.waitingDetails.set(folder, path);
+      return;
+    }
+    this.detailReads++;
     const { requested } = details;
     folder.readingDetails = true;
     // Group requests from the same turn. Bound each batch even when a view
@@ -333,6 +345,15 @@ export class FolderCache {
       results.clear();
     }
     folder.readingDetails = false;
+    this.detailReads--;
+    // Give other folders a turn before continuing this folder's next batch.
+    for (const [next, key] of this.waitingDetails) {
+      this.waitingDetails.delete(next);
+      void this.readDetails(key, next);
+      if (this.detailReads === MAX_READS) {
+        break;
+      }
+    }
     for (const name of batch) {
       if (!current(name)) {
         continue;
@@ -1243,6 +1264,7 @@ export class FolderCache {
 
   private drop(path: string, folder: Folder): void {
     this.folders.delete(path);
+    this.waitingDetails.delete(folder);
     folder.details = undefined;
     clearTimeout(folder.retry);
     folder.watcher?.close();
@@ -1501,6 +1523,7 @@ export class FolderCache {
     // fresh subscription against the listing now being displayed.
     const retired = folder.snapshot !== snapshot ? folder.details : undefined;
     if (retired) {
+      this.waitingDetails.delete(folder);
       folder.details = undefined;
     }
     folder.isStale = false;

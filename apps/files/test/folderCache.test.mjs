@@ -793,6 +793,183 @@ test("entry details keep one outstanding lookup across disjoint readers", async 
   assert.equal(opened.mock.callCount(), 3);
 });
 
+test("entry details bound open folders and serve the current readers when any slot frees up", async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  const paths = ["one", "two", "three"];
+  for (const path of paths) {
+    await mkdir(join(root, path));
+    await writeFile(join(root, path, "old"), "x");
+    await cache.preload(path);
+  }
+  const file = join(root, "current");
+  await writeFile(file, "one");
+  await cache.preload("");
+  const held = [];
+  detailReads(t, async (name, info) => {
+    if (name.toString().endsWith("/old")) {
+      const gate = Promise.withResolvers();
+      held.push(gate);
+      await gate.promise;
+    }
+    return info;
+  });
+  const retired = [];
+  const remaining = [];
+  try {
+    for (const [index, path] of paths.entries()) {
+      const shown = cache.get(path);
+      const leave = cache.observeDetails(path, shown, shown.entries[0], info => retired.push(info));
+      await eventually(() => held.length === index + 1, "an old folder lookup");
+      leave();
+    }
+    const shown = cache.get("");
+    const current = shown.entries.find(entry => entry.name === "current");
+    const opened = t.mock.method(fs, "open");
+    syncBuiltinESMExports();
+    const leave = cache.observeDetails("", shown, current, info => retired.push(info));
+    cache.observeDetails("", shown, current, info => remaining.push(info?.size));
+    await new Promise(resolve => setImmediate(resolve));
+    const pending = opened.mock.callCount();
+    leave();
+    await writeFile(file, "revised");
+    held[1].resolve();
+    await eventually(() => remaining.length, "the current row before the oldest lookup finishes");
+    assert.equal(pending, 0);
+    assert.deepEqual(remaining, [7n]);
+    assert.deepEqual(retired, []);
+  } finally {
+    held.forEach(gate => gate.resolve());
+  }
+});
+
+// Count descriptors pointing into this fixture only. Reading the descriptor
+// directory itself can leave a name that is already gone by readlink.
+function openFolders(root) {
+  return native.readdirSync("/proc/self/fd").filter(fd => {
+    try {
+      const path = native.readlinkSync("/proc/self/fd/" + fd);
+      return path === root || path.startsWith(root + "/");
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
+      return false;
+    }
+  }).length;
+}
+
+for (const isClosing of [false, true]) {
+  const action = isClosing ? "shut down" : "release the second read";
+  test("entry detail descriptors after 40 departures, " + action, linux, async t => {
+    disableWatches(t);
+    const { root, cache } = await fixture(t);
+    const detailLimit = 3;
+    const departures = 40;
+    const expectedStalled = Math.min(detailLimit, departures);
+    const held = [];
+    const departed = [];
+    const sizes = [];
+    const current = Promise.withResolvers();
+    const listings = Promise.withResolvers();
+    const opened = t.mock.method(fs, "open");
+    let reads = 0;
+    let enumerated = 0;
+    detailReads(t, async (path, info) => {
+      if (path.toString().endsWith("/old")) {
+        const gate = Promise.withResolvers();
+        held.push(gate);
+        await gate.promise;
+      } else if (++reads === 1) {
+        await current.promise;
+      }
+      return info;
+    });
+    const counts = {};
+    try {
+      for (let index = 0; index < departures; index++) {
+        const path = String(index);
+        await mkdir(join(root, path));
+        await writeFile(join(root, path, "old"), "x");
+        await cache.preload(path);
+        const shown = cache.get(path);
+        const before = opened.mock.callCount();
+        const leave = cache.observeDetails(path, shown, shown.entries[0], value => departed.push(value));
+        // Let the batch start, then wait for its real metadata reply if
+        // admitted. A queued request can leave without opening anything.
+        await new Promise(resolve => setImmediate(resolve));
+        if (opened.mock.callCount() !== before) {
+          await eventually(() => held.length === index + 1, "a held child lookup");
+        }
+        leave();
+        if ([8, 16, 32, 40].includes(index + 1)) {
+          counts[index + 1] = openFolders(root);
+          assert.equal(counts[index + 1], Math.min(index + 1, expectedStalled));
+        }
+      }
+      const file = join(root, "current");
+      await writeFile(file, "one");
+      await cache.preload("");
+      const shown = cache.get("");
+      const row = shown.entries.find(entry => entry.name === "current");
+
+      // Hold three independent listings at the end of enumeration.
+      interceptReads(t, async entries => {
+        enumerated++;
+        await listings.promise;
+        return entries;
+      });
+      const paths = ["0", "1", "2"];
+      const pending = Promise.all(paths.map(path => cache.preload(path)));
+      await eventually(() => enumerated === paths.length, "three listings during the stall");
+      counts.listing = openFolders(root);
+      assert.equal(counts.listing, expectedStalled + paths.length);
+      listings.resolve();
+      await pending;
+      assert.ok(paths.every(path => cache.get(path)?.entries[0]?.name === "old"));
+
+      const before = opened.mock.callCount();
+      const leave = cache.observeDetails("", shown, row, value => departed.push(value));
+      cache.observeDetails("", shown, row, value => sizes.push(value?.size));
+      await new Promise(resolve => setImmediate(resolve));
+      leave();
+      if (opened.mock.callCount() !== before) {
+        await eventually(() => reads === 1, "the immediately admitted current lookup");
+      }
+      counts.current = openFolders(root);
+      assert.equal(counts.current, Math.min(detailLimit, departures + 1));
+      assert.equal(counts.current, expectedStalled + reads);
+      if (!isClosing) {
+        held[1].resolve();
+        await eventually(() => reads === 1 && openFolders(root) === expectedStalled, "the current lookup");
+        counts.afterRelease = openFolders(root);
+        await writeFile(file, "revised");
+        const joined = [];
+        cache.observeDetails("", shown, row, value => joined.push(value?.size));
+        current.resolve();
+        await eventually(() => joined.length, "the edited size before releasing the other reads");
+        assert.deepEqual(joined, [7n]);
+        assert.deepEqual(sizes, [7n]);
+      }
+      cache.close();
+      counts.closed = openFolders(root);
+      assert.equal(counts.closed, isClosing ? counts.current : expectedStalled - 1);
+    } finally {
+      cache.close();
+      listings.resolve();
+      current.resolve();
+      held.forEach(gate => gate.resolve());
+    }
+    await eventually(() => !openFolders(root), "the last directory to close");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(held.length, expectedStalled);
+    assert.deepEqual(departed, []);
+    assert.deepEqual(sizes, isClosing ? [] : [7n]);
+    assert.equal(reads, isClosing ? counts.current - expectedStalled : 2);
+    t.diagnostic(JSON.stringify({ counts, drained: openFolders(root), reads, late: departed.length }));
+  });
+}
+
 test("entry details let a fresh reader replace one leaving mid-read", async t => {
   disableWatches(t);
   const { root, cache } = await fixture(t);
