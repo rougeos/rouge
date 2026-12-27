@@ -1,7 +1,7 @@
 # Which key is Command (T1796): under our compositor, the logo key on our desktop and Control on
 # another, in fields, a list, a command and its written shortcut. UNJUDGED without the compositor's
 # binary, which every shard fetches.
-part command-key 6
+part command-key 3
 build() {
   (cd "$kit/packages/components/test/app" &&
     timeout 120 node "$cli" build --entry commandKey.tsx --css app.css --out dist/commandKey.mjs &&
