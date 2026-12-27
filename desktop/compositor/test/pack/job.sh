@@ -70,8 +70,8 @@ grep -q '^THE END' "$W/third.log" && ! grep -q 'NOT AS MEANT' "$W/third.log" &&
   grep -q 'cut 1 on ' "$W/third.log" || { tail -30 "$W/third.log"; bad=1; }
 echo "== cut 1 to look at"
 cp test/pack/pictures.py /var/tmp/try/speed/compositor/test/pack/
-(unset XDG_RUNTIME_DIR; cd /var/tmp/try/speed/compositor/test/pack && timeout 600 python3 pictures.py "$KIT_JOB_FILES") >"$W/pictures.log" 2>&1 || bad=1
-grep -E '^PICTURES' "$W/pictures.log" || { tail -30 "$W/pictures.log"; bad=1; }
+(unset XDG_RUNTIME_DIR; cd /var/tmp/try/speed/compositor/test/pack && timeout 600 python3 pictures.py "$KIT_JOB_FILES") >"$W/pictures.log" 2>&1 || { tail -30 "$W/pictures.log"; bad=1; }
+grep -E '^PICTURES' "$W/pictures.log" || bad=1
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }

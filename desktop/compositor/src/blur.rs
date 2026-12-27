@@ -2658,10 +2658,10 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
                 }
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
-                if draws.get(k + 1).is_none_or(|next| next.dst.tex_id() != attached) {
-                    if let Some(t) = &times {
-                        t.end(gl, d.times_as);
-                    }
+                if draws.get(k + 1).is_none_or(|next| next.dst.tex_id() != attached)
+                    && let Some(t) = &times
+                {
+                    t.end(gl, d.times_as);
                 }
             }
             // One left open by a failure in the middle.
