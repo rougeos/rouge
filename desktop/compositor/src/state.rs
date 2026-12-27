@@ -338,7 +338,7 @@ pub struct Comp {
     pub activating: Option<Activating>,
     /// The wake-up for the callbacks that windows out of sight wait for, and when (render.rs,
     /// `answer_away`).
-    pub away_timer: Option<(RegistrationToken, Duration)>,
+    pub away_timer: Option<(RegistrationToken, std::time::Duration)>,
     /// The last button press sent to a client: what a drag from inside an open menu
     /// names (`drag_asked`).
     pub last_press: Option<LastPress>,
