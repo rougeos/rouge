@@ -26508,6 +26508,18 @@ def materials(renderer, target, work):
         def picture():
             return ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
 
+        def unlike(was, now):
+            """Where, by how much, and what was on its way: red once on x86_64 and in none of 562
+            repeats (T1116), so the next time is to say what it is."""
+            (w, _, a), (_, _, b) = png_rgba(was), png_rgba(now)
+            at = [i for i in range(len(a)) if a[i] != b[i]]
+            if not at:
+                return ": the same pixels, in other bytes"
+            xs, ys = [i // 4 % w for i in at], [i // 4 // w for i in at]
+            return (f": {len({i // 4 for i in at})} pixels differ, from {min(xs), min(ys)} to {max(xs), max(ys)}, by {max(abs(a[i] - b[i]) for i in at)} at most; "
+                    f"a third picture is as the second: {picture() == now}; leaving {ask(ctl, {'cmd': 'leaving'})['leaving']}; "
+                    f"windows {[(q['id'], q['x'], q['y'], q['width'], q['height'], q['active']) for q in ask(ctl, {'cmd': 'windows'})['windows']]}")
+
         boxes, windows = [], []
         for box in ((240, 160), (400, 220), (150, 300)):
             pr, wid = new(f"toplevel {box[0]} {box[1]} {LIGHT}")
@@ -26527,7 +26539,8 @@ def materials(renderer, target, work):
             check(len({tuple(r) for r in s1["regions"]}) == k and made["blurs"] >= 6 * k and made["working_made"] == 0 and made["out_made"] == want_out,
                   f"{name}: {k} materials of different sizes {s1['regions']}, blurred in 6 frames: {made}, want no working picture "
                   f"and {want_out} of the others made anew (sizes)")
-            check(picture() == first, f"{name}: {k} sizes: the same picture to the byte after those frames (sizes)")
+            now = picture()
+            check(now == first, f"{name}: {k} sizes: the same picture to the byte after those frames{'' if now == first else unlike(first, now)} (sizes)")
             check(s1["bytes"] == held(boxes, s1), f"{name}: {k} sizes: {s1['bytes']} bytes held, the pictures and a set a size are {held(boxes, s1)} (sizes held)")
 
         # At rest, all sets but one.
