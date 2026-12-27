@@ -5,6 +5,7 @@ what was suggested, and then, only when the credential rouge.test.setup tells
 it what to enter, keeps the four settings, makes the account and signs in."""
 import json
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -109,6 +110,8 @@ def main():
     if answer != {"answer": "done"}:
         wait()
     password = said.get("signin_password", said["password"]).encode()
+    # What comes of the try is said as the screen is being closed: read on.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     two.send({"op": "signin", "length": len(password)}, password)
     while answer := two.read():
         log(f"signin: {answer}")

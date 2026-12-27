@@ -50,6 +50,6 @@ The program asks `state` when it starts, and after a connection that closes once
 
 ## The end
 
-The program does not end the setup. After `confirm` answered `done` it asks for the sign-in on the same connection (spec 26 section 6.9), and whatever comes of it the system then stops the setup under it: the person is in their session, or at the sign-in screen. Its last picture stays until the session's first frame. It shows nothing of its own for a failed sign-in and never tries again. It therefore keeps the password, in memory only, until that line is sent.
+The program does not end the setup. After `confirm` answered `done` it asks for the sign-in on the same connection (spec 26 section 6.9), and whatever comes of it the system then stops the setup under it: the person is in their session, or at the sign-in screen. Its last picture stays until the session's first frame. It may be told `{"answer":"failed","at":…}` first: at `frame` where the session showed no picture in 3 s. The account is there all the same, and the person signs in at the sign-in screen. It shows nothing of its own for a failed sign-in and never tries again. It therefore keeps the password, in memory only, until that line is sent.
 
 A power cut brings the setup again as long as there is no account, and never once there is one. A sleep loses nothing: the recovery key is still on the screen, and the times of 6.9 do not run while the computer sleeps.
