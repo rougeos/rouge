@@ -207,16 +207,18 @@ def wait_for(pred, timeout=10.0, step=0.05):
     return None
 
 
-def settle(*clients):
+def settle(ctl, *clients):
     """Waits until the clients (probes) that read have taken all the compositor
-    told them and the compositor has their answers. The compositor acts on a
-    request as it reads it, so nothing is then on its way, to it or from it.
-    Not a wait for anything it does later by the clock."""
+    told them, the compositor has their answers, and a frame shows it (a
+    picture is the last frame drawn). The compositor acts on a request as it
+    reads it, so nothing is then on its way. Not a wait for anything it does
+    later by the clock."""
     for c in clients:
         if not getattr(c, "frozen", False):
             said = c("sync")
             if said != "synced":
                 check(False, f"a client did not say it had caught up: {said!r}")
+    wait_for(lambda: not ask(ctl, {"cmd": "frames"})["due"], 5, 0.002)
 
 
 def frames(ctl):
@@ -10860,7 +10862,7 @@ def modes(renderer, target, work):
     run = {"n": 0}
 
     def rest():
-        settle(*probes, *shells)
+        settle(run["ctl"], *probes, *shells)
 
     def close_all():
         while probes:
@@ -15398,7 +15400,7 @@ def cursor_pictures(renderer, target, work):
 
         def shows(cursor, x, y, is_fresh=True):
             if is_fresh:
-                settle(pr)
+                settle(ctl, pr)
             rows = pic()
             px, py = at_px(x, scale), at_px(y, scale)
             bw = round(BOX.get(cursor, (24, 24))[0] * scale)
@@ -15409,7 +15411,7 @@ def cursor_pictures(renderer, target, work):
             return ok, got
 
         def at_pointer(x, y):
-            settle(pr)
+            settle(ctl, pr)
             return pixel(pic(), at_px(x, scale), at_px(y, scale))
 
         pr = Probe(target, cenv)
