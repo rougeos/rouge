@@ -156,6 +156,9 @@ export interface ListProps {
   readonly shouldAutoFocus?: boolean;
   /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the list. */
   readonly focusRing?: FocusRingPlacement;
+  /** For the design round of T1953 only, gone once the owner has chosen: the list's padding above
+   *  the first row and below the last, which is also the room a row brought into view keeps. */
+  readonly roundPadding?: 0 | 3 | 8;
   /** Previews only: `focus` draws the list as keyboard-focused. */
   readonly forceState?: readonly ForcedState[];
   readonly className?: string;
@@ -229,9 +232,13 @@ const Scroller = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
   w-full
-  py-[3px]
 
   ${{
+    padding: {
+      0: "py-0",
+      3: "py-[3px]",
+      8: "py-2",
+    },
     bounce: "bounce-always-y",
     fade: "scroll-fade",
   }}
@@ -589,7 +596,7 @@ export const List: FC<ListProps> = props => {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
     emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
-    testID = "list", onSelectionChange,
+    testID = "list", onSelectionChange, roundPadding = 3,
   } = props;
   const forced = useForced(forceState);
   const m = useMetrics(size);
@@ -603,7 +610,7 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, inset: roundPadding, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
@@ -697,6 +704,7 @@ export const List: FC<ListProps> = props => {
               rowHeight={rowHeight}
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
+              $padding={roundPadding}
               $bounce={shouldBounce}
               $fade={isInSidebar}
               style={isInSidebar ? ends : undefined}
