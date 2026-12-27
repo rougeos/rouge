@@ -17,11 +17,17 @@
 //   tf-clamp-rtl the same in Hebrew: the second line fades at its left.
 //   tf-clamp-fits a title that fits in two lines, with the same classes: drawn as the same
 //                clamp without the fade (tf-clamp-fits-plain).
+//   tf-just      a title in a box exactly as wide as itself, with `truncate-fade`: drawn whole.
+//   tf-just-plain the same with nothing: the picture tf-just must equal.
+// And the library's controls with names too long for them, on both grounds (names-*): a List
+// whose first row is selected in the accent, a two-line List, a Sidebar and a Table, each with a
+// Latin name, a Hebrew one and one that fits.
 // Then two lists of 400 such titles, one with the fade (tf-list-fade) and one with the ellipsis
 // (tf-list-plain), for the cost (tests/bench/truncate_fade.py).
 import type { FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { List as Names, SelectionLookContext, Sidebar, Table, type TableColumn } from "@rouge-kit/components";
 
 //
 // Types.
@@ -38,6 +44,16 @@ const SHORT = "Short";
 const HEBREW = "כותרת ארוכה מדי בשביל השורה שלה";
 const CLAMPED = `${LONG}, wrapped onto a second line and then cut short`;
 const CLAMPED_HEBREW = "כותרת ארוכה מדי בשביל השורה שלה, שעוברת לשורה שנייה ואז נחתכת באמצע";
+// The controls' names, by the row's id.
+const NAMES = [
+  { id: "long", name: LONG },
+  { id: "he", name: HEBREW },
+  { id: "short", name: SHORT },
+] as const;
+const ITEMS = NAMES.map(n => ({ id: n.id, title: n.name }));
+const TWO_LINE = NAMES.map(n => ({ id: n.id, title: n.name, subtitle: n.name }));
+const SECTIONS = [{ id: "s", items: NAMES.map(n => ({ id: n.id, label: n.name })) }];
+const COLUMNS: TableColumn<(typeof NAMES)[number]>[] = [{ id: "name", title: "Name", value: n => n.name, flex: 1 }];
 const ROWS = Array.from({ length: 400 }, (_, i) => `${i + 1}. ${LONG}, and then some more words`);
 
 //
@@ -166,9 +182,47 @@ const ListRow = tiwi.view`
   shrink-0
 `;
 
+const Controls = tiwi.view`
+  flex
+  flex-col
+  w-[180px]
+  shrink-0
+`;
+
+const Box = tiwi.view`
+  flex
+  flex-col
+  h-[170px]
+  shrink-0
+`;
+
+const JustRow = tiwi.view`
+  flex
+  flex-row
+  self-start
+  py-1
+  shrink-0
+`;
+
 //
 // Component.
 //
+
+const Library: FC<RowsProps> = props => {
+  const { ground } = props;
+  const id = (name: string) => (ground === "opaque" ? name : `${name}-glass`);
+
+  return (
+    <SelectionLookContext.Provider value={{ focus: true }}>
+      <Controls>
+        <Box><Names label="Names" items={ITEMS} defaultSelected={["long"]} look="accent" testID={id("names-list")} /></Box>
+        <Box><Names label="Names on two lines" items={TWO_LINE} testID={id("names-two")} /></Box>
+        <Box><Sidebar label="Names in a sidebar" sections={SECTIONS} testID={id("names-side")} /></Box>
+        <Box><Table label="Names in a table" rows={NAMES} rowKey={n => n.id} columns={COLUMNS} testID={id("names-table")} /></Box>
+      </Controls>
+    </SelectionLookContext.Provider>
+  );
+};
 
 const Rows: FC<RowsProps> = props => {
   const { ground } = props;
@@ -182,6 +236,8 @@ const Rows: FC<RowsProps> = props => {
       <Row testID={id("tf-fits")}><Cut>{SHORT}</Cut></Row>
       <Row testID={id("tf-fits-plain")}><Plain>{SHORT}</Plain></Row>
       <Row testID={id("tf-rtl")}><Cut testID={id("tf-rtl-text")}>{HEBREW}</Cut></Row>
+      <JustRow testID={id("tf-just")}><Cut>{LONG.slice(0, 16)}</Cut></JustRow>
+      <JustRow testID={id("tf-just-plain")}><Plain>{LONG.slice(0, 16)}</Plain></JustRow>
       <Row testID={id("tf-long")}><Long>{LONG}</Long></Row>
       <Row testID={id("tf-clamp")}><Clamped testID={id("tf-clamp-text")}>{CLAMPED}</Clamped></Row>
       <Row testID={id("tf-clamp-rtl")}><Clamped>{CLAMPED_HEBREW}</Clamped></Row>
@@ -197,9 +253,15 @@ const App: FC = () => {
       <Column>
         <Rows ground="opaque" />
       </Column>
+      <Library ground="opaque" />
       <Glass>
         <Pane>
           <Rows ground="glass" />
+        </Pane>
+      </Glass>
+      <Glass>
+        <Pane>
+          <Library ground="glass" />
         </Pane>
       </Glass>
       <List testID="tf-list-fade">
