@@ -175,11 +175,16 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
           <>
             <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} />
             <Reason testID={testID && `${testID}-failure`}>
-              {t`${select(failure, {
+              {pages ? t`${select(failure, {
+                unsupported: "There is no preview for this file.",
+                corrupt: "This PDF is damaged.",
+                tooLarge: "This PDF is too large to preview.",
+                locked: "This PDF needs a password.",
+                other: "This file can’t be read.",
+              })}` : t`${select(failure, {
                 unsupported: "There is no preview for this file.",
                 corrupt: "This picture is damaged.",
                 tooLarge: "This picture is too large to preview.",
-                locked: "This PDF needs a password.",
                 other: "This file can’t be read.",
               })}`}
             </Reason>

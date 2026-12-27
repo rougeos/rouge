@@ -726,8 +726,16 @@ test("a PDF that needs a password, and a page that is damaged", async () => {
   assert.match(locked.text("failure"), /password/);
   assert.equal(f.held, 0);
   locked.unmount();
+  // A file that is no good at all is called a PDF, and not a picture.
+  for (const [kind, says] of [["damaged", /This PDF is damaged/], ["tooLarge", /This PDF is too large/]]) {
+    const bad = shown(f.item(kind, { kind: "application/pdf", thumbnail: undefined }), pagesReader(() => ({ kind })));
+    await f.asked.at(-1).opens("PDF");
+    await read();
+    assert.match(bad.text("failure"), says);
+    bad.unmount();
+  }
   const p = shown(f.item("torn", { kind: "application/pdf", thumbnail: undefined }), pagesReader((page) => page === 2 ? { kind: "damaged" } : undefined));
-  await f.asked[1].opens("PDF", { isLong: true });
+  await f.asked.at(-1).opens("PDF", { isLong: true });
   await read();
   assert.match(p.text("page-2"), /damaged/);
   assert.ok(!p.has("failure"), "the others are shown");
