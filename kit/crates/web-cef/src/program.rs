@@ -138,7 +138,11 @@ fn take(message: ToEngine) {
         ToEngine::Script { page, script } => _ = on(page).map(|(v, _)| v.eval(&script)),
         ToEngine::Input { page, input } => _ = on(page).map(|(v, _)| v.input(input)),
         ToEngine::Close { page } => _ = on(page).map(|(v, _)| v.close()),
-        ToEngine::Resize { page, size } => _ = on(page).map(|(v, _)| v.resized(size)),
+        ToEngine::Resize { page, size } => {
+            if let Some((view, _)) = on(page) {
+                view.resized(size);
+            }
+        }
         ToEngine::Do { page, what } => {
             if let Some((view, _)) = on(page) {
                 match what {
