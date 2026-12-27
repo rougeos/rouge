@@ -2208,6 +2208,71 @@ fn in_session(runtime: &Path, inside: &str, value: &str, test: &str) {
     assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
 }
 
+// Task T1988: the log's reader goes away in the middle of a change, and the
+// change is finished. The log is a stream socket, as the journal's is, and the
+// change is made in a process of its own: this test's program with the
+// service's code, since the service itself answers only a caller of a person's
+// session, which a build's sandbox does not have.
+#[test]
+fn a_change_is_finished_with_nobody_reading_the_log() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_UNREAD";
+    // What it says between its two halves; the harness writes around it.
+    const WAITING: &str = "WAITING";
+    if std::env::var_os(INSIDE).is_none() {
+        let (mut log, theirs) = UnixStream::pair().unwrap();
+        let name = "tests::a_change_is_finished_with_nobody_reading_the_log";
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--nocapture", "--test-threads", "1"])
+            .env(INSIDE, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(std::os::fd::OwnedFd::from(theirs))
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut said = String::new();
+        while !said.contains(WAITING) {
+            if out.read_line(&mut said).unwrap() == 0 {
+                let mut logged = String::new();
+                let _ = log.read_to_string(&mut logged);
+                panic!("ended before the change: {said}{logged}");
+            }
+        }
+        // The reader of the log goes away.
+        drop(log);
+        child.stdin.take().unwrap().write_all(b"\n").unwrap();
+        out.read_to_string(&mut said).unwrap();
+        let status = child.wait().unwrap();
+        assert!(status.success() && said.contains("1 passed"), "{status}: {said}");
+        return;
+    }
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let (theirs, home, state) = (apps.clone(), fresh("home"), fresh("state"));
+    let halves = halves_by(move |mut s, half| halves::answer(&mut s, &theirs, &home, half).unwrap());
+    let mut service = service(apps.clone(), 28_000, 60_000);
+    let jobs = Arc::new(Jobs::new(service.worker.clone(), halves, root().join("none/bus"), state.clone()));
+    Arc::get_mut(&mut service).unwrap().jobs = jobs.clone();
+    jobs.run().unwrap();
+    // The list of jobs cannot be written from here on: the service says so in
+    // the log at each step of the change.
+    std::fs::create_dir_all(state.join("jobs/in-the-way")).unwrap();
+    let call = json!({"method": "com.rougeos.Apps.Install", "parameters": {"id": EDITOR, "source": SOURCE, "commit": build(&apps, EDITOR)}});
+    println!("{WAITING}");
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+    // On this thread: a panic here ends the program, as it does the service.
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    ours.write_all(format!("{call}\0").as_bytes()).unwrap();
+    service.answer(&mut theirs);
+    drop(theirs);
+    let mut answer = Vec::new();
+    ours.read_to_end(&mut answer).unwrap();
+    assert_eq!(answer.pop(), Some(0), "no answer");
+    let answer: Value = serde_json::from_slice(&answer).unwrap();
+    let job = answer["parameters"]["job"].as_str().unwrap_or_else(|| panic!("{answer}"));
+    assert_eq!(until(&jobs, job, is_end).step, DONE);
+    assert!(apps.list().unwrap().apps.iter().any(|a| a.id == EDITOR));
+}
+
 // A held Watch says another mark when there is one, and nothing for the same.
 #[test]
 fn a_watch_hears_of_another_mark() {
