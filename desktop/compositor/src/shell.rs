@@ -74,7 +74,7 @@ const MAX_LINE: usize = 4096;
 /// passed: on our image they are not at the defaults (the home is
 /// read-only), and they only name folders the process could write anyway.
 /// The list grows on request.
-const PASSED: [&str; 15] = [
+const PASSED: [&str; 16] = [
     "HOME",
     "USER",
     "LOGNAME",
@@ -89,6 +89,9 @@ const PASSED: [&str; 15] = [
     "XDG_STATE_HOME",
     "LANG",
     "LANGUAGE",
+    // The language our framework takes before the session's
+    // (kit/packages/intl): matched against the app's own files, never a path.
+    "KIT_LANG",
     "TZ",
     "DBUS_SESSION_BUS_ADDRESS",
 ];
