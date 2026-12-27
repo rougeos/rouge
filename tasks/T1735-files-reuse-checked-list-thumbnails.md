@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T18:51Z
-blocked: T2076 landed in 602e189cb. Waiting for an installed image with desktop 42 or later to measure the on-disk cache after sign-in. Real media checks stay with T2031.
+updated: 2026-12-27T22:05Z
+blocked: Waiting for a reviewed isolated check of the installed cache and OS availability on desktop 42 or later. External media stays in T2031.
 parent: T524
 ---
 
@@ -40,3 +40,6 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-27T13:46Z blocked: T2076 is integrating the budget and disk replacement check. Measure actual storage cost on an installed image once that change is available.
 - 2026-12-27T16:42Z T2076 landed in 602e189cb. Compared with 242d1c2ee, only an unrelated installed-apps test differs. Still check actual storage, account restoration and size limits after installation. Check opening changes and removal with real disposable media in T2031.
 - 2026-12-27T18:51Z blocked: T2076 landed in 602e189cb. Waiting for an installed image with desktop 42 or later to measure the on-disk cache after sign-in. Real media checks stay with T2031.
+- 2026-12-27T22:05Z OS reports the fourteenth image runs on the test PC with desktop 42. Asked OS about a short account-level check after the current work.
+  - Prepare an isolated trial first. It needs to leave existing cache and user data intact. A second process alone cannot establish behavior across sign-out.
+- 2026-12-27T22:05Z blocked: Waiting for a reviewed isolated check of the installed cache and OS availability on desktop 42 or later. External media stays in T2031.
