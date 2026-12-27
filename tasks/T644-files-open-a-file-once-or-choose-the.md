@@ -5,9 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T15:28Z
-blocked: Waiting for the owner’s review of Open Once and Always Open in iteration 5.
-waiting: the owner
+updated: 2026-12-27T04:46Z
 parent: T572
 preview: canvas kit/t644-open-choice: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 ---
@@ -43,6 +41,11 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-26T12:02Z agent, state: I’ll show Open Once and Always Open as separate actions. An unavailable viewer preference can be handled when it actually occurs. It does not need its own standard step.
 - 2026-12-26T13:32Z agent, iteration 5: Open “Open With: to try” and pick Preview. Open Once is the default. Only Always Open changes the sample’s choice for future PDFs. Use Ask Again to compare them.
   - The three buttons stay in view in the smallest window. Other Apps can be tried once. No files open and no real preference changes. Do the two buttons make the difference clear?
+- 2026-12-27T04:42Z owner: - For the standard list control we use: when selecting an item that's partly out of scroll, and we scroll into view, it shouldn't align the bottom edge with the bottom of the scrollview, but instead add an extra space, probably to match our bottom padding. We can have a dedicated task for that so that I can properly test it in isolation.
+  - The three button layout works well.
+  - You can try this app once wording is confusing. Also... how confident are we that these are ACTUALLY can't open the file?
+  - For the dialogs with icons, let's try the icon to the right of the title.
+- 2026-12-27T04:43Z agent, state: The sample only knows which file types an app lists. An app under Other Apps might still open the file. I’ll say that support is unknown and keep the three buttons. I’ll also ask Kit for an isolated scrolling example and a dialog with its icon to the right of the title.
 
 ## Done when
 
@@ -149,3 +152,12 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-26T13:32Z blocked: Waiting for the owner’s review of Open Once and Always Open in iteration 5.
 - 2026-12-26T14:10Z Kit 8c92c85e1 keeps Cancel and the default side by side and limits the alternate to one line. Open Once and Always Open use the same interface. Check the longest translations at the narrowest width when integrating the final Dialog.
 - 2026-12-26T15:28Z Kit T1664 is on main in 4d1679ffb. Its Dialog matches the final 8c92c85e1 control. Open Once and Always Open use the same interface as iteration 5. Recheck long labels at the narrow width when adopting it.
+- 2026-12-27T04:43Z unblocked: The owner reviewed the three actions and asked for clearer support wording and two shared control examples.
+- 2026-12-27T04:44Z Owner, 26 December 2026 in T644
+  - For the standard list control we use: when selecting an item that's partly out of scroll, and we scroll into view, it shouldn't align the bottom edge with the bottom of the scrollview, but instead add an extra space, probably to match our bottom padding. We can have a dedicated task for that so that I can properly test it in isolation.
+  - The three button layout works well.
+  - You can try this app once wording is confusing. Also... how confident are we that these are ACTUALLY can't open the file?
+  - For the dialogs with icons, let's try the icon to the right of the title.
+  - 2026-12-27T04:43Z agent, state: The sample only knows which file types an app lists. An app under Other Apps might still open the file. I’ll say that support is unknown and keep the three buttons. I’ll also ask Kit for an isolated scrolling example and a dialog with its icon to the right of the title.
+- 2026-12-27T04:44Z The separate scrolling preview is T1953 in Kit. The icons here belong to individual outcomes in OpenWithAnswers. Place each beside its own title in the sample.
+- 2026-12-27T04:46Z The sample knows which file types each app lists. Other Apps may still open the file. Preparing the wording and outcome icons in a separate draft on kit/t644-support, leaving the current preview available.
