@@ -84,6 +84,7 @@ each step and the result are also in the journal: journalctl -t rouge-install.
 import base64
 import binascii
 import contextlib
+import errno
 import fcntl
 import hashlib
 import importlib.machinery
@@ -1855,28 +1856,74 @@ def nvidia_card():
     return card
 
 
-def check_stored(name):
-    """The image NAME of this stick's store. Like this system's own it is
-    known by its composefs digest alone, which the stick's signed command line
-    gives: the store must hold it now, and the installed disk in the end."""
+def stored_words(name):
+    """What the kernel's command line, signed with the stick's boot image, says
+    of the image NAME of the stick's store."""
     word = f"rouge.installer.{name}="
-    said = [w.removeprefix(word) for w in read(CMDLINE).split() if w.startswith(word)]
-    if len(said) != 1 or not re.fullmatch(r"[0-9a-f]{128}", said[0]):
-        raise Refuse(STICK_DAMAGED, detail=f"the command line gives {len(said)} digests for the system {name}")
+    return [w.removeprefix(word) for w in read(CMDLINE).split() if w.startswith(word)]
+
+
+def stored_config(name, digest):
+    """(the config of the image NAME of this stick's store, None), or (None,
+    why not) where it is not the one with that sha256. It names every layer by
+    its own sha256."""
+    r = sh("bootc", *STORE, "inspect", "--config", name, check=False, binary=True, limit=PROXY_SECONDS)
+    # The command prints a newline after the config that is not the config's.
+    config = r.stdout.removesuffix(b"\n")
+    got = hashlib.sha256(config).hexdigest()
+    if r.returncode or got != digest:
+        return None, (f"the config of the system {name} in the store: status {r.returncode}, sha256 {got}, not {digest}; "
+                      f"{r.stderr.decode('utf-8', 'replace').strip()[-400:]}")
+    return config, None
+
+
+def check_stored(name, arch):
+    """The image NAME of this stick's store. The stick's signed command line
+    gives its composefs digest, as for this system's own, and its config's
+    sha256, for what the first says nothing of: the store must hold both now,
+    and the installed disk is compared in the end."""
+    said = stored_words(name)
+    both = re.fullmatch(r"([0-9a-f]{128}):([0-9a-f]{64})", said[0]) if len(said) == 1 else None
+    if not both:
+        raise Refuse(STICK_DAMAGED, detail=f"the command line gives {len(said)} values for the system {name}, not one of "
+                                           "a composefs digest and a config's sha256")
+    verity, digest = both.groups()
+    config, why = stored_config(name, digest)
+    if config is None:
+        raise Refuse(STICK_DAMAGED, detail=why)
+    c = json.loads(config)
+    ok, why = check_image_info({"Architecture": c.get("architecture"), "Labels": c.get("config", {}).get("Labels")}, None, arch)
+    if not ok:
+        raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {why}")
     r = sh("bootc", *STORE, "compute-id", "--bootable", name, check=False, limit=PROXY_SECONDS)
-    if r.returncode or r.stdout.strip() != said[0]:
+    if r.returncode or r.stdout.strip() != verity:
         raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
-                                           f"the command line's digest: {said[0]}")
-    return {"self": False, "stored": name, "digest": None, "verity": said[0],
-            "shown": f"the system {name} of this stick, copied without the network\n             composefs digest {said[0]}"}
+                                           f"the command line's digest: {verity}")
+    return {"self": False, "stored": name, "digest": None, "verity": verity, "config": digest,
+            "shown": f"the system {name} of this stick, copied without the network\n             composefs digest {verity}"}
 
 
-def unpack_stored(name, to):
-    """The image NAME of this stick's store as an OCI folder: each layer is the
-    tar that it was, given back by the store. (bootc's own export only knows
-    images that are installed.) A layer is compared with its digest here,
-    because bootc takes a wrong one from a folder; what the stick does not give
-    back whole is the stick's fault, and said as that."""
+def disk_refuses(fd):
+    """Why the disk under an open file takes no more, as an OSError, or None:
+    asked by writing a little more to the file and to the disk."""
+    more = bytes(1 << 20)
+    try:
+        os.lseek(fd, 0, os.SEEK_END)
+        if os.write(fd, more) < len(more):
+            return OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        os.fsync(fd)
+    except OSError as e:
+        return e
+    return None
+
+
+def unpack_stored(name, digest, to):
+    """The image NAME of this stick's store, with that config, as an OCI
+    folder: each layer is the tar that it was, given back by the store. (bootc's
+    own export only knows images that are installed.) A layer is compared with
+    its digest here, because bootc takes a wrong one from a folder. What the
+    stick does not give back whole is said as the stick's fault, but not what
+    the new disk does not take."""
     kind, blobs = "application/vnd.oci.image", f"{to}/blobs/sha256"
     os.makedirs(blobs)
 
@@ -1886,23 +1933,24 @@ def unpack_stored(name, to):
             f.write(data)
         return {"mediaType": f"{kind}.{what}.v1+json", "digest": f"sha256:{digest}", "size": len(data)}
 
-    def stored(*args, **how):
-        try:
-            return sh("bootc", *STORE, *args, **how)
-        except ToolHung:
-            raise
-        except ToolFailed as e:
-            raise StickDamaged(e.detail)
-
-    # The command prints a newline after the config that is not the config's.
-    config = stored("inspect", "--config", name, binary=True).stdout.removesuffix(b"\n")
+    config, why = stored_config(name, digest)
+    if config is None:
+        raise StickDamaged(why)
     layers = []
     for d in json.loads(config)["rootfs"]["diff_ids"]:
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", d):
-            raise StickDamaged(f"a layer of the system {name} is called {d!r}")
         path = f"{blobs}/{d.removeprefix('sha256:')}"
         with open(path, "w+b") as f:
-            stored("layer", d, into=f)
+            try:
+                sh("bootc", *STORE, "layer", d, into=f)
+            except ToolHung:
+                raise
+            except ToolFailed as e:
+                own = disk_refuses(f.fileno())
+                if own is None:
+                    raise StickDamaged(e.detail)
+                if own.errno == errno.ENOSPC:
+                    raise RoomShort(f"{own}; {e.detail}")
+                raise ToolFailed("the disk does not take the system", detail=f"{own}; {e.detail}")
             f.seek(0)
             got = hashlib.file_digest(f, "sha256").hexdigest()
         if d != f"sha256:{got}":
@@ -1922,7 +1970,7 @@ def check_image(o, arch):
     checked to be a bootc image for this architecture; for this system's own,
     its composefs digest, which the installed disk must have."""
     if o.get("stored"):
-        return check_stored(o["stored"])
+        return check_stored(o["stored"], arch)
     if o["self"]:
         r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
         if r.returncode:
@@ -2343,7 +2391,7 @@ class Install:
             say(f"copying the system {self.image['stored']} of this stick")
             # Under /var/tmp, which is this folder too (above): a path with no
             # sign in it that means something in an image's name.
-            unpack_stored(self.image["stored"], f"{tmp}/stored")
+            unpack_stored(self.image["stored"], self.image["config"], f"{tmp}/stored")
             source = "oci:/var/tmp/stored"
         else:
             say(f"pulling {self.image['pinned']}")

@@ -342,12 +342,12 @@ def second():
             for a, b in (("/run/i16/follow", "/usr/lib/rouge/installer/follow"), ("/run/i16/pci", "/sys/bus/pci/devices"),
                          ("/run/i16/smallest-disk", "/usr/lib/rouge/installer/smallest-disk"))]
     with open("/proc/cmdline") as f:
-        digests = re.findall(r"rouge\.installer\.nvidia=([0-9a-f]{128})(?:\s|$)", f.read())
+        digests = re.findall(r"rouge\.installer\.nvidia=([0-9a-f]{128}):[0-9a-f]{64}(?:\s|$)", f.read())
     say("the second digest", len(digests) == 1 and not any(over), " ".join(digests))
     got, why = call("Probe")
     found = {d["serial"]: d for d in (got or {}).get("disks", [])}
     disk, small = found.get("i16-t", {}).get("id"), (found.get("i16-s", {}).get("note") or {})
-    say("the smallest disk is one sold as 64 GB", found.get("i16-t", {}).get("verdict") == "erase"
+    say("the smallest disk", found.get("i16-t", {}).get("verdict") == "erase"
         and small.get("code") == "too_small" and small["names"].get("needed_bytes") == "64000000000",
         f"{why or ''} 62 GB: {found.get('i16-t', {}).get('verdict')}; 60 GB: {small}")
 

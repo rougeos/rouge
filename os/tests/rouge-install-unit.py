@@ -6,10 +6,12 @@ os/files/test-install/rouge-install. Run by the lint jobs.
 """
 import importlib.machinery
 import importlib.util
+import errno
 import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import signal
 import subprocess
@@ -727,6 +729,8 @@ import tempfile
 
 
 LAYER = "sha256:" + hashlib.sha256(b"a layer").hexdigest()
+CONFIG = json.dumps({"architecture": "amd64", "config": {"Labels": {"containers.bootc": "1"}},
+                     "rootfs": {"diff_ids": [LAYER]}}).encode()
 
 
 def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None):
@@ -760,10 +764,10 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         if name == "sfdisk" and "--json" in args:
             out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
         if name == "bootc" and "inspect" in args:
-            out = json.dumps({"rootfs": {"diff_ids": [LAYER]}}).encode() + b"\n"
+            out = CONFIG + b"\n"
         if into:
             into.write(b"a layer")
-        return ri.Ran(0, tool(name, args) or out, "")
+        return ri.Ran(0, tool(name, args) or out, b"" if kw.get("binary") else "")
 
     def described(path):
         seen.append(("describe", ()))
@@ -1943,44 +1947,81 @@ check("and is told in its own words", told(r, failed=True, code="room_short", no
       and r["why"] == ri.RoomShort.sentence, r)
 
 # A stick's second system (task T1759): taken from the stick's store, by the
-# digest on the signed command line, and by nothing else.
-SECOND = {"self": False, "stored": "nvidia", "verity": "v" * 64, "digest": None}
+# two digests on the signed command line, and by nothing else.
+SECOND = {"self": False, "stored": "nvidia", "verity": "v" * 64, "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
 r, seen = drive(image=SECOND)
 check("the second system is installed from the folder made of the store's layers", told(r, failed=False)
       and any(n == "unshare" and "--source-imgref=oci:/var/tmp/stored" in a for n, a in seen)
       and not any(n == "bootc" and "copy-to-storage" in a for n, a in seen), r)
 r, _ = drive(image={**SECOND, "verity": "w" * 64})
 check("an installed system with another digest is a failure", told(r, failed=True, nothing_written=False, code=None), r)
-for what, tool in (("a layer that cannot be read", failing((lambda n, a: "layer" in a, ri.ToolFailed("x", detail="EIO")))),
-                   ("a layer that comes back changed", lambda n, a: json.dumps({"rootfs": {"diff_ids": ["sha256:" + "0" * 64]}}).encode()
-                    if n == "bootc" and "inspect" in a else None),
-                   ("a layer with a path for a name", lambda n, a: b'{"rootfs": {"diff_ids": ["sha256:../x"]}}'
-                    if n == "bootc" and "inspect" in a else None)):
-    r, seen = drive(tool=tool, image=SECOND)
+UNREAD = failing((lambda n, a: "layer" in a, ri.ToolFailed("x", detail="EIO")))
+wrong = json.dumps({"rootfs": {"diff_ids": ["sha256:" + "0" * 64]}}).encode()
+for what, tool, image in (
+        ("a layer that cannot be read", UNREAD, SECOND),
+        ("a layer that comes back changed", lambda n, a: wrong if n == "bootc" and "inspect" in a else None,
+         {**SECOND, "config": hashlib.sha256(wrong).hexdigest()}),
+        ("another config than the one checked", lambda n, a: wrong if n == "bootc" and "inspect" in a else None, SECOND)):
+    r, seen = drive(tool=tool, image=image)
     check(f"{what}: the stick is damaged, said as before the erase", told(r, failed=True, nothing_written=False, code="source")
           and r["why"].startswith(ri.STICK_DAMAGED) and not any(n == "unshare" for n, _ in seen), r)
+kept_refuses = ri.disk_refuses
+for what, number, code in (("a full disk", errno.ENOSPC, "room_short"), ("a disk that fails", errno.EIO, None)):
+    ri.disk_refuses = lambda fd, number=number: OSError(number, os.strerror(number))
+    r, _ = drive(tool=UNREAD, image=SECOND)
+    check(f"{what} is not told as a damaged stick", told(r, failed=True, nothing_written=False, code=code)
+          and ri.STICK_DAMAGED not in r["why"], r)
+ri.disk_refuses = kept_refuses
+with tempfile.TemporaryFile() as f:
+    f.write(b"x")
+    f.flush()
+    check("a disk that takes more", ri.disk_refuses(f.fileno()) is None and os.path.getsize(f.fileno()) == (1 << 20) + 1)
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    for what, most in (("takes only a part", (1 << 20) + 5000), ("takes nothing", (1 << 20) + 1)):
+        # A file that may not grow past that stands for the end of the room.
+        resource.setrlimit(resource.RLIMIT_FSIZE, (most, limits[1]))
+        try:
+            os.ftruncate(f.fileno(), (1 << 20) + 1)
+            got = ri.disk_refuses(f.fileno())
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+        check(f"a disk that {what} more", isinstance(got, OSError), got)
+if os.path.exists("/dev/full"):
+    with open("/dev/full", "wb", buffering=0) as f:
+        check("a full disk says so", ri.disk_refuses(f.fileno()).errno == errno.ENOSPC)
 with tempfile.TemporaryDirectory() as d:
     kept = ri.CMDLINE, ri.sh, ri.PCI, ri.journal
-    ri.CMDLINE, D1, D2, asked = os.path.join(d, "cmdline"), "1" * 128, "2" * 128, []
+    ri.CMDLINE, D1, D2 = os.path.join(d, "cmdline"), "1" * 128, "2" * 128
 
-    def second(line, ran):
+    def second(line, verity=ri.Ran(0, "1" * 128 + "\n", ""), config=CONFIG, status=0):
         with open(ri.CMDLINE, "w") as f:
             f.write(line + "\n")
-        ri.sh = lambda *a, **kw: asked.append(a) or ran
+        ri.sh = lambda *a, **kw: ri.Ran(status, config + b"\n", b"none") if "inspect" in a else verity
         try:
             return ri.check_image({"stored": "nvidia", "self": False}, "x86_64")
         except ri.Refuse as e:
             return str(e)
 
-    LINE = f"composefs.digest=v1-sha512-12:{D2} rouge.installer=1 rouge.installer.nvidia="
-    got = second(LINE + D1, ri.Ran(0, D1 + "\n", ""))
-    check("the second system is known by the command line's digest", got["verity"] == D1 and got["stored"] == "nvidia", got)
-    for what, line, ran in (("another system in the store", LINE + D1, ri.Ran(0, D2 + "\n", "")),
-                            ("none in the store", LINE + D1, ri.Ran(1, "", "OCI reference not found: nvidia")),
-                            ("none on the command line", "rouge.installer=1", ri.Ran(0, D1 + "\n", "")),
-                            ("two on the command line", f"{LINE}{D1} rouge.installer.nvidia={D2}", ri.Ran(0, D1 + "\n", "")),
-                            ("no digest on the command line", LINE + "x", ri.Ran(0, "x\n", ""))):
-        got = second(line, ran)
+    def configured(**change):
+        data = json.dumps({**json.loads(CONFIG), **change}).encode()
+        return {"line": f"rouge.installer.nvidia={D1}:{hashlib.sha256(data).hexdigest()}", "config": data}
+
+    WORD = f"rouge.installer.nvidia={D1}:{SECOND['config']}"
+    LINE = f"composefs.digest=v1-sha512-12:{D2} rouge.installer=1 {WORD}"
+    got = second(LINE)
+    check("the second system is known by the command line's two digests", got["verity"] == D1 and got["stored"] == "nvidia"
+          and got["config"] == SECOND["config"], got)
+    for what, case in (("another system in the store", {"line": LINE, "verity": ri.Ran(0, D2 + "\n", "")}),
+                       ("one that cannot be worked out", {"line": LINE, "verity": ri.Ran(1, "", "no such")}),
+                       ("none in the store", {"line": LINE, "config": b"", "status": 1}),
+                       ("another config in the store", {"line": LINE, "config": wrong}),
+                       ("one for other computers", configured(architecture="arm64")),
+                       ("no image of a system", configured(config={})),
+                       ("none on the command line", {"line": "rouge.installer=1"}),
+                       ("two on the command line", {"line": f"{LINE} {WORD}"}),
+                       ("only one digest on the command line", {"line": f"rouge.installer.nvidia={D1}"}),
+                       ("no digest on the command line", {"line": "rouge.installer.nvidia=x"})):
+        got = second(**case)
         check(f"refused: {what}", got == ri.STICK_DAMAGED, got)
 
     said = []
@@ -2005,8 +2046,9 @@ with tempfile.TemporaryDirectory() as d:
         got = ri.nvidia_card()
         check(f"the graphics card: {what}", got == want and len(said) == (None in devices or "?" in str(devices)), (got, said))
 with open(os.path.join(here, "..", "elements", "nvidia", "userspace.bst")) as f:
-    first = re.findall(r"^ *first=([0-9A-F]{4})$", f.read(), re.M)
-check("the build compares the driver's list with this rule", first == [f"{ri.NVIDIA_FIRST:04X}"], first)
+    edge = re.findall(r'^ *edge="([0-9A-F]{4}) ([0-9A-F]{4})"$', f.read(), re.M)
+check("the driver's list, as its build holds it, parts at this rule",
+      len(edge) == 1 and int(edge[0][0], 16) < ri.NVIDIA_FIRST <= int(edge[0][1], 16), edge)
 ri.CMDLINE, ri.sh, ri.PCI, ri.journal = kept
 
 with tempfile.TemporaryDirectory() as d:

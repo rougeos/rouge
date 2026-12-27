@@ -67,5 +67,19 @@ address goes-on "the placeholder address, a test key"
 cert "A release key"
 printf 'go to help.example.org\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
 address goes-on "a real address, a release key"
+# The second system of a stick (T1759): both digests, and for a stick alone.
+second() { # second refused|goes-on WHAT VAR=VALUE...
+  local out how=$1 what=$2; shift 2
+  out=$(env "$@" PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "${how}" in
+    refused) grep -q 'SEAL_STICK_NVIDIA is' <<<"${out}" && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD ${what}: expected ${how}, got:"; echo "${out}"; failed=$((failed + 1))
+}
+verity=$(printf '%0128d' 1); sha=$(printf '%064d' 2)
+second refused "a second system without a stick" SEAL_STICK_NVIDIA="${verity}:${sha}"
+second refused "a second system without its config" SEAL_STICK=1 SEAL_STICK_NVIDIA="${verity}"
+second goes-on "a stick with a second system" SEAL_STICK=1 SEAL_STICK_NVIDIA="${verity}:${sha}"
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

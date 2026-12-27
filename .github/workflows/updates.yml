@@ -282,7 +282,7 @@ jobs:
         second=
         if [ "$PART" = IG ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
-          second=$(sudo sed -n 's/^composefs_digest=//p' out/seal-two/seal-summary.txt)
+          second=$(sudo sed -n 's/^composefs_digest=//p' out/seal-two/seal-summary.txt):$(sudo sed -n 's/^config=sha256://p' out/seal-two/image.txt)
         fi
         if [ "$PART" != E ]; then
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "${versioned:+1.20000101.1}"

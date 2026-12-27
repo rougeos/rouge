@@ -115,12 +115,15 @@ def system_for_here():
     the one the stick runs; the name it takes its updates from). One file, which
     the image's build writes, has a line for each system: "standard NAME", and
     "nvidia NAME" where there is one of its own for Nvidia's cards. A stick that
-    should hold that one and does not is refused later, never passed over."""
+    should hold that one and does not is refused, here or later, never passed
+    over: by that line, or by the stick's signed command line."""
     with open(FOLLOW_FILE) as f:
         names = dict(line.split() for line in f)
     card = ri.nvidia_card()
-    stored = "nvidia" if card and "nvidia" in names else None
+    stored = "nvidia" if card and ("nvidia" in names or ri.stored_words("nvidia")) else None
     ri.journal(f"a graphics card of Nvidia's driver: {card or 'none'}; the system to install: {stored or 'standard'}")
+    if stored and stored not in names:
+        raise ri.Refuse(ri.STICK_DAMAGED, detail=f"the command line gives a system {stored}, and {FOLLOW_FILE} no name for it")
     return stored, ri.check_ref(names[stored or "standard"])
 
 

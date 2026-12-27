@@ -3689,7 +3689,7 @@ def t_second():
     computers with an Nvidia card. A.stick_second is the TEST image a's stick
     with the image two as that system (os/tools/make-stick)."""
     from integrity import Verdicts
-    V = Verdicts({"I16": ["the second digest", "the smallest disk is one sold as 64 GB", "a damaged stick is refused", "the second system is planned", "installed",
+    V = Verdicts({"I16": ["the second digest", "the smallest disk", "a damaged stick is refused", "the second system is planned", "installed",
                           "switched off", "starts", "the second system", "secure boot"]})
     target, small = os.path.join(A.work, "ig-second.raw"), os.path.join(A.work, "ig-small.raw")
     for path, size in ((target, 62), (small, 60)):

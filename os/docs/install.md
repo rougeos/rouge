@@ -201,11 +201,12 @@ What the image's generators make on a stick (they run at the same time as ours, 
 
 **One stick for both systems** (T1759). A computer with an Nvidia card gets a system of its own ([spec 28](../../specs/28-hardware-profiles.md)), and one stick holds both:
 
-- `make-stick DISK.raw stick.efi IMAGE` adds that second system to the store of the stick's own, which keeps a file that both have once. It has no start entry on the stick.
-- It is sealed first. `SEAL_STICK_NVIDIA=DIGEST` with `seal-image` then puts its composefs digest on the stick's signed command line, and the installer takes the second system by that digest alone: worked out from the store before anything is written, and compared again on the installed disk.
-- The service picks, and the person is not asked: a graphics card of Nvidia numbered from `1E00` up means the second system, anything else the standard one. The build of the driver's files compares this rule with the list in Nvidia's package. The journal says which card was seen and which system was taken.
+- `make-stick DISK.raw stick.efi IMAGE` adds that second system to the store of the stick's own, which keeps a file that both have once. It has no start entry on the stick. The stick's boot image is copied last, so a run that ends early leaves no stick.
+- It is sealed first. `SEAL_STICK_NVIDIA=DIGEST:CONFIG` with `seal-image` then puts two digests of it on the stick's signed command line: its composefs digest, and the sha256 of its config, which names every layer by its own.
+- The installer takes the second system by these two alone. Before anything is written it looks at the config and works out the composefs digest from the store. While it copies, it compares the config again and each layer; at the end, the installed disk.
+- The service picks, and the person is not asked: a graphics card of Nvidia numbered from `1E00` up means the second system, anything else the standard one. The build of the driver's files looks at the list in Nvidia's package: the last card of the older drivers and the first of this one must be the two that `os/elements/nvidia/userspace.bst` names, and the rule lies between them. The journal says which card was seen and which system was taken.
 - `/usr/lib/rouge/installer/follow` has a line for each system, `standard NAME` and `nvidia NAME`: the name it takes its updates from. The TEST image's has the first alone, because that image holds both drivers.
-- A stick that should hold the second system and does not, or not whole, says that it must be made again. It never installs the standard one in its place.
+- A stick that should hold the second system (by `follow` or by its signed command line) and does not, or not whole, says that it must be made again. It never installs the standard one in its place. A new disk that is full or fails is told as that, not as a damaged stick.
 
 **The smallest disk** the screens ask for is in `/usr/lib/rouge/installer/smallest-disk`, in bytes, as such a disk is sold. One up to 5 % smaller is taken, since built-in flash is often a little smaller than its name. The engine's own 24 GiB hold whatever the file says, and without the file no disk is offered. The TEST image's file says 24 GiB; the product's will say 64 GB.
 

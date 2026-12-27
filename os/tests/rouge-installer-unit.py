@@ -117,7 +117,8 @@ with open(os.path.join(files, "installer", "smallest-disk")) as f:
     check("the TEST image's smallest disk is the engine's", int(f.read()) == ri.MIN_BYTES)
 
 # Which system: by the card, and only one that the image's file names.
-kept, said = (ri.nvidia_card, ri.journal), []
+kept, said = (ri.nvidia_card, ri.journal, ri.stored_words), []
+ri.stored_words = lambda name: []
 ri.journal = said.append
 for what, lines, card, want in (
         ("the standard one without such a card", "standard a.b/c:d\nnvidia a.b/n:d\n", None, (None, "a.b/c:d")),
@@ -130,7 +131,15 @@ for what, lines, card, want in (
     got = s.system_for_here()
     check(f"the system: {what}", got == want and len(said) == 1 and (card or "none") in said[0]
           and (want[0] or "standard") in said[0], (got, said))
-ri.nvidia_card, ri.journal = kept
+ri.stored_words = lambda name: ["a digest"]
+try:
+    got = s.system_for_here()
+except ri.Refuse as e:
+    got = str(e)
+check("the system: a signed command line with a second one that the file does not name", got == ri.STICK_DAMAGED, got)
+ri.nvidia_card = lambda: None
+check("and a computer without such a card is not refused for it", s.system_for_here() == (None, "a.b/c:d"))
+ri.nvidia_card, ri.journal, ri.stored_words = kept
 ri.nvidia_card = lambda: None
 with open(s.FOLLOW_FILE, "w") as f:
     f.write("standard ghcr.io/x/y:z\n")
