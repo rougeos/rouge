@@ -55,8 +55,11 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
     }
 }
 
+/// A file's reader: the value, and the keys that were not understood.
+type Parse<T> = fn(&[u8]) -> Result<(T, Vec<&'static str>), &'static str>;
+
 /// Puts what the file `name` says into `last`, and returns what is wrong with it, or nothing.
-fn take<T: Default>(folder: &Path, name: &str, last: &mut T, parse: fn(&[u8]) -> Result<(T, Vec<&'static str>), &'static str>) -> String {
+fn take<T: Default>(folder: &Path, name: &str, last: &mut T, parse: Parse<T>) -> String {
     match read(&folder.join(name)) {
         Ok(None) => *last = T::default(),
         Ok(Some(text)) => match parse(&text) {
