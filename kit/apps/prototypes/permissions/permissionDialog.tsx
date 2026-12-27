@@ -171,7 +171,7 @@ const Last = tiwi.view`
 
 const Stop = tiwi.view`
   absolute
-  size-0
+  size-px
 `;
 
 const Inside = tiwi(Column)`
