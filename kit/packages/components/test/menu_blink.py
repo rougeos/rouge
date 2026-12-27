@@ -25,7 +25,7 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menu_blink.mjs")
-ENTER, DOWN = 28, 108
+ENTER, DOWN, TAB = 28, 108, 15
 BLINK = "edge-menu-two-blink"
 
 
@@ -87,8 +87,14 @@ def place(work, surfaces):
             check("menu-blink.window.picture", held, f"(ms, lit copy, menu): {[(round(t - row[0][0]), round(v, 2), round(menu.get(t, -1), 2)) for t, v in row][:14]}")
         closed()
 
-        open_menu()
-        o.key(ctl, DOWN)
+        # Opened by the keyboard, so that the trigger has the focus the menu gives back. It opens on
+        # its first row.
+        if "focused" not in (find(a.tree(), "edge").get("states") or []):
+            o.key(ctl, TAB)
+        o.key(ctl, ENTER)
+        if not wait_for(opened, 5):
+            raise RuntimeError("the menu did not open from the keyboard")
+        time.sleep(0.4)
         o.key(ctl, DOWN)
         time.sleep(0.3)
         n = len(said())
