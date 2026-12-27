@@ -140,7 +140,7 @@ A root or start-up partition that the table marks "no automatic mount" (bit 63) 
 
 | Type | Why |
 | --- | --- |
-| a second EFI system partition | the updater writes to the first one the disk lists, which may not be the one given |
+| a second EFI system partition | at the installation, `bootc` writes to the first one the disk lists, which may not be the one given (an update takes the one the computer started from) |
 | another root partition of this architecture | the start takes the one whose name sorts last as a version, which may be the other |
 | an extended boot partition (XBOOTLDR) | the updater would put our boot files there, and systemd would mount it at `/boot` |
 | a standard Linux swap partition | systemd would swap to it, over what a hibernated system keeps there |
