@@ -69,7 +69,7 @@ impl Picture {
         if !side(self.width) || !side(self.height) || self.width * self.height > PIXELS {
             return Err(End::Broken("a picture's size out of range"));
         }
-        let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride) && stride % 4 == 0;
+        let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride) && stride.is_multiple_of(4);
         let good = match &self.pixels {
             // The app makes room for all of its rows, so a thin picture in long rows is a large one.
             Pixels::Memory { stride } => row(*stride) && stride / 4 * self.height <= PIXELS,
