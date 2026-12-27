@@ -282,6 +282,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D441](D441-games-a-game-mode-and-no-exception-for-anti-cheat.md) | A game mode gives the game more of the computer, and no game maker's program runs outside the sandbox | decided | 2026-12-27 |
 | [D442](D442-apps-decode-video-in-hardware.md) | An app that may use the graphics card may also use the computer's video decoder, and every video app should | decided | 2026-12-27 |
 | [D443](D443-what-the-first-dialog-asks.md) | The first dialog asks for everything an app declares, the microphone and the camera included, and warns when nobody has confirmed who publishes the app | decided | 2026-12-27 |
+| [D444](D444-our-own-translator-to-a-macs-video-decoder.md) | The piece between apps and a Mac's video decoder is a library of our own, under MIT | decided | 2026-12-27 |
 
 ### App state and integrations
 

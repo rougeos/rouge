@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:42Z
+updated: 2026-12-27T13:46Z
 waiting: the owner
 parent: T277
 ---
@@ -63,6 +63,28 @@ Lean: 1
   - For well-known apps from elsewhere, such as chat and meeting apps, we keep a list. They ask in the first dialog too.
   - An app that neither says it nor is on the list gets no microphone, and may ask once when it first wants it.
   - If you see it differently, say so here. Nothing of the dialog is built yet.
+- 2026-12-27T13:45Z owner: How do you propose extending the flatpak format so that we can separate mic?
+- 2026-12-27T13:45Z owner: Are there proposals already in the spec?
+- 2026-12-27T13:46Z agent: We don't change the format. A Flatpak package may already carry groups of its own words, and Flatpak skips the ones it does not know. So we add a group of ours, and the package still installs everywhere else.
+  - What an app's maker writes, with the option that Flatpak's build tool has for this today:
+  - `--socket=pulseaudio` as now: the app wants sound.
+  - `--metadata=X-Rouge Permissions=microphone=To record voice messages`: it also records, and why.
+  - `--metadata=X-Rouge Permissions=camera=For video calls`: the same for the camera.
+  - The text after the word is the reason the first dialog shows (D204). It can be given in several languages.
+  - The words only decide what is asked. What keeps the microphone apart is the sound server:
+  - On our system "sound" then means playing only.
+  - An app gets the microphone from the sound server after the person's yes, and not before. It does not matter what the package says or leaves out, so an app cannot get around it by staying silent.
+  - An app from Flathub that says nothing plays sound as before. If it is on our list, the first dialog asks for its microphone. If not, it may ask once when it first records.
+  - For our registry, we refuse a package that records and does not say so. The check is a run of the app, since nothing in the package shows it.
+  - Flatpak's makers plan a microphone permission of their own, but it does not exist yet. When it comes, we read their word too, and ours goes away over time.
+  - The sound server's part is designed and not built. It comes after the first dialog.
+- 2026-12-27T13:46Z agent: In Flatpak's own project: ideas, but nothing agreed and nothing built. I looked at their pages today.
+  - An "Audio portal" is discussed since October 2023: an app would ask for "microphone" and "speakers" one by one while it runs. The last comment, from February 2026, asks "did this get anywhere?" and has no answer. (github.com/flatpak/xdg-desktop-portal/discussions/1142)
+  - A request for "sound, but only playing" is open since January 2025. One comment there suggests permissions named output and input. A maintainer answers that Flatpak cannot do it before the sound server can. (github.com/flatpak/flatpak/issues/6082)
+  - A first attempt in code, from 2021, was closed without being taken.
+  - So there is no word of theirs that we could use today. The sound server is what everybody waits for, and that is the part we do ourselves: we own both sides on our system.
+  - In our own spec: that the microphone must be separate (D143), and that an app may give its reason (D204). The spec names three ways to separate it. The design for this task picks one of them, the rule in the sound server. The words in the package, as I wrote them above, are in that design and not yet in the spec. They go in with the next step, after Kit and Apps have read them.
+  - If Flatpak agrees on words later, we read theirs beside ours. If you like, we can also offer them our way once it runs here. That is your call, and not needed for us.
 
 ## Done when
 
@@ -129,3 +151,4 @@ Lean: 1
   - The first dialog asks for everything the package declares, the microphone and the camera included. A package says it in a word of ours; for well-known apps that do not say it, the system carries a list.
   - The dialog warns when nobody has confirmed the publisher. Switches start on for a confirmed one, except the microphone, the camera and the location. An app that asks for nothing opens without a dialog.
   - Next: the start of an app that waits for its answer (the second step).
+- 2026-12-27T13:43Z Begun on D443: the design is brought in line with it, then a first list of apps that record or film, then a draft of what the dialog is given and gives back. No code before Kit has read the draft.

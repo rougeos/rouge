@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:35Z
+updated: 2026-12-27T13:44Z
 parent: T1737
 ---
 
@@ -41,3 +41,13 @@ What was read before is in T603 and T1737.
   - mpv: hardware decoding off by default
   - Totem and Clapper build their own GStreamer and do not load the runtime's plugins
   - FFmpeg's V4L2 request support (PR 20847) still open, marked work in progress
+- 2026-12-27T13:43Z First version of the page and the test PC script are written; nothing has run on real hardware yet.
+  - By the sources: Intel and AMD mostly work as installed; mpv does not; VLC does no AV1
+  - Nvidia: Firefox and Chromium refuse by default
+  - Mac: the browsers' own inner sandboxes do not open the decoder's media device, so a translating library alone may reach only VLC and mpv
+  - Next: the run on the test PC, then the page is finished
+- 2026-12-27T13:44Z Page extended with the translator question, by the sources, not tried:
+  - One GL runtime extension can serve every app; our Flatpak would need a few lines to pick it
+  - Firefox's sandbox blocks the media-request calls, so no translator works in the downloaded Firefox without a change in Firefox
+  - Chromium's sandbox blocks the device files; whether a translator gets round it is not known
+  - Recommendation on the page: use the existing GPL-3.0 library as a separate extension rather than write one; the choice is the owner's

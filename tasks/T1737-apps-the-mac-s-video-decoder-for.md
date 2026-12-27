@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:42Z
+updated: 2026-12-27T13:45Z
 waiting: the owner
 parent: T603
 ---
@@ -58,6 +58,19 @@ Lean: 1
   - Chrome's list has the graphics card and no separate video decoder. Chrome is closed, so only Google can change it. In our own browser, which uses the same engine, we can.
   - On PCs none of this is needed: there the decoder is part of the graphics card, which both browsers allow.
   - On the license: for VLC, mpv and Firefox the GPL one should be fine. Loaded into a closed program such as Chrome it is a doubtful case, and one of our own avoids the question. So I lean to our own. T2071 measures what works first, then this comes to you as a choice.
+- 2026-12-27T13:44Z owner: Yes, let's write our own then.
+  - And from what I understand, we should be able to get this working in our own browser + Chromium, but not closed source Chrome?
+- 2026-12-27T13:45Z agent: Then we write our own. It is recorded as D444, and the work is a task of its own.
+  - On the browsers, nearly:
+  - Our own browser: yes. We build it, so we also change the list of devices it may open.
+  - Chromium: yes when we build it, or once the Chromium project takes the change. The one people download from Flathub today has the same lock as Chrome.
+  - Chrome: not by our own hand. But Chrome is built from Chromium. If that project takes the change, Chrome, Brave and the others get it with a later version. Proposing it to them is your call, and I bring it to you once a trial shows that it is what is missing.
+  - There is a small chance that Chrome works without any change: it loads drivers before it locks itself up, and one of our own could open the decoder at that moment. We will try it, but do not count on it.
+  - One thing you should know, since it came in after I gave you my lean: the study is done, and it leaned the other way.
+  - Writing our own is a large piece of work, and we keep it up for good.
+  - The existing one plays most HEVC test films on an M1 already, but only about half of the H.264 ones. It would have reached VLC and mpv sooner.
+  - Neither of the two gets browsers working sooner.
+  - I still stand by our own: we can ship it with every app, closed ones too, and we need no one's permission to change it. If the time matters more to you, say so here; nothing is written yet.
 
 ## Done when
 

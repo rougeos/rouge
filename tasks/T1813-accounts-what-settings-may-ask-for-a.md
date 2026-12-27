@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:27Z
+updated: 2026-12-27T13:43Z
 parent: T863
 ---
 
@@ -191,3 +191,5 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T13:27Z Review points repaired and pushed with the tests, once: base/account-others at 66c294345.
   - Before the push, on the merged code: unit tests 313 (accounts), 56 (os/peer) and 9 (idle guard) passed, as did the 150 that run as the image's build runs them; clippy says nothing of the changed lines; the two root tests that GitHub leaves out passed, 298 MiB at most.
   - Running now: the image run 52115351862 (accounts, G20, G23; the last one took 87 minutes) and the root tests 52115351834.
+- 2026-12-27T13:43Z Root tests on 66c294345: all 79 of the account service passed. 77 ran on GitHub (run 52115351834, 16.4 minutes), the two that its kernel cannot run passed in the build machine before the push.
+  - The image run 52115351862 still goes.

@@ -1,0 +1,28 @@
+---
+id: T2078
+title: Video: a translator of our own between apps and a Mac's decoder
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-27
+updated: 2026-12-27T13:45Z
+parent: T2071
+---
+
+## Goal
+
+VLC, mpv and other players use a Mac's video decoder, with nothing changed in them.
+
+They ask for hardware decoding in one language (VA-API), and a Mac's decoder speaks another (the kernel's interface for stateless decoders). This is the piece between the two: a library of our own, under MIT, that the system gives to every app at once.
+
+The owner chose our own over an existing library under GPL-3.0 on 2026-12-27 (D444): "Yes, let's write our own then."
+
+Whoever writes it has not read the source of the existing one, and does not read it.
+
+## Done when
+
+- [ ] A short design: what each format needs, how a picture reaches the app without a copy, how it is tested without a Mac, and the order of the formats
+- [ ] It plays H.264, HEVC and VP9 against a made-up decoder in a virtual machine, and refuses damaged video without a crash
+- [ ] Every app gets it through one piece that the system supplies; no app is changed
+- [ ] VLC and mpv from Flathub play a film with the decoder on the M1
+- [ ] Read by both outside readers: it reads untrusted video inside apps
