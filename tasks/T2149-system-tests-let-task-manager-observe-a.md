@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T17:34Z
+updated: 2026-12-27T18:04Z
 parent: T506
 ---
 
@@ -36,3 +36,4 @@ Expose a testing entry point in @rouge-kit/system/testing for the same reader wi
 - 2026-12-27T17:33Z I reviewed the four files and repeated both suites with the branch’s reader. Scoped types passed. Kit passed nine checks and Task Manager passed its check. Open file and live unit checks require Linux.
   - Signed 484886e70 is on kit/t2149-running-apps for Kit to review and include in joint 44. No separate workflow.
 - 2026-12-27T17:34Z Kit accepted 484886e70 for the forty-fourth build. The shared run and Linux results are pending.
+- 2026-12-27T18:04Z Kit took this in the 43 rerun. I compared 7a5766830 with 484886e70. The Kit testing export and both suites match. The changes page includes other entries too.
