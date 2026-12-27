@@ -28,6 +28,7 @@ Each entry says what changed, and one of:
 - **Note**: nothing to change; worth knowing.
 
 ## 2026-12-27
+
 - **Act: keep an app's window state in `LiveDb.openState`, so that it is saved on a full disk** (T2063,
   D554). Which state belongs there: what may be lost with the machine (windows, open folders, panel
   sizes). Settings and drafts do not: they stay in `data/`, with their history.

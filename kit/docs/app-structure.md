@@ -438,7 +438,9 @@ if (state.isNew) createTables(state.db);
 - **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
   from starting over, and it then grows into the disk. Live queries read and let go.
 - **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for
-  the other's to end, one second at the most, where every other database says "locked" at once.
+  the other's to end, one second at the most, where every other database says "locked" at once. What
+  holds the lock is the other connection's write transaction, a few milliseconds as a rule. With two
+  threads writing without a pause on a full disk, one has waited up to a second for its turn.
 - **Another process** that has the file is answered "inUse" at once, within 100 ms: an app's last start
   that is still ending too. Nothing waits for it, so that a start never stands still.
 - **A save that fails** ("locked" or full) is an ordinary one: keep the value in memory, write it with
