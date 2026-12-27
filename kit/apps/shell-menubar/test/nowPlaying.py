@@ -234,8 +234,9 @@ def player_checks():
             time.sleep(seconds)
             return len(bar.inspect.call("lists", record=False).get("drawn") or [])
 
-        # What the bars cost: a frame for a reading at most (the helper writes 25 a second at most),
-        # nothing drawn in between, and nothing at all once paused.
+        # What the bars cost: a frame for a reading at most, nothing drawn in between, and nothing at
+        # all once paused. The most, 110, is 4 s of the helper's most (25 readings a second, so 100)
+        # and 10 to spare; a spring between readings draws every screen frame, some 240.
         plays("music")
         time.sleep(1.5)
         drawn_playing = frames(4.0)
