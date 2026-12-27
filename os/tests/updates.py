@@ -3516,9 +3516,9 @@ def main():
                     help="P: power cuts after switch, rollback, in the finalize and as rouge-update counts (A to D cuts; T270). "
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
-    ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1 and G4 to G7; panic: G2 (both: tags two, panic); "
-                         "never: G3 (tag stall)")
+    ap.add_argument("--trial", default="", choices=["", "good", "failed", "panic", "never"],
+                    help="G: a version on trial (task T054). good: G1; failed: G4 to G7 (tag two); panic: G2 (tags two, "
+                         "panic); never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
                          "`follow`; three tags of the layout")
@@ -3565,6 +3565,7 @@ def main():
             t_room(*A.room.split(","))
         if A.trial == "good":
             t_trial_good()
+        if A.trial == "failed":
             t_trial_failed()
             t_trial_failed("G5", "D")
             t_trial_no_screen()
@@ -3584,7 +3585,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
+    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
