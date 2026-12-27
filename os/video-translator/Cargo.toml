@@ -19,6 +19,8 @@ by-slice = []
 by-picture = []
 # As few places for pictures as can do.
 few-places = []
+# Also the profiles that are not used yet (NOT_USED in src/formats/mod.rs).
+all-profiles = []
 # The first film's decoder stops answering, and its closing never ends.
 silent = []
 

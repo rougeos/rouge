@@ -6,9 +6,10 @@ This library stands between the two. It is a VA-API driver: a player loads it th
 it hands each picture to the kernel's decoder.
 
 **State:** in work. HEVC (Main and Main 10): nine films of our own decode on a Mac with an M1 with every
-picture right. H.264 (Constrained Baseline, Main, High) has not met a real decoder yet, and High 10 has
-not played anywhere. The kernel's virtual decoder, which decodes nothing, checks the way through and the
-parameters of 8-bit films on every change. The public conformance films are still to come.
+picture right. 8-bit H.264 (Constrained Baseline, Main, High) is right on the same laptop; 10-bit
+H.264 is not yet, and High 10 is not offered. The kernel's virtual decoder, which decodes nothing,
+checks the way through and the parameters of 8-bit films on every change. The public conformance films
+are still to come.
 
 ## Rules
 
@@ -193,9 +194,10 @@ These too, for the same reason as HEVC's:
 
 ### H.264: what is refused, and when
 
-At the opening: a profile that is not Constrained Baseline, Main, High or High 10, High 10 where
-the decoder does not list it, a decoder without the controls, and a decoder that takes whole
-pictures only without start codes (nothing would say where a slice begins).
+At the opening: a profile that is not Constrained Baseline, Main or High; High 10, which is written and
+not right on a real decoder yet, so it is offered for no decoder (`NOT_USED` in `src/formats/mod.rs`,
+which the feature `all-profiles` skips, for tests); a decoder without the controls; and a decoder that
+takes whole pictures only without start codes (nothing would say where a slice begins).
 
 At a picture, because nothing before it says: interlaced pictures, colour other than 4:2:0 and
 monochrome, a depth other than the film's, slice groups, switching (SP and SI) slices, and numbers
@@ -207,7 +209,7 @@ A player that sends no scaling matrices has flat ones: nothing else is put in th
 
 ### H.264: what was held against GStreamer
 
-On the virtual decoder, by `tests/compare-traces`. A real decoder has not yet shown any of it.
+On the virtual decoder, by `tests/compare-traces`.
 
 | Point | Shown by |
 | --- | --- |
