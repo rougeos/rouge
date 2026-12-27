@@ -1051,11 +1051,23 @@ def setup(check):
     with open(f"/run/systemd/system/{SETUP}.d/95-nw18.conf", "w") as f:
         f.write(f"[Service]\nExecStart=\n{start}\nLoadCredential=rouge.test.setup:{RUN}/first\n")
     must("systemctl", "daemon-reload")
+    # NOT TO LAND: somebody who may, in the place of one who may not.
+    refused(check, "FAULT, root in their place", as_a_service(0), "0" * 16)
+    ask("root", "SetWifi", on=True)
+    again()
     must("systemctl", "stop", SETUP)
     check("the setup is stopped, and nobody is at the screen", until(lambda: not at_screen() and not is_active(SETUP), 10), at_screen())
     refused(check, "the setup's user, without the setup's session", as_a_service(SETUP_UID), "0" * 16)
     check("and nobody came to the screen meanwhile", not at_screen(), at_screen())
 
+    # NOT TO LAND: the service does not see who is at the screen, as if the
+    # rule for the setup's user were not there.
+    os.makedirs(f"/run/systemd/system/{UNIT}.d", exist_ok=True)
+    with open(f"/run/systemd/system/{UNIT}.d/99-fault.conf", "w") as f:
+        f.write("[Service]\nInaccessiblePaths=/run/systemd/seats\n")
+    must("systemctl", "daemon-reload")
+    must("systemctl", "restart", UNIT)
+    until(lambda: wifi().get("on"), 20)
     must("systemctl", "start", SETUP)
     if not until(lambda: os.path.exists(f"{RUN}/setup") and is_at_screen("rouge-setup"), 40):
         raise RuntimeError(f"no program of the setup's: {sh('journalctl', '-b', '-t', 'rouge-setup', '-n', '15', '-o', 'cat', '--no-pager')[1][-600:]}")
