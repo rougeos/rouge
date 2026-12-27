@@ -9893,8 +9893,8 @@ def t_start_places():
     in each before the manager starts."""
     crit = ("a signed-in person's service manager has the unit folders that are written down, in that order, and "
             "the image holds the generators that are written down and no other; after a sign-in no container unit "
-            "file or temporary-file rule of the person's has been read; the image's temporary-file rules still "
-            "run")
+            "file, temporary-file rule or data folder's D-Bus service file of the person's has been read; the "
+            "image's temporary-file rules still run, Flatpak's exports are read, after the image's service files")
     d = overlay("G33")
     with vm(d, "G33") as v:
         v.login(300)

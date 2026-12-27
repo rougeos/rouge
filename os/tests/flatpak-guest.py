@@ -1812,9 +1812,10 @@ def styles(user):
     res["first_config"] = at(f"{top}/config")
     res["theirs_after"] = sh(f"cat {theirs}/gtk-3.0/gtk.css {theirs}/gtk-4.0/gtk.css")[1]
 
-    # Started by the bus: a service file of the person's, whose program is
-    # the run. It takes no name, so no answer is asked for.
-    services = f"{home}/config/xdg/data/dbus-1/services"
+    # Started by the bus: a service file among Flatpak's exports (the folder
+    # of the person's that the bus reads; T2157), whose program is the run. It
+    # takes no name, so no answer is asked for.
+    services = f"{home}/config/flatpak/exports/share/dbus-1/services"
     with open(f"{WORK}/bus.sh", "w") as f:
         f.write(f"#!/bin/sh\n{command} > {home}/user/fg-styles-bus 2>&1\n")
     os.chmod(f"{WORK}/bus.sh", 0o755)

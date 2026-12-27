@@ -8,11 +8,11 @@ import glob
 import json
 import os
 import subprocess
+import time
 
 USER, PASSWORD = "noa", "Sign-in-33"
 HOME = f"/home/{USER}"
-CONFIG = f"{HOME}/config/xdg/config"
-DATA = f"{HOME}/config/xdg/data"
+CONFIG, DATA = f"{HOME}/config/xdg/config", f"{HOME}/config/xdg/data"
 EXPORTS = f"{HOME}/config/flatpak/exports/share"
 RAN = f"{HOME}/user/g33"  # what a file that was read leaves behind
 APP_TMP = f"{HOME}/apps/org.rouge.Test.G33/tmp"
@@ -42,6 +42,11 @@ def touch(name):
     return f"/usr/bin/touch {RAN}/{name}"
 
 
+def service(folder, name, marker):
+    put(f"{folder}/dbus-1/services/{name}.service",
+        f"[D-BUS Service]\nName={name}\nExec=/bin/sh -c \"echo $XDG_DATA_HOME > {RAN}/{marker}\"\n")
+
+
 env = dict(os.environ, NEWPASSWORD=PASSWORD, PASSWORD=PASSWORD)
 rc, out = run("rouge-accounts", "create", USER, "--size", "1G", env=env, timeout=120)
 assert rc == 0, "the account was not made"
@@ -55,12 +60,27 @@ put(f"{APP_TMP}/left", "")
 put(f"{CONFIG}/containers/systemd/g33-config.container", "[Container]\nImage=localhost/none\n")
 for name, folder in (("config", CONFIG), ("data", DATA), ("exports", EXPORTS)):
     put(f"{folder}/user-tmpfiles.d/g33-{name}.conf", f"f {RAN}/tmpfiles-{name} 0644\n")
+service(DATA, "org.rouge.Test.G33Data", "bus-data")
+service(EXPORTS, "org.rouge.Test.G33Exports", "bus-exports")
+# A name of the image's: the image's file is the one that must be taken.
+service(DATA, "org.a11y.Bus", "bus-data-image-name")
+service(EXPORTS, "org.a11y.Bus", "bus-exports-image-name")
 
 run("systemctl", "start", f"user@{UID}.service", timeout=120)
 person("systemctl --user is-system-running --wait", timeout=120)
 # The runtime folder is there only now: the generators read it again here.
 put(f"/run/user/{UID}/containers/systemd/g33-runtime.container", "[Container]\nImage=localhost/none\n")
 person("systemctl --user daemon-reload")
+bus = "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+names = person(f"{bus} ListActivatableNames")[1]
+for name in ("org.rouge.Test.G33Exports", "org.a11y.Bus"):
+    person(f"busctl --user --expect-reply=no call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "
+           f"StartServiceByName su {name} 0")
+for _ in range(100):
+    if os.path.exists(f"{RAN}/bus-exports") and person("systemctl --user is-active at-spi-dbus-bus.service")[0] == 0:
+        break
+    time.sleep(0.2)
+time.sleep(3)  # what a sound server runs at its start, and what a wrong rule would run late
 
 
 def ran(name):
@@ -72,12 +92,19 @@ unit_path = person("systemctl --user show -P UnitPath")[1].split()
 generators = sorted(f for d in ("/run", "/etc", "/usr/local/lib", "/usr/lib")
                     for kind in ("user-generators", "user-environment-generators")
                     for f in glob.glob(f"{d}/systemd/{kind}/*"))
+image_bus_runs = person("systemctl --user is-active at-spi-dbus-bus.service")[0] == 0
+read_exports = ran("bus-exports") and open(f"{RAN}/bus-exports").read().strip() == DATA
 
 checks = {
     "a person's container files make no unit": set(units.values()) == {"not-found"},
     "a person's temporary-file rules are not read": not any(ran(f"tmpfiles-{n}") for n in ("config", "data", "exports")),
     "the image's temporary-file rules still run": not os.path.exists(f"{APP_TMP}/left") and os.path.isdir(f"{HOME}/config/desktop"),
+    "the bus reads no service file of the data folder": "org.rouge.Test.G33Data" not in names and not ran("bus-data")
+                                                        and not ran("bus-data-image-name"),
+    "the bus reads Flatpak's exports, and what it starts has the data folder": "org.rouge.Test.G33Exports" in names and read_exports,
+    "the image's service file wins over an export's": not ran("bus-exports-image-name") and image_bus_runs,
 }
 said = {"left": sorted(os.listdir(RAN))}
 said["units"] = units
+said["names"] = names[-900:]
 print(json.dumps({"checks": checks, "uid": UID, "unit_path": unit_path, "generators": generators, "said": said}))
