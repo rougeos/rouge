@@ -40,6 +40,12 @@ const FAVORITES: SidebarSection[] = [{ id: "favorites", title: "Favorites", item
   { id: "videos", label: "Videos", icon: video },
 ] }];
 
+/** Enough of them that the sidebar scrolls: its scroll bar and its divider share a room. */
+const PLACES: SidebarSection[] = [
+  ...FAVORITES,
+  { id: "projects", title: "Projects", items: Array.from({ length: 24 }, (_, i) => ({ id: `project-${i + 1}`, label: `Project ${i + 1}`, icon: folder })) },
+];
+
 const ITEMS: Item[] = [
   { name: "Garden", kind: "Folder", size: "", icon: folder },
   { name: "Receipts", kind: "Folder", size: "", icon: folder },
@@ -264,7 +270,7 @@ const FilesSample: FC<FilesSampleProps> = props => {
   const item = ITEMS.find((i) => i.name === selected);
   return (
     <Sample title="Documents" subtitle={`${ITEMS.length} items`} width={width} panes={[
-      { id: "favorites", label: "Sidebar", width: 200, minWidth: 160, content: <Sidebar label="Places" sections={FAVORITES} defaultSelected="documents" /> },
+      { id: "favorites", label: "Sidebar", width: 200, minWidth: 160, content: <Sidebar label="Places" sections={PLACES} defaultSelected="documents" /> },
       { id: "files", label: "Files", width: 420, minWidth: 260, isPanel: true, content: (
         <Table label="Documents" rows={ITEMS} rowKey={(i) => i.name} columns={COLUMNS} rowHeight={26} selected={[selected]} shouldBounce shouldAutoFocus
           onSelectionChange={(keys) => setSelected(keys[0] ?? "")} />
