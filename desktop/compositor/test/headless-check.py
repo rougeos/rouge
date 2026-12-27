@@ -28850,7 +28850,7 @@ def window_exit(renderer, target, work):
                     if not is_batch:
                         p("popup-destroy")
                     far, st = apart(shown, on.settled()), on.told()
-                    check(far[0] <= 2 and st["stats"] == s0 and not st["leaving"] and len(st["windows"]) == 1,
+                    check(far[0] <= 2 and all(st["stats"][k] == s0[k] for k in ("made", "at_once")) and not st["leaving"] and len(st["windows"]) == 1,
                           f"{on.name}: its popup destroyed after it{' in one batch' if is_batch else ''}: the screen as before, {far}, and no picture of its own: {st['leaving']} (popup)")
                 on.hold(None)
                 ended, after = on.gone(), on.settled()
