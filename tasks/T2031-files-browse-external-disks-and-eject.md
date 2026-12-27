@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:53Z
+updated: 2026-12-27T14:49Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -79,3 +79,7 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T12:46Z T2053 will try a change of disk during Save. Keep the name the person typed and retire the earlier replacement prompt. The dialog design remains in T659.
 - 2026-12-27T12:53Z T2053 kept the typed name during simulated removal before and during a name check, during Replace and after a delayed answer. Notify the dialog before closing the volume cache.
   - Choosing another writable folder and confirming again must be explicit. Real access and handoff need the Kit interface and portal.
+- 2026-12-27T14:16Z OS shared the interface on f3920b37b. Updated state before reply gives the latest volumes, including a partially successful eject. Let go of idle handles within a second of closing and leave active writes alone. T2085 checks what happens when an earlier sort returns.
+- 2026-12-27T14:20Z T2085 exposed a selection that followed a name to a new disk. Key a visit by opening and clear selection before showing its replacement. When a delayed lookup kept a folder open past a second, local shutdown left eject unconfirmed. Check the system result before advising removal.
+- 2026-12-27T14:49Z Kit confirmed the list can show closing while Open or Eject is still waiting. Read it again after a lost reply. Give removal advice only on the system result.
+  - T2045 will reject new work as soon as a folder retires. It will also count handles until the last one closes. In the delayed sort from T2085 expect a retired folder with one open handle until the lookup completes.

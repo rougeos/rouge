@@ -5,7 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T13:37Z
+updated: 2026-12-27T13:55Z
+blocked: Handed in: waits for the forty-second version.
 parent: T1003
 ---
 
@@ -17,8 +18,8 @@ Please agree the smallest package contract with OS and Apps. Try one declared, a
 
 ## Done when
 
-- [ ] Give Apps and OS the supported inputs, installed location and way to find the executable. Keep other undeclared files out.
-- [ ] Check a package for x86_64 and aarch64, including the executable mode and licenses. Report any obstacle before broadening scope.
+- [x] Give Apps and OS the supported inputs, installed location and way to find the executable. Keep other undeclared files out.
+- [x] Check a package for x86_64 and aarch64, including the executable mode and licenses. Report any obstacle before broadening scope.
 
 ## Log
 
@@ -56,3 +57,18 @@ Please agree the smallest package contract with OS and Apps. Try one declared, a
   - Each check is being taken out in a copy of the tree, one at a time: red so far, each of them.
   - Apps' reader, built for Linux on arm64, is taken for aarch64 and refused for x86_64; the macOS build is refused.
   - Next: package and start it on both Linux processor types, once Apps' source is on a pushed branch.
+- 2026-12-27T13:42Z Apps' reader (9bfb635d2) packaged and started on both Linux processor types, on hosted runners: gh-52117076244 (arm64) and gh-52117083073 (x86_64), 8 of 8 each.
+  - Packaged with mode 755 and unchanged bytes, the same package twice, refused for the other processor type; a real library is refused.
+  - Apps' six tests pass on the packaged program: cancel, time limit, closed pipe, the app's end.
+  - The packaged app, started by our launcher in a headless session, found it by appHelper() and read its rows. A checkout gives what cargo built, or none.
+  - 27 checks taken out one at a time: 27 red.
+  - Not run: anything inside a Flatpak (T2069). The first two jobs (gh-52116921056, gh-52116928257) judged nothing: no toolchain outside the framework's folder.
+  - All plain tests are running on a hosted runner.
+- 2026-12-27T13:49Z checked: Give Apps and OS the supported inputs, installed location and way to find the executable. Keep other undeclared files out.
+- 2026-12-27T13:49Z checked: Check a package for x86_64 and aarch64, including the executable mode and licenses. Report any obstacle before broadening scope.
+- 2026-12-27T13:49Z Handed in for the forty-second version: kit/t2067-app-helper, 10e282c51, with Apps' reader at 9bfb635d2, the head both Linux jobs used.
+  - All plain tests on Linux (gh-52117350892): 2,575 run, none failed, 3 skipped.
+  - The license folder of the two Linux jobs was a stand-in: the real one comes with the base's element (T2068).
+- 2026-12-27T13:49Z blocked: Handed in: waits for the forty-second version.
+- 2026-12-27T13:49Z Correction: 5 plain tests were skipped, not 3, none of them this change's: each needs a service manager, namespaces, a Mac or a missing picture helper.
+- 2026-12-27T13:55Z Read whole and accepted at 10e282c51, for the forty-second version, together with the reader of T2070 at 9bfb635d2. Plain tests on Linux: 2,570 passed, 5 skipped, none failed (gh-52117350892); packaged and started with the real reader on both processor types, 8 of 8 each (gh-52117076244, gh-52117083073). Still open elsewhere: a start inside a Flatpak (T2069) and the element that builds it (T2068).

@@ -198,9 +198,9 @@ pub fn serving(caller: &UnixStream) {
     CHECK.set(None);
 }
 
-/// The same for one password check, which waits until `end` at most.
-pub fn checking(caller: &UnixStream, end: Instant) {
-    serving(caller);
+/// What this request derives next is one password check, which waits until `end`
+/// at most.
+pub fn checking(end: Instant) {
     CHECK.set(Some(end));
 }
 
@@ -433,8 +433,7 @@ mod tests {
     fn a_check_waits_no_longer_than_its_own_end() {
         let held = take("held").unwrap();
         let h = std::thread::spawn(|| {
-            let (mine, _theirs) = UnixStream::pair().unwrap();
-            checking(&mine, Instant::now() + Duration::from_millis(200));
+            checking(Instant::now() + Duration::from_millis(200));
             let t = Instant::now();
             (take("check").map(drop), t.elapsed())
         });
@@ -463,8 +462,10 @@ mod tests {
         drop(take("begun").unwrap());
         drop(theirs);
         // Its caller has gone, and its further checks still get their turn.
+        checking(Instant::now());
         drop(take("begun").unwrap());
+        // The next one's starts with nothing of this one.
         serving(&mine);
-        assert_eq!(take("begun").map(drop), Err(GONE.to_string()));
+        assert_eq!((take("begun").map(drop), CHECK.get()), (Err(GONE.to_string()), None));
     }
 }

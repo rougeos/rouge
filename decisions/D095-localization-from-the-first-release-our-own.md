@@ -6,7 +6,7 @@ date: 2026-12-18
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D217]
+refined_by: [D217, D262]
 specs:
   - specs/13-app-framework.md
 ---

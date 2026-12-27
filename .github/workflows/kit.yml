@@ -386,7 +386,7 @@ jobs:
       working-directory: desktop/compositor
       run: |
         # The probe client is a window that asks to keep the screen on, for the column's check (T868).
-        cargo build --locked --profile checked --bin rouge-compositor --example probe-client
+        cargo build --locked --profile checked --features test-hooks --bin rouge-compositor --example probe-client
         cp target/checked/examples/probe-client target/checked/
         # The touchpad trace and its replay, beside it, for the part probe-log (T510).
         cd ../touchpad

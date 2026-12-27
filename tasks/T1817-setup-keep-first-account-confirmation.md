@@ -5,8 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T12:55Z
-blocked: the coordinator's word that the base team's eleventh joint branch has landed; then G30 is written on a branch from main
+updated: 2026-12-27T14:16Z
 parent: T497
 ---
 
@@ -121,3 +120,8 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-27T12:55Z The trial's two files and its dry run are read at dbecf782e and accepted. The machine that shows the faults red goes into the first push, beside the three normal ones; it does not land. Waits for the base's eleventh joint version on main.
 - 2026-12-27T12:55Z The coordinator reads the trial's files. `5741d140f` says in the head of `guest.py` why the program is ended with SIGABRT; only comments changed.
   - The first push of G30 has the faults' machine beside the three normal ones, in a commit that does not land. Its result counts only if those three are green in the same run (the coordinator, 12:55Z).
+- 2026-12-27T14:01Z unblocked
+- 2026-12-27T14:01Z The base team's eleventh joint branch is on main (90c7e62ba), and G30 may start (the coordinator's word). It is written now, on a new branch from main with the accepted half (`5741d140f`).
+- 2026-12-27T14:16Z G30 is written, on `base/t1817-g30` (local still, head `542a6258b`): the accepted half merged into main at 90c7e62ba, G30 in the group setup, and the faults' machine (G30F) in a last commit that does not land.
+  - Two additions to `guest.py` since the coordinator read it: a red part shows the journal's last lines without the secrets, so that a red run can be read; and a part that ends early within a fault says so as its own result (seen wrong, then repaired).
+  - The push waits for main's own image job (run 52119376345): the eleventh changed the framework's native module, and a branch that starts before main has saved it builds it again (os/docs/ci.md).

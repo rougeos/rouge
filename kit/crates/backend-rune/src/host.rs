@@ -616,6 +616,9 @@ impl Host {
         // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
+        // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
+        // the focus that the batch asks for comes after, and takes it away as any move does.
+        self.keeps_keyboard(tx.focused());
         for fx in effects {
             match &fx {
                 Effect::InputCreated(id) | Effect::AutoFocusCreated(id)

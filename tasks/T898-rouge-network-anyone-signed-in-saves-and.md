@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T13:15Z
+updated: 2026-12-27T14:12Z
 blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
 waiting: the owner
 parent: T197
@@ -40,10 +40,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A second person joins what the first saved, and neither can read the password by any call
-- [ ] A sandboxed app is refused, and so is a program of an account that is not signed in
+- [x] A second person joins what the first saved, and neither can read the password by any call
+- [x] A sandboxed app is refused, and so is a program of an account that is not signed in
 - [ ] The setup user can save a network before any account exists
-- [ ] Both outside harnesses have read the whole, and their findings are weighed
+- [x] Both outside harnesses have read the whole, and their findings are weighed
 
 ## Log
 
@@ -173,3 +173,7 @@ Lean: 1
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
 - 2026-12-27T13:15Z The eleventh joint branch: its full run (52102315716) is good but for two test groups, both the shut-down that hangs (T2027), which main has too.
   - The repeat of those groups never started on GitHub's side, so the account tests run once more by hand on the same image (52114071232). The rehearsal of the publishing is at 12 of 15 jobs, none failed.
+- 2026-12-27T14:12Z checked: A second person joins what the first saved, and neither can read the password by any call
+- 2026-12-27T14:12Z checked: Both outside harnesses have read the whole, and their findings are weighed
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba), with NetworkManager (T897). The four Wi-Fi rules are still the owner's question.
+- 2026-12-27T14:12Z checked: A sandboxed app is refused, and so is a program of an account that is not signed in

@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:22Z
+updated: 2026-12-27T14:28Z
 ---
 
 ## Goal
@@ -58,3 +58,12 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - The shut-down was ordered 165.71 s after the start. The other three: 165.74, 166.10 and 166.96 s.
   - 730 shut-downs are on record. None ordered between 165.70 and 167.40 s ended well, and none outside that window hung.
   - The proof run (52110783364) is still going.
+- 2026-12-27T14:05Z The cause of the hang is shown (run 52110783364): the release of /boot when idle falls due just as a shut-down begins; the service manager answers it only after the mount's stop, which waits for services whose stop walks over /boot.
+  - Repeated with the normal timing, and every time with a short idle time in a test.
+  - With TimeoutIdleSec=0 on boot.automount both end normally.
+- 2026-12-27T14:05Z The cause of the hanging shut-down is proven.
+  - The folder with the start files (/boot) is mounted when it is needed and let go after two minutes without use. If that moment falls into the first second of a shut-down, the services wait for the folder and the folder waits for the services, until the 90 s limits.
+  - Caught in the act with the timing of the four red runs, and made certain in a second test: 186 s.
+  - With the repair (the folder is not let go by itself any more) the same two shut-downs take 2.0 s and 5.5 s.
+  - The repair and a test that stays go on base/stop-answers now, and into the twelfth joint branch.
+- 2026-12-27T14:28Z The base run of the repair (52120153332) is at 8 of 10 with nothing red.

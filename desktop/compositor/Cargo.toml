@@ -37,9 +37,13 @@ tokio = { version = "1", default-features = false, features = ["net", "rt", "syn
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [features]
+# What only the checks use: their variables and options, and the control socket
+# (src/test_hooks.rs). Off in the image for people; on for every check and for test and
+# development images.
+test-hooks = []
 # For the check of an app's picture shown as it is (test/scanout-check.py) and nothing else: a
 # build with it takes orders from the environment that no session's build reads.
-scanout-check = []
+scanout-check = ["test-hooks"]
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.

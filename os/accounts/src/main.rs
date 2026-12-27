@@ -72,6 +72,8 @@ mod subid;
 #[cfg(not(feature = "homed"))]
 mod sys;
 #[cfg(not(feature = "homed"))]
+mod terminal;
+#[cfg(not(feature = "homed"))]
 mod tries;
 #[cfg(not(feature = "homed"))]
 mod turns;

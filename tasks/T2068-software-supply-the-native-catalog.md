@@ -1,12 +1,12 @@
 ---
 id: T2068
 title: Software — Supply the native catalog reader to the signed app build
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:24Z
-blocked: Kit's page on the package contract (T2067), then a first version of the reader from Apps.
+updated: 2026-12-27T14:37Z
+blocked: The desktop's forty-second version on main (T2067 and the reader's source)
 parent: T1003
 ---
 
@@ -18,8 +18,8 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
 
 ## Done when
 
-- [ ] Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
-- [ ] With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.
+- [x] Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
+- [x] With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.
 
 ## Log
 
@@ -33,3 +33,32 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
   - Apps writes a first reader as a fixture (T2070), in a Cargo workspace of its own under `apps/app-store/`.
   - Kit builds the packager's part.
   - Then the element here, `os/elements/delivery/app-store-<name>.bst`, with a licence index of its own, and the first start inside the stock Platform.
+- 2026-12-27T13:58Z unblocked
+- 2026-12-27T13:58Z started
+- 2026-12-27T13:58Z Building the element from the reader at 9bfb635d2. The packaging trial uses Kit's branch at 10e282c51, on a throw-away branch.
+- 2026-12-27T14:07Z Element written, waiting for the crate digest.
+  - A check script refuses a helper the stock Platform could not start.
+  - The reader is pinned apart from the other elements (9bfb635d2 is newer than their pin), so own-elements check gets a named exception.
+  - The image job builds it by name: one word added to the build line of base.yml.
+- 2026-12-27T14:12Z Pushed 1dbadd407 on base/app-store-reader, run 52120798644 (image and aarch64).
+  - By hand on arm64 Fedora: 13 crates with their license texts, links libc and libgcc_s only, newest glibc symbol 2.34, 464,544 bytes.
+  - Made-up faults refused: a program linking libz; a glibc limit of 2.16.
+  - Neither image graph holds a delivery element.
+  - main has since moved its pins to ae8d13980, which holds neither the reader nor the packager.
+- 2026-12-27T14:14Z Pushed two more branches.
+  - base/app-store-reader-package, ef551d279: the TEST app carries the reader as its helper; waits for the pins to hold T2067.
+  - base/reader-trial, run 52120974109: installs it on the stock Platform in both image jobs and runs the reader inside.
+- 2026-12-27T14:31Z Trial passed on both processor types (run 52120974109, the two image jobs green).
+  - TEST app with the helper installed on the stock Platform 26.08 (glibc 2.44); the reader, started inside the sandbox by the page rules, read a catalog and failed on a cut one.
+  - Program in the sandbox: 476,144 bytes x86_64, 463,784 bytes aarch64, the same bytes as the element made; links libc and libgcc_s only.
+  - Product images carry none of the listed elements, the reader among them.
+  - Not tried: appHelper() inside the installed app (the framework pin is older than T2067).
+- 2026-12-27T14:37Z Both runs green: 52120798644 (base/app-store-reader, 1dbadd407; product images and aarch64 lint included) and 52120974109 (trial).
+  - No integrity or update tests were run: the words named the images only.
+  - Left for the coordinator: the merge (a full run without words first), then the second commit once the pins hold T2067.
+  - base/reader-trial is throw-away; not deleted.
+- 2026-12-27T14:37Z Read by the coordinator: good. The reader builds on both processor types and ran inside an installed sandbox on the stock Platform.
+  - It lands together with the desktop's forty-second version, which brings the reader's source and the packaging step: then it stands at the same commit as everything of ours, and needs no exception.
+- 2026-12-27T14:37Z blocked: The desktop's forty-second version on main (T2067 and the reader's source)
+- 2026-12-27T14:37Z checked: Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
+- 2026-12-27T14:37Z checked: With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.
