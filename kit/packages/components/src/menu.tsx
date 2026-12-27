@@ -1,6 +1,6 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
-import { useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
@@ -22,12 +22,17 @@ export interface MenuProps {
   readonly isInitiallyOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
   readonly defaultSubmenu?: string;
+  /** For a key that leads to the menu: each new number above 0 opens it with its first item
+   *  highlighted. */
+  readonly openRequest?: number;
   readonly testID?: string;
   /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
    *  usePressable), which takes the press that opens the menu, its open state and its key from
    *  the menu by itself (PressableContext). */
   readonly trigger: ReactNode;
   readonly onAction: (value: string) => void;
+  /** It closed with nothing chosen. */
+  readonly onClose?: () => void;
 }
 
 //
@@ -46,19 +51,24 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, testID, trigger, onAction } = props;
+  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onClose } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
   const key = useAnchorKey(testID);
   const box = useRef<any>(null);
   const hold = useHold(box, { open: () => { setInitial(undefined); setIsOpen(true); }, close: () => setIsOpen(false) });
-  // A press that no pointer gesture owns: Space, or assistive technology.
-  const onPress = () => {
-    if (hold.isOurs()) return;
+  const openByKey = () => {
     setInitial(entries.filter(isMenuItem).find((i) => !i.isDisabled)?.value);
     setIsOpen(true);
   };
+  // A press that no pointer gesture owns: Space, or assistive technology.
+  const onPress = () => {
+    if (!hold.isOurs()) openByKey();
+  };
+  useEffect(() => {
+    if (openRequest) openByKey();
+  }, [openRequest]);
   return (
     <>
       <TriggerBox ref={box} measure role="none">
@@ -78,7 +88,7 @@ export const Menu: FC<MenuProps> = props => {
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
-          onClose={() => setIsOpen(false)}
+          onClose={() => { setIsOpen(false); onClose?.(); }}
         />
       ) : undefined}
     </>

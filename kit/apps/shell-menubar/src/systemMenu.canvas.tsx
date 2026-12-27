@@ -2,13 +2,15 @@
 // a desktop with work on it. The bar, the menu and the dialog are the desktop's own components; the
 // windows, the apps, the people and everything that happens are made up. LibreOffice Writer stands
 // for an app that is not ours and has not been saved: its question is drawn as an app might draw it.
-import { useMemo, useState, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { inflateSync } from "node:zlib";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { image } from "@rouge-kit/icons";
 import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedControl, useAppIcon, WindowFrame } from "@rouge-kit/components";
-import { decodedImage, fake, Fakes, type DecodedImage, type Fake } from "@rouge-kit/react";
+import { addKeyListener, decodedImage, fake, Fakes, native, type DecodedImage, type Fake, type HostNode } from "@rouge-kit/react";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
+import { FILES_ICON, ICON_SIDE, STORE_ICON } from "./approvedIcons.ts";
 import { PLAIN_BAR } from "./barShape.ts";
 import { SessionCover } from "./sessionCover.tsx";
 import { SessionQuestionDialog } from "./sessionQuestion.tsx";
@@ -72,7 +74,7 @@ const iconOf = (name: string) => ({ folder: "/usr/share/icons", file: name, stam
 const FILES: UnfinishedWork = { id: "com.rougeos.Files", name: "Files", icon: iconOf("files"), summaries: ["Copying 214 photos"] };
 const SEVERAL: readonly UnfinishedWork[] = [
   FILES,
-  { id: "com.rougeos.Software", name: "Software", icon: iconOf("software"), summaries: ["Updating 3 apps"] },
+  { id: "com.rougeos.Software", name: "Software", icon: iconOf("store"), summaries: ["Updating 3 apps"] },
   { id: "org.example.Converter", name: "Converter", icon: undefined, summaries: ["Converting a video"], isNotResponding: true },
 ];
 
@@ -108,22 +110,11 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
   return { ...QUIET, begun: row };
 };
 
-/** A made-up app icon, `side` pixels wide: a rounded square of the color, with a white mark. */
-function picture(name: string, side: number): DecodedImage {
-  const rgba = new Uint8Array(side * side * 4);
-  const [red, green, blue] = name === "files" ? [55, 126, 243] : [132, 88, 214];
-  for (let at = 0; at < side * side; at++) {
-    const [x, y] = [(at % side + 0.5) / side - 0.5, (Math.floor(at / side) + 0.5) / side - 0.5];
-    const corner = Math.hypot(Math.max(Math.abs(x) - 0.24, 0), Math.max(Math.abs(y) - 0.24, 0)) - 0.2;
-    const isFolder = (Math.abs(x) < 0.24 && y > -0.08 && y < 0.18) || (x > -0.24 && x < -0.02 && y > -0.17 && y <= -0.08);
-    const isRing = Math.abs(Math.hypot(x, y) - 0.19) < 0.045;
-    const isMark = name === "files" ? isFolder : isRing;
-    rgba.set(isMark ? [255, 255, 255] : [red - y * 30, green - y * 40, blue - y * 30], at * 4);
-    rgba[at * 4 + 3] = 255 * Math.min(Math.max(0.5 - corner * side, 0), 1);
-  }
-  const decoded = decodedImage({ width: side, height: side, rgba });
+/** One of the approved icons (kit/design/app-icons), from its pixels. */
+function picture(packed: string): DecodedImage {
+  const decoded = decodedImage({ width: ICON_SIDE, height: ICON_SIDE, rgba: inflateSync(Buffer.from(packed, "base64")) });
   if (decoded.kind !== "decoded") {
-    throw new Error(`the made-up icon's pixels are refused: ${decoded.kind}`);
+    throw new Error(`the icon's pixels are refused: ${decoded.kind}`);
   }
   return decoded.image;
 }
@@ -222,6 +213,11 @@ const Paragraph = tiwi.text`
   whitespace-normal
 `;
 
+const Signature = tiwi.input`
+  text-xs
+  text-primary
+`;
+
 const Dark = tiwi(Column)`
   absolute
   inset-0
@@ -261,8 +257,18 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     }
     return show === "chosen" ? after : QUIET;
   });
-  // At the dialog's size and a scale of 2.
-  const icons = useMemo(() => new Map(["files", "software"].map((name) => [name, picture(name, 64)])), []);
+  const icons = useMemo(() => new Map([["files", picture(FILES_ICON)], ["store", picture(STORE_ICON)]]), []);
+  // The key into the bar. The real one is the compositor's; here the letter has the keyboard, and
+  // gets it back when the menu closes.
+  const [menuRequest, setMenuRequest] = useState(0);
+  const letter = useRef<HostNode>(null);
+  useEffect(() => addKeyListener((k) => {
+    if (k.ctrl && !k.repeat && (k.key === "Escape" || k.key === ".")) {
+      setMenuRequest((n) => n + 1);
+    }
+  }), []);
+  // After the menu has given the keyboard to its own title.
+  const giveBack = () => setTimeout(() => letter.current && native.focus(letter.current), 0);
   const cancel = () => setStage(QUIET);
   const fakes: readonly Fake[] = [
     fake(useSystemMenu, () => ({ personName: "Alex Morgan", canLock: true, asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)) })),
@@ -295,7 +301,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     <Page>
       <ScreenBox role="none">
         <Fakes fakes={fakes}>
-          <TopBar key={show} shape={PLAIN_BAR} isSystemMenuOpen={show === "menu"} />
+          <TopBar key={show} shape={PLAIN_BAR} isSystemMenuOpen={show === "menu"} systemMenuRequest={menuRequest} onSystemMenuClose={giveBack} />
           <Area role="none">
             <FilesPlace role="none">
               <WindowFrame title="Photos" isActive={false} width={620} height={400}>
@@ -322,7 +328,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
                   <Paragraph>Dear Ms. Okafor,</Paragraph>
                   <Paragraph>The kitchen window has not closed properly since the start of the month. The lower hinge is loose, and rain comes in when the wind is from the west.</Paragraph>
                   <Paragraph>Could someone look at it before the weather turns? I am at home on Tuesdays and Friday mornings.</Paragraph>
-                  <Paragraph>With thanks,</Paragraph>
+                  <Signature ref={letter} testID="letter" aria-label="Letter" defaultValue="With thanks, " autoFocus />
                   {kind === "unsaved" && stage.waiting ? (
                     <Dialog
                       title="Save Changes?"
@@ -373,7 +379,7 @@ export const Session = entry("System menu and the end of a session", () => {
           <SegmentedControl label="Show" size="small" options={[...SHOWS]} value={k.show} onChange={(v) => setKnobs({ show: v })} />
           <SegmentedControl label="Chosen" size="small" options={[...ROWS]} value={k.chosen} onChange={(v) => setKnobs({ chosen: v })} />
         </Controls>
-        <Note>The key (Control-Escape, proposed) cannot be tried here: it is the compositor’s. Open the menu at the asterisk.</Note>
+        <Note>Control-Escape, the proposed key, opens the menu; Escape gives the keyboard back to the letter. Control and the period do the same, if your computer keeps Control-Escape for itself.</Note>
       </Page>
     </Preview>
   );

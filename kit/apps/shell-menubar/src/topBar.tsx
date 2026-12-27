@@ -44,6 +44,10 @@ interface TopBarProps {
   readonly status?: ReactNode;
   /** Previews only: the system menu drawn open. */
   readonly isSystemMenuOpen?: boolean;
+  /** The key into the bar (T1790): each new number above 0 opens the system menu. */
+  readonly systemMenuRequest?: number;
+  /** The system menu closed with nothing chosen: the keyboard goes back where it was. */
+  readonly onSystemMenuClose?: () => void;
 }
 
 //
@@ -82,7 +86,7 @@ const End = tiwi(Row)`
 //
 
 export const TopBar: FC<TopBarProps> = props => {
-  const { shape, status, isSystemMenuOpen } = props;
+  const { shape, status, isSystemMenuOpen, systemMenuRequest, onSystemMenuClose } = props;
   const { isAvailable, isWanted, toggle } = useDesktopEdge();
   const { isOn: isDoNotDisturb } = useDoNotDisturb();
   const hasNewNotices = useHasNewNotices();
@@ -90,7 +94,7 @@ export const TopBar: FC<TopBarProps> = props => {
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
       <Start role="none">
-        <SystemMenu isInitiallyOpen={isSystemMenuOpen} />
+        <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest} onClose={onSystemMenuClose} />
         <FocusedAppName />
       </Start>
       <Spacer role="none" />
