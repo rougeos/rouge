@@ -1,5 +1,5 @@
-import type { FC } from 'react'
-import { useCallback, useEffect } from 'react'
+import type { AnimationEvent, FC } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@base-ui/react/button'
 import { getRouteApi } from '@tanstack/react-router'
 import tiwi from 'tiwi'
@@ -10,10 +10,33 @@ import { GuideCover } from './guideCover'
 import { GuidePage } from './guidePage'
 
 //
+// Types.
+//
+
+type TurnKind =
+  | 'spread-forward'
+  | 'spread-backward'
+  | 'open'
+  | 'close'
+  | 'single-forward'
+  | 'single-backward'
+
+interface ActiveTurn {
+  readonly id: number
+  readonly kind: TurnKind
+  readonly fromPage: number
+  readonly toPage: number
+  readonly fromFirst: number
+  readonly toFirst: number
+}
+
+//
 // Constants.
 //
 
 const route = getRouteApi('/guide')
+const TURN_DURATION_MS = 360
+const noop = () => {}
 
 //
 // Style.
@@ -146,8 +169,8 @@ const MobileControls = tiwi.nav`
 const Book = tiwi.div`
   guide-book
   relative
-  isolate
   flex
+  max-[60rem]:overflow-x-clip
 `
 
 const Tabs = tiwi.nav`
@@ -205,30 +228,120 @@ const Spine = tiwi.div`
   absolute
   inset-y-0
   start-[45%]
+  z-[2]
   hidden
   w-[10%]
   min-[60rem]:block
 `
 
 const Leaf = tiwi.div`
-  guide-turn
   w-full
   min-w-0
-  [container-type:inline-size]
   ${{
     other: `
       hidden
       min-[60rem]:block
     `,
-    side: {
-      start: `
-        origin-right
-        [--angle:7deg]
+    motion: {
+      openStart: `guide-open-start`,
+      openEnd: `guide-open-end`,
+      closeCover: `guide-close-cover`,
+      singleReveal: `guide-single-reveal`,
+    },
+  }}
+`
+
+const LeafContent = tiwi.div`
+  h-full
+  w-full
+  [container-type:inline-size]
+`
+
+const FlipLeaf = tiwi.div`
+  guide-flip-leaf
+  pointer-events-none
+  absolute
+  inset-y-0
+  z-[3]
+  hidden
+  w-1/2
+  min-[60rem]:block
+  ${{
+    direction: {
+      forward: `
+        end-0
+        guide-flip-forward
       `,
-      end: `
-        origin-left
-        [--angle:-7deg]
+      backward: `
+        start-0
+        guide-flip-backward
       `,
+    },
+  }}
+`
+
+const FlipFace = tiwi.div`
+  guide-flip-face
+  ${{
+    back: `guide-flip-face-back`,
+  }}
+`
+
+const FaceShade = tiwi.div`
+  pointer-events-none
+  absolute
+  inset-0
+  ${{
+    kind: {
+      frontForward: `guide-face-shade-front-forward`,
+      frontBackward: `guide-face-shade-front-backward`,
+      backForward: `guide-face-shade-back-forward`,
+      backBackward: `guide-face-shade-back-backward`,
+    },
+  }}
+`
+
+const TurnShadow = tiwi.div`
+  pointer-events-none
+  absolute
+  inset-y-0
+  z-[2]
+  hidden
+  w-1/2
+  min-[60rem]:block
+  ${{
+    kind: {
+      liftEnd: `
+        end-0
+        guide-shadow-lift-end
+      `,
+      liftStart: `
+        start-0
+        guide-shadow-lift-start
+      `,
+      landStart: `
+        start-0
+        guide-shadow-land-start
+      `,
+      landEnd: `
+        end-0
+        guide-shadow-land-end
+      `,
+    },
+  }}
+`
+
+const MobileSheet = tiwi.div`
+  pointer-events-none
+  absolute
+  inset-0
+  z-[3]
+  bg-(--paper)
+  min-[60rem]:hidden
+  ${{
+    direction: {
+      forward: `guide-single-out`,
+      backward: `guide-single-in`,
     },
   }}
 `
@@ -245,6 +358,63 @@ export const Booklet: FC = () => {
   const { page = 1 } = route.useSearch()
   const navigate = route.useNavigate()
   const { dir, t } = useLocale()
+  const [lastPage, setLastPage] = useState(page)
+  const [turn, setTurn] = useState<ActiveTurn>()
+
+  if (page !== lastPage) {
+    setLastPage(page)
+    const isReduced = typeof window !== 'undefined'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const isDesktop = typeof window !== 'undefined'
+      && window.matchMedia('(min-width: 60rem)').matches
+
+    if (isReduced) {
+      setTurn(undefined)
+    } else {
+      const fromFirst = lastPage - lastPage % 2
+      const toFirst = page - page % 2
+      let kind: TurnKind | undefined
+      if (isDesktop) {
+        if (lastPage === 1 && page > 1) {
+          kind = 'open'
+        } else if (lastPage > 1 && page === 1) {
+          kind = 'close'
+        } else if (fromFirst !== toFirst) {
+          kind = toFirst > fromFirst ? 'spread-forward' : 'spread-backward'
+        }
+      } else {
+        kind = page > lastPage ? 'single-forward' : 'single-backward'
+      }
+
+      setTurn(kind !== undefined ? {
+        id: (turn?.id ?? 0) + 1,
+        kind,
+        fromPage: lastPage,
+        toPage: page,
+        fromFirst,
+        toFirst,
+      } : undefined)
+    }
+  }
+
+  useEffect(() => {
+    if (turn === undefined) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setTurn(current => (current?.id === turn.id ? undefined : current))
+    }, TURN_DURATION_MS + 60)
+    return () => window.clearTimeout(timer)
+  }, [turn])
+
+  const handleTurnAnimationEnd = useCallback((event: AnimationEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || turn === undefined) {
+      return
+    }
+    const finishedId = turn.id
+    setTurn(current => (current?.id === finishedId ? undefined : current))
+  }, [turn])
+
   const isCover = page === 1
   // Keep the requested page in the URL even when its facing page is also visible.
   const first = page - page % 2
@@ -301,6 +471,38 @@ export const Booklet: FC = () => {
     return () => window.removeEventListener('keydown', handleKey)
   }, [dir, next, page, previous, turnTo])
 
+  const isSpreadForward = turn?.kind === 'spread-forward'
+  const isSpreadBackward = turn?.kind === 'spread-backward'
+  const isOpening = turn?.kind === 'open'
+  const isClosing = turn?.kind === 'close'
+  const isSingleForward = turn?.kind === 'single-forward'
+  const isSingleBackward = turn?.kind === 'single-backward'
+
+  // During a 3D desktop spread flip, the stationary base holds the steady side from the previous
+  // spread while the newly revealed side sits ready beneath the turning leaf. On mobile backward
+  // turns, keep the outgoing page steady in the visible slot while the incoming page swings over it.
+  const startNumber = isSpreadForward && turn !== undefined
+    ? turn.fromFirst
+    : isSingleBackward && turn !== undefined
+      ? turn.fromPage
+      : first
+  const endNumber = isSpreadBackward && turn !== undefined ? turn.fromFirst + 1 : first + 1
+
+  const mobileBasePage = isSingleBackward && turn !== undefined ? turn.fromPage : page
+  const isStartHiddenOnMobile = !isSingleBackward && mobileBasePage !== first
+  const isEndHiddenOnMobile = isSingleBackward || mobileBasePage !== first + 1
+  const mobileSheetPage = isSingleForward && turn !== undefined
+    ? turn.fromPage
+    : isSingleBackward && turn !== undefined
+      ? turn.toPage
+      : undefined
+
+  const renderPageContent = (pageNumber: number, onPageTurn: (target: number) => void) => (
+    pageNumber === 1
+      ? <GuideCover onOpen={() => onPageTurn(2)} />
+      : <GuidePage number={pageNumber} onTurn={onPageTurn} />
+  )
+
   return (
     <Desk>
       <Heading>{t('nav.guide')}</Heading>
@@ -330,7 +532,7 @@ export const Booklet: FC = () => {
           </Shortcuts>
           <ChapterMenu onTurn={turnTo} />
         </Utility>
-        <Book>
+        <Book data-turn-kind={turn?.kind}>
           <Tabs aria-label={t('guide.chapters')}>
             {CHAPTERS.map((entry, index) => (
               <Tab
@@ -349,17 +551,84 @@ export const Booklet: FC = () => {
           {!isCover && <Edge $side="start" />}
           <Edge $side="end" />
           {isCover ? (
-            <Leaf>
-              <GuideCover onOpen={() => turnTo(2)} />
+            <Leaf
+              key={isClosing && turn !== undefined ? `cover-${turn.id}` : 'cover'}
+              $motion={isClosing ? 'closeCover' : isSingleForward ? 'singleReveal' : undefined}
+              onAnimationEnd={isClosing ? handleTurnAnimationEnd : undefined}
+            >
+              <LeafContent>
+                {renderPageContent(mobileBasePage, turnTo)}
+              </LeafContent>
             </Leaf>
           ) : (
-            [first, first + 1].map(number => (
-              <Leaf key={number} $other={page !== number} $side={number === first ? 'start' : 'end'}>
-                <GuidePage number={number} onTurn={turnTo} />
+            <>
+              <Leaf
+                key={isOpening && turn !== undefined ? `open-start-${turn.id}` : 'spread-start'}
+                $other={isStartHiddenOnMobile}
+                $motion={isOpening ? 'openStart' : isSingleForward && !isStartHiddenOnMobile ? 'singleReveal' : undefined}
+                onAnimationEnd={isOpening ? handleTurnAnimationEnd : undefined}
+              >
+                <LeafContent>
+                  <GuidePage number={startNumber} onTurn={turnTo} />
+                </LeafContent>
               </Leaf>
-            ))
+              <Leaf
+                key={isOpening && turn !== undefined ? `open-end-${turn.id}` : 'spread-end'}
+                $other={isEndHiddenOnMobile}
+                $motion={isOpening ? 'openEnd' : isSingleForward && !isEndHiddenOnMobile ? 'singleReveal' : undefined}
+              >
+                <LeafContent>
+                  <GuidePage number={endNumber} onTurn={turnTo} />
+                </LeafContent>
+              </Leaf>
+            </>
           )}
           {!isCover && <Spine />}
+          {turn !== undefined && (isSpreadForward || isSpreadBackward) && (
+            <>
+              <TurnShadow
+                key={`lift-${turn.id}`}
+                $kind={isSpreadForward ? 'liftEnd' : 'liftStart'}
+                aria-hidden="true"
+              />
+              <TurnShadow
+                key={`land-${turn.id}`}
+                $kind={isSpreadForward ? 'landStart' : 'landEnd'}
+                aria-hidden="true"
+              />
+              <FlipLeaf
+                key={`flip-${turn.id}`}
+                $direction={isSpreadForward ? 'forward' : 'backward'}
+                aria-hidden="true"
+                onAnimationEnd={handleTurnAnimationEnd}
+              >
+                <FlipFace>
+                  <LeafContent>
+                    <GuidePage number={isSpreadForward ? turn.fromFirst + 1 : turn.fromFirst} onTurn={noop} />
+                  </LeafContent>
+                  <FaceShade $kind={isSpreadForward ? 'frontForward' : 'frontBackward'} />
+                </FlipFace>
+                <FlipFace $back>
+                  <LeafContent>
+                    <GuidePage number={isSpreadForward ? turn.toFirst : turn.toFirst + 1} onTurn={noop} />
+                  </LeafContent>
+                  <FaceShade $kind={isSpreadForward ? 'backForward' : 'backBackward'} />
+                </FlipFace>
+              </FlipLeaf>
+            </>
+          )}
+          {turn !== undefined && mobileSheetPage !== undefined && (
+            <MobileSheet
+              key={`mobile-${turn.id}`}
+              $direction={isSingleForward ? 'forward' : 'backward'}
+              aria-hidden="true"
+              onAnimationEnd={handleTurnAnimationEnd}
+            >
+              <LeafContent>
+                {renderPageContent(mobileSheetPage, noop)}
+              </LeafContent>
+            </MobileSheet>
+          )}
           <Turn $margin $side="start" disabled={isCover} aria-label={t('guide.previousSpread')} onClick={() => turnTo(previous)}>
             <Chevron $previous />
           </Turn>

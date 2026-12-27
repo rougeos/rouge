@@ -55,6 +55,9 @@ const Caption = tiwi.figcaption`
   text-[length:var(--small)]
   leading-snug
   text-secondary
+  ${{
+    floating: 'mt-4',
+  }}
 `
 
 const Label = tiwi.strong`
@@ -227,6 +230,7 @@ const Enlarged = tiwi.div`
   [container-type:inline-size]
   ${{
     full: 'min-w-[max(140%,65rem)]',
+    floating: 'p-6',
   }}
 `
 
@@ -244,6 +248,7 @@ export const GuideFigure: FC<GuideFigureProps> = props => {
   const [number, caption] = FIGURES[id]
   const figure = t('guide.figure', { number })
   const isDesktop = id === 'desktop'
+  const isFloatingShot = id === 'files' || id === 'preview'
 
   const renderPlate = () => {
     if (isDesktop) {
@@ -303,7 +308,7 @@ export const GuideFigure: FC<GuideFigureProps> = props => {
                 </Close>
               </Bar>
               <Viewport>
-                <Enlarged $full={isFullSize} dir={isDesktop ? 'ltr' : undefined}>
+                <Enlarged $full={isFullSize} $floating={isFloatingShot} dir={isDesktop ? 'ltr' : undefined}>
                   {renderPlate()}
                   {renderMarkers()}
                 </Enlarged>
@@ -311,7 +316,7 @@ export const GuideFigure: FC<GuideFigureProps> = props => {
             </Lightbox>
           </Dialog.Portal>
         </Dialog.Root>
-        <Caption>
+        <Caption $floating={isFloatingShot}>
           <span><Label>{figure}</Label>{t(caption)}</span>
           <Expand viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M9 2h5v5m0-5L9 7M7 14H2V9m0 5 5-5" />

@@ -27,11 +27,11 @@ const Figure = tiwi.figure`
 `
 
 const Frame = tiwi.div`
-  overflow-hidden
-  rounded-xl
+  overflow-visible
 
   ${{
     framed: `
+      overflow-hidden
       rounded-2xl
       border
       border-line-0
@@ -45,6 +45,12 @@ const ShotImage = tiwi.img`
   h-auto
   w-full
   select-none
+
+  ${{
+    floating: `
+      shot-window-shadow
+    `,
+  }}
 `
 
 const Caption = tiwi.figcaption`
@@ -63,29 +69,33 @@ export const ProductShot: FC<ProductShotProps> = props => {
   const { locale } = useLocale()
   const shot = resolveShot(shotId, locale)
   const loading = isPriority ? 'eager' : 'lazy'
+  const decoding = isPriority ? 'sync' : 'async'
   const fetchPriority = isPriority ? 'high' : undefined
+  const isFloating = !isFramed
 
   return (
     <Figure>
       <Frame $framed={isFramed}>
         <ShotImage
+          $floating={isFloating}
           data-shot-variant="light"
           src={shot.light}
           alt={alt}
           width={shot.width}
           height={shot.height}
           loading={loading}
-          decoding="async"
+          decoding={decoding}
           fetchPriority={fetchPriority}
         />
         <ShotImage
+          $floating={isFloating}
           data-shot-variant="dark"
           src={shot.dark}
           alt={alt}
           width={shot.width}
           height={shot.height}
           loading={loading}
-          decoding="async"
+          decoding={decoding}
           fetchPriority={fetchPriority}
         />
       </Frame>

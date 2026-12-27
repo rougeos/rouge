@@ -6,8 +6,16 @@
   --foil: light-dark(#b2781d, #e8b660);
   --page-width: min(560px, 100vw - 36px);
   --page-height: clamp(590px, 100svh - 196px, 740px);
+  --turn-duration: 360ms;
+  --turn-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --turn-dir: 1;
   background: light-dark(#e9e7e2, #0a0a0b);
   min-block-size: calc(100svh - 3.5rem - 1px);
+  overflow-x: clip;
+
+  &:dir(rtl) {
+    --turn-dir: -1;
+  }
 
   @media (width >= 60rem) {
     --page-width: min(560px, (100vw - 180px) / 2, max(410px, (100svh - 166px) * .765));
@@ -17,6 +25,8 @@
 
 @utility guide-book {
   background: var(--paper);
+  perspective: 2200px;
+  perspective-origin: 50% 50%;
   box-shadow:
     0 1px 0 var(--cut), 0 2px 0 var(--stock), 0 3px 0 var(--cut),
     0 4px 0 var(--stock), 0 5px 0 var(--cut),
@@ -81,13 +91,336 @@
   }
 }
 
-@keyframes guide-turn {
-  from { opacity: .62; transform: perspective(1600px) rotateY(var(--angle, 0deg)); }
-  to { opacity: 1; transform: perspective(1600px) rotateY(0); }
+/* --------------------------------------------------------------------------
+   Physical booklet page-turn keyframes (desktop spreads, cover, and mobile).
+   -------------------------------------------------------------------------- */
+
+@keyframes guide-flip-forward {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(calc(-180deg * var(--turn-dir, 1)));
+  }
 }
 
-@utility guide-turn {
+@keyframes guide-flip-backward {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(calc(180deg * var(--turn-dir, 1)));
+  }
+}
+
+@keyframes guide-shade-front {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes guide-shade-back {
+  0% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes guide-shadow-lift {
+  0% {
+    opacity: 0.42;
+  }
+  65% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes guide-shadow-land {
+  0% {
+    opacity: 0;
+  }
+  38% {
+    opacity: 0;
+  }
+  68% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes guide-open-start {
+  0% {
+    opacity: 0.72;
+    transform: rotateY(calc(34deg * var(--turn-dir, 1)));
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg);
+  }
+}
+
+@keyframes guide-open-end {
+  0% {
+    opacity: 0.84;
+    transform: rotateY(calc(-10deg * var(--turn-dir, 1)));
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg);
+  }
+}
+
+@keyframes guide-close-cover {
+  0% {
+    opacity: 0.76;
+    transform: rotateY(calc(-32deg * var(--turn-dir, 1)));
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg);
+  }
+}
+
+@keyframes guide-single-out {
+  0% {
+    transform: translateX(0);
+    box-shadow: 0 0 0 rgb(0 0 0 / 0);
+  }
+  20% {
+    box-shadow: 14px 0 28px light-dark(rgb(24 19 11 / 0.18), rgb(0 0 0 / 0.58));
+  }
+  100% {
+    transform: translateX(calc(-102% * var(--turn-dir, 1)));
+    box-shadow: 18px 0 34px light-dark(rgb(24 19 11 / 0.14), rgb(0 0 0 / 0.45));
+  }
+}
+
+@keyframes guide-single-in {
+  0% {
+    transform: translateX(calc(-102% * var(--turn-dir, 1)));
+    box-shadow: 18px 0 34px light-dark(rgb(24 19 11 / 0.18), rgb(0 0 0 / 0.58));
+  }
+  80% {
+    box-shadow: 10px 0 20px light-dark(rgb(24 19 11 / 0.12), rgb(0 0 0 / 0.36));
+  }
+  100% {
+    transform: translateX(0);
+    box-shadow: 0 0 0 rgb(0 0 0 / 0);
+  }
+}
+
+@keyframes guide-single-reveal {
+  0% {
+    filter: brightness(0.95);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+@utility guide-flip-leaf {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+@utility guide-flip-forward {
+  transform-origin: left center;
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    animation: guide-turn var(--motion-appear) var(--ease-out);
+    animation: guide-flip-forward var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-flip-backward {
+  transform-origin: right center;
+  &:dir(rtl) {
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-flip-backward var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-flip-face {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px light-dark(rgb(24 19 11 / 0.08), rgb(255 255 255 / 0.08));
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow-y: clip;
+}
+
+@utility guide-flip-face-back {
+  transform: rotateY(180deg);
+}
+
+@utility guide-face-shade-front-forward {
+  background: linear-gradient(
+    90deg,
+    light-dark(rgb(28 19 6 / 0.16), rgb(0 0 0 / 0.44)),
+    light-dark(rgb(28 19 6 / 0.05), rgb(0 0 0 / 0.16)) 45%,
+    transparent
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shade-front var(--turn-duration) linear both;
+  }
+}
+
+@utility guide-face-shade-front-backward {
+  background: linear-gradient(
+    270deg,
+    light-dark(rgb(28 19 6 / 0.16), rgb(0 0 0 / 0.44)),
+    light-dark(rgb(28 19 6 / 0.05), rgb(0 0 0 / 0.16)) 45%,
+    transparent
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shade-front var(--turn-duration) linear both;
+  }
+}
+
+@utility guide-face-shade-back-forward {
+  background: linear-gradient(
+    270deg,
+    light-dark(rgb(28 19 6 / 0.18), rgb(0 0 0 / 0.46)),
+    light-dark(rgb(28 19 6 / 0.06), rgb(0 0 0 / 0.18)) 45%,
+    transparent
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shade-back var(--turn-duration) linear both;
+  }
+}
+
+@utility guide-face-shade-back-backward {
+  background: linear-gradient(
+    90deg,
+    light-dark(rgb(28 19 6 / 0.18), rgb(0 0 0 / 0.46)),
+    light-dark(rgb(28 19 6 / 0.06), rgb(0 0 0 / 0.18)) 45%,
+    transparent
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shade-back var(--turn-duration) linear both;
+  }
+}
+
+@utility guide-shadow-lift-end {
+  background: linear-gradient(
+    90deg,
+    light-dark(rgb(24 16 4 / 0.28), rgb(0 0 0 / 0.62)),
+    light-dark(rgb(24 16 4 / 0.1), rgb(0 0 0 / 0.26)) 28%,
+    transparent 65%
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shadow-lift var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-shadow-lift-start {
+  background: linear-gradient(
+    270deg,
+    light-dark(rgb(24 16 4 / 0.28), rgb(0 0 0 / 0.62)),
+    light-dark(rgb(24 16 4 / 0.1), rgb(0 0 0 / 0.26)) 28%,
+    transparent 65%
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shadow-lift var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-shadow-land-start {
+  background: linear-gradient(
+    270deg,
+    light-dark(rgb(24 16 4 / 0.24), rgb(0 0 0 / 0.56)),
+    light-dark(rgb(24 16 4 / 0.08), rgb(0 0 0 / 0.22)) 28%,
+    transparent 65%
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shadow-land var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-shadow-land-end {
+  background: linear-gradient(
+    90deg,
+    light-dark(rgb(24 16 4 / 0.24), rgb(0 0 0 / 0.56)),
+    light-dark(rgb(24 16 4 / 0.08), rgb(0 0 0 / 0.22)) 28%,
+    transparent 65%
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-shadow-land var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-open-start {
+  transform-origin: right center;
+  &:dir(rtl) {
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-open-start var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-open-end {
+  transform-origin: left center;
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-open-end var(--turn-duration) var(--turn-ease) both;
+  }
+}
+
+@utility guide-close-cover {
+  transform-origin: left center;
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-close-cover 320ms var(--turn-ease) both;
+  }
+}
+
+@utility guide-single-out {
+  transform-origin: left center;
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-single-out 320ms var(--turn-ease) both;
+  }
+}
+
+@utility guide-single-in {
+  transform-origin: left center;
+  &:dir(rtl) {
+    transform-origin: right center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-single-in 320ms var(--turn-ease) both;
+  }
+}
+
+@utility guide-single-reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-single-reveal 320ms var(--turn-ease) both;
   }
 }

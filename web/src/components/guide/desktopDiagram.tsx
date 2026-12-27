@@ -25,10 +25,6 @@ const Window = tiwi.div`
   absolute
   inset-x-[21%]
   top-[19%]
-  overflow-hidden
-  rounded-[1.1cqi]
-  shadow-[0_1cqi_3cqi_#0005,0_0_0_.06cqi_#0006]
-  [&_figure]:m-[-2.48%]
 `
 
 const Menu = tiwi.div`
