@@ -224,8 +224,8 @@ Node's own stack can be missing, with only the core beside the results, or both 
 
 Names and lines for an offset come from the unstripped module of the same build:
 
-- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id, or the SHA-256 of the stripped file. The compositor has line tables, Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
-- The framework's native module (`kit/node-host.bst`): symbol names only, `usr/lib/debug` of the same artifact, the same way. GitHub's cache keeps `main`'s artifact only until `main` has built a newer module, so for an older image build the element again at its commit (about 20 minutes).
+- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id, or the SHA-256 of the stripped file. The compositor has full debug information (freedesktop-sdk's Rust flags ask for it), Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
+- The framework's native module (`kit/node-host.bst`): names and lines, `usr/lib/debug` of the same artifact, the same way. GitHub's cache keeps `main`'s artifact only until `main` has built a newer module, so for an older image build the element again at its commit (about 20 minutes).
 - freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
 
 ## A red run on main: run the failed jobs again

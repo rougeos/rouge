@@ -100,15 +100,24 @@ variables:
 environment:
   MAXJOBS: '%{max-jobs}'
   CARGO_HOME: '%{build-root}/.cargo-home'
-  # Cargo would remove the symbols as it links, and no copy would hold them.
-  # Left in, BuildStream's strip step moves them to the element's debug files,
-  # which no image has, so that a crash's offsets can be named (T1888).
-  CARGO_PROFILE_RELEASE_STRIP: 'none'
+  # Kit's release profile has Cargo remove the symbols as it links, and then no
+  # copy would hold them. Said here, the last word wins: BuildStream's strip
+  # step moves them to the element's debug files, which no image has, so that
+  # a crash's offsets can be named (T1888). In RUSTFLAGS and not in the
+  # profile, which Cargo hashes into every symbol: the code stays as it was.
+  RUSTFLAGS: '%{rust_target_flags} -C strip=none'
 
 environment-nocache:
 - MAXJOBS
 
 config:
+  # The strip step also leaves a packed copy of the function names in the
+  # module (.gnu_debugdata, 1.7 MB): taken out, the names are in the debug
+  # files alone.
+  strip-commands:
+  - '%{strip-binaries}'
+  - objcopy --remove-section=.gnu_debugdata "%{install-root}%{kitdir}/kit_node_host.node"
+
   build-commands:
   - |
     cd kit
