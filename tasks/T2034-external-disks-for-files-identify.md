@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:56Z
+updated: 2026-12-27T12:08Z
 parent: T2031
 ---
 
@@ -34,3 +34,4 @@ Please assess the existing disk service and session permissions with Kit. Provid
   - What is only read in source is marked so; the trial G29 comes next.
 - 2026-12-27T11:50Z Draft of the page read; the direction is accepted: a small service of ours, com.rougeos.Disks, in front of udisks. Apps and Kit have the draft. The trial with disposable disks (G29) comes next, then the page is read once more before anything is built.
 - 2026-12-27T11:56Z The trial G29 is written and pushed to the work branch: disposable USB disks, plugged in and pulled out while the machine runs, with two people signed in.
+- 2026-12-27T12:08Z The page's second draft is written, with the coordinator's, Apps' and Kit's points in it. The claims that rest on the trial stay marked until its run has answered them.

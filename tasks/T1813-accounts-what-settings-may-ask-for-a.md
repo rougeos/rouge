@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T11:58Z
+updated: 2026-12-27T12:09Z
 parent: T863
 ---
 
@@ -171,3 +171,4 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Nothing in the accounts, the callers' check or the idle guard changes until their points come back.
   - For that round: the test no_copy_of_a_password_is_left takes over 70 s of processor time in a build that is not optimized.
 - 2026-12-27T11:58Z Stage 3 (an administrator removes an account, gives and takes the right) is built on base/account-others and read by the coordinator; both outside readings run. The image run is 52104604557.
+- 2026-12-27T12:09Z Stage 3: both outside readings are in and judged. Two faults in what a removal that stops half way answers, and a few smaller points; all with its author, no further outside round.
