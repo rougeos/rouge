@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:22Z
+updated: 2026-12-27T15:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -120,3 +120,7 @@ Lean: 1
   - On the failing disk the write-out reported no error. Only the count (6 against 0) shows it, so the count decides.
   - A stick without a table of partitions opens and is ejected like any other.
   - Still red: opening the disk inside the computer. udisks does not see the file system that was just made on it, though udev does.
+- 2026-12-27T15:33Z Steps 2 and 4 are pushed; run 52130863236 tries them (G29 only).
+  - In it: the base's text files, each with and without; rouge-portal letting go of a disk's files at `closing` (b520d3b35, 2da76beb3); the service's messages with their tests.
+  - The portal's check of what it holds at its end: my part of the late descriptor is fixed. Under a loaded machine main's version shows one too (10 at the start, 11 at the end), so that part was there before.
+  - Next: the service itself.

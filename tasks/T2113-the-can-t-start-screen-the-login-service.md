@@ -1,0 +1,31 @@
+---
+id: T2113
+title: The "can't start" screen: the login service writes the same line 256 times for each question
+status: in-progress
+owner: t1540-cannot-start
+area: os
+created: 2026-12-27
+updated: 2026-12-27T15:31Z
+parent: T1540
+---
+
+## Goal
+
+On the test PC 34,304 of the 40,484 lines of one start's journal are the same one: "Parsed PE file … rouge-cannot-start.efi is not a UKI". They push the useful lines out.
+
+The cause: systemd reads every file in EFI/Linux as a possible start file. It tries up to 256 profiles of a file, and goes on to the next one also when the file is not of that kind at all. So each time a program asks the login service for all its properties, 256 lines are written.
+
+Our screen has the section `.osrel` and not `.linux`; systemd's check wants both.
+
+- The screen's program carries a small `.linux` section, so that one reading ends after one try, if nothing else then takes it for a system to start.
+- That systemd goes on after "not a UKI" goes on the list of what its project should have. Nobody reports it without the owner's word.
+
+## Done when
+
+- [ ] On an image the line is not written at all, over a start, a sign-in and an update
+- [ ] The screen still comes when no version starts, and only then: the tests of T1540 are green, and bootctl, bootc and rouge-update count the same versions as before
+- [ ] A computer that has the old file gets the new one with an update, once
+
+## Log
+
+- 2026-12-27T15:31Z started

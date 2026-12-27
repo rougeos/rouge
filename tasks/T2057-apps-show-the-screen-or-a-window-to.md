@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:54Z
+updated: 2026-12-27T15:28Z
 parent: T1733
 ---
 
@@ -52,3 +52,8 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
   - The rule for the session manager is written: a small settings piece and a script, for the camera's and the picture's connections.
   - Each case was run without the rule first and came out red where it has to; with the rule all 21 hold: the app gets its picture or the camera, and sees and reads nothing else.
   - Next: Firefox in its sandbox, then the same on the TEST image in a virtual machine. The build machine has PipeWire 1.6.12, the image 1.6.11.
+- 2026-12-27T15:28Z The base's half of the trial, run with the programs of a TEST image of ours in a container (PipeWire 1.6.11, WirePlumber 0.5.19, our Flatpak): without our rule red where it has to be, with it all 25 cases hold.
+  - Firefox 162 and Chromium 159 in their sandboxes, on the build machine: a page shows the made-up picture and the camera, is told when it ends, gets nothing after a no. The person is asked once.
+  - The trial changed the rule twice: it is loaded before the session manager handles its first connection, and it ends a camera that runs when the person takes their yes back.
+  - Not shown: that Chromium asks twice for one choice (page, section 1). The switch that answers its own picker for the test skips the first question, so this stays read, not tried.
+  - Next: one run in a virtual machine with the TEST image, which runs the test PC's script as it is. The shared slot for short jobs held me up: up to ten minutes a run this morning, with six to eight jobs waiting.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:03Z
+updated: 2026-12-27T15:33Z
 parent: T1940
 ---
 
@@ -30,3 +30,4 @@ It lands before a second sign-in is offered to anybody.
 - 2026-12-27T14:58Z started
 - 2026-12-27T14:58Z Started. Worktree on base/proc-list from origin/main; reading the sources for the list and how G27 is built.
 - 2026-12-27T15:03Z G28 written (os/tests/proc-view-guest.py): what a program of one person can read about another's is listed and checked, and each program that looks at other people's is tried. Pushed to base/proc-list; run 52127054396 (group people only) started.
+- 2026-12-27T15:33Z Run 52127054396 green: G28's list holds on the image. One thing to tell apart after a sign-in, so a second run with a control round is pushed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1942-pdf-pages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:14Z
+updated: 2026-12-27T15:32Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ It is not urgent: scans up to the helper's limit work today, slowly.
 - 2026-12-27T15:13Z started
 - 2026-12-27T15:13Z Branch base/pdf-pages made from main. Read the helper, its page and G11. First: the words of the request for all page sizes.
 - 2026-12-27T15:14Z Words of the page-sizes request written and sent to the OS coordinator: a request of its own (--sizes), one line then 8 bytes a page, at most 10,000 pages.
+- 2026-12-27T15:32Z Built on the branch (not pushed yet): an ordinary PDF mounted as /document from the open file, the stream kept for the rest and on a failed mount; --sizes with its checks; new parts of the guest test. Unit tests wait for the build machine's light slot, which other agents hold.

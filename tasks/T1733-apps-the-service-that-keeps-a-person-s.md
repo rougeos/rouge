@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T15:18Z
+updated: 2026-12-27T15:35Z
 parent: T277
 ---
 
@@ -185,3 +185,10 @@ Lean: 1
   - The call that an ordinary start pays is 0.7 ms in the middle of 40.
   - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
 - 2026-12-27T15:18Z Pushed again with the test corrected: full run 52128884611 on base/first-dialog (c8afb361e, switch off). Part RP also holds in the local machine with its processors kept busy. The machine is off. Next: the commit with the switch on, base/first-dialog-on, prepared here and pushed only when this run is green.
+- 2026-12-27T15:27Z Red in run 52128884611: lint (sources), because settings-notices.toml named neither the LICENSE nor the Cargo.lock of os/services/permissions.
+  - The two entries are in the work folder; every one-line check of that job was run there and passes, but the seal test, which needs a Linux machine.
+  - Added as asked: what --running-copy means, in os/docs/flatpak-ceiling.md, and a check in RP6 that an app's own words in the portal's call bring it nothing.
+  - Prepared, not pushed: base/first-dialog-on, one commit, the TEST image's ceiling with the two ask lines. It is being tried in the local machine.
+- 2026-12-27T15:35Z Part RP with the new check passes in the local machine: 46 of 46. The TEST image's new ceiling was tried there too, with the tests' own helper: an app that asks for files does not start before a yes (194), has them after it, and an app that asks nothing starts at once.
+  - Two signed commits, not pushed: the notices and the check on base/first-dialog, the switch on base/first-dialog-on.
+  - Waiting for run 52128884611 (its image is built, its tests started at 15:33 UTC), then for the twelfth joint branch on main.

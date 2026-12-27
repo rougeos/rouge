@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:21Z
+updated: 2026-12-27T15:37Z
 parent: T2071
 ---
 
@@ -82,3 +82,9 @@ Whoever writes it has not read the source of the existing one, and does not read
   - Two 8-bit films give the decoder the same as GStreamer does, 98 fields over 50 pictures. Two fields differ and cannot be known through libva; the README says why nothing is lost.
   - Not yet: a 10-bit film with many tools is refused by the driver at each picture, and VLC did not get as far as the driver on the test's virtual screen. Both are being looked into.
   - Found by reading and fixed: a slice list with one entry point only, and a decoder that takes one slice at a time but also offers whole pictures.
+- 2026-12-27T15:24Z 4:2:2 films (many cameras record them) are a later step for both formats, after the first try on a Mac: the pinned library has a profile for each.
+- 2026-12-27T15:37Z The comparison with GStreamer found a real fault of ours: HEVC's scaling lists were turned from the film's order into rows a second time. libva already has them in rows. Every film with such lists would have shown damaged pictures. Fixed, with a unit test; a film with lopsided lists now goes through the test.
+  - Also fixed: Main 10 was offered by a decoder that opens for 8 bits only, so a 10-bit film was refused at its first picture. Now a profile is offered with all its depths or not at all, and FFmpeg goes on with the processor (run 52129977729).
+  - The two short-term lists, even spacing without tiles, and zeros after a slice agree with GStreamer now, over four 8-bit films.
+  - Formats can name the kernel's menus that they want to ask (asked for T2088): commit 96b8c8a03.
+  - Open: on x86_64 one run hung at its last picture when slices went one by one, and the virtual decoder did not answer any program after that. It is being repeated.

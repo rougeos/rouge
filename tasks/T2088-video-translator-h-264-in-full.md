@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T15:26Z
 parent: T2078
 ---
 
@@ -31,3 +31,8 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 - 2026-12-27T14:28Z started
 - 2026-12-27T14:38Z Merged the parent's 870b04e17. Sources used: the kernel's documentation and UAPI headers, libva 2.22.0's va.h, H.264 (06/2026) from the ITU; no other library's source. The format is written (start returns a plain sequence too); building and testing next. A build waited on the shared light lock.
 - 2026-12-27T15:08Z Committed and pushed the format: 20 unit tests pass (15 planted faults each caught), clippy and rustfmt clean, the fuzz target ran 61 s (10 million runs) without a fault and found a planted one. Next: the list of conformance films; they are downloading.
+- 2026-12-27T15:26Z Pushed. The parent's driver is merged in. New since the first push:
+  - H.264 is in the list of formats; zeros after a slice are left off; every listed picture is asked for. 26 tests pass.
+  - High 4:2:2 comes after the first try on a Mac (the pinned libva 2.24.1 has a profile for it).
+  - High 10 is offered only once the common part reads the decoder's profile menu (asked of T2078's author, coming).
+  - Not yet on the virtual decoder: its test takes no format argument yet, and this Mac's Linux machine has no visl. Films for the conformance list are downloading.

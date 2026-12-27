@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:23Z
+updated: 2026-12-27T15:40Z
 parent: T274
 ---
 
@@ -43,3 +43,6 @@ This task is the base's half: the game's share of the processor, the memory and 
   - The desktop starts the unit when a game is in front, and stops it afterwards. Kit has the words (T1961).
   - In the trial the processor share alone kept every frame on time; the performance mode changed nothing and is left out until it is measured on a laptop.
   - The updater waits for a game 24 hours at most, counted by itself.
+- 2026-12-27T15:40Z Built on base/game-mode, not yet pushed: the program, its two units, the updater's wait for a game (24 hours at most, counted by itself) and an image check (G28, in G3's machine).
+  - Tried on a throwaway service manager: everything is given back when the unit is stopped, killed, the game ends or the desktop goes.
+  - Two things learned: the idle lock is held by a child of the program, and giving back removes the run-time setting so the image's own value returns.
