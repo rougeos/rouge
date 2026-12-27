@@ -108,5 +108,5 @@ test("every call answers a closed folder as closed", { skip: linux }, async (t) 
   t.after(held.release);
   assert.deepEqual(held.directory, failed);
   await assert.rejects(releaseHeld(gone), { code: "EBADF" });
-  assert.deepEqual(await linkedFolders(gone, ["x"], d.handle), [{ kind: "unknown" }]);
+  assert.deepEqual(await linkedFolders(gone, ["x"], { within: d.handle }), [{ kind: "unknown" }]);
 });
