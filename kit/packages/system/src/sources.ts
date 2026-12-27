@@ -532,7 +532,7 @@ export interface KeyboardWrite {
   readonly shortcutKey: KeyboardSettings["shortcutKey"];
 }
 
-function readKeyboard(json: unknown): KeyboardSettings {
+function readShortcutKey(json: unknown): KeyboardSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   return { shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined };
 }
@@ -540,7 +540,7 @@ function readKeyboard(json: unknown): KeyboardSettings {
 const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
   family: "keyboard",
   name: "keyboard.settings",
-  read: readKeyboard,
+  read: readShortcutKey,
   write: (value) => ({ shortcutKey: value.shortcutKey ?? null }),
   isAbsentWithoutHelper: true,
 };
