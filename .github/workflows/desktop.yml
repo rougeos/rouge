@@ -216,12 +216,12 @@ jobs:
         if grep -q '^UNJUDGED' ../../build/lights-check.log; then echo "::warning::lights: UNJUDGED"; fi
         exit "$rc"
     # The word that a frame is on the screen (T1934), which the sign-in waits for: two sessions
-    # on the card, switched with the keys (the console's keyboard stays off, above).
+    # on the card, each in a login session of logind's on a virtual terminal, which is why as root.
     - name: The word that a frame is on the screen
       if: ${{ !cancelled() }}
       run: |
         mkdir -p ../../build
-        python3 -I test/shown-check.py --target target/checked 2>&1 | tee ../../build/shown-check.log
+        sudo python3 -I test/shown-check.py --target target/checked 2>&1 | tee ../../build/shown-check.log
         rc=${PIPESTATUS[0]}
         tail -1 ../../build/shown-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/shown-check.log; then echo "::warning::shown: UNJUDGED"; fi
