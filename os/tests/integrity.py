@@ -4599,13 +4599,14 @@ rmSync(into, { recursive: true, force: true });
 """
 
 
-def g8_folders(v, u, checks, ev):
+def g8_folders(v, u, checks, ev, modes=("launcher", "session")):
     """G8's part on the folders of an app of the image (T756), all of it in
-    os/tests/app-folders-guest.py: the launcher alone, then the session's apps."""
+    os/tests/app-folders-guest.py: the launcher alone, then the session's apps;
+    and, when asked, the reserved folder with the account full (T2062)."""
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-folders-guest.py"), "/run/g7/app-folders-guest.py")
-    for mode in ("launcher", "session"):
+    for mode in modes:
         t0 = time.time()
-        _, o = v.run(f"python3 -I /run/g7/app-folders-guest.py {mode} {u} 2>&1 | tail -1", timeout=300)
+        _, o = v.run(f"python3 -I /run/g7/app-folders-guest.py {mode} {u} 2>&1 | tail -1", timeout=600 if mode == "full" else 300)
         try:
             r = json.loads(o.strip().splitlines()[-1])
         except (ValueError, IndexError):
@@ -5455,15 +5456,18 @@ def t_play():
              "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
              "there before its unit is stopped and gone after. "
              "The folders of an app of the image (T756), in that second session, by os/tests/app-folders-guest.py: with a "
-             "program in node's place, in a home made for it, the launcher gives two apps their own data, cache and tmp "
-             "(700, the user's, cache and tmp btrfs subvolumes), names them in XDG_DATA_HOME, XDG_CACHE_HOME and TMPDIR, "
+             "program in node's place, in a home made for it, the launcher gives two apps their own data, cache, tmp and reserved "
+             "(700, the user's, cache, tmp and reserved btrfs subvolumes, reserved marked no-copy-on-write), names them in XDG_DATA_HOME, XDG_CACHE_HOME, TMPDIR and ROUGE_RESERVED_DIR, "
              "and the session's values in HOST_XDG_DATA_HOME, HOST_XDG_CACHE_HOME and first in XDG_DATA_DIRS, and starts a "
              "piece of the desktop as before; also for twenty first starts at once, in a restored snapshot, over plain "
              "folders and after a start that was cut off; where a folder cannot be had, or a link is in its place, the app "
              "starts without it, the journal says so, and nothing is followed or deleted; and a font the user added is "
-             "found. Then with the apps that run: Files (its unit), the demo (the opener's unit) and Messages (as from a "
+             "found. At the end of that session, with the account filled to its last byte and another program still filling (T2062): "
+             "the launcher's reserved folder takes 200 of 200 small changes of a database set up before, in the running "
+             "program and after a new start; a snapshot of ~/apps holds nothing of it; an app that never ran starts; the "
+             "other folders are unchanged. Then with the apps that run: Files (its unit), the demo (the opener's unit) and Messages (as from a "
              "terminal) have those folders and values; Files started again has the same cache; a snapshot of ~/apps holds "
-             "windows.sqlite and nothing of cache and tmp; what the user's manager runs at sign-in empties tmp and leaves "
+             "windows.sqlite and nothing of cache, tmp and reserved; what the user's manager runs at sign-in empties tmp and leaves "
              "the cache; and a folder opened by the framework's opener with Files' own variables goes to the program the "
              "user chose for folders, not to Files, which has the session's folders and none of Files', as has a sandboxed "
              "app that it starts. Recorded: the launcher's time with and without the folders. "
@@ -7436,6 +7440,9 @@ def t_play():
         checks["a crash made on purpose leaves its stack, through node and our module, and its core"] = (
             "(node + 0x" in its and "(kit_node_host.node + 0x" in its
             and os.path.exists(os.path.join(A.out, "cores", f"core-{aborted}.zst")))
+        # G8 (T2062): the account filled to its last byte, last of all so that
+        # no other check runs on a full account.
+        g8_folders(v, u, checks8, ev8, modes=("full",))
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
@@ -8609,10 +8616,10 @@ def t_delivery():
                 "not added; the only key file in the account is Flathub's"),
         "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
                 "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
-                "~/user is not there and nothing can be written to it, and its six folders in ~/apps/<id> (data, config, "
-                ".local/state, sandbox, cache, tmp: T756) are each a mount of its own, where its variables lead, and take a "
+                "~/user is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
+                ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
-                "same six and still reads and writes ~/user. A text file given to the TEST app "
+                "same seven and still reads and writes ~/user. A text file given to the TEST app "
                 "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
                 "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
                 "to the document"),

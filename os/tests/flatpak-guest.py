@@ -415,7 +415,7 @@ set -u
 app_dir=${XDG_DATA_HOME%/*}
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
 # Flatpak writes sandbox=true in /.flatpak-info for a --sandbox start alone.
-W='s=no; while read -r l; do [ "$l" != "sandbox=true" ] || s=yes; done < /.flatpak-info; echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset} TMPDIR=${TMPDIR:-unset} sandbox=$s" > '
+W='s=no; while read -r l; do [ "$l" != "sandbox=true" ] || s=yes; done < /.flatpak-info; echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset} TMPDIR=${TMPDIR:-unset} ROUGE_RESERVED_DIR=${ROUGE_RESERVED_DIR:-unset} sandbox=$s" > '
 case "$1" in
   plain) f='$XDG_DATA_HOME/fg-spawn-plain'; flags=0; opts=(0) ;;
   clear) f="$app_dir/data/fg-spawn-clear"; flags=1; opts=(0) ;;
@@ -1556,13 +1556,14 @@ app=${XDG_DATA_HOME%/*}
 case "$1" in
   write)
     echo kept > "$XDG_CACHE_HOME/fg-kept"; echo gone > "$TMPDIR/fg-gone"; echo gone > "$TMPDIR/.fg-hidden"
+    echo room > "$ROUGE_RESERVED_DIR/fg-room"; echo reserved="$ROUGE_RESERVED_DIR"
     echo data > "$XDG_DATA_HOME/fg-data"; echo config > "$XDG_CONFIG_HOME/fg-config"; echo state > "$XDG_STATE_HOME/fg-state"
     [ -e /var/tmp/fg-gone ] && echo var_tmp=same || echo var_tmp=other
-    for d in data cache tmp config .local/state sandbox; do
+    for d in data cache tmp config .local/state sandbox reserved; do
       while read -r _ _ _ _ m _; do [ "$m" = "$app/$d" ] && echo "mount=$d"; done < /proc/self/mountinfo
     done; true ;;
   read)
-    for f in "$XDG_CACHE_HOME/fg-kept" "$TMPDIR/fg-gone" "$TMPDIR/.fg-hidden" "$XDG_DATA_HOME/fg-data" "$XDG_CONFIG_HOME/fg-config" "$XDG_STATE_HOME/fg-state"; do
+    for f in "$XDG_CACHE_HOME/fg-kept" "$TMPDIR/fg-gone" "$TMPDIR/.fg-hidden" "$XDG_DATA_HOME/fg-data" "$XDG_CONFIG_HOME/fg-config" "$XDG_STATE_HOME/fg-state" "$ROUGE_RESERVED_DIR/fg-room"; do
       [ -e "$f" ] && echo "has=${f##*/}" || echo "lacks=${f##*/}"
     done
     [ -e "$HOME/SIBLING" ] && echo sibling=seen || echo sibling=hidden ;;
@@ -1588,7 +1589,8 @@ def folders(user, pw):
         return as_user(user, f"flatpak run {extra} --command=bash {app} -c \"$(cat {WORK}/folders.sh)\" x {what}", timeout=120)
 
     def state(app=APP):
-        return sh(f"cd {home}/apps/{app} && stat -c '%n %U %a %i %F' . data cache tmp config .local/state sandbox; ls -A")[1]
+        return sh(f"cd {home}/apps/{app} && stat -c '%n %U %a %i %F' . data cache tmp config .local/state sandbox reserved; ls -A; "
+                  "lsattr -d reserved | sed -n 's/^[^ ]*C.* /marked /p'")[1]
 
     res["app_install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {none}", timeout=300)
     as_user(user, f"rm -rf {top}; mkdir -p {top} && echo id={APP} > {top}/app.toml")
@@ -1603,15 +1605,16 @@ def folders(user, pw):
     # take no files, and an app's start repairs them.
     snap = f"{home}/user/fg-snapshot"
     res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap} && cd {snap}/{APP} && "
-                                    "find . -type f -not -path './.ld.so/*' | sort; stat -c '%n %i' cache tmp")
+                                    "find . -type f -not -path './.ld.so/*' | sort; stat -c '%n %i' cache tmp reserved")
     res["restored_run"] = as_user(user, f"FLATPAK_APP_DATA_DIR='{snap}/{{id}}' flatpak run --command=bash {APP} -c "
                                         "'echo x > $XDG_CACHE_HOME/x && echo x > $TMPDIR/x && echo wrote=yes'")
-    res["restored_state"] = sh(f"cd {snap}/{APP} && stat -c '%n %U %a %i' cache tmp; cat data/fg-data")[1]
+    res["restored_state"] = sh(f"cd {snap}/{APP} && stat -c '%n %U %a %i' cache tmp reserved; cat data/fg-data")[1]
     as_user(user, f"rm -rf {snap}")
     res["snapshot_left"] = os.path.exists(snap)
 
-    # Plain folders where the subvolumes should be, one with files in it.
-    as_user(user, f"cd {top} && rm -rf cache tmp && mkdir cache tmp && echo old > cache/old")
+    # Plain folders where the subvolumes should be, two with files in them.
+    as_user(user, f"cd {top} && rm -rf cache tmp reserved && mkdir cache tmp reserved && echo old > cache/old "
+                  "&& echo old > reserved/fg-room")
     res["plain_run"] = inside("read")
     res["plain_state"] = state()
 

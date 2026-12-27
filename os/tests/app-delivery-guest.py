@@ -617,8 +617,8 @@ def repair(user):
     checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
 
 
-# An installed app's six folders in ~/apps/<id> (T756, os/docs/apps.md).
-OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp")
+# An installed app's seven folders in ~/apps/<id> (T756, os/docs/apps.md).
+OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp", "reserved")
 
 # Run in an app's sandbox as `sh -c LOOK x <the person's folder> <the test's
 # folder in it>`: builtins only, as the stand-in platform has a shell and
@@ -636,7 +636,7 @@ own() {
   if [ $m = yes ] && echo x > "$2/dl4-own"; then echo "own=$1"; else echo "not-own=$1 mount=$m"; fi
 }
 own data "$XDG_DATA_HOME"; own config "$XDG_CONFIG_HOME"; own .local/state "$XDG_STATE_HOME"
-own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"
+own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"; own reserved "$ROUGE_RESERVED_DIR"
 echo done
 """
 
@@ -668,13 +668,13 @@ def folder(user):
     note("the folders in apps/<id> that hold what the app wrote", own)
     here = sorted(os.listdir(d))
     note("in the folder after both", here)
-    six = [f"own={k}" for k in OWN]
+    all_own = [f"own={k}" for k in OWN]
     checks["our app does not see the person's folder"] = (
         seen[APP].splitlines()[:1] == ["user=not-there"] and f"by-{APP}" not in here)
-    checks["our app keeps its six folders, and nothing else differs"] = (
-        seen[APP].splitlines() == ["user=not-there", *six, "done"] and own[APP] == list(OWN))
-    checks["an ordinary app still reads and writes the person's folder, beside its own six"] = (
-        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *six, "done"]
+    checks["our app keeps its seven folders, and nothing else differs"] = (
+        seen[APP].splitlines() == ["user=not-there", *all_own, "done"] and own[APP] == list(OWN))
+    checks["an ordinary app still reads and writes the person's folder, beside its own seven"] = (
+        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *all_own, "done"]
         and f"by-{ORDINARY}" in here and own[ORDINARY] == list(OWN))
 
     # A file opened with it: GIO starts the exported entry, and Flatpak hands
