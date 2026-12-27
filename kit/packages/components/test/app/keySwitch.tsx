@@ -46,6 +46,24 @@ function useKeys(): string {
   return keys;
 }
 
+// A popup's element with no text field (T2043): it counts the chord by the name it arrives with.
+const Chords = tiwi.view`
+  w-60
+  h-8
+  bg-fill-2
+`;
+
+const PopupChords: FC = () => {
+  const [seen, setSeen] = useState("");
+  return (
+    <>
+      <Chords testID="p" focusable autoFocus aria-label="Popup chords" keys={["Mod+j", "Ctrl+j"]}
+        onKeyDown={e => setSeen(s => `${s}${e.cmd ? "M" : "C"}`)} />
+      <Out testID="p-seen" aria-label={`p-seen=${seen}`}>{seen}</Out>
+    </>
+  );
+};
+
 const Window: FC = () => {
   const keys = useKeys();
   const [isOpen, setIsOpen] = useState(false);
@@ -56,7 +74,7 @@ const Window: FC = () => {
       <Button testID="open" onPress={() => setIsOpen(true)}>Open</Button>
       {isOpen ? (
         <Popover anchor="open" label="Details" onClose={() => setIsOpen(false)} testID="pop">
-          <Field testID="p" aria-label="Popup field" />
+          <PopupChords />
         </Popover>
       ) : undefined}
     </Page>

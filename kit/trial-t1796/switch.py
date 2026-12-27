@@ -11,7 +11,7 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "keySwitch.mjs")
-CTRL, LOGO, A, B, C, Q, X, Y, BACKSPACE, END = 29, 125, 30, 48, 46, 16, 45, 21, 14, 107
+CTRL, LOGO, A, B, C, Q, X, Y, BACKSPACE, END, J = 29, 125, 30, 48, 46, 16, 45, 21, 14, 107, 36
 
 
 def main():
@@ -118,7 +118,18 @@ def main():
         click("open")
         wait_for(lambda: node("p"), 5)
         check("switch.popup.in-a-surface-of-its-own", "kit: overlay-step" in open(window.err_path, errors="replace").read(), "trace")
-        round_("p")
+        def popup(mode, step, want):
+            """Control-J then Logo-J: what they have arrived as, in all."""
+            key(J, CTRL)
+            key(J, LOGO)
+            got = str((node("p-seen") or {}).get("label"))
+            check(f"switch.popup.{step}.{mode}", got == f"p-seen={want}", got)
+
+        popup("command", "start", "CM")
+        turn("control")
+        popup("control", "turned", "CMM")
+        turn("command")
+        popup("command", "back", "CMMCM")
         check("switch.popup.still-open", node("p") is not None, "")
         reply(cmd="test_key", code=1)
         settle()
