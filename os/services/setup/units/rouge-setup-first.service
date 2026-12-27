@@ -32,7 +32,7 @@ StateDirectory=rouge/area/services/rouge-setup
 StateDirectoryMode=0700
 RuntimeDirectory=rouge-setup
 RuntimeDirectoryMode=0700
-Environment=HOME=/run/rouge-setup XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=greeter XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=greeter XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
 Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
 # Tells the program that it runs on the installed computer and not on the stick.
 Environment=ROUGE_SETUP=computer
@@ -53,7 +53,9 @@ Type=notify
 NotifyAccess=main
 # Not on a computer that has an account, whatever started this.
 ExecCondition=+/usr/libexec/rouge/setup-state is-new
-ExecStart=/usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-setup/program
+# HOME is given here: PAM sets the user record's (/) over Environment=, and
+# nothing can be written there.
+ExecStart=/usr/bin/env HOME=/run/rouge-setup /usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-setup/program
 # What is left goes in a unit of its own, which nobody waits for.
 ExecStopPost=-+/usr/bin/systemctl start --no-block rouge-setup-over.service
 Restart=always

@@ -2397,6 +2397,8 @@ def t_setup():
             "ROUGE_SETUP" in env and not any(name.startswith("KIT_") for name in env.split())
         ev.append(f"--- {limits}")
         checks["the program has no STATE_DIRECTORY"] = "STATE_DIRECTORY" not in env.split()
+        checks["the program's HOME is the folder in memory"] = \
+            says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | grep '^HOME='") == "HOME=/run/rouge-setup"
         keys = f"$({journal} | grep -cF 'the recovery key is on the screen')"
         news = f"$({journal} | grep -cF \"state: {{'answer': 'new'}}\")"
         for what, death in (("the program dies", f"kill -SEGV {program}"),
@@ -2430,6 +2432,11 @@ def t_setup():
         checks["after the cut the setup comes again and signs the person in"] = \
             wait(v, f"systemctl -q is-active {session} && ! systemctl -q is-active {unit}", 240)
         log(v)
+        out = says(v, f"systemctl show -p ActiveState -p Result -p NRestarts -p StatusText {session}; "
+                      f"journalctl -b -u {session} -u rouge-screen@{said['user']}.service -o short-monotonic --no-pager | tail -20; "
+                      f"journalctl -b -t rouge-compositor -o short-monotonic --no-pager | tail -20; "
+                      "journalctl -b -o cat --no-pager | grep -a -e 'greet:' -e 'session-up' | tail -8")
+        ev.append(f"--- the person's session\n{out}")
         told = says(v, journal)
         checks["the computer was new again"] = "state: {'answer': 'new'}" in told and "confirm: {'answer': 'done'}" in told
         checks["the person's session is in front"] = wait(

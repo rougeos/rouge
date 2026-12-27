@@ -608,7 +608,13 @@ pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user
             let _ = to.write_all(format!("{v}\n").as_bytes());
         }
     });
-    let Some(answer) = answer else { return false };
+    let Some(answer) = answer else {
+        eprintln!("greet: the try from {screen} was given up: its caller has gone");
+        return false;
+    };
+    if answer["answer"] != "done" {
+        eprintln!("greet: the try from {screen} ended: {} {}", answer["answer"], answer["at"]);
+    }
     if !check::ended(leader) {
         send(&mut to, &answer);
     }

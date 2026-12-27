@@ -4767,8 +4767,9 @@ def fa2(say):
 
     s = shown("a connection to be dropped")
     say("a folder waits under its unfinished name", first_left(), f"{IMAGES}/{FA}.home.new" in first_left() and f"{IMAGES}/{FA}.home" not in first_left())
+    # `state` waits its turn behind the creation, and has none here.
     r = first_state()
-    say("the state is answered meanwhile", r, r == "new")
+    say("the state is not answered meanwhile", r, r == "closed")
     t = SetupScreen()
     r = t.create()
     t.close()
