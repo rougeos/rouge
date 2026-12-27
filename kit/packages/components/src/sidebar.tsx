@@ -502,7 +502,7 @@ const Header = tiwi.view`
 const HeaderText = tiwi.text`
   grow
   min-w-0
-  truncate
+  truncate-fade
   px-[6px]
   text-xs
   font-semibold

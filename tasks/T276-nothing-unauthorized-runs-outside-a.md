@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T05:17Z
+updated: 2026-12-27T06:26Z
 ---
 
 ## Goal
@@ -125,3 +125,8 @@ Lean: 1
   - Set to refuse, in the test: every way tried to run a program from outside the system was stopped, and a Flatpak app and a container worked as before.
   - It is in the ninth joint branch, whose full run also covers updates and the rest of the tests. After that it only writes down on the test PC too, over days of real use.
 - 2026-12-27T05:17Z In the ninth joint branch, pushed; full run 52061671260 is under way.
+- 2026-12-27T06:26Z unchecked: Measured on our image, as a signed-in person:
+- 2026-12-27T06:26Z One repair before it lands: in the ninth joint branch's full run, the check that compares a unit's locks with its process found the journal's writer without three of the locks it asks for.
+  - Most likely it starts before the places it is locked out of are mounted. It has no need to start that early.
+  - Its agent proves the cause and moves the start. The joint branch then runs in full again, with the pieces of the tenth that are ready.
+- 2026-12-27T06:26Z checked: Measured on our image, as a signed-in person:

@@ -5,7 +5,7 @@ status: in-progress
 owner: Software installation agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:00Z
+updated: 2026-12-27T06:33Z
 blocked: Waiting for Kit’s joint run on both targets and the matching change on main.
 parent: T508
 ---
@@ -38,3 +38,5 @@ Keep Done. Prevent a comparison made for the old copy from being attributed to t
 - 2026-12-27T05:52Z I verified the signature and patch against main, read how List and Watch order the shared result and repeated the eight focused cases, 181 Software checks, scoped types and controller structure. All passed. Kit has the change for both Linux targets.
 - 2026-12-27T05:52Z blocked: Waiting for Kit’s joint run on both targets and the matching change on main.
 - 2026-12-27T06:00Z Kit included d5226417a in joint 38 at 5bf396b51. The whole Software tree matches the reviewed local commit. Run 52065912802 started on both Linux architectures and macOS. The result and landing are pending.
+- 2026-12-27T06:28Z The arm64 unit checks passed on 5bf396b51. The combined run remains open. The Now Playing check could not find its test player on arm64. I notified Kit.
+- 2026-12-27T06:33Z Kit restored the missing test player to its build artifacts. I verified the signed Software change bf16323d3 and the full Software tree in the new run 52069364401 at 55c3119db. It matches the reviewed change. Both Linux builds are underway.

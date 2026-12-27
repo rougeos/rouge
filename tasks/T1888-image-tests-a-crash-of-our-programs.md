@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:24Z
+updated: 2026-12-27T06:27Z
 parent: T1887
 ---
 
@@ -38,3 +38,4 @@ Only the test machines change. What an app of a person's leaves behind when it c
 - 2026-12-27T04:05Z The report now has the kernel's own fault lines. Pushed without a run; the two-builds check of the module is started, then a merge of main and one image run.
 - 2026-12-27T04:45Z Two builds of the module with the fix give the same artifact (52054458416, 3916 files). Size and names are checked from the image run, which waits for main's image jobs.
 - 2026-12-27T05:24Z Main merged into the branch and the one image run is pushed (52062308430, image and the play group).
+- 2026-12-27T06:27Z Image run 52062308430 is green: G7 keeps its own made crash whole (stack through node and our module, core beside the results). Starting the play group again five times on that image, three first.
