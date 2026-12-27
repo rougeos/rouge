@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:21Z
+updated: 2026-12-27T05:24Z
 parent: T1619
 ---
 
@@ -85,3 +85,6 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
   - Item 5 is ticked on this: every early step cut in a simulation on both sector sizes, the long copy cut on the image, and the state between the last two writes made by hand.
   - Not shown: a real disk, real firmware, a real second system.
   - It goes to main with the tenth joint branch.
+- 2026-12-27T05:24Z A disk without a table, with an empty one, or with other partitions now says that it does not hold the partitions asked for, and names the missing ids; only a table that cannot be read asks to check the disk's connection.
+  - Unit test added; the three suites pass. The real reading was tried on small file-backed disks of both sector sizes.
+  - Pushed (no run of its own; the next joint branch's full run has it).

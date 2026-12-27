@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T05:20Z
+updated: 2026-12-27T05:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -112,3 +112,8 @@ Lean: 1
   - A network that has gone out of range was at risk of being called one that refuses.
   - Main is merged; the 30 tests pass on the merged tree.
 - 2026-12-27T05:20Z The first image run (52060717996) built no image: my element for the service's folder and start needed the whole of NetworkManager to build, for two files. Mended, and pushed once with everything collected since (52061939078): the image, then NW4 to NW10, NW13, NW14 and NW16.
+- 2026-12-27T05:27Z The part that joins, leaves and looks around is read by the coordinator and accepted; its run on the image (52061939078) is under way.
+  - Known now with virtual radios: a wrong password is told for certain (3 s with WPA2, at once with WPA3), and is never mixed up with a network that is out of reach.
+  - After a failed join the computer is back on the network it had in about 4 s.
+  - Six small points went back, none of them changes the interface. Then the two outside readers, on the head whose tests are green.
+- 2026-12-27T05:28Z The coordinator accepted network.rs, manager.rs, the bus file and the polkit rule; six small points go in the commit after the image run's result: a full channel is a new read, tidying does not repeat itself, the room for 300 networks is measured, NW0 by name only, Leave after off and on in the interface, a private note.

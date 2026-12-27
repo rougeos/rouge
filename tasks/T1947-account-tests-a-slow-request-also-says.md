@@ -2,10 +2,10 @@
 id: T1947
 title: Account tests: a slow request also says what the disk did
 status: queued
-owner: os-coordinator
+owner: T1946's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:12Z
+updated: 2026-12-27T05:28Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ The limits stay as they are. A slow request stays red; the report then also says
 
 - [ ] Beside each slow request the report gives the slowest small write to the test machine's disk in the same seconds
 - [ ] A trial with a disk slowed on purpose shows it
+
+## Log
+
+- 2026-12-27T05:28Z assigned: T1946's agent

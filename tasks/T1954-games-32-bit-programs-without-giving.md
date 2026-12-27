@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-32bit
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:20Z
+updated: 2026-12-27T05:26Z
 parent: T1668
 ---
 
@@ -22,8 +22,8 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 ## Done when
 
 - [ ] A page says how each way works (a small virtual machine, a translator, Wine's 64-bit way, a narrower filter), what it costs in speed, memory and work, and on which graphics cards
-- [ ] It says which part of today's games and game stores still needs 32-bit programs, with a count or a source
-- [ ] It says what the risk is that the ban keeps out, from the kernel's own history
+- [x] It says which part of today's games and game stores still needs 32-bit programs, with a count or a source
+- [x] It says what the risk is that the ban keeps out, from the kernel's own history
 - [ ] One recommendation for the owner, in plain words
 
 ## Log
@@ -35,3 +35,5 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 - 2026-12-27T05:04Z Reading done: VMs (native context AMD/Intel/Apple, Venus only on Nvidia), translators (none practical on x86), Steam (client 64-bit since Nov 2026, a helper and games still 32-bit), compat-entry faults from kernel and NVD records.
   - PCGamingWiki's query API refused automated reading; no reliable count of 32-bit games found.
 - 2026-12-27T05:20Z Measured: a second small filter that lets through only the two 32-bit calls Wine makes (set_thread_area, modify_ldt) works on the test program and kills the others. Real Wine 11.23: 64-bit programs run under all filters; the 32-bit run is being repeated (the test's Windows folder was cut off half made).
+- 2026-12-27T05:26Z checked: It says which part of today's games and game stores still needs 32-bit programs, with a count or a source
+- 2026-12-27T05:26Z checked: It says what the risk is that the ban keeps out, from the kernel's own history
