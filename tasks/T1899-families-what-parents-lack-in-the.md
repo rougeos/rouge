@@ -5,7 +5,7 @@ status: in-progress
 owner: t-family-research
 area: os
 created: 2026-12-27
-updated: 2026-12-27T01:57Z
+updated: 2026-12-27T01:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -58,3 +58,8 @@ Lean: 1
 - 2026-12-27T01:57Z Wrote build/t1899/spec-41.md, a proposal for specs/41-families.md, with the second search taken in; for the coordinator to review
 - 2026-12-27T01:57Z Proposal for specs/41-families.md trimmed to the length asked; California text still not read from an official source
 - 2026-12-27T01:57Z asked: Parental controls: what we aim at first, and five choices that are yours. What parents complain about most, on Apple, Microsoft and Google: limits that stop working or reset by themselves; children who get around them through another app or browser; homework that is locked together with games; requests that never arrive, or a yes that opens an app for good. The proposal aims at four things. In all of them the child sees every rule and what the parent can see. - Limits that hold: bedtime and daily time that never let go after a restart or an update, and never lose the child's work. - Study is not play: games and video have a time, school apps stay open. - Nothing new without a yes: a child asks for an app, and a parent can say yes for this once. - Requests that are no chore: one for each thing, and either parent can answer. The choices, each with what I recommend: a) A parent sees how long each app was used, never what was done in it. Yes, and the child sees the same page. b) The first version works without any online account, answered at the computer. Yes. Answering from a phone comes later. c) Never hidden monitoring, also when a parent asks: no reading of messages, no screenshots. Yes, and we say so publicly. d) A child forgets the password: may a parent hold the key to the child's folder? Yes under 13, and the child's screen says so. Without it the files are lost. e) New laws want a system to ask for an age when an account is made (California from January 1). Ask for an age group, keep it on the computer, and have a lawyer look before a public release. Yes. Systems with open source seem to be excepted there, which is not certain. (1: The four aims and all five as recommended; 2: I answer point by point)
+- 2026-12-27T01:59Z For the design, from Apps:
+  - The rule is enforced when an app is installed and when it starts. A yes holds for the exact source and build that was looked at: another build of the same name with more permissions asks again.
+  - Permission to install and time to use are two things.
+  - An age rating can be unknown. Groups go by fixed categories, not by the text the Store shows.
+  - A waiting request survives a restart and is not sent twice.

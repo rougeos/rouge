@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-27T01:57Z
+updated: 2026-12-27T01:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -106,3 +106,7 @@ Lean: 1
 - 2026-12-27T01:57Z Draft 6 and the interface file are written (untracked), with Kit's and Apps' points; the file passes varlinkctl's check.
   - Every start of a linked app gets its first environment, so no start waits for a call; the desktop asks only for another one. The copy's id is the compositor's too.
   - Session keeper: two ways, to be decided by an afternoon's trial that is not run yet.
+- 2026-12-27T01:59Z Two points for the first stage, from Apps:
+  - The apps service remembers which installation a finished job made, so that the offer after an install names the right one.
+  - Apps that come with the system cannot be linked: they have no installation, and none of them runs commands. The Terminal has its own way in.
+  - Settings hears of a refusal and of a change of state also when the list of linked apps stays the same.
