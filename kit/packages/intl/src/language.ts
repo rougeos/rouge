@@ -96,7 +96,7 @@ function choose(env: Readonly<Record<string, string | undefined>>, folder: strin
   return catalog ? of(catalog.language, rulesOf(catalog.language), catalog) : of("en", ENGLISH);
 }
 
-const environment = () => (typeof process === "undefined" ? {} : process.env);
+export const environment = (): Readonly<Record<string, string | undefined>> => (typeof process === "undefined" ? {} : process.env);
 
 let chosen: Choice | undefined;
 const listeners = new Set<(language: Language) => void>();

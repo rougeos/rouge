@@ -77,7 +77,7 @@ const MAX_LINE: usize = 4096;
 /// passed: on our image they are not at the defaults (the home is
 /// read-only), and they only name folders the process could write anyway.
 /// The list grows on request.
-const PASSED: [&str; 16] = [
+const PASSED: [&str; 17] = [
     "HOME",
     "USER",
     "LOGNAME",
@@ -92,6 +92,8 @@ const PASSED: [&str; 16] = [
     "XDG_STATE_HOME",
     "LANG",
     "LANGUAGE",
+    // All the languages the person reads, for the shapes of Han characters (os spec 26, section 6).
+    "PANGO_LANGUAGE",
     // The language our framework takes before the session's
     // (kit/packages/intl): matched against the app's own files, never a path.
     "KIT_LANG",

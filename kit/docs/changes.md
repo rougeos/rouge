@@ -27,6 +27,13 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: dates and times by the language and the region (T2209)
+
+**New.** `formatDate(date, { weekday, month, day, year }, timeZone?)` and `formatTime(date, timeZone?)`
+of `@rouge-kit/intl` write a date and a time in the app's language, in the region of the person's
+formats and on their 12- or 24-hour clock. **Act** for an app that writes day names, month names or
+"AM" and "PM" itself: take these instead.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`

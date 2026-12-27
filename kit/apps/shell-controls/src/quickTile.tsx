@@ -25,7 +25,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown } from "@rouge-kit/icons";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 
 //
@@ -226,7 +226,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
   }
   return (
     <Tile role="group" aria-label={label} $look={state} $width={isFixedWidth ? "fixed" : "shared"}>
-      <Toggle ref={toggleRef} label={`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
+      <Toggle ref={toggleRef} label={t`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
         </Disc>
