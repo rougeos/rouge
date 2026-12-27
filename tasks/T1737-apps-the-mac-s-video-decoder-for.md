@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:10Z
+updated: 2026-12-27T15:11Z
 parent: T603
 ---
 
@@ -102,3 +102,6 @@ Lean: 1
 - 2026-12-27T13:35Z Design agreed by the coordinator. GStreamer pairs the two files with what a sandbox already has (read-only /sys); nothing more is needed, as read in its source. Building on base/video-decoder.
 - 2026-12-27T13:49Z Built on base/video-decoder (7a60f8097): the Apple variant's rule, Flatpak patch 0013, test F27, the docs. Pushed for one run with [image] [accounts]. In a local trial with files made by hand, an app with the graphics card saw nothing without the patch and only the two linked files with it.
 - 2026-12-27T13:57Z Written on base/video-decoder and read by the coordinator: the image's device rules name the decoder's two files, and our Flatpak gives those and no other to an app that may use the graphics card. Its image run is under way (F27).
+- 2026-12-27T14:29Z Image run 52118113607: 26 of 27. An app with the graphics card gets the decoder's nodes, one without it does not. The three cases of a program that an app starts beside itself did not run, because the test's runtime has no sleep; the test is being repaired.
+- 2026-12-27T14:47Z Run 52118113607: 26 of 27 jobs passed; F27 red from two faults in the test (a program the test runtime lacks, and a folder the portal needs that was not made). Repaired in 07c93218f, tests only. By hand with the portal all three sub-sandbox cases pass, and each went red with its protection removed. Running short-1 again: run 52125106890.
+- 2026-12-27T15:11Z Run 52125106890 (short-1 on 07c93218f, against the image of run 52118113607): green, F27 passed with all seven cases. base/video-decoder is ready for the joint branch. Still to show: a film with the decoder on the M1.

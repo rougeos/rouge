@@ -202,7 +202,7 @@ if [ ! -e "$D/root/done" ]; then
 fi
 export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
-cd "$T/desktop/compositor"   # then: cargo build --release, or its checks
+cd "$T/desktop/compositor"   # then: cargo build --release, or its checks (with `--features test-hooks`)
 ```
 
 `build/compositor-libs` is a slot's leftover like any other (below, "Limits"): it goes after

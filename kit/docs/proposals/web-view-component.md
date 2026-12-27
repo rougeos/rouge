@@ -25,7 +25,7 @@ It lives in a package of its own, `@rouge-kit/web` (today `WebView` is in `@roug
 | --- | --- |
 | `openWebPage(options)` | Makes a page that lives until `close()`. For tabs. |
 | `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. For one page in a screen. |
-| `useWebState(page)` | The page's state, redrawn on change. |
+| `useWebState(page)` | The page's state, redrawn on change. `page.state` is the same for code that is not a component. |
 | `<WebView page={page} label={…}/>` | Shows the page. Placed, clipped, rounded and animated like any element; T1660 finds no limit on that **[code, T1660]**. |
 | `privateProfile()`, `profile(name)` | Where a page's cookies and storage are (section 3). |
 | `fakeWebPage(state)` | A page with made-up state and a still picture, for the canvas and tests. No engine runs. |
@@ -230,18 +230,33 @@ The tabs live in the app's own store, not in the tree, so that side tabs and top
 
 ```ts
 // useTabs.ts (part)
-const open = (page: WebPage) => {
-  tabs.add(page);
+// Every tab has handlers of its own, also one that a page opened.
+const handlersOf = (tab: TabId): WebPageHandlers => ({
+  onNewPage: offer => {
+    const opened = tabs.reserve({ openedBy: tab, profile: offer.profile });
+    tabs.show(opened, offer.accept(handlersOf(opened)));
+  },
+  onDownload: downloads.start,             // download.save(), .cancel(), .state
+  onVisit: visit => history.add(tab, visit),   // every document committed, none merged away
+  onClosed: () => tabs.remove(tab),        // by itself or by close(), once
+});
+const openAddress = (address: string) => {
+  const tab = tabs.reserve({ profile: profiles.current });
+  tabs.show(tab, openWebPage({ profile: profiles.current, address, ...handlersOf(tab) }));
 };
-const openAddress = (address: string) =>
-  open(openWebPage({
-    profile: profile("default"),
-    address,
-    onNewPage: open,                       // already made, with its opener; not calling close() keeps it
-    onDownload: downloads.start,           // download.save(), .cancel(), .state
-    onVisit: history.add,                  // every document committed, none merged away
-  }));
 ```
+
+**A page that another page opens** (`window.open`, a link for a new tab) comes to `onNewPage` as an offer, not as a page. (Apps asked for it, T2086: handlers that are set when a page is made come too late for one that exists already.)
+
+- `offer.accept(handlers)` gives the page. Its handlers are there before anything of it is told: the first visit, a download, and a page that it opens itself, which is offered to its own `onNewPage`.
+- `offer.decline()`, or a handler that returns without having accepted, closes the page. So does having no `onNewPage`. An offer is answered once; a later `accept` or `decline` is an error in development and does nothing in a release.
+- `offer.profile` is the opener's profile, and the page has it for its life. `accept` takes no other. What the person has selected meanwhile plays no part.
+- The opener may be closed before the offer is handled: the offer stands, and the page goes on without its opener, as on the web.
+- `offer.address` says what is opened, and `offer.isFromPress` whether a press asked for it. A browser declines the ones that no press asked for (pop-ups) and says so.
+- Until it is answered the page is held by the framework: it may load, nothing it does is lost, and nothing of it is shown.
+- What was held is told after the handler has returned, in the order it happened: visits, downloads, and offers of pages that it opened. So a tab is in the app's store before anything arrives for it.
+- **The page closed itself before it was accepted.** (A page often opens another one only to start a download.) `accept` works as always. What was held is told, then `onClosed`, once, and the tab goes the way it goes for any page that closes itself. `page.state` is the state as it is now, for code that is not a component: its `life` is `closed` already when `accept` returns, so an app can leave such a tab out of sight.
+- The page is let go of when it is closed, whoever closed it. `close()` on a closed one does nothing, so nobody has to know who was first.
 
 ```tsx
 // browserTab.tsx
@@ -365,7 +380,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 | Go, back, forward, reload, stop | yes | E, F | page methods, `state` | 1 |
 | Refuse a navigation; leave the allowed sites | no | F | `stays`, `outside`, `endsAt`; a list the framework checks, not a callback | 1 |
 | Links to other programs (`mailto:`) | no | F, A | a question; an ordinary app opens them on a press | 2 |
-| New window or tab | loads in the same view | E, A | `onNewPage(page)`, made already, keeps its opener; no handler closes it | 1 |
+| New window or tab | loads in the same view | E, A | `onNewPage(offer)`: `accept(handlers)` or `decline()`; it keeps its opener and its opener's profile; no handler closes it (2.3) | 1 |
 | Alert, confirm, prompt, "leave this page?" | no | E, F | drawn by the element, or `state.question`; names the site; never holds the person; can be silenced after the second | 1 |
 | Choose a file, a folder | no | F | the system's file dialog (D239); nothing to write | 1 (one file), 2 |
 | Download | no | E, A | `onDownload`; no handler refuses it, and the page's person is told | 2 (refuse with a notice in 1) |
@@ -416,7 +431,7 @@ A profile is one person's web identity: cookies, site storage, cache, site permi
 | The browser needs more | Many named profiles side by side in one window; list and delete them; clear by kind and time; site permissions listed and revoked; import; extensions per profile. |
 | What lives outside a profile | The browser's history, bookmarks, open tabs and sync: its own database, ours to design. |
 
-A page's profile is fixed when it is made. Passwords and passkeys belong to the system's keychain once it exists (Q180).
+A page's profile is fixed when it is made; a page opened by another has its opener's. Passwords and passkeys belong to the system's keychain once it exists (Q180).
 
 ## 5. How an app and a page talk
 

@@ -63,7 +63,7 @@ clone_module() {
 # first), or the one main's workflow keeps (dev/addon-prebuilt; not asked with `here`). Without
 # this, a branch that changed no Rust would still build the workspace's own crates before its
 # first preview. The main checkout takes none that the workflow made, for now (T673): its module
-# is the one the owner's canvas runs.
+# is the one the owner's canvas runs. A branch's module made there matches only that branch.
 reuse_module() {
   local m built_here=()
   [[ -n $MAC_KEY ]] || built_here=(--built-here)
@@ -79,7 +79,7 @@ reuse_module() {
   [[ ${1:-} != here && -n $MAC_KEY ]] || return 1
   # The reason there is none is one line of its own, on stderr.
   m=$("$CANVAS_DEV/addon-prebuilt" fetch "$top") && clone_module "$m" || return 1
-  mlog "native module made by main's workflow (the same Rust inputs): $KIT_ADDON"
+  mlog "native module made by our workflow (the same Rust inputs): $KIT_ADDON"
 }
 if $reuse && [[ -z ${KIT_ADDON_LOCKED:-} ]] && reuse_module; then exit 0; fi
 if [[ ${KIT_ADDON_NOBUILD:-} == 1 ]]; then

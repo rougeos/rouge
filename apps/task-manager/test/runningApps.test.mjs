@@ -51,8 +51,8 @@ test("running apps keep their own readings through late labels, exit and restart
     return () => { stops++; stop(); };
   });
 
-  // Supply AppNames at the public source boundary. Each generated
-  // bundle is private to this test. No installed-app helper is started.
+  // Keep Kit’s reader. Only the installed-app helper’s messages are generated.
+  const readNames = apps.names.read;
   let announce, unavailable;
   let ended = 0;
   t.mock.property(apps, "names", {
@@ -63,7 +63,7 @@ test("running apps keep their own readings through late labels, exit and restart
       return () => { ended++; };
     },
   });
-  const labels = names => act(() => announce({ names: new Map(Object.entries(names)) }));
+  const labels = (entries, isWhole) => act(() => announce(readNames({ apps: entries, iconFolders: [], isWhole }, 0)));
 
   let root;
   let state;
@@ -123,23 +123,28 @@ test("running apps keep their own readings through late labels, exit and restart
   await until(() => row(studio)?.cpu > 0, "busy interval");
   const reading = current(apps.running);
   const busy = reading.value.find(app => app.id === studio).cpu;
-  assert.equal(row(studio).cpu, busy);
-  const installed = { [studio]: "Atelier", [notes]: "Atelier" };
-  await labels(installed);
-  assert.equal(row(studio).app.name, "Atelier");
-  assert.equal(row(notes).app.name, "Atelier");
-  await labels({ [studio]: "Studio", [notes]: "Carnet" });
-  assert.equal(row(studio).app.name, "Studio");
-  assert.equal(row(notes).app.name, "Carnet");
-  await labels({ [studio]: "Studio" });
-  assert.deepEqual(row(studio).app, { id: studio, name: "Studio", icon: appWindow });
-  assert.equal(row(notes).app.name, notes);
+  function checkReading(studioName, notesName) {
+    assert.equal(current(apps.running), reading);
+    assert.equal(rows().length, 2);
+    assert.deepEqual(row(studio), { app: { id: studio, name: studioName, icon: appWindow }, cpu: busy, memoryBytes: 1000 });
+    assert.deepEqual(row(notes), { app: { id: notes, name: notesName, icon: appWindow }, cpu: undefined, memoryBytes: 120 });
+  }
+
+  // The image alone at first. Even a whole list without Notes says nothing about its exit.
+  const image = [[studio, "Studio", 3]];
+  const installed = [[studio, "Atelier", 3], [notes, "Atelier", 1]];
+  await labels(image, false);
+  assert.equal(current(apps.names).value.isWhole, false);
+  checkReading("Studio", notes);
+  await labels(installed, true);
+  assert.equal(current(apps.names).value.isWhole, true);
+  checkReading("Atelier", "Atelier");
+  await labels([[studio, "Studio", 3], [notes, "Carnet", 1]], true);
+  checkReading("Studio", "Carnet");
+  await labels(image, true);
+  checkReading("Studio", notes);
   await act(unavailable);
-  assert.equal(rows().length, 2);
-  assert.equal(row(studio).app.name, studio);
-  assert.equal(row(studio).cpu, busy);
-  assert.equal(row(notes).memoryBytes, 120);
-  assert.equal(current(apps.running), reading);
+  checkReading(studio, notes);
   assert.equal(starts, 1);
   await until(() => row(studio)?.cpu === 0, "idle after work");
 
@@ -148,8 +153,10 @@ test("running apps keep their own readings through late labels, exit and restart
   assert.equal(row(studio).cpu, 0);
   renameSync(join(slice, first), join(folder, "exited"));
   await until(() => !row(studio), "exit");
-  await labels(installed);
+  await labels(installed, true);
   assert.deepEqual(rows().map(entry => entry.app.id), [notes]);
+  assert.equal(row(notes).app.name, "Atelier");
+  assert.equal(row(notes).memoryBytes, 120);
 
   const fresh = join(folder, "new");
   mkdirSync(fresh);

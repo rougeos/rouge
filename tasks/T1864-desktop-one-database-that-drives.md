@@ -5,8 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T00:22Z
-blocked: The owner decides it as choice 1 of T1868, which is in the inbox.
+updated: 2026-12-27T14:15Z
 ---
 
 ## Goal
@@ -40,3 +39,5 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
 - 2026-12-27T00:22Z CORRECTION: the entry before this one is wrong. The owner did not say yes. Owner, in chat, 2026-12-26: "I did not say yes. I said to put a task in my inbox so that I can decide."
   - Nothing is decided, no record is written and no work begins. The choice goes to the owner's inbox with the one about the data of the core apps and services.
 - 2026-12-27T00:22Z blocked: The owner decides it as choice 1 of T1868, which is in the inbox.
+- 2026-12-27T14:15Z unblocked
+- 2026-12-27T14:15Z The owner has decided it (D258): the desktop draws from one database, the compositor stays outside. This task can start: notifications and Do Not Disturb move over first, then each live value with its reader.

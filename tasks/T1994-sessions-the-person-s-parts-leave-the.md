@@ -5,7 +5,7 @@ status: in-progress
 owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:08Z
+updated: 2026-12-27T14:49Z
 parent: T1915
 ---
 
@@ -27,3 +27,4 @@ It moves files and names and changes no behaviour. It starts when the sessions' 
 
 - 2026-12-27T14:08Z started
 - 2026-12-27T14:08Z A person's session and sign-in screen are in rouge/session; test/session keeps the open start, its tools and two marks. The check of T1915 passes on the new element's files laid into a made root, and turns red with the test drop-in there. A full run is under way.
+- 2026-12-27T14:49Z The forty-first desktop's branch stands on the log line change and has the same compile error; both are repaired in one go.

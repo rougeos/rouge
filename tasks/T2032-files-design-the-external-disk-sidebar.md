@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-design
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:12Z
+updated: 2026-12-27T14:22Z
 blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
 waiting: the owner
 parent: T2031
@@ -28,6 +28,8 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - With Archive open on Disk 2, eject Disk 1 from the sidebar. Disk 2 should keep its number and its files.
   - The toolbar names its target for screen readers. Kit is still working on the sidebar’s spoken names.
   - Is it clear which drive is safe to unplug and which is still open?
+- 2026-12-27T14:22Z agent, iteration 3: In Matching disks, the sidebar now names the two Eject buttons for screen readers as Eject “Atlas 7” (Disk 1) and Eject “Atlas 7” (Disk 2). The read-only volume also has a spoken label. The five examples look the same.
+  - With Archive open on Disk 2, eject Disk 1 from the sidebar. Is it clear which disk is safe to unplug?
 
 ## Done when
 
@@ -58,3 +60,11 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-27T12:12Z Reviewed light and dark pictures, including each disk leaving and a change in row order. The confirmation names Disk 1 when Disk 2 stays open. The toolbar and heading still identify Disk 2. Both sidebar buttons still say Eject Disk. T2038 and T2046 address the remaining spoken names.
   - Open Preview now includes Matching disks alongside the previous four entries.
 - 2026-12-27T12:12Z blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
+- 2026-12-27T14:14Z Kit landed T2038 and T2046 in d1042e094. The sidebar now supports a separate spoken name for each disk and action. Keep the five design entries and the existing visual choices in this round.
+- 2026-12-27T14:16Z started: Saved the existing preview privately. Updating only the spoken disk names and Eject actions using Kit’s new sidebar support.
+- 2026-12-27T14:19Z The preview uses the exact sidebar source from Kit d1042e094. Eject uses the same translated disk reference as the toolbar, keyed by attachment. The row and disclosure use the displayed number, and each read-only volume supplies its badge text.
+  - German and Korean extraction kept all 48 messages in each language. Only the source locations changed.
+- 2026-12-27T14:20Z All five entries drew offscreen in light and dark with the existing module. All ten pictures match the previous preview byte for byte.
+  - The accessibility tree names each Atlas 7 row and disclosure by Disk 1 or Disk 2. The two actions say Eject “Atlas 7” (Disk 1) and Eject “Atlas 7” (Disk 2). Other buttons name Field SSD and USB Drive.
+  - The read-only volume says Archive, Read Only. The writable volume says Archive. These are generated examples. Screen reader use and real disks remain unverified.
+- 2026-12-27T14:22Z I compared all ten pictures and checked the Matching disks tree. The two Eject actions each identify their disk and Archive on Disk 2 stays selected in the opening view. No live disk or screen reader was used.

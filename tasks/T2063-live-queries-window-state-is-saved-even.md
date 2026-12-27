@@ -5,7 +5,7 @@ status: in-progress
 owner: t2063-state-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T13:39Z
+updated: 2026-12-27T14:05Z
 ---
 
 ## Goal
@@ -54,3 +54,7 @@ Nothing special is built for backups.
 - 2026-12-27T13:39Z openState, isDiskFull, appFolders().reserved and the opener's list are written and pushed (f8399e9ba).
   - The log is kept by SQLite's own switch, set by our native module loaded as an extension into that connection.
   - Hosted job gh-52116905629 builds and tests it; the full-volume trial runs next, in a kit run.
+- 2026-12-27T13:44Z gh-52116905629: live-query 68/68, system 288 passed and 1 skipped, dev-folders 7/7, typecheck clean. Clippy is not installed there.
+  - kit run 52117580238 started: the whole kit checks, and the full-volume trial clean, then with each of the four faults put back (a temporary commit, taken out before landing).
+  - Expected red: no-keep turns close/end/filled-by-another new-start; no-room the running writes and new rows; shared-index and cow the running writes.
+- 2026-12-27T14:05Z kit run 52117580238, unit job: npm test passed with state.test running (68/68, none skipped), cargo test and typecheck passed. The trial did not run: node is not on the PATH of the privileged container's plain shell. Fixed locally; reading the behaviour shards before the next push.

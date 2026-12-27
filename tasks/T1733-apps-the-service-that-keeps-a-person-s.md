@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:01Z
+updated: 2026-12-27T15:13Z
 parent: T277
 ---
 
@@ -168,3 +168,19 @@ Lean: 1
   - The question is switched on by lines in the image's ceiling: `ask files` and `ask notifications`. Without them Flatpak does exactly what it does today. With them and no dialog, no newly installed app would start.
   - Flatpak reads from the app's metadata which of the two it asks for, and says so when it asks to start. So there is one place that decides it.
   - An answer is tied to one install of the app (its folder's number and birth). So an app that was removed and installed again, by whatever program, never gets an old yes.
+- 2026-12-27T14:26Z First dialog, OS side (branch base/first-dialog, nothing pushed yet).
+  - rouge-answers keeps which install and build an answer is about, and rouge-apps tells who an app is from: their tests pass (120 in rouge-apps; one of 26 in rouge-answers had a wrong number in the test, corrected).
+  - rouge-permissions is written with its tests, not compiled yet. The ceiling lint knows the ask lines and refuses a product ceiling without them, shown red.
+  - Next: compile and test the service, then our Flatpak with it in a machine.
+- 2026-12-27T14:36Z The TEST image will confirm the tests' own apps itself, in a file that no product image may have. So only tests about the question, or whose app asks for files or notifications, save an answer.
+  - rouge-permissions passes its 19 tests, rouge-apps its 120.
+  - Waiting for the shared build lock for the machine's trial of our Flatpak; writing the pages meanwhile.
+- 2026-12-27T14:59Z First run of our Flatpak, rouge-answers, rouge-permissions and rouge-apps together, in the local machine: 44 of 48 checks of the new part RP pass.
+  - Two of the other four were the test's own (the way it links rouge-apps on the build machine, a service file that Flatpak rewrites).
+  - One was real, from today's change to the variable: a copy that a running app makes of itself after an update did not start. The portal now says so with an option of its own; the variable has only the value 1.
+  - The fourth check (permissions of an app the person said no to, by rouge-apps) waits for the corrected build.
+- 2026-12-27T15:03Z Correction to the entry before: the part has 44 checks and 40 passed, not 44 of 48.
+- 2026-12-27T15:13Z The whole of it ran in the local machine: all 45 checks of part RP hold, with our Flatpak (patch 0014), rouge-permissions, rouge-answers and rouge-apps.
+  - A real fault found and put right: after an update, an app that was still open lost its person's answers for the copies it makes of itself, since Flatpak moves the open build to another folder.
+  - The call that an ordinary start pays is 0.7 ms in the middle of 40.
+  - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
