@@ -102,7 +102,7 @@ def of(frames, id):
 
 def place(a, id):
     n = a.inspect.call("drawn", ids=[id])[id]
-    return round(n["rect"][0], 1), round(n["rect"][1], 1)
+    return round(n["bounds"][0], 1), round(n["bounds"][1], 1)
 
 
 def arrival(seen, old, new):
@@ -181,8 +181,7 @@ def drag_check(a):
         time.sleep(0.15)
         a.inspect.idle(5)
         a.inspect.present()
-        n = a.inspect.call("drawn", ids=["drag"])["drag"]
-        seen.append((dx, round(n["rect"][0] - start[0], 1), n["opacity"]))
+        seen.append((dx, round(place(a, "drag")[0] - start[0], 1), a.inspect.call("drawn", ids=["drag"])["drag"]["opacity"]))
     send_input("up\n")
     check("motion-reduced.on.drag", all(abs(dx - went) <= 1 and opacity == 1 for dx, went, opacity in seen), {"asked_went_opacity": seen})
 
