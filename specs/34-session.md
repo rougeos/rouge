@@ -147,14 +147,20 @@ The order with the base's call:
 The windows:
 
 1. The desktop reads the list of unfinished work.
-2. It orders "end begins": the compositor writes its record as it stands, not as final. The record stays as at the press until the order is taken back or the feed closes.
-3. The compositor sends `xdg_toplevel` close to every window that is not ours, and tells the feed which remain. An app that does not respond is not waited for. A window that is only hidden counts as gone.
-4. A window that stays is brought forward. The bar says "Restart is waiting for X", with Cancel and Restart Anyway.
-5. None is left, or the person chose Anyway: `Restart()`.
+2. It orders "end begins" on the compositor's feed. Only the program declared for this may, once for each press.
+3. The compositor writes its record as at the press, not as final. That end does not expire by itself while the order stands.
+4. It asks each window whether it answers, then sends `xdg_toplevel` close to every mapped window of an app that is asked. This is not the person closing it: the record keeps the window.
+5. **Who is not asked:** an app that has named its windows to the compositor (the restore protocol) keeps what it shows. Every other app is asked. Nothing is decided by a name or a unit: a program that claims this falsely is only ended without being asked, as every program is today.
+6. **Closed** means unmapped or destroyed. An app that hides its window and runs on counts as closed.
+7. **A dialog in the way** is not sent close, and neither is the window it holds: that would answer the app's question for the person. Both are brought forward, and the window is asked once the dialog goes.
+8. A window that opens meanwhile is not asked. If its app was asked, it counts as remaining.
+9. **A window that does not answer** is named like the others, never passed over in silence.
 
-Cancel, or a refusal: the desktop orders "end taken back" and closes the connection. The record runs on from what is open then, and what has closed stays closed.
+The bar is told what remains, the whole list at each change: each with its app or program, and whether it answers. After 1 s with something left it says "Restart is waiting for X", with Cancel and Restart Anyway. When nothing is left, or the person chose Anyway, the desktop calls `Restart()`.
 
-The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen (the desktop closes it at the lock). The closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
+Cancel, a refusal, the lock, or the end of the desktop's program: the order is "end taken back". The record runs on from what is open then, and what has closed stays closed.
+
+The compositor has no time limit of its own. The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen, and the closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
 
 ## 6. The sign-in screen (not built)
 
