@@ -78,7 +78,7 @@ fn open(directory: BorrowedFd<'_>, path: &std::ffi::CStr) -> Result<File, OpenFo
     // SAFETY: a struct of three numbers, for which 0 is a value.
     let mut how: libc::open_how = unsafe { std::mem::zeroed() };
     how.flags = (libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) as u64;
-    how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_XDEV | libc::RESOLVE_NO_MAGICLINKS;
+    how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_MAGICLINKS;
     let mut tried = 0;
     loop {
         // SAFETY: the path is NUL-terminated, and `how` and its size are what openat2 reads; both

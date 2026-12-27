@@ -146,7 +146,7 @@ pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &Os
     }
     let renamed = sys::rename(directory, &from, directory, &to).map_err(classify);
     #[cfg(target_os = "linux")]
-    if matches!(renamed, Err(RenameError::Exists)) && from != to && is_one_item_on_a_stick(directory, &from, &to) {
+    if matches!(renamed, Err(RenameError::Exists)) && from == to && is_one_item_on_a_stick(directory, &from, &to) {
         return through_spare(directory, &from, &to);
     }
     renamed
