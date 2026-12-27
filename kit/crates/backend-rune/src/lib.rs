@@ -36,6 +36,7 @@ mod drawers;
 mod first_content;
 mod first_rows;
 mod front;
+mod graphics_drivers;
 mod group_focus;
 mod group_press;
 mod caret;
@@ -492,7 +493,11 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     app.on_activated(activation::activated)
 }
 
+pub use graphics_drivers::keep_graphics_drivers;
+
 fn run_loop(w: WindowSpec) {
+    // For a program written in Rust, which has no launcher; the launcher has done it by now.
+    keep_graphics_drivers();
     // This thread draws, in an app written in Rust too.
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();

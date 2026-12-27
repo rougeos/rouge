@@ -161,6 +161,7 @@ jobs:
           kit/target/addon/kit-system-fake-units
           kit/target/addon/kit-system-fake-power
           kit/target/addon/kit-system-fake-player
+          kit/target/addon/kit-refusing-driver.so
           kit/target/release/vinput
           kit/target/release/examples/scroll_trace
         retention-days: 7
