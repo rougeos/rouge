@@ -13,7 +13,7 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/rouge-accounts serve
-ExecStop=/usr/bin/rouge-accounts signout-all
+ExecStop=/usr/bin/rouge-accounts signout-all stop
 # No file of the disk's space (spec 26 section 10) or of the accounts outlives
 # the service: what a stopped service wrote last is not shown as current.
 ExecStopPost=-/usr/bin/rm -rf /run/rouge/space /run/rouge/accounts-list

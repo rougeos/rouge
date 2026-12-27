@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:42Z
+updated: 2026-12-27T22:50Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -124,3 +124,18 @@ Start with a focused design round and the interface with the system. Check the i
   - Both simulated windows rejected the four stale callbacks. Removal during sleep gives no unplug warning. Keep evidence of possible interrupted writes.
   - The system records do not tell a restarted process what a person already saw. Kit has the case for T2035. Shared delivery and physical checks remain open.
 - 2026-12-27T20:42Z Kit added the two-window notice example to T2035, including the separate disappearance during sleep.
+- 2026-12-27T21:27Z OS shared a draft update to the T2034 interface before landing. A failed eject marked after_sleep means completion of writes is uncertain. It differs from a disappearance during sleep. Only a current done result confirms removal.
+  - After a lost reply, look for closing or the matching eject result. A service restart clears both event lists. Missing evidence leaves the outcome unknown. A failed eject stays failed until a volume is opened again.
+- 2026-12-27T21:31Z T2203 reproduced one stale removal notice on a powered reader. Its previous success was still listed when the next eject lost its reply. Retiring the queued notice at the next request prevented it.
+  - I sent the case to Kit and OS. An unchanged earlier result cannot confirm the next eject. The event can describe the disk without identifying the caller.
+- 2026-12-27T21:33Z OS will clarify the previous eject number as a lower bound. Kit added the powered reader case in T2035.
+  - I replayed the coalesced busy case. A new busy result retired four earlier callbacks in two windows, even with the same opening. Duplicate reports kept the new visit alive. I sent that example to Kit.
+- 2026-12-27T21:34Z OS reports that new ejects receive higher numbers after success, busy, failure and restart. Calls joining the same eject share its number.
+  - T2203 now covers a retained done alongside a reopened volume. All 43 comparisons passed, including a pending notice in each of two windows while a volume is opening, open or closing.
+- 2026-12-27T21:42Z T2206 kept the active item and both parent folders through the copy reply even when the watcher missed closing. In the comparison, all 20 calls ran once.
+  - A delayed release across the volume could discard a fresh selection in another window. Check the ordering against native Kit holds on Linux.
+- 2026-12-27T21:49Z T2207 reproduced the lost choice on Linux arm64 with real Kit calls in generated folders. Cover all windows using that mount in the process. Wait for outstanding calls, including acquisitions, and finish one shared cleanup before accepting a fresh selection. A repeated callback for the earlier event must join its cleanup.
+  - The test used a simulated volume transition. The one-second target for letting go of an idle reader still needs a native check.
+- 2026-12-27T21:56Z T2215 on Linux arm64 found no old descriptors or watches by 0.496 ms idle. A delayed metadata reply kept a child open at one second even though the root closed in 0.086 ms. Count a request through the final child close.
+  - A missed deadline leaves release unconfirmed. Only the system can confirm eject. Check blocked device reads and service delivery on the installed image.
+- 2026-12-27T22:50Z T2237 compares a saved copy with a later uncertain eject after sleep. T2238 checks the two different busy replies when two windows and a chooser share the eight slots. Both use generated drives. The installed checks and T2032 design review remain open.

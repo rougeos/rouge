@@ -5,7 +5,7 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:06Z
+updated: 2026-12-27T21:11Z
 parent: T2071
 ---
 
@@ -84,3 +84,4 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
 - 2026-12-27T20:23Z Run 52158539288: the apps test stopped on its own missing import (short-1); short-6 failed one password change at 8.2 s over its 8 s limit, unrelated. Import fixed and pushed again with [accounts].
 - 2026-12-27T21:01Z Run 52166344639 on 8d8988115 ([accounts]): every job green. F14 ran its 82 checks with none failed, the first install's write among them, on a real image.
 - 2026-12-27T21:06Z Read whole and accepted. It goes with the fifteenth joint branch once it is joined with the first dialog's change of the same service.
+- 2026-12-27T21:11Z Merged base/joint-15 into base/video-settings and pushed with [skip ci]. Unit tests on the Linux machine: 136 passed, 2 failed for want of the patched Flatpak (stand-ins), 1 ignored. F14 now counts 83 checks.

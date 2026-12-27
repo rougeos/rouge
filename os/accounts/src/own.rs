@@ -475,11 +475,13 @@ fn answer_of(r: &Res<()>) -> Answer {
     let is = |kind: &str| e.starts_with(kind);
     if is(steps::BAD_PASSWORD) {
         Answer::Wrong(0)
-    } else if is("Busy") {
+    } else if space::passes(e) {
+        // A lock, or a resize or balance of the folder's file system: a try a
+        // little later gets past it.
         Answer::Busy
     } else if *e == turns::NO_MEMORY {
         Answer::Unavailable("memory")
-    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) {
+    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) || is(space::IMAGE_UNSAFE) {
         Answer::Unavailable("image")
     } else if is(steps::NEEDS_REPAIR) {
         Answer::Unavailable("repair")
@@ -1818,7 +1820,8 @@ fn boot_ms() -> u64 {
 /// the disk does, so it is made before the files' lock is taken, and only here.
 /// A request never waits for one.
 fn commit_and_publish() {
-    space::commit_changes();
+    // A commit that failed leaves the figures marked as lacking a change.
+    let _ = space::commit_changes();
     publish();
     keyboards_again();
 }
@@ -2110,6 +2113,11 @@ fn log_end(op: &str, user: &str, t0: Instant, started: u128, resp: &Value) {
     util::log_line("ops.log", &log.to_string());
 }
 
+/// Whether this is the `signout-all` of the unit's stop.
+fn stops_the_service(req: &Value) -> bool {
+    req["op"] == "signout-all" && req["stop"] == true
+}
+
 fn serve_one(mut stream: UnixStream) {
     let mut line = Vec::with_capacity(REQUEST_MAX);
     if !read_request(&mut stream, &mut line) {
@@ -2135,6 +2143,10 @@ fn serve_one(mut stream: UnixStream) {
             // The stop's own request is not one that a stop waits for.
             answering = (op != "signout-all").then(under_way);
             all_out = (op == "signout-all").then(space::SigningAllOut::begin);
+            if stops_the_service(&req) {
+                // Nothing more is opened after its answer either.
+                space::SigningAllOut::for_good();
+            }
             log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
@@ -2471,6 +2483,8 @@ mod tests {
             (format!("{}: crypt_load", steps::NOT_LUKS), Unavailable("image")),
             (format!("{}: ann.home is a link", steps::NOT_AN_IMAGE), Unavailable("image")),
             (steps::NEEDS_REPAIR.to_string(), Unavailable("repair")),
+            (format!("{}: the image shares its blocks with another file", space::IMAGE_UNSAFE), Unavailable("image")),
+            ("an exclusive operation (balance) is under way on the folder's file system".to_string(), Busy),
             ("ann: no such account".to_string(), Unavailable("account")),
             ("open ann.home: Input/output error".to_string(), Unavailable("error")),
         ] {
@@ -2528,6 +2542,21 @@ mod tests {
         let l = answer::images(&dir, &names, &mut |_, _| answer::Now::Closed).unwrap();
         assert!(l.iter().any(|i| i.file == "bad.home" && i.user.as_deref() == Some("bad")), "{l:?}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Task T178: after the stop's `signout-all` has been answered, the service
+    // still opens nothing.
+    #[test]
+    fn the_stops_sign_out_of_everyone_holds_until_the_service_ends() {
+        assert!(!stops_the_service(&serde_json::json!({"op": "signout-all", "stop": false})));
+        assert!(!stops_the_service(&serde_json::json!({"op": "signout", "stop": true})));
+        assert!(stops_the_service(&serde_json::json!({"op": "signout-all", "stop": true})));
+        space::SigningAllOut::for_good();
+        let held = space::signing_all_out();
+        // Taken back, for the tests that share this process.
+        drop(space::SigningAllOut);
+        assert!(held);
+        assert!(include_str!("../own/rouge-accounts.service").contains("\nExecStop=/usr/bin/rouge-accounts signout-all stop\n"));
     }
 
     #[test]

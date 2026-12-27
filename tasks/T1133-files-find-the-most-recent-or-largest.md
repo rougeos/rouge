@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T20:24Z
-blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
+updated: 2026-12-27T22:26Z
+blocked: Waiting for the installed desktop 45 List check with OS. Confirm both widths, live edits and keyboard selection. A session restore is separate from a fresh launch.
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 ---
@@ -120,3 +120,10 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T19:50Z Kit reported two intermittent firstRows failures under load. The assertion required real metadata reads to finish in 16 ms even though List may open without details when they take longer.
   - T2180 will check the deadline with a controlled clock. The installed image check stays open.
 - 2026-12-27T20:24Z Kit 44 landed the icon correction in 7ee4e17a5 and the controlled deadline test in 263f8fea7. The test passed ten times on each Linux architecture after the original x86_64 failure. Use a clean image for the visible check.
+- 2026-12-27T22:05Z The installed fourteenth image has desktop 42. OS expects 45 in the fifteenth. Check List there when that image is available.
+- 2026-12-27T22:06Z OS proposed one pack on desktop 45. Keep the List checks separate from the T2227 thumbnail timing and share the isolation and cleanup where possible.
+- 2026-12-27T22:12Z T2229 prepares the installed operator sequence with generated names, dates and sizes. Use the approved List, check selection through a live edit and report what the installed session can demonstrate.
+- 2026-12-27T22:18Z Reviewed and sent OS the operator card. The offline fixture passed ten cases and retained the same file identity across Size and Modified changes.
+  - OS will decide whether the ordinary window and cache writes are acceptable in the disposable account. A tall launch after Close checks placement. Restoring a live folder needs a separate desktop session test.
+- 2026-12-27T22:18Z blocked: Waiting for the installed desktop 45 List check with OS. Confirm both widths, live edits and keyboard selection. A session restore is separate from a fresh launch.
+- 2026-12-27T22:26Z OS accepted the ordinary writes in the disposable account. At the first visit after desktop 45 is installed, OS will review the fixture and open Files from the strip. The visit is pending.

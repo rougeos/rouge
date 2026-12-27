@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-cosmos-design
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T17:31Z
+updated: 2026-12-27T22:02Z
 blocked: Waiting for the owner to review the first Cosmos window in Open Preview.
 waiting: the owner
 parent: T503
@@ -61,3 +61,4 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2026-12-27T15:39Z The T2112 packaging trial found that the sample folder needs a workspace manifest and corresponding lock entries before installation. Add them when moving the selected UI into the app. The current preview is unchanged.
 - 2026-12-27T17:31Z T2147 used a recording host with the draft WebView. The four layout choices kept the same page without duplicate navigation when the first address remained fixed. Keeping separate tabs alive still needs Kit.
   - Kit T2061 now has the sidebar example. Its swipe should follow the fingers and finish or return like the page gesture under review in T973. The current preview still uses the experimental pause and remains unchanged.
+- 2026-12-27T22:02Z The T2216 manifest patch worked with both Cosmos samples. Recheck the dependencies when adding the live web view, persisted profiles and the launch entry. No change to either preview.

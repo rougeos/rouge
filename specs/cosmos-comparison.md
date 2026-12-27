@@ -1,6 +1,6 @@
 # Cosmos · Which parts of Arc and Chrome should we keep?
 
-**Design study · 27 December 2026 · [Cosmos](17-first-party-apps.md#cosmos) · T2058, T2059, T2064 and T2189**
+**Design study · 27 December 2026 · [Cosmos](17-first-party-apps.md#cosmos) · T2058, T2059, T2064, T2189 and T2230**
 
 [The first window](../decisions/D555-cosmos-window.md) lets a person put tabs on the left or on top and independently choose an address bar or a command palette. A swipe over the sidebar switches profiles. Easels are out. The choices below remain open in Q543.
 
@@ -24,7 +24,11 @@ In **T2058 → Open Preview**, choose **Left Tabs and Command Palette**. From *T
 
 Try closing the article instead. The next click on **Journal** opens the front page. In the top layout the same shortcut is in **Favorites**. Switch layouts inside the example to keep its history. Selecting a different canvas entry starts a fresh example. Personal and Studio have their own sample tabs and Favorites.
 
-With tabs on the left, swipe horizontally over the sidebar or use the arrows at its foot to switch profiles. Try the same switch from the profile menu with tabs on top. These examples use local pages and sample state. They show how it feels to switch sets of tabs. They cannot demonstrate separate cookies or logins.
+With tabs on the left, swipe horizontally over the sidebar or use the arrows at its foot to switch profiles. Try the same switch from the profile menu with tabs on top.
+
+In a separate [restart trial](17-first-party-apps.md#cosmos), both profiles were reading *A winter crossing*. Back in Personal led to *The outer islands*. Back in Studio led to *Letters from sea*. For either linked Favorite design, choosing Journal after a restart should keep that distinction.
+
+These examples use local pages and sample state. They show how it feels to switch sets of tabs. They cannot demonstrate separate cookies or logins.
 
 ## What the evidence covers
 
@@ -32,13 +36,15 @@ With tabs on the left, swipe horizontally over the sidebar or use the arrows at 
 
 ## How Arc linked Favorites, pins and temporary tabs
 
-An Arc tab could be both the place to resume work and a saved way back to the beginning. Three levels shared one sidebar. [Official tour](https://www.youtube.com/watch?v=sKUdS1LUzhs) · [Sidebar guide](https://start.arc.net/cure-tab-overload) · [Profiles tour, 3:06–4:08](https://www.youtube.com/watch?v=A5BzkowY_B8&t=186s)
+An Arc tab could be both the place to resume work and a saved way back to the beginning. Three levels shared one sidebar. [Official tour](https://www.youtube.com/watch?v=sKUdS1LUzhs) · [Independent walkthrough of the sidebar](https://allthings.how/how-to-use-the-arc-browser/) · [Profiles tour, 3:06–4:08](https://www.youtube.com/watch?v=A5BzkowY_B8&t=186s)
 
 | What you saw | Where it belonged | How you put it there | What lasted |
 | --- | --- | --- | --- |
 | Favorite, an icon under the address bar | Every Space using that profile | Drag to the top or run *Favorite this Tab* | A saved destination that could double as the active page. Switching between Spaces in one profile kept it handy. |
 | Pinned tab, a named row above the divider, optionally in a folder | That Space | Drag up, press ⌘D on Mac or use *Pin to* with a Space name | A saved address plus the page you were visiting. Clearing temporary tabs spared it. |
 | Today tab, below the divider | That Space | Follow an ordinary new-tab link or use ⌘T | A working list. Clear it together, let it age into Archive or pin an item to keep it. An [independent Windows walkthrough](https://www.windowscentral.com/software-apps/windows-11/how-to-get-started-with-arc-browser-on-windows-11) describes a 12-hour default for inactive tabs. [Windows](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes) offered 12 hours to 30 days. |
+
+**What happens when you leave the site?** Apply [Arc’s Favorite and Peek behavior](https://allthings.how/how-do-favorites-work-in-arc-browser/) to the Journal example. Follow a link to an article on the same site and the Favorite shows the article. Follow a link to another site and it can open in Peek over the article. Dismiss it to keep reading Journal. We can keep the saved address and the live article independently of whether we keep Peek.
 
 ### Three concrete journeys
 
@@ -62,7 +68,7 @@ A second layer would let someone separate two projects without signing in again.
 
 ## Getting around
 
-- **Sidebar and Spaces.** Switch sidebars by swiping or [Mac ⌥⌘← and ⌥⌘→](https://www.hongkiat.com/blog/arc-browser-keyboard-shortcuts/). Give each a name, icon and color, and organize pins in nested folders. The bottom + created a Space. Hide or show the sidebar with ⌘S. Keeping a full URL and pinned extensions continuously visible was a separate toolbar option. [Space tour](https://www.youtube.com/watch?v=kVZZv1ygNP8) · [Focus guide](https://start.arc.net/find-focus) · [Mac toolbar](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) · [Windows themes](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes)
+- **Sidebar and Spaces.** Switch sidebars by [swiping with two fingers over the sidebar](https://allthings.how/how-to-use-spaces-in-arc-browser/) or [Mac ⌥⌘← and ⌥⌘→](https://www.hongkiat.com/blog/arc-browser-keyboard-shortcuts/). Give each a name, icon and color, and organize pins in nested folders. The bottom + created a Space. Hide or show the sidebar with ⌘S. Keeping a full URL and pinned extensions continuously visible was a separate toolbar option. [Space tour](https://www.youtube.com/watch?v=kVZZv1ygNP8) · [Mac toolbar](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) · [Windows themes](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes)
 - **Organize by dragging.** On Mac, resize the sidebar from its edge or double-click to reset its width. Drag a tab across to another Space, search inside a folder from its magnifier, or use the Library’s Space Viewer to move tabs into an empty Space. [Sidebar sizing](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes) · [Folders and Spaces](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) · [Space Viewer](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes)
 - **Search, switch, act.** ⌘T on Mac or Ctrl+T on Windows opened a command bar for a new address, a web query, an existing tab or an action such as adding a split. ⌘L or Ctrl+L offered the current address. Mac site search accepted a shortcut then Tab. Search engine choice lived in profile settings. [Command bar tour](https://www.youtube.com/watch?v=sKUdS1LUzhs) · [Mac site search](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) · [Search settings](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) · [Windows](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes)
 - **Commands only.** Type a slash followed by a space in the Mac command bar to narrow results to browser actions. Someone looking for “split” could find the command even with several open pages about splits. This filter is a separate choice from where the address goes. [Mac 2022](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes)
@@ -88,7 +94,24 @@ A second layer would let someone separate two projects without signing in again.
 - **Coming in.** The [Mac import tour](https://www.youtube.com/watch?v=sXzHXHzJMmU) covers bookmarks, history, passwords, autofill and extensions from Chrome, Safari and Firefox, with different steps and coverage for each. Imported bookmark folders could become Spaces. Mac later pinned extensions that had been pinned in the source browser. Windows added cookie import separately. [Mac import updates](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) · [Windows updates](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes)
 - **Sync.** At Windows 0.14.2, enabling Arc Sync under the same account on Mac and Windows carried Spaces, folders and tabs. History, passwords, extensions, Favorites and profiles were excluded then. A synced work tab did not guarantee a signed-in site or its Favorite shortcut. [Windows sync launch](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes)
 - **Phone.** The [early iPhone companion](https://www.youtube.com/watch?v=s8nqm8lefwM) and later Arc Search had different capabilities. [Mac 1.40](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) described managing synced tabs and pinning from a phone. Sign-in, sync and mobile AI ended on 23 November 2026. The iOS browser and existing Android installs retained basic browsing and open-tab export. Android left Google Play. [Mobile FAQ](https://resources.arc.net/hc/en-us/articles/25482329571479-Arc-for-iOS-Android-Arc-Search)
-- **Leaving.** Even after shutdown, the signed-out desktop screen offered a list of links. [Direct import into Dia](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) covered richer data, including custom names, credentials, history, extensions and shared profile relationships. Its guide and the [FAQ](https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions) disagree about flattening nested folders. Neither establishes an Arc nesting limit. Avoid promising live state or full organization from a links file.
+
+### What could come with you? (T2230)
+
+Imagine moving five items. Personal and Studio each have **Journal** saved to the front page and open at *A winter crossing*. Back goes to the front page in Personal and to *Letters from sea* in Studio. In Personal you also saved the same **Chart** under both **Islands → Notes** and **Books → Notes**. *Reading the fog* is open for today.
+
+These are generated examples. Import is still an open choice in T2064.
+
+| Starting point | What the example tells us |
+| --- | --- |
+| **Arc links** | The [desktop export guide](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) describes a Markdown section per Space. The [shutdown FAQ](https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions) promises a list of links. Neither specifies which address survives a detour. Keep any Space headings for review. Ask which profile should receive each set. |
+| **Chrome bookmarks** | [Chrome exports HTML](https://support.google.com/chrome/answer/96816?hl=en). [Chromium’s writer](https://chromium.googlesource.com/chromium/src/%2B/HEAD/chrome/browser/bookmarks/bookmark_html_writer.cc) preserves named subfolders but moves the contents of Other and Mobile up a level. Two bookmark trees, one per profile, keep all four saved entries, including both placements of Chart. They give no Back destination for Journal. |
+| **A collection with live tabs and history** | If the source identifies the profile, saved address, open tab and history, a shortcut or a persistent item can resume the article with the right Back destination. An ordinary bookmark opens the front page separately. Closing the article leaves the saved front page in all three designs. This row assumes the extra information is available. |
+
+Merging by URL shrinks five links to **three**. That loses a profile’s Journal and one placement of Chart. Copying one Favorite per Space can cause the opposite problem. If Weekend and Travel both use Personal, importing Journal from both gives Personal two copies.
+
+**Proposal.** Show each collection, let the person choose its destination and leave the links unopened. Keep today’s reading separate from saved items when the source tells them apart. Only combine placements or resume a live tab when the source identifies the relationship.
+
+[Direct migration to Dia](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) has access to richer data. Dia’s [November release notes](https://www.diabrowser.com/release-notes/1-57-find-your-flow) confirm nested groups and importing unpinned Arc tabs. The migration guide and shutdown FAQ disagree on whether nested folders stay nested during import. Group capacity alone cannot tell us which paths survive.
 
 ## Optional and retired tools
 

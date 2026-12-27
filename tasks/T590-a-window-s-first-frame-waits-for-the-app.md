@@ -5,8 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:53Z
-blocked: the laptop trial: the opening time on a real graphics card
+updated: 2026-12-27T21:45Z
+blocked: The opening time on a real graphics card: read with T2213's pack on the test PC.
 ---
 
 ## Goal
@@ -189,3 +189,4 @@ Lean: 1
 - 2026-12-23T09:39Z blocked: the laptop trial: the opening time on a real graphics card
 - 2026-12-23T09:53Z The apps side measured Files on main with this (T703, 2eda27a39): in 24 of 24 cold starts the first frame shown already holds the folder's list with the right rows; before, 1 of 36.
   - A second window of the same process: 24 of 24 as well. Measured without a graphics card, on arm64; the time on real hardware is the laptop trial's.
+- 2026-12-27T21:45Z blocked: The opening time on a real graphics card: read with T2213's pack on the test PC.

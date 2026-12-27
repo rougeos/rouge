@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T18:51Z
-blocked: T2076 landed in 602e189cb. Waiting for an installed image with desktop 42 or later to measure the on-disk cache after sign-in. Real media checks stay with T2031.
+updated: 2026-12-27T22:26Z
+blocked: Waiting for OS to review and run the isolated reader with installed dependencies. The installed Files launch and account restore still need separate evidence.
 parent: T524
 ---
 
@@ -40,3 +40,14 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-27T13:46Z blocked: T2076 is integrating the budget and disk replacement check. Measure actual storage cost on an installed image once that change is available.
 - 2026-12-27T16:42Z T2076 landed in 602e189cb. Compared with 242d1c2ee, only an unrelated installed-apps test differs. Still check actual storage, account restoration and size limits after installation. Check opening changes and removal with real disposable media in T2031.
 - 2026-12-27T18:51Z blocked: T2076 landed in 602e189cb. Waiting for an installed image with desktop 42 or later to measure the on-disk cache after sign-in. Real media checks stay with T2031.
+- 2026-12-27T22:05Z OS reports the fourteenth image runs on the test PC with desktop 42. Asked OS about a short account-level check after the current work.
+  - Prepare an isolated trial first. It needs to leave existing cache and user data intact. A second process alone cannot establish behavior across sign-out.
+- 2026-12-27T22:05Z blocked: Waiting for a reviewed isolated check of the installed cache and OS availability on desktop 42 or later. External media stays in T2031.
+- 2026-12-27T22:06Z OS agreed to review and run a bounded example as the test account. T2227 prepares the cache check with generated pictures and disposable XDG folders. Aim for one combined run with T1133 on desktop 45.
+  - If the installed app cannot use the isolated cache, identify the writes and return to OS first.
+- 2026-12-27T22:10Z The installed entry opens window state as well as the cache. T2227 will measure the isolated reader with installed dependencies. The clean Files launch remains separate.
+- 2026-12-27T22:17Z T2227 is prepared. I repeated nine isolated reads on each of the two source revisions with substitutes for the Linux calls. The second process checked the original twice without decoding, and a replacement during a hit published no stale image.
+  - This is a source reader trial. A check with installed dependencies, an actual launch and a full session restore are separate outcomes.
+- 2026-12-27T22:18Z Sent OS the reviewed pack for the next available desktop 45 check. Keep the separate List window outside the reader measurements.
+- 2026-12-27T22:18Z blocked: Waiting for OS to review and run the isolated reader with installed dependencies. The installed Files launch and account restore still need separate evidence.
+- 2026-12-27T22:26Z OS scheduled the isolated check for the first visit after desktop 45 is installed. OS will review both folders before running the checks. The installed results are still pending.

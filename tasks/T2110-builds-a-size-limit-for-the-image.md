@@ -5,7 +5,7 @@ status: in-progress
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:11Z
+updated: 2026-12-27T21:32Z
 blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 parent: T2098
 ---
@@ -47,3 +47,8 @@ Three small cuts of the weekly review (T2098).
 - 2026-12-27T19:48Z The new size check stopped its first image: /usr of the arm64 image is 73 MB over its limit.
   - It is meant to be so: the fonts for the first release's languages came with the thirteenth, 206 MB unpacked, and the limits were written from the image before it. They are written anew from an image with the fonts.
 - 2026-12-27T20:11Z Run 52154152190: both lint jobs red on size, from noto-fonts 112.5 MB and noto-cjk 93.1 MB (D262). Limits written anew from that run; the growth list now names main's run; base/joint-14 merged in (no new check steps). Pushed for a second reading with [lint] [aarch64]
+- 2026-12-27T21:14Z Run 52164882994: lint (x86_64) green with the new limits (and joint-14). lint (aarch64) red on the installer unit test's timing (T2016/T2185), not on size; starting it again with ci-wait --rerun
+- 2026-12-27T21:30Z Run 52164882994 green on attempt 2 (ci-wait --rerun): aarch64 /usr 3693 of 3840 MB, packed 1571257923 of 1618000000.
+  - Loaded runner: all checks at once average 29 % of 4 processors, peak 93 % for 1 s of 32 (hosted arm64 runner); with the three timed checks held back, 21 %, peak 87 %, 45 s instead of 33.
+  - Timed checks: installer unit, rouge-install unit, rouge-update self-test. Held back on Linux (head pushed with [skip ci]; not proven to end the flake).
+- 2026-12-27T21:32Z Read and accepted; in the fifteenth joint branch. The size limits caught the fonts' growth on their first run. Putting the seals side by side was slower and is taken back.

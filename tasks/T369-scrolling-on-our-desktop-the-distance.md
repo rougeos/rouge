@@ -5,8 +5,8 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T07:06Z
-blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+updated: 2026-12-27T21:40Z
+blocked: The owner's trial of the scroll curve on the laptop, which has had a desktop with the repair since b6fe0bf4.
 ---
 
 ## Goal
@@ -110,3 +110,4 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - Nothing is being worked on here until then.
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+- 2026-12-27T21:40Z blocked: The owner's trial of the scroll curve on the laptop, which has had a desktop with the repair since b6fe0bf4.

@@ -30,7 +30,8 @@ merges. So it keeps what a service may install small, and reads little.
         allows; Listen...= only under /run/NAME/, and in a user unit only under
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
         Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
-        three calls. A service that the registry says runs as
+        three calls; ProtectKernelTunables=yes only with PrivateNetwork=yes or
+        BindReadOnlyPaths=/sys. A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
         (usr/share/rouge/shell.d/NAME.shell, a regular file with only command,
@@ -568,8 +569,26 @@ def check_run_folder(p, lines, bad):
                    "is read-only but for what the unit names")
 
 
+def check_kernel_settings(p, lines, bad):
+    """A unit with ProtectKernelTunables=yes has a network of its own
+    (PrivateNetwork=yes), or says BindReadOnlyPaths=/sys as well."""
+    if not p.endswith(".service"):
+        return
+    asked, bound = {}, set()
+    for s, k, v in lines:
+        if s != "Service":
+            continue
+        if k in ("ProtectKernelTunables", "PrivateNetwork"):
+            asked[k] = v.lower() in ("yes", "true", "on", "1")
+        elif k == "BindReadOnlyPaths":
+            bound = bound | set(v.split()) if v else set()
+    if asked.get("ProtectKernelTunables") and not asked.get("PrivateNetwork") and "/sys" not in bound:
+        bad.append(f"{p}: ProtectKernelTunables=yes needs PrivateNetwork=yes, or BindReadOnlyPaths=/sys beside it")
+
+
 def check_refused(p, lines, bad):
     check_run_folder(p, lines, bad)
+    check_kernel_settings(p, lines, bad)
     if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
         bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
                    f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
@@ -1266,7 +1285,9 @@ def check_unit_sources(bad):
                 path = os.path.join(root, f)
                 if f.endswith(".service") and not os.path.islink(path):
                     rel = os.path.relpath(path, REPO)
-                    check_run_folder(rel, unit_lines(path, bad, rel), bad)
+                    lines = unit_lines(path, bad, rel)
+                    check_run_folder(rel, lines, bad)
+                    check_kernel_settings(rel, lines, bad)
 
 
 def cmd_sources():

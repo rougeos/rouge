@@ -959,20 +959,21 @@ impl Jobs {
     }
 
     /// The person's account has these languages; none: the computer's holds. If
-    /// they are others than the last time, Flatpak is to fetch them, and a round
-    /// is due at once: it fetches what the installed apps lack, by its own
-    /// rules. Where those say no it stays due, over a restart too.
+    /// they are others than the last time, Flatpak is to fetch them. With one
+    /// that was not there a round is due at once: it fetches what the installed
+    /// apps lack, by its own rules. Where those say no it stays due, over a
+    /// restart too.
     pub fn fetch_languages(&self, chosen: Vec<String>, now: u64) {
         // One that cannot be read is written anew.
         let spoken: Spoken = state::load(&self.state, LANGUAGES, FILE_MAX).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         if spoken.chosen == chosen {
             return;
         }
+        let is_new = chosen.iter().any(|l| !spoken.chosen.contains(l));
         let ours = match self.worker.answer(&Call::Speak { before: spoken.ours, now: chosen.clone() }, &|_| {}) {
             Said::Speaks(ours) => ours,
             said => return rouge_peer::log!("rouge-apps: the languages {chosen:?} are not fetched: {said:?}"),
         };
-        let is_new = !chosen.is_empty();
         {
             let _rounds = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
             // One that the person asked for may have asked the sources before.

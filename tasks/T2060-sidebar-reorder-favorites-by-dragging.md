@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:54Z
+updated: 2026-12-27T22:16Z
 parent: T1690
 ---
 
@@ -39,3 +39,10 @@ Sidebar currently exposes selection, expansion and trailing actions. Files needs
   - The renderer offers assistive technology press and focus (and a range's steps), and nothing that reaches a secondary press.
   - Today the menu key or Shift F10 is the way. Not tracked anywhere else that I know of; the coordinator decides whether it becomes a task.
   - Drawn: Files drew its favorites on 3888a8edf, the two-fields-in-one-element error of 465f1ecf6 gone.
+- 2026-12-27T21:09Z Hosted run gh-52169850503 on 3888a8edf: typecheck and npm test pass; row-menu, main and lists with no failure; row-menu-sidebar had 4 failures.
+  - One real fault: after a menu closed, the ring on a disk that is away went back to the selected row, so a second Menu key was about the wrong row. Fixed in d84c5a56d.
+  - One fault of the check: the open menu covered rows the check sampled.
+  - Rerun started (gh-52171930074).
+- 2026-12-27T21:47Z Step 1 on d84c5a56d passed its hosted checks (gh-52171930074), and 14 faults put back were each seen red (gh-52173461059, on 2dbc08164). Merged main (02f81f80a) and started the kit workflow on both architectures; not yet judged.
+- 2026-12-27T22:06Z Kit workflow run 52176448562 on 02f81f80a passed on arm64, 'row-menu-sidebar' included (40 checks, no failure). x86_64 was not part of it; a run with those jobs is started.
+- 2026-12-27T22:16Z Step 1 accepted by the coordinator at 02f81f80a. Sent the plan of step 2 (dragging) to the coordinator; no code yet. The x86_64 run of step 1 is still going.
