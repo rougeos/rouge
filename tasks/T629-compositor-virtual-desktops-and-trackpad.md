@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:12Z
+updated: 2026-12-27T07:44Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -232,3 +232,12 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - piece 7 76ba01ae7, piece 8 b3628a49a
   - piece 9 0bdc188fd, piece 10 2384fd87e
   - Conflicts were in four files of the menu bar alone, both sides kept. Running at piece 10's head on both processor types: the pieces' checks (gh-52073435452, gh-52073445338) and the menu bar's (gh-52073456234, gh-52073465841).
+- 2026-12-27T07:37Z Pieces 9 and 10 (the fingers move the row, and a window that is moved goes along) are read and joined with the others for the thirty-ninth version: kit/joint-39-2. The desktop's whole workflow runs on it on both processor types.
+- 2026-12-27T07:41Z Piece 10's head with main and the clock's correction (2384fd87e), two red checks found, both mine:
+  - arm64 is green (gh-52073435452): 480 unit tests, 372 lines of the new steps, ten seeds, 1108 older lines.
+  - x86_64 is red in the end edge's step (gh-52073445338): 2.5 and 1.7 points off where 1.5 is allowed. The clock's rule was too strict: it cut the second step also when it was only a millisecond late.
+  - The menu bar's check is red on arm64 (gh-52073456234), though the job said passed: it read the bar's tree just as the Control Center's surface went, which the check itself had caused.
+  - Repairs, not proven yet:
+  - 00b7cf413 on `kit/t629-row-moves`: the rule acts only when the first picture missed a whole refresh. Forward in pieces 9 (2d8fef745) and 10 (bf1f63a5c). The end edge ten times on both processor types: gh-52076458639, gh-52076472239.
+  - 6ce306d71 on `kit/t629-keys-dots`: the check waits for that surface to go. Five turns on both: gh-52076245579, gh-52076250202.
+- 2026-12-27T07:44Z The thirty-ninth's first run (pieces 4 to 8) was red in one step on both types, the desktop's end edge, by a rule that was too strict: a movement's second step was cut for any lateness of the first picture. Corrected by its author, read and joined; the whole runs start again on that state (kit/joint-39-3).

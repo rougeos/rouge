@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:28Z
+updated: 2026-12-27T07:49Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -187,3 +187,9 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T07:28Z The desktops that move (kit/joint-39, 086dde632) are merged, locally until the running workflow on 4958b75a7 ends (a push would cancel it).
   - While a screen's row moves none of its windows enters or leaves: what is on its way ends as the row begins, and one that opens or closes meanwhile does so at once, with the reason told.
   - A new check step, row_windows, does the same in two compositors, with and without the animation, in both orders, and compares their pictures. It has not run yet, and the merge has not been compiled: seven faults are ready to be put in with it.
+- 2026-12-27T07:45Z The desktop's whole workflow on 4958b75a7 is green on both processor types, 12 of 12 jobs (run 52074584605).
+  - Pushed 8ad6416a0: the desktops that move, the row under the fingers and what the pointer takes along (kit/joint-39-2, 3f88c8730) are merged, with the rule for the two together and its check, row_windows. A hosted job builds it now and runs the checks near it, the unit tests, the lint and seven faults.
+- 2026-12-27T07:49Z The merge with the moving desktops is read by the coordinator: right. While a screen's desktops move, no window of it enters or leaves, and the check covers both orders, the keys, the fingers, a window taken along and a second screen. Its first job did not compile (one name defined twice after the merge); its author repairs it. It lands first in the fortieth version.
+- 2026-12-27T07:49Z The coordinator has read 8ad6416a0: the rule with the moving row is right, nothing to change.
+  - 8ad6416a0 did not compile (a function's name was there twice after the merge); repaired in e244f1b7d. The hosted job with row_windows and its seven faults runs on that one.
+  - 91f5543d0 (the row's corrected first-picture rule) is merged locally and is pushed when that job has ended. Then the whole workflow, on both processor types.
