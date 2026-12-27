@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:54Z
+updated: 2026-12-27T10:03Z
 parent: T118
 ---
 
@@ -100,6 +100,11 @@ Check which background jobs still serve current work when memory pressure delays
   - The swap write counter was unchanged from 09:38:54 to 09:40:35. The jobs were already running when OS reduced the limit. Compare later jobs before attributing the change to the limit.
 - 2026-12-27T09:54Z From 09:49:28 to 09:54:01 UTC the Mac reported normal pressure at each check and its swap-out count stayed flat. Both pairs of Apps watches were live after the two Preview workers retired theirs.
   - OS confirmed the new T1980 guest is running a test and has an owner to stop it on completion. Its log was advancing. OS will check again in half an hour. I left it running.
+- 2026-12-27T10:02Z The Mac wrote 4.01 GiB to swap between 09:54:20 and 09:58:41 UTC. The Mac coordinator confirmed its image build ended at 09:58:35 and the disk rehearsal queued behind the new OS test. The two readings cannot isolate the cause.
+  - I saw the test guest exit and the rehearsal start in its place. Only one guest was present at each reading during the handoff. I left the active work running.
+- 2026-12-27T10:03Z More precisely, I counted at most one guest. The 10:02:24 and 10:02:26 samples had none between the OS test and the Mac rehearsal. The swap-out counter was unchanged at the handoff.
+- 2026-12-27T10:03Z All 91 samples from 10:00:37 to 10:03:42 UTC showed normal pressure. During those 185 seconds the Mac wrote 3.25 MiB to swap and swap use fell by about 245 MiB. Only one test VM was present at a time.
+  - The earlier 4.01 GiB of writes fell outside that sampling window. Separating jobs limits overlap. It does not establish what the image build needs by itself.
 
 ## Result
 
