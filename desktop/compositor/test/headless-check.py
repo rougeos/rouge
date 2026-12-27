@@ -29037,12 +29037,13 @@ def popup_exit(renderer, target, work):
         p("popup-destroy")
 
         # Opened from the finished one, with a grab asked before it has read a popup_done.
-        menu()
+        first = menu()
         p("popup-finish")
         r = p("submenu 80 60 aa2222 grab last")
         n = done()
-        check(r.startswith("ok done") and n >= 0 and p("kfocus") == "kfocus main",
-              f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {r}, popup_done {n} (finish from finished)")
+        on = p("kfocus")
+        check(r.startswith("ok done") and n >= 0 and on == "kfocus main",
+              f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {first}, {r}, popup_done {n}, {on}, {grabs()}, {key()} (finish from finished)")
         p("submenu-destroy")
         p("popup-destroy")
 
