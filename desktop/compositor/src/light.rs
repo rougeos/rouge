@@ -76,6 +76,15 @@ pub fn dark(card: &DrmDeviceFd, connector: connector::Handle, crtc: crtc::Handle
     card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req).map_err(|e| format!("a screen that went cannot be switched off: {e}"))
 }
 
+/// The CRTC stops or starts scanning out, and keeps its mode, its connector and its planes: the
+/// screen goes dark and comes back with no mode set anew by us, on the picture it had. Returns
+/// once it has, so after the flip in flight.
+pub fn active(card: &DrmDeviceFd, crtc: crtc::Handle, on: bool) -> Result<(), String> {
+    let mut req = AtomicModeReq::new();
+    req.add_property(crtc, named(card, crtc, c"ACTIVE")?, property::Value::Boolean(on));
+    card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req).map_err(|e| e.to_string())
+}
+
 /// Every plane on the CRTC but `kept`.
 fn planes_off(card: &DrmDeviceFd, req: &mut AtomicModeReq, crtc: crtc::Handle, kept: Option<plane::Handle>) -> Result<(), String> {
     use property::Value;

@@ -572,6 +572,10 @@ pub struct Udev {
     /// The thread at work, if any. While there is one, no connector or property
     /// is read here: the kernel would have us wait for it.
     worker: Option<Work>,
+    /// The screens held off by `probe_screens_off`, and the timer that lights
+    /// them: their CRTCs, each with its connector's name. Nothing is drawn on
+    /// any screen meanwhile.
+    probe: Option<(Vec<(crtc::Handle, String)>, RegistrationToken)>,
     /// Where it says how it ended.
     done: Sender<Result<(), String>>,
     /// Connectors whose screen could not be set up or lit: left dark until a
@@ -980,6 +984,18 @@ impl Flip {
     }
 }
 
+/// `light::active`, timed and said in the log.
+fn set_active(card: &DrmDeviceFd, crtc: crtc::Handle, connector: &str, on: bool) -> serde_json::Value {
+    let t = Instant::now();
+    let done = crate::light::active(card, crtc, on);
+    let (word, ms) = (if on { "lit" } else { "dark" }, t.elapsed().as_millis() as u64);
+    match &done {
+        Ok(()) => tracing::info!(connector, ms, "{word}"),
+        Err(e) => tracing::warn!(connector, ms, "the screen is not {word}: {e}"),
+    }
+    serde_json::json!({"connector": connector, "ms": ms, "error": done.err()})
+}
+
 /// A mode as `WxH@Hz`, for the log.
 fn mode_name(m: &smithay::reexports::drm::control::Mode) -> String {
     let (w, h) = m.size();
@@ -1372,6 +1388,7 @@ impl UdevOpen {
             card: card_of,
             heads: vec![Head::new(ScreenId::FIRST, screen, &main)],
             is_waiting: own,
+            probe: None,
             late: Vec::new(),
             going: Vec::new(),
             worker: None,
@@ -1790,8 +1807,9 @@ impl Comp {
 
     pub fn render_udev(&mut self, screen: ScreenId) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        if !u.active {
-            // The session's return draws it.
+        if !u.active || u.probe.is_some() {
+            // The session's return draws it, or the screens' own (no frame can
+            // be flipped on one that is off).
             return;
         }
         if u.head(screen).is_none_or(|h| !h.screen.is_set_up()) {
@@ -2186,6 +2204,11 @@ impl Comp {
                 u.active = false;
                 u.input = false;
                 u.resume_tries = 0;
+                // Whoever takes the console sets its own mode, and ours is set
+                // whole at the return.
+                if let Some((_, t)) = u.probe.take() {
+                    self.handle.remove(t);
+                }
                 if let Some(t) = u.resume_timer.take() {
                     self.handle.remove(t);
                 }
@@ -2588,6 +2611,44 @@ fn of_the_person(event: &InputEvent<LibinputInputBackend>) -> bool {
 }
 
 impl Comp {
+    /// A trial for a real card (T2205), by the control socket alone: every
+    /// screen off for `seconds` (1 to 30) with its place on the card kept
+    /// (`light::active`), then on again by itself. What it says is how each
+    /// screen took the word, and how long the card held us.
+    pub fn probe_screens_off(&mut self, seconds: u64) -> serde_json::Value {
+        let no = |why: &str| serde_json::json!({"ok": false, "error": why});
+        if !(1..=30).contains(&seconds) {
+            return no("seconds is 1 to 30");
+        }
+        let Backend::Udev(u) = &mut self.backend else { return no("no card: a headless run") };
+        if !u.active || u.worker.is_some() || u.probe.is_some() {
+            return no("behind another session, or the screens are being read, set or off: ask again");
+        }
+        let card = on_manager!(&u.card, |m| m.device().device_fd().clone());
+        let screens: Vec<_> = u.heads.iter().filter(|h| h.screen.is_set_up()).map(|h| (h.found.crtc, h.connector_name.clone())).collect();
+        let timer = Timer::from_duration(Duration::from_secs(seconds));
+        let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.probe_screens_on();
+            TimeoutAction::Drop
+        }) else {
+            return no("no timer to light them again");
+        };
+        let said: Vec<_> = screens.iter().map(|(crtc, name)| set_active(&card, *crtc, name, false)).collect();
+        u.probe = Some((screens, token));
+        serde_json::json!({"ok": true, "screens": said, "seconds": seconds})
+    }
+
+    fn probe_screens_on(&mut self) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let Some((screens, _)) = u.probe.take() else { return };
+        let card = on_manager!(&u.card, |m| m.device().device_fd().clone());
+        for (crtc, name) in &screens {
+            set_active(&card, *crtc, name, true);
+        }
+        u.redraw_all();
+        self.schedule_redraw();
+    }
+
     /// The touchpads' settings changed now (the control socket's
     /// `set_touchpad`), applied to every touchpad there is.
     pub fn set_touchpad(&mut self, settings: crate::touchpad::Settings) {

@@ -2,7 +2,7 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale`, `set_scrolling`, `set_touchpad`, `set_grips`,
+//! except `screen_off_probe`, `set_scale`, `set_scrolling`, `set_touchpad`, `set_grips`,
 //! `set_alignment` and `set_desktop_corners` (development tools: the
 //! display's scale, the finger's scrolling, the touchpads, where a window
 //! resizes, how a dragged window resists where it lines up and the
@@ -31,6 +31,10 @@
 //!                       its properties, its CRTC's and primary plane's,
 //!                       and its EDID's colour (display_props.rs); read
 //!                       only; headless, none and why
+//!   {"cmd":"screen_off_probe","seconds":10}  every screen off for so long
+//!                       (1 to 30), its CRTC's ACTIVE alone at 0, then on
+//!                       by itself; says each screen's error if any and the
+//!                       time the card held us. The log says "dark" and "lit"
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
 //!   {"cmd":"touchpad"} the touchpads' settings (touchpad.rs), the defaults,
@@ -294,6 +298,9 @@ enum Request {
     LockState,
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
+    /// A trial for a real card (T2205): the screens off, keeping their place,
+    /// for `seconds` (1 to 30), then on by themselves.
+    ScreenOffProbe { seconds: u64 },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -1019,6 +1026,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
+        Request::ScreenOffProbe { seconds } => state.probe_screens_off(seconds),
         // Where the tool may open it, it needs no other way to be opened.
         Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
