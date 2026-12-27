@@ -3,6 +3,7 @@
 export const strings = {
   appName: "Settings",
   areas: "Areas",
+  parts: (area: string) => `Parts of ${area}`,
   search: "Search",
   searchPlaceholder: "Search settings",
   back: "Back",
@@ -45,7 +46,6 @@ export const strings = {
   builtInKeyboard: "built-in keyboard",
   // You and people.
   changePicture: "Edit…",
-  addPerson: "Add Person…",
   // Accounts.
   fills: (apps: string) => `Fills ${apps}`,
   // Backup.

@@ -7,7 +7,7 @@
 //
 // What is fake: every value is a made-up starting value; nothing reads or writes the system.
 import type { Icon } from "@rouge-kit/icons";
-import { bell, bot, globe, image, info, layoutGrid, moon, network, panelBottom, rotateCcw, user, users, volume2, wifi } from "@rouge-kit/icons";
+import { bell, bot, chartColumn, globe, image, info, layoutGrid, moon, mouse, network, panelBottom, rotateCcw, user, users, volume2, wifi } from "@rouge-kit/icons";
 import {
   accessibilityGlyph, accountsGlyph, appearanceGlyph, backupGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph,
   powerGlyph, printerGlyph, trackpadGlyph, updateGlyph,
@@ -19,8 +19,8 @@ import {
 
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
-  | "keyboard" | "trackpad" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "sleep" | "storage" | "reset" | "accessibility" | "about";
+  | "keyboard" | "trackpad" | "mouse" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
+  | "battery" | "usage" | "sleep" | "storage" | "reset" | "accessibility" | "about";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -51,8 +51,6 @@ export interface Setting {
 export interface SettingGroup {
   readonly title?: string;
   readonly footnote?: string;
-  /** The setting the footnote is about, where it is about one: it goes when that one is not shown. */
-  readonly footnoteFor?: string;
   readonly items: readonly Setting[];
 }
 
@@ -85,25 +83,26 @@ const custom: Control = { kind: "custom" };
 
 export const THINGS: readonly Thing[] = [
   {
-    id: "wifi", title: "Wi-Fi", icon: wifi, hue: "blue", summary: "Home Network", essentials: 1, also: ["wireless", "internet", "wlan"],
+    id: "wifi", title: "Wi-Fi", icon: wifi, hue: "blue", summary: "Home Network", essentials: 2, also: ["wireless", "internet", "wlan"],
     groups: [
       { items: [
         { id: "wifi.on", title: "Wi-Fi", control: on(), also: ["turn off wifi", "airplane"] },
-        { id: "wifi.networks", title: "Networks", control: custom, also: ["connect to wifi", "join network", "hotspot", "no internet"] },
+        { id: "wifi.known", title: "Known Networks", control: link("6"), also: ["forget network", "saved networks"] },
       ] },
-      { items: [
-        { id: "wifi.known", title: "Known Networks", control: link("6"), also: ["forget network", "saved networks", "wifi password", "show password"] },
-        { id: "wifi.ask", title: "Ask to Join New Networks", control: off() },
+      { title: "Networks in Range", items: [
+        { id: "wifi.networks", title: "Networks", control: custom, also: ["connect to wifi", "join network", "hotspot", "no internet", "wifi password"] },
       ] },
     ],
   },
   {
-    id: "bluetooth", title: "Bluetooth", icon: bluetoothGlyph, hue: "blue", summary: "2 connected", essentials: 1, also: ["devices"],
+    id: "bluetooth", title: "Bluetooth", icon: bluetoothGlyph, hue: "blue", summary: "2 connected", essentials: 2, also: ["devices"],
     groups: [
       { items: [
         { id: "bt.on", title: "Bluetooth", control: on() },
-        { id: "bt.devices", title: "Devices", control: custom, also: ["headphones", "earbuds", "speaker", "connected devices", "disconnect"] },
         { id: "bt.pair", title: "Pair a New Device", control: button("Pair…"), also: ["pair headphones", "add device", "connect headphones", "game controller"] },
+      ] },
+      { title: "Your Devices", items: [
+        { id: "bt.devices", title: "Devices", control: custom, also: ["headphones", "earbuds", "speaker", "connected devices", "disconnect"] },
       ] },
     ],
   },
@@ -125,11 +124,13 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "printers", title: "Printers", icon: printerGlyph, hue: "graphite", summary: "Office Printer", essentials: 1, also: ["scanner", "print"],
+    id: "printers", title: "Printers", icon: printerGlyph, hue: "graphite", summary: "Office Printer", essentials: 2, also: ["scanner", "print"],
     groups: [
       { items: [
-        { id: "printers.list", title: "Printers", control: custom, also: ["default printer"] },
         { id: "printers.add", title: "Add a Printer", control: button("Add…"), also: ["add printer", "add scanner", "install printer"] },
+      ] },
+      { title: "Your Printers", items: [
+        { id: "printers.list", title: "Printers", control: custom, also: ["default printer"] },
       ] },
     ],
   },
@@ -212,19 +213,19 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "notifications", title: "Notifications", icon: bell, hue: "red", summary: "Do Not Disturb off", essentials: 2, also: ["alerts", "banners"],
+    id: "notifications", title: "Notifications", icon: bell, hue: "red", summary: "Do Not Disturb off", essentials: 3, also: ["alerts", "banners"],
     groups: [
       { items: [
         { id: "notif.dnd", title: "Do Not Disturb", control: off(), also: ["silence", "quiet", "mute notifications", "focus", "dnd"] },
         { id: "notif.dndUntil", title: "Until", control: select("One Hour", ["One Hour", "This Evening", "Tomorrow Morning", "I Turn It Off"]) },
         { id: "notif.quietHours", title: "Quiet Hours", control: link("10:00 PM to 7:00 AM"), also: ["schedule", "night"] },
       ] },
-      { title: "Apps", footnote: "An app asks before it sends its first notification.", items: [
-        { id: "notif.apps", title: "Apps", control: custom, also: ["stop notifications", "app notifications", "turn off notifications", "too many notifications"] },
-      ] },
       { title: "Everywhere", items: [
         { id: "notif.previews", title: "Show Previews", control: select("When Unlocked", ["Always", "When Unlocked", "Never"]), also: ["hide message content"] },
         { id: "notif.lock", title: "On the Lock Screen", control: on() },
+      ] },
+      { title: "Apps", footnote: "An app asks before it sends its first notification.", items: [
+        { id: "notif.apps", title: "Apps", control: custom, also: ["stop notifications", "app notifications", "turn off notifications", "too many notifications"] },
       ] },
     ],
   },
@@ -249,23 +250,28 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "trackpad", title: "Trackpad & Mouse", icon: trackpadGlyph, hue: "silver", summary: "Tap to click on", essentials: 2, also: ["touchpad", "mouse", "pointer"],
+    id: "trackpad", title: "Trackpad", icon: trackpadGlyph, hue: "silver", summary: "Tap to click on", essentials: 1, also: ["touchpad", "pointer"],
     groups: [
-      { title: "Trackpad", items: [
+      { items: [
         { id: "tp.tap", title: "Tap to Click", control: on(), also: ["tap", "click without pressing"] },
         { id: "tp.scroll", title: "Scroll Direction", control: segments("Natural", ["Natural", "Reversed"]), also: ["invert scroll", "reverse scrolling", "natural scrolling", "scroll wrong way"] },
-        { id: "tp.speed", title: "Pointer Speed", control: slider(0.5, ["Slower", "Faster"]), also: ["mouse speed", "cursor speed", "tracking speed", "sensitivity"] },
+        { id: "tp.speed", title: "Pointer Speed", control: slider(0.5, ["Slower", "Faster"]), also: ["cursor speed", "tracking speed", "sensitivity"] },
       ] },
-      { title: "Mouse", items: [
-        { id: "mouse.speed", title: "Mouse Speed", control: slider(0.5, ["Slower", "Faster"]) },
-        { id: "mouse.scroll", title: "Mouse Scroll Direction", control: segments("Reversed", ["Natural", "Reversed"]) },
-      ] },
-      { title: "Trackpad Clicks and Gestures", items: [
+      { title: "Clicks and Gestures", items: [
         { id: "tp.secondary", title: "Right Click", control: select("Two-Finger Click", ["Two-Finger Click", "Bottom Right Corner"]), also: ["secondary click", "context menu"] },
         { id: "tp.drag", title: "Tap and Drag", control: off() },
         { id: "tp.typing", title: "Ignore While Typing", control: on(), also: ["palm rejection"] },
         { id: "tp.scrollSpeed", title: "Scroll Speed", control: slider(0.5, ["Slower", "Faster"]) },
         { id: "tp.gestures", title: "Gestures", control: link("4 on"), also: ["swipe", "pinch", "three fingers"] },
+      ] },
+    ],
+  },
+  {
+    id: "mouse", title: "Mouse", icon: mouse, hue: "silver", summary: "Scrolls the other way", essentials: 1, also: ["pointer"],
+    groups: [
+      { items: [
+        { id: "mouse.speed", title: "Pointer Speed", control: slider(0.5, ["Slower", "Faster"]), also: ["mouse speed", "cursor speed", "faster mouse", "sensitivity"] },
+        { id: "mouse.scroll", title: "Scroll Direction", control: segments("Reversed", ["Natural", "Reversed"]), also: ["mouse wheel", "invert scroll", "reverse scrolling"] },
       ] },
     ],
   },
@@ -290,7 +296,7 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "you", title: "You", icon: user, hue: "silver", summary: "Name, picture, password", essentials: 2, also: ["account", "profile", "me", "sign-in"],
+    id: "you", title: "You", icon: user, hue: "silver", summary: "Name, password, sync", essentials: 3, also: ["account", "profile", "me", "sign-in"],
     groups: [
       { items: [
         { id: "you.card", title: "Name and Picture", control: custom, also: ["name", "picture", "photo", "avatar", "profile"] },
@@ -301,26 +307,30 @@ export const THINGS: readonly Thing[] = [
         { id: "you.fingerprint", title: "Fingerprint", description: "Unlocks the lock screen. Signing in always takes your password.", control: link("1 finger"), also: ["touch id", "biometric"] },
         { id: "you.automatic", title: "Sign In Automatically", description: "Not offered: your folder is locked by your password, so it is asked for at every start.", control: infoValue("Not Available"), also: ["auto login", "skip password"] },
       ] },
-    ],
-  },
-  {
-    id: "people", title: "Other People", icon: users, hue: "silver", summary: "2 others", essentials: 1, also: ["users", "family"],
-    groups: [
-      { items: [
-        { id: "people.list", title: "People on This Computer", control: custom, also: ["users", "user accounts", "remove user"] },
-        { id: "people.add", title: "Add a Person", control: button("Add…"), also: ["add user", "family member", "new account", "child account"] },
-      ] },
-    ],
-  },
-  {
-    id: "accounts", title: "Online Accounts", icon: accountsGlyph, hue: "sky", summary: "Google, Mail", essentials: 1, also: ["internet accounts", "email"],
-    groups: [
-      { items: [
-        { id: "accounts.list", title: "Accounts", control: custom, also: ["google", "gmail", "icloud", "apple account", "exchange", "imap", "email account", "calendar account", "contacts"] },
-        { id: "accounts.add", title: "Add an Account", control: button("Add…"), also: ["add google account", "add email", "add mail account", "sign in to google"] },
-      ] },
       { title: "Sync", footnote: "Your passwords, notes and settings on all your computers, encrypted so that only they can read them.", items: [
         { id: "sync.on", title: "Sync Across Your Computers", control: on(), also: ["cloud", "sync"] },
+      ] },
+    ],
+  },
+  {
+    id: "people", title: "Other Users", icon: users, hue: "silver", summary: "2 others", essentials: 2, also: ["people", "family"],
+    groups: [
+      { items: [
+        { id: "people.add", title: "Add a User", control: button("Add…"), also: ["add person", "family member", "new account", "child account"] },
+      ] },
+      { title: "Users of This Computer", items: [
+        { id: "people.list", title: "Users", control: custom, also: ["people", "user accounts", "remove user"] },
+      ] },
+    ],
+  },
+  {
+    id: "accounts", title: "Internet Accounts", icon: accountsGlyph, hue: "sky", summary: "Google, Mail", essentials: 2, also: ["online accounts", "email"],
+    groups: [
+      { items: [
+        { id: "accounts.add", title: "Add an Account", control: button("Add…"), also: ["add google account", "add email", "add mail account", "sign in to google"] },
+      ] },
+      { title: "Your Accounts", items: [
+        { id: "accounts.list", title: "Accounts", control: custom, also: ["google", "gmail", "icloud", "apple account", "exchange", "imap", "email account", "calendar account", "contacts"] },
       ] },
     ],
   },
@@ -357,18 +367,8 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "apps", title: "Apps", icon: layoutGrid, hue: "indigo", summary: "24 apps", essentials: 2, also: ["applications", "programs", "software"],
+    id: "apps", title: "Apps", icon: layoutGrid, hue: "indigo", summary: "24 apps", essentials: 4, also: ["applications", "programs", "software"],
     groups: [
-      { items: [
-        { id: "apps.list", title: "Installed Apps", control: custom, also: ["uninstall", "remove app", "delete app", "app size", "installed"] },
-        { id: "app.camera", title: "Camera", control: off(), isDeeper: true, also: ["allow camera"] },
-        { id: "app.files", title: "Your Files", control: select("All Your Files", ["All Your Files", "Only What You Choose", "None"]), isDeeper: true, also: ["folder access", "allow folder", "file permission"] },
-        { id: "app.uninstall", title: "Uninstall", control: button("Uninstall…", true), isDeeper: true, also: ["uninstall app", "remove app"] },
-      ] },
-      { title: "Opening at Sign-In and in the Background", footnote: "Nothing runs unseen: an app that keeps running shows its icon in the menu bar.", items: [
-        { id: "apps.signIn", title: "Open at Sign-In", control: link("2 apps"), also: ["startup apps", "login items", "autostart", "launch at login", "slow startup"] },
-        { id: "apps.background", title: "Running in the Background", control: link("1 app"), also: ["background apps", "menu bar apps"] },
-      ] },
       { title: "Default Apps", items: [
         { id: "apps.browser", title: "Web Browser", control: select("Browser", ["Browser", "Firefox", "Chromium"]), also: ["default browser"] },
         { id: "apps.mail", title: "Mail", control: select("Mail", ["Mail", "Thunderbird"]), also: ["default mail app"] },
@@ -377,6 +377,16 @@ export const THINGS: readonly Thing[] = [
       { title: "Updates", items: [
         { id: "updates.apps", title: "Update Apps Automatically", description: "Includes the App Store. Open apps use the new version the next time they start.", control: on(), also: ["app updates", "app store updates", "auto update"] },
         { id: "updates.appsAway", title: "Update Apps While You’re Away", description: "Apps that come back exactly as you left them are updated while you are not using them.", control: on() },
+      ] },
+      { title: "Opening at Sign-In and in the Background", footnote: "Nothing runs unseen: an app that keeps running shows its icon in the menu bar.", items: [
+        { id: "apps.signIn", title: "Open at Sign-In", control: link("2 apps"), also: ["startup apps", "login items", "autostart", "launch at login", "slow startup"] },
+        { id: "apps.background", title: "Running in the Background", control: link("1 app"), also: ["background apps", "menu bar apps"] },
+      ] },
+      { title: "Installed Apps", items: [
+        { id: "apps.list", title: "Installed Apps", control: custom, also: ["uninstall", "remove app", "delete app", "app size", "installed"] },
+        { id: "app.camera", title: "Camera", control: off(), isDeeper: true, also: ["allow camera"] },
+        { id: "app.files", title: "Your Files", control: select("All Your Files", ["All Your Files", "Only What You Choose", "None"]), isDeeper: true, also: ["folder access", "allow folder", "file permission"] },
+        { id: "app.uninstall", title: "Uninstall", control: button("Uninstall…", true), isDeeper: true, also: ["uninstall app", "remove app"] },
       ] },
     ],
   },
@@ -415,21 +425,28 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "battery", title: "Battery", icon: powerGlyph, hue: "green", summary: "46%, about 4 hours", essentials: 3, also: ["power", "energy"],
+    id: "battery", title: "Battery", icon: powerGlyph, hue: "green", summary: "46%, about 4 hours", essentials: 2, also: ["power", "energy"],
     groups: [
       { items: [
         { id: "battery.status", title: "Battery", control: custom, needsBattery: true, also: ["battery life", "battery level", "fan", "hot", "cpu", "slow"] },
-        { id: "battery.history", title: "Battery Level Over Time", control: custom, needsBattery: true, also: ["battery graph", "battery history", "usage over time", "screen on time", "screen time", "charging history"] },
-        { id: "battery.lastSleep", title: "Last Sleep", control: custom, needsBattery: true, also: ["overnight", "lost overnight", "overnight drain", "used while asleep"] },
         { id: "battery.mode", title: "Power Mode", control: segments("Balanced", ["Saver", "Balanced", "Performance"]), also: ["low power", "battery saver", "performance mode", "fan noise"] },
         { id: "battery.percentage", title: "Show Percentage in the Menu Bar", control: off(), needsBattery: true, also: ["battery percentage"] },
       ] },
+      { title: "Health", items: [
+        { id: "battery.health", title: "Battery Health", control: custom, needsBattery: true, also: ["battery health", "cycle count", "cycles", "worn out", "capacity", "maximum capacity", "condition", "replace battery", "service battery"] },
+        { id: "battery.limit", title: "Limit Charging to 80%", description: "The battery lasts more years when it is not kept full.", control: off(), needsBattery: true, also: ["charge limit", "charging threshold", "optimized charging", "preserve battery", "80 percent"] },
+      ] },
+    ],
+  },
+  {
+    id: "usage", title: "Usage", icon: chartColumn, hue: "green", summary: "The last 24 hours and 10 days", essentials: 2, also: ["battery usage", "battery history"],
+    groups: [
+      { items: [
+        { id: "battery.history", title: "Battery Level Over Time", control: custom, needsBattery: true, also: ["battery graph", "battery history", "usage over time", "screen on time", "screen time", "charging history"] },
+        { id: "battery.lastSleep", title: "Last Sleep", control: custom, needsBattery: true, also: ["overnight", "lost overnight", "overnight drain", "used while asleep"] },
+      ] },
       { title: "What Used the Battery", footnote: "Estimates, from the time each app used the processor and the screen. What cannot be given to one app is counted as the system's.", items: [
         { id: "battery.usage", title: "Battery Usage", control: custom, needsBattery: true, also: ["battery usage", "drain", "drained", "draining", "drains battery", "what uses battery", "this afternoon", "energy use", "power hungry"] },
-      ] },
-      { title: "Health", footnote: "Shown where the battery reports it.", footnoteFor: "battery.health", items: [
-        { id: "battery.health", title: "Battery Health", control: custom, needsBattery: true, also: ["battery health", "cycle count", "cycles", "worn out", "capacity", "maximum capacity", "condition", "replace battery", "service battery"] },
-        { id: "battery.limit", title: "Limit Charging to 80%", description: "The battery lasts more years when it is not kept full. Where the hardware supports it.", control: off(), needsBattery: true, also: ["charge limit", "charging threshold", "optimized charging", "preserve battery", "80 percent"] },
       ] },
     ],
   },

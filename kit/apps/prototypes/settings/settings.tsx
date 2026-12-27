@@ -12,23 +12,23 @@
 // What is fake: every value starts from the catalog and lives in memory; the system's state is
 // a made-up laptop (useSystem.ts); rows that go to a page not drawn yet (a network's details,
 // keyboard shortcuts, learned words) do nothing; nothing is applied to the system.
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft } from "@rouge-kit/icons";
-import { barMetrics, Row, IconButton, SearchField, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { barMetrics, Row, IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
-import { areasOf, contentsOf, STRUCTURES, type Area, type StructureId } from "./structures.ts";
+import { areasOf, contentsOf, partsOf, STRUCTURES, type Area, type Block, type PageLayout, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
 import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
-import { isShown, summaryOf } from "./shown.ts";
+import { hasShown, isShown, summaryOf, titleOf } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import { AppPage } from "./appPage.tsx";
-import { AccountRow } from "./accountRow.tsx";
 import { AreaRow } from "./areaRow.tsx";
 import { HomePage } from "./homePage.tsx";
+import { PartRow } from "./partRow.tsx";
 import { RoomPage } from "./roomPage.tsx";
 import { SearchResults } from "./searchResults.tsx";
 import { strings } from "./strings.ts";
@@ -40,7 +40,7 @@ import { strings } from "./strings.ts";
 interface Place {
   /** The area shown; none for the home page. */
   readonly area: string | undefined;
-  /** A thing opened from the area, a step further in. */
+  /** The part of the area shown, or a thing opened from it, a step further in. */
   readonly thing?: ThingId;
   /** An app's page, opened from the list of apps. */
   readonly app?: string;
@@ -52,6 +52,8 @@ interface Place {
 
 export interface SettingsProps {
   readonly structure: StructureId;
+  /** How an area of several parts shows them; the structure's own way when left out. */
+  readonly layout?: PageLayout;
   readonly initialPlace?: Place;
   readonly initialQuery?: string;
   readonly initialMark?: string;
@@ -150,6 +152,17 @@ const HeaderTitle = tiwi.text`
   inactive:text-tertiary
 `;
 
+// The area's parts, one shown at a time: in the middle under the page's name, and still while the
+// page scrolls, so that the way to the others is always in sight.
+const Tabs = tiwi(Row)`
+  justify-center
+  shrink-0
+  w-full
+  px-6
+  pt-2
+  pb-3
+`;
+
 const PageScroll = tiwi.scroll`
   grow
   min-h-0
@@ -173,14 +186,17 @@ const HomeSearch = tiwi.view`
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: structureId, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = STRUCTURES[structureId];
+  const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
   // "no battery" does this: a battery that cannot be read just now keeps its room and its name.
   const system = useSystem();
   const battery = useBatteryStatus();
   const hasBattery = battery.status !== "noBattery";
-  const named = (a: Area): Area => hasBattery || a.withoutBattery == null ? a : { ...a, ...a.withoutBattery };
+  const named = (a: Area): Area => ({
+    ...a, ...(hasBattery ? undefined : a.withoutBattery), blocks: a.blocks.filter((b) => b.show === "link" || hasShown(thingOf(b.thing), battery, system)),
+  });
   const areas = areasOf(structure).map(named);
   const isHome = structure.nav === "home";
   const { values, setValue } = useSettingValues(initialValues);
@@ -205,6 +221,14 @@ export const Settings: FC<SettingsProps> = props => {
     }
   }, []);
 
+  const area: Area | undefined = areas.find((a) => a.id === place.area);
+  // An area of several parts shows one at a time, unless it is one page: the one chosen, or the
+  // first (as rows, none until one is gone into).
+  const isSplit = (a: Area) => layout !== "page" && partsOf(a).length > 1;
+  const parts = area != null && isSplit(area) ? partsOf(area) : [];
+  const part = parts.find((b) => b.thing === place.thing) ?? (place.thing == null && layout !== "rows" ? parts[0] : undefined);
+  const isInside = place.app == null && place.thing != null && (part == null || layout === "rows");
+
   const go = (to: Place) => {
     setHistory((h) => [...h, place]);
     setPlace(to);
@@ -214,18 +238,25 @@ export const Settings: FC<SettingsProps> = props => {
   const back = () => {
     const last = history[history.length - 1];
     setHistory((h) => h.slice(0, -1));
-    setPlace(last ?? (place.app != null ? { area: place.area, thing: place.thing } : place.thing != null ? { area: place.area } : { area: undefined }));
+    setPlace(last ?? (place.app != null ? { area: place.area, thing: place.thing } : isInside ? { area: place.area } : { area: undefined }));
     setMark(undefined);
   };
 
-  // Where a setting is in this structure, in words: the area, then the thing when it is a step in.
+  // Where a setting is in this structure, in the words a person sees there: the area, then its tab
+  // (or its row), or the thing's name when it is a step further in.
   const whereOf = (id: string) => {
     const at = homeOf(structure, id);
     const { thing } = placedOf(id);
     if (!at) {
       return thing.title;
     }
-    return at.area.title === thing.title ? at.area.title : `${at.area.title} › ${thing.title}`;
+    const holder = areas.find((a) => a.id === at.area.id) ?? at.area;
+    const block = partsOf(holder).find((b) => b.thing === thing.id);
+    if (block != null && layout !== "page" && !isSplit(holder)) {
+      return holder.title;
+    }
+    const inside = block != null && isSplit(holder) ? tabOf(block) : thing.title;
+    return inside === holder.title ? holder.title : `${holder.title} › ${inside}`;
   };
 
   const open = (id: string) => {
@@ -234,14 +265,15 @@ export const Settings: FC<SettingsProps> = props => {
     if (!at) {
       return;
     }
-    const block = at.area.blocks.find((b) => b.thing === thing.id);
-    const isInside = block?.show === "link" || (block?.show === "essentials" && group >= thing.essentials);
+    const holder = areas.find((a) => a.id === at.area.id) ?? at.area;
+    const block = holder.blocks.find((b) => b.thing === thing.id);
+    const isFurther = block?.show === "link" || isSplit(holder) || (layout === "page" && block?.show === "essentials" && group >= thing.essentials);
     setQuery("");
     setMark(id);
     if (setting.isDeeper) {
       go({ area: at.area.id, thing: "apps", app: "calls" });
     } else {
-      go({ area: at.area.id, thing: isInside ? thing.id : undefined });
+      go({ area: at.area.id, thing: isFurther ? thing.id : undefined });
     }
   };
 
@@ -249,7 +281,8 @@ export const Settings: FC<SettingsProps> = props => {
     const holder = areas.find((a) => a.blocks.some((b) => b.thing === id && b.show !== "link")) ?? areas.find((a) => a.blocks.some((b) => b.thing === id));
     setQuery("");
     setMark(undefined);
-    go({ area: holder?.id ?? place.area, thing: holder?.blocks.some((b) => b.thing === id && b.show === "full") ? undefined : (id as ThingId) });
+    const isWholeThere = holder != null && !isSplit(holder) && holder.blocks.some((b) => b.thing === id && b.show === "full");
+    go({ area: holder?.id ?? place.area, thing: isWholeThere ? undefined : (id as ThingId) });
   };
 
   const openArea = (id: string) => {
@@ -273,12 +306,27 @@ export const Settings: FC<SettingsProps> = props => {
     }
   };
 
-  const area: Area | undefined = areas.find((a) => a.id === place.area);
-  // A thing opened from a room is drawn as an area of that one thing.
-  const page: Area | undefined = place.thing != null
-    ? { id: place.thing, title: thingOf(place.thing).title, icon: thingOf(place.thing).icon, hue: thingOf(place.thing).hue, blocks: [{ thing: place.thing, show: "full" }] }
-    : area;
-  const hasBack = place.thing != null || place.app != null || (isHome && place.area != null);
+  const tabOf = (b: Block) => b.tab ?? titleOf(b, battery);
+  // Every page is drawn as an area: a part alone (the area's links are with the first), a thing
+  // opened from another, the parts as rows, or the area as it is.
+  const pageOf = (a: Area): Area => {
+    if (part != null) {
+      const links = part === parts[0] ? a.blocks.filter((b) => b.show === "link") : [];
+      return { ...a, id: part.thing, title: layout === "tabs" ? a.title : titleOf(part, battery), blocks: [{ ...part, show: "full" }, ...links] };
+    }
+    if (place.thing != null) {
+      const { id, title, icon, hue } = thingOf(place.thing);
+      return { id, title, icon, hue, blocks: [{ thing: id, show: "full" }] };
+    }
+    return parts.length > 0 ? { ...a, blocks: a.blocks.map((b) => ({ ...b, show: "link" })) } : a;
+  };
+  const page = area != null ? pageOf(area) : undefined;
+  const hasBack = place.app != null || isInside || (isHome && place.area != null);
+  // Going from one part to another is no step to come back from.
+  const showPart = (thing: ThingId) => {
+    setMark(undefined);
+    setPlace({ area: place.area, thing });
+  };
 
   const backButton = hasBack ? <IconButton icon={chevronLeft} label={strings.back} testID={`${testID}-back`} onPress={back} /> : null;
   const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (page?.title ?? strings.appName);
@@ -312,6 +360,12 @@ export const Settings: FC<SettingsProps> = props => {
     <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => go({ area: id })} />
   );
 
+  const tabs = layout === "tabs" && part != null && place.app == null && !isSearching ? (
+    <Tabs role="none">
+      <SegmentedControl label={strings.parts(area?.title ?? "")} options={parts.map((b) => ({ value: b.thing, label: tabOf(b) }))} value={part.thing} testID={`${testID}-tabs`} onChange={showPart} />
+    </Tabs>
+  ) : null;
+
   return (
     <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout="unified" testID={testID}>
       <Body role="none">
@@ -323,10 +377,17 @@ export const Settings: FC<SettingsProps> = props => {
                 {structure.groups.map((group, gi) => (
                   <Group key={gi} role="none" $spaced={gi > 0}>
                     {group.areas.map((a) => {
-                      const row = { isSelected: !isSearching && a.id === place.area, testID: `${testID}-area-${a.id}`, onPress: () => openArea(a.id) };
-                      return a.isOwnAccount
-                        ? <AccountRow key={a.id} name={system.userName} initials={system.userInitials} title={a.title} isSelected={row.isSelected} testID={row.testID} onPress={row.onPress} />
-                        : <AreaRow key={a.id} area={named(a)} contents={structure.showsContents ? contentsOf(named(a)) : undefined} isSelected={row.isSelected} testID={row.testID} onPress={row.onPress} />;
+                      const isOpen = !isSearching && a.id === place.area;
+                      const partRows = isOpen && layout === "sidebar" ? parts : [];
+                      return (
+                        <Fragment key={a.id}>
+                          <AreaRow area={named(a)} contents={structure.showsContents ? contentsOf(named(a)) : undefined} initials={a.isOwnAccount ? system.userInitials : undefined}
+                            isSelected={isOpen && partRows.length === 0} testID={`${testID}-area-${a.id}`} onPress={() => openArea(a.id)} />
+                          {partRows.map((b) => (
+                            <PartRow key={b.thing} title={tabOf(b)} isSelected={b === part} testID={`${testID}-part-${b.thing}`} onPress={() => showPart(b.thing)} />
+                          ))}
+                        </Fragment>
+                      );
                     })}
                   </Group>
                 ))}
@@ -337,6 +398,7 @@ export const Settings: FC<SettingsProps> = props => {
         {isHome ? (
           <WindowContent isAlone testID={`${testID}-content`}>
             {place.area == null || isSearching ? <HomeSearch role="none">{search}</HomeSearch> : null}
+            {tabs}
             <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
               <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
             </Keys>
@@ -348,6 +410,7 @@ export const Settings: FC<SettingsProps> = props => {
                 {backButton}
                 <HeaderTitle role="heading" testID={`${testID}-header-title`}>{title}</HeaderTitle>
               </Header>
+              {tabs}
               <Keys role="none" focusable keys={KEYS} onKeyDown={onKey}>
                 <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
               </Keys>

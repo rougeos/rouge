@@ -1,13 +1,14 @@
 // The Settings prototype on the canvas (T372): the three candidate organizations and the
-// reference, each a whole window with the test's verdict under it; search; the area icons; and the first screens in the leading organization. The design is
-// in AREAS.md beside this file.
+// reference, each a whole window with the test's verdict under it; four ways to show an area of
+// several parts; search; the area icons; and the first screens in the leading organization. The
+// design is in AREAS.md beside this file.
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon, Section } from "@rouge-kit/components";
 import type { FC } from "react";
-import { SETTINGS, THINGS, type Hue } from "./catalog.ts";
-import { STRUCTURES, type StructureId } from "./structures.ts";
+import { SETTINGS, THINGS, type Hue, type ThingId } from "./catalog.ts";
+import { STRUCTURES, type PageLayout, type StructureId } from "./structures.ts";
 import { verdictOf } from "./test-list.ts";
 import { LAPTOP_BATTERY, useBatteryStatus } from "./useBatteryStatus.ts";
 import { COMPUTER, useSystem, type AppUpdatesState } from "./useSystem.ts";
@@ -62,6 +63,14 @@ const Labelled = tiwi.view`
   gap-1.5
 `;
 
+const Grid = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-12
+  w-[1808px]
+`;
+
 const States = tiwi.view`
   flex
   flex-col
@@ -83,6 +92,7 @@ const Note = tiwi.text`
   ${{
     width: {
       window: "w-[980px]",
+      half: "w-[880px]",
       apart: "w-[1856px]",
       icons: "w-[900px]",
     },
@@ -159,8 +169,37 @@ const Candidate: FC<{ readonly id: StructureId; readonly note: string }> = props
 const SIZE: [number, number] = [1028, 840];
 const OPTIONS = { group: GROUP, size: SIZE, padding: 24, background: "sunken" } as const;
 
+// The owner on iteration 7: "I'm not yet convinced that having the different sections on top of each
+// other in the same page that scroll is the way to do. Propose other options side by side (maybe
+// tabs)." The same areas and the same settings, four ways.
+const LAYOUTS: readonly { readonly layout: PageLayout; readonly caption: string; readonly note: string }[] = [
+  { layout: "tabs", caption: "A. Tabs (the lead: every other page here uses it)", note: "One part at a time, the others always in sight above it. Each page is short, has one size of title, and can end in a list. The first tab is the one people open the area for." },
+  { layout: "page", caption: "B. One page, with bigger titles", note: "Everything is there by scrolling, and nothing says what is below. It needs two sizes of titles, and a list without an end can come before other sections (Wi-Fi's networks, before Other Connections)." },
+  { layout: "sidebar", caption: "C. In the sidebar, under the area", note: "The open area's parts are rows under it: one list to look in. The rows below move down when an area opens, and up when it closes." },
+  { layout: "rows", caption: "D. Rows that go in", note: "The area is a short list of its parts, each with how it stands now, and Back returns. The calmest first look, and one more press for everything in it." },
+];
+
+const layoutText = (layout: PageLayout) => {
+  const v = verdictOf(STRUCTURES.rooms, layout);
+  return `Of the ${v.count} things people open Settings for, ${v.withinOne} are one press away; ${v.steps} presses for all of them.`;
+};
+
+export const Layouts = entry("Settings: tabs, and three other ways (compare)", () => (
+  <Page>
+    <Grid>
+      {LAYOUTS.map(({ layout, caption, note }) => (
+        <Labelled key={layout}><Caption>{caption}</Caption>
+          <Settings structure="rooms" layout={layout} initialPlace={{ area: "look" }} width={880} height={540} testID={`settings-layout-${layout}`} />
+          <Note $width="half">{`${note} ${layoutText(layout)}`}</Note>
+        </Labelled>
+      ))}
+    </Grid>
+    <Note $width="apart">{`Each window is live: open Network, Battery, System & Updates or Your Account in each, and search in any of them. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1856, 1340], padding: 24, background: "sunken" });
+
 export const Rooms = entry("Settings: one subject an area", () => (
-  <Candidate id="rooms" note="Leading candidate. Your own account first, then seventeen areas, one subject each, named with one word wherever one says it all. An area shows its settings on one page wherever they fit. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
+  <Candidate id="rooms" note="Leading candidate. Your own account first, then sixteen areas, one subject each, named with one word wherever one says it all. An area of several parts has a tab for each. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
 ), OPTIONS);
 
 export const Home = entry("Settings: home first", () => (
@@ -206,17 +245,17 @@ const screen = (title: string, area: string, note: string, fakes?: readonly Fake
   </Page>
 ), OPTIONS);
 
-export const YourAccount = screen("Your Account", "you", "You: your name and picture, your password, and how you sign in. The sidebar's first row, as on a Mac.");
-export const Accounts = screen("Accounts", "accounts", "The online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
-export const Network = screen("Network", "network", "Every way onto a network on one page: Wi-Fi and the networks in range, the known ones, VPN and private networks, shared folders, the cable and the proxy.");
-export const Devices = screen("Devices", "devices", "What is paired with or plugged into this computer, each with its one way to add another.");
+export const YourAccount = screen("Your Account", "you", "You: your name and picture, your password, how you sign in, and sync; then the internet accounts that fill Mail, Calendar and Contacts, on their own tab. In the sidebar it is a row like the others, with your picture where the icon is.");
+export const OtherUsers = screen("Other Users", "people", "The other people who use this computer: adding one, then everyone.");
+export const Network = screen("Network", "network", "Wi-Fi first: the switch, the known networks, then the networks in range, last because the list has no end. The cable, VPN, private networks and shared folders are on the second tab.");
+export const Devices = screen("Devices", "devices", "Bluetooth, then printers: adding one first, then the list.");
 export const Screen = screen("Screen", "screen", "The display itself: its size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); the text's size beside it; brightness, with one switch that lets the screen and the keyboard's light follow the room (T601), absent where the light cannot be read; warmer colors at night. Turning off is one row away, with sleep.");
-export const Appearance = screen("Appearance", "look", "How it looks: light or dark, the accent, the wallpaper, then the Dock, windows and screen corners. The text's size is one row away, on Screen.");
+export const Appearance = screen("Appearance", "look", "Light or dark, the accent, scroll bars; the wallpaper and the Dock with windows on their own tabs. The text's size is one row away, on Screen.");
 export const Sound = screen("Sound", "sound", "The volume and where sound goes first, then the microphone and the alerts.");
-export const Notifications = screen("Notifications", "notifications", "Do Not Disturb, then each app's notifications.");
-export const KeyboardMouse = screen("Keyboard & Mouse", "input", "The keyboard first, with the shortcut key (Command, Control, or by keyboard: T094) at its top; then the trackpad and the mouse, each with its own speed and scroll direction.");
+export const Notifications = screen("Notifications", "notifications", "Do Not Disturb, what every app follows, then each app: the list without an end is last.");
+export const KeyboardMouse = screen("Keyboard & Mouse", "input", "The keyboard first, with the shortcut key (Command, Control, or by keyboard: T094) at its top; the trackpad and the mouse each have a tab, with their own speed and scroll direction.");
 export const LanguageTime = screen("Language & Time", "language", "Language, region and time zone first; formats and the clock under them.");
-export const Apps = screen("Apps", "apps", "Each app, what opens at sign-in or runs in the background, the default apps, and updating apps by themselves.");
+export const Apps = screen("Apps", "apps", "The default apps, updating apps by themselves, what opens at sign-in or runs in the background; then every installed app, last because the list has no end.");
 export const Agents = screen("Agents", "agents", "What agents can reach, whether their changes wait for you, and their tools.");
 export const Privacy = screen("Privacy", "privacy", "What apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, the encryption of your files, saved passwords, and whether the system is as it was made. The password and the screen lock live in Your Account, one row away.");
 export const AppDetail = entry("Settings: an app's page", () => (
@@ -225,17 +264,45 @@ export const AppDetail = entry("Settings: an app's page", () => (
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
-export const SystemUpdates = screen("System & Updates", "updates", "The system: its update, going back to the previous version (D185), the channel; then this computer, its version and its name; starting over is one row away. Here with an update ready.", NEEDS_A_LOOK);
-export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, then the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup. Here with a backup that did not finish.", NEEDS_A_LOOK);
-export const Battery = screen("Battery", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what the last sleep used, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then turning the screen off and sleep, together.");
+export const SystemUpdates = screen("System & Updates", "updates", "The system's update, going back to the previous version (D185) and the channel; this computer, its version and its name; and starting over, which is only here. Here with an update ready.", NEEDS_A_LOOK);
+export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left; and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
+export const Battery = screen("Battery", "battery", "The battery now, the power mode, its health where the battery reports it, a charge limit where the hardware supports it; sleep; and on Usage its level over the last 24 hours or 10 days, the screen-on time, what the last sleep used, and what used it.");
 export const Accessibility = screen("Accessibility", "accessibility", "By what a person needs: seeing, hearing, moving. The text's size is one row away, on Screen.");
+
+// What is behind each area's other tabs, to be seen without pressing.
+const OTHER_TABS: readonly { readonly area: string; readonly thing: ThingId; readonly caption: string }[] = [
+  { area: "you", thing: "accounts", caption: "Your Account: Internet Accounts" },
+  { area: "network", thing: "network", caption: "Network: Other Connections" },
+  { area: "devices", thing: "printers", caption: "Devices: Printers" },
+  { area: "look", thing: "wallpaper", caption: "Appearance: Wallpaper" },
+  { area: "look", thing: "desktop", caption: "Appearance: Dock & Windows" },
+  { area: "input", thing: "trackpad", caption: "Keyboard & Mouse: Trackpad" },
+  { area: "input", thing: "mouse", caption: "Keyboard & Mouse: Mouse" },
+  { area: "battery", thing: "sleep", caption: "Battery: Sleep" },
+  { area: "storage", thing: "backup", caption: "Storage: Backup, here with one that did not finish" },
+  { area: "updates", thing: "about", caption: "System & Updates: About" },
+  { area: "updates", thing: "reset", caption: "System & Updates: Start Over" },
+];
+
+export const OtherTabs = entry("Settings: the other tabs", () => (
+  <Page>
+    <Grid>
+      {OTHER_TABS.map(({ area, thing, caption }) => (
+        <Labelled key={thing}><Caption>{caption}</Caption>
+          <Fakes fakes={NEEDS_A_LOOK}><Settings structure="rooms" initialPlace={{ area, thing }} width={880} height={600} testID={`settings-tab-${thing}`} /></Fakes>
+        </Labelled>
+      ))}
+    </Grid>
+    <Note $width="apart">{`The battery's Usage has its own entry. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1856, 4080], padding: 24, background: "sunken" });
 
 // The battery's room in every organization, and its states.
 const NOTHING_RECORDED = fake(useSystem, () => ({ ...COMPUTER, batteryRecord: undefined, batteryLastFull: undefined, batteryLastSleep: undefined, batteryWattHours: undefined }));
 const DESKTOP: readonly Fake[] = [fake(useBatteryStatus, () => ({ status: "noBattery" })), NOTHING_RECORDED];
 const W = 880;
 const H = 700;
-const TALL = 1320;
+const TALL = 900;
 
 export const BatteryEverywhere = entry("Settings: battery in each organization", () => (
   <Page>
@@ -255,10 +322,10 @@ export const BatteryStates = entry("Settings: battery: an afternoon, ten days, a
   <Page>
     <Apart>
       <Labelled><Caption>3 PM to 4 PM selected: what drained it this afternoon</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialValues={{ "battery.selected": 22 }} initialMark="battery.usage" width={W} height={TALL} testID="settings-battery-hour" />
+        <Settings structure="rooms" initialPlace={{ area: "battery", thing: "usage" }} initialValues={{ "battery.selected": 22 }} initialMark="battery.usage" width={W} height={TALL} testID="settings-battery-hour" />
       </Labelled>
       <Labelled><Caption>The last 10 days</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialValues={{ "battery.range": "days" }} width={W} height={TALL} testID="settings-battery-days" />
+        <Settings structure="rooms" initialPlace={{ area: "battery", thing: "usage" }} initialValues={{ "battery.range": "days" }} width={W} height={TALL} testID="settings-battery-days" />
       </Labelled>
     </Apart>
     <Labelled><Caption>A desktop, with no battery: the area is Power</Caption>
@@ -266,23 +333,23 @@ export const BatteryStates = entry("Settings: battery: an afternoon, ten days, a
     </Labelled>
     <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the area is named for what is left (Power), and the power mode and sleep stay. ${FAKE}`}</Note>
   </Page>
-), { group: GROUP, size: [1904, 2180], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1904, 1760], padding: 24, background: "sunken" });
 
 // What the computer cannot say (T498's battery controller, by its own states): one entry each,
 // over the same screen. The rule is one: a missing figure is a missing row, never a zero and
 // never an older value.
-const missing = (title: string, height: number, fakes: readonly Fake[], note: string) => entry(`Settings: ${title}`, () => (
+const missing = (title: string, height: number, fakes: readonly Fake[], note: string, thing?: ThingId) => entry(`Settings: ${title}`, () => (
   <Page>
-    <Fakes fakes={fakes}><Settings structure="rooms" initialPlace={{ area: "battery" }} height={height} testID="settings-missing" /></Fakes>
+    <Fakes fakes={fakes}><Settings structure="rooms" initialPlace={{ area: "battery", thing }} height={height} testID="settings-missing" /></Fakes>
     <Note $width="window">{`${note} ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1028, height + 160], padding: 24, background: "sunken" });
 
 export const BatteryNone = missing("battery missing: no battery", 680, DESKTOP,
   "A computer with no battery: nothing about the battery is there, not even an empty graph. The area is Power, with the power mode and sleep.");
-export const BatteryNoHistory = missing("battery missing: no history yet", 760, [NOTHING_RECORDED],
-  "The first day: the live level is shown, and one line in the graph's place says it fills as the computer is used. The list of what used the battery comes with the record, and the last full charge once there has been one.");
-export const BatteryNoHealth = missing("battery missing: no health figure", 1340, [fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, health: undefined, chargeCycles: undefined }))],
+export const BatteryNoHistory = missing("battery missing: no history yet", 680, [NOTHING_RECORDED],
+  "The first day: the live level is on Power, and here one line in the graph's place says it fills as the computer is used. The list of what used the battery comes with the record.", "usage");
+export const BatteryNoHealth = missing("battery missing: no health figure", 680, [fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, health: undefined, chargeCycles: undefined }))],
   "A battery that does not report its health: the rows are left out, not shown as unknown. The charge limit stays.");
 export const BatteryUnknown = missing("battery missing: not known yet", 680, [fake(useBatteryStatus, () => ({ status: "unknown" }))],
   "No answer yet: said in words, with no older reading. The room keeps its name, since this does not mean there is no battery.");
@@ -359,7 +426,7 @@ const APP_UPDATES_STATES: readonly { readonly state: AppUpdatesState; readonly i
 export const AppUpdates = entry("Settings: updating apps automatically", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>As it usually is, at the end of Apps</Caption>
+      <Labelled><Caption>As it usually is, in Apps</Caption>
         <Settings structure="rooms" initialPlace={{ area: "apps" }} width={W} height={1100} testID="settings-app-updates" />
       </Labelled>
       <States>

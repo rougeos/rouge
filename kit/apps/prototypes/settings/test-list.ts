@@ -6,15 +6,16 @@
 //
 // How it counts, without search (search is the other way in, and answers all of them in one):
 // - Steps: one to open an area (a sidebar row, or a room's tile on the home page); one more when
-//   the setting is in a group the room does not show (past its most used groups), when the room
-//   only links to the thing, when the setting is a row that goes in (a list of networks, of
-//   layouts), and when it is inside a list's row (an app's page). Zero when the home page shows it.
+//   the setting is in a part the area does not open on (another tab; or, on one page, past its most
+//   used groups), when the area only links to the thing, when the setting is a row that goes in (a
+//   list of networks, of layouts), and when it is inside a list's row (an app's page). Zero when the
+//   home page shows it.
 // - First look: the words a person would look for, most likely first. The first area whose title
 //   has one of them (in that order) is where they go; where each area's row lists what is inside
 //   it, those lines are read next. "Right" if the setting is there (or a row there leads to it),
 //   "wrong" if not, "none" if no area shows any of the words, so they must read every area.
 import { placedOf } from "./catalog.ts";
-import { areasOf, contentsOf, type Area, type Structure } from "./structures.ts";
+import { areasOf, contentsOf, partsOf, type Area, type PageLayout, type Structure } from "./structures.ts";
 
 //
 // Types.
@@ -49,7 +50,7 @@ export interface Verdict {
 
 export const TASKS: readonly LookTask[] = [
   { words: "Connect to Wi-Fi", target: "wifi.networks", look: ["Wi-Fi", "Network", "Internet"] },
-  { words: "Forget a network, or see its password", target: "wifi.known", look: ["Wi-Fi", "Network", "Password"] },
+  { words: "Forget a network", target: "wifi.known", look: ["Wi-Fi", "Network", "Password"] },
   { words: "Pair headphones", target: "bt.pair", look: ["Bluetooth", "Devices", "Sound"] },
   { words: "Play sound through the headphones", target: "sound.output", look: ["Sound", "Bluetooth"] },
   { words: "Turn the alert sound down", target: "sound.alertVolume", look: ["Sound", "Notifications"] },
@@ -117,24 +118,29 @@ const SHOW_ORDER = { full: 0, essentials: 1, link: 2 } as const;
 const titleHas = (title: string, word: string): boolean => {
   const words = title.toLowerCase().split(/[^a-z0-9-]+/);
   const w = word.toLowerCase();
-  return w.includes(" ") ? title.toLowerCase().includes(w) : words.some((t) => t.startsWith(w));
+  // "Accounts" is found in "Your Account" too: one or many is the same word to a person.
+  return w.includes(" ") ? title.toLowerCase().includes(w) : words.some((t) => t.startsWith(w) || `${t}s` === w);
 };
 
 /** Where the setting lives in the structure: the area that holds its thing, best shown first. */
-export const homeOf = (s: Structure, target: string): { area: Area; extra: number } | undefined => {
+export const homeOf = (s: Structure, target: string, layout: PageLayout = s.layout): { area: Area; extra: number } | undefined => {
   const { setting, thing, group } = placedOf(target);
   const holding = areasOf(s).flatMap((area) => area.blocks.filter((b) => b.thing === thing.id).map((block) => ({ area, block })));
   const best = [...holding].sort((a, b) => SHOW_ORDER[a.block.show] - SHOW_ORDER[b.block.show])[0];
   if (!best) {
     return undefined;
   }
-  const hidden = best.block.show === "link" || (best.block.show === "essentials" && group >= thing.essentials);
+  // On one page only what is past the most used groups is a step further; under tabs or in the
+  // sidebar the first part is open and any other is a step; as rows, every part is.
+  const parts = partsOf(best.area);
+  const isPastFirst = parts.indexOf(best.block) > 0 || (layout === "rows" && parts.length > 1);
+  const hidden = best.block.show === "link" || (layout === "page" ? best.block.show === "essentials" && group >= thing.essentials : isPastFirst);
   const extra = (hidden ? 1 : 0) + (setting.control.kind === "link" ? 1 : 0) + (setting.isDeeper ? 1 : 0);
   return { area: best.area, extra };
 };
 
-export const runTask = (s: Structure, task: LookTask): TaskResult => {
-  const place = homeOf(s, task.target);
+export const runTask = (s: Structure, task: LookTask, layout: PageLayout = s.layout): TaskResult => {
+  const place = homeOf(s, task.target, layout);
   const onHome = s.home != null && [...s.home.daily, ...s.home.attention].includes(task.target);
   const areas = areasOf(s);
   // The titles first; then, where each row lists what is inside it, those lines.
@@ -152,8 +158,8 @@ export const runTask = (s: Structure, task: LookTask): TaskResult => {
   return { steps, guess: isRight ? "right" : "wrong", firstArea: first.title };
 };
 
-export const verdictOf = (s: Structure): Verdict => {
-  const results = TASKS.map((t) => runTask(s, t));
+export const verdictOf = (s: Structure, layout: PageLayout = s.layout): Verdict => {
+  const results = TASKS.map((t) => runTask(s, t, layout));
   return {
     steps: results.reduce((n, r) => n + r.steps, 0),
     wrong: results.filter((r) => r.guess === "wrong").length,

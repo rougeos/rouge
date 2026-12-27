@@ -1,13 +1,14 @@
-// An area's page (its name is in the window's header): each thing it holds (whole, or its most used
-// groups first), then the rows that go to the things it only links to. A thing opened from a room
-// is drawn by the same page, as an area of that one thing.
+// A page of settings (its name is in the window's header): each thing it holds (whole, or its most
+// used groups first), then the rows that go to the things it only links to. One part of an area
+// (a tab), a thing opened from another, and an area's parts as rows are all drawn by this page.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Section } from "@rouge-kit/components";
 import { thingOf } from "./catalog.ts";
 import type { Area, Block } from "./structures.ts";
-import { strings } from "./strings.ts";
+import { summaryOf, titleOf } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
+import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { ItemRows } from "./itemRows.tsx";
 import { ThingSection } from "./thingSection.tsx";
@@ -47,12 +48,12 @@ const Layout = tiwi(Column)`
 export const RoomPage: FC<RoomPageProps> = props => {
   const { area, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
   const battery = useBatteryStatus();
+  const system = useSystem();
   const shown = area.blocks.filter((b) => b.show !== "link");
   const links = area.blocks.filter((b) => b.show === "link");
   // A page of several things names each, but not the one the page itself is named for.
   const headingOf = (block: Block) => {
-    const thing = thingOf(block.thing);
-    const title = block.title ?? (thing.id === "battery" && battery.status === "noBattery" ? strings.noBattery : thing.title);
+    const title = titleOf(block, battery);
     return shown.length > 1 && title !== area.title ? title : undefined;
   };
 
@@ -76,7 +77,7 @@ export const RoomPage: FC<RoomPageProps> = props => {
         <Section testID={`${testID}-links`}>
           <ItemRows testID={`${testID}-links-list`} onOpen={onOpenThing} items={links.map((b) => {
             const t = thingOf(b.thing);
-            return { id: t.id, title: b.title ?? t.title, detail: t.summary, tile: { icon: t.icon, hue: t.hue }, goesIn: true };
+            return { id: t.id, title: titleOf(b, battery), detail: summaryOf(t, battery, system), tile: { icon: t.icon, hue: t.hue }, goesIn: true };
           })} />
         </Section>
       ) : null}

@@ -10,35 +10,39 @@ So other systems are a reference here, not a model. The organization is chosen b
 
 The data behind every table is code, so the map, the canvas notes and the prototype cannot drift apart:
 
-- `catalog.ts`: every setting (about 150), grouped into 27 things (Wi-Fi, Display, Backup...).
+- `catalog.ts`: every setting (about 150), grouped into 29 things (Wi-Fi, Display, Backup...).
 - `structures.ts`: the candidate organizations, as lists of areas holding things.
 - `test-list.ts`: the 58 things people open Settings for, and the scoring.
 - `search.ts`: the index and the search.
 
 ## 1. The areas
 
-The leading candidate, "One subject an area": the person's own account first, by picture and name, then seventeen areas in plain words, each about one subject, in six groups with no title. An area shows its things whole where they are short; a long one opens on its most used groups, and the rest is one row further in ("All Keyboard Settings"). Every setting has one home; other places link to it.
+The leading candidate, "One subject an area": the person's own account first, then sixteen areas in plain words, each about one subject, in six groups with no title. An area of several parts has a tab for each; §3, "Four ways to show an area's parts", has the other ways. Every setting has one home; a few other places have a row that leads to it.
+
+A list without an end (networks, devices, apps, users) is the last section of its page, with what a person does to it (add, pair) above (owner, 2026-12-27: "In general unbounded lists should only be used in the last section of a page.").
 
 How it came to this:
 
 - It replaced the "Ten rooms" of the first five iterations after the owner's answer of 2026-12-23: "I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit." What the reviewers did, and what moved, is in §3, "The groupings, reviewed".
 - Its order and its names follow the owner's answer of 2026-12-26: "accounts might need to be first, with maybe your own account info being very first like on mac", and "Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity." Which words hold was tried: §3, "Shorter names".
+- The accounts were parted after the owner's answer of 2026-12-27: "The grouping of internet accounts + local accounts makes no sense. Let's separate accounts and other users. Accounts can maybe be made part of Your Account.", and starting over has one place: "Two different pages have "start over". It should probably be in system & updates."
 
 "Where it lives today" names the decision, spec or task that owns the setting in our system. "Not yet" means nothing exists to set.
 
 ### Your Account
 
 - **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available".
-- The sidebar shows it as the person's picture and name over "Your Account", in a row taller than the areas'.
+- **Sync** across the person's computers, with their own account since 2026-12-27.
+- **Internet Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209.
+- In the sidebar it is a row like the others, with the person's picture where the tile is. The taller row with a name over "Your Account" is gone (owner, 2026-12-27: "The Your Account item looks 100% exactly like on macOS, we can maybe do something a little different here."). Their name is on the page.
 
-### Accounts
+### Other Users
 
-- **Online Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209.
-- **Other People**: the other accounts on this computer and their kind (administrator, standard, with limits). D111, D112, D128, D131, D158.
+- The other accounts on this computer and their kind (administrator, standard, with limits), and adding one. D111, D112, D128, D131, D158.
 
 ### Network
 
-- **Wi-Fi**: on or off, networks in range, known networks, asking to join. Today: system-wide network settings (D35, secrets hidden from users); the network stack is still to be settled (T197: systemd-networkd and NetworkManager disagree). Not yet settable.
+- **Wi-Fi**: on or off, known networks, then the networks in range. No password can be shown for a known network, and nothing decides whether to ask before joining a new one: the system has neither (T898, T1919), so neither is offered. Today: system-wide network settings (D35, secrets hidden from users); the network stack is still to be settled (T197: systemd-networkd and NetworkManager disagree). Not yet settable.
 - **Other Connections**: the wired connection, VPN (per user, D35), private networks, shared folders on the network (D169, Q164), proxy. Not yet.
 
 ### Devices
@@ -75,7 +79,7 @@ How it came to this:
 
 ### Keyboard & Mouse
 
-- **Trackpad & Mouse**: tap to click, scroll direction, pointer and scroll speed, secondary click, tap and drag, gestures; the mouse its own set. D200, T369, T370, and the touchpad pipeline's list (T271, below).
+- **Trackpad**, and **Mouse** on a tab of its own: tap to click, scroll direction, pointer and scroll speed, secondary click, tap and drag, gestures; the mouse its own set. D200, T369, T370, and the touchpad pipeline's list (T271, below).
 - **Keyboard**: the shortcut key (Command, Control, or by keyboard: T094, D111), layouts (xkb, T332), shortcuts, autocorrect, dictation, key repeat, Caps Lock (D216, T343; D146, Q145; D147).
 - **Keyboard light** (D300, T601): no settings of its own. Its level is on the keyboard's keys and is remembered for each person; it goes off after 30 seconds without a key or a touch. It follows the room with the screen's brightness, under one switch in Screen, which search finds from "keyboard light".
 
@@ -104,6 +108,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 
 ### Battery
 
+- Three tabs: **Power** (the level now, the power mode, health, the charge limit), **Sleep**, and **Usage** (the level over time and what used it: its list of apps is last).
 - **Battery**: level and time left; the battery over time; what used it; its health; a charge limit; the power mode. D119, D135, D165, D166, spec 22. The owner asked for the history and the health (2026-12-22: "on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware").
   - **Over time**, two ranges. The last 24 hours: the level every half hour, charging periods in a lighter green, low in amber, and the minutes the screen was on each hour under it. The last 10 days: the battery used each day (100% is one full charge) and the hours the screen was on. Pressing an hour or a day selects it in both charts.
   - **What used it**, for the range or the hour chosen: each app with its share and what it did (on screen, in the background, with the camera), then the share no app can be given, said plainly as "The Screen and the System". A footnote says these are estimates.
@@ -133,13 +138,12 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
     - The bar is this person's account and nothing else: Your Files, App Data, Free. File history is not in it, since nothing measures it yet.
     - A part that has not been measured is in "Everything Else", so the bar still adds up. With the growth not known, the headline says what is free now. When nothing can be read, the row is not there.
 - **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
-- **Start Over** (linked): with System & Updates.
 
 ### System & Updates
 
 - **Updates**: the system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it). `rouge-update` is built; its timer is not enabled.
 - **About This Computer**: name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row of About This Computer, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
-- **Start Over** (linked, from here and from Storage): resetting your settings, erasing the computer. D155, Q31. A page of its own: it was at the end of Storage, where a dangerous button sat under a bar about free space.
+- **Start Over**: resetting your settings, erasing the computer. D155, Q31. It is here only, on the last tab.
 
 ### Language & Time
 
@@ -176,14 +180,14 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 | Keyboard | Keyboard | Keyboard | Time & language ▸ Typing; Bluetooth & devices | General ▸ Keyboard | Keyboard & Mouse |
 | Language, region, time | General ▸ Language & Region; Date & Time | System ▸ Region & Language; Date & Time | Time & language | General ▸ Language & Region; Date & Time | Language & Time |
 | Apps and their access | Privacy & Security; General ▸ Login Items; Storage | Apps | Apps; Privacy & security | Each app's own pane | Apps; by kind in Privacy |
-| Online accounts | Internet Accounts | Online Accounts | Accounts ▸ Email & accounts | Mail ▸ Accounts | Accounts |
-| You, other people | Your name; Users & Groups; Touch ID & Password; Lock Screen | System ▸ Users | Accounts | Your name; Face ID & Passcode | Your Account; Accounts |
+| Internet accounts | Internet Accounts | Online Accounts | Accounts ▸ Email & accounts | Mail ▸ Accounts | Your Account |
+| You, other people | Your name; Users & Groups; Touch ID & Password; Lock Screen | System ▸ Users | Accounts | Your name; Face ID & Passcode | Your Account; Other Users |
 | Updates | General ▸ Software Update | System ▸ Software Updates (in GNOME Software) | Windows Update | General ▸ Software Update | System & Updates |
 | Backup | General ▸ Time Machine | none (a separate app) | Accounts ▸ Windows Backup | Your name ▸ iCloud Backup | Storage |
 | Battery, storage | Battery; General ▸ Storage | Power; System ▸ Storage | System ▸ Power & battery; System ▸ Storage | Battery; General ▸ Storage | Battery; Storage |
 | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility |
 | About | General ▸ About | System ▸ About | System ▸ About | General ▸ About | System & Updates |
-| Top-level rows | about 33 | about 15 | 11 | about 30 before the apps | 14 |
+| Top-level rows | about 33 | about 15 | 11 | about 30 before the apps | 17 |
 
 ### The faults of each, named
 
@@ -206,19 +210,17 @@ From public descriptions of current releases, not re-checked on each system:
 
 58 things people open Settings for, in their own words, each with the setting that answers it and the words a person would scan for (`test-list.ts`). Each candidate is scored without search:
 
-- **Steps**: one to open an area; one more if the setting is past the area's first screen or in a thing it only links to; one more for a row that leads further in.
+- **Steps**: one to open an area; one more if the setting is on another tab than the first (on one page: past its most used groups), or in a thing the area only links to; one more for a row that leads further in.
 - **Wrong first look**: the first area whose name holds one of the person's words is not the one with the setting.
 - **No obvious place**: no area's name holds any of the words.
 
-| What a person wants | One subject an area | Home first | By what you want to do | As macOS does it (reference) |
-| --- | --- | --- | --- | --- |
 | Connect to Wi-Fi | 1 | 1 | 1 | 1 |
-| Forget a network, or see its password | 2 | 2 | 3 | 2 |
+| Forget a network | 2 | 2 | 2 | 2 |
 | Pair headphones | 1 | 1 | 1 | 1 |
 | Play sound through the headphones | 1 | 0 | 1 | 1 |
 | Turn the alert sound down | 1 | 1 | 2, wrong first (Notifications) | 1 |
 | Make the microphone louder | 1 | 1 | 2 | 1 |
-| Change the wallpaper | 1 | 1 | 2 | 1 |
+| Change the wallpaper | 2 | 2 | 2 | 1 |
 | Turn on dark mode | 1 | 1 | 1 | 1 |
 | Make text bigger | 1 | 1 | 1, wrong first (Accessibility) | 1 |
 | Make everything bigger | 1 | 1 | 1, wrong first (Accessibility) | 1 |
@@ -226,61 +228,61 @@ From public descriptions of current releases, not re-checked on each system:
 | Warmer colors at night | 1 | 1 | 2 | 1 |
 | Change the screen's brightness | 1 | 0 | 1 | 1 |
 | Change the accent color | 1 | 1 | 1, no obvious place | 1 |
-| Tap to click | 1 | 1 | 1 | 1 |
-| Reverse the scroll direction | 1 | 1 | 1 | 1 |
-| Make the pointer faster | 1 | 1 | 1 | 1 |
+| Tap to click | 2 | 2 | 1 | 1 |
+| Reverse the scroll direction | 2 | 2 | 1 | 1 |
+| Make the pointer faster | 2 | 2 | 1 | 1, wrong first (Mouse) |
 | Add a keyboard layout | 2 | 2 | 2 | 2 |
 | Use Control instead of Command | 1 | 1 | 1 | 1 |
-| Turn off autocorrect | 2 | 2 | 2 | 1 |
+| Turn off autocorrect | 1 | 1 | 2 | 1 |
 | Change a keyboard shortcut | 2 | 2 | 2 | 2 |
 | Change the system language | 1 | 1 | 2 | 2, no obvious place |
 | Use a 24-hour clock | 1 | 1 | 2 | 2, no obvious place |
 | Set the time zone | 1 | 1 | 2, no obvious place | 2, no obvious place |
 | Stop an app's notifications | 1 | 1 | 1 | 1 |
 | Do not disturb for an hour | 1 | 0 | 1 | 1 |
-| Add a Google account | 1 | 1 | 1 | 1, no obvious place |
-| Choose what an account fills (mail, calendar) | 1 | 1 | 1 | 1, no obvious place |
-| Change my password | 1, wrong first (Accounts) | 1, wrong first (Accounts) | 1 | 1, wrong first (Users & Groups) |
-| Change my name or picture | 1, wrong first (Accounts) | 1, wrong first (Accounts) | 1 | 1, wrong first (Users & Groups) |
+| Add a Google account | 2 | 2 | 1 | 1 |
+| Choose what an account fills (mail, calendar) | 2 | 2 | 1 | 1 |
+| Change my password | 1 | 1 | 1 | 1, wrong first (Your Account) |
+| Change my name or picture | 1 | 1 | 1 | 1, wrong first (Your Account) |
 | Add a family member | 1 | 1 | 1 | 1 |
 | Ask for the password after sleep | 1 | 1 | 1 | 1 |
 | Check for an update | 1 | 0 | 1 | 2, no obvious place |
 | Go back after a bad update | 1 | 1 | 1 | 2, no obvious place |
 | Join the beta | 1 | 1 | 2 | 2, no obvious place |
-| Set up a backup to a drive | 1 | 0 | 1, wrong first (Battery & Storage) | 2, no obvious place |
-| Get back a deleted file | 1, no obvious place | 1 | 1 | 2, no obvious place |
+| Set up a backup to a drive | 2 | 0 | 1, wrong first (Battery & Storage) | 2, no obvious place |
+| Get back a deleted file | 2, no obvious place | 2 | 1 | 2, no obvious place |
 | See which apps can use the camera | 1 | 1 | 1, wrong first (Apps & Agents) | 1 |
 | Stop an app from starting at sign-in | 2 | 2 | 2 | 3, wrong first (Users & Groups) |
 | Uninstall an app | 2 | 2 | 2 | 3, no obvious place |
 | Let an app reach a folder | 2, wrong first (Privacy) | 2, wrong first (Privacy) | 2 | 3, wrong first (Privacy & Security) |
-| Change the default browser | 1 | 1 | 2 | 2, no obvious place |
+| Change the default browser | 1 | 1 | 1 | 2, no obvious place |
 | Limit what agents can reach | 1 | 1 | 1 | 2 |
 | See how much disk is left | 1 | 1 | 1 | 2, no obvious place |
-| Find what drains the battery | 1 | 1 | 1 | 1 |
-| See what drained my battery this afternoon | 1 | 1 | 1 | 1 |
+| Find what drains the battery | 2 | 2 | 1 | 1 |
+| See what drained my battery this afternoon | 2 | 2 | 1 | 1 |
 | Is my battery worn out? | 1 | 1 | 1 | 1 |
-| Turn the screen off sooner | 1 | 1 | 1 | 1, wrong first (Displays) |
+| Turn the screen off sooner | 2 | 2 | 1 | 1, wrong first (Displays) |
 | Why is the fan on? | 1 | 1 | 1 | 1 |
-| Which version is this? | 1 | 1 | 2 | 2, no obvious place |
+| Which version is this? | 2 | 2 | 2 | 2, no obvious place |
 | Turn on the screen reader | 1 | 1 | 1 | 1 |
 | Reduce motion | 1 | 1 | 1 | 1 |
-| Connect to a shared folder on a NAS | 1 | 1 | 2, no obvious place | 1 |
-| Add a printer | 1 | 1 | 1 | 1 |
-| Make the dock smaller | 1 | 1 | 2, no obvious place | 1 |
-| Connect to a VPN | 2 | 2 | 2, no obvious place | 2 |
-| Erase the computer to sell it | 2 | 2 | 2, wrong first (Battery & Storage) | 2, wrong first (Privacy & Security) |
+| Connect to a shared folder on a NAS | 2 | 2 | 2, no obvious place | 1 |
+| Add a printer | 2 | 2 | 1 | 1 |
+| Make the dock smaller | 2 | 2 | 2, no obvious place | 1 |
+| Connect to a VPN | 3 | 3 | 2, no obvious place | 2 |
+| Erase the computer to sell it | 2, wrong first (Storage) | 2, wrong first (Storage) | 2, wrong first (Battery & Storage) | 2, wrong first (Privacy & Security) |
 | Save battery | 1 | 0 | 1 | 1 |
-| **Steps in all (mean)** | **67 (1.16)** | **61 (1.05)** | **80 (1.38)** | **81 (1.40)** |
-| **Within one step** | **49 of 58** | **49 of 58** | **37 of 58** | **38 of 58** |
-| **Wrong first look** | **3** | **3** | **6** | **6** |
-| **No obvious place** | **1** | **0** | **5** | **14** |
+| **Steps in all (mean)** | **82 (1.41)** | **75 (1.29)** | **96 (1.66)** | **84 (1.45)** |
+| **Within one step** | **35 of 58** | **36 of 58** | **21 of 58** | **35 of 58** |
+| **Wrong first look** | **2** | **2** | **6** | **7** |
+| **No obvious place** | **1** | **0** | **5** | **12** |
 
-The Ten rooms of the first iterations took 79 steps, with 39 of 58 within one; the fourteen areas of iteration 6 took 70, with 46.
+The areas of iteration 7, with their parts one under the other, took 67 steps, with 49 of 58 within one. Nearly all of the difference is the tabs: the same areas on one page take 66.
 
-The count goes by single words, which the shorter names give fewer of, so it reports four first looks that are not right. None of them worries:
+The count goes by single words, and reports three first looks that are not right. "Accounts" is counted as found in "Your Account", for every organization alike.
 
-- "Change my password" and "Change my name or picture" go to Accounts, since the count tries that word first. All three reviewers went to the person's own row, just above.
 - "Let an app reach a folder" goes to Privacy, which does have it by kind ("Files Outside Your Folder"). The count only accepts the app's own page.
+- "Erase the computer to sell it" goes to Storage, which had a row to it. The owner asked for one place. A person who looks in Storage finds nothing there about it; search finds it from "erase", "reset", "wipe" and "sell".
 - "Get back a deleted file" finds none of its words in a name. All three reviewers went to Storage, where the backup is, without being sure.
 
 **The caveat.** The look-words and the areas were written by the same agent, so the low counts are partly by construction. The review below is a second reading by others, but they are agents too: a hallway test with people who have not seen it is still wanted. Give them the 58 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
@@ -346,11 +348,30 @@ The owner, 2026-12-26: "too many items have "X & Y", let's see if we can find ti
 - Two misses were fixed after the test, and not asked again: updating apps moved to Apps, where all three looked, and Appearance has a row to the text's size. Counted with both, the same answers give 63, 64 and 64, about what the longer names gave.
 - **What still misses**: "Why is the fan on?" goes to System & Updates with all three, and nothing there answers it (what used the battery does, in Battery). A place for what the computer is busy with is not in this design.
 
-With eighteen rows the sidebar needs a window about 680 points tall; in a shorter one it scrolls.
+With seventeen rows the sidebar needs a window about 680 points tall; in a shorter one it scrolls.
+
+"Other Users", and the internet accounts under Your Account, came after this test and were not asked of the reviewers.
+
+### Four ways to show an area's parts
+
+The owner, 2026-12-27: "I'm not yet convinced that having the different sections on top of each other in the same page that scroll is the way to do. Propose other options side by side (maybe tabs)." The entry "Settings: tabs, and three other ways (compare)" draws the same areas four ways, each live. The counts are of the 58 things of the test.
+
+| Way | One press away | Presses for all | For | Against |
+| --- | --- | --- | --- | --- |
+| **Tabs** (lean) | 35 | 82 | Short pages; one size of title; every part named and in sight; each part can end in a list | One more press for what is on another tab |
+| **One page**, with bigger titles | 50 | 66 | Fewest presses | Nothing says what is below; two sizes of titles; Wi-Fi's networks come before other sections |
+| **In the sidebar**, under the open area | 35 | 82 | One list to look in | The rows below move when an area opens; a second level in the sidebar |
+| **Rows that go in** | 19 | 101 | The calmest first look; each row says how its part stands | One more press for everything; Back to change parts |
+
+- The first tab is what most people open the area for, so the most common things stay one press away.
+- A tab is not a step to come back from: Back leaves the area's page, never the tab.
+- A tab does not repeat its area's name: Appearance opens on Theme, Storage on Disk, Battery on Power.
+- An area of one part has no tabs: Other Users, Screen, Sound, Notifications, Apps, Agents, Privacy, Language & Time, Accessibility.
+- Search goes to the right tab, and a result names it ("Storage › Backup").
 
 ### The candidates
 
-- **A. One subject an area** (the lead): a sidebar with the person's own account first, then seventeen areas by name, in six groups; search at the sidebar's top; the page beside it runs the window's full height, as in Messages, with Back and the page's name on the line of the window's lights.
+- **A. One subject an area** (the lead): a sidebar with the person's own account first, then sixteen areas by name, in six groups; search at the sidebar's top; the page beside it runs the window's full height, as in Messages, with Back and the page's name on the line of the window's lights.
 - **B. Home first**: the same areas, but the window opens on a home page that is also the search page: what is used every day, live (Wi-Fi, Bluetooth, volume, where sound goes, brightness, Do Not Disturb, power mode), then what needs a look (the update, the last backup), then the areas to go into, with Back. Fewest steps; one more step to move between areas.
 - **C. By what you want to do**: areas named by the goal (Connect, See & Hear, Type & Point, Keep Safe, Apps & Agents...). Six wrong first looks: goals overlap (is the alert sound "See & Hear" or "Notifications"?).
 - **Reference: as macOS does it**: macOS's organization filled with our settings, so the comparison is of organizations, not contents.
@@ -385,10 +406,11 @@ The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 a
 For the owner, with the lean:
 
 1. **The organization**: One subject an area (lean), Home first, or By what you want to do. Lean: One subject an area, with B's "every day" group considered as the first screen when no area is chosen.
-2. **The area icons**: A (lean), B or C.
-3. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
+2. **How an area shows its parts**: tabs (lean), one page, in the sidebar, or rows that go in (§3).
+3. **The area icons**: A (lean), B or C.
+4. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
 
-Settled by the owner's answer of 2026-12-26: grouped rows on panels ("We should standardize that setting title + rows + extra text control"), controls at the regular size, titles in line with the rows' text, the person's account first. The classic form and its compare entry are gone.
+Settled by the owner's answer of 2026-12-26: grouped rows on panels ("We should standardize that setting title + rows + extra text control"), controls at the regular size, titles in line with the rows' text, the person's account first. By the answer of 2026-12-27: rounder panels, long lists last, internet accounts with the person's own account and other users apart, starting over in one place.
 
 Open, not for this round (the coordinators take it up once the organization is chosen):
 
@@ -396,10 +418,11 @@ Open, not for this round (the coordinators take it up once the organization is c
 
 ## 7. What the standard settings panel must hold (input to T279)
 
-**In the library since T1589**, and used here for every group and row: `Section` (a title, a panel, a note), `SectionRow` (a label, a line under it, a picture, a value, a control at the end or under the label, the mark a search leaves, the chevron of a row that opens) and `SectionRows` (a component that returns several). Its title and note start in line with the rows' text, 12 points in (owner, 2026-12-26: "the titles might need to be left aligned with the text in the rows").
+**In the library since T1589**, and used here for every group and row: `Section` (a title, a panel, a note), `SectionRow` (a label, a line under it, a picture, a value, a control at the end or under the label, the mark a search leaves, the chevron of a row that opens) and `SectionRows` (a component that returns several). Its title and note start in line with the rows' text, 12 points in (owner, 2026-12-26: "the titles might need to be left aligned with the text in the rows"). Its corners are 14 points, from 10 (owner, 2026-12-27: "The sections could maybe be a little more rounded.").
 
 What Settings still needs of it:
 
+- **Tabs**, if the owner chooses them: the prototype uses `SegmentedControl`, which looks right but is a choice to assistive technology, not tabs with their panels.
 - **A part that is no row** (the charts, the storage bar) draws the panel's inset, the line above it and the mark by itself, and has to be told whether it is alone in its section.
 - **A row that acts and opens nothing**: joining a network by pressing it. A row with a press has a chevron, and one without cannot be pressed.
 - **The rows of a list as long as the person's own** (every app, the largest files, every network known): only the rows in view are drawn, while the group keeps its look, and its heading and note scroll with it. `<VirtualList>` can already hold such a row; what is missing is the group around it. (Found by T802.)
@@ -416,6 +439,6 @@ Built locally in this prototype, plainly marked, and not added to the component 
 - **Storage bar** (`storageBar.tsx`): a segmented bar with its key, under a headline and a quieter figure at its end.
 - **Bar chart** (`barChart.tsx`): bars from the start of a span to its end, in a few tones, a scale's words at the end, words under the bars, units that can be pressed to select. The framework has no chart component; it was built from views. Whether a small chart belongs in the library (bars, a level over time, selection, a key) is for T279 and the coordinator: Settings needs it for the battery and could use it for storage and network use; no other app needs one yet.
 - **Showing a marked setting**: a search result opens its pane with the setting marked, but the framework can scroll a scroll area only to its start, its end or a template list's row, not to any element; so a result far down a pane is marked but not brought into view. A way to scroll to an element is needed.
-- **A person's picture** (`personDisc.tsx`): their initials on a disc, in three sizes: the sidebar's first row, a list, the top of their account.
+- **A person's picture** (`personDisc.tsx`): their initials on a disc, in three sizes: the sidebar, a list, the top of their account.
 - **Not needed in this round**: stepper and number field (no setting here wants a number typed; D208 rules it out for the display), disclosure group (a row that leads in did the work).
 - **The window**: a settings window with a sidebar, search at its top and typing anywhere going into it; the same scene opened by Command-comma in an app for its own preferences (controls inventory: app-preferences window).

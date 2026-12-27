@@ -43,26 +43,20 @@ interface CustomSettingProps {
 //
 
 // The two parts of a section that are no rows (the charts, the storage bar) draw what a row draws
-// by itself: the panel's inset, the line above, and the mark of a search result.
+// by itself: the panel's inset, and the mark of a search result.
 const Part = tiwi(Column)`
   w-full
   corner-continuous
 
   ${{
-    alone: "rounded-lg",
+    first: "rounded-t-2xl",
+    alone: "rounded-2xl",
     marked: "bg-accent-tint",
   }}
 `;
 
 const Inset = tiwi(Column)`
   mx-3
-
-  ${{
-    ruled: `
-      border-t
-      border-line-0
-    `,
-  }}
 `;
 
 //
@@ -221,9 +215,11 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
           detail={battery.status === "noService" ? strings.batteryComesBack : lastFull != null ? strings.lastFull(lastFull) : undefined} />
       );
     case "battery.history":
-      return (
-        <Part role="none" $marked={isMarked}>
-          <Inset role="none" $ruled><BatteryHistory record={system.batteryRecord} range={range} selected={selected} testID={testID} onChange={onChange} /></Inset>
+      return battery.status !== "battery" ? (
+        <SectionRow label={batteryLine(battery)} detail={battery.status === "noService" ? strings.batteryComesBack : undefined} isMarked={isMarked} testID={testID} />
+      ) : (
+        <Part role="none" $first={system.batteryLastSleep != null} $alone={system.batteryLastSleep == null} $marked={isMarked}>
+          <Inset role="none"><BatteryHistory record={system.batteryRecord} range={range} selected={selected} testID={testID} onChange={onChange} /></Inset>
         </Part>
       );
     case "battery.lastSleep":

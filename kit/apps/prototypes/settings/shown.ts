@@ -2,7 +2,8 @@
 // with it, and never becomes a zero or an older value; one that cannot be read just now is said
 // once, in the battery's status. Used by the pages and by search, so that a result never leads
 // to a row that is not there.
-import type { Setting, Thing } from "./catalog.ts";
+import { thingOf, type Setting, type Thing } from "./catalog.ts";
+import type { Block } from "./structures.ts";
 import type { BatteryStatusController } from "./useBatteryStatus.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import type { AppUpdatesState, SystemController } from "./useSystem.ts";
@@ -14,6 +15,7 @@ export const isShown = (setting: Setting, battery: BatteryStatusController, syst
   }
   switch (setting.id) {
     case "battery.history":
+      return battery.status !== "noBattery";
     case "battery.limit":
       return battery.status === "battery";
     case "battery.lastSleep":
@@ -30,6 +32,14 @@ export const isShown = (setting: Setting, battery: BatteryStatusController, syst
       return true;
   }
 };
+
+/** Whether anything of a thing is shown: a part of an area with nothing left goes, tab and all. */
+export const hasShown = (thing: Thing, battery: BatteryStatusController, system: SystemController): boolean =>
+  thing.groups.some((g) => g.items.some((s) => !s.isDeeper && isShown(s, battery, system)));
+
+/** A part's name: over it on a page, or on the page that it is alone on. */
+export const titleOf = (block: Block, battery: BatteryStatusController): string =>
+  block.title ?? (block.thing === "battery" && battery.status === "noBattery" ? strings.noBattery : thingOf(block.thing).title);
 
 type Values = ReadonlyMap<string, SettingValue>;
 

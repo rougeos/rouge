@@ -1,5 +1,5 @@
-// A person's picture (their initials, until they choose one): in the sidebar's first row, in a list
-// of people, and at the top of their account.
+// A person's picture (their initials, until they choose one): in the sidebar in the place of an
+// area's tile, in a list of people, and at the top of their account.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -9,7 +9,7 @@ import { tiwi } from "@rouge-kit/style";
 
 interface PersonDiscProps {
   readonly initials: string;
-  readonly size: "small" | "medium" | "large";
+  readonly size: "tiny" | "small" | "large";
 }
 
 //
@@ -28,8 +28,8 @@ const Disc = tiwi.view`
 
   ${{
     size: {
+      tiny: "size-5",
       small: "size-7",
-      medium: "size-8",
       large: "size-10",
     },
   }}
@@ -41,8 +41,8 @@ const Initials = tiwi.text`
 
   ${{
     size: {
+      tiny: "text-[9px]",
       small: "text-[11px]",
-      medium: "text-[12px]",
       large: "text-sm",
     },
   }}

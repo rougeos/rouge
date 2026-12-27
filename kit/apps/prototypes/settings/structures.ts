@@ -17,12 +17,20 @@ export type StructureId = "rooms" | "home" | "intents" | "reference";
 
 export type Show = "full" | "essentials" | "link";
 
+/** How an area of several parts shows them (owner, T372: "I'm not yet convinced that having the
+ *  different sections on top of each other in the same page that scroll is the way to do. Propose
+ *  other options side by side (maybe tabs)."): under tabs, one at a time; one under the other on
+ *  one page; one at a time from rows under the area in the sidebar; or as rows that are gone into. */
+export type PageLayout = "tabs" | "page" | "sidebar" | "rows";
+
 export interface Block {
   readonly thing: ThingId;
   readonly show: Show;
   /** The thing's name there, where its own is not what a person looks for: a link's words, or
    *  the heading over it. */
   readonly title?: string;
+  /** Its name on a tab, where the whole one is too long or repeats the area's. */
+  readonly tab?: string;
 }
 
 export interface Area {
@@ -52,6 +60,8 @@ export interface Structure {
   readonly nav: "sidebar" | "home";
   /** Each area's row says what is inside it (its things' names), under its title. */
   readonly showsContents: boolean;
+  /** How it shows an area of several parts, unless the window is asked for another way. */
+  readonly layout: PageLayout;
   readonly groups: readonly AreaGroup[];
   /** The home page's live controls and what needs a look (home only): setting ids. */
   readonly home?: { readonly daily: readonly string[]; readonly attention: readonly string[] };
@@ -61,7 +71,7 @@ export interface Structure {
 // Constants.
 //
 
-const full = (thing: ThingId, title?: string): Block => ({ thing, show: "full", title });
+const full = (thing: ThingId, title?: string, tab?: string): Block => ({ thing, show: "full", title, tab });
 const most = (thing: ThingId): Block => ({ thing, show: "essentials" });
 const link = (thing: ThingId, title?: string): Block => ({ thing, show: "link", title });
 
@@ -73,11 +83,12 @@ const single = (thing: ThingId, title?: string): Area => {
 
 // A: the areas, one subject each: the person first, then the order they meet the rest in. One word
 // wherever one says it all (owner, T372: "too many items have "X & Y""); which words hold was tried
-// on three reviewers who saw the names alone (AREAS.md, "Shorter names").
+// on three reviewers who saw the names alone (AREAS.md, "Shorter names"). An area's parts are in
+// the order they are used, but one that ends in a list without an end is last.
 const ROOMS: readonly AreaGroup[] = [
   { areas: [
-    { id: "you", title: "Your Account", icon: user, hue: "silver", blocks: [full("you")], line: "Password, Signing In", isOwnAccount: true },
-    { id: "accounts", title: "Accounts", icon: accountsGlyph, hue: "sky", blocks: [full("accounts"), full("people")], line: "Mail, Other People" },
+    { id: "you", title: "Your Account", icon: user, hue: "silver", blocks: [full("you"), full("accounts")], line: "Password, Internet Accounts", isOwnAccount: true },
+    { ...single("people"), line: "Family, Guests" },
   ] },
   { areas: [
     { id: "network", title: "Network", icon: wifi, hue: "blue", blocks: [full("wifi"), full("network", "Other Connections")], line: "Wi-Fi, VPN" },
@@ -85,10 +96,10 @@ const ROOMS: readonly AreaGroup[] = [
   ] },
   { areas: [
     { id: "screen", title: "Screen", icon: displayGlyph, hue: "blue", blocks: [full("display"), link("sleep", "Turning Off and Sleep")], line: "Size, Brightness" },
-    { id: "look", title: "Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance"), full("wallpaper"), full("desktop"), link("display", "Size and Text Size")], line: "Wallpaper, Dock, Windows" },
+    { id: "look", title: "Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance", undefined, "Theme"), full("wallpaper"), full("desktop"), link("display", "Size and Text Size")], line: "Wallpaper, Dock, Windows" },
     { ...single("sound"), line: "Volume, Microphone" },
     { ...single("notifications"), line: "Do Not Disturb, Each App" },
-    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad")], line: "Trackpad, Shortcuts" },
+    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), full("mouse")], line: "Trackpad, Shortcuts" },
   ] },
   { areas: [
     { ...single("apps"), line: "Default Apps, Uninstall" },
@@ -96,9 +107,9 @@ const ROOMS: readonly AreaGroup[] = [
     { id: "privacy", title: "Privacy", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("you", "Password & Screen Lock")], line: "Permissions, Encryption" },
   ] },
   { areas: [
-    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery"), full("sleep")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep" } },
-    { id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", blocks: [full("storage"), full("backup"), link("reset")], line: "Disk Space, Backup" },
-    { id: "updates", title: "System & Updates", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("about"), link("reset")], line: "Version, Go Back, Erase" },
+    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery", undefined, "Power"), full("sleep"), full("usage")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep" } },
+    { id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", blocks: [full("storage", undefined, "Disk"), full("backup")], line: "Disk Space, Backup" },
+    { id: "updates", title: "System & Updates", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("about", undefined, "About"), full("reset")], line: "Version, Go Back, Erase" },
   ] },
   { areas: [
     { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")], line: "Region, Formats, Clock" },
@@ -108,11 +119,11 @@ const ROOMS: readonly AreaGroup[] = [
 
 export const STRUCTURES: Record<StructureId, Structure> = {
   rooms: {
-    id: "rooms", name: "One subject an area", nav: "sidebar", showsContents: false,
+    id: "rooms", name: "One subject an area", nav: "sidebar", showsContents: false, layout: "tabs",
     groups: ROOMS,
   },
   home: {
-    id: "home", name: "Home first", nav: "home", showsContents: true,
+    id: "home", name: "Home first", nav: "home", showsContents: true, layout: "tabs",
     groups: ROOMS,
     home: {
       daily: ["wifi.on", "bt.on", "sound.volume", "sound.output", "display.brightness", "notif.dnd", "battery.mode"],
@@ -120,26 +131,26 @@ export const STRUCTURES: Record<StructureId, Structure> = {
     },
   },
   intents: {
-    id: "intents", name: "By what you want to do", nav: "sidebar", showsContents: true,
+    id: "intents", name: "By what you want to do", nav: "sidebar", showsContents: true, layout: "page",
     groups: [{ areas: [
       { id: "connect", title: "Connect", icon: plug, hue: "blue", blocks: [most("wifi"), full("bluetooth"), most("network"), most("printers"), link("display")], line: "Wi-Fi, Bluetooth, Printers" },
       { id: "see-hear", title: "See & Hear", icon: appearanceGlyph, hue: "indigo", blocks: [most("display"), most("appearance"), most("sound"), link("wallpaper"), link("desktop")], line: "Display, Sound, Wallpaper" },
-      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), link("language")], line: "Keyboard, Trackpad, Language" },
+      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), most("mouse"), link("language")], line: "Keyboard, Trackpad, Language" },
       { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")], line: "Do Not Disturb, Each App" },
       { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about"), link("reset")], line: "Backup, Updates, Privacy" },
       { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("agents")], line: "Permissions, Each App" },
       { id: "people", title: "Accounts & People", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "You, Online Accounts" },
-      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), full("sleep"), most("storage")], line: "Power, Sleep, Disk Space", withoutBattery: { title: "Power & Storage" } },
+      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("usage"), full("sleep"), most("storage")], line: "Power, Sleep, Disk Space", withoutBattery: { title: "Power & Storage" } },
       { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
     ] }],
   },
   // The reference: macOS's own organization (its pane names and where it puts things), filled
   // with our things, so the test compares organizations rather than contents.
   reference: {
-    id: "reference", name: "As macOS does it (reference)", nav: "sidebar", showsContents: false,
+    id: "reference", name: "As macOS does it (reference)", nav: "sidebar", showsContents: false, layout: "page",
     groups: [
       { areas: [{ id: "account", title: "Your Account", icon: user, hue: "silver", blocks: [full("accounts")] }] },
-      { areas: [single("wifi"), single("bluetooth"), single("network", "Network"), { ...single("battery", "Battery"), blocks: [full("battery"), full("sleep")], withoutBattery: { title: "Power" } }] },
+      { areas: [single("wifi"), single("bluetooth"), single("network", "Network"), { ...single("battery", "Battery"), blocks: [full("battery"), full("usage"), full("sleep")], withoutBattery: { title: "Power" } }] },
       { areas: [
         { id: "general", title: "General", icon: settings, hue: "silver", blocks: [link("about"), link("updates"), link("storage"), link("apps"), link("language"), link("backup"), link("reset")] },
         single("accessibility"), single("appearance"), single("desktop", "Desktop & Dock"), single("display", "Displays"), single("wallpaper"),
@@ -150,7 +161,7 @@ export const STRUCTURES: Record<StructureId, Structure> = {
         { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("agents")] },
         single("people", "Users & Groups"),
       ] },
-      { areas: [single("keyboard"), single("trackpad", "Trackpad"), single("printers", "Printers & Scanners")] },
+      { areas: [single("keyboard"), single("trackpad"), single("mouse"), single("printers", "Printers & Scanners")] },
     ],
   },
 };
@@ -170,3 +181,6 @@ export const contentsOf = (area: Area): string => {
 
 /** Every area of a structure, in order. */
 export const areasOf = (s: Structure): readonly Area[] => s.groups.flatMap((g) => g.areas);
+
+/** What an area holds itself, without the rows that only lead elsewhere. */
+export const partsOf = (area: Area): readonly Block[] => area.blocks.filter((b) => b.show !== "link");

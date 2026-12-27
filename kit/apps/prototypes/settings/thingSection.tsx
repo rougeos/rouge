@@ -4,7 +4,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row, Section } from "@rouge-kit/components";
-import type { Setting, SettingGroup, Thing } from "./catalog.ts";
+import type { Setting, Thing } from "./catalog.ts";
 import { isShown } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
@@ -39,16 +39,18 @@ const Layout = tiwi(Column)`
   w-full
 `;
 
-// A section's name alone: the area's tile is in the sidebar already, and a tile on every section
-// made the page busy. It starts where the rows' text does, as the sections' titles do.
+// A thing's name alone: the area's tile is in the sidebar already, and a tile on every thing made
+// the page busy. It starts where the rows' text does, as the sections' titles do, and is half as
+// large again as those, with more room over it (owner, T372: "Maybe the big titles need to be
+// bigger?").
 const Heading = tiwi(Row)`
   items-center
   px-3
-  pt-2
+  pt-4
 `;
 
 const HeadingText = tiwi.text`
-  text-base
+  text-xl
   font-semibold
   text-primary
 `;
@@ -64,7 +66,6 @@ export const ThingSection: FC<ThingSectionProps> = props => {
   const battery = useBatteryStatus();
   const hasBattery = battery.status !== "noBattery";
   const shows = (s: Setting) => !s.isDeeper && isShown(s, battery, system);
-  const footnoteOf = (g: SettingGroup) => (g.footnoteFor == null || g.items.some((s) => s.id === g.footnoteFor && shows(s)) ? g.footnote : undefined);
   const groups = (isWhole ? thing.groups : thing.groups.slice(0, thing.essentials)).filter((g) => g.items.some(shows));
   const title = thing.id === "battery" && !hasBattery ? strings.noBattery : thing.title;
   const hasMore = !isWhole && thing.groups.length > thing.essentials;
@@ -77,7 +78,7 @@ export const ThingSection: FC<ThingSectionProps> = props => {
         </Heading>
       ) : null}
       {groups.map((group, g) => (
-        <Section key={g} title={group.title} note={footnoteOf(group)} testID={`${testID}-g${g}`}>
+        <Section key={g} title={group.title} note={group.footnote} testID={`${testID}-g${g}`}>
           {group.items.filter(shows).map((setting) => (
             <SettingRow
               key={setting.id}
