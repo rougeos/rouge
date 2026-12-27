@@ -32,13 +32,35 @@ window, popover, tooltip { font-size: 13pt; }
 /* rouge: end */
 ```
 
-GTK 3's has one rule more, for Firefox. It takes the font of its tabs from GTK 3 and is not scaled.
+GTK 3's has two rules more: one for drop-down lists (below), and one for Firefox, which takes the font of its tabs from GTK 3 and is not scaled.
 
 - **A person's own text stays**, and comes after ours, so it wins.
 - **An `@import` of theirs goes on working** below our part: GTK 4 and GTK 3 take one anywhere in the file (read in `parse_at_keyword` of [GTK 4.22.0](https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.0/gtk/gtkcssprovider.c) and [3.24.51](https://gitlab.gnome.org/GNOME/gtk/-/blob/3.24.51/gtk/gtkcssprovider.c); not tried). Sandboxed apps are not given the file it names.
 - **A file is whole at every moment.** The new one is written beside it and renamed. One that is right already is not written again.
 - **No link is followed**, neither for a file nor for its folder. Sandboxed apps would get nothing through one.
 - **Left as it is**, with a line in the journal: a link, a file that is not text or is over 1 MB, and one where a line of ours is missing or there twice. Apps of that GTK version then keep their own size.
+
+## Drop-down lists in GTK 3
+
+```css
+combobox button cellview { margin-top: -3px; margin-bottom: -3px; }
+```
+
+Some apps hold their drop-down lists at a fixed height, whatever the list asks for. Those built on wxWidgets do: 27 px in Tenacity and about 25 in Aegisub. Our larger text does not fit there, and was cut at the bottom. With this rule (the owner's choice, T1844) the words may use 3 px of the empty space above and below them.
+
+What it does to a list, measured with GTK 3.24.52:
+
+| List | Without the rule | With it | A button with the same in it |
+| --- | --- | --- | --- |
+| words, or a picture of up to 24 px | 36 px | 34 | 34 |
+| a picture of 32 px | 42 | 36 | 42 |
+| two lines | 55 | 49 | 51 |
+| words, held at 25 px | cut through the words | whole down to the line; letters that go below it lose 3 rows of 18 | |
+
+- **An opened list stays as it was.** Its rows are below `combobox` too in GTK's tree of styles, but not below `button`. Without that word they would go from 34 px to 28.
+- **Letters with tails (g, p, y) still lose their ends in the lowest lists.** GNOME's own text size loses more there: 6 rows of 15. To show them whole it takes 9 px in all, which leaves lists too low in apps with a tight look of their own.
+- **In such an app** a list ends 2 to 4 px lower than a button with the same in it. GIMP's lists look right. A picture of 24 px in a list without any room around it touches both edges (tried with a style made for it, seen in no app).
+- **GTK 4 has no such rule.** No app on it that holds a list too low is known.
 
 ## The switch
 
@@ -60,11 +82,13 @@ Every GTK app gets the larger text, by the file. Only the apps that the composit
 
 - The compositor goes by the libraries that an app has loaded at its first window (`desktop/compositor/src/toolkit.rs`). An app that also loads SDL or libdecor is left out, because those draw windows of their own.
 - Apps built on wxWidgets load SDL to play sounds, and were left out by that rule until T1844.
+- GIMP 3.2 is left out as well, though it is on GTK 3 (seen on 2026-12-27; why is not looked at yet).
 - The file cannot wait for the compositor: GTK 3 reads it once, as it starts, before the app has a window (read in `settings_init_style` of [3.24.51](https://gitlab.gnome.org/GNOME/gtk/-/blob/3.24.51/gtk/gtksettings.c)).
 
 ## Checks
 
 - Unit tests in `src/bin/rouge-gtk-style.rs`: each case above, on folders of their own.
 - The compositor's step `app_scaled` (`desktop/compositor/test/headless-check.py`): which apps are scaled, by toolkit and by switch.
+- `test/lists.py`: the heights of GTK 3's drop-down lists and the rows of pixels of their words, with the file as the program writes it and once more without the rule for them. It needs GTK 3 and Xvfb. The workflow `desktop` runs it (job `portal`).
 - `test/style.py`: the unit from `units/`, started by the person's own service manager between stand-ins for the compositor and for an app, with the settings folder of an account: on, off, hanging, and writing where it may not. It is run by hand: the workflow's machines have no such manager.
 - Not checked: the unit in an image.

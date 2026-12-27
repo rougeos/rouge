@@ -16,9 +16,9 @@ from check import DEFAULTS, INTERFACE, check, failures  # noqa: E402
 
 FONTS = Path(__file__).resolve().parents[3] / "kit/fonts/files"
 RULE = "combobox button cellview { margin-top: -3px; margin-bottom: -3px; }\n"
-# What wxWidgets holds a list at (seen in Tenacity and Aegisub).
-HELD = 25
-# The second has letters that go below the line.
+# What two apps built on wxWidgets hold their lists at (seen in Aegisub and in Tenacity), and how many rows of
+# pixels a word may lose there when it has letters that go below the line.
+HELD = {25: 3, 27: 1}
 WORDS = ("Hxn", "Hxgpy")
 
 
@@ -73,7 +73,7 @@ def measure():
     version = f"{Gtk.get_major_version()}.{Gtk.get_minor_version()}.{Gtk.get_micro_version()}"
     family = window.get_style_context().get_property("font", Gtk.StateFlags.NORMAL).to_string()
     print(json.dumps({"gtk": version, "font": family, "list": asked, "button": button.get_preferred_height().natural_height,
-                      "opened": opened, "rows": [rows(words, asked) for words in WORDS], "held": [rows(words, HELD) for words in WORDS]}))
+                      "opened": opened, "rows": [rows(words, asked) for words in WORDS], "held": {height: [rows(words, height) for words in WORDS] for height in HELD}}))
 
 
 def main():
@@ -105,11 +105,15 @@ def main():
         check("the file for GTK 3 has the rule once", text.count(RULE) == 1, text)
         now, without = measured(text), measured(text.replace(RULE, ""))
     print(f"with the rule: {now}\nwithout it: {without}")
-    check("a list held at a fixed height shows its words whole", now["held"] == now["rows"] > 0, (now["held"], now["rows"]))
+    plain, tails = now["rows"]
+    for height, lost in HELD.items():
+        held, before = now["held"][str(height)], without["held"][str(height)]
+        check(f"a list held at {height} px shows its words whole, down to the line", held[0] == plain > 0, (held[0], plain))
+        check(f"and no more than {lost} rows of what goes below it are lost", held[1] >= tails - lost, (held[1], tails))
+        check("without the rule the words themselves are cut", before[0] < plain, (before[0], plain))
     check("an ordinary list is as high as the button beside it", now["list"] == now["button"], (now["list"], now["button"]))
     check("the rows of an opened list stay as they were", now["opened"] == without["opened"], (now["opened"], without["opened"]))
-    check("without the rule the held list cuts its words, and an ordinary one is higher than the button",
-          without["held"] < without["rows"] and without["list"] > without["button"], (without["held"], without["rows"], without["list"], without["button"]))
+    check("without the rule an ordinary list is higher than the button", without["list"] > without["button"], (without["list"], without["button"]))
     print(f"{len(failures)} failed" if failures else "all passed")
     sys.exit(bool(failures))
 

@@ -25,9 +25,9 @@ use rustix::io::Errno;
 /// 13 points are 17.3 px, which three quarters make our 13 px. A window's own size goes to all that is in
 /// it, and what an app sets for a part of it is in parts of that.
 const RAISED: &str = "window, popover, tooltip { font-size: 13pt; }\n";
-/// Some apps hold their drop-down lists at a fixed height, which has room for GNOME's 11 points and not for
-/// 13: the words may use 3 px of the empty space above and below them. (Without `button` it would also
-/// reach the rows of an opened list, which have the room they ask for.)
+/// Some apps hold their drop-down lists at a fixed height that has no room for 13 points: the words may use
+/// 3 px of the empty space above and below them. More would squeeze the lists of apps that leave little of
+/// it. (Without `button` the rule would also reach the rows of an opened list, which have their room.)
 const LISTS: &str = "combobox button cellview { margin-top: -3px; margin-bottom: -3px; }\n";
 /// Firefox takes the fonts of its tabs and address bar from a GTK 3 window of this name, and is not scaled.
 const FIREFOX: &str = "#MozillaGtkWidget { font-size: 9.75pt; }\n";
