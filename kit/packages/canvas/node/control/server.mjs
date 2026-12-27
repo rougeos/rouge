@@ -16,6 +16,7 @@ import { mkdirSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { matchesOnly } from "../discover.mjs";
+import { removeSocketFolder } from "../socket-folder.mjs";
 import { inspectClient } from "@rouge-kit/inspect";
 import { KIT, writeRecord, removeRecord } from "./session.mjs";
 import { updates } from "./updates.mjs";
@@ -252,7 +253,7 @@ export function startControl({ vite, folders, css }) {
   // record last: a closing cut off between the two (seen once, T712) leaves the record, which the
   // next command removes with its socket (session.mjs, listSessions); a socket alone would stay.
   const bye = (why) => {
-    try { rmSync(sockPath, { force: true }); removeRecord(name); } catch {}
+    try { rmSync(sockPath, { force: true }); removeSocketFolder(dirname(sockPath)); removeRecord(name); } catch {}
     try { writeSync(2, JSON.stringify({ event: "control-closed", session: name, why }) + "\n"); } catch {}
   };
   process.on("exit", (code) => bye(`the canvas's app thread is ending (exit code ${code})`));
