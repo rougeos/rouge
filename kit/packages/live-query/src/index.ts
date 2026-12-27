@@ -51,8 +51,9 @@ const LOG_PAGES = 64;
 /** How long a write of one connection waits for another's to end. Other databases tell a writer at once;
  *  here a write not made is a window forgotten, and each takes milliseconds, on a full disk too. */
 const WRITERS_WAIT_MS = 1000;
-/** How long the opening tries while another process has the file. An app opens its state as it starts,
- *  before it answers anyone: it is told at once, not after the five seconds other databases wait. */
+/** How long one try to open waits while another has the file; after two such, `openState` gives up. An
+ *  app opens its state as it starts, before it answers anyone: it is told at once, not after the five
+ *  seconds other databases wait. */
 const OPEN_WAIT_MS = 25;
 
 /** Whether `error` says that the disk is full, of any database of the framework's, of node:sqlite
@@ -145,7 +146,8 @@ export class LiveDb {
       return { reason: "noFolder" };
     }
     const path = `${folder}/${name}`;
-    for (let isSecond = false; ; isSecond = true) {
+    const began = performance.now();
+    for (let isRemade = false; ; ) {
       let raw: SyncDb | undefined;
       let isNew = false;
       try {
@@ -164,10 +166,17 @@ export class LiveDb {
         raw?.close();
         const code = sqliteCode(error);
         if (code === 5) {
+          // SQLite says "busy" without waiting where waiting would end nothing, as when two of the
+          // app's connections make a new file at once: that one is tried again.
+          if (performance.now() - began < 2 * OPEN_WAIT_MS) {
+            await new Promise((resolve) => setTimeout(resolve, 1));
+            continue;
+          }
           return { reason: "inUse" };
         }
         // SQLITE_CORRUPT and SQLITE_NOTADB alone: any other fault leaves what is there.
-        if ((code === 11 || code === 26) && !isSecond) {
+        if ((code === 11 || code === 26) && !isRemade) {
+          isRemade = true;
           console.error(`[live-query] ${path} is damaged and is made anew:`, error);
           removeDatabase(path);
           continue;
