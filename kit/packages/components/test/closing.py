@@ -241,7 +241,7 @@ def on_writes(work):
 
     def kept(name, r, reason, least, most):
         check(f"closing.write.{name}", r["status"] == 0 and r["rows"] == [1, 2] and least <= r["ms"] <= most
-              and (r["written"] or {}).get("reason") == reason and not r["log"] and not r["shown"], r)
+              and (r["written"] or {}).get("reason") == reason and not r["log"] and (not r["shown"] or name == "interface"), r)
 
     kept("long", writes(work, "long", term, hold=1500), "ended", 1300, 1500 + QUICK_MS + BOUND_LATE_MS)
     kept("locked", writes(work, "locked", term, locked=0.8), "ended", 800, 800 + QUICK_MS + BOUND_LATE_MS)
@@ -251,7 +251,7 @@ def on_writes(work):
     check("closing.write.fails", r["status"] == 0 and r["rows"] == [] and r["ms"] <= 800 + QUICK_MS + BOUND_LATE_MS and not r["log"], r)
     r = writes(work, "too-long", term, hold=7000)
     check("closing.write.too-long", r["status"] == 0 and r["rows"] == [] and WRITES_WITHIN_MS <= r["ms"] <= WRITES_WITHIN_MS + HELD_MARGIN_MS + BOUND_LATE_MS
-          and bool(r["log"]), r)
+          and bool(r["log"]) and not r["shown"], r)
 
 
 def on_ours(work):

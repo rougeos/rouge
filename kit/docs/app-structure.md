@@ -314,7 +314,7 @@ effect, so that a component that goes away takes its handler with it:
 - **A write of the app's database is waited for.** A transaction or a single write of
   `@rouge-kit/live-query` that is under way, or waits for another's lock, as the process is told to
   end is committed first, however it ends: **4 s** from the event at most, the app's window gone
-  meanwhile. It holds the app's thread, so `onClosing` runs after it, with its 200 ms from then.
+  meanwhile (but with the app on the drawing thread, where the write holds the window too). It holds the app's thread, so `onClosing` runs after it, with its 200 ms from then.
   One that takes longer is cut off, whole, with one line in the log. Not waited for: files being
   copied, a database the app opened by other means, a Rust app's own writes, and a write the app
   has only planned (a timer): that one is `onClosing`'s.

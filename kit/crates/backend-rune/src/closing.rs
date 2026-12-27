@@ -258,6 +258,11 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
         return;
     }
     crate::busy::closing();
+    // A write that holds the process: its windows go at once. (On the interface thread it holds
+    // the drawing thread too, and this is not reached until it is over.)
+    if is_writing() {
+        windows::hide_all();
+    }
     *PENDING.lock().unwrap() = Some((token, Instant::now()));
     // The bound is ours to keep whatever the renderer's own timeout does: the token goes back at
     // the bound, which ends the wait, and the app's lateness is said once. With the app on the
