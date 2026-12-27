@@ -321,14 +321,15 @@ fn an_engine_that_does_not_answer_is_said_to_and_holds_nothing_up() {
     let (mut p, mut other) = (open(&engine, ""), open(&engine, "other"));
     let pid = p.loaded();
     other.loaded();
+    // What it was asked before the step it has answered; what it was asked since, it may not have.
+    let asked = Instant::now();
     p.wheel();
     p.until("one step", |p| p.shown(|s| s.blue) == 1);
     signal(pid, libc::SIGSTOP);
     let start = Instant::now();
     p.wheel();
     p.stands(Standing::Silent, "it does not answer");
-    let after = start.elapsed();
-    assert!(after >= ANSWER && after < ANSWER + Duration::from_secs(1), "said after {after:?}");
+    assert!(asked.elapsed() >= ANSWER && start.elapsed() < ANSWER + Duration::from_secs(1), "said after {:?}", start.elapsed());
     other.stands(Standing::Silent, "nor for the other page");
     // Whatever the app does meanwhile returns at once.
     let start = Instant::now();
