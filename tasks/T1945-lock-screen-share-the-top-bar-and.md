@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T04:28Z
+updated: 2026-12-27T22:36Z
 parent: T497
 ---
 
@@ -29,3 +29,4 @@ Apps can draft the shared controls in the design branch. Agree on the shared int
 - 2026-12-27T03:56Z Agreed with Apps: Apps drafts the shared pieces on its design branch, Kit reviews. They go into one private package of the desktop, kit/packages/lock-look: the bar, the background and the way into the desktop. The lock screen's prototype and the setup both import it.
 - 2026-12-27T03:56Z started
 - 2026-12-27T04:28Z The coordinator read the draft (080dc7a7f on the setup's design branch) whole. The cut is right: one bar that draws and tells, one transition that both use. Before landing: the package must not import from the prototypes, imports by name, one way in for the screen, right to left, and the look that is not chosen goes.
+- 2026-12-27T22:36Z The cut goes to T2218 as its first hand-in: the package kit/packages/lock-look from today's approved lock screen, without the round's new looks. The setup and the lock program both import it from main.

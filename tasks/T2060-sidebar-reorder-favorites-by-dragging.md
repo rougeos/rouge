@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:16Z
+updated: 2026-12-27T22:50Z
 parent: T1690
 ---
 
@@ -46,3 +46,9 @@ Sidebar currently exposes selection, expansion and trailing actions. Files needs
 - 2026-12-27T21:47Z Step 1 on d84c5a56d passed its hosted checks (gh-52171930074), and 14 faults put back were each seen red (gh-52173461059, on 2dbc08164). Merged main (02f81f80a) and started the kit workflow on both architectures; not yet judged.
 - 2026-12-27T22:06Z Kit workflow run 52176448562 on 02f81f80a passed on arm64, 'row-menu-sidebar' included (40 checks, no failure). x86_64 was not part of it; a run with those jobs is started.
 - 2026-12-27T22:16Z Step 1 accepted by the coordinator at 02f81f80a. Sent the plan of step 2 (dragging) to the coordinator; no code yet. The x86_64 run of step 1 is still going.
+- 2026-12-27T22:22Z Step 2, first drawing written (3c3d8c68a on kit/t2060-reorder): the gesture is on the list, taken from a row after 4 pt; the line and the lifted copy are drawn on the interface thread; the renderer's own edge scrolling; no renderer patch. Trial on a hosted runner, gh-52180519788: nothing is checked yet.
+- 2026-12-27T22:33Z Step 1 is in the forty-sixth's tree. Step 2 begins with the drag held by the list itself, a line where the row would go, and one event at the release.
+- 2026-12-27T22:40Z Step 2: the drag with the drop line stands on kit/t2060-reorder (39a1b63af), no renderer patch. Trial gh-52182041399, software and GPU painters: reorder, a parent drawn closed, Escape, a drop far aside, a fixed row, a 2 pt press and edge scrolling behave as planned. Interface thread per frame while dragging: median 1.6 ms, p95 3.9 (software painter, hosted runner). Open: the line lies across the lifted copy; a finger's pan is taken too; Move Up/Down and the spoken place; no checks yet.
+- 2026-12-27T22:40Z Step 2: the drag with the drop line stands on kit/t2060-reorder (39a1b63af), no renderer patch. Trial gh-52182041399, software and GPU painters: reorder, a parent drawn closed, Escape, a drop far aside, a fixed row, a 2 pt press and edge scrolling behave as planned. Interface thread per frame while dragging: median 1.6 ms, p95 3.9 (software painter, hosted runner). Open: the line lies across the lifted copy; a finger's pan is taken too; Move Up/Down and the spoken place; no checks yet.
+- 2026-12-27T22:44Z Step 1: run 52178603783 on 02f81f80a passed on x86_64 too. row-menu-sidebar 40 PASS, 0 FAIL. Seven UNJUDGED lines on x86_64, all in launches.* and onblack.*, none from this task.
+- 2026-12-27T22:50Z Of the two drawings of a drag, the one where the rows make room goes on. A line has to be drawn across the lifted row's own name. A finger must still be able to scroll the sidebar: the gesture moves to a box around the list.

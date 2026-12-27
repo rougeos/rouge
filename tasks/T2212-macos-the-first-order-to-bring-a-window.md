@@ -5,7 +5,7 @@ status: in-progress
 owner: t2210-first-click
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:47Z
+updated: 2026-12-27T22:33Z
 ---
 
 ## Goal
@@ -23,3 +23,5 @@ On `main`, run 52173373899, the check `os.mac.several.front` was red once in som
 - 2026-12-27T21:44Z started
 - 2026-12-27T21:46Z Read the path of bringForward. It is dropped silently when the app records the window as already having the keyboard (window_in_use), which follows key-window events and not what is in front on screen. Not proven that this is what happened. Plan sent to kit-coordinator: add trace, repeat the check's beginning on a hosted Mac.
 - 2026-12-27T21:47Z Commit 957b0cef8 (trace only) on kit/t2212-forward. Hosted macOS job gh-52176446618 repeats the check's beginning for about 40 minutes and counts, per repeat, whether the order was skipped or overtaken.
+- 2026-12-27T22:23Z Cause found: job gh-52176446618 did the check's beginning 1500 times, and 149 did not come forward. In all 149 the order was skipped because window 'a' was still recorded as having the keyboard; none in the 1351 that worked. The renderer queues a window's loss of the keyboard for its next frame. Repair (macOS always runs the order) committed as a645af6b6 with a change note; being checked.
+- 2026-12-27T22:33Z The cause is proven: 149 of 1,500 orders lost, each while the window was still written down as having the keyboard. The repair is read and joined in the forty-sixth's tree; its own repeat run is still going.

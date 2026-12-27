@@ -50,13 +50,23 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Typing during a redirect (T2240).** In a trial with a simulated page, Personal and Studio both had *Last light* open in tab 2. Replacing the editor whenever the address changed erased unfinished edits in all eight redirect cases. Sharing one editor across profiles let Studio submit Personal’s draft in all four layouts. Giving each profile and tab its own edit kept the draft through a redirect and a cancelled swipe. Escape then showed the latest page. Switching profiles left the new field clear of the old draft.
+
+The trial also replayed old Submit commands after cancellation or a switch away and back. In a blank tab an old command could open a page and undo a visit in the other profile. Checking the current edit blocked these commands while accepting all four submissions held through title changes. A real palette still needs to check which action is selected if the list changes under the same row number. Check native key delivery with Kit.
+
+The [Kit proposal](../kit/docs/proposals/web-view-component.md) distinguishes a requested address from the page on screen. An idle field can show a pending address the person entered, or one loading in a blank tab. For a link followed by the page, it keeps the address on screen until the next page arrives. Kit’s first component reports a single address. The trial supplied the distinction separately. Whether to restore unfinished typing when returning to a tab remains open.
+
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 
 **Reopening the app (T2226, D501).** In a trial with generated histories, Personal and Studio reopened the same article in tab 3. Each profile had its own previous page. Studio also had a Forward entry. Even within Personal, the same number and address could later refer to an unrelated tab. A distinct identity for each opening kept the Favorite attached to the original tab until Close. The saved front page survived Close.
 
-When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. This leaves storage and retention policy open. T2228 asks how Kit’s proposed `page.keep()` record can reopen the committed visit in the correct profile with its place in history, including when another page was still loading.
+When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. Storage and retention policy remain open.
+
+**Proposed restore (Kit T2184, T2228).** A `page.keep()` record would save the committed visit and its place in the history, even with another request pending. Supply the profile at save and again at reopen. Restore the visit once. Discard a save that completes after the tab closes.
+
+If the history alone has expired, explain what was lost and open the saved address in the original profile. If the profile is missing or different, explain why the page could not be opened and load nothing. This still needs an engine trial.
 
 **A question during a swipe (walkthrough T2183).** Both Personal and Studio have *Last light* open at the same address in tab 2. If Personal asks to use the camera, a cancelled swipe leaves that page selected. After a switch to Studio and back, consult the current question on Personal’s page. The old document may have been replaced at the same address. A new document or a closed page retires the previous question. Kit proposes a notice when a question disappears and a result indicating whether an answer counted (T2184). The component does not yet expose those two signals. How to signal a waiting question in another profile and which answers to remember remain open.
 
@@ -135,9 +145,15 @@ Clicking the app row selects it. Clicking its chevron expands or collapses the g
 
 Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
 
+**Planned launch details (Kit T1151).** Installing an update can change the name of a copy that is still running in today’s reader (T2233). Kit plans to give each copy the name the desktop observed at launch. When the desktop missed the launch, only the identifier is available. For a store app, Kit also plans to identify which installation started the copy and whether it is still current. The resource total remains on the group.
+
 ## Notes
 
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
+
+**Opening old notes in the single editor (T496, T791, T2241).** A line beginning with `- [x]` can be literal text in an older note or a checked task in an editor document. Two examples had identical title and body bytes. The trial knew each format in advance. It used `plainDocument` once for known plain text and kept the editor’s value intact on later saves. It left three titles with line breaks untouched.
+
+Checking a box leaves the words returned by `readDocument` unchanged. Comparing the full stored value on Retry preserved the other edit even when a simulated replacement reused the revision. Rebuilding from the words alone lost list or task formatting in four examples and a final blank line in another. The list preview needs the readable text. How to identify each format during conversion and handle older multiline titles remains open.
 
 <a id="browsing-the-store"></a>
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T22:16Z
+updated: 2026-12-27T23:12Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -73,3 +73,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - After Close, even the same profile, tab number and page could refer to a new tab. A distinct identity for each tab opening rejected all eight injected stale links. T2228 asks Kit about history restoration through the proposed page record. The real engine and Q543 remain open.
 - 2026-12-27T22:16Z Kit will take the T2226 two-profile example into the web view design round. The proposal is to keep the committed history and position with its profile, check that profile again on reopen and ignore completions after Close.
   - An expired record could show a notice and open only the address in the original profile. A missing profile needs a separate outcome. T2228 is still open and there is no engine result yet.
+- 2026-12-27T22:36Z Kit took the two-profile example into T2184. Under the proposal, the app names the profile when saving and reopening. An absent or mismatched profile opens nothing and shows a notice. If only the history expired, open the saved address in its original profile with a notice.
+  - A new web package in the forty-sixth tree carries WebView and its types. The component still lacks the proposed history interface.
+- 2026-12-27T22:41Z T2234 tried the separate web package in both sample windows with a recording host. All eight submissions sent one navigation each. Changing the layout or address control kept the same surface. Giving the displayed address back as the starting address added 32 navigations.
+  - Returning from another tab reopened the last address without Back history. The app still needs a page per tab and Kit’s profile and restore work. The host only counted calls.
+- 2026-12-27T23:11Z In T2240 a redirect erased the draft when the address identified the editor. Sharing one editor let Studio submit a Personal draft in all four layouts. Scoping the edit to the profile and tab kept the draft during a redirect or a cancelled swipe. A completed switch isolated it.
+  - Kit’s current component gave one address. The proposed pending address and its source were supplied separately in the example. Actual key delivery and the choice of whether to resume unfinished typing remain open.
+- 2026-12-27T23:12Z A replayed Submit on a blank tab could open the old destination and undo a visit in the other profile. The T2240 comparison that checked the current edit kept all 22 intended navigations without replaying the old ones. A title change alone left all four held submissions usable.
+  - Check native input and the selected action when palette items change order. The public previews remain as they were.
