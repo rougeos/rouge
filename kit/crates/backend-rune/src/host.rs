@@ -105,11 +105,13 @@ impl Share {
 pub(crate) struct Landing {
     /// The pointer input it answers, for the drags (drags.rs, draggable.rs).
     pub input: Option<u64>,
+    /// Its number (busy.rs, `batch_submitted`).
+    pub batch: u64,
 }
 
 impl Drop for Landing {
     fn drop(&mut self) {
-        crate::busy::batch_applied();
+        crate::busy::batch_applied(self.batch);
         if let Some(n) = self.input {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.

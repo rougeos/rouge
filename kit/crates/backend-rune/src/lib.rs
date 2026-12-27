@@ -775,11 +775,11 @@ impl Backend for RuneBackend {
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
-        busy::batch_submitted();
+        let batch_number = busy::batch_submitted();
         h.app.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
-            let landing = Rc::new(host::Landing { input });
+            let landing = Rc::new(host::Landing { input, batch: batch_number });
             let held = rows::held(host, tx);
             let is_drawn_again = host.apply_batch(batch, &landing, tx);
             rows::settle(host, held);

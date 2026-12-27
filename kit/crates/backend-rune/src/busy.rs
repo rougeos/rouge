@@ -25,6 +25,7 @@
 //! every process of ours). See [`wake`] for why a stall that begins while it is parked is never
 //! missed.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 use std::sync::{Mutex, OnceLock};
 use std::thread::Thread;
@@ -296,23 +297,31 @@ pub fn connected() {
 // before it (T440): until then the renderer's tree is the one from before the app's answer, and
 // a press on a control that answer enables is refused (inspect.rs, `act`).
 
-/// Batches the app has submitted, and those the interface thread has applied.
+/// Batches the app has submitted: the number of the last.
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
-static APPLIED: AtomicU64 = AtomicU64::new(0);
+/// The numbers of those not applied yet. Each by its number, not a count of the applied: a batch is applied
+/// once every window it changed has taken it, so a later one for another window may be applied first, and
+/// must not stand in for it (T1998).
+static UNAPPLIED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
 /// The calls with passwords on their way to the fields (password.rs, `Asked`). Not counted as batches: one
 /// for the fields of another window takes a turn more, so a batch that the app sent later may be applied first.
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
-/// A batch from the app was handed to the interface thread (on the app's own).
-pub fn batch_submitted() {
+/// A batch from the app was handed to the interface thread (on the app's own). Its number, for
+/// [`batch_applied`].
+pub fn batch_submitted() -> u64 {
     #[cfg(target_os = "linux")]
     crate::ping::code_turned();
-    SUBMITTED.fetch_add(1, Ordering::AcqRel);
+    // Numbered and noted in one step: whoever reads the number finds the batch.
+    let mut unapplied = UNAPPLIED.lock().unwrap();
+    let batch = SUBMITTED.fetch_add(1, Ordering::AcqRel) + 1;
+    unapplied.insert(batch);
+    batch
 }
 
-/// The interface thread applied a batch.
-pub fn batch_applied() {
-    APPLIED.fetch_add(1, Ordering::AcqRel);
+/// The interface thread applied the batch numbered `batch`: every window it changed has taken it.
+pub fn batch_applied(batch: u64) {
+    UNAPPLIED.lock().unwrap().remove(&batch);
     settle_held();
 }
 
@@ -329,9 +338,13 @@ pub fn call_ends() {
 }
 
 /// Of the first `batches` that the app submitted those not applied yet, and its calls.
-fn not_applied(batches: u64) -> u64 {
-    batches.saturating_sub(APPLIED.load(Ordering::Acquire)) + CALLS.load(Ordering::Acquire)
+pub(crate) fn not_applied(batches: u64) -> u64 {
+    UNAPPLIED.lock().unwrap().range(..=batches).count() as u64 + CALLS.load(Ordering::Acquire)
 }
+
+/// The unit tests that submit batches take turns: what is not applied is the process's.
+#[cfg(test)]
+pub(crate) static TEST_BATCHES: Mutex<()> = Mutex::new(());
 
 /// Asks the app at once whether it has reached every event sent so far, with a ping as the
 /// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
@@ -908,6 +921,16 @@ pub fn report() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_batch_does_not_stand_in_for_one_that_is_not_applied() {
+        let _alone = TEST_BATCHES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let [first, second] = [batch_submitted(), batch_submitted()];
+        batch_applied(second);
+        assert_eq!(not_applied(first), 1);
+        batch_applied(first);
+        assert_eq!(not_applied(second), 0);
+    }
 
     /// Two threads, as the app's and the interface's: one answers an input with a batch, and the other looks
     /// as soon as it is answered.
