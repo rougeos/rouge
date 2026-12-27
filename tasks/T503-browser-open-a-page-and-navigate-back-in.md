@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T16:42Z
+updated: 2026-12-27T16:50Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -52,3 +52,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - T2097 passed both orders with five placements of the next page’s own visit. Sent the examples to Kit for T2054. This replaces the immediate delivery assumption from the earlier T2094 trial.
 - 2026-12-27T16:29Z OS T1737 landed in fc0859799. On supported hardware an app allowed to use the graphics card also gets decoder access. Check actual decoding in the signed app once the new image is available. The Apple silicon driver work remains separate.
 - 2026-12-27T16:42Z T2133 checks what happens if the engine stops during a change of profile or layout. Use the saved home and the current article from T2058. No change to the preview or Favorite choices.
+- 2026-12-27T16:46Z T2133 found a stale Reload case in the Kit engine branch at 36d4fddf5. After closing a view, calling Reload on its old handle could stop the other tabs if the engine has gone silent. I confirmed the order in the source and sent the case to T2054.
+  - Also asked Kit which page a stopped tab can reload if it left a Favorite, reached an article, then stopped before the next link loaded. No live engine result yet.
+- 2026-12-27T16:50Z In T2133 all 64 simulated paths kept the article in Personal on Reload and opened the saved home after Close. A late reply did not change Studio. The trial keeps the live shortcut from T2058 for comparison. No Favorite behavior was chosen.
+  - Kit confirmed the stale Reload issue on a silent engine and is adding a test. After engine loss Reload should use the last committed article. Reload during a live navigation still needs separate evidence.
