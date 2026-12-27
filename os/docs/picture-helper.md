@@ -209,6 +209,20 @@ So a viewer shows the thumbnail until the picture comes.
 | PDF page that draws a 48-megapixel JPEG, its facts included | 335 ms |
 | 24-megapixel JPEG at full size | 255 ms |
 
+### A large PDF
+
+The last page of a scan of 57 pages (500 MB), at 1040 × 650, against the only page of one of 9 MB with the same picture. G11 on x86_64, in its virtual machine of 4 processors (2026-12-27), the file in the page cache; the memory is the most that the whole request held:
+
+| | Time | Memory |
+| --- | --- | --- |
+| The page of 9 MB, by a name | 0.12 s | 9 MiB |
+| **The page of 500 MB, by a name** | **0.13 s** | **9 MiB** |
+| The same as a stream | 0.89 s | 519 MiB |
+| The sizes of the 57 pages | 0.03 s | 4 MiB |
+| The sizes of 12,000 empty pages (10,000 given) | 0.07 s | not measured |
+
+On arm64 the same parts of G11, run outside the image in a build machine: 0.10 to 0.26 s and 9 to 10 MiB for the page of 500 MB; before this change 0.98 s and 520 MiB.
+
 ### A page of 40 thumbnails
 
 At 256 pixels, with `--background`:
