@@ -9,7 +9,10 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 image=$(docker inspect -f '{{.Image}}' kit-box)
 exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
   -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node -e KIT_STATE_FAULT="${KIT_STATE_FAULT:-}" "$image" bash -lc '
-    command -v mkfs.btrfs chattr dmsetup losetup >/dev/null || dnf install -y -q btrfs-progs e2fsprogs device-mapper util-linux >/dev/null
+    # One at a time: `command -v` of several succeeds with any one of them.
+    for c in mkfs.btrfs btrfs chattr lsattr dmsetup losetup; do
+      command -v $c >/dev/null || { dnf install -y -q btrfs-progs e2fsprogs device-mapper util-linux >/dev/null; break; }
+    done
     code=0
     timeout 600 node packages/live-query/trial/full-volume.mjs || code=$?
     # TEMPORARY: each rule'"'"'s fault put back.
