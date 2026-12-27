@@ -5399,7 +5399,7 @@ def t_play():
             "and sign-out exit 0. Before that sign-out the tests' Flatpak app is started beside Files and Files pressed; after it the person "
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
-            "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png, to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -7443,17 +7443,23 @@ def t_play():
         checks["Files and a GTK window stand for the picture of emoji (G7-emoji.png)"] = (
             rc_l == 0 and any(is_files(w) for w in ws) and any(is_gtk(w) for w in ws))
         ev.append(f"--- Files and GTK with the two lines (rc {rc_l}) {o_l}; windows: {json.dumps(ws)[:2000]}")
-        # Files stands in front of the GTK window: a second picture once Files' window is closed.
+        # Files and the tests' app stand over the GTK window: a second picture once Files' window is
+        # closed and the tests' app is ended.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
                    for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
+        rc_k, o_k = rcrun(f"{mgr} flatpak kill com.rougeos.test.Wayland", timeout=60, lines=3)
+        end = time.time() + 20
+        while time.time() < end and any(is_test_app(w) for w in windows()):
+            time.sleep(1)
         time.sleep(3)
         screendump(qsock, "G7-emoji-gtk")
         ok_g, ws, error = windows_checked()
-        checks["the GTK window stands alone of the two for its picture (G7-emoji-gtk.png)"] = (
-            ok_g and any(is_gtk(w) for w in ws) and not any(is_files(w) for w in ws))
+        checks["the GTK window stands alone for its picture (G7-emoji-gtk.png)"] = (
+            ok_g and [is_gtk(w) for w in ws if w.get("mapped")] == [True])
+        ev.append(f"--- the tests' app ended (rc {rc_k}) {o_k}; windows for the GTK picture: {json.dumps(ws)[:2000]} {error}")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
