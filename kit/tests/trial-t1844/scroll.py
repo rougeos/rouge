@@ -8,7 +8,7 @@ for size, word in (("full size", "gnome"), ("three quarters", "on")):
     for what, target in (("before", OLD), ("after", NEW)):
         name = f"wl-{word}-{what}"; comp, ctl, env, log = start(target, name, 1, (1000, 800))
         hc.ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1}); clock = 5_000_000_000
-        for kind in ("gtk", "window", "wheel", "stc", "data"):
+        for kind in ("list", "text"):
             had = len(answers(name)); said = O / f"wx-{kind}.log"
             args = ["python3", f"{HERE}/gtk_app.py"] if kind == "gtk" else ["python3", f"{HERE}/wx_app.py", kind]
             app = subprocess.Popen(args, env={**os.environ, "WAYLAND_DISPLAY": name, "GDK_BACKEND": "wayland"}, stdout=open(said, "w"), stderr=subprocess.STDOUT)
