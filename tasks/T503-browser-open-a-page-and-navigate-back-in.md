@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:49Z
+updated: 2026-12-27T20:06Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -65,3 +65,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - The newer source at 66bc0e08f checks the tab still exists before restarting a silent engine. Its separate half-delivered page test is newer than this run. A real Cosmos window and the half-delivered result remain open.
 - 2026-12-27T17:49Z I read both engine traces in x86_64 job 52146320556 at 66bc0e08f. When the new site had yet to answer, Reload requested the article. When the title of the next page had arrived and the rest hung, Stop left the address on the new site. Reload requested that page a second time. The article stayed at four requests.
   - The new engine passed all nine state checks. The earlier implementation agreed on navigation and failed the separate long title and address checks. This is an engine result, separate from the sample window.
+- 2026-12-27T20:06Z T2183 used Last light in both sample profiles. Each calls it tab 2 at the same address. A question arriving during a swipe belongs to the page that asked. On return read that page again and discard any previous press.
+  - Kit T2184 asks how a withdrawn question or document replacement at the same address reaches the browser. The engine proposal already associates questions with individual pages. Remembering answers and the visual treatment are still open.
