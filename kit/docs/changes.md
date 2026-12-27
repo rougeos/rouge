@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Note: what is switched off while it has the keyboard keeps it** (T1886). A field, a button, a
+  switch, a select or any other control that an app disables while the person is on it (a form being
+  sent) keeps the keyboard and takes nothing: what is typed on goes to no other field, button,
+  default button or window shortcut; Escape, Tab and Command or Control keys work as usual. An app
+  no longer has to move the focus somewhere harmless, or swallow keys, while it is busy
+  ([protocol.md](protocol.md#switched-off)).
 - **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
   gives the reader's own account, the others, whether the list is whole and what may be done with
   each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)

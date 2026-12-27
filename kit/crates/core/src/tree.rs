@@ -1003,6 +1003,11 @@ impl Tree {
         std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.role == Some(Role::Menu))
     }
 
+    /// Whether node `id` is switched off, by itself or by what it is in.
+    pub fn is_disabled_within(&self, id: NodeId) -> bool {
+        std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.disabled)
+    }
+
     /// The node with this key that is drawn for `root`.
     pub fn find_key_in(&self, root: NodeId, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(id, n)| n.key == key && self.root_of(**id) == Some(root)).map(|(id, _)| *id)

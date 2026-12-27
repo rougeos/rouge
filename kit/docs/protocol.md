@@ -503,6 +503,25 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 
 No event reaches the client and no rebuild runs while these move.
 
+## Switched off
+
+A node that is `disabled` takes no input, and cannot get the keyboard's focus by Tab, a press or an
+op. A node that is switched off while it has the focus (a field or a button of a form that is being
+sent) keeps it, so that what the person still types goes nowhere else:
+
+- every key ends there, unheard: letters, Space, Return (the window's default action included),
+  Backspace, Delete, the arrows. No `keys` of a node around it and no `key` event hears them;
+- Escape, Tab, Shift+Tab and keys with Command or Control work as if the window had the keyboard, so
+  a dialog can be cancelled while something is sent, and Tab goes on from the node's place;
+- it looks and is told as disabled: no focus ring, caret, hover or press look; a press, the
+  pointer's or a screen reader's, does nothing;
+- enabled again it has the focus, with its caret and selection;
+- once the focus has left it (Tab, a press elsewhere, an op that moves it, a dialog that opens), it is
+  disabled as any other node. An op that moves the focus in the same batch takes it away at once.
+
+This holds too for a node with the focus inside a node that is switched off. A node that leaves the
+tree loses the focus as any other does.
+
 ## Inputs
 
 An `input` is abstract in the protocol: the client sees its text, never a composition. The native
@@ -526,7 +545,7 @@ An `input` with `password` asks for a password that the client never has (D248,
 - Of the keys pressed in it, `keydown` and `key` tell Enter, Escape, Tab and those with Command or
   Control, wherever in the tree a node's `keys` ask for more. The others end in the field, or are told
   to nobody.
-- `disabled` while it has the focus, it keeps the focus, and what is typed goes nowhere.
+- `disabled` while it has the focus, it keeps the focus as any element does ([Switched off](#switched-off)).
 - It takes 1,024 bytes. A letter or a paste that does not fit goes in not at all.
 - It keeps the first `password` it is given, for good: another one, or none, is a warning and changes
   nothing. Of two inputs with the same `key`, a mistake of the client's, the newer one is repeated.

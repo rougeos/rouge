@@ -19,6 +19,7 @@ use crate::overlay;
 use kit_core::motion::Curve;
 use crate::paint::{self, color, spring};
 use crate::{STATS, emit};
+use crate::field_edits::Off;
 
 pub use crate::host::Host;
 pub use crate::keys::on_key;
@@ -126,6 +127,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
+        // Which element keeps the keyboard while it is switched off (field_edits.rs).
+        ver = mix(ver, h.off(id) as u64);
         // What a menu in a popup paints (popups.rs, `blur_behind`).
         #[cfg(feature = "overlay-surfaces")]
         {
@@ -168,6 +171,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
     let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
+    let off = h.off(id);
+    // What keeps the keyboard while it is switched off (field_edits.rs): no ring, no look of a
+    // hover or a press.
+    let is_kept = h.field_edits.kept == Some(id);
+    if is_kept {
+        (st.hover, st.press, st.focus, st.focus_visible, st.group_focus_visible) = (None, None, None, None, None);
+    }
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
     // A box that clips its children and casts a shadow holds them in a box of their own (clip_box.rs).
@@ -541,12 +551,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else if let Some(c) = p.checked.or(is_menu_choice.then_some(p.selected)) {
         e = e.checked(c)
     }
-    if p.disabled {
-        // The renderer gives the focus of what is disabled to the next element. A password field that is
-        // disabled while it is typed in (it is being sent) keeps it, or what the person still types would
-        // go there.
-        let keeps_focus = p.password.is_some() && h.field_edits.focused == Some(id);
-        e = if keeps_focus { e.aria_disabled(true) } else { e.disabled(true) }
+    match off {
+        Off::No => {}
+        Off::Fully => e = e.disabled(true),
+        Off::Around => e = e.aria_disabled(true),
+    }
+    if is_kept {
+        // The renderer's own ring, which an element that asks for none has too.
+        e = e.no_focus_ring()
     }
     if let Some(kind) = p.popup.as_deref() {
         e = e
@@ -600,7 +612,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.default_action {
         e = e.default_button()
     }
-    if let Some(seconds) = p.press_hold {
+    if let Some(seconds) = p.press_hold
+        && !is_kept
+    {
         e = e.press_hold(seconds)
     }
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
@@ -626,7 +640,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     let keys = p.keys.clone().filter(|k| !k.is_empty() && p.listens(listen::KEY));
     let is_password = n.kind == Kind::Input && p.password.is_some();
-    if keys.is_some() || is_password {
+    if is_kept {
+        // Nothing typed reaches this element, what is around it, the default button or the window.
+        let swallow = |_: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+            tx.live_only();
+            !crate::field_edits::passes_on(k)
+        };
+        e = if n.kind == Kind::Input { e.on_key_preview(swallow) } else { e.on_key(swallow) };
+    } else if keys.is_some() || is_password {
         let keys = keys.unwrap_or_default();
         // A text field handles keys such as Escape itself; its own `keys` come first.
         let handler = move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
@@ -656,13 +677,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(f) = p.focusable() {
         e = e.focusable(f)
     }
+    if is_kept {
+        e = e.focusable(true)
+    }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
     // the pressed element's shape for the whole drag): the platform's own on macOS. An element
     // that names none has the nearest ancestor's, by the renderer's own rule.
     if let Some(c) = st.cursor {
         e = e.cursor(crate::surface::cursor(c))
     }
-    if p.listens(listen::PRESS) {
+    if p.listens(listen::PRESS) && !is_kept {
         // Classic macOS: Return belongs to the window's default button whatever has focus, and
         // Space presses the focused control. Only a link, a menu item or a list option takes
         // Return itself (a field with a submit handler and multi-line text decide in the field).
@@ -674,7 +698,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::DOUBLE_PRESS) {
+    if p.listens(listen::DOUBLE_PRESS) && !is_kept {
         e = e.on_double_press(move |h: &mut Host, tx: &mut Tx| {
             emit(Event::DoublePress { id, early: crate::signals::early(h, tx, 2) });
             tx.live_only();
@@ -683,7 +707,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A press held still for half a second, the renderer's own time, with at most 4 pt of movement
     // from a mouse. The press ends there, so nothing else follows when it lifts, and a scroll under
     // it ends both.
-    if p.listens(listen::LONG_PRESS) {
+    if p.listens(listen::LONG_PRESS) && !is_kept {
         e = e.on_long_press(move |h: &mut Host, _at, tx: &mut Tx| {
             emit(Event::LongPress { id, mods: press_mods(h, tx, 1) });
             tx.live_only();
@@ -694,9 +718,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let listens_focus = p.listens(listen::FOCUS);
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
-    if listens_focus || n.kind == Kind::Input {
+    if listens_focus || n.kind == Kind::Input || is_kept {
         e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
             h.focus_moved(tx);
+            // Once the keyboard has left it, it is switched off as any other.
+            if !on && h.field_edits.kept == Some(id) {
+                h.field_edits.kept = None;
+            }
             if on && selects_initially {
                 h.initial_selections.remove(&id);
             }
@@ -753,7 +781,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             true
         });
     }
-    if p.listens(listen::CONTEXT) {
+    if p.listens(listen::CONTEXT) && !is_kept {
         e = e.on_secondary_press(move |_h: &mut Host, at: rune::PointerPress, tx: &mut Tx| {
             emit(Event::Context { id, x: at.x, y: at.y });
             tx.live_only();
