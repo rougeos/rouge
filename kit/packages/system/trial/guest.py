@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import signal
 import stat
 import subprocess
@@ -74,12 +75,17 @@ def forms():
     return found
 
 
-def check(name, ok, detail=""):
-    results[name] = bool(ok)
-    line = f"{word} {name}: {bool(ok)} {str(detail)[:400]}"
+def say(line):
+    """Without the secrets, and without anything of a key's or the password's
+    form: one that this process has not read yet is left out too."""
     for secret in forms():
         line = line.replace(secret, "[a secret]")
-    print(line, flush=True)
+    print(re.sub(r"\b[a-z0-9]{8}(-[a-z0-9]{4,12}){4,7}\b", "[a secret's form]", line), flush=True)
+
+
+def check(name, ok, detail=""):
+    results[name] = bool(ok)
+    say(f"{word} {name}: {bool(ok)} {str(detail)[:400]}")
 
 
 def wait(cond, limit):
@@ -336,8 +342,12 @@ def main():
         PARTS[sys.argv[1]]()
     except Exception as e:  # noqa: BLE001 - said without its trace, which a secret could be in
         check("ran to its end", False, f"{type(e).__name__} at line {traceback.extract_tb(e.__traceback__)[-1].lineno}: {e}")
+    is_good = bool(results) and all(results.values())
+    if not is_good:
+        for at, text in sorted({*journal("-t", "rouge-setup"), *journal("-u", UNIT, "-u", SERVICE)})[-40:]:
+            say(f"log {at:.1f} {text[:200]}")
     print(f"trial {sys.argv[1]}: {sum(results.values())} of {len(results)}", flush=True)
-    sys.exit(0 if results and all(results.values()) else 1)
+    sys.exit(0 if is_good else 1)
 
 
 if __name__ == "__main__":
