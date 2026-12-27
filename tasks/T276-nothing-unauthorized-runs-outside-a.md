@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T03:03Z
+updated: 2026-12-27T04:42Z
 ---
 
 ## Goal
@@ -115,3 +115,12 @@ Lean: 1
   - Refusing for real comes back to the owner first, after readings on real computers.
 - 2026-12-27T03:00Z Merging the eighth joint branch into base/system-programs, then the two licenses, the units' filter and one image run.
 - 2026-12-27T03:03Z base/system-programs has the eighth joint branch merged, the two licenses (MIT or GPL-2.0 for the one file), the units' filters and a desktop session with apps in SP1. Pushed once; run 52048071483 (image and accounts).
+- 2026-12-27T04:40Z Run 52048071483 on base/system-programs: success (image, image products, every accounts part; 31 results of short-7 all pass, SP1 to SP6 among them).
+  - Log only, through a sign-in and a desktop session with five apps: 0 lines.
+  - The loader took 222 ms (99 ms of processor) and ended 2.5 s before sign-in was allowed, so it delayed nothing at that start.
+  - Lines elsewhere in the run: 8, all on programs the tests put there themselves (a stand-in for btrfs in part GB, copies of cp and mv in part SV). No file of ours.
+  - Limit: only SP1 reads a whole boot. The other parts keep the journal from the test's shell on, and the update and integrity suites did not run.
+- 2026-12-27T04:42Z Read by the coordinator in the raw results of run 52048071483: 194 results, none red.
+  - Only writing down: nothing was written from the start of the computer through a sign-in and a desktop with our apps open.
+  - Set to refuse, in the test: every way tried to run a program from outside the system was stopped, and a Flatpak app and a container worked as before.
+  - It is in the ninth joint branch, whose full run also covers updates and the rest of the tests. After that it only writes down on the test PC too, over days of real use.
