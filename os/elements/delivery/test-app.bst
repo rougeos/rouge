@@ -4,7 +4,9 @@
 # Never published, in no image (os/docs/app-delivery.md, which also says what
 # a real app's element changes). One line is added to its declaration: it
 # opens text files, so that a test can give it one through its exported entry
-# (T701).
+# (T701). And it declares a helper (kit T2067), for which it carries
+# Software's catalog reader (delivery/app-store-catalog-reader.bst, T2068):
+# the one way a compiled program of an app's own gets into a package.
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
@@ -37,6 +39,9 @@ build-depends:
 - kit/tools/esbuild.bst
 - kit/tools/oxc-parser.bst
 - kit/tools/npm-packages.bst
+- filename: delivery/app-store-catalog-reader.bst
+  config:
+    location: /delivery/catalog-reader
 # The extension the app declares, by the name and branch it was made with.
 - filename: delivery/framework.bst
   config:
@@ -68,12 +73,14 @@ config:
     node -e '
       const fs = require("fs"), f = "apps/sample/package.json", d = JSON.parse(fs.readFileSync(f, "utf8"));
       d.kit.opens = ["text/plain"];
+      d.kit.helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" };
       fs.writeFileSync(f, JSON.stringify(d, null, 2) + "\n");'
   - |
     set -eu
     cd apps/sample
     node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
-      --arch %{arch} --out ../../flatpak
+      --arch %{arch} --out ../../flatpak \
+      --helper /delivery/catalog-reader/catalog-reader --helper-licenses /delivery/catalog-reader/licenses
   - python3 -I os-catalogue/app-catalogue icons flatpak %{appid}
   - cat flatpak/metadata
 
