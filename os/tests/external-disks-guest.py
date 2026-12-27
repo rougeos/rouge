@@ -529,7 +529,7 @@ def form_close(name, dev, limit=5):
 
 def replug(d):
     """The disk as if it had been pulled out and put back: its device is made anew."""
-    port = os.path.realpath(f"/sys/block/{d}") + "/../../../../../.."
+    port = os.path.realpath(f"/sys/block/{d}/../../../../../..")
     serial = props(d).get("ID_SERIAL_SHORT")
     for on in "01":
         with open(f"{port}/authorized", "w") as f:
@@ -555,7 +555,7 @@ def rights():
 
     def udev(name):
         nonlocal d
-        persist = os.path.realpath(f"/sys/block/{d}") + "/../../../../../../power/persist"
+        persist = os.path.realpath(f"/sys/block/{d}/../../../../../../power/persist")
         with open(persist, "w") as f:
             f.write("1")
         d = replug(d)
@@ -852,15 +852,18 @@ def plain():
 
 def disc():
     """An optical disc: only its tray is opened."""
-    wait(lambda: props("sr0").get("ID_FS_LABEL"), 20)
-    a = f"{boot()}-{seq('sr0')}"
+    # The machine has a drive of its own inside, with nothing in it.
+    drives = lambda: [os.path.basename(p) for p in glob.glob("/sys/block/sr*") if props(os.path.basename(p)).get("ID_FS_LABEL") == "FILM"]
+    wait(drives, 20)
+    d = (drives() or ["none"])[0]
+    a = f"{boot()}-{seq(d)}"
     if wait(lambda: of(ANN, "disks", a), 10) is None:
-        say("broken disc", "ann's file", f"{json.dumps(state(ANN))}; {props('sr0')}")
+        say("broken disc", "the drive with the disc; ann's file", f"{d}; {json.dumps(state(ANN)['disks'])}")
         return
     say("disc-file", "ann's file", shown(of(ANN, "disks", a)))
     p = open_it("disc-open", ANN, a, 0)
     say("disc-reads", "ann: reads it", person(ANN, "sh", f"cat {p}/who.txt")[1])
-    eject("disc-eject", ANN, "sr0", a)
+    eject("disc-eject", ANN, d, a)
     wait(lambda: of(ANN, "disks", a) is None, 10)
     say("disc-after", "ann's file", shown(of(ANN, "disks", a)))
 
@@ -873,6 +876,11 @@ def bad():
     say("bad-write", "ann: 80 MB", person(ANN, "big", f"{p}/bad.bin", 80)[1])
     eject("bad-eject", ANN, d, a)
     eject("bad-again", ANN, d, a)
+    # The next process of the service has to know it too.
+    sh("systemctl kill --signal=KILL rouge-disks.service")
+    wait(lambda: state(ANN) is None, 5)
+    wait(lambda: of(ANN, "disks", a), 20)
+    eject("bad-killed", ANN, d, a)
     say("bad-disk", "the disk", "still on" if os.path.exists(f"/sys/block/{d}") else "gone")
 
 
@@ -1025,7 +1033,7 @@ def slept(case):
 def after_all():
     """The service after everything."""
     show = lambda what: sh(f"systemctl show -P {what} rouge-disks.service")[1]
-    say("end-unit", "the service", f"{show('ActiveState')}, started again {show('NRestarts')} time")
+    say("end-unit", "the service", f"{show('ActiveState')}, started again {show('NRestarts')} times")
     say("end-memory", "its memory now, and the most it had, in MB", " ".join(str(int(show(x)) >> 20) for x in ("MemoryCurrent", "MemoryPeak")))
     log = sh("journalctl -b -o cat --no-pager -u rouge-disks.service")[1]
     say("end-names", "labels, folders and serial numbers in its journal", len(re.findall(r"DATA|MORE|SAME|FILM|/run/media|(?:TWO|AAA|BBB|ODD|BAD|PLN|ROA|DSC)01", log)))

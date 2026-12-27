@@ -9067,10 +9067,12 @@ def t_external_disks():
         v.plug(name, img[name], serial=kw.pop("serial", serial[name]), **kw)
 
     def asleep(meanwhile=lambda: None):
-        """One sleep, ended by a key on the serial port as in SR1."""
+        """One sleep, asked of the login service, which tells the others, and
+        ended by a key on the serial port as in SR1. The command waits for it."""
         how = "it did not stay asleep: what was to happen in the sleep did not"
+        n = "$(cat /sys/power/suspend_stats/success)"
         try:
-            v.run("systemctl start systemd-suspend.service", timeout=20)
+            v.run(f"n={n}; systemctl suspend -i; for i in $(seq 40); do sleep 0.25; [ {n} = $n ] || break; done", timeout=20)
         except vmtest.Timeout:
             meanwhile()
             time.sleep(2)
@@ -9221,7 +9223,7 @@ def t_external_disks():
         "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
         # `done` is said when it is true.
         "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
-        "bad-again": r"NotEjected failed .*", "bad-disk": "still on",
+        "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
         "cut-eject": "NotEjected gone", "cut-file": r"gone, asked by person, power -; was open True, was writing yes, during a sleep False",
         "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
@@ -9245,7 +9247,11 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
-        "end-unit": "active, started again 1 time", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        # And the file of whoever asked says it each time.
+        **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
+                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+        "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
+        "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
