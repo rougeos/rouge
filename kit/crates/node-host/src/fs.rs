@@ -712,6 +712,7 @@ impl Task for MoveToTrash {
 /// JavaScript thread: moves the entry `name` of the open directory `directory` (a descriptor) to the
 /// open Trash folder `trash`, with a record of `path` and `deleted_at`; given `item`, only if it is
 /// the item of that identity (kit_core::fs).
+#[allow(clippy::too_many_arguments)]
 #[napi]
 pub fn move_to_trash(
     directory: i32,
@@ -970,6 +971,7 @@ pub fn copy_without_replacing<'a>(
 
 /// JavaScript thread: as [`copy_without_replacing`], of the file open as the descriptor `file`, which
 /// is duplicated here: the caller may close it as soon as this returns.
+#[allow(clippy::too_many_arguments)]
 #[napi(ts_return_type = "Promise<CopyAnswer>")]
 pub fn copy_open_file_without_replacing<'a>(
     env: &'a Env,
