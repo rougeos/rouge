@@ -452,6 +452,7 @@ pub struct Comp {
     pub check: crate::check::Checks,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
+    pub shadows: crate::frames::Shadows,
     /// The passes that are due are to be drawn (render.rs, `draw_due`).
     pub due_queued: bool,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
@@ -661,6 +662,7 @@ impl Comp {
             password: Default::default(),
             check: Default::default(),
             frame_draws: Default::default(),
+            shadows: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),

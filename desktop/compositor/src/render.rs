@@ -776,15 +776,16 @@ where
 /// of its size: it is drawn into them (a piece read one for one is cut to
 /// them by its source, decorations.rs). Its damage is its own when the
 /// sizes agree, else the whole of it when it has any; it claims no opaque
-/// region then.
+/// region then. `id`: its own, where others draw from the same buffer.
 pub struct Snapped<E> {
     inner: E,
     geo: Rectangle<i32, Physical>,
+    id: Option<Id>,
 }
 
 impl<E: Element> Element for Snapped<E> {
     fn id(&self) -> &Id {
-        self.inner.id()
+        self.id.as_ref().unwrap_or_else(|| self.inner.id())
     }
 
     fn current_commit(&self) -> CommitCounter {
@@ -1535,7 +1536,7 @@ where
         let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
-            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at, id: None })),
             Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
@@ -2025,7 +2026,7 @@ where
         // The whole picture as the source (its own pixels), drawn one for one on its square.
         let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, None, Some(src), Some(size), Kind::Unspecified) {
-            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at })),
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at, id: None })),
             Err(e) => tracing::warn!("desktop corner: {e:?}"),
         }
     }
@@ -2046,7 +2047,7 @@ where
             let size = Size::<i32, Logical>::from(((geo.size.w as f64 / scale).round() as i32, (geo.size.h as f64 / scale).round() as i32));
             let src = Rectangle::from_size((geo.size.w as f64, geo.size.h as f64).into());
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: *geo })),
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: *geo, id: None })),
                 Err(e) => tracing::warn!("grips' tint: {e:?}"),
             }
         }
@@ -2251,7 +2252,7 @@ fn window_framed<R>(
                 continue;
             }
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: None })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
@@ -2268,10 +2269,10 @@ fn window_framed<R>(
         let before = out.len();
         // By the pixel, not in points: its line beside the window's edge
         // stays sharp and on it at a fractional scale (T622).
-        for (buf, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
+        for (buf, id, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
             let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: Some(id) })),
                 Err(e) => tracing::warn!("shadow: {e:?}"),
             }
         }
@@ -2312,7 +2313,7 @@ fn window_framed<R>(
             let geo = placed(*at);
             let src = Rectangle::from_size((1.0, 1.0).into());
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
+                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
@@ -2355,13 +2356,13 @@ fn window_framed<R>(
         shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
-            out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
+            out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
         }
         return;
     }
     if let Some((at, buf)) = &f.dim {
         let geo = placed(*at);
-        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
+        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
     }
     // Cut to what the mode lets be seen.
     let before = out.len();
@@ -2373,7 +2374,7 @@ fn window_framed<R>(
     shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
-        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
+        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
     }
 }
 
@@ -2518,6 +2519,8 @@ pub struct FrameLog {
     /// Copies into the stuck windows' shared spinner cell (frames.rs): at
     /// most one a frame.
     pub spinner_copies: u64,
+    /// Pictures of windows' shadows made for it (frames.rs, `Shadows`).
+    pub shadows_made: u64,
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
@@ -3261,7 +3264,7 @@ mod tests {
         let geo = Rectangle::new((x, y).into(), (w, h).into());
         let inner = MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, None, None, Kind::Unspecified).unwrap();
         let clip = RoundClip { rect: geo, radius, corners: [true; 4], dim };
-        (clip, OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo }, clip, was: None, hidden: Vec::new(), outside_only: false, at: geo.loc }))
+        (clip, OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo, id: None }, clip, was: None, hidden: Vec::new(), outside_only: false, at: geo.loc }))
     }
 
     /// The largest difference (of 255) between the picture and the curve's
