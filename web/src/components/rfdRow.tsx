@@ -1,8 +1,9 @@
 import type { FC } from 'react'
 import { createLink } from '@tanstack/react-router'
 import tiwi from 'tiwi'
-import type { RfdMeta } from '../lib/rfds'
-import { RfdStatusBadge } from './rfdStatusBadge'
+import { useTranslations } from '../i18n'
+import { formatRfdArea, formatRfdId, type RfdMeta } from '../lib/rfds'
+import { SiteArrow } from './siteArrow'
 
 //
 // Props.
@@ -16,123 +17,69 @@ interface RfdRowProps {
 // Style.
 //
 
-const RowItem = tiwi.li`
-  border-b
-  border-line-0
-  last:border-b-0
-`
-
-const RowAnchor = tiwi.a`
+const Row = createLink(tiwi.a`
+  site-focus
   group
-  flex
-  flex-col
-  gap-2.5
-  px-4
-  py-4
-  transition-colors
-  hover:bg-fill-1
-  sm:px-5
-  md:flex-row
-  md:items-start
-  md:gap-5
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-inset
-  focus-visible:ring-focus-ring
-`
-
-const RowLink = createLink(RowAnchor)
-
-const MobileMetaBar = tiwi.div`
-  flex
-  flex-wrap
-  items-center
-  justify-between
-  gap-2
-  md:hidden
-`
-
-const IdCluster = tiwi.div`
-  flex
-  items-center
-  gap-2.5
-`
-
-const DesktopIdColumn = tiwi.span`
-  hidden
-  w-14
-  shrink-0
-  pt-0.5
-  font-mono
-  text-code-sm
-  font-medium
-  tabular-nums
-  text-secondary-solid
-  transition-colors
-  group-hover:text-primary
-  md:inline-block
-`
-
-const MobileId = tiwi.span`
-  font-mono
-  text-code-sm
-  font-medium
-  tabular-nums
-  text-secondary-solid
-`
-
-const MainColumn = tiwi.div`
-  min-w-0
-  flex-1
-  space-y-1.5
-`
-
-const Title = tiwi.h2`
-  text-sm
-  leading-snug
-  font-medium
-  text-primary
-  sm:text-base
-`
-
-const Summary = tiwi.p`
-  line-clamp-2
-  text-xs
-  leading-relaxed
-  text-secondary
-  sm:text-sm
-`
-
-const SubMeta = tiwi.div`
+  relative
   flex
   flex-wrap
   items-center
   gap-x-3
-  gap-y-1
-  pt-0.5
-`
-
-const CategoryLabel = tiwi.span`
+  gap-y-2
+  border-b
+  border-line-0
+  py-5
   text-xs
-  text-secondary-solid
+  text-secondary
+  hover:bg-surface-2
+  focus-visible:bg-surface-2
+  md:rfd-columns
+  md:py-[21px]
+`)
+
+const NumberText = tiwi.span`
+  font-mono
+  text-code-sm
+  font-medium
+  [color:var(--color-accent)]
+  md:text-sm
 `
 
-const DesktopEndColumn = tiwi.div`
-  hidden
-  shrink-0
-  flex-col
-  items-end
-  gap-1.5
-  pt-0.5
-  md:flex
+const Entry = tiwi.span`
+  grid
+  min-w-0
+  gap-1
+  max-md:order-last
+  max-md:w-full
+`
+
+const Title = tiwi.strong`
+  text-base
+  leading-snug
+  font-semibold
+  tracking-[-0.022em]
+  text-primary
+  md:text-[17px]
+`
+
+const Summary = tiwi.span`
+  text-sm
+  leading-[1.5]
+  text-secondary
 `
 
 const DateText = tiwi.time`
-  font-mono
-  text-code-xs
   tabular-nums
-  text-secondary-solid
+  md:text-end
+`
+
+const Arrow = tiwi.span`
+  ms-auto
+  text-secondary
+  opacity-50
+  group-hover:opacity-100
+  group-focus-visible:opacity-100
+  group-hover:[color:var(--color-accent)]
 `
 
 //
@@ -141,33 +88,22 @@ const DateText = tiwi.time`
 
 export const RfdRow: FC<RfdRowProps> = props => {
   const { rfd } = props
+  const t = useTranslations()
+  const id = formatRfdId(rfd.id)
 
   return (
-    <RowItem>
-      <RowLink to="/rfds/$id" params={{ id: rfd.id }}>
-        <MobileMetaBar>
-          <IdCluster>
-            <MobileId>{rfd.id}</MobileId>
-            <RfdStatusBadge status={rfd.status} />
-          </IdCluster>
-          <DateText dateTime={rfd.date}>{rfd.date}</DateText>
-        </MobileMetaBar>
-
-        <DesktopIdColumn>{rfd.id}</DesktopIdColumn>
-
-        <MainColumn>
+    <li>
+      <Row to="/rfds/$id" params={{ id }}>
+        <NumberText>{id}</NumberText>
+        <Entry>
           <Title>{rfd.title}</Title>
-          {rfd.summary.length > 0 ? <Summary>{rfd.summary}</Summary> : undefined}
-          <SubMeta>
-            <CategoryLabel>{rfd.category}</CategoryLabel>
-          </SubMeta>
-        </MainColumn>
-
-        <DesktopEndColumn>
-          <RfdStatusBadge status={rfd.status} />
-          <DateText dateTime={rfd.date}>{rfd.date}</DateText>
-        </DesktopEndColumn>
-      </RowLink>
-    </RowItem>
+          <Summary>{rfd.summary}</Summary>
+        </Entry>
+        <span>{formatRfdArea(rfd.category)}</span>
+        <span>{t(`rfds.status.${rfd.status}`)}</span>
+        <DateText dateTime={rfd.date}>{rfd.date}</DateText>
+        <Arrow><SiteArrow direction="end" /></Arrow>
+      </Row>
+    </li>
   )
 }

@@ -1,6 +1,6 @@
-import type { ChangeEvent, FC } from 'react'
-import { Button as BaseButton } from '@base-ui/react/button'
-import { Input as BaseInput } from '@base-ui/react/input'
+import { useEffect, useRef, type FC } from 'react'
+import { Button } from '@base-ui/react/button'
+import { Input } from '@base-ui/react/input'
 import tiwi from 'tiwi'
 import { useTranslations } from '../i18n'
 
@@ -17,66 +17,71 @@ interface RfdSearchInputProps {
 // Style.
 //
 
-const FieldWrapper = tiwi.div`
+const Field = tiwi.div`
   relative
   flex
-  w-full
+  min-w-0
   items-center
+  text-secondary
+  max-md:my-2.5
+  md:w-[min(38vw,22rem)]
 `
 
-const SearchIcon = tiwi.svg`
+const Magnifier = tiwi.svg`
   pointer-events-none
   absolute
   start-3
-  h-4
-  w-4
-  text-secondary-solid
+  size-4
 `
 
-const StyledInput = tiwi(BaseInput)`
-  min-h-11
+const Search = tiwi(Input)`
+  site-focus
+  h-11
   w-full
-  rounded-lg
+  rounded-md
   border
-  border-line-1
-  bg-surface-1
+  border-line-0
+  bg-surface-2
   ps-9
   pe-9
-  py-2
   text-sm
   text-primary
   placeholder:text-secondary
-  transition-colors
-  hover:border-line-2
-  sm:min-h-10
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
+  hover:border-line-1
+  focus:bg-surface-1
+  md:h-9
+  [&::-webkit-search-cancel-button]:hidden
 `
 
-const ClearButton = tiwi(BaseButton)`
+const Shortcut = tiwi.kbd`
+  pointer-events-none
   absolute
-  end-1.5
-  inline-flex
-  h-8
-  w-8
-  items-center
-  justify-center
-  rounded-md
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
+  end-2
+  hidden
+  size-5
+  place-items-center
+  rounded-box
+  border
+  border-line-1
+  bg-surface-1
+  font-mono
+  text-code-xs
+  lg:grid
 `
 
-const ClearIcon = tiwi.svg`
-  h-3.5
-  w-3.5
+const Clear = tiwi(Button)`
+  site-focus
+  absolute
+  end-1
+  grid
+  size-8
+  place-items-center
+  rounded
+  hover:text-primary
+`
+
+const Cross = tiwi.svg`
+  size-3.5
 `
 
 //
@@ -86,53 +91,54 @@ const ClearIcon = tiwi.svg`
 export const RfdSearchInput: FC<RfdSearchInputProps> = props => {
   const { value, onChange } = props
   const t = useTranslations()
+  const input = useRef<HTMLInputElement>(null)
 
-  const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    onChange(event.target.value)
-  }
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+        return
+      }
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="listbox"]')) {
+        return
+      }
+      event.preventDefault()
+      input.current?.focus()
+    }
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
+  }, [])
 
   return (
-    <FieldWrapper>
-      <SearchIcon
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="11" cy="11" r="7" />
-        <line x1="20" y1="20" x2="16.65" y2="16.65" />
-      </SearchIcon>
-
-      <StyledInput
+    <Field>
+      <Magnifier viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+        <circle cx="8.5" cy="8.5" r="6.25" />
+        <path d="m13 13 5 5" />
+      </Magnifier>
+      <Search
+        ref={input}
         type="search"
         value={value}
-        onChange={handleChange}
         placeholder={t('rfds.filter.searchPlaceholder')}
         aria-label={t('rfds.filter.searchLabel')}
+        aria-keyshortcuts="/"
+        onChange={event => onChange(event.target.value)}
       />
-
-      {value.length > 0 ? (
-        <ClearButton
+      {value ? (
+        <Clear
           type="button"
           aria-label={t('rfds.filter.clearSearch')}
-          onClick={() => onChange('')}
+          onClick={() => {
+            onChange('')
+            input.current?.focus()
+          }}
         >
-          <ClearIcon
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <line x1="6" y1="6" x2="18" y2="18" />
-            <line x1="18" y1="6" x2="6" y2="18" />
-          </ClearIcon>
-        </ClearButton>
-      ) : undefined}
-    </FieldWrapper>
+          <Cross viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+            <path d="M3 3l10 10M3 13 13 3" />
+          </Cross>
+        </Clear>
+      ) : (
+        <Shortcut aria-hidden="true">/</Shortcut>
+      )}
+    </Field>
   )
 }

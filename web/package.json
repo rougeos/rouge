@@ -14,6 +14,7 @@
     "check:shots": "node scripts/check-shots.mjs",
     "test:help": "node --test test/recoveryCodes.test.ts",
     "shots:generate": "node scripts/generate-shots.mjs",
+    "check:rfds": "node scripts/check-rfds.mjs",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

@@ -1,24 +1,22 @@
-import type { FC } from 'react'
-import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useEffect, useState, type FC } from 'react'
+import { Button } from '@base-ui/react/button'
+import { createFileRoute } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
-import { Button } from '../../components/button'
-import { Eyebrow } from '../../components/eyebrow'
-import { RfdCategorySelect } from '../../components/rfdCategorySelect'
+import { RfdFilterSelect } from '../../components/rfdFilterSelect'
 import { RfdRow } from '../../components/rfdRow'
 import { RfdSearchInput } from '../../components/rfdSearchInput'
-import { RfdStatusFilter } from '../../components/rfdStatusFilter'
-import { SectionContainer } from '../../components/sectionContainer'
+import { SiteArrow } from '../../components/siteArrow'
 import { DEFAULT_LOCALE, translate, useTranslations } from '../../i18n'
 import {
   RFD_CATEGORIES,
   RFD_COUNTS,
   RFD_INDEX,
   filterRfds,
-  getCategoryCounts,
+  formatRfdArea,
+  getRepoFileUrl,
+  type RfdStatusFilterValue,
 } from '../../lib/rfds'
-import type { RfdStatusFilterValue } from '../../lib/rfds'
 
 //
 // Types.
@@ -26,6 +24,7 @@ import type { RfdStatusFilterValue } from '../../lib/rfds'
 
 interface RfdsSearchParams {
   readonly q?: string
+  readonly view?: 'core' | 'all'
   readonly status?: RfdStatusFilterValue
   readonly category?: string
 }
@@ -34,179 +33,179 @@ interface RfdsSearchParams {
 // Constants.
 //
 
-const STATUS_FILTER_VALUES = new Set<string>(['decided', 'refined', 'superseded', 'reversed'])
+const STATUSES = ['decided', 'refined', 'superseded', 'reversed'] as const
 
 //
 // Style.
 //
 
-const HeroLayout = tiwi.div`
-  flex
-  flex-col
-  gap-6
-  md:flex-row
-  md:items-end
-  md:justify-between
+const Archive = tiwi.div`
+  site-frame
+  pb-14
+  md:pb-20
 `
 
-const HeaderStack = tiwi.div`
-  max-w-2xl
-  space-y-4
+const Masthead = tiwi.header`
+  grid
+  items-end
+  gap-5
+  pt-10
+  pb-7
+  sm:pt-16
+  sm:pb-10
+  lg:grid-cols-[1fr_auto]
+  lg:pt-20
+  lg:pb-12
 `
 
 const PageTitle = tiwi.h1`
-  text-3xl
-  leading-tight
+  text-[clamp(2rem,5.1vw,3.75rem)]
+  leading-[1.06]
   font-semibold
+  tracking-[-0.057em]
+  text-balance
   text-primary
-  sm:text-4xl
 `
 
-const PageLead = tiwi.p`
+const Lead = tiwi.p`
+  mt-4
   text-base
-  leading-relaxed
+  leading-[1.55]
+  tracking-[-0.012em]
+  text-pretty
   text-secondary
+  sm:text-[17px]
 `
 
-const StatsBar = tiwi.div`
+const Meta = tiwi.div`
   flex
   flex-wrap
   items-center
   gap-x-4
-  gap-y-2
-  pt-1
-`
-
-const StatItem = tiwi.span`
-  inline-flex
-  items-center
-  gap-1.5
-  font-mono
-  text-code-xs
-  tabular-nums
+  gap-y-1
+  text-xs
   text-secondary
+  lg:pb-1
 `
 
-const StatDot = tiwi.span`
-  h-1.5
-  w-1.5
-  shrink-0
-  rounded-full
-
-  ${{
-    tone: {
-      accent: `
-        bg-accent
-      `,
-      positive: `
-        bg-positive
-      `,
-      warning: `
-        bg-warning
-      `,
-      muted: `
-        bg-fill-5
-      `,
-    },
-  }}
-`
-
-const RepoLink = tiwi.a`
+const Source = tiwi.a`
+  site-focus
   inline-flex
-  min-h-11
-  shrink-0
   items-center
-  justify-center
-  self-start
-  rounded-lg
-  border
-  border-line-1
-  bg-surface-2
-  px-4
-  py-2.5
-  text-sm
+  gap-1
   font-medium
   text-primary
-  transition-colors
-  hover:bg-fill-2
-  sm:min-h-0
-  md:self-end
-
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
+  hover:underline
+  underline-offset-4
+  decoration-accent
 `
 
-const ArchiveStack = tiwi.div`
-  space-y-5
+const FilterBar = tiwi.div`
+  border-y
+  border-line-1
+  md:flex
+  md:min-h-16
+  md:items-center
+  md:justify-between
+  md:gap-4
 `
 
-const ControlsCard = tiwi.div`
-  space-y-3
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-2
-  p-3.5
-  sm:p-4
-`
-
-const FilterRow = tiwi.div`
-  flex
-  flex-col
-  gap-3
-  lg:flex-row
-  lg:items-center
-  lg:justify-between
-`
-
-const ResultsBar = tiwi.div`
+const Filters = tiwi.div`
   flex
   flex-wrap
   items-center
   justify-between
-  gap-2
-  px-0.5
+  gap-x-2
+  md:self-stretch
+  md:gap-x-7
+  lg:gap-x-10
 `
 
-const ResultsCount = tiwi.p`
-  font-mono
-  text-code-xs
-  tabular-nums
-  text-secondary-solid
-`
-
-const ListContainer = tiwi.ul`
-  overflow-hidden
-  rounded-2xl
-  border
-  border-line-0
-  bg-surface-1
-`
-
-const EmptyCard = tiwi.div`
+const Views = tiwi.div`
   flex
-  flex-col
-  items-center
+  items-stretch
   gap-3
-  rounded-2xl
-  border
+  self-stretch
+  sm:gap-6
+`
+
+const ViewButton = tiwi(Button)`
+  site-focus
+  relative
+  min-h-11
+  text-xs
+  font-medium
+  text-secondary
+  hover:text-primary
+  aria-pressed:text-primary
+  aria-pressed:after:absolute
+  aria-pressed:after:inset-x-0
+  aria-pressed:after:-bottom-px
+  aria-pressed:after:h-0.5
+  aria-pressed:after:bg-accent
+`
+
+const Selects = tiwi.div`
+  flex
+  items-center
+  gap-2.5
+  sm:gap-5
+  md:border-s
+  md:border-line-1
+  md:ps-6
+  lg:gap-7
+`
+
+const Columns = tiwi.div`
+  hidden
+  border-b
   border-line-0
-  bg-surface-2
-  px-6
-  py-12
+  py-3.5
+  text-[12px]
+  font-medium
+  text-secondary
+  md:rfd-columns
+`
+
+const DateLabel = tiwi.span`
+  text-end
+`
+
+const Reset = tiwi(Button)`
+  site-focus
+  font-medium
+  text-primary
+  underline
+  decoration-accent
+  underline-offset-4
+`
+
+const Empty = tiwi.div`
+  space-y-3
+  border-b
+  border-line-0
+  py-16
   text-center
+  text-sm
+  text-secondary
 `
 
 const EmptyTitle = tiwi.h2`
-  text-base
+  text-lg
   font-semibold
+  tracking-tight
   text-primary
 `
 
-const EmptyDescription = tiwi.p`
-  max-w-md
-  text-sm
+const ArchiveNote = tiwi.p`
+  mt-8
+  flex
+  flex-wrap
+  items-center
+  gap-x-2
+  gap-y-1
+  text-xs
+  leading-relaxed
   text-secondary
 `
 
@@ -215,182 +214,136 @@ const EmptyDescription = tiwi.p`
 //
 
 function validateSearch(search: Record<string, unknown>): RfdsSearchParams {
-  const rawQuery = typeof search.q === 'string' ? search.q : undefined
-  const rawStatus = typeof search.status === 'string' ? search.status : undefined
-  const rawCategory = typeof search.category === 'string' ? search.category : undefined
-
-  const q = rawQuery !== undefined && rawQuery.length > 0 ? rawQuery : undefined
-  const status =
-    rawStatus !== undefined && STATUS_FILTER_VALUES.has(rawStatus)
-      ? (rawStatus as RfdStatusFilterValue)
-      : undefined
-  const category =
-    rawCategory !== undefined && rawCategory.trim().length > 0 ? rawCategory.trim() : undefined
-
-  return { q, status, category }
+  return {
+    q: typeof search.q === 'string' || typeof search.q === 'number' ? String(search.q) : undefined,
+    view: search.view === 'core' ? 'core' : undefined,
+    status: STATUSES.find(value => value === search.status),
+    category: typeof search.category === 'string' ? search.category : undefined,
+  }
 }
 
 const RfdsIndexPage: FC = () => {
   const t = useTranslations()
   const search = Route.useSearch()
-  const navigate = useNavigate({ from: Route.fullPath })
-
-  const [query, setQuery] = useState<string>(search.q ?? '')
+  const navigate = Route.useNavigate()
+  const [query, setQuery] = useState(search.q ?? '')
+  const isCore = search.view === 'core'
+  const source = getRepoFileUrl('decisions/')
+  const category = RFD_CATEGORIES.find(value => value === search.category) ?? ''
+  const status = search.status ?? 'all'
+  const hasFilters = isCore || category.length > 0 || status !== 'all' || query.trim().length > 0
+  const results = filterRfds(RFD_INDEX, { query, isCore, status, category })
 
   useEffect(() => {
     setQuery(search.q ?? '')
   }, [search.q])
 
-  const categoryCounts = useMemo(() => getCategoryCounts(RFD_INDEX), [])
-  const activeStatus: RfdStatusFilterValue = search.status ?? 'all'
-  const activeCategory =
-    search.category !== undefined && RFD_CATEGORIES.includes(search.category)
-      ? search.category
-      : ''
+  const areas = RFD_CATEGORIES.map(value => ({ value, label: formatRfdArea(value) }))
+  const statuses = STATUSES
+    .filter(value => value === status || RFD_COUNTS[value] > 0)
+    .map(value => ({ value, label: t(`rfds.status.${value}`) }))
 
-  const hasActiveFilters =
-    query.trim().length > 0 || activeStatus !== 'all' || activeCategory.length > 0
-
-  const filteredRfds = useMemo(
-    () =>
-      filterRfds(RFD_INDEX, {
-        query,
-        status: activeStatus,
-        category: activeCategory,
-      }),
-    [query, activeStatus, activeCategory],
-  )
-
-  const updateSearch = (next: {
-    readonly q?: string
-    readonly status?: RfdStatusFilterValue
-    readonly category?: string
-  }): void => {
-    const nextQ = next.q !== undefined ? next.q : query
-    const nextStatus = next.status !== undefined ? next.status : activeStatus
-    const nextCategory = next.category !== undefined ? next.category : activeCategory
-
+  const update = (next: RfdsSearchParams) => {
+    const { q = query, view = search.view, status: nextStatus = status, category: nextArea = category } = next
     void navigate({
       search: {
-        q: nextQ.trim().length > 0 ? nextQ : undefined,
-        status: nextStatus !== 'all' ? nextStatus : undefined,
-        category: nextCategory.length > 0 ? nextCategory : undefined,
+        q: q || undefined,
+        view: view === 'core' ? view : undefined,
+        status: nextStatus === 'all' ? undefined : nextStatus,
+        category: nextArea || undefined,
       },
       replace: true,
+      resetScroll: false,
     })
   }
 
-  const handleQueryChange = (nextValue: string): void => {
-    setQuery(nextValue)
-    updateSearch({ q: nextValue })
-  }
-
-  const handleStatusChange = (nextStatus: RfdStatusFilterValue): void => {
-    updateSearch({ status: nextStatus })
-  }
-
-  const handleCategoryChange = (nextCategory: string): void => {
-    updateSearch({ category: nextCategory })
-  }
-
-  const handleReset = (): void => {
+  const reset = () => {
     setQuery('')
-    void navigate({
-      search: {},
-      replace: true,
-    })
+    void navigate({ search: {}, replace: true, resetScroll: false })
   }
 
   return (
-    <>
-      <SectionContainer spacing="hero">
-        <HeroLayout>
-          <HeaderStack>
-            <Eyebrow>{t('rfds.eyebrow')}</Eyebrow>
-            <PageTitle>{t('rfds.title')}</PageTitle>
-            <PageLead>{t('rfds.description', { brand: BRAND.name })}</PageLead>
+    <Archive>
+      <Masthead>
+        <div>
+          <PageTitle>{t('rfds.title')}</PageTitle>
+          <Lead>{t('rfds.description', { brand: BRAND.name })}</Lead>
+        </div>
+        <Meta>
+          <span role="status">
+            {hasFilters
+              ? t('rfds.filter.resultsCount', { shown: results.length, total: RFD_COUNTS.total })
+              : t('rfds.count', { count: RFD_COUNTS.total })}
+          </span>
+          {hasFilters && results.length > 0 ? <Reset onClick={reset}>{t('rfds.filter.reset')}</Reset> : undefined}
+          <Source href={source} target="_blank" rel="noreferrer">
+            {t('rfds.cta.repo')} <SiteArrow direction="external" />
+          </Source>
+        </Meta>
+      </Masthead>
 
-            <StatsBar>
-              <StatItem>
-                <StatDot $tone="accent" aria-hidden="true" />
-                <span>{t('rfds.stats.total', { count: RFD_COUNTS.total })}</span>
-              </StatItem>
-              <StatItem>
-                <StatDot $tone="positive" aria-hidden="true" />
-                <span>{t('rfds.stats.decided', { count: RFD_COUNTS.decided })}</span>
-              </StatItem>
-              <StatItem>
-                <StatDot $tone="warning" aria-hidden="true" />
-                <span>{t('rfds.stats.refined', { count: RFD_COUNTS.refined })}</span>
-              </StatItem>
-              <StatItem>
-                <StatDot $tone="muted" aria-hidden="true" />
-                <span>{t('rfds.stats.superseded', { count: RFD_COUNTS.superseded })}</span>
-              </StatItem>
-            </StatsBar>
-          </HeaderStack>
+      <FilterBar>
+        <RfdSearchInput
+          value={query}
+          onChange={q => {
+            setQuery(q)
+            update({ q })
+          }}
+        />
+        <Filters>
+          <Views role="group" aria-label={t('rfds.filter.view')}>
+            <ViewButton aria-pressed={!isCore} onClick={() => update({ view: 'all' })}>
+              {t('rfds.filter.all')}
+            </ViewButton>
+            <ViewButton aria-pressed={isCore} onClick={() => update({ view: 'core' })}>
+              {t('rfds.filter.core')}
+            </ViewButton>
+          </Views>
+          <Selects>
+            <RfdFilterSelect
+              label={t('rfds.detail.category')}
+              value={category}
+              options={[{ value: '', label: t('rfds.filter.allCategories') }, ...areas]}
+              onChange={value => update({ category: value })}
+            />
+            <RfdFilterSelect
+              label={t('rfds.detail.status')}
+              value={status}
+              options={[{ value: 'all', label: t('rfds.status.all') }, ...statuses]}
+              onChange={value => update({ status: STATUSES.find(item => item === value) ?? 'all' })}
+            />
+          </Selects>
+        </Filters>
+      </FilterBar>
 
-          <RepoLink href={`${BRAND.repoUrl}/tree/main/decisions`} target="_blank" rel="noreferrer">
-            {t('rfds.cta.repo')}
-          </RepoLink>
-        </HeroLayout>
-      </SectionContainer>
+      {results.length ? (
+        <>
+          <Columns aria-hidden="true">
+            <span>{t('rfds.number')}</span>
+            <span>{t('rfds.decision')}</span>
+            <span>{t('rfds.detail.category')}</span>
+            <span>{t('rfds.detail.status')}</span>
+            <DateLabel>{t('rfds.detail.date')}</DateLabel>
+          </Columns>
+          <ul>
+            {results.map(rfd => <RfdRow key={rfd.id} rfd={rfd} />)}
+          </ul>
+        </>
+      ) : (
+        <Empty>
+          <EmptyTitle>{t('rfds.empty.title')}</EmptyTitle>
+          <p>{t('rfds.empty.description')}</p>
+          <Reset onClick={reset}>{t('rfds.filter.reset')}</Reset>
+        </Empty>
+      )}
 
-      <SectionContainer spacing="compact" hasTopBorder>
-        <ArchiveStack>
-          <ControlsCard>
-            <RfdSearchInput value={query} onChange={handleQueryChange} />
-
-            <FilterRow>
-              <RfdStatusFilter
-                value={activeStatus}
-                counts={RFD_COUNTS}
-                onChange={handleStatusChange}
-              />
-
-              <RfdCategorySelect
-                value={activeCategory}
-                categories={RFD_CATEGORIES}
-                categoryCounts={categoryCounts}
-                totalCount={RFD_COUNTS.total}
-                onChange={handleCategoryChange}
-              />
-            </FilterRow>
-          </ControlsCard>
-
-          <ResultsBar>
-            <ResultsCount>
-              {t('rfds.filter.resultsCount', {
-                shown: filteredRfds.length,
-                total: RFD_COUNTS.total,
-              })}
-            </ResultsCount>
-
-            {hasActiveFilters ? (
-              <Button intent="ghost" size="small" onClick={handleReset}>
-                {t('rfds.filter.reset')}
-              </Button>
-            ) : undefined}
-          </ResultsBar>
-
-          {filteredRfds.length > 0 ? (
-            <ListContainer>
-              {filteredRfds.map(rfd => (
-                <RfdRow key={rfd.id} rfd={rfd} />
-              ))}
-            </ListContainer>
-          ) : (
-            <EmptyCard role="status">
-              <EmptyTitle>{t('rfds.empty.title')}</EmptyTitle>
-              <EmptyDescription>{t('rfds.empty.description')}</EmptyDescription>
-              <Button intent="secondary" size="small" onClick={handleReset}>
-                {t('rfds.filter.reset')}
-              </Button>
-            </EmptyCard>
-          )}
-        </ArchiveStack>
-      </SectionContainer>
-    </>
+      <ArchiveNote>
+        {t('rfds.archive')}
+        <Source href={source} target="_blank" rel="noreferrer">
+          {t('rfds.archive.link')} <SiteArrow direction="external" />
+        </Source>
+      </ArchiveNote>
+    </Archive>
   )
 }
 

@@ -23,11 +23,8 @@ const Container = tiwi.footer`
 `
 
 const Inner = tiwi.div`
-  mx-auto
-  max-w-5xl
-  px-4
+  site-frame
   py-10
-  sm:px-6
   sm:py-12
 
   ${{
@@ -138,7 +135,7 @@ const BottomBar = tiwi.div`
 const MetaNote = tiwi.span`
   font-mono
   text-code-xs
-  text-secondary-solid
+  text-secondary
 `
 
 //
