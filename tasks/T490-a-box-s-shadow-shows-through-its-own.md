@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T10:23Z
+updated: 2026-12-27T04:02Z
 preview: canvas kit/t490-shadow: Materials: a window's shadow under its own material (compare)
 ---
 
@@ -97,3 +97,5 @@ Lean: 1
 - 2026-12-26T10:23Z The owner's yes of 10:21Z comes with a condition: the canvas shows what the desktop shows, and the material's color and opacity are picked again.
   - The round is T1604, with t061-frost. T490's repair on kit/t490-shadow lands together with it, not before: alone it would change the look twice.
 - 2026-12-26T10:23Z assigned: kit-coordinator
+- 2026-12-27T04:02Z The repair, its compare entry and its check are handed in with T1604's values: kit/t1604-values at ddb7bc208, for the thirty-seventh landing.
+  - The check passes at scales 1 and 2 (gh-52052899198). It fails for a shadow under the window (gh-52044819167) and for a window with no shadow (gh-52045465046).

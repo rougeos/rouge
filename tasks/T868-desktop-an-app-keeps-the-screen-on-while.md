@@ -5,7 +5,7 @@ status: in-progress
 owner: t868-tile
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:47Z
+updated: 2026-12-27T03:41Z
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -182,3 +182,5 @@ A closed lid, or choosing Sleep, always wins.
   - Column check: 0 failures, then 7 of 7 faults seen (gh-52043583553).
   - Pictures taken (gh-52045538770). No right-to-left language exists yet, so the mirrored layout was not looked at.
   - Apps of ours cannot ask to keep the screen on yet: the framework has no call for it.
+- 2026-12-27T02:57Z A tile's menu now ends where the tile ends (54abeea63, gh-52046671489: column check 0 failures, the fault seen). The head waits for the thirty-sixth build to be on main.
+- 2026-12-27T03:41Z main (2446c6049) merged into kit/t868-tile, head 0f46ddbbd; post-merge checks pass (gh-52050958349). Handed in for the thirty-seventh build.

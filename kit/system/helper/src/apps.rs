@@ -4,7 +4,8 @@
 //! - a value: `apps`, a row for every id that has a name (none is a value too): the id, the name,
 //!   what it is (`IS_APP` and the others, added), and where it has an icon, three more: `n`, the
 //!   file's name in the folder `n` of `iconFolders`, and a text that is another when the file is.
-//!   The first value holds the image's alone, the others' come in the next, a moment later;
+//!   The first value holds the image's alone, the others' come in the next, a moment later.
+//!   `isWhole` says that every folder was read: until then, an app that is not there may be installed;
 //! - before the image is read, nothing: the source is unknown. Where its folder of entries has not
 //!   answered in 5 s, the first value goes with the declarations' names alone.
 //!
@@ -134,7 +135,7 @@ impl Places {
 
 /// What every folder says together, the image's first.
 fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> Names {
-    let mut names = Names::default();
+    let mut names = Names { is_whole: found.iter().all(Option::is_some), ..Names::default() };
     let mut found = found.iter().map(|f| f.as_deref());
     names.put_image(declared, found.next().flatten().unwrap_or(&Found::default()));
     names.put_others(found.flatten());
@@ -154,6 +155,8 @@ struct Names {
     all: BTreeMap<String, Row>,
     /// More apps were found than are named.
     is_full: bool,
+    /// Every folder was read once.
+    is_whole: bool,
     icon_folders: Vec<String>,
     /// What the icons take of the line.
     icons_size: usize,
@@ -165,7 +168,7 @@ impl Names {
             Some((folder, file, stamp)) => json!([id, name, kind, folder, file, stamp]),
             None => json!([id, name, kind]),
         });
-        let value = json!({ "apps": rows.collect::<Vec<_>>(), "iconFolders": &self.icon_folders });
+        let value = json!({ "apps": rows.collect::<Vec<_>>(), "iconFolders": &self.icon_folders, "isWhole": self.is_whole });
         json!({ "source": SOURCE, "state": "value", "value": value })
     }
 
@@ -409,7 +412,10 @@ mod tests {
         assert_eq!(told(&[("ours", "Declared")], &[image.clone(), first, second.clone()]), want);
         // A folder not read yet says nothing, and holds up no other.
         assert_eq!(told(&[], &[None, None, second]), pairs(&[("both", "Second folder"), ("gone", "Not here"), ("late", "By its file")]));
-        assert_eq!(told(&[], &[image, None]).len(), 4);
+        assert_eq!(told(&[], &[image.clone(), None]).len(), 4);
+        // And the names say so, or its apps would be taken for removed.
+        let is_whole = |folders: &[_]| names_of(&[], folders).line()["value"]["isWhole"] == json!(true);
+        assert_eq!([is_whole(&[image.clone(), None]), is_whole(&[image, folder(&[])])], [false, true]);
     }
 
     #[test]

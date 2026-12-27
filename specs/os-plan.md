@@ -40,6 +40,8 @@ Missing for others to build on: there is no session for a desktop to run in, no 
 
 **Ahead of the rest since 2026-12-27, because it loses a person's files (T1958):** an app from the store is not told where the person's folders are, so what a browser downloads lies in the app's Home in memory and is gone when the browser closes. The repair goes with the Flatpak changes that are built next (T1138, T1916).
 
+**Small, beside it, since 2026-12-27:** a new computer's default name is its own (T1946; the setup no longer asks for one), and the account tests say what the test machine's disk did beside a slow request (T1947). Installing into given partitions beside another system (T1876) passed its image test on 2026-12-27 and lands with the next joint branch; then the Mac's own signed image from `main` (T1877).
+
 Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool and the lab's tools move to 2b's image when it lands. Brick 3 starts when brick 1's session exists.
 
 ## The three things delivered, and where each stands

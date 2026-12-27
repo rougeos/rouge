@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T04:50Z
+updated: 2026-12-27T05:30Z
 blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
 waiting: the owner
 parent: T572
@@ -171,3 +171,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-27T04:49Z preview: canvas kit/t644-file-types: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app lists this type; Prototypes/Open With/Open With: the file and the choice each have an answer
 - 2026-12-27T04:49Z Reviewed local design ecb4ae0ab with the current canvas from 81a04aeba. Scoped types and all seven drawings passed in light and dark. The three actions fit at 680 × 360. Each outcome has its own icon just after its title. Suggested and Other Apps still use sample declarations. No file was actually opened.
 - 2026-12-27T04:50Z blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
+- 2026-12-27T05:30Z The current iteration on kit/t644-file-types already includes the keyboard padding change from T1628. Kit T1953 covers the padding after a click.

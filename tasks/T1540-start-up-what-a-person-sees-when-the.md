@@ -5,8 +5,8 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T03:06Z
-blocked: the eighth joint branch on main, then it lands with the ninth
+updated: 2026-12-27T05:17Z
+blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 waiting: the owner
 parent: T054
 ---
@@ -130,3 +130,4 @@ Lean: 1
   - The updates part G was 28 minutes long and is two parts now: 15 and 20 minutes, both green.
   - Left as it is: the login service writes several times that the screen's file is not a system image. The screen is listed and starts all the same.
 - 2026-12-27T03:06Z blocked: the eighth joint branch on main, then it lands with the ninth
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.

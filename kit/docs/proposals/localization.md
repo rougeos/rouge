@@ -2,7 +2,10 @@
 
 **State: partly built** (T165; decided in D95 and D217). Built: the TSX side
 ([packages/intl](../../packages/intl/README.md)) and the start of the Rust side
-([crates/intl](../../crates/intl/README.md), T171). Not yet: other languages' rules and catalogs.
+([crates/intl](../../crates/intl/README.md), T171), and the translation files, their tool and an
+app that starts in its language (stage 4, T1921; formatted in JavaScript until stage 5). Where the
+built files differ from section 6, [making-an-app.md](../making-an-app.md), "Languages", says how
+they are.
 
 Written for the owner's review on 2026-12-18. It answers the owner's request:
 

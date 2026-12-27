@@ -20,6 +20,7 @@ const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
 const COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
+    cut: "middle",
     isIconFilled: true,
     iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
     icon: entry => {

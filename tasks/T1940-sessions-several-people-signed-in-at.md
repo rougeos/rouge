@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:39Z
+updated: 2026-12-27T05:23Z
 parent: T1939
 ---
 
@@ -52,3 +52,4 @@ What is missing:
   - Room for the sign-in screen, one password check and one change is kept free from the second sign-in on.
   - A desktop opens by a word of the service on the compositor's own connection. The file that says it today goes when both sides have the word.
 - 2026-12-27T04:39Z G27 now also asks what the readers of the design raised (devices at a locked screen, sound release, a crash behind, paused apps, weights).
+- 2026-12-27T05:23Z G27 pushed to base/two-people after main's image jobs passed; the run is under way.

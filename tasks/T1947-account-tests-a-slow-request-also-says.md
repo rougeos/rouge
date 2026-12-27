@@ -1,11 +1,11 @@
 ---
 id: T1947
 title: Account tests: a slow request also says what the disk did
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: T1946's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:12Z
+updated: 2026-12-27T05:31Z
 ---
 
 ## Goal
@@ -21,4 +21,12 @@ The limits stay as they are. A slow request stays red; the report then also says
 ## Done when
 
 - [ ] Beside each slow request the report gives the slowest small write to the test machine's disk in the same seconds
-- [ ] A trial with a disk slowed on purpose shows it
+- [x] A trial with a disk slowed on purpose shows it
+
+## Log
+
+- 2026-12-27T05:28Z assigned: T1946's agent
+- 2026-12-27T05:30Z started
+- 2026-12-27T05:30Z Started: a probe on the runner in request_times.py, the guest's clock matched to the runner's at each reading of the log
+- 2026-12-27T05:31Z Trial on a small ext4 frozen for 6 s: beside a 7.0 s request the report said 5.956 s as the slowest small write; a quiet moment 5 s later said 0.000 s. Unit tests pass (132).
+- 2026-12-27T05:31Z checked: A trial with a disk slowed on purpose shows it

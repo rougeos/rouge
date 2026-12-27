@@ -5,7 +5,7 @@ status: in-progress
 owner: t1-pin-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:44Z
+updated: 2026-12-27T05:17Z
 ---
 
 ## Goal
@@ -45,3 +45,4 @@ Our image tests follow: those that press a shortcut, and those that count which 
 - 2026-12-27T04:44Z checked: Image tests that press a shortcut in our own apps press the right key, and one test shows Command at work
 - 2026-12-27T04:44Z checked: One image test signs out with an app open and finds it open again after the sign-in
 - 2026-12-27T04:44Z checked: The Store's own way of telling whose catalogue it reads runs in F14 with the results Apps expects (T1869)
+- 2026-12-27T05:17Z In the ninth joint branch, pushed; full run 52061671260 is under way.

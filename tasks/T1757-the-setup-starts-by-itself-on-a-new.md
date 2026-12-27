@@ -5,8 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:49Z
-blocked: The ninth joint branch on main; its own run is green.
+updated: 2026-12-27T05:17Z
+blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 parent: T863
 ---
 
@@ -72,3 +72,4 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-27T04:02Z blocked: The ninth joint branch on main; its own run is green.
 - 2026-12-27T04:47Z A sign-in that is given up while the session gets ready is taken back; committed locally, not pushed.
 - 2026-12-27T04:49Z The repair is read by the coordinator and in the ninth joint branch (cbaaf71f6): a sign-in that is given up while the session gets ready is taken back. G20 and G26 run with it in that branch's full run.
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
