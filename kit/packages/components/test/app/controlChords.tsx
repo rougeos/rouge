@@ -47,7 +47,7 @@ const ChordField: FC<ChordFieldProps> = props => {
   const [count, setCount] = useState(0);
   return (
     <>
-      <Field testID={id} aria-label="Field" keys={["j"]} onKeyDown={e => { if (e.ctrl) setCount(n => n + 1); }} />
+      <Field testID={id} aria-label="Field" keys={["Ctrl+j"]} onKeyDown={() => setCount(n => n + 1)} />
       <Out testID={`${id}-own`} aria-label={`${id}-own=${count}`}>{count}</Out>
     </>
   );

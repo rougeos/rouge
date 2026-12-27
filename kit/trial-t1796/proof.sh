@@ -32,6 +32,13 @@ else
   export KIT_COMPOSITOR=$(cd ../desktop/compositor && cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/release/rouge-compositor
 fi
 ls -l "$KIT_COMPOSITOR" | wc -l
+build() { CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/proof.log 2>&1 || { grep -E "^error" -A 16 ../build/proof.log | head -80; exit 1; }; }
+run() {
+  timeout 700 bash packages/components/test/behaviour.sh --only command-key > ../build/check.log 2>&1; echo "exit $?"
+  echo "PASS $(grep -cE '^ *PASS' ../build/check.log) FAIL $(grep -cE '^ *FAIL' ../build/check.log)"
+  grep -E "surfaces|popup|layer|FAIL|UNJUDGED|Traceback|panicked|passed|failed" ../build/check.log | grep -v "PASS command-key.ours\." | head -60
+}
+section "today's pin"; build; run
 R=$PWD/../build/rune-proposed
 git clone -q --depth 1 --branch popup-release-grab https://github.com/rougeos/rune "$R"
 git -C "$R" log -1 --format='renderer: %h %s'
@@ -40,11 +47,5 @@ mkdir -p .cargo
   for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
            rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
     echo "$c = { path = \"$R/crates/$c\" }"; done; } >> .cargo/config.toml
-build() { CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/proof.log 2>&1 || { grep -E "^error" -A 16 ../build/proof.log | head -80; exit 1; }; }
-run() {
-  timeout 700 bash packages/components/test/behaviour.sh --only command-key > ../build/check.log 2>&1; echo "exit $?"
-  echo "PASS $(grep -cE '^ *PASS' ../build/check.log) FAIL $(grep -cE '^ *FAIL' ../build/check.log)"
-  grep -E "surfaces|popup|layer|FAIL|UNJUDGED|Traceback|panicked|passed|failed" ../build/check.log | grep -v "PASS command-key.ours\." | head -60
-}
-section "without the patch"; build; run
-section "with the patch"; git -C "$R" apply "$PWD/patches/rune/proposed/control-letter-on-surfaces.patch" || exit 1; build; run
+section "popup-release-grab without the patch"; build; run
+section "popup-release-grab with the patch"; git -C "$R" apply "$PWD/patches/rune/proposed/control-letter-on-surfaces.patch" || exit 1; build; run
