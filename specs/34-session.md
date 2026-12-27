@@ -149,7 +149,7 @@ The lean is A: it adds nothing to a user's session, and its one privileged piece
 For the OS coordinator:
 
 1. Move `rouge-session@.service` and its hooks from the TEST image to the product image when the desktop's element lands (T074), or keep them in the desktop's element?
-2. The virtual terminal: fixed at 8 while there is one graphical session at a time. A sign-in screen (section 6) and fast user switching would need one per session; both are out of scope now.
+2. The virtual terminal: fixed at 8 while there is one graphical session at a time. Several people signed in at once need one per session. That is part of the first version since 2026-12-27 ([D252](../decisions/D252-a-second-person-signs-in-beside-the-first.md)); the desktop's page comes first (T1939), and the base's part is T1940.
 3. The account service's `account` stack answers "the account exists"; should starting a session also require the folder to be open (today the unit asserts the mount)?
 4. Who may start a session: today root only (`systemctl start`). A sign-in screen needs a path for its helper (section 6, A).
 

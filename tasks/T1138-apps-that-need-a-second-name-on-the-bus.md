@@ -2,10 +2,10 @@
 id: T1138
 title: Apps that need a second name on the bus: LibreOffice does not start
 status: in-progress
-owner: os-coordinator
+owner: t1138-app-names
 area: os
 created: 2026-12-24
-updated: 2026-12-27T03:22Z
+updated: 2026-12-27T03:34Z
 parent: T277
 ---
 
@@ -93,3 +93,7 @@ Lean: 1
 - 2026-12-27T03:11Z answered: option 1 (Names that begin with the app's own id at once, any other from our list (Recommended))
 - 2026-12-27T03:22Z The owner decided it (D414): a name that begins with the app's own id is given at once, any other only by a list in the OS, which begins with 13 apps.
   - Next: the change to our patch of Flatpak, the list, and LibreOffice started on an image without a workaround.
+- 2026-12-27T03:23Z assigned: t1138-app-names
+- 2026-12-27T03:26Z assigned: t1138-app-names
+- 2026-12-27T03:26Z Building D414 on base/app-names (from main): the two halves in the ceiling patch, the list, image tests.
+- 2026-12-27T03:34Z Built and pushed (007959921 on base/app-names): the rule and the list in patch 0003, lint, TEST list, docs, F9 checks. Tried on the Linux machine with the built Flatpak: every expected name given or refused. Run 52051210399 started. Left: the run, LibreOffice by hand.

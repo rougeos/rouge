@@ -1,11 +1,11 @@
 ---
 id: T1916
 title: Apps: back to an older version and updated again while open, without an error
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:22Z
+updated: 2026-12-27T03:34Z
 parent: T1642
 ---
 
@@ -27,3 +27,6 @@ It needs an app that stays open over a step back and a new update, so nobody mee
 ## Log
 
 - 2026-12-27T02:22Z What stays behind after such an update, on the test PC: the old build lies beside the new one in the app's folder and is never cleared away. While it lies there, that older version cannot be put back at all: Flatpak says it is updating and does nothing.
+- 2026-12-27T03:23Z assigned: t1138-app-names
+- 2026-12-27T03:26Z started
+- 2026-12-27T03:34Z Patch 0011 written and pushed (007959921). Reproduced with the unpatched Flatpak (second removal under a running app: Directory not empty); with the patch three rounds end well. Image check F25 is in the same run.
