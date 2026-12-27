@@ -10,7 +10,8 @@ publish.workspace = true
 # For the behaviour checks' build of the native module only (tests/ci/suite.sh), in src/opens.rs:
 # KIT_TEST_MIME_DIR moves the file-kind database, and KIT_TEST_SLOW_STAT_MS makes an open's paths
 # named kit-slow* slow to read (and one named kit-panic* makes its judging panic); in src/copies.rs,
-# KIT_TEST_ROOT is the folder that stands for / where a sandboxed app looks for its copies. Never in
+# KIT_TEST_ROOT is the folder that stands for / where a sandboxed app looks for its copies; in
+# src/password_calls.rs, KIT_TEST_PASSWORD_SOCKET is where a stand-in for a service listens. Never in
 # the image's build, which a test reads
 # (packages/cli/test/test-hooks.test.mjs).
 test-hooks = []
@@ -23,3 +24,7 @@ serde_json.workspace = true
 libc = "0.2"
 # A text input's initial selection snaps to whole graphemes (props.rs, T639).
 unicode-segmentation = "1.13"
+# A call that takes a password (src/password_calls.rs): written as base64 into a block that is wiped.
+# Both in the lock already, MIT or Apache-2.0.
+base64 = { version = "0.23", default-features = false }
+zeroize = "1.9"

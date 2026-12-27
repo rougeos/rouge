@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-24
-updated: 2026-12-27T05:26Z
+updated: 2026-12-27T07:17Z
 parent: T277
 ---
 
@@ -100,3 +100,6 @@ Lean: 1
 - 2026-12-27T03:45Z LibreOffice 26.8 from Flathub with the built Flatpak and a strict ceiling, headless on the Linux machine: first start stays up and holds its name, a second start with a document hands over and ends well; with the name taken away it ends at once (rc 1), as recorded before. A windowed start on our image is still to do.
 - 2026-12-27T04:12Z Run 52051210399: F25 passed, F9 red by the test's own fault (the test apps' names lay under the installed org.rouge.Test, so the rule refused them as it should). Reproduced, test apps renamed, committed. Review points repaired, committed. Waiting for main's images before one push.
 - 2026-12-27T05:26Z Merged main and pushed once (16b2cc8f0, run 52062606156, [image] [accounts]), with T1916 and T1958.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:11Z Run 52062606156: F9 passed (with F25 and F26). Red: F12 (expected list lacked the new mount point; test fixed, committed, not pushed) and S-C in the accounts stress part, which this branch does not touch.
+- 2026-12-27T07:17Z Accepted by the coordinator; lands with the tenth joint branch.

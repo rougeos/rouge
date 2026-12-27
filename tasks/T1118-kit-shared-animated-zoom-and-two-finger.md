@@ -5,7 +5,8 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T05:25Z
+updated: 2026-12-27T07:05Z
+blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -181,3 +182,4 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-27T05:25Z Ready for the next round on T643: kit/t1118-zoom-view at 67cd5bdde, module of the macOS run 52061667195 (artifact kit-mac-trial-module; its stamp matches that head).
   - macOS: 40 lines right, none wrong: commands, posted strokes, glides into both edges, the canvas opening; the three entries drawn in light and dark.
   - No pinch was tried on macOS, and nothing with real fingers. x86_64, the documents and the permanent check wait for the owner's word.
+- 2026-12-27T07:05Z blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.

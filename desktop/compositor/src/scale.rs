@@ -719,21 +719,24 @@ impl Comp {
     /// Before the windows of `screen` move: a move or a resize held by the pointer ends (the app
     /// is told it resizes no more), and the menus on it close. A drag of something goes on.
     pub(crate) fn end_under_way(&mut self, screen: ScreenId, why: &str, now: smithay::backend::input::InputTime) {
-        // A menu on it ends as at the lock (`end_menus`), with its grab, and not when the client
-        // answers popup_done (B2): the keyboard goes back to the popup's window.
-        // A menu on another screen stays, and so does its grab.
+        self.end_menus_on(screen, why);
+        // A move or resize counts from where the pointer and the window were in points.
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>()).unwrap_or(false) {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
+        }
+    }
+
+    /// The menus and the other popups on `screen` close. A menu ends as at the lock (`end_menus`), with its
+    /// grab, and not when the client answers popup_done (B2): the keyboard goes back to the popup's window.
+    /// One on another screen stays, and so does its grab.
+    pub(crate) fn end_menus_on(&mut self, screen: ScreenId, why: &str) {
         let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.popup_root.clone()?)));
         if let Some((serial, grab, root)) = menu
             && self.surface_screen(&root) == screen
         {
             self.end_menus(serial, grab);
         }
-        // A move or resize counts from where the pointer and the window were in points.
-        let pointer = self.seat.get_pointer().unwrap();
-        if pointer.with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>()).unwrap_or(false) {
-            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
-        }
-        // Popups are dismissed: their place was chosen at the old size.
         self.dismiss_popups(Some(screen), why);
     }
 

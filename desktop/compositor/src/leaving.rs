@@ -134,12 +134,15 @@ impl Exit {
                 let left = (1.0 + x) * (-x).exp();
                 Look { strength: left, size: SIZE + (1.0 - SIZE) * left }
             }
-            Exit::Fade => {
-                let u = (t / REDUCED).min(1.0);
-                Look { strength: 1.0 - u * u * (3.0 - 2.0 * u), size: 1.0 }
-            }
+            Exit::Fade => Look { strength: faded(t), size: 1.0 },
         }
     }
+}
+
+/// What is left of a fade with reduced motion, `t` seconds after it began.
+pub fn faded(t: f64) -> f64 {
+    let u = (t / REDUCED).min(1.0);
+    1.0 - u * u * (3.0 - 2.0 * u)
 }
 
 /// What a surface's client last asked for its popup (0: nothing).

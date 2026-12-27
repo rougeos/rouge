@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T03:44Z
+updated: 2026-12-27T07:18Z
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -97,8 +97,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
-- [ ] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+- [x] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
+- [x] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
 
 ## Log
 
@@ -357,3 +357,20 @@ Lean: 1
   - Read at the pinned tag: the font's license text, the project's own license, its README and AUTHORS, and the names inside the font.
   - A separate fact, told to the coordinator: the font says that Noto is a trademark of Google Inc. The notice we install repeats that and says that Google did not make this version.
   - Next: when the thirty-seventh build of the desktop is on main, the rule's branch is brought to it. The pin with the two renderer patches comes after that.
+- 2026-12-27T05:45Z The size rule's branch is brought to main with the desktop's thirty-seventh build (kit/t131-emoji-rule at 433ec456b, no workflow run).
+  - One conflict, in the list of renderer patches: both sides had added notes at its end, and both are kept.
+  - The check's test page broke a rule that main now has for test pages, one utility a line. It is corrected; types and the library's 199 plain tests pass.
+  - The two renderer patches still apply on the present pin, in either order.
+  - Not run: the size check itself on the merged branch. It needs the next pin, and runs once against it when the coordinator names it.
+- 2026-12-27T05:59Z The size rule is in the renderer's new pin (pin-2026-12-27w) and in the desktop's thirty-eighth build, turned on there. That build's whole run is under way.
+  - Running now, in one hosted job on the joint branch (gh-52065979290): the emoji size check at the scales 1.25, 1.5 and 2, and once with the rule turned off, where it must fail.
+- 2026-12-27T06:09Z The emoji size check passes on the desktop's thirty-eighth build, and fails without the rule (hosted job gh-52065979290, arm64, joint branch at d5226417a, renderer pin fe146d9d).
+  - With the rule: 25 of 25 at each of the scales 1.25, 1.5 and 2. Scale 1 is in that build's whole run.
+  - With the rule's one line taken out and the module built again, at scale 1: 19 pass and 6 fail. The six are the ones expected: text of 12, 13, 14, 16 and 20 pt, and the line that ends in an emoji.
+  - The pictures of the page with the rule at scale 2, and without it, were looked at: they show the same.
+  - Next: the font goes to the base system when the thirty-eighth is on main, for the first image that has that build.
+- 2026-12-27T07:09Z The size rule is on main with the desktop's thirty-eighth build (6c6f47353, 696cdd40c). The font's element was handed to the base system today, for the first image that has that build: over the font of today the rule would draw emoji too large.
+  - Left: the font on an image, then the decision's record.
+- 2026-12-27T07:18Z checked: The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+- 2026-12-27T07:18Z checked: A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
+- 2026-12-27T07:18Z The owner's choice is recorded: D253 (Noto 3D, 48 and 96 px, under the OFL 1.1, as large as on a Mac). The license is checked against the project's: data in the image alone, with its notice. Left: the font seen on an image.
