@@ -1033,6 +1033,24 @@ shares no build with the renderer.
   - Not in this version: a popup of a layer surface (the bar's menus) goes at once.
   - `{"cmd":"leaving"}` on the control socket tells what is leaving and what the pictures cost;
     `{"cmd":"hold_leaving","ms":53}`, with test input on, holds each at that moment.
+- **How a window leaves** (T1116; `src/leaving.rs`, the design in
+  [docs/proposals/window-motion.md](docs/proposals/window-motion.md)). A window that goes is seen for
+  a moment more, as its last picture, with the same fade as a popup's `standard`. It is the desktop's
+  own, for every app: no client asks for it, and none can refuse it.
+  - The window is gone at once for everything else: the keyboard goes on, a press reaches what is
+    behind it, and its app's buffers are let go.
+  - The picture is the whole window as it was, with its frame, corners, shadow, material and popups.
+    It is taken as the app destroys the window, or just before the commit that takes the window's
+    picture away, as a terminal closes.
+  - It lies where the window was, over the window that was right behind it. A window that opens or
+    comes forward meanwhile is in front of it. Shown again by its app, the window is there at once and
+    the picture ends.
+  - At once, with no picture: an app that was killed (its surface is gone with it), a full-screen
+    window, and one that the last frame did not show.
+  - With `ROUGE_REDUCED_MOTION=1` it fades in place, 180 ms.
+  - On pixman a large picture is made at its size of the moment, and then faded over the screen:
+    scaling and fading in one takes it more than twice as long.
+  - `leaving` and `hold_leaving` on the control socket are for windows too.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -2315,6 +2333,13 @@ What a client can and cannot do today:
   - An app drawn smaller (`src/app_scale.rs`) gets none.
   - The client names no time, size or place. The middle it shrinks about is that of the popup's
     window geometry, kept inside the picture.
+- **A window's picture after it is gone** (T1116, `src/leaving.rs`). Every client's windows have one.
+  - In any quarter of a second at most 4 are made, together of about one output's pixels, and none is
+    held longer than that. A window past either goes at once. Showing windows and closing them fast
+    gains nothing.
+  - Nothing further out than the output is kept, but for what comes into view as it shrinks.
+  - It is under every layer surface above the windows, and there is no lock screen yet. When there is
+    one, no picture may be made or drawn while the screen is locked.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
@@ -2836,6 +2861,19 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
 
 A permission that lapses before the session is in front is a unit test: without a screen a session is in front
 from its start. The lock over a real change of terminals was tried by hand on a virtual card (T1360's log).
+
+And a window's exit (task T1116, `window_exit`), the same way. With the fade held at its start the
+picture is the one with the window open, within 2: a plain window, one with a server's frame, and one
+with round corners, a shadow, a material, its fill and a popup, each both destroyed and with its
+picture taken away, at scale 1, and the last way at 1.5. A popup destroyed after its window, in the same batch or a frame later, has no picture of its own.
+Held at 53 and 100 ms it has the curve's share and size, and its full size with reduced motion. Left
+to run, it draws frames for about a quarter of a second and then none. Of three windows two go and are
+seen where they were; meanwhile a press and a key there are the window's behind, and a new window is
+in front. Shown again, a window has no picture over it. One that the screen's edge cuts is drawn up
+to that edge as it shrinks. At once, each with its reason: a client
+killed, a window wholly covered, a full-screen one. Ten in one batch leave four pictures, three of
+500x400 on 800x600 leave two, and a hundred in a row never pass the bound. With `--pictures`, a
+window leaving at five moments.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
