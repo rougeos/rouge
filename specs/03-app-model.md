@@ -269,7 +269,9 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 **Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
 
-- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. Where each switch starts depends partly on where the app comes from, and dangerous permissions could start off (D196, which replaces "everything defaults to yes for now"; which sources and which permissions: Q141, Q142).
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
+- It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a word of ours, and the system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
+- It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;
   - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
@@ -287,7 +289,7 @@ The owner's reason is to interrupt the user once, between macOS's repeated promp
 - **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer or the installed version requests more than the record holds.
 - **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours: Flatpak's planned microphone portal carried early, a per-app rule in PipeWire, or a patch. To compare.
 - **What can be listed.** Only what a manifest declares or a portal mediates.
-- **The risk line.** What counts as a potential risk is not defined (Q141). Verified status in our registry (D144) is one input; Flathub's own "verified" mark only says the developer controls the app ID (section 3).
+- **The risk line.** A risk is told when nobody has confirmed who publishes the app (D443). An app from our own registry is confirmed by its signature; Flathub's own "verified" mark says that the developer controls the app ID (section 3).
 - **Later changes** are made in Settings (the permission UI, section 1).
 
 ### What D26 costs, and what limits the damage

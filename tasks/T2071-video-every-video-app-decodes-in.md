@@ -1,11 +1,11 @@
 ---
 id: T2071
 title: Video: every video app decodes in hardware, on each kind of computer
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:29Z
+updated: 2026-12-27T13:35Z
 parent: T1737
 ---
 
@@ -30,3 +30,14 @@ What was read before is in T603 and T1737.
 - [ ] On the test PC: what each app does, measured as it comes from the store
 - [ ] The ways to reach the apps that do not, with a recommendation, and the owner's questions among them asked
 - [ ] A test holds what works: an app that stops decoding in hardware is noticed
+
+## Log
+
+- 2026-12-27T13:30Z started
+- 2026-12-27T13:31Z Reading started: runtime extensions in freedesktop-sdk, Flathub manifests, the apps' own sources for their decoder defaults
+- 2026-12-27T13:35Z First reading done, by the sources, nothing run yet:
+  - Firefox release: VA-API decoding blocked on every Nvidia card; Vulkan Video off outside Nightly
+  - Chromium: Nvidia skipped by a default-off feature; its GPU sandbox opens no video or media device on desktop Linux
+  - mpv: hardware decoding off by default
+  - Totem and Clapper build their own GStreamer and do not load the runtime's plugins
+  - FFmpeg's V4L2 request support (PR 20847) still open, marked work in progress

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:29Z
+updated: 2026-12-27T13:42Z
 waiting: the owner
 parent: T603
 ---
@@ -50,6 +50,14 @@ Lean: 1
   - For the others, a small library has to sit inside the app's own environment, where only Intel's and Nvidia's have a place today. One exists as open source. Its license is GPL 3, so whether we use it, write our own or go another way comes back to you as a question, with a recommendation.
   - Our own browser is easier: its engine can speak the newer language itself when it is built that way.
   - On PCs the access is there already, but it does not follow that every app uses it: browsers on Nvidia cards are known to be difficult. So T2071 checks each video app on each kind of computer, starting with the test PC.
+- 2026-12-27T13:36Z owner: If we write our own translator, or use the GPL one, can we bundle it in apps that we ship to our own flatpak registry? Like, could we get Chrome and Firefox to use it? Or does it also need a source change in these apps?
+- 2026-12-27T13:42Z agent: Yes to the first part, and we would not have to put it in each app. Read in the source of the parts today, not tried yet.
+  - The environment that apps run in has a place for exactly this piece. Intel's and Nvidia's sit there already. We put ours there once, and every app that uses it finds it, also apps straight from Flathub. VLC, mpv and similar players need no change.
+  - Chrome and Firefox speak the common language on ARM computers too, so they would find it. But each of them locks up the part of itself that decodes video, and lets it open only the devices it knows.
+  - Firefox already allows video decoders on ARM, but not the second device file that a Mac's decoder needs. That is a small change in Firefox's source. We propose it to Mozilla, or carry it in a build of our own, and a changed build may not simply be called Firefox.
+  - Chrome's list has the graphics card and no separate video decoder. Chrome is closed, so only Google can change it. In our own browser, which uses the same engine, we can.
+  - On PCs none of this is needed: there the decoder is part of the graphics card, which both browsers allow.
+  - On the license: for VLC, mpv and Firefox the GPL one should be fine. Loaded into a closed program such as Chrome it is a doubtful case, and one of our own avoids the question. So I lean to our own. T2071 measures what works first, then this comes to you as a choice.
 
 ## Done when
 
@@ -65,3 +73,5 @@ Lean: 1
 - 2026-12-27T13:29Z started
 - 2026-12-27T13:29Z The owner's answer is recorded as D442. The goal for every video app is T2071.
   - What is left here: the decoder is given with the graphics card, by a patch of ours to Flatpak and a rule that marks the decoder's files; it opens once the decoder's driver is ready for apps (T603).
+- 2026-12-27T13:33Z Read D442 and the hardware notes. Sent the coordinator a short design: which files are marked, how Flatpak learns them, and who may open them. No code yet.
+- 2026-12-27T13:35Z Design agreed by the coordinator. GStreamer pairs the two files with what a sandbox already has (read-only /sys); nothing more is needed, as read in its source. Building on base/video-decoder.

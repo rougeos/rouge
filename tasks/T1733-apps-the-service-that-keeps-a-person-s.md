@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:29Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T13:42Z
 waiting: the owner
 parent: T277
 ---
@@ -52,9 +51,22 @@ Nothing waits for this today: notifications come first, and they need none of th
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T13:34Z wrote: a. I don't understand your question. My initial flow was clear: first dialog asks for everything declared in the flatpak manifest that the app requests. That includes mic cam. If not allowed then, they can ask once for that specific permission later on. b. Yes, when nobody confirmed who published. Our own registry flatport will sign apps. c. Yes for recommendation. d. No.
+
+## Thread
+
+- 2026-12-27T13:42Z agent: Your answer is recorded as D443, and your flow stands: the first dialog asks for everything the app declares, microphone and camera included. What was refused can be asked for once more.
+  - What I failed to say clearly: today's packages have no word for "microphone". They only say "sound", and a game says the same as a chat app. So this is how I carry your rule out:
+  - Apps in our own registry have to say that they record or film. They ask in the first dialog.
+  - For well-known apps from elsewhere, such as chat and meeting apps, we keep a list. They ask in the first dialog too.
+  - An app that neither says it nor is on the list gets no microphone, and may ask once when it first wants it.
+  - If you see it differently, say so here. Nothing of the dialog is built yet.
+
 ## Done when
 
-- [ ] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- [x] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
 - [ ] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
 - [ ] Read by both outside readers before it merges
@@ -111,3 +123,9 @@ Lean: 1
   - What a person's answers are kept for holds when an app is removed, comes anew or goes by the command line; the system's own apps keep theirs. Memory is a third of before. Tests AN1 to AN8, 47 checks, pass on arm64.
   - It is built in the image for the first time now, together with the sleep guard (T090), on base/joint-5.
 - 2026-12-26T22:29Z The first piece is on main: the service that keeps each person's answers. Its tests AN1 to AN8 pass in the full run. The next piece is the start of an app that waits for its answer; what the dialog asks is with the owner.
+- 2026-12-27T13:34Z answered: a. I don't understand your question. My initial flow was clear: first dialog asks for everything declared in the flatpak manifest that the app requests. That includes mic cam. If not allowed then, they can ask once for that specific permission later on. b. Yes, when nobody confirmed who published. Our own registry flatport will sign apps. c. Yes for recommendation. d. No.
+- 2026-12-27T13:42Z checked: A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- 2026-12-27T13:42Z The owner's answer of 13:34Z is recorded as D443.
+  - The first dialog asks for everything the package declares, the microphone and the camera included. A package says it in a word of ours; for well-known apps that do not say it, the system carries a list.
+  - The dialog warns when nobody has confirmed the publisher. Switches start on for a confirmed one, except the microphone, the camera and the location. An app that asks for nothing opens without a dialog.
+  - Next: the start of an app that waits for its answer (the second step).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1759-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:47Z
+updated: 2026-12-27T13:32Z
 parent: T1759
 ---
 
@@ -43,3 +43,8 @@ The check covers whichever system is to be installed, the stick's own or the one
   - I18: damage in the second system alone is told where that system is needed, and not elsewhere; 1 GiB of memory is enough.
   - I17: the damaged stick was found and the disk held bit for bit what it held, but the plan of a quick person failed instead of answering.
   - Cause: the store was asked for the composefs digest by the config's digest, and then it reads every layer whole. By the system's name it does not. Repaired in 9151cbcf5; I17 now also wants the plan within a minute. Run 52110680062.
+- 2026-12-27T13:32Z Run 52110680062: the repair holds, and two faults of the tests' own code are left
+  - The plan answers in 1 to 2 s while the stick is read. I17 on a damaged stick: Start waits with a percentage, the damage is told after 135 s, nothing was erased. I18 passes, and every other part.
+  - I16 hid every name of the store, also the running system's. Now only the second system's.
+  - I17's check of the waiting Start was ok but not counted: the host's pattern reads no capital letter.
+  - Part IG runs again on the same image.
