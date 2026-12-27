@@ -5,7 +5,7 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:22Z
+updated: 2026-12-27T21:21Z
 ---
 
 ## Goal
@@ -61,3 +61,4 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
   - arm64 gh-52158941619 and x86_64 gh-52158950366 (at e0483bbd4) pass: typecheck, shell-db 26/26, shell-notices 44/44, menu bar, Control Center, notices and desktop program parts.
   - Faults seen caught: gh-52164227326 (two processes) and gh-52164854256 (nothing written: 16 failures); eight more locally.
 - 2026-12-27T20:22Z Step 1 is on main with 263f8fea7 as e0483bbd4 had it: one database in memory that the desktop draws from, with the notices and Do Not Disturb as its first tables. What was refined since (2f0465857) comes with the forty-fifth. Step 2's plan is accepted: the sound output's volume as the first live value, measured against main before anything else moves.
+- 2026-12-27T21:21Z The small commit after step 1 is on main with 95865a3af.

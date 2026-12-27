@@ -5,7 +5,7 @@ status: in-progress
 owner: t2063-state-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:36Z
+updated: 2026-12-27T21:21Z
 ---
 
 ## Goal
@@ -92,3 +92,9 @@ Nothing special is built for backups.
 - 2026-12-27T19:36Z On main's own run 52154114310 one write of 400 with two connections found the disk full though the room is set aside. Measuring before repairing, on kit/t2063-two-writers.
 - 2026-12-27T19:36Z Main's own run of the forty-third (52154114310, unit, arm64): with the disk full and two connections writing without a pause, one write of 400 was told that the disk is full, though the room is set aside. Every other whole run passed.
   - What was stored is sound. An app that writes from one connection has not shown it. Being measured, then repaired.
+- 2026-12-27T20:37Z The "full" with two connections: the log outgrew its room because SQLite starts it over only between writes. Repaired on kit/t2063-two-writers-2 (c00f9f42e): a write begins with at most 64 pages in the log, asked under the writer's lock by a second connection. Full-volume trial on the merged head: 100 of 100 rounds with two and three writers on both processor types, 100 of 100 tests.
+- 2026-12-27T20:48Z ea30eaedd: a write is made where asking how long the log is, or starting it over, throws, and the wait for others is put back.
+  - Live-query 102 of 102 and typecheck on both processor types; each new check seen red with its fault.
+- 2026-12-27T20:48Z ea30eaedd read and joined to the forty-fifth's tree. On both types: 102 live-query tests, the two- and three-writer cases and the reading beside them on a really full volume, each new check red with its fault. What is left is the same trial on our own kernel, in the base's image.
+- 2026-12-27T21:21Z The repair for two connections is on main with 95865a3af. The whole run 52170767696 was read job by job on both processor types and macOS.
+  - Open, item 1: the same trial on our own kernel, in the base's image. Not run: macOS, Bun.

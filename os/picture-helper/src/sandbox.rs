@@ -17,9 +17,22 @@ use crate::inside::{PIXELS, RECORD};
 use crate::processors::ANSWERS;
 
 const BWRAP: &str = "/usr/bin/bwrap";
+/// The one name a decoder finds the file under, when it has one: the same for every file, so it
+/// says nothing of the file's own name or folder.
+pub const NAME: &str = "/document";
+/// Where bwrap finds the file to mount at `NAME`. It closes it once it has.
+const MOUNTED: RawFd = 5;
 
 /// Why there is no picture: the word, and what a log should say.
 pub type Refusal = (Status, String);
+
+/// Whether a decoder may find the file under `NAME`: one that bwrap can mount, so no memory file
+/// sealed against writing and no file that has left its folder. `seals` is what F_GET_SEALS says
+/// of it, `links` how many names it has.
+pub fn may_have_a_name(seals: i32, links: u64) -> bool {
+    let sealed = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK;
+    links > 0 && (seals < 0 || seals & sealed != sealed)
+}
 
 pub struct Sandbox {
     /// The folder of the decoders.
@@ -29,7 +42,8 @@ pub struct Sandbox {
 }
 
 impl Sandbox {
-    fn command(&self, decoder: &str) -> Command {
+    /// `named`: the file, open as number `MOUNTED`, is also mounted at `NAME`, read only.
+    fn command(&self, decoder: &str, named: bool) -> Command {
         let program = format!("{}/{decoder}", self.folder);
         let environment = [("LANG", "C.UTF-8"), ONE_HEAP, ("LD_PRELOAD", &format!("{}/{ANSWERS}", self.folder))];
         if self.in_flatpak {
@@ -54,6 +68,10 @@ impl Sandbox {
             // The fonts' configuration, and a small room for the library's.
             c.args(["--ro-bind-try", "/etc/fonts", "/etc/fonts", "--size", "1048576", "--tmpfs", "/tmp"]);
         }
+        if named {
+            // From the open file, never from a path: a file put in its place since is not read.
+            c.args(["--ro-bind-fd", &MOUNTED.to_string(), NAME]);
+        }
         // bwrap makes `/` and `/dev` as file systems in memory. Left open, they would be a way to
         // use more of it than a decoder may.
         c.args(["--dev", "/dev", "--remount-ro", "/dev", "--remount-ro", "/", "--", &program]);
@@ -63,19 +81,30 @@ impl Sandbox {
     /// Runs a decoder on the file. `pixels`: the memory file it may write to. `caller`: the
     /// output, whose other end closes when the caller has gone.
     ///
-    /// The numbers 3 and 4 must be taken in this process, so that nothing the start itself needs
+    /// With `named`, a decoder reads the file at `NAME`; where it cannot be mounted there (some
+    /// file systems), it reads it as a stream instead.
+    ///
+    /// The numbers 3, 4 and 5 must be taken in this process, so that nothing the start itself needs
     /// is there (main.rs, `prepare`).
-    pub fn run(&self, decoder: &str, args: &[String], file: &OwnedFd, pixels: &OwnedFd, caller: RawFd) -> Result<Record, Refusal> {
+    pub fn run(&self, decoder: &str, args: &[String], file: &OwnedFd, named: bool, pixels: &OwnedFd, caller: RawFd) -> Result<Record, Refusal> {
+        match self.start(decoder, args, file, named && !self.in_flatpak, pixels, caller) {
+            Err((Status::CannotConfine, _)) if named => self.start(decoder, args, file, false, pixels, caller),
+            other => other,
+        }
+    }
+
+    fn start(&self, decoder: &str, args: &[String], file: &OwnedFd, named: bool, pixels: &OwnedFd, caller: RawFd) -> Result<Record, Refusal> {
         let broken = |e: std::io::Error| (Status::CannotConfine, format!("starting the decoder: {e}"));
         let (mut record, record_in) = std::io::pipe().map_err(broken)?;
         let (errors, errors_in) = std::io::pipe().map_err(broken)?;
-        let mut command = self.command(decoder);
+        let mut command = self.command(decoder, named);
         command.args(args).stdout(Stdio::null()).stderr(errors_in);
-        let passed = [(file.as_raw_fd(), 0), (pixels.as_raw_fd(), PIXELS), (record_in.as_raw_fd(), RECORD)];
+        let mounted = if named { MOUNTED } else { 0 };
+        let passed = [(file.as_raw_fd(), 0), (file.as_raw_fd(), mounted), (pixels.as_raw_fd(), PIXELS), (record_in.as_raw_fd(), RECORD)];
         let (helper, in_flatpak) = (std::process::id() as i32, self.in_flatpak);
         unsafe {
             command.pre_exec(move || {
-                // Beside the errors, these three alone go on: all others close as the program starts.
+                // Beside the errors, these alone go on: all others close as the program starts.
                 for (from, to) in passed {
                     if libc::dup2(from, to) < 0 {
                         return Err(std::io::Error::last_os_error());
@@ -216,6 +245,37 @@ fn has_network(devices: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn arguments_of(decoder: &str, named: bool) -> Vec<String> {
+        let sandbox = Sandbox { folder: "/decoders".into(), in_flatpak: false, deadline: Instant::now() };
+        sandbox.command(decoder, named).get_args().map(|a| a.to_string_lossy().into_owned()).collect()
+    }
+
+    #[test]
+    fn the_file_has_one_name_read_only_and_there_is_no_proc() {
+        let named = arguments_of("page", true);
+        let at = named.iter().position(|a| a == NAME).unwrap();
+        assert_eq!(&named[at - 2..=at], ["--ro-bind-fd", "5", "/document"]);
+        // Before `/` is closed to writing, or the mount point cannot be made.
+        assert!(at < named.iter().rposition(|a| a == "--remount-ro").unwrap());
+        for args in [named, arguments_of("page", false), arguments_of("library", false)] {
+            assert!(!args.iter().any(|a| ["--proc", "/proc", "--bind", "--bind-fd", "--bind-try"].contains(&a.as_str())));
+        }
+        let stream = arguments_of("page", false);
+        assert!(!stream.iter().any(|a| a == NAME || a == "--ro-bind-fd"));
+    }
+
+    #[test]
+    fn a_sealed_memory_file_and_one_with_no_name_are_streamed() {
+        let sealed = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK;
+        // A file on a disk has no seals to ask for; one on a file system in memory has the one
+        // that forbids them.
+        assert!(may_have_a_name(-1, 1));
+        assert!(may_have_a_name(libc::F_SEAL_SEAL, 2));
+        assert!(!may_have_a_name(sealed, 1));
+        assert!(!may_have_a_name(sealed | libc::F_SEAL_SEAL, 0));
+        assert!(!may_have_a_name(-1, 0));
+    }
 
     #[test]
     fn a_sub_sandbox_is_known_by_flatpaks_own_file() {

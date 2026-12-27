@@ -6,31 +6,93 @@ use std::io::{BufReader, PipeReader, PipeWriter, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 
-use picture_helper::answer::Status;
+use picture_helper::answer::{Record, Status, MAX_SIZES};
 use picture_helper::confine::{filter, Allow};
-use picture_helper::inside::{done, fail, pixels, Job};
-use picture_helper::size::Plan;
+use picture_helper::inside::{done, end, fail, pixels, Job};
+use picture_helper::sandbox::NAME;
+use picture_helper::size::{Ask, Plan};
+
+/// How much of what `pdfinfo` says about all pages is kept: a page takes two lines, under 100
+/// bytes, and the count of pages comes before them.
+const ALL_KEPT: usize = 2 << 20;
 
 fn main() {
     let job = Job::begin(Allow::Processes);
+    // There when the helper mounted the file; else it comes as standard input.
+    let file = if std::path::Path::new(NAME).exists() { NAME } else { "-" };
+    if job.ask == Ask::Sizes {
+        all_sizes(file);
+    }
     let page = job.page.to_string();
     let only = ["-f", &page, "-l", &page];
-    let mut text = said(&[&only[..], &["-"]].concat());
+    let mut text = said(&[&only[..], &[file]].concat());
     let mut facts = Facts::read(&text, job.page);
     if facts.is_none() {
         // No such page, or no such file: only the whole file's facts tell.
-        text = said(&["-"]);
+        text = said(&[file]);
         facts = Facts::read(&text, job.page);
     }
-    let Some(facts) = facts else {
-        if text.contains("Incorrect password") {
-            fail(Status::Locked, "it needs a password");
-        }
-        fail(Status::Damaged, &text);
-    };
+    let Some(facts) = facts else { no_facts(&text) };
     let plan = job.plan(facts.width, facts.height, facts.pages);
-    draw(&plan, facts.turned, &only);
+    draw(&plan, facts.turned, &only, file);
     done(plan, (facts.width, facts.height), facts.pages);
+}
+
+/// The file said nothing that can be used.
+fn no_facts(text: &str) -> ! {
+    if text.contains("Incorrect password") {
+        fail(Status::Locked, "it needs a password");
+    }
+    fail(Status::Damaged, text);
+}
+
+/// The sizes of the pages, up to `MAX_SIZES` of them, into the room of the pixels.
+fn all_sizes(file: &str) -> ! {
+    let last = MAX_SIZES.to_string();
+    // Without the errors, which would break into the lines of a long answer.
+    let (text, ended) = heard(&["-f", "1", "-l", &last, file], ALL_KEPT, false);
+    if !ended {
+        fail(Status::Failed, "pdfinfo did not end by itself");
+    }
+    let Some((pages, list)) = sizes(&text) else {
+        no_facts(&said(&[file]));
+    };
+    if pages == 0 {
+        fail(Status::Damaged, "it has no page");
+    }
+    let place = pixels((list.len() as u32, 2));
+    for (to, (w, h)) in place.as_chunks_mut::<8>().0.iter_mut().zip(&list) {
+        to[..4].copy_from_slice(&w.to_le_bytes());
+        to[4..].copy_from_slice(&h.to_le_bytes());
+    }
+    end(Record { width: list.len() as u32, pages, ..Record::error(Status::Ok) });
+}
+
+/// The pages and their sizes from `pdfinfo`'s lines, upright, in points: 0 by 0 for a page it
+/// says nothing usable of. Only lines after the last count of pages are its own: a title, which
+/// comes before, can hold anything.
+fn sizes(text: &str) -> Option<(u32, Vec<(f32, f32)>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let count = lines.iter().rposition(|l| l.starts_with("Pages:"))?;
+    let pages: u32 = lines[count]["Pages:".len()..].trim().parse().ok()?;
+    let mut list = vec![((0.0, 0.0), false); pages.min(MAX_SIZES) as usize];
+    for line in &lines[count + 1..] {
+        let Some((number, rest)) = line.strip_prefix("Page ").and_then(|l| l.trim_start().split_once(' ')) else { continue };
+        let Some(page) = number.parse::<usize>().ok().and_then(|n| list.get_mut(n.checked_sub(1)?)) else { continue };
+        let rest = rest.trim_start();
+        if let Some(size) = rest.strip_prefix("size:") {
+            let words: Vec<&str> = size.split_whitespace().take(4).collect();
+            let side = |word: &str| word.parse::<f64>().ok().filter(|v| (1.0..=1e9).contains(v));
+            page.0 = match words[..] {
+                [w, "x", h, "pts"] => side(w).zip(side(h)).map_or((0.0, 0.0), |(w, h)| (w as f32, h as f32)),
+                _ => (0.0, 0.0),
+            };
+        } else if let Some(turn) = rest.strip_prefix("rot:") {
+            page.1 = matches!(turn.trim(), "90" | "270");
+        }
+    }
+    let upright = |((w, h), turned): ((f32, f32), bool)| if turned { (h, w) } else { (w, h) };
+    Some((pages, list.into_iter().map(upright).collect()))
 }
 
 /// Starts one of Poppler's commands on the file, with the strict filter on.
@@ -56,16 +118,25 @@ fn pipe() -> (PipeReader, PipeWriter) {
 /// The last 64 KiB of what `pdfinfo` prints, its errors with it: a file can say a lot about itself
 /// before the facts.
 fn said(args: &[&str]) -> String {
+    heard(args, 1 << 16, true).0
+}
+
+/// The last `kept` bytes of what `pdfinfo` prints, and whether it ended by itself.
+fn heard(args: &[&str], kept: usize, with_errors: bool) -> (String, bool) {
     let (mut reader, writer) = pipe();
-    let errors = writer.try_clone().map_or(Stdio::null(), Stdio::from);
+    let errors = if with_errors { writer.try_clone().map_or(Stdio::null(), Stdio::from) } else { Stdio::null() };
     let mut child = start("/usr/bin/pdfinfo", args, writer, errors);
     let (mut text, mut some) = (Vec::new(), [0; 1 << 14]);
     while let Ok(n @ 1..) = reader.read(&mut some) {
         text.extend_from_slice(&some[..n]);
-        text.drain(..text.len().saturating_sub(1 << 16));
+        // Not at every piece: moving 2 MiB along each time costs more than holding twice as much.
+        if text.len() > 2 * kept {
+            text.drain(..text.len() - kept);
+        }
     }
-    let _ = child.wait();
-    String::from_utf8_lossy(&text).into_owned()
+    text.drain(..text.len().saturating_sub(kept));
+    let ended = child.wait().is_ok_and(|s| s.code().is_some());
+    (String::from_utf8_lossy(&text).into_owned(), ended)
 }
 
 #[derive(PartialEq, Debug)]
@@ -105,14 +176,14 @@ impl Facts {
 }
 
 /// Has the page drawn at the plan's size and copies it, on white, into the answer's pixels.
-fn draw(plan: &Plan, turned: bool, only: &[&str]) {
+fn draw(plan: &Plan, turned: bool, only: &[&str], file: &str) {
     let (w, h) = plan.out;
     let corner = ((plan.drawn.0 - w) / 2, (plan.drawn.1 - h) / 2);
     // Poppler takes the size of the page as it is written, and the part of it as it is seen.
     let written = if turned { (plan.drawn.1, plan.drawn.0) } else { plan.drawn };
     let numbers = [written.0, written.1, corner.0, corner.1, w, h].map(|n| n.to_string());
     let [dw, dh, x, y, ow, oh] = numbers.each_ref().map(String::as_str);
-    let size = ["-cropbox", "-scale-to-x", dw, "-scale-to-y", dh, "-x", x, "-y", y, "-W", ow, "-H", oh, "-"];
+    let size = ["-cropbox", "-scale-to-x", dw, "-scale-to-y", dh, "-x", x, "-y", y, "-W", ow, "-H", oh, file];
     let (reader, writer) = pipe();
     let mut child = start("/usr/bin/pdftoppm", &[only, &size].concat(), writer, Stdio::inherit());
     let mut out = BufReader::with_capacity(1 << 16, reader);
@@ -171,6 +242,52 @@ mod tests {
         assert_eq!(Facts::read(SAID, 40), Some(Facts { pages: 12, width: 0.0, height: 0.0, turned: false }));
         assert_eq!(Facts::read(SAID, 4), None);
         assert_eq!(Facts::read("Syntax Error: no trailer", 1), None);
+    }
+
+    fn page(n: u32, w: &str, h: &str, turn: u32) -> String {
+        format!("Page {n:4} size:  {w} x {h} pts\nPage {n:4} rot:   {turn}\n")
+    }
+
+    #[test]
+    fn the_sizes_of_all_pages() {
+        let text = format!("Title:  x\nPage    1 size:  5 x 5 pts\nPages: 9\nPages:           3\n{}{}{}File size: 1 bytes\n",
+            page(1, "595.32", "841.92", 0), page(2, "595.32", "841.92", 90), page(3, "200", "200", 180));
+        assert_eq!(sizes(&text), Some((3, vec![(595.32, 841.92), (841.92, 595.32), (200.0, 200.0)])));
+    }
+
+    #[test]
+    fn sizes_from_odd_words() {
+        // No count of pages, or one that is none.
+        assert_eq!(sizes(""), None);
+        assert_eq!(sizes("Syntax Error: no trailer\n"), None);
+        assert_eq!(sizes(&page(1, "5", "5", 0)), None);
+        for count in ["-1", "many", "99999999999999999999"] {
+            assert_eq!(sizes(&format!("Pages: {count}\n")), None, "{count}");
+        }
+        assert_eq!(sizes("Pages: 0\n"), Some((0, vec![])));
+        // Pages of which nothing, or nothing usable, is said.
+        let odd = [("-5", "5"), ("5", "1e300"), ("0.5", "5"), ("nan", "5"), ("inf", "5"), ("five", "5"), ("5", "")];
+        for (w, h) in odd {
+            assert_eq!(sizes(&format!("Pages: 1\n{}", page(1, w, h, 90))), Some((1, vec![(0.0, 0.0)])), "{w} {h}");
+        }
+        assert_eq!(sizes("Pages: 2\n"), Some((2, vec![(0.0, 0.0); 2])));
+        // Numbers of pages that are none of the file's.
+        let strays = format!("Pages: 1\n{}{}Page x size: 5 x 5 pts\nPage", page(0, "5", "5", 0), page(2, "5", "5", 0));
+        assert_eq!(sizes(&strays), Some((1, vec![(0.0, 0.0)])));
+        // Cut off in the middle of a line.
+        let cut = format!("Pages: 3\n{}Page    2 size:  200 x 1", page(1, "200", "100", 0));
+        assert_eq!(sizes(&cut), Some((3, vec![(200.0, 100.0), (0.0, 0.0), (0.0, 0.0)])));
+    }
+
+    #[test]
+    fn no_more_sizes_than_the_answer_holds() {
+        let pages = MAX_SIZES + 5;
+        let lines: String = (1..=pages).map(|n| page(n, "200", "100", 0)).collect();
+        let (count, list) = sizes(&format!("Pages: {pages}\n{lines}")).unwrap();
+        assert_eq!((count, list.len()), (pages, MAX_SIZES as usize));
+        assert_eq!(list.last(), Some(&(200.0, 100.0)));
+        assert!(lines.len() < ALL_KEPT);
+        assert_eq!(sizes("Pages: 4294967295\n").unwrap().1.len(), MAX_SIZES as usize);
     }
 
     #[test]

@@ -39,6 +39,7 @@ pub fn arguments(ask: Ask, page: u32, max_source: u32, kind: Kind, landlock: boo
         Ask::Fit(w, h) => ("fit", w, h),
         Ask::Fill(w, h) => ("fill", w, h),
         Ask::Facts => ("facts", 0, 0),
+        Ask::Sizes => ("sizes", 0, 0),
     };
     [word.into(), w.to_string(), h.to_string(), page.to_string(), max_source.to_string(), kind.name().into(), landlock.to_string()]
 }
@@ -51,6 +52,7 @@ impl Job {
             "fit" => Ask::Fit(w, h),
             "fill" => Ask::Fill(w, h),
             "facts" => Ask::Facts,
+            "sizes" => Ask::Sizes,
             _ => return None,
         };
         Some(Job {

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:49Z
+updated: 2026-12-27T21:19Z
 parent: T2071
 ---
 
@@ -137,3 +137,22 @@ Whoever writes it has not read the source of the existing one, and does not read
   - It is built once the H.264 half has a green run, which is under way (T2088).
 - 2026-12-27T19:49Z T2088's run with the public H.264 films is green (52160191918): 98 play, whole and slice by slice; the others are refused with their reason.
   - The laptop's next folder is being made from that commit (5f73cd7ea), with both formats and their public films.
+- 2026-12-27T20:10Z The next folder for the laptop is ready, with both formats and their public films, and is with the coordinator. Its script was tried here without a decoder: every part passed.
+  - It is to show whether 10-bit H.264 is right now, and the pictures of the public films for the first time.
+- 2026-12-27T20:10Z The second folder for the laptop is made and tried here with the processor in the decoder's place, and is with the Mac's coordinator. It adds the public films of both formats, the repaired 10-bit H.264, and two questions that only a real decoder answers.
+- 2026-12-27T20:14Z The laptop has played the second folder: 10-bit H.264 is right now, on the laptop too, and both open questions are answered (our reading of a slice's offset is the right one; the films with order count type 1 play). Six of the public films still give wrong pictures there; the cause of each is looked for.
+- 2026-12-27T20:33Z Third try on the laptop: all but a few of the public films are right, 10-bit H.264 too.
+  - Four of those few were our comparison, not the decoder: repaired in the test. The rest is played again from a small folder.
+  - High 10 is offered now, and HEVC's list of earlier pictures starts with those in use: base/video-h264 at c4e431ba4, run 52167539006 under way.
+- 2026-12-27T20:41Z Run 52167539006: six of seven jobs green. The seventh ended early: GStreamer crashed on one film by chance, and the test took that for a fault of the kernel. Repaired and pushed again.
+- 2026-12-27T20:46Z Run 52168492090 on bd0530349 (base/video-h264): all seven jobs green. All 131 public HEVC films that the list has as passing do so with the new order of the list, whole and slice by slice.
+  - The small folder for the laptop is ready.
+- 2026-12-27T21:06Z The laptop's third trial is good: all seventeen parts passed. The six films that were wrong in the second trial are right now, and the change of HEVC's list of earlier pictures is what repaired two of them (five tries each way).
+  - Both outside readers now read the H.264 half and the part that both formats share.
+- 2026-12-27T21:19Z Both outside readers have read the second form of the translator. One list went to the authors of T2078 and T2088. It asks for this, none of it built yet:
+  - A picture that could not be translated no longer leaves an older one in its place to refer to.
+  - The end of a film waits for its last picture.
+  - A picture whose parts did not all come is refused.
+  - What a film does not use is not checked, so that films of other players are not refused for it.
+  - Then: the same runs again, and the landing. No third reading; the coordinator reads the difference.
+- 2026-12-27T21:19Z The second readings are judged. Work on the first part of the points taken begins on base/video-translator, from bd0530349.

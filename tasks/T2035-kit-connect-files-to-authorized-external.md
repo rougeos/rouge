@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:35Z
+updated: 2026-12-27T20:41Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -40,3 +40,6 @@ For example, open the second volume of a USB disk in Files and choose a document
   - The entry of such a disk in the list of vanished ones says that it happened during a sleep, so the desktop raises no alarm for it.
   - The folder of a volume is new at every opening.
 - 2026-12-27T19:35Z From Files' save dialog (T2176): between Files' choice and the framework's answer to the portal there is a moment in which a volume can close. The reconnect check of this task takes it in: a choice held before a volume closed is never answered with what a new opening of that disk has. A failure after the choice was handed over ends the request, as Files does it.
+- 2026-12-27T20:41Z From Files (T2192), for the time when this is built:
+  - A removal notice is matched with the disk's present state before it is shown: the disk was opened again or another took its place, and the notice goes away. A finished eject can stand beside a disk that vanished. A removal during sleep gives no unplug warning, but work that it broke off can still need attention.
+  - The base's file keeps the last 20 of each kind and no word of what was shown. So what was announced is one thing for all windows of the app, not one for each. No further interface is needed yet.

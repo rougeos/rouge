@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:32Z
+updated: 2026-12-27T20:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
@@ -52,3 +52,8 @@ Lean: 1
   - Each example starts with A winter crossing open in the background. The T2058 layout preview stays available separately.
 - 2026-12-27T20:32Z The expanded offline worksheet combines 46 feature choices with the three designs before and after choosing Journal. It also shows the top strip.
   - Checked all nine views, links and reply logic with sample controls. Looking at an example leaves the preference undecided. A filter that hides everything keeps the draft intact.
+- 2026-12-27T20:56Z Bringing the four T2058 layouts and the other sample profile into the same local worksheet as T2189. Comparing a layout leaves both preferences open. The two live previews and the choice on the board remain unchanged.
+- 2026-12-27T20:58Z The offline comparison now puts the four T2058 layouts alongside all three T2189 Favorites examples. The owner can choose a starting layout separately or leave either setting undecided.
+  - Checked 38 image references, 15 local links and 36 combinations of layout and Favorite views. Filtering all 46 rows out of sight kept the draft. This used local sample controls, with no window or clipboard access.
+- 2026-12-27T20:59Z The 48 choices now include showing browser commands alone and copying an address without known tracking parameters. Both have separate entries from general palette search and copying several links.
+  - The Mac release notes describe the actions filter. Only an independent comparison connects TypeTravel to an empty command bar and Tab. The study marks that uncertainty. All 48 choices appeared in the local sample reply.

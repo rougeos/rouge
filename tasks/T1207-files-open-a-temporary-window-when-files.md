@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T20:24Z
+updated: 2026-12-27T21:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -122,3 +122,5 @@ Lean: 1
 - 2026-12-27T20:20Z In T2187 the current queue could ask to quit after a temporary writer lock left an observed result unsaved. The trial retried only the result write. When the lock cleared, both connections saw the same answer before Quit. No file action repeated.
   - A persistent lock left the claim uncertain. Check the committed row and the live owner before migration. This does not choose a shutdown policy or resolve Q545.
 - 2026-12-27T20:24Z T2151 landed in 01f448c93. Both Linux targets refused newer databases before changing the journal. Check the installed rollback separately from the full disk and busy cases. Q545 remains open.
+- 2026-12-27T21:23Z Kit T2063 landed the multiple-writer fix in d79390f20. The full-volume checks with two and three writers passed on both Linux architectures. Keep a single startup owner for the opening race.
+  - The installed image still needs its full-volume check. Q545 remains open.
