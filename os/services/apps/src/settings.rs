@@ -27,14 +27,14 @@ pub fn write(list: &Path, cards: &Path, home: &Path, id: &str) {
     let text = match std::fs::read_to_string(list) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => return,
-        Err(e) => return eprintln!("rouge-apps: {}: {e}", list.display()),
+        Err(e) => return rouge_peer::log!("rouge-apps: {}: {e}", list.display()),
     };
     let mut is_nvidia = None;
     let mut files: BTreeMap<(&str, &str), String> = BTreeMap::new();
     for entry in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let mut fields = entry.splitn(5, ' ');
         let [Some(app), Some(card), Some(file), Some(unless), Some(line)] = std::array::from_fn(|_| fields.next()) else {
-            eprintln!("rouge-apps: {}: not a line of it: {entry}", list.display());
+            rouge_peer::log!("rouge-apps: {}: not a line of it: {entry}", list.display());
             continue;
         };
         let is_for_here = match card {
@@ -50,7 +50,7 @@ pub fn write(list: &Path, cards: &Path, home: &Path, id: &str) {
     }
     for ((file, unless), lines) in files {
         match make(home, id, file, unless, &lines) {
-            Err(e) if e.kind() != ErrorKind::AlreadyExists => eprintln!("rouge-apps: {file} of {id} is not written: {e}"),
+            Err(e) if e.kind() != ErrorKind::AlreadyExists => rouge_peer::log!("rouge-apps: {file} of {id} is not written: {e}"),
             _ => {}
         }
     }
