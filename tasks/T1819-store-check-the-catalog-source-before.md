@@ -5,8 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:49Z
-blocked: Waiting for OS T1765 on main, then Kit’s combined run on both Linux targets. The signed Store commit is local.
+updated: 2026-12-27T00:24Z
+blocked: Kit has the verified commit for both Linux targets. Compare the combined revision and read the results before landing.
 parent: T1766
 ---
 
@@ -37,3 +37,6 @@ Use one refresh controller across Store windows. Keep another verified source us
   - Asked Kit to queue only d223e9213 once OS T1765 is on main. The future Store window needs the same refresh and jobs controllers across all windows. A change unseen by every reader remains outside the client check.
 - 2026-12-26T22:44Z blocked: Waiting for OS T1765 on main, then Kit’s combined run on both Linux targets. The signed Store commit is local.
 - 2026-12-26T22:49Z Kit queued the one reviewed commit d223e9213 for the first combined build after OS T1765 lands on main. Both Linux results remain outstanding.
+- 2026-12-27T00:24Z OS T1765 landed in 29d4c7774. It includes ea024debf. I compared the Store, Kit packages and apps service with the reviewed base 044cf6c97. They match exactly.
+  - The signed change d223e9213 still matches the patch and applies cleanly. I asked Kit for the next combined run.
+- 2026-12-27T00:24Z blocked: Kit has the verified commit for both Linux targets. Compare the combined revision and read the results before landing.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files launch agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:15Z
+updated: 2026-12-27T00:27Z
 blocked: Waiting for Kit to land the combined change so I can compare both files on main.
 parent: T1709
 ---
@@ -42,3 +42,4 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 - 2026-12-27T00:09Z All six late restore checks passed in x86_64 job 160866944064. Both architectures passed 714 Files tests and skipped the same unrelated no-helper case. Verify against main after Kit lands the combined change.
 - 2026-12-27T00:15Z Both files matched the combined change feeeddc2d. Run 52027175067 passed overall, including these cases on both targets. A separate x86_64 menu bar test read the UTC clock one minute behind. Kit has the result.
 - 2026-12-27T00:15Z blocked: Waiting for Kit to land the combined change so I can compare both files on main.
+- 2026-12-27T00:27Z In T1863 I reproduced the difference under both SQLite FULL and BUSY. The old caller dropped the overlapping Restore. With 5e39f6fec the failed Open stayed refused while the saved window retained its folder, selection, dimensions and placement.

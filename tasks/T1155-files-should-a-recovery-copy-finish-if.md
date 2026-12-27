@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T00:29Z
 blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
 parent: T771
 ---
@@ -53,3 +53,4 @@ Lean: 1
 - 2026-12-27T00:21Z T1862 reproduced a pending lookup and an already-open copy with identical progress in the ordinary queue. Retire unopened attempts when the app changes. Recheck a waiting request, Retry and Keep Both before any new open.
   - Kit T1865 covers the original open file. T770 and T1331 cover changes of installation, which may leave file and folder identities intact.
 - 2026-12-27T00:21Z blocked: Waiting for OS T770 and Kit T1331 and T1865 to verify an authorized copy across real removal and reinstall.
+- 2026-12-27T00:29Z T1867 showed where the queue can still stop a recovery attempt. Check the confirmation before Retry or Keep Both replaces the prior result, then again after claim notifications and before dispatch. A delayed Stop based on a waiting row can catch a live copy. The recording trial cannot establish when the native source opens.
