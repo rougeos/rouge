@@ -351,6 +351,9 @@ slowest one in a hundred does not yet, and that is looked at first. Cut 1 waits 
 the first cut for the scenes in which everything moves, and a check of pictures in movement is a
 condition of it: they have been compared only still.
 
+The speed at which a graphics card runs is a power setting of the system. When the card finishes a
+picture can depend on it, and the compositor leaves it as it is.
+
 **What to do, in the order of what it is likely to save.** Every saving but the first's direction is
 a guess until the reading below.
 
