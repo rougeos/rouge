@@ -1,8 +1,9 @@
 // Every text the desktop's program can show has a current translation in each language it declares
-// (T2209): its parts' packages and the framework's, which the program draws. `intl check --all`
-// lets a missing text pass; a build of the program refuses one, and this says so before any build.
+// (T2209): its parts' packages and every package of the framework, the ones it does not draw too, so
+// that a new one cannot be forgotten (an app that declares a language needs all it bundles to have
+// it). `intl check --all` lets a missing text pass; a build refuses one, and this says so earlier.
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCatalogs } from "../../../packages/cli/node/catalogs.mjs";
@@ -21,6 +22,11 @@ function packagesOfProgram(dir, found = new Set()) {
   return found;
 }
 
-test("no text of the desktop is missing or out of date in a language it declares", () => {
-  compileCatalogs({ app: join(KIT, "apps/shell"), packages: [...packagesOfProgram(join(KIT, "apps/shell"))] });
+const framework = readdirSync(join(KIT, "packages"))
+  .map((name) => join(KIT, "packages", name))
+  .filter((dir) => existsSync(join(dir, "package.json")));
+
+test("no text of the desktop or the framework is missing or out of date in a language it declares", () => {
+  const app = join(KIT, "apps/shell");
+  compileCatalogs({ app, packages: [...new Set([...packagesOfProgram(app), ...framework])] });
 });
