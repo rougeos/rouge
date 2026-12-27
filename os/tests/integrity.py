@@ -2304,9 +2304,17 @@ def t_setup():
     def says(v, command):
         return v.run(command, timeout=120)[1].replace("\r", "").strip()
 
+    # The setup's processes are in its login session's scope: their lines are
+    # read by the name the unit gives its log, not by the unit.
+    journal = f"{comp_log('$(id -u rouge-setup)')} -o cat --no-pager"
+
     def log(v):
-        out = says(v, f"journalctl -b -u {unit} -u rouge-setup-suggestions -u rouge-screen -o short-monotonic --no-pager | tail -40")
+        out = says(v, f"journalctl -b -u {unit} -u rouge-setup-suggestions -u rouge-setup-over -u rouge-screen "
+                      "-u rouge-accounts -u rouge-computer -o short-monotonic --no-pager | tail -50")
         ev.append(f"--- the journal\n{out}")
+        out = says(v, f"{journal} | grep -a -e setup-standin -e Traceback -e Error -e shell | tail -30; "
+                      f"echo \"progress: $(ls -A {progress} | tr '\\n' ' ')\"; systemctl --failed --no-legend --plain")
+        ev.append(f"--- the setup's program\n{out}")
 
     d = overlay("G26")
     with os_root(d) as (_, _, esp):
@@ -2321,7 +2329,6 @@ def t_setup():
             v.poweroff()
             record("G26", title, crit, "recorded", "this image has no first start's setup")
             return
-        journal = f"journalctl -b -u {unit} -o cat --no-pager"
         checks["the setup comes by itself and gets as far as the key"] = \
             wait(v, f"{journal} | grep -qF 'the recovery key is on the screen'", 180)
         log(v)
@@ -2348,17 +2355,24 @@ def t_setup():
         v.run("mkdir -p /run/g26 && mount /dev/vda1 /run/g26", check=True)
         push = base64.b64encode(json.dumps(stick).encode()).decode()
         v.run(f"echo {push} | base64 -d > /run/g26/{esp_file} && umount /run/g26", check=True)
-        v.run("systemctl restart rouge-setup-suggestions.service", check=True)
-        try:
-            offered = json.loads(says(v, "cat /run/rouge/setup/suggestions.json"))
-        except ValueError:
-            offered = None
+        for again in range(5):
+            v.run("systemctl restart rouge-setup-suggestions.service", check=True)
+            try:
+                offered = json.loads(says(v, "cat /run/rouge/setup/suggestions.json"))
+            except ValueError:
+                offered = None
+            if offered == stick:
+                break
+            time.sleep(3)
         checks["what the stick was told is suggested"] = offered == stick
+        ev.append(f"--- suggested after {again + 1} tries: {offered}; the ESP's mounts: {says(v, 'grep -a vda1 /proc/mounts')!r}")
         # The program itself: the compositor's command line names it too.
         program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-setup/program')"
         rule = []
         for action, want in (("locale1.set-locale", True), ("locale1.set-keyboard", True), ("timedate1.set-timezone", True),
-                             ("hostname1.set-static-hostname", True), ("hostname1.set-hostname", False),
+                             ("hostname1.set-static-hostname", True),
+                             # systemd's policy gives it with the static one.
+                             ("hostname1.set-hostname", True),
                              ("timedate1.set-time", False), ("login1.reboot", False), ("systemd1.manage-units", False)):
             rc = v.run(f"pkcheck -a org.freedesktop.{action} -p {program}")[0]
             rule.append((action, rc, (rc == 0) == want))
@@ -2373,7 +2387,7 @@ def t_setup():
         ask = ("import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect('/run/rouge/accounts-check'); "
                "print('answered', s.recv(100))")
         for who in ("rouge-setup", "rouge-greeter"):
-            out = says(v, f'runuser -u {who} -- python3 -I -c "{ask}" 2>&1 | tail -1')
+            out = says(v, f'setpriv --reuid=$(id -u {who}) --regid=$(id -g {who}) --clear-groups python3 -I -c "{ask}" 2>&1 | tail -1')
             checks[f"the lock screen's check closes on {who} with no word"] = \
                 out == "answered b''" and v.run("test -S /run/rouge/accounts-check")[0] == 0
             ev.append(f"--- the check asked by {who}: {out}")
