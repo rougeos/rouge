@@ -1,7 +1,7 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 3 are
-done.
+Design for task T629. There are several desktops, changed at once, with no motion yet: of the building
+(section 9), pieces 1 to 6 are done.
 The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
 gestures."
 
@@ -66,12 +66,20 @@ written so that neither can happen here.
 3. the one in sight on the screen that T985's rules pick.
 
 If that desktop is not in sight, the window opens there, takes nothing and asks for attention, as a
-window opened unasked does today.
+window opened unasked does today. "Where the person pressed" is known for a token's press, for a press in
+the app itself, and for the first window of a program that was started for a press.
 
 **Going to a window elsewhere.** When the person picks an app in the dock or the launcher, or
 follows a link into one, a window on the desktop in sight comes first. If there is none, the row
 moves to the app's last used window. macOS does the second by default and has a setting (D, [1]).
 An app that asks by itself only gets the mark (R: the rule of T511).
+
+Which window it is, the app says, as it uses the token. Only when the token came from the shell and named
+an app does one of that app's windows in sight come in its place: the person went to the app then, and not
+to a document.
+
+**They have gone on since.** If the window's desktop was in sight as the person pressed, and they have
+gone to another, that is their later wish. The window is marked, and the row does not move back.
 
 **Closing the last window** leaves the person on that desktop. The keyboard never goes to a window
 that is out of sight.
@@ -81,6 +89,9 @@ that is out of sight.
 - Swiping past the last desktop that has windows shows a new, empty one.
 - Empty desktops at the end of the row go when they are left.
 - An empty one in the middle stays, until it is removed in the overview.
+
+An empty desktop that shows at the end is not passed: there is one at most. When the last window of the
+last desktop closes out of sight, that desktop goes too, and so do the empty ones before it.
 
 So a desktop's position never changes by itself. This follows what the owner asked of the overview:
 "more stability to the location of things" (T801). The cost is an empty desktop to cross sometimes.
@@ -107,7 +118,9 @@ So a desktop's position never changes by itself. This follows what the owner ask
 
 **Keys.** Control with the arrows, as on macOS, moves by a word in most Linux apps, so it cannot be
 taken. The proposal is the Super key and Control with left or right, as on Windows (K). It goes in
-the table of system keys when that is made. No key sends a window to another desktop: that is D202.
+the table of system keys when that is made. The keys move the row of the pointer's screen, one desktop a
+press, however long it is held. No key sends a window to another desktop: that is D202. A press on a dot
+in the bar goes to that desktop.
 A mouse has the keys, the bar and the overview.
 
 ## 5. How it moves
@@ -152,6 +165,7 @@ Its numbers and these are kept in one place, `kit/design/theme.css`.
 - At the lift, or at the key, the desktop is chosen. The keyboard goes to its front window at once.
 - A press or a scroll while the row still settles puts the row at rest first, then goes to what is
   under the pointer. So nothing is lost, and nothing goes to a window seen elsewhere.
+- Until then the pointer is over no window. The bar and the dock are reached as ever.
 - Three fingers that land while the row settles catch it where it is.
 - A key pressed again goes on from the desktop chosen last. Pressing quickly three times goes three
   desktops along, in one motion.
@@ -159,11 +173,12 @@ Its numbers and these are kept in one place, `kit/design/theme.css`.
 **The motion's length is in seconds,** never in frames: the same at 60 and at 120 Hz.
 
 **With reduced motion** the row still follows the fingers. At the lift it lands at once, and a key
-changes the desktop with a short fade in place: D229's rule for anything that travels.
+changes the desktop with a short fade in place: D229's rule for anything that travels. The desktop that
+was in sight fades over the one that is, in 0.18 s, as a window that closes does.
 
 **What is under way:**
 
-- A menu closes when the row begins to move.
+- A menu closes when the row begins to move, and the column beside the desktop goes back.
 - A window being dragged by its frame stays under the pointer, and is on the desktop in sight when it
   is let go. So is something dragged from an app, until it is dropped.
 - A resize ends.
@@ -201,12 +216,12 @@ nobody sees takes a click.
 **What a hidden window's app is told:**
 
 - That it has left the screen, and that it is `suspended`, a state the standard protocol has for this
-  (D, [14]) and that we do not send yet (R).
-- Its frame callbacks come once a second, as a covered window's do today. **Two traps (R):** they are
-  sent from a screen's pass, and a hidden window is in none, so they need a timer of their own. And the
-  library remembers on which screen each surface was last seen, which has to be cleared as a desktop goes
-  out of sight. `forget_shown` does that already for a screen that goes.
-- It does not keep the screen on: that already counts only what is in sight (R).
+  (D, [14]). A covered window is not told so, as before.
+- Its frame callbacks come once a second, as a covered window's do. They have a timer of their own
+  (`answer_away`), set only while such a window waits for one: a screen's pass sends the others', and a
+  hidden window is in none.
+- It is not told why, nor that there are desktops.
+- It does not keep the screen on: that counts only what is in sight.
 
 **Before it is seen again.** Three fingers that rest a moment are reported before they move
 (D, [13]); a quick swipe is reported only once it moves. At the first of the two, the neighbors'
@@ -219,14 +234,18 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
 
 - It is drawn again only where one of its windows changes. A blur inside it stays right, since
   nothing behind it moves.
-- The spring is there already, with a step at each refresh: the desktop's end edge moves by it (R,
-  `edge.rs`). The compositor also knows whether the person wants reduced motion.
+- Between two pictures, and past the ends of the row, there is black. A desktop's round corners under
+  the bar are drawn with its picture.
+- An app whose window is seen on the way has its callbacks at the screen's pace, also on the desktop that
+  is not in sight yet.
+- The spring is the one that the desktop's end edge moves by (`spring.rs`), with a step at each refresh.
+  The first picture of a movement may be late, for much is drawn anew in it. The step after it is one
+  refresh all the same: the row waits, and does not jump.
 - The bar and the dock are drawn over the moving pictures, so their own blur is made at each refresh.
   By their area that is less than half the cost of one 560x380 pt window's (E), which `blur-behind.md`
   has at 9 to 15 ms on our software renderers at scale 2. If that does not hold 60 Hz there, their
   blur is frozen while the row moves, as in a window's drag. On a graphics card it is not measured.
-- Memory: 33 MB for each picture on a 4K screen, 17 MB on a 2560x1664 one, let go shortly after the
-  row rests.
+- Memory: 33 MB for each picture on a 4K screen, 17 MB on a 2560x1664 one, let go as the row rests.
 - **No window's place changes** while the row moves. Only the pictures are drawn elsewhere, so no app
   is told anything on the way.
 - The agent mode (D89), where the whole desktop moves away, could use the same pictures.
@@ -290,8 +309,8 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 3 are built and change nothing that can be
-seen. Nobody can reach a second desktop before piece 6.
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 8 are built. From piece 6 on a person can reach
+a second desktop; before it nothing could be seen.
 The lines are estimates, without the checks.
 
 | | Piece | Where | Lines | Shown by |

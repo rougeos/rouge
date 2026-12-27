@@ -478,8 +478,8 @@ shares no build with the renderer.
   - **The lines** are on the piece's feed. It says `{"area":"in","end":392}`, the points from the screen's
     end (half the screen at most), and `{"area":"back"}`. Its state line carries
     `"area":{"end":392,"backs":2}`: where the edge is or goes, 0 for away, and how many asks are over.
-    While it is away, `"why"` says why the last one is: `asked`, `press`, `keyboard`, `lock`,
-    `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
+    While it is away, `"why"` says why the last one is: `asked`, `press`, `desktop`, `keyboard`,
+    `lock`, `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
     sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
   - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
     or the overlay layer. A press takes back one that waits, and does what it does.
@@ -1049,6 +1049,8 @@ shares no build with the renderer.
   - At once: a full-screen window, one under a full-screen window, one that comes while the screen is
     locked, and what is past the bounds.
   - Closed on the way, it leaves from where it is, at the speed it has.
+  - While a screen's desktops move (T629, `src/row.rs`) none of its windows enters or leaves: each
+    desktop is one picture then. What is on its way as the row begins is at its end at once.
   - With `ROUGE_REDUCED_MOTION=1` it fades in place, 150 ms.
   - The headless backend shows windows at once, so that a check's picture is of the window. With
     `ROUGE_COMPOSITOR_TEST_ENTERING=1` they enter there too. `entering` and `hold_entering` on the
@@ -1066,7 +1068,7 @@ shares no build with the renderer.
     comes forward meanwhile is in front of it. Shown again by its app, the window is there at once and
     the picture ends.
   - At once, with no picture: an app that was killed (its surface is gone with it), a full-screen
-    window, and one that the last frame did not show.
+    window, one of a screen whose desktops move, and one that the last frame did not show at its place.
   - With two screens it leaves on the one that shows most of it.
   - As the screen is locked, what is still leaving is let go.
   - With `ROUGE_REDUCED_MOTION=1` it fades in place, 180 ms.
@@ -2922,6 +2924,13 @@ third of a second and then none, with one blur of its material. Held at its star
 seen, a press and a key are its own. What it draws anew on the way is seen. Closed on the way, it leaves
 from there. A full-screen window comes at once, and so do two of six that open together. With
 `--pictures`, a window entering at five moments, and at rest.
+
+And the two with a screen's desktops that move (`row_windows`; T629). The same is done with and without
+the animation, and once the row moves the pictures are the same, within 2, half way and at rest again: a
+window opened and one closed, then the row, by the check's order and by the key; and the row, then a
+window opened and one closed, on both desktops. Each comes or goes at once and says why. So does one
+closed before a frame has the row at rest. The windows of a screen beside enter and leave meanwhile, and
+one of them that reaches over is seen there as at rest.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

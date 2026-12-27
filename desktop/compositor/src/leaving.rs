@@ -181,12 +181,15 @@ impl Exit {
                 let left = ((from.strength + (from.speed + w * from.strength) * t) * (-w * t).exp()).clamp(0.0, 1.0);
                 Look { strength: left, size: SIZE + (1.0 - SIZE) * left }
             }
-            Exit::Fade => {
-                let u = (t / REDUCED).min(1.0);
-                Look { strength: from.strength * (1.0 - u * u * (3.0 - 2.0 * u)), size: 1.0 }
-            }
+            Exit::Fade => Look { strength: from.strength * faded(t), size: 1.0 },
         }
     }
+}
+
+/// What is left of a fade with reduced motion, `t` seconds after it began.
+pub fn faded(t: f64) -> f64 {
+    let u = (t / REDUCED).min(1.0);
+    1.0 - u * u * (3.0 - 2.0 * u)
 }
 
 /// What a surface's client last asked for its popup (0: nothing).
@@ -536,6 +539,11 @@ impl Leaving {
         })
     }
 
+    /// No window is leaving on `screen` any more.
+    pub fn windows_end(&mut self, screen: ScreenId) {
+        self.windows.retain(|g| g.screen != screen);
+    }
+
     /// The screen is locked (lock.rs): none is seen any more, now or after it.
     pub fn forget(&mut self) {
         self.gone.clear();
@@ -569,7 +577,7 @@ impl Leaving {
         self.shown.retain(|s| s.screen != screen);
         self.gone.retain(|g| g.screen != screen);
         self.windows_shown.retain(|s| s.screen != screen);
-        self.windows.retain(|g| g.screen != screen);
+        self.windows_end(screen);
     }
 }
 
@@ -580,12 +588,15 @@ impl Comp {
         let output = &self.screens[screen].output;
         let area = self.space.output_geometry(output).unwrap_or_default();
         let front = self.keyboard_window().ok().flatten();
+        // (While its row moves, no window was seen at its place.)
+        let is_moving = self.screens[screen].row.is_moving();
         let mut shown: Vec<Shown> = Vec::new();
         let mut windows: Vec<ShownWindow> = Vec::new();
         for w in self.windows_shown(screen) {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             // On two screens, it is of the one that shows most of it: a popup as well.
-            if let Some(loc) = self.space.element_location(w)
+            if !is_moving
+                && let Some(loc) = self.space.element_location(w)
                 && with_states(root, |s| surface_primary_scanout_output(root, s)).is_some_and(|o| o == *output)
             {
                 let id = win_id(w);
@@ -767,6 +778,9 @@ impl Comp {
         let (Some(tl), Some(now_at)) = (w.toplevel(), self.space.element_location(w)) else { return Err("it is not shown".into()) };
         if !tl.wl_surface().alive() {
             return Err("its app is gone".into());
+        }
+        if self.screens[self.window_screen(w)].row.is_moving() {
+            return Err("its screen's desktops move".into());
         }
         let Some(ShownWindow { screen, loc, scale, frame, .. }) = self.leaving.windows_shown.iter().find(|s| s.id == id) else {
             return Err("the last frame did not show it".into());

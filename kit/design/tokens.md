@@ -97,6 +97,7 @@ There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 
 | `knob` | white | white | The switch thumb |
 | `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset. The owner's choice (2026-12-16): an opaque, darker ring tried for contrast (`#b47a00`, 3.7:1 on white) was "way too strong". At 50% it is 1.4:1 on white and 2.5:1 on the dark window, below the 3:1 usually asked of a focus indicator; accepted for now, to be looked at again in the accessibility pass (D56) |
 | `accent-ink` | `#1a1a1a` | `#1a1a1a` | Text and icons on the accent where the accent is a fill under text (a focused selected row in the `accent` selection look of lists, tables and sidebars, T127). Chosen per accent by contrast (`accentInk` in `packages/components/src/accent-ink.ts`): white when it reaches 4.5:1, else this near-black (9.1:1 on the light accent, 5.9:1 on the dark) |
+| `on-accent-ink` | white | white | Text on a fill of `accent-ink`: the unread count's capsule in a list's selected row. White when `accent-ink` is dark, else `#1a1a1a` (`onAccentInk`) |
 | `accent-tint` | accent at 25% | `#d08700` at 30% | A selected row in the Tint selection look (T127), under primary text (4.5:1 or more over the chrome and the content, measured in `test/selection-look.test.mjs`) |
 | `selection` | accent at 35% | accent at 35% | Selected text background, replacing the system highlight; its corners are square |
 | `inverse` | `#1a1a1a` | `#f0f0f0` | Primary button, indicator dots; 80% on hover, 70% pressed |

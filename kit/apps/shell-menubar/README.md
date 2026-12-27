@@ -34,6 +34,9 @@ What the bar never shows: a write that waits (the volume, a press on the player)
 one unavailable (a tool or a player that does not answer within the helper's bound, 2 s), one
 superseded, and nothing of a refusal's words. The pill and the panel show only what is read back.
 
+Before the status there is a dot for each of the screen's desktops while there are several (T629), from
+the compositor's feed; a press on one goes there.
+
 ## Known limits
 
 - Reduced motion: the bar cannot read the setting yet (the system's values, T556, have no source

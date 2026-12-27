@@ -1,11 +1,11 @@
 ---
 id: T1830
 title: System package: the accounts of the computer, for Settings
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1830-accounts
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:01Z
+updated: 2026-12-27T06:44Z
 parent: T1813
 ---
 
@@ -23,9 +23,19 @@ A password goes to these calls through the field of T1825, never through the app
 
 - [ ] The package reads the accounts file as one reading for every window of an app; a missing, unreadable or half-known file is unknown and takes the old rows with it
 - [ ] An answer of an earlier reading, or of a watch that has ended, never replaces a newer one; seen red
-- [ ] Each call of the base's interface is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short
+- [ ] Each call of the base's interface but the two of the new recovery key (stage 4, its own task) is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short
 - [ ] A stand-in for tests; the tests read the base's own interface file
 
 ## Log
 
 - 2026-12-26T23:01Z Settled by the base's coordinator, before any code: where the reader's own record or rights cannot be read, or the new file cannot be written, the old file is taken away. A file that is there has exactly one row marked as the reader's own. A revision is a whole number from 0 to 2^53 - 1. A file that breaks one of these counts as one that cannot be read.
+- 2026-12-27T06:10Z assigned: t1830-accounts
+- 2026-12-27T06:11Z started
+- 2026-12-27T06:11Z Read the interface and its examples, the network state follower and family.ts. Branch kit/t1830-accounts from main. Plan for piece 1 sent to kit-coordinator.
+- 2026-12-27T06:15Z Piece 1 written and pushed (913b1c1b7, kit/t1830-accounts): accounts.list, the follower shared with the network state, startFakeAccounts. 13 new tests pass on the Mac; 12 faults put back, each caught. Waiting for the hosted job gh-52067627434 (types and the package's tests on Linux).
+- 2026-12-27T06:19Z Hosted job gh-52067627434 (Linux, arm64, at 913b1c1b7): types pass; 256 tests, 255 pass, 0 fail, 1 skipped; the 12 faults each turned their test red there too. Piece 1 is ready for kit-coordinator's review; not on main. Piece 2 (the calls) waits for their word.
+- 2026-12-27T06:19Z Apps asked (T1976) that a call end only after the list was read again, also when nothing changed. Noted for piece 2: each call awaits the follower's refresh() on every end.
+- 2026-12-27T06:26Z Piece 2 written on kit/t1830-calls (from kit/t1825-calls c2dc8f91e with piece 1 merged): change, remove, setAdministrator, add, the reread after each call, the stand-in's socket. 57 tests of the four files pass on the Mac (1 skipped, Linux only); putting faults back now. The one skip in piece 1's job was 'real units: the service manager's own count' (no service manager in the job's container, gh-52068105358).
+- 2026-12-27T06:31Z Piece 2 pushed (93d7eb6f6, kit/t1830-calls). Hosted job gh-52068775423 (Linux, arm64): types pass; 283 tests, 282 pass, 0 fail, 1 skipped; the 11 faults each turned their test red. Not on main; it goes after kit/t1825-calls, which is with outside readers.
+- 2026-12-27T06:38Z Piece 2 accepted with one change, made: a call waits two seconds at most for the list, through one reread() in stateFile.ts that the network's calls use too. 3 faults red on the Mac. One network test (folder gone) failed once in a loaded run of six files on the Mac, and passed 6 of 6 alone since. Waiting for kit/t1825-calls to settle, then merge and hosted job.
+- 2026-12-27T06:44Z reworded item 3 of 'Done when'; it was: Each call of the base's interface is there with its answers: done, refused with its reason, not known; nothing is sent again by itself and no time limit of ours cuts a removal short

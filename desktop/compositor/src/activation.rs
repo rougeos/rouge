@@ -529,6 +529,9 @@ pub struct Activation {
     /// and that app: its first window may use the press as if it had shown
     /// the token (`open_unasked`).
     named: Option<(u64, String)>,
+    /// The press of its last one that named any app: it leads to the app, and not to the window that
+    /// the app picks (`activation_follow`).
+    for_app: Option<u64>,
     /// `WAITING` at most, one for each surface, press and answer.
     unanswered: Vec<Unanswered>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
@@ -543,6 +546,7 @@ impl Activation {
             presses: Presses::default(),
             consent: None,
             named: None,
+            for_app: None,
             unanswered: Vec::new(),
             life: PRESS_LIFE,
             judge: judge_for(handle)?,
@@ -665,9 +669,44 @@ impl Comp {
         }
         let Some(w) = shown.filter(|_| !self.is_input_held()) else { return };
         let press = c.press;
+        let w = if self.activation.for_app == Some(press) { self.nearest_of_app(w) } else { w };
+        if !self.go_to_window(&w, press) {
+            self.activation.consent = None;
+            return self.ask_attention(&w, Refusal::OutOfSight);
+        }
         tracing::debug!("window {}: comes forward, asked for by the person's press {press}", win_id(&w));
         self.focus_window(&w);
         self.pointer_recheck = true;
+    }
+
+    /// The person goes to an app whose window is out of sight: its front one of those in sight, if it
+    /// has any there.
+    fn nearest_of_app(&self, w: Window) -> Window {
+        if self.space.away(&w).is_none() {
+            return w;
+        }
+        let app = |w: &Window| self.which_of(w.toplevel()?.wl_surface());
+        let its = app(&w);
+        let near = self.windows_in_sight().rev().find(|o| its.is_some() && app(o) == its).map(crate::dialogs::root_of);
+        // (A dialog may be over another app's window.)
+        near.filter(|o| app(o) == its).unwrap_or(w)
+    }
+
+    /// The press that a new window comes from, as far as is known: that of its token, good or not by
+    /// now; else the last one in its app; and for the first window of its client, what its program was
+    /// started for. `open_unasked` says which of them bring it forward.
+    pub fn opened_by(&self, w: &Window, is_first: bool) -> Option<u64> {
+        if let Some(press) = w.user_data().get::<std::cell::RefCell<WinData>>().and_then(|d| d.borrow_mut().opened_by.take()) {
+            return Some(press);
+        }
+        let client = w.toplevel()?.wl_surface().client()?;
+        let known = client.get_data::<ClientState>()?;
+        let a = &self.activation;
+        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| client.id() == **to).map(|(n, ..)| n);
+        // (A program may show its first window long after its start, for another reason.)
+        let is_new = crate::apps::now().saturating_sub(known.came) < crate::apps::LATE;
+        let asked = known.asked.as_ref().filter(|a| is_new && a.answer.get() == Some(true)).map(|a| a.press);
+        its.or_else(|| asked.or_else(|| a.named_for(known)).filter(|_| is_first))
     }
 
     /// Whether a menu, a move or a button of the mouse holds the input. A
@@ -898,6 +937,9 @@ impl XdgActivationHandler for Comp {
             self.opening_begins(press);
         }
         if let Some(id) = names.filter(|_| remembered) {
+            if known.shell.is_some() {
+                self.activation.for_app = grant.press;
+            }
             grant.launch = self.launch_begins(id.clone(), known.shell.is_some());
             // (A launch begins only for an app with no window.)
             if let Some(press) = opens.filter(|_| grant.launch.is_some()) {
@@ -913,6 +955,12 @@ impl XdgActivationHandler for Comp {
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
         let (press, is_sure) = grant.press();
+        if is_sure
+            && let Some(w) = self.unmapped.iter().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == surface))
+            && let Some(d) = w.user_data().get::<std::cell::RefCell<WinData>>()
+        {
+            d.borrow_mut().opened_by = press;
+        }
         if let Some(launch) = grant.launch {
             self.launch_taken(launch, &surface);
         }

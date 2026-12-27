@@ -34,3 +34,9 @@ export function accentInk(accent: string): string {
   if (contrast(DARK_INK, accent) >= MIN_CONTRAST) return DARK_INK;
   return "#000000";
 }
+
+/** The ink for text on a fill of `accentInk(accent)` (the unread count's capsule in a row selected
+ *  in the accent): the opposite one. */
+export function onAccentInk(accent: string): string {
+  return accentInk(accent) === WHITE_INK ? DARK_INK : WHITE_INK;
+}

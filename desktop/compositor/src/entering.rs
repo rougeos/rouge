@@ -15,6 +15,9 @@
 //! - **At once**: a full-screen window, one under a full-screen window, one that comes while the
 //!   screen is locked, and what is past the bounds: `WINDOWS_MAX`, together of two outputs' pixels,
 //!   on pixman of `MOVING_MAX` with those leaving.
+//! - **While a screen's desktops move** (row.rs), none of its windows enters or leaves: a desktop is
+//!   one picture then. Those on their way as the row begins are at their end at once
+//!   (`windows_stand`), and one that opens or closes during it does so with the next frame.
 //! - **Closed on the way**, it leaves from where it is, at the speed it has (`Entering::take`).
 //! - **A blur in front of it** (another window's material, a menu's) shows it as it will be at rest,
 //!   from its first frame: what is behind a blur is read before the picture is made.
@@ -197,6 +200,9 @@ impl Comp {
             return Err("its desktop is out of sight");
         }
         let screen = self.window_screen(w);
+        if self.screens[screen].row.is_moving() {
+            return Err("its screen's desktops move");
+        }
         if self.mode_front_fullscreen(screen) && self.windows_in_sight().next_back() != Some(w) {
             return Err("it is under a full-screen window");
         }
@@ -216,6 +222,15 @@ impl Comp {
             return Err("those on their way are as large as may be");
         }
         Ok(own)
+    }
+
+    /// The desktops of `screen` move (row.rs): each of its windows on the way in is there, and none is
+    /// leaving any more.
+    pub fn windows_stand(&mut self, screen: ScreenId) {
+        self.leaving.windows_end(screen);
+        let mut windows = std::mem::take(&mut self.entering.windows);
+        windows.retain(|e| self.windows().find(|w| win_id(w) == e.id).is_some_and(|w| self.window_screen(w) != screen));
+        self.entering.windows = windows;
     }
 
     /// Before each frame of `screen`: each entering is as it is now, and those that are there let go.

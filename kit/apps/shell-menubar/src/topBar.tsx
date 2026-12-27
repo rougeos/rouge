@@ -2,7 +2,8 @@
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
 // system menu's mark and the focused app's name at the start, the battery and the clock at the
 // end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
-// from the screen's edges: the band's 8 pt of padding and each end item's own 8.
+// from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
+// dot for each desktop while there are several (T629).
 //
 // Early: only what is true. Not yet, and absent rather than drawn: the app's menus (after its
 // name, once the command system publishes them, T094), what the system menu holds, and the status
@@ -18,6 +19,7 @@ import { tiwi } from "@rouge-kit/style";
 import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
+import { DesktopDots } from "./desktopDots.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
 
@@ -89,6 +91,7 @@ export const TopBar: FC<TopBarProps> = props => {
         <FocusedAppName />
       </Start>
       <Spacer role="none" />
+      <DesktopDots />
       <End role="group" aria-label={t`Status`}>
         {status}
         <BatteryStatus />

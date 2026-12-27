@@ -48,8 +48,9 @@ const search = `
 const exact = "SELECT payload FROM store_listings WHERE catalog = ? AND bundle = ?";
 const tables = ["store_listings"];
 
-function listing(payload: string, origin: AppSource): Listing {
-  return { ...JSON.parse(payload), origin };
+function listing(payload: string, catalog: { key: string; source: AppSource }): Listing {
+  const row = JSON.parse(payload);
+  return { ...row, origin: catalog.source, indexKey: JSON.stringify([catalog.key, row.bundle]) };
 }
 
 /** Use the current local inventory. Its owner retires it synchronously
@@ -71,7 +72,7 @@ export const useStoreIndex = controller(function useStoreIndex(
   const params = [needle, JSON.stringify(catalogs.map(item => item.key)), JSON.stringify(terms), offset];
   const rows = useLiveQuery<{ total: number; origin: number; payload: string | null }>(search, params, tables);
   const matches = useMemo(() => rows.flatMap(row =>
-    row.payload ? [listing(row.payload, catalogs[row.origin].source)] : []), [rows, catalogs, query, offset]);
+    row.payload ? [listing(row.payload, catalogs[row.origin])] : []), [rows, catalogs, query, offset]);
 
   // A press can precede the render of either a new List or a new publication.
   const db = getDb();
@@ -95,7 +96,7 @@ export const useStoreIndex = controller(function useStoreIndex(
   ], tables);
   const pageCatalog = useMemo(() => {
     if (!selected || !offer || !details.length) return undefined;
-    const row = listing(details[0].payload, selected.source);
+    const row = listing(details[0].payload, selected);
     return {
       offeredFor: (current: StoreInventoryController) =>
         current.inventory === inventory && listedOffer(current, selected.source) === offer ? row : undefined,

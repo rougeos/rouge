@@ -1,11 +1,11 @@
 ---
 id: T1626
 title: Text: a name too long for its row fades at its end, in the base controls
-status: in-progress
+status: done
 owner: t1593-sidebar-rows
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T03:33Z
+updated: 2026-12-27T07:09Z
 parent: T315
 preview: canvas kit/t1626-name-fade: Long names: fade or ellipsis (compare)
 ---
@@ -34,9 +34,9 @@ Show it in the controls first, beside today's, then make it the standard where t
 
 ## Done when
 
-- [ ] A preview shows long names in a sidebar and in a list with the fade beside today's ellipsis, short names among them, light and dark, a selected row and one with a count
-- [ ] The owner's choice is the library's, in every control that cuts a name, with its checks
-- [ ] The apps are told, with an entry in kit/docs/changes.md
+- [x] A preview shows long names in a sidebar and in a list with the fade beside today's ellipsis, short names among them, light and dark, a selected row and one with a count
+- [x] The owner's choice is the library's, in every control that cuts a name, with its checks
+- [x] The apps are told, with an entry in kit/docs/changes.md
 
 ## Log
 
@@ -50,3 +50,15 @@ Show it in the controls first, beside today's, then make it the standard where t
   - Settled: names and the line under them fade. Middle cut for file names exists (List titleCut, Table cut; T861) and is kept; apps/files on main does not use it.
 - 2026-12-27T03:30Z The coordinator said to build it: merging main (2446c6049), then the fade becomes the library's default.
 - 2026-12-27T03:33Z Built on kit/t1626-name-fade (e6a11dfd2): the fade is the library's look in every control that cuts a name; the trial switch is gone; kit/docs/changes.md has its entry. tsc passes but for modules not linked in this worktree. Two hosted jobs running: the checks, and the same check with the ellipsis put back.
+- 2026-12-27T07:09Z checked: A preview shows long names in a sidebar and in a list with the fade beside today's ellipsis, short names among them, light and dark, a selected row and one with a count
+- 2026-12-27T07:09Z checked: The owner's choice is the library's, in every control that cuts a name, with its checks
+- 2026-12-27T07:09Z checked: The apps are told, with an entry in kit/docs/changes.md
+- 2026-12-27T07:09Z done
+
+## Result
+
+On main as 939df13a4, with the desktop's thirty-eighth build: names and the line under them fade at their end in every control that cuts one. Numbers keep the ellipsis.
+
+A file's name can be cut in the middle: titleCut on a List, cut on a Table's column. kit/docs/changes.md has the entry, and the apps' coordinator is told.
+
+Checked in the whole run on both processor types.

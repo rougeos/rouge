@@ -246,6 +246,93 @@ test("use Store search order and locale for every query and retire previous visi
   s.check(0, []);
 });
 
+test("indexed icons follow overlapping results while presses stay with the original view", async t => {
+  const images = [];
+  const s = await session(t, "overlap.db", [main], async (row, variant, size) => {
+    const image = { size, releases: 0, release() { this.releases++; } };
+    images.push(image);
+    return image;
+  });
+  const entries = Array.from({ length: 36 }, (_, i) => ({
+    ...item("Item " + i, "stable", id + i),
+    artwork: [64, 128].map(size => ({ type: "cached", name: i + ".png", width: size, height: size })),
+  }));
+  await act(() => publish(s.db, main, entries));
+  const selection = s.page.selectionFor(s.page.matches[0]);
+  await s.render({ selection });
+  await s.answer(appsService.look, { id: selection.id, source: "main", commit: "fresh", branch: "stable",
+    name: "Item 0", can: "yes", disk: 4, download: 3, brings: [] });
+  const page = s.icons.page;
+  assert.equal(page.size, 128);
+  assert.equal(images.length, 25);
+
+  for (const [query, position] of [["", 12], ["item", 0]]) {
+    const previous = s.page;
+    const row = previous.matches[position];
+    const image = s.icons.results.get(row);
+    await s.render({ selection, offset: 12, query });
+    const fresh = s.page.matches[0];
+    assert.equal(fresh.id, row.id);
+    assert.notEqual(fresh, row);
+    assert.equal(previous.selectionFor(row), undefined);
+    assert.equal(s.page.selectionFor(row), undefined);
+    assert.equal(s.page.selectionFor(fresh).id, row.id);
+    assert.equal(s.icons.results.has(row), false);
+    assert.equal(s.icons.results.get(fresh), image);
+    assert.equal(image.releases, 0);
+    assert.equal(s.icons.results.size, 24);
+    assert.equal(s.icons.page, page);
+    assert.equal(images.length, 37);
+    assert.equal(images.filter(image => image.releases === 1).length, 12);
+  }
+  await s.close();
+  assert.ok(images.every(image => image.releases === 1));
+});
+
+test("indexed icons retire a pending read, changed artwork and the previous catalog", async t => {
+  const calls = [];
+  const s = await session(t, "changed-icons.db", [main], (row, variant, size, signal) => {
+    const { promise, resolve } = Promise.withResolvers();
+    const image = { releases: 0, release() { this.releases++; } };
+    calls.push({ signal, image, answer: () => act(async () => resolve(image)) });
+    return promise;
+  });
+  const entry = { ...item("Studio"), artwork: [
+    { type: "cached", width: 64, height: 64, name: "studio.png" },
+    { type: "cached", width: 128, height: 128, name: "alternate.png" },
+  ] };
+  await act(() => publish(s.db, main, [entry]));
+  await s.render({ query: "studio" });
+  assert.equal(calls[0].signal.aborted, true);
+  await calls[0].answer();
+  assert.equal(calls[0].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await calls[1].answer();
+  assert.equal(s.icons.results.get(s.page.matches[0]), calls[1].image);
+
+  // The chosen file still matches, but the full set of variants changed.
+  const changed = { ...entry, artwork: entry.artwork.slice(0, 1) };
+  await act(() => publish(s.db, main, [changed]));
+  assert.equal(calls[1].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await calls[2].answer();
+  await act(() => publish(s.db, main, [changed], "en-US"));
+  await s.render({ query: "studio", locale: "en-US" });
+  assert.equal(calls[2].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await calls[3].answer();
+  const old = s.page.matches[0];
+  await s.reread([main]);
+  assert.notEqual(s.page.matches[0].origin, old.origin);
+  assert.equal(calls[3].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await s.close();
+  assert.equal(calls[4].signal.aborted, true);
+  await calls[4].answer();
+  assert.equal(calls.length, 5);
+  assert.ok(calls.every(call => call.image.releases === 1));
+});
+
 test("only a fresh Look selects the exact branch for artwork, and a retired icon cannot reappear", async t => {
   const images = [];
   const s = await session(t, "icons.db", [main], async (row, variant, size, signal) => {

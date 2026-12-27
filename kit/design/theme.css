@@ -107,6 +107,9 @@
      accent-ink.ts holds the rule; a test holds this value to it). On this yellow, white is 1.9:1
      (light) and 2.9:1 (dark), so the ink is #1a1a1a: 9.1:1 and 5.9:1. */
   --color-accent-ink: light-dark(#1a1a1a, #1a1a1a);
+  /* Text on a fill of the accent's ink: the unread count's capsule in a row selected in the accent
+     (T1973). White when that ink is dark, else #1a1a1a (accent-ink.ts, onAccentInk). */
+  --color-on-accent-ink: light-dark(#ffffff, #ffffff);
   /* A selected row's soft tint of the accent (the `tint` look, T127), under primary text. */
   --color-accent-tint: light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3));
   --color-knob: #ffffff;  /* the switch thumb, on and off */

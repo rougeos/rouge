@@ -70,19 +70,22 @@ pub enum Step {
     Window,
     /// The shrink way's picture.
     Picture,
+    /// A desktop's, while the row moves (row.rs).
+    Card,
     /// The output's own pass.
     Frame,
     /// The whole pass in one query (`Mode::One`).
     One,
 }
 
-const STEPS: [(Step, &str); 8] = [
+const STEPS: [(Step, &str); 9] = [
     (Step::Behind, "behind"),
     (Step::Halve, "halve"),
     (Step::Double, "double"),
     (Step::Last, "last"),
     (Step::Window, "window"),
     (Step::Picture, "picture"),
+    (Step::Card, "card"),
     (Step::Frame, "frame"),
     (Step::One, "one"),
 ];

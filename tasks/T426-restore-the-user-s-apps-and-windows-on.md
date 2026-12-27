@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T05:17Z
+updated: 2026-12-27T07:09Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -364,3 +364,24 @@ Lean: 1
 - 2026-12-27T05:17Z Step 6 is accepted by the coordinator with the page's changes; the branch waits for the drawing. The drawing's design round comes after the owner's answer on T1139.
   - An app known only by its unit can have pictures. A check is being added that a window which calls itself another app is judged by where its program runs (gh-52061790790).
   - Next is the desktop program's side: which apps may be pictured. The plan is with the coordinator: the helper that reads the launcher files marks the apps, with a list of ours beside it, and the desktop's program sends the word for each.
+- 2026-12-27T05:33Z Step 6, which apps may be pictured: written on kit/t426-pictures, first hosted jobs running.
+  - The helper reads it from the launcher files and our list (18 ids, counted again in Flathub's public list of 2026-12-27; the page names each).
+  - The desktop's program tells the compositor on or off for each app, and only a compositor that says it keeps pictures.
+  - The check for 'where a program runs, not what its window says' is repaired: it used the record of the part before it.
+- 2026-12-27T05:41Z Step 6: which apps may be pictured is on kit/t426-pictures (5534eb4f3, 208bd9e91), not for main before the drawing.
+  - Green on hosted arm64: the compositor's checks with their two faults, the helper's 69 lines, the package, the feed and the desktop's program with nine faults.
+  - Running: the helper's faults, and the whole program under the compositor.
+- 2026-12-27T05:55Z Step 6: main is merged into kit/t426-pictures (cc8f577e6).
+  - The helper's 13 faults are all red, clippy clean (gh-52064161091).
+  - The whole program under the compositor was not judged: its job had no native module. It is built in the job now, and the merged tree is checked beside it (gh-52065509025, gh-52065517420).
+- 2026-12-27T06:09Z Step 6: which apps may be pictured is built and checked, kit/t426-pictures at cc8f577e6, main merged; not for main before the drawing.
+  - Hosted arm64, all green: the compositor's checks, the helper's, the package's, and the whole program under the compositor (gh-52065517420, gh-52065509025). 25 faults, all red.
+  - Not checked: x86_64, a real card, a real shutdown, the whole workflows.
+  - With the coordinator: whether apps that hold digital money go on our list too. Then it waits for the owner's answer on the mark (T1139) and the drawing's design round.
+- 2026-12-27T06:09Z Step 6: accepted as built by the coordinator, kept off main until the drawing.
+  - Apps that hold digital money stay off the list for now; the coordinator asks the owner with the drawing's round. Apps that only make passwords stay off.
+  - Waiting for the owner's answer on the mark (T1139). When the next joint landing is on main, main is merged into kit/t426-pictures once, with no run.
+- 2026-12-27T07:09Z Step 6: main with the 38th desktop version (0a4ee3a16) is merged into kit/t426-pictures, no run, as asked.
+  - Two small conflicts beside T629's row of desktops: the comment on the list of open windows, and the list of the compositor's checks. Both sides are kept.
+  - The merged tree is not compiled or checked yet; that comes with the next work on the branch.
+  - By reading: the pictures go through the same list of windows as the record, so windows on every desktop are pictured, those in sight first. No check covers a second desktop yet.
