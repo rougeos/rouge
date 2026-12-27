@@ -91,7 +91,7 @@ jobs:
       matrix:
         format: [hevc, h264]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,7 +101,9 @@ jobs:
         run: |
           list=os/video-translator/tests/conformance/${{ matrix.format }}.tsv
           echo "key=$(grep -v '^#' "$list" | cut -f1-4 | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # H.264's films are some 4 GB, too much of the shared cache: they are fetched each time.
+      - if: matrix.format != 'h264'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/films
           key: conformance-films-${{ matrix.format }}-${{ steps.films.outputs.key }}

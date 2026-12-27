@@ -1375,7 +1375,7 @@ mod tests {
             start(
                 &all,
                 Film {
-                    width: 9000,
+                    width: 17_000,
                     ..film(PROFILE_H264_MAIN)
                 }
             ),
