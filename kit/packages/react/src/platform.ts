@@ -100,6 +100,12 @@ export interface NativeOpenedFile {
   close(): Promise<void>;
 }
 
+/** One item held open (`@rouge-kit/fs`, `holdEntries`). */
+export interface NativeHeld {
+  isAt(directory: number, name?: Uint8Array): Promise<{ kind: "same" | "other" | "missing" | "released" | "failed"; errno?: number }>;
+  release(): Promise<void>;
+}
+
 /** What a running copy shares with the thread that shows it. One that is collected cancels its copy. */
 export interface NativeCopyControl {
   cancel(): void;
@@ -241,16 +247,16 @@ export interface NativeHost {
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
     | { kind: "renamed" | "exists" | "missing" | "unsupported" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
   moveWithoutReplacing?(
-    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array,
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, held?: NativeHeld,
   ): Promise<
     | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
@@ -265,7 +271,8 @@ export interface NativeHost {
    *  be opened. */
   createFolder?(directory: number, name: Uint8Array, mode: number): Promise<
     | NativeOpenedFile
-    | { kind: "exists" | "unsupported" | "invalidName" | "noSpace" }
+    | { kind: "exists" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; reason?: "fileSystem" }
     | { kind: "unproven"; errno?: number }
     | { kind: "failed"; errno: number }
   >;
@@ -277,6 +284,16 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Holds an open directory and entries of it (`@rouge-kit/fs`; absent from older modules), with
+   *  `names` as for `identifyEntries`. `held` has one object for each answer that holds an item. */
+  holdEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    held: NativeHeld[];
+  }>;
+  /** Lets go of every item held on the volume of an open directory (`@rouge-kit/fs`; absent from older
+   *  modules). A number is the system's `errno`: the volume could not be told. */
+  releaseHeld?(directory: number): Promise<number | null>;
   /** Where entries of an open directory lead, and whether that is a folder inside another one
    *  (`@rouge-kit/fs`; absent from older modules). */
   linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
@@ -285,39 +302,42 @@ export interface NativeHost {
   NativeCancel?: new () => NativeCancel;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
-  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
+  moveToTrash?(
+    directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string, held?: NativeHeld,
+  ): Promise<
     | { kind: "trashed"; trashName: Uint8Array }
     | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
   /** Moves an item of an open Trash folder to an open directory only if its name is free there
    *  (`@rouge-kit/fs`; absent from older modules). */
-  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, held?: NativeHeld): Promise<
     | { kind: "restored"; isRecordLeft: boolean }
     | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Copies a regular file of an open directory to another only if its name is free there, on a
    *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
   copyWithoutReplacing?(
     fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+    held?: NativeHeld,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   /** As `copyWithoutReplacing`, of the regular file open as the descriptor `file`
    *  (`@rouge-kit/fs`; absent from older modules). */
   copyOpenFileWithoutReplacing?(
-    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, held?: NativeHeld,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   NativeCopyControl?: new () => NativeCopyControl;

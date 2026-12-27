@@ -50,6 +50,7 @@ use std::os::unix::ffi::OsStrExt;
 
 mod copy;
 mod folder;
+mod held;
 mod identity;
 mod links;
 mod moving;
@@ -60,6 +61,7 @@ pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open
 pub use folder::{CreateFolderError, Unproven, create_folder};
 #[cfg(target_os = "linux")]
 pub use identity::identify_pinned;
+pub use held::{Held, Holds, Item, Still, Ticket, hold_entries, release_held};
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};
@@ -89,6 +91,8 @@ pub enum RenameError {
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
+    /// The file system does not take a name like this one (FAT and exFAT); nothing was tried.
+    NameRefused(Which),
     /// The system refused for another reason (no permission, a read-only file system, a name too
     /// long for it, ...): its own error, which names no path.
     Other(io::Error),
@@ -102,6 +106,7 @@ impl fmt::Display for RenameError {
             RenameError::Unsupported => f.write_str("this file system cannot promise a rename that does not replace"),
             RenameError::InvalidName(Which::Source) => f.write_str("the present name is not a single entry's name"),
             RenameError::InvalidName(Which::Destination) => f.write_str("the new name is not a single entry's name"),
+            RenameError::NameRefused(_) => f.write_str("this file system does not take such a name"),
             RenameError::Other(e) => write!(f, "the rename failed: {e}"),
         }
     }
@@ -123,7 +128,37 @@ pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &Os
     let from = entry_name(from).ok_or(RenameError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(RenameError::InvalidName(Which::Destination))?;
     let directory = directory.as_raw_fd();
+    if is_refused(directory, &to) {
+        return Err(RenameError::NameRefused(Which::Destination));
+    }
     sys::rename(directory, &from, directory, &to).map_err(classify)
+}
+
+/// Whether the file system of `directory` does not take `name` for an item. FAT and exFAT refuse
+/// some characters with `EINVAL`, which a rename that does not replace also answers for other
+/// reasons, and they drop dots at a name's end (FAT refuses a space there), so that the item would
+/// get another name than the one asked for. Read in `fs/fat/namei_vfat.c` and `fs/exfat`.
+fn is_refused(directory: libc::c_int, name: &CStr) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let name = name.to_bytes();
+        let is_bad = |&b: &u8| b < 0x20 || br#"*?<>|":\"#.contains(&b);
+        let is_bad_end = matches!(name.last(), Some(b'.' | b' '));
+        if !name.iter().any(is_bad) && !is_bad_end {
+            return false;
+        }
+        match sys::file_system(directory) {
+            Ok(held::MSDOS) => true,
+            // exFAT keeps a space at the end.
+            Ok(held::EXFAT) => name.iter().any(is_bad) || name.ends_with(b"."),
+            _ => false,
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (directory, name);
+        false
+    }
 }
 
 /// What a path from an open directory leads to, with a link at its end not followed.
@@ -298,6 +333,12 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The volumes of FAT and exFAT that a runner mounts (tests/ci/fs-volumes.sh), none elsewhere.
+    pub(super) fn sticks() -> Vec<PathBuf> {
+        let list = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        std::env::split_paths(&list).filter(|p| !p.as_os_str().is_empty()).collect()
     }
 
     /// Folders to check in, one for each volume at hand that gives identities: the temporary folder,

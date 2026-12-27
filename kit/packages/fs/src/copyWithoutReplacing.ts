@@ -3,7 +3,7 @@
 // thread of its own.
 import { getSystemErrorName } from "node:util";
 import { loadHost, type NativeCopyControl } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type ItemOptions } from "./entry.ts";
+import { directoryDescriptor, meantItem, nameBytes, type ItemOptions } from "./entry.ts";
 import type { OpenFile } from "./openFile.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
@@ -47,8 +47,8 @@ export type CopyResult =
   /** The destination's volume, or the person's share of it, is full. */
   | { readonly kind: "noSpace"; readonly side: "to" }
   /** The name in the source (`from`) or in the destination (`to`) is not one entry's name: refused
-   *  before any call. */
-  | { readonly kind: "invalidName"; readonly name: "from" | "to" }
+   *  before any call. With `reason`, the name is one that the disk does not take. */
+  | { readonly kind: "invalidName"; readonly name: "from" | "to"; readonly reason?: "fileSystem" }
   /** The system refused for another reason: its code, such as `EACCES` or `EIO`, about the source
    *  (`from`) or the destination (`to`). */
   | { readonly kind: "failed"; readonly code: string; readonly side: "from" | "to" };
@@ -74,7 +74,7 @@ export async function copyWithoutReplacing(from: Entry | OpenFile, to: Entry, op
   const file = "fd" in from ? openDescriptor(from) : undefined;
   const entry = "fd" in from ? undefined : { directory: directoryDescriptor(from.directory, "copyWithoutReplacing"), name: from.name };
   const toDirectory = directoryDescriptor(to.directory, "copyWithoutReplacing");
-  const item = itemBytes(options, "copyWithoutReplacing");
+  const item = meantItem(options, "copyWithoutReplacing");
   const fromName = entry && nameBytes(entry.name, "copyWithoutReplacing");
   if (entry && !fromName) {
     return { kind: "invalidName", name: "from" };
@@ -97,8 +97,8 @@ export async function copyWithoutReplacing(from: Entry | OpenFile, to: Entry, op
   signal?.addEventListener("abort", cancel);
   try {
     const answer = await (entry
-      ? host.copyWithoutReplacing!(entry.directory, fromName!, item, toDirectory, toName, control)
-      : host.copyOpenFileWithoutReplacing!(file!, item, toDirectory, toName, control));
+      ? host.copyWithoutReplacing!(entry.directory, fromName!, item.identity, toDirectory, toName, control, item.held)
+      : host.copyOpenFileWithoutReplacing!(file!, item.identity, toDirectory, toName, control, item.held));
     switch (answer.kind) {
       case "copied":
         if (!answer.isShared) {
@@ -112,7 +112,7 @@ export async function copyWithoutReplacing(from: Entry | OpenFile, to: Entry, op
       case "noSpace":
         return { kind: answer.kind, side: "to" };
       case "invalidName":
-        return { kind: answer.kind, name: answer.name };
+        return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };
       case "failed":
         return { kind: answer.kind, code: getSystemErrorName(-answer.errno), side: answer.side };
       default:

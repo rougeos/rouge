@@ -29,6 +29,19 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
+  T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
+  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When an eject
+  begins: stop copies, close watchers and handles, then
+
+  ```ts
+  await releaseHeld(stickDirectory);
+  await stickDirectory.close();
+  ```
+
+- **Act, if the app words `invalidName`** (T2037): on a FAT or exFAT disk a name with `:` and the like
+  now answers `invalidName` with `reason: "fileSystem"` ("this disk does not take such a name"), where
+  it said `unsupported` or `failed` before. `createFolder` works on such a disk too.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

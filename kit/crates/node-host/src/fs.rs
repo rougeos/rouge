@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Identities, IdentityError, LinkTarget, MoveError, OpenError, RecordError, RenameError, Side,
-    TrashError, TrashRecord, Unavailable, Unproven, Which,
+    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError,
+    RecordError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
@@ -43,24 +43,40 @@ fn errno(e: &io::Error) -> i32 {
     e.raw_os_error().unwrap_or(libc::EIO)
 }
 
+/// The item a call was given: the one that is held, or the identity it had.
+fn meant<'a>(identity: &'a Option<Vec<u8>>, held: &'a Option<Held>) -> Option<Item<'a>> {
+    held.as_ref().map(Item::Held).or(identity.as_deref().map(Item::Identity))
+}
+
+/// The hold that a call was given, as its own: released meanwhile, it proves nothing.
+fn own(held: Option<&NativeHeld>) -> Option<Held> {
+    held.map(|h| h.held.clone())
+}
+
 /// How a rename or a move ended, as the package reads it: `kind` is `renamed` or `moved`, `exists`,
 /// `missing`, `unsupported`, for a move also `otherVolume` and `intoItself`, `invalidName` (with
-/// `name`, `from` or `to`) or `failed` (with the system's `errno`, which the package names).
+/// `name`, `from` or `to`, and the `reason` `fileSystem` where the disk does not take it) or `failed`
+/// (with the system's `errno`, which the package names).
 #[napi(object)]
 pub struct RenameAnswer {
     pub kind: String,
     pub name: Option<String>,
+    pub reason: Option<String>,
     pub errno: Option<i32>,
 }
 
 impl RenameAnswer {
     fn of(kind: &str) -> RenameAnswer {
-        RenameAnswer { kind: kind.into(), name: None, errno: None }
+        RenameAnswer { kind: kind.into(), name: None, reason: None, errno: None }
     }
 
     fn invalid_name(which: Which) -> RenameAnswer {
         let name = if which == Which::Source { "from" } else { "to" };
         RenameAnswer { name: Some(name.into()), ..RenameAnswer::of("invalidName") }
+    }
+
+    fn name_refused(which: Which) -> RenameAnswer {
+        RenameAnswer { reason: Some("fileSystem".into()), ..RenameAnswer::invalid_name(which) }
     }
 
     fn failed(e: &io::Error) -> RenameAnswer {
@@ -92,6 +108,7 @@ impl Task for Rename {
             Err(RenameError::Missing) => RenameAnswer::of("missing"),
             Err(RenameError::Unsupported) => RenameAnswer::of("unsupported"),
             Err(RenameError::InvalidName(which)) => RenameAnswer::invalid_name(which),
+            Err(RenameError::NameRefused(which)) => RenameAnswer::name_refused(which),
             Err(RenameError::Other(e)) => RenameAnswer::failed(&e),
         })
     }
@@ -108,6 +125,7 @@ pub struct Move {
     from_directory: io::Result<OwnedFd>,
     from: Vec<u8>,
     item: Option<Vec<u8>>,
+    held: Option<Held>,
     to_directory: io::Result<OwnedFd>,
     to: Vec<u8>,
 }
@@ -120,7 +138,7 @@ impl Task for Move {
         let (from, to) = (OsStr::from_bytes(&self.from), OsStr::from_bytes(&self.to));
         Ok(match (&self.from_directory, &self.to_directory) {
             (Ok(source), Ok(destination)) => {
-                kit_core::fs::move_without_replacing(source.as_fd(), from, self.item.as_deref(), destination.as_fd(), to)
+                kit_core::fs::move_without_replacing(source.as_fd(), from, meant(&self.item, &self.held), destination.as_fd(), to)
             }
             (Err(e), _) | (_, Err(e)) => Err(MoveError::Other(again(e))),
         })
@@ -136,6 +154,7 @@ impl Task for Move {
             Err(MoveError::IntoItself) => RenameAnswer::of("intoItself"),
             Err(MoveError::Unsupported) => RenameAnswer::of("unsupported"),
             Err(MoveError::InvalidName(which)) => RenameAnswer::invalid_name(which),
+            Err(MoveError::NameRefused(which)) => RenameAnswer::name_refused(which),
             Err(MoveError::Other(e)) => RenameAnswer::failed(&e),
         })
     }
@@ -143,7 +162,7 @@ impl Task for Move {
 
 /// JavaScript thread: moves the entry `from` of the open directory `from_directory` (a descriptor)
 /// to the open directory `to_directory`, as `to`, only if no entry is named `to` there and, given
-/// `item`, only if it is the item of that identity (kit_core::fs).
+/// `item` or `held`, only if it is that item (kit_core::fs).
 #[napi]
 pub fn move_without_replacing(
     from_directory: i32,
@@ -151,11 +170,13 @@ pub fn move_without_replacing(
     item: Option<Uint8Array>,
     to_directory: i32,
     to: Uint8Array,
+    held: Option<&NativeHeld>,
 ) -> AsyncTask<Move> {
     AsyncTask::new(Move {
         from_directory: duplicate(from_directory),
         from: from.to_vec(),
         item: item.map(|i| i.to_vec()),
+        held: own(held),
         to_directory: duplicate(to_directory),
         to: to.to_vec(),
     })
@@ -281,6 +302,7 @@ pub fn open_regular_file(directory: i32, name: Uint8Array) -> AsyncTask<Open> {
 #[napi(object)]
 pub struct FolderRefusal {
     pub kind: String,
+    pub reason: Option<String>,
     pub errno: Option<i32>,
 }
 
@@ -306,12 +328,15 @@ impl Task for CreateFolder {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let refusal = |kind: &str, errno| Either::B(FolderRefusal { kind: kind.into(), errno });
+        let refusal = |kind: &str, errno| Either::B(FolderRefusal { kind: kind.into(), reason: None, errno });
         Ok(match output {
             Ok(folder) => Either::A(folder),
             Err(CreateFolderError::Exists) => refusal("exists", None),
             Err(CreateFolderError::Unsupported) => refusal("unsupported", None),
             Err(CreateFolderError::InvalidName) => refusal("invalidName", None),
+            Err(CreateFolderError::NameRefused) => {
+                Either::B(FolderRefusal { kind: "invalidName".into(), reason: Some("fileSystem".into()), errno: None })
+            }
             Err(CreateFolderError::NoSpace) => refusal("noSpace", None),
             Err(CreateFolderError::Other(e)) => refusal("failed", Some(errno(&e))),
             Err(CreateFolderError::Unproven(Unproven::OtherItem)) => refusal("unproven", None),
@@ -347,6 +372,17 @@ const FILE_SYSTEM: u8 = 3;
 const OTHER_MOUNT: u8 = 4;
 const FAILED: u8 = 5;
 
+/// Why an answer of `identify_entries` or `hold_entries` has no item: its kind and `errno`.
+fn refusal_of(e: IdentityError) -> (u8, i32) {
+    match e {
+        IdentityError::Missing => (MISSING, 0),
+        IdentityError::InvalidName => (INVALID_NAME, 0),
+        IdentityError::Unavailable(Unavailable::FileSystem) => (FILE_SYSTEM, 0),
+        IdentityError::Unavailable(Unavailable::OtherMount) => (OTHER_MOUNT, 0),
+        IdentityError::Other(e) => (FAILED, errno(&e)),
+    }
+}
+
 pub struct Identify {
     directory: io::Result<OwnedFd>,
     names: Vec<u8>,
@@ -378,11 +414,7 @@ impl Task for Identify {
                     identities.extend_from_slice(identity.as_bytes());
                     (IDENTIFIED, identity.as_bytes().len() as i32)
                 }
-                Err(IdentityError::Missing) => (MISSING, 0),
-                Err(IdentityError::InvalidName) => (INVALID_NAME, 0),
-                Err(IdentityError::Unavailable(Unavailable::FileSystem)) => (FILE_SYSTEM, 0),
-                Err(IdentityError::Unavailable(Unavailable::OtherMount)) => (OTHER_MOUNT, 0),
-                Err(IdentityError::Other(e)) => (FAILED, errno(&e)),
+                Err(e) => refusal_of(e),
             };
             kinds.push(kind);
             values.push(value);
@@ -403,6 +435,185 @@ pub fn identify_entries(directory: i32, names: Uint8Array, lengths: Uint32Array)
     AsyncTask::new(Identify { directory: duplicate(directory), names: names.to_vec(), lengths: lengths.to_vec() })
 }
 
+/// One item held open (kit_core::fs): let go by `release`, by a release of its volume, or when the
+/// object is collected.
+#[napi]
+pub struct NativeHeld {
+    held: Held,
+}
+
+/// What `is_at` says: `kind` is `same`, `other`, `missing`, `released` or `failed` (with the system's
+/// `errno`).
+#[napi(object)]
+pub struct StillAnswer {
+    pub kind: String,
+    pub errno: Option<i32>,
+}
+
+pub struct IsAt {
+    held: Held,
+    directory: io::Result<OwnedFd>,
+    name: Option<Vec<u8>>,
+}
+
+impl Task for IsAt {
+    type Output = Still;
+    type JsValue = StillAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match &self.directory {
+            Ok(fd) => self.held.is_at(fd.as_fd(), self.name.as_deref().map(OsStr::from_bytes)),
+            Err(e) => Still::Failed(again(e)),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<StillAnswer> {
+        let kind = match &output {
+            Still::Same => "same",
+            Still::Other => "other",
+            Still::Missing => "missing",
+            Still::Released => "released",
+            Still::Failed(_) => "failed",
+        };
+        let errno = match &output {
+            Still::Failed(e) => Some(errno(e)),
+            _ => None,
+        };
+        Ok(StillAnswer { kind: kind.into(), errno })
+    }
+}
+
+pub struct Release(Held);
+
+impl Task for Release {
+    type Output = ();
+    type JsValue = ();
+
+    fn compute(&mut self) -> Result<()> {
+        self.0.release();
+        Ok(())
+    }
+
+    fn resolve(&mut self, _env: Env, _output: ()) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[napi]
+impl NativeHeld {
+    /// JavaScript thread: whether the entry `name` of the open directory `directory` (a descriptor) is
+    /// the held item; without a name, whether the directory itself is.
+    #[napi]
+    pub fn is_at(&self, directory: i32, name: Option<Uint8Array>) -> AsyncTask<IsAt> {
+        AsyncTask::new(IsAt { held: self.held.clone(), directory: duplicate(directory), name: name.map(|n| n.to_vec()) })
+    }
+
+    /// JavaScript thread: lets go on the thread pool, since the last close of a removed file can take
+    /// a while.
+    #[napi]
+    pub fn release(&self) -> AsyncTask<Release> {
+        AsyncTask::new(Release(self.held.clone()))
+    }
+}
+
+/// The answers for the directory and then for each name, as `IdentityAnswers`: `values` holds the
+/// system's `errno` or 0, and `held` one object for each answer that holds an item, in order.
+#[napi(object, object_from_js = false)]
+pub struct HoldAnswers {
+    pub kinds: Uint8Array,
+    pub values: Int32Array,
+    pub held: Vec<NativeHeld>,
+}
+
+pub struct Hold {
+    /// Taken on the JavaScript thread, so that a release asked for after the call reaches it.
+    ticket: Option<Ticket>,
+    directory: Option<io::Result<OwnedFd>>,
+    names: Vec<u8>,
+    lengths: Vec<u32>,
+}
+
+impl Task for Hold {
+    type Output = (Vec<u8>, Vec<i32>, Vec<Held>);
+    type JsValue = HoldAnswers;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let mut rest = self.names.as_slice();
+        let names = self.lengths.iter().map(|&n| {
+            let (name, after) = rest.split_at(rest.len().min(n as usize));
+            rest = after;
+            OsStr::from_bytes(name)
+        });
+        // The directory and the ticket go with this call: what is left open is what is held.
+        let (ticket, opened) = (self.ticket.take(), self.directory.take());
+        let Holds { directory, entries } = match (&ticket, &opened) {
+            (Some(ticket), Some(Ok(fd))) => kit_core::fs::hold_entries(ticket, fd.as_fd(), names),
+            (_, Some(Err(e))) => Holds {
+                directory: Err(IdentityError::Other(again(e))),
+                entries: self.lengths.iter().map(|_| Err(IdentityError::Other(again(e)))).collect(),
+            },
+            _ => return Err(Error::from_reason("a hold runs once")),
+        };
+        drop(opened);
+        drop(ticket);
+        let (mut kinds, mut values, mut held) = (Vec::new(), Vec::new(), Vec::new());
+        for answer in std::iter::once(directory).chain(entries) {
+            let (kind, value) = match answer {
+                Ok(item) => {
+                    held.push(item);
+                    (IDENTIFIED, 0)
+                }
+                Err(e) => refusal_of(e),
+            };
+            kinds.push(kind);
+            values.push(value);
+        }
+        Ok((kinds, values, held))
+    }
+
+    fn resolve(&mut self, _env: Env, (kinds, values, held): Self::Output) -> Result<HoldAnswers> {
+        Ok(HoldAnswers { kinds: kinds.into(), values: values.into(), held: held.into_iter().map(|held| NativeHeld { held }).collect() })
+    }
+}
+
+/// JavaScript thread: holds the open directory `directory` (a descriptor) and the entries of it whose
+/// names are in `names`, as `identify_entries` takes them (kit_core::fs).
+#[napi]
+pub fn hold_entries(directory: i32, names: Uint8Array, lengths: Uint32Array) -> AsyncTask<Hold> {
+    let (ticket, directory) = (Some(Ticket::new()), Some(duplicate(directory)));
+    AsyncTask::new(Hold { ticket, directory, names: names.to_vec(), lengths: lengths.to_vec() })
+}
+
+pub struct ReleaseHeld {
+    ticket: Option<Ticket>,
+    directory: Option<io::Result<OwnedFd>>,
+}
+
+impl Task for ReleaseHeld {
+    type Output = Option<i32>;
+    type JsValue = Option<i32>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match (self.ticket.take(), self.directory.take()) {
+            (Some(ticket), Some(Ok(fd))) => kit_core::fs::release_held(ticket, fd.as_fd()).err().map(|e| errno(&e)),
+            (_, Some(Err(e))) => Some(errno(&e)),
+            _ => return Err(Error::from_reason("a release runs once")),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Option<i32>> {
+        Ok(output)
+    }
+}
+
+/// JavaScript thread: lets go of every item held on the volume of the open directory `directory` (a
+/// descriptor) (kit_core::fs). Resolves with the system's `errno` if the volume could not be told.
+#[napi]
+pub fn release_held(directory: i32) -> AsyncTask<ReleaseHeld> {
+    let (ticket, directory) = (Some(Ticket::new()), Some(duplicate(directory)));
+    AsyncTask::new(ReleaseHeld { ticket, directory })
+}
+
 /// How a move to the Trash or back ended, as the package reads it: `kind` is `trashed` (with
 /// `trash_name`) or `restored` (with `is_record_left`), or why the item is where it was: `exists`,
 /// `missing`, `otherItem`, `otherVolume`, `intoItself`, `unsupported`, `noTrash`, `invalidName` (with
@@ -413,12 +624,13 @@ pub struct TrashAnswer {
     pub trash_name: Option<Uint8Array>,
     pub is_record_left: Option<bool>,
     pub name: Option<String>,
+    pub reason: Option<String>,
     pub errno: Option<i32>,
 }
 
 impl TrashAnswer {
     fn of(kind: &str) -> TrashAnswer {
-        TrashAnswer { kind: kind.into(), trash_name: None, is_record_left: None, name: None, errno: None }
+        TrashAnswer { kind: kind.into(), trash_name: None, is_record_left: None, name: None, reason: None, errno: None }
     }
 
     fn refused(e: &TrashError) -> TrashAnswer {
@@ -434,6 +646,10 @@ impl TrashAnswer {
                 let name = if *which == Which::Source { "from" } else { "to" };
                 TrashAnswer { name: Some(name.into()), ..TrashAnswer::of("invalidName") }
             }
+            TrashError::NameRefused(which) => {
+                let name = if *which == Which::Source { "from" } else { "to" };
+                TrashAnswer { name: Some(name.into()), reason: Some("fileSystem".into()), ..TrashAnswer::of("invalidName") }
+            }
             TrashError::Other(e) => TrashAnswer { errno: Some(errno(e)), ..TrashAnswer::of("failed") },
         }
     }
@@ -443,6 +659,7 @@ pub struct MoveToTrash {
     directory: io::Result<OwnedFd>,
     name: Vec<u8>,
     item: Option<Vec<u8>>,
+    held: Option<Held>,
     trash: io::Result<OwnedFd>,
     path: Vec<u8>,
     deleted_at: String,
@@ -456,7 +673,7 @@ impl Task for MoveToTrash {
         let (name, path) = (OsStr::from_bytes(&self.name), OsStr::from_bytes(&self.path));
         Ok(match (&self.directory, &self.trash) {
             (Ok(directory), Ok(trash)) => {
-                let item = self.item.as_deref();
+                let item = meant(&self.item, &self.held);
                 kit_core::fs::move_to_trash(directory.as_fd(), name, item, trash.as_fd(), path, &self.deleted_at).map(OsStringExt::into_vec)
             }
             (Err(e), _) | (_, Err(e)) => Err(TrashError::Other(again(e))),
@@ -482,11 +699,13 @@ pub fn move_to_trash(
     trash: i32,
     path: Uint8Array,
     deleted_at: String,
+    held: Option<&NativeHeld>,
 ) -> AsyncTask<MoveToTrash> {
     AsyncTask::new(MoveToTrash {
         directory: duplicate(directory),
         name: name.to_vec(),
         item: item.map(|i| i.to_vec()),
+        held: own(held),
         trash: duplicate(trash),
         path: path.to_vec(),
         deleted_at,
@@ -497,6 +716,7 @@ pub struct PutBack {
     trash: io::Result<OwnedFd>,
     name: Vec<u8>,
     item: Option<Vec<u8>>,
+    held: Option<Held>,
     to_directory: io::Result<OwnedFd>,
     to: Vec<u8>,
 }
@@ -508,7 +728,7 @@ impl Task for PutBack {
     fn compute(&mut self) -> Result<Self::Output> {
         let (name, to) = (OsStr::from_bytes(&self.name), OsStr::from_bytes(&self.to));
         Ok(match (&self.trash, &self.to_directory) {
-            (Ok(trash), Ok(directory)) => kit_core::fs::put_back(trash.as_fd(), name, self.item.as_deref(), directory.as_fd(), to),
+            (Ok(trash), Ok(directory)) => kit_core::fs::put_back(trash.as_fd(), name, meant(&self.item, &self.held), directory.as_fd(), to),
             (Err(e), _) | (_, Err(e)) => Err(TrashError::Other(again(e))),
         })
     }
@@ -525,11 +745,19 @@ impl Task for PutBack {
 /// open directory `to_directory`, as `to`, only if no entry is named `to` there and, given `item`,
 /// only if it is the item of that identity (kit_core::fs).
 #[napi]
-pub fn put_back(trash: i32, name: Uint8Array, item: Option<Uint8Array>, to_directory: i32, to: Uint8Array) -> AsyncTask<PutBack> {
+pub fn put_back(
+    trash: i32,
+    name: Uint8Array,
+    item: Option<Uint8Array>,
+    to_directory: i32,
+    to: Uint8Array,
+    held: Option<&NativeHeld>,
+) -> AsyncTask<PutBack> {
     AsyncTask::new(PutBack {
         trash: duplicate(trash),
         name: name.to_vec(),
         item: item.map(|i| i.to_vec()),
+        held: own(held),
         to_directory: duplicate(to_directory),
         to: to.to_vec(),
     })
@@ -642,7 +870,7 @@ impl Drop for NativeCopyControl {
 /// How a copy ended, as the package reads it: `kind` is `copied` (with `completed_bytes` and
 /// `is_shared`), `exists` (with the two sizes if they are known), `missing`, `notRegular`,
 /// `otherItem`, `sourceChanged`, `canceled`, `unsupported`, `noSpace`, `invalidName` (with `name`, `from` or
-/// `to`) or `failed` (with `side`, `from` or `to`, and the system's `errno`).
+/// `to`, and `reason` as for the rename) or `failed` (with `side`, `from` or `to`, and the system's `errno`).
 #[napi(object)]
 pub struct CopyAnswer {
     pub kind: String,
@@ -651,6 +879,7 @@ pub struct CopyAnswer {
     pub incoming: Option<f64>,
     pub existing: Option<f64>,
     pub name: Option<String>,
+    pub reason: Option<String>,
     pub side: Option<String>,
     pub errno: Option<i32>,
 }
@@ -664,6 +893,7 @@ impl CopyAnswer {
             incoming: None,
             existing: None,
             name: None,
+            reason: None,
             side: None,
             errno: None,
         }
@@ -683,6 +913,9 @@ impl CopyAnswer {
             CopyError::Unsupported => CopyAnswer::of("unsupported"),
             CopyError::NoSpace => CopyAnswer::of("noSpace"),
             CopyError::InvalidName(w) => CopyAnswer { name: which(*w == Which::Source), ..CopyAnswer::of("invalidName") },
+            CopyError::NameRefused(w) => {
+                CopyAnswer { name: which(*w == Which::Source), reason: Some("fileSystem".into()), ..CopyAnswer::of("invalidName") }
+            }
             CopyError::Other(side, e) => CopyAnswer { side: which(*side == Side::Source), errno: Some(errno(e)), ..CopyAnswer::of("failed") },
         }
     }
@@ -700,11 +933,12 @@ pub fn copy_without_replacing<'a>(
     to_directory: i32,
     to: Uint8Array,
     control: &NativeCopyControl,
+    held: Option<&NativeHeld>,
 ) -> Result<Object<'a>> {
     let source = duplicate(from_directory);
-    let (from, item, to) = (from.to_vec(), item.map(|i| i.to_vec()), to.to_vec());
+    let (from, item, held, to) = (from.to_vec(), item.map(|i| i.to_vec()), own(held), to.to_vec());
     start_copy(env, source, to_directory, control, move |source, destination, control| {
-        kit_core::fs::copy_without_replacing(source.as_fd(), OsStr::from_bytes(&from), item.as_deref(), destination, OsStr::from_bytes(&to), control)
+        kit_core::fs::copy_without_replacing(source.as_fd(), OsStr::from_bytes(&from), meant(&item, &held), destination, OsStr::from_bytes(&to), control)
     })
 }
 
@@ -718,11 +952,12 @@ pub fn copy_open_file_without_replacing<'a>(
     to_directory: i32,
     to: Uint8Array,
     control: &NativeCopyControl,
+    held: Option<&NativeHeld>,
 ) -> Result<Object<'a>> {
     let source = duplicate(file);
-    let (item, to) = (item.map(|i| i.to_vec()), to.to_vec());
+    let (item, held, to) = (item.map(|i| i.to_vec()), own(held), to.to_vec());
     start_copy(env, source, to_directory, control, move |source, destination, control| {
-        kit_core::fs::copy_open_without_replacing(File::from(source), item.as_deref(), destination, OsStr::from_bytes(&to), control)
+        kit_core::fs::copy_open_without_replacing(File::from(source), meant(&item, &held), destination, OsStr::from_bytes(&to), control)
     })
 }
 

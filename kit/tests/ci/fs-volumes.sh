@@ -2,7 +2,8 @@
 # The lasting identity of items (`identify_entries`, crates/core/src/fs/identity.rs) on volumes of
 # their own, which a test cannot mount: what a volume mounted again answers for the same items, and
 # for one made again under its name; then the checks of every file operation (crates/core/src/fs*) on
-# btrfs and ext4. On GitHub's runner, after the unit suite, whose test program and example it runs in
+# btrfs and ext4, with FAT and exFAT beside them; then what holding an item does on a volume that is
+# unmounted, mounted again, read only, and pulled out. On GitHub's runner, after the unit suite, whose test program and example it runs in
 # the suite's container; the volumes are images mounted by the runner.
 #
 #   kit/tests/ci/fs-volumes.sh      # needs sudo, docker and the box started (box.sh)
@@ -12,7 +13,11 @@ image=$(docker inspect -f '{{.Image}}' kit-box)
 dir=$(mktemp -d); t0=$SECONDS; failed=0
 unmount() { mountpoint -q "$dir/$1" && sudo umount "$dir/$1"; }
 hang=
+puller=
 trap '[ -z "$hang" ] || { sudo umount -l "$dir/hangs"; sudo kill "$hang"; } || true
+  [ -z "$puller" ] || kill "$puller" 2>/dev/null || true
+  unmount pull || true; [ ! -e /dev/mapper/kit-pull ] || sudo dmsetup remove --force kit-pull || true
+  [ -z "${loop:-}" ] || sudo losetup -d "$loop" || true
   for v in btrfs ext4 exfat vfat small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
 
 check() { # check NAME yes|no SEEN
@@ -57,7 +62,9 @@ check btrfs.snapshot.another "$(differ "$(of "$here" a)" "$(of "$restored" a)")"
 sticks=
 for fs in exfat vfat; do
   mkdir "$dir/$fs"; truncate -s 64M "$dir/$fs.img"; "mkfs.$fs" "$dir/$fs.img" >/dev/null
-  if ! why=$(mount_ "$fs" "uid=$(id -u)" 2>&1); then
+  # As a desktop mounts a stick: the person's own, and FAT's names in UTF-8.
+  options="uid=$(id -u)"; [ $fs = vfat ] && options+=,utf8
+  if ! why=$(mount_ "$fs" "$options" 2>&1); then
     echo "UNJUDGED fs-volumes.$fs.unavailable: this runner does not mount it: $why"; continue
   fi
   sticks+=${sticks:+:}/v/$fs
@@ -92,16 +99,55 @@ hang=$!
 for _ in $(seq 50); do ! grep -q " $dir/hangs " /proc/mounts || break; sleep 0.1; done
 check hangs.mounted "$(grep -q " $dir/hangs " /proc/mounts && echo yes || echo no)" "a mount that does not answer"
 
+# The unit suite's test program, in the folder it was built in.
+program='for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
+  if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" "$@"; fi
+done; echo "no test program of kit-core"; exit 1'
+
 # Every file operation's own checks, and that of a new name chosen in a dialog, with btrfs (a person's
 # home) and then ext4 as the temporary folder they work in.
 for fs in btrfs ext4; do
-  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" bash -c '
-    for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
-      if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: file_requests::choice::tests::on_any_disk --nocapture; fi
-    done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount)|^a new name in|skipped" <<<"$out" || true
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" \
+    bash -c "$program" test fs:: file_requests::choice::tests::on_any_disk --nocapture 2>&1) && ok=yes || ok=no
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount)|^held [0-9]|^a new name in|skipped" <<<"$out" || true
   [ $ok = yes ] || { grep -A3 'panicked at' <<<"$out" || true; tail -60 <<<"$out"; }
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+done
+# Holds on a volume that is unmounted, mounted again and read only. The check mounts it itself, in a
+# container that may: a mount made out here is one of the container's own too, which this one's
+# unmount would not find busy.
+own=
+for fs in vfat exfat; do
+  mkdir "$dir/own-$fs"; truncate -s 64M "$dir/own-$fs.img"; "mkfs.$fs" "$dir/own-$fs.img" >/dev/null
+  own+=${own:+:}/v/own-$fs.img=/v/own-$fs
+done
+out=$(docker run --rm --privileged --network none -u 0 -v /dev:/dev -v "$repo:/src" -v "$dir:/v" -w /v "$image" \
+  env KIT_FS_OWN="$own" bash -c "$program" test fs::held::tests::a_volume_of_its_own --exact --nocapture 2>&1) && ok=yes || ok=no
+grep -E "^on a mount" <<<"$out" || true
+[ $ok = yes ] || tail -40 <<<"$out"
+check holds.own-volume "$([ $ok = yes ] && [ "$(grep -c '^on a mount' <<<"$out")" = 6 ] && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+
+# A disk pulled out while a copy writes to it: a device in front of the image that from then on
+# answers every read and write with an error.
+for fs in vfat exfat; do
+  mkdir -p "$dir/pull" "$dir/word"; rm -f "$dir/word/now" "$dir/word/done"
+  truncate -s 128M "$dir/pull-$fs.img"; "mkfs.$fs" "$dir/pull-$fs.img" >/dev/null
+  loop=$(sudo losetup --find --show "$dir/pull-$fs.img"); sectors=$(sudo blockdev --getsz "$loop")
+  sudo dmsetup create kit-pull --table "0 $sectors linear $loop 0"
+  sudo mount -o "uid=$(id -u)" /dev/mapper/kit-pull "$dir/pull"
+  ( until [ -e "$dir/word/now" ]; do sleep 0.1; done
+    sudo dmsetup suspend --noflush --nolockfs kit-pull
+    sudo dmsetup load kit-pull --table "0 $sectors error"
+    sudo dmsetup resume kit-pull
+    touch "$dir/word/done" ) &
+  puller=$!
+  out=$(inside env TMPDIR=/v/ext4 KIT_FS_PULLED=/v/pull KIT_FS_PULL=/v/word \
+    bash -c "$program" test fs::copy::tests::a_disk_pulled_out_while_it_is_written --exact --nocapture 2>&1) && ok=yes || ok=no
+  grep -E "^on a disk pulled out" <<<"$out" || true
+  [ $ok = yes ] || tail -40 <<<"$out"
+  check "$fs.pulled-out" "$([ $ok = yes ] && grep -q '^on a disk pulled out' <<<"$out" && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+  kill "$puller" 2>/dev/null || true; puller=
+  unmount pull; sudo dmsetup remove kit-pull; sudo losetup -d "$loop"; loop=
 done
 echo "fs-volumes.sh: $((SECONDS - t0)) s, $failed failed"
 exit "$failed"

@@ -14,8 +14,9 @@ export type RenameResult =
   | { readonly kind: "missing" }
   /** This file system cannot promise a rename that does not replace, as an SMB share cannot. */
   | { readonly kind: "unsupported" }
-  /** The present (`from`) or the new (`to`) name is not one entry's name: refused before any call. */
-  | { readonly kind: "invalidName"; readonly name: "from" | "to" }
+  /** The present (`from`) or the new (`to`) name is not one entry's name: refused before any call.
+   *  With `reason`, the name is one that the disk does not take. */
+  | { readonly kind: "invalidName"; readonly name: "from" | "to"; readonly reason?: "fileSystem" }
   /** The system refused for another reason: its code, such as `EACCES`, `EROFS` or `ENAMETOOLONG`. */
   | { readonly kind: "failed"; readonly code: string };
 
@@ -47,7 +48,7 @@ export async function renameWithoutReplacing(directory: OpenDirectory, from: Ent
   const answer = await host.renameWithoutReplacing(fd, fromBytes, toBytes);
   switch (answer.kind) {
     case "invalidName":
-      return { kind: answer.kind, name: answer.name };
+      return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };
     case "failed":
       return { kind: answer.kind, code: getSystemErrorName(-answer.errno) };
     default:
