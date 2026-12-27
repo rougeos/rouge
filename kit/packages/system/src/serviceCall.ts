@@ -14,7 +14,11 @@
 //
 // Node's connect does not wait: a service whose queue is full refuses it (EAGAIN), so it is tried
 // again for a moment. Node's socket module is taken at the first call.
+//
+// A call that takes a password (`passwords`) is written and sent by the framework's native part, which
+// alone has the text (D248). It gives the connection, and from there on all is the same.
 import type { Socket } from "node:net";
+import type { PasswordCalls } from "@rouge-kit/react/password-call";
 
 /** Where a service listens, as its page says. */
 export type ServiceSocket =
@@ -40,8 +44,14 @@ export interface ServiceMethod<P extends object, R> {
   /** The answer's parameters as `R`. It throws at what is not one, and passes over a field it
    *  does not know: a service may say more than it used to. */
   readonly read: (parameters: unknown) => R;
-  /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). */
-  readonly timeoutMs?: number;
+  /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). `none`: as long
+   *  as the connection stands, for a service that always says how a call ended. */
+  readonly timeoutMs?: number | "none";
+  /** Some of its parameters are passwords, each given as the `Password` of its field: `passwordCalls`, of
+   *  `@rouge-kit/react/password-call`, which sends it. It is on the native part's list of such calls
+   *  (crates/core/src/password_calls.rs), which says where it goes. Once it is done their fields are empty.
+   *  With `callService` only. */
+  readonly passwords?: PasswordCalls;
   /** It answers each time something changes, which may be never: followed, only its first answer is
    *  waited for. A source reads it (serviceSource.ts). */
   readonly isSubscription?: boolean;
@@ -60,8 +70,10 @@ export type ServiceResult<R> =
 /** Nothing reached the service. `noService`: there is none here, or this app cannot see it, as in a
  *  sandbox. `notAllowed`: the system does not let this app open the socket. `busy`: its queue
  *  stayed full. `tooLong`: the call is longer than a service takes. `noConnection`: the socket could
- *  not be used, or the service closed it before it had taken the call, and said nothing. */
-export type NotSentReason = "noService" | "notAllowed" | "busy" | "tooLong" | "noConnection" | "stopped";
+ *  not be used, or the service closed it before it had taken the call, and said nothing. `noPassword`:
+ *  the field of a password was empty, or gone. `notSame`: it did not hold the same as the one that
+ *  repeats it. */
+export type NotSentReason = "noService" | "notAllowed" | "busy" | "tooLong" | "noConnection" | "stopped" | "noPassword" | "notSame";
 
 /** The call was sent, and its end was not seen. `closed`: the service ended, was full, or would not
  *  say why. `unreadable`: what came is not an answer this app knows. */
@@ -86,7 +98,11 @@ const SILENCE_MS = 30_000;
 const FULL_MS = 1000;
 const FULL_PAUSE_MS = 50;
 
-/** Asks once and waits for the one answer. It rejects never. */
+/** Asks once and waits for the one answer. It rejects never, but at a password that is not given as the
+ *  call takes it: a mistake in the app's code.
+ *
+ *  The call belongs to whoever makes it, and to no component: with its page closed it goes on, and only
+ *  `signal` stops the wait. */
 export function callService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: CallOptions = {}): Promise<ServiceResult<R>> {
   return ask(method, parameters, options.signal, undefined);
 }
@@ -131,15 +147,16 @@ async function ask<P extends object, R>(
 function exchange<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
 ): Promise<ServiceResult<R>> {
-  const { service, read, maxBytes = MAX_ANSWER_BYTES } = method;
+  const { service, read, passwords, maxBytes = MAX_ANSWER_BYTES } = method;
   const timeoutMs = method.timeoutMs ?? (onProgress ? SILENCE_MS : CALL_MS);
   const path = socketPath(service.socket);
-  const call = Buffer.from(JSON.stringify({ method: `${service.interface}.${method.method}`, parameters, ...(onProgress && { more: true }) }) + "\0");
+  const name = `${service.interface}.${method.method}`;
+  const call = Buffer.from(passwords ? "" : JSON.stringify({ method: name, parameters, ...(onProgress && { more: true }) }) + "\0");
   if (call.length - 1 > MAX_CALL_BYTES) return Promise.resolve({ kind: "notSent", reason: "tooLong" });
   if (signal?.aborted) return Promise.resolve({ kind: "notSent", reason: "stopped" });
   if (path === undefined) return Promise.resolve({ kind: "notSent", reason: "noService" });
 
-  const { createConnection } = process.getBuiltinModule("node:net");
+  const { Socket, createConnection } = process.getBuiltinModule("node:net");
   return new Promise((resolve, reject) => {
     const started = performance.now();
     let socket: Socket | undefined;
@@ -158,11 +175,16 @@ function exchange<P extends object, R>(
       socket?.destroy();
       settle();
     };
-    const finish = (result: ServiceResult<R>) => end(() => resolve(result));
+    const finish = (result: ServiceResult<R>) => end(() => {
+      if (result.kind === "done") passwords?.clear(parameters);
+      resolve(result);
+    });
     // Without an answer, a call that was never taken is not one that may have been acted on.
     const lose = (reason: UnknownReason) => finish(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason });
     const stop = () => (isSent ? lose("stopped") : finish({ kind: "notSent", reason: "stopped" }));
-    const wait = setTimeout(() => (isSent ? lose("timeout") : finish({ kind: "notSent", reason: "busy" })), timeoutMs);
+    const wait = timeoutMs === "none"
+      ? undefined
+      : setTimeout(() => (isSent ? lose("timeout") : finish({ kind: "notSent", reason: "busy" })), timeoutMs);
     signal?.addEventListener("abort", stop);
 
     const take = (message: Buffer) => {
@@ -183,7 +205,7 @@ function exchange<P extends object, R>(
       }
       if (isLast) return finish({ kind: "done", value });
       if (method.isSubscription) clearTimeout(wait);
-      else wait.refresh();
+      else wait?.refresh();
       try {
         onProgress?.(value);
       } catch (error) {
@@ -231,6 +253,33 @@ function exchange<P extends object, R>(
       lose("closed");
     };
 
+    /** A service whose queue is full (EAGAIN) is asked again in a moment; else why there is no connection. */
+    const refused = (code: string | undefined, again: () => void) => {
+      if (code !== "EAGAIN" || performance.now() - started >= FULL_MS) {
+        return finish({ kind: "notSent", reason: notSentReason(code) });
+      }
+      if (!isOver) retry = setTimeout(again, FULL_PAUSE_MS);
+    };
+
+    const connectWithPasswords = (calls: PasswordCalls) => {
+      // From here on it may go out: whoever stops waiting now does not know.
+      isSent = true;
+      calls.send(name, parameters).then(({ connection, isTaken, reason, errno }) => {
+        if (connection === undefined) {
+          isSent = false;
+          if (reason !== "noConnection") return finish({ kind: "notSent", reason: reason ?? "noConnection" });
+          return refused(errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined, () => connectWithPasswords(calls));
+        }
+        const s = new Socket({ fd: connection });
+        if (isOver) return s.destroy();
+        socket = s;
+        isUntaken = !isTaken;
+        s.on("data", onData);
+        s.on("error", () => lose("closed"));
+        s.on("close", () => lose("closed"));
+      }).catch((error: unknown) => end(() => reject(error)));
+    };
+
     const connect = () => {
       const s = createConnection(path);
       socket = s;
@@ -243,16 +292,13 @@ function exchange<P extends object, R>(
       s.on("data", onData);
       s.on("error", (error: NodeJS.ErrnoException) => {
         if (isSent) return lose("closed");
-        if (error.code === "EAGAIN" && !isOver && performance.now() - started < FULL_MS) {
-          retry = setTimeout(connect, FULL_PAUSE_MS);
-          return;
-        }
-        finish({ kind: "notSent", reason: notSentReason(error.code) });
+        refused(error.code, connect);
       });
       s.on("close", () => {
         if (isSent) lose("closed");
       });
     };
-    connect();
+    if (passwords) connectWithPasswords(passwords);
+    else connect();
   });
 }

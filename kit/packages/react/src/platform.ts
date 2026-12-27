@@ -117,6 +117,20 @@ export interface HeldPixels {
   release(): void;
 }
 
+/** What came of a call that takes passwords (`@rouge-kit/react/password-call`): a connection, or why there
+ *  is none. */
+export interface PasswordCallAnswer {
+  /** Open, with the call sent: the caller's to read and to close. */
+  readonly connection?: number;
+  /** The service has the whole call. */
+  readonly isTaken?: boolean;
+  /** `noPassword`: a field is empty or gone. `notSame`: it does not hold the same as the one that
+   *  repeats it. */
+  readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";
+  /** Of `noConnection`: the system's own number, positive. */
+  readonly errno?: number;
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -309,6 +323,9 @@ export interface NativeHost {
     | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
+  /** Sends a call of the system's services that takes passwords, with what the fields of `keys` hold; `others`
+   *  is a JSON object (D248; absent from older modules). */
+  callWithPasswords?(method: string, others: string, keys: Readonly<Record<string, number>>): Promise<PasswordCallAnswer>;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;

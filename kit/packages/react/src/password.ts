@@ -18,6 +18,8 @@ interface State {
   isEmpty: boolean;
   isSame: boolean;
   field: PasswordField | undefined;
+  /** The fields of the passwords that repeat this one. */
+  readonly repetitions: Set<PasswordField>;
   onExpire: (() => void) | undefined;
   readonly listeners: Set<() => void>;
 }
@@ -31,7 +33,7 @@ const stateOf = (password: Password) => states.get(password)!;
 /** A password as the app has it: `usePassword`. */
 export class Password {
   constructor(repeats?: Password) {
-    states.set(this, { key: ++lastKey, repeats, isEmpty: true, isSame: false, field: undefined, onExpire: undefined, listeners: new Set() });
+    states.set(this, { key: ++lastKey, repeats, isEmpty: true, isSame: false, field: undefined, repetitions: new Set(), onExpire: undefined, listeners: new Set() });
   }
 
   /** Nothing is typed in its field. Read now, not as of the last render. */
@@ -89,6 +91,9 @@ export function setPasswordField(field: PasswordField): void {
   const state = stateOf(field.password);
   const before = state.field;
   state.field = field;
+  if (state.repeats) {
+    stateOf(state.repeats).repetitions.add(field);
+  }
   setTold(field.password, true, false);
   if (before && process.env.NODE_ENV !== "production") {
     // It may leave in the commit that brings this one, which is no mistake.
@@ -101,6 +106,9 @@ export function setPasswordField(field: PasswordField): void {
 /** Its field left, with what was typed in it, unless another has taken its place already. */
 export function leavePasswordField(field: PasswordField): void {
   const state = stateOf(field.password);
+  if (state.repeats) {
+    stateOf(state.repeats).repetitions.delete(field);
+  }
   if (state.field === field) {
     state.field = undefined;
     setTold(field.password, true, false);
@@ -116,6 +124,21 @@ export function hearPassword(field: PasswordField, told: { readonly empty: boole
   setTold(field.password, told.empty, told.same);
   if (told.expired) {
     state.onExpire?.();
+  }
+}
+
+// ------------------------------------------------------------------ for a call (passwordCall.ts)
+
+/** The native part's name for a password. */
+export function keyOf(password: Password): number {
+  return stateOf(password).key;
+}
+
+/** Empties its field, and those that repeat it. */
+export function clearWithRepetitions(password: Password): void {
+  password.clear();
+  for (const field of stateOf(password).repetitions) {
+    field.clear();
   }
 }
 
