@@ -3251,15 +3251,55 @@ def part_c():
 # --- Part C under D155 (spec 31; spec 26 section 10) -------------------------
 
 META_ROUNDS = 3
-KLOG_BAD = re.compile(r"critical space allocation|I/O error|BTRFS (error|critical)|forced readonly|Transaction aborted|"
-                      r"loop[0-9]+.*(error|fail)|blk_update_request|Buffer I/O", re.I)
+KLOG_BAD = re.compile(r"critical space allocation|I/O error|BTRFS:? (error|critical)|forced readonly|"
+                      r"Transaction aborted|loop[0-9]+.*(error|fail)|blk_update_request|Buffer I/O", re.I)
+KLOG_MARK = "ag-klog-mark"
+
+
+def kernel_lines(t):
+    """The kernel's lines since `t` (a time of day, less a second), from
+    /dev/kmsg itself. The journal is no source for them here: it stores
+    nothing while the partition is full, which is when these checks look."""
+    floor = t - (time.time() - time.monotonic()) - 1
+    fd = os.open("/dev/kmsg", os.O_RDONLY | os.O_NONBLOCK)
+    out, first = [], True
+    try:
+        while True:
+            try:
+                rec = os.read(fd, 8192)
+            except BlockingIOError:
+                return out
+            except BrokenPipeError:
+                continue
+            head, _, rest = rec.decode("utf-8", "replace").partition(";")
+            at = int(head.split(",")[2]) / 1e6
+            # The oldest record the buffer holds is already past the floor:
+            # what was said before it is gone, and nothing can be told.
+            if first and at > floor:
+                out.append("BTRFS error: the kernel's log no longer reaches back to the start of this check")
+            first = False
+            if at >= floor:
+                out.append(rest.split("\n", 1)[0])
+    finally:
+        os.close(fd)
 
 
 def klog_since(t):
     """Kernel lines since `t` that mean a loop or btrfs error."""
-    r = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager", f"--since=@{int(t)}"],
-                       capture_output=True, text=True)
-    return [l for l in r.stdout.splitlines() if KLOG_BAD.search(l)][:20]
+    return [l for l in kernel_lines(t) if KLOG_BAD.search(l) and KLOG_MARK not in l][:20]
+
+
+def klog_sees(ctx):
+    """A line of our own, written to the kernel's log now and read back the
+    way the checks read it: without this, "no kernel error" proves nothing."""
+    mark = f"{KLOG_MARK} {random.getrandbits(32):08x}"
+    t = time.time()
+    with open("/dev/kmsg", "w") as f:
+        f.write(mark + "\n")
+    seen = any(mark in l for l in kernel_lines(t))
+    if not seen:
+        event("fail-d155-kernel-log-unread", ctx=ctx)
+    return seen
 
 
 def syncfs(path):
@@ -3417,6 +3457,7 @@ def part_c_space(meta_rounds):
     rule_holds("C-full")
     res["fill"] = fill(fillp)
     res["meta"] = fill_meta(f"{fillp}/meta", 300)
+    res["kernel_log_read"] = klog_sees("C-full")
     w = write_until_full("/home/c1/user/c-big", 64 << 10)
     res["write"] = w
     if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
@@ -3580,6 +3621,9 @@ def part_c_space(meta_rounds):
         bad = d["churn"].get("failed") or d["syncfs"] != 0 or d["read_only"] or d["kernel"]
         res["rounds"] += 1
         if bad:
+            # What the kernel said, all of it: the lines above are only the
+            # ones that count.
+            d["kernel_all"] = kernel_lines(t0)[-80:]
             res["failed_rounds"] += 1
             event("fail-d155-meta-round", ctx=f"C-meta-{i + 1}", detail=d)
         res["details"].append(d)

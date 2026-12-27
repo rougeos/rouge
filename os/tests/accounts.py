@@ -946,7 +946,8 @@ def part_c_ended(cr):
     large write into a full partition stopped at write() with ENOSPC, with
     fsync and syncfs succeeding; every sign-out said `closed`; every file
     accepted was there at the next sign-in; the second user got back what
-    the first gave; the metadata rounds all ran; no kernel error. (Each
+    the first gave; the metadata rounds all ran; no kernel error, in a
+    kernel log that was seen to be readable with the partition full. (Each
     failure is also an event of its own; this catches a case that did not
     run at all.)"""
     p, two, snap, meta = (cr.get(k) or {} for k in ("partition", "two", "snapshot", "meta"))
@@ -956,7 +957,8 @@ def part_c_ended(cr):
             and all(two.get(k) is True for k in ("kept_c1_c-two", "kept_c2_c-two", "kept_c2_c-two-more", "kept_c2_c-two-last"))
             and clean(snap.get("write")) and snap.get("kept") is True and snap.get("kept_in_snapshot") is True
             and meta.get("rounds") == COUNTS["C_meta"] and meta.get("failed_rounds") == 0
-            and not any(x.get("kernel") for x in (p, two, snap)))
+            and not any(x.get("kernel") for x in (p, two, snap))
+            and p.get("kernel_log_read") is True)
 
 
 def part_cde():
