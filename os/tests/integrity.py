@@ -5672,7 +5672,7 @@ def t_play():
     crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
             "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
             "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
-            "one of com.rougeos.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
+            "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
@@ -6260,12 +6260,18 @@ def t_play():
                     seen_p = places.setdefault(w["app_id"], [])
                     if not seen_p or seen_p[-1] != p:
                         seen_p.append(p)
+        # A window is in once it has its picture: it is listed before that,
+        # with no place yet, and one whose app ends there never gets one.
+        opened = {"tasks": lambda w: w.get("app_id") == "com.rougeos.Tasks" and w.get("mapped"),
+                  "demo": lambda w: w.get("app_id") == "com.rougeos.Demo" and w.get("mapped")}
         end = time.time() + 120
-        while time.time() < end and len(places) < 2:
-            note_places(windows())
+        while time.time() < end:
+            cur = windows()
+            note_places(cur)
+            if all(any(t(w) for w in cur) for t in opened.values()):
+                break
             time.sleep(0.5)
-        found, ws = wait_windows({"tasks": lambda w: w.get("app_id") == "com.rougeos.Tasks",
-                                  "demo": lambda w: w.get("app_id") == "com.rougeos.Demo"})
+        found, ws = wait_windows(opened)
         _, ds = v.run(f"{mgr} systemctl --user show -P ActiveState -P Result rouge-dev-apps.service | tr '\\n' ' '")
         checks["Tasks and the demo open by themselves"] = (
             found["tasks"] and found["demo"] and unit_ok("com.rougeos.Tasks") and unit_ok("com.rougeos.Demo")
