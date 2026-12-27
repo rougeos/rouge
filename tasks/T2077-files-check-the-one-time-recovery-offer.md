@@ -1,11 +1,11 @@
 ---
 id: T2077
 title: Files — Check the one-time recovery offer with two saved windows
-status: in-progress
+status: done
 owner: apps-crash-recovery
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:02Z
+updated: 2026-12-27T14:03Z
 parent: T1678
 ---
 
@@ -49,3 +49,10 @@ Use controlled evidence while Kit investigates. Keep this a private check of beh
 - 2026-12-27T14:01Z Two further runs matched exactly. Use python3 -B build/t2077/replay --kit for the 11 new cases. The default replay keeps the original 20.
   - The additional checks use simulated Kit calls and actual Files controllers with SQLite. Host reporting, launch delivery and the installed app still need verification after T2075 lands.
 - 2026-12-27T14:02Z My replay against the four simulated Kit calls reproduced all 11 cases. A delayed clear preserved the newer report. On a partial restore, record the current run against the original key and placement. Check the separate desktop Restore path against a refused Close.
+- 2026-12-27T14:03Z done
+
+## Result
+
+The original 20 checks and 11 with the proposed Kit calls passed with generated data. My replays reproduced both. The trial uses the real Files window controllers and SQLite. See 516c714cb.
+
+A separate record of open windows excludes a closed window whose deletion failed. Record the new run on a partial restore. Check the independent desktop Restore path too. T1678 still needs real Kit T2075 evidence and an installed check.

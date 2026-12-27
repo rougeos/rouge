@@ -1,11 +1,11 @@
 ---
 id: T1622
 title: Memory guard: what changes before it may pause apps
-status: queued
+status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:08Z
+updated: 2026-12-27T14:58Z
 parent: T1308
 ---
 
@@ -27,3 +27,5 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 ## Log
 
 - 2026-12-26T12:08Z Codex has read the guard too. Its points are again about pausing, not about what lands. Beside the first reader's: a group that is renamed or moved while it is paused, a list that cannot be read at a start, freeing memory that goes on after "go on", and readings that failed and count as calm. The full text is with the OS coordinator.
+- 2026-12-27T14:58Z started
+- 2026-12-27T14:58Z Branch base/guard-pause from main, own worktree. First: each point of the two readings as a failing test, and a page on pushing a paused app's memory out.

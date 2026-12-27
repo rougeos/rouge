@@ -20,7 +20,7 @@ made again each frame, the frames drawn while the window is dragged, and the
 memory the blur holds (the control socket's `material`), and the choice
 pixman's rule made for a move (`auto_choice`).
 
-Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
+Usage (from desktop/compositor, after `cargo build --profile checked --features test-hooks --bins --examples`):
 
     python3 -I test/material-look.py --out DIR [--renderer gles,pixman] [--scale 1,2,1.5] [--print]
     python3 -I test/material-look.py --out DIR --match SNAPSHOTS [--renderer gles,pixman]

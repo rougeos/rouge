@@ -10,10 +10,12 @@
                   43 name="Close" states=8,24,25,30 ifaces=Accessible,Action,Component
                   43 name="Minimize" states=8,24,25,30 ifaces=Accessible,Component
                   43 name="Zoom" states=8,24,25,30 ifaces=Accessible,Component
-                39 name="" states=8,24,30 ifaces=Accessible,Component
-                29 name="Window" states=8,24,25,30 ifaces=Accessible,Component
-                39 name="" states=8,24,30 ifaces=Accessible,Component
-                39 name="" states=8,24,30 ifaces=Accessible,Component
+                39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                    29 name="Window" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
               39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             23 name="Stays" states=8,24,25,30 ifaces=Accessible,Collection,Component
@@ -22,10 +24,12 @@
                   43 name="Close" states=25,30 ifaces=Accessible,Component
                   43 name="Minimize" states=25,30 ifaces=Accessible,Component
                   43 name="Zoom" states=8,24,25,30 ifaces=Accessible,Action,Component
-                39 name="" states=8,24,30 ifaces=Accessible,Component
-                29 name="Stays" states=8,24,25,30 ifaces=Accessible,Component
-                39 name="" states=8,24,30 ifaces=Accessible,Component
-                39 name="" states=8,24,30 ifaces=Accessible,Component
+                39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                    29 name="Stays" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
               39 name="" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           43 name="Press Me" states=8,11,24,25,30 ifaces=Accessible,Action,Component

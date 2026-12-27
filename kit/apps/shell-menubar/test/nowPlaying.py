@@ -8,9 +8,13 @@ The bar as it ships (apps/shell), its system helper on a private session bus wit
 - the pointer over the item brings the panel out, and its leaving takes it back; the panel's button
   reaches the player;
 - the feed's media keys reach the player;
-- a volume change while the panel is out shows in the panel's own place, and the panel is back after.
+- a volume change while the panel is out shows in the panel's own place, and the panel is back after;
+- the level's bars move with what the output plays, over the helper and a stand-in recording tool: a
+  low tone moves the low bar, a high one the high bar, silence none, and data that stops leaves dots;
+- the recording tool runs only while the bars can be seen to move: not with no player, paused, muted,
+  locked, with the panel out, or with motion reduced, when the bars are the still ones.
 
-The level beside the song, which nothing tells the running bar yet, over test/app/level.tsx: the
+The level's look, over test/app/level.tsx: the
 bar around a camera housing is exactly as tall as the housing, with the level after it; on the plain
 bar the level is after the title; its bars are as tall as their numbers, and dots while paused; and
 with another song the item, the artist and the level move to their places over several frames (T338).
@@ -93,9 +97,41 @@ def player_checks():
     power = m.power_supply(os.path.join(state, "power"), {"AC": {"type": "Mains", "online": "1"}})
     sound = m.sound_state()
     image = m.image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
+    home = os.path.join(state, "home")
+    os.makedirs(os.path.join(home, "config", "desktop"))
     ours, theirs = socket.socketpair()
-    m.send(ours, {"feed": 1})
-    bar = m.start_bar(theirs.fileno(), "UTC", 21, power, sound, image)
+    # A state line after the version, as the compositor's: until one has come the screen is taken
+    # as locked.
+    m.send(ours, {"feed": 1}, {"focus": None})
+
+    def plays(mode):
+        """What the stand-in recording tool records from now on."""
+        with open(os.path.join(sound, "record.new"), "w") as f:
+            f.write(mode + "\n")
+        os.replace(os.path.join(sound, "record.new"), os.path.join(sound, "record"))
+
+    def is_recording():
+        path = os.path.join(sound, "record.pid")
+        if not os.path.exists(path):
+            return False
+        try:
+            with open(f"/proc/{int(open(path).read())}/stat") as f:
+                return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except (OSError, ValueError):
+            return False
+
+    def records(want):
+        return wait(is_recording, lambda r: r == want, 5) == want
+
+    plays("silence")
+    # The bar's home is its own (the appearance file), but its caches stay the session's: the checks
+    # after this one (width_check) read frames, and count on what this bar's first draws compiled.
+    was = dict(os.environ)
+    os.environ.setdefault("XDG_CACHE_HOME", os.path.join(os.environ["HOME"], ".cache"))
+    os.environ["KIT_WATCH_DRAWN"] = "bar-now-playing-level"
+    bar = m.start_bar(theirs.fileno(), "UTC", 21, power, sound, image, home)
+    os.environ.clear()
+    os.environ.update(was)
     theirs.close()
     player = None
     item = "bar-now-playing-item"
@@ -106,6 +142,8 @@ def player_checks():
         shown_surface(bar)
         time.sleep(2.0)
         check("nowPlaying.none-without-player", label() is None, {"item": label()})
+        check("nowPlaying.records-nothing-without-player", not os.path.exists(os.path.join(sound, "record.starts")),
+              {"starts": os.path.exists(os.path.join(sound, "record.starts"))})
 
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         playing = wait(label, lambda l: l == "Now Playing: Salt, Nord")
@@ -170,8 +208,82 @@ def player_checks():
             heard.append([key, method, player.calls(method)])
         check("nowPlaying.media-keys", all(got == [method] for _, method, got in heard), {"key, wanted, called": heard})
 
+        # The level beside the song.
+        dots, still = [3, 3, 3, 3], [7, 12, 9, 6]
+        # (The play key above paused it.)
+        player.tell(status="Playing")
+        # Where the level comes to rest: the item is still moving when the song has just come back.
+        time.sleep(0.3)
+        rest = wait(lambda: bar.inspect.drawn("bar-now-playing-level", surface="menu-bar"),
+                    lambda d: d is not None and not d.get("moving"), 5)
+        x = round(rest["bounds"][0])
+
+        def bars(want):
+            got = wait(lambda: heights(x), lambda g: all(abs(a - b) <= 1 for a, b in zip(g, want)), 5)
+            return all(abs(a - b) <= 1 for a, b in zip(got, want)), got
+
+        for name, mode, want in (("low-tone-moves-the-low-bar", "tone 80 0.5", [14, 3, 3, 3]),
+                                 ("high-tone-moves-the-high-bar", "tone 6000 0.5", [3, 3, 3, 14]),
+                                 ("silence-moves-none", "silence", dots)):
+            plays(mode)
+            is_seen, got = bars(want)
+            check(f"nowPlaying.{name}", records(True) and is_seen, {"rows lit": got, "wanted": want, "recording": is_recording()})
+        plays("tone 80 0.5")
+        moved, _ = bars([14, 3, 3, 3])
+        plays("stop")
+        is_seen, got = bars(dots)
+        check("nowPlaying.dots-when-the-numbers-stop", moved and is_seen, {"moved before": moved, "rows lit": got})
+        def frames(seconds):
+            """The frames the app drew in `seconds`."""
+            bar.inspect.call("lists", record=True)
+            time.sleep(seconds)
+            return len(bar.inspect.call("lists", record=False).get("drawn") or [])
+
+        # What the bars cost: a frame for a reading at most, nothing drawn in between, and nothing at
+        # all once paused. The most, 110, is 4 s of the helper's most (25 readings a second, so 100)
+        # and 10 to spare; a spring between readings draws every screen frame, some 240.
+        plays("music")
+        time.sleep(1.5)
+        drawn_playing = frames(4.0)
+        check("nowPlaying.draws-no-more-than-it-is-told", 20 <= drawn_playing <= 4 * 25 + 10,
+              {"frames in 4 s": drawn_playing, "most": 4 * 25 + 10})
+        player.tell(status="Paused")
+        time.sleep(1.5)
+        drawn_paused = frames(3.0)
+        # (One frame may be the clock's minute.)
+        check("nowPlaying.draws-nothing-when-paused", drawn_paused <= 1, {"frames in 3 s": drawn_paused})
+        player.tell(status="Playing")
+        plays("tone 80 0.5")
+
+        def lets_go(name, begin, end, want):
+            """`begin` has the tool ended and the bars at `want`; `end` has it record again."""
+            was = records(True)
+            begin()
+            let_go = records(False)
+            is_seen, got = (True, None) if want is None else bars(want)
+            end()
+            back = records(True)
+            check(f"nowPlaying.{name}", was and let_go and is_seen and back,
+                  {"recording before": was, "let go": let_go, "rows lit": got, "wanted": want, "recording after": back})
+
+        lets_go("rests-while-paused", lambda: player.tell(status="Paused"), lambda: player.tell(status="Playing"), dots)
+        lets_go("rests-while-muted", lambda: m.sound_control(sound, "mute 1"), lambda: m.sound_control(sound, "mute 0"), dots)
+        # The bar is drawn here all the same: the lock that covers it is the compositor's.
+        lets_go("rests-while-locked", lambda: m.send(ours, {"focus": None, "locked": True}),
+                lambda: m.send(ours, {"focus": None, "locked": False}), still)
+
+        def appearance(value):
+            path = os.path.join(home, "config", "desktop", "appearance.json")
+            with open(path + ".new", "w") as f:
+                json.dump(value, f)
+            os.replace(path + ".new", path)
+
+        lets_go("still-with-motion-reduced", lambda: appearance({"isMotionReduced": True}), lambda: appearance({}), still)
+        lets_go("rests-while-the-panel-is-out", panel_out, lambda: pointer("move", *away), None)
+
         player.stop()
         player = None
+        check("nowPlaying.records-nothing-once-its-player-is-gone", records(False), {"recording": is_recording()})
         gone = wait(label, lambda l: l is None)
         check("nowPlaying.gone-with-its-player", gone is None, {"item": gone})
     except Exception as e:
