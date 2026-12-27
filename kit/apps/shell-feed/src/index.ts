@@ -35,7 +35,9 @@
 //   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
 //   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
 //   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
-//   says `"locked"`: whether the screen is locked (T1781).
+//   says `"locked"`: whether the screen is locked (T1781). And
+//   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
+//   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
 //   if they were not stopped, and `"awakeUntil"` while the person's own hour runs, in milliseconds
@@ -92,6 +94,12 @@ export interface DesktopArea {
   readonly why: string | undefined;
 }
 
+/** The desktops of the bar's screen, from left to right, each by its number, and the one shown. */
+export interface DesktopRow {
+  readonly all: readonly number[];
+  readonly inSight: number;
+}
+
 /** What became of it, or that its key found none ready. */
 export type LauncherEvent = LauncherState | "wanted";
 
@@ -127,6 +135,8 @@ const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
 let area: DesktopArea | undefined;
+const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
+let desktops: DesktopRow | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
@@ -183,6 +193,21 @@ function publishArea(next: DesktopArea | undefined): void {
   }
   area = next;
   areaListeners.forEach((listener) => listener(next));
+}
+
+function publishDesktops(next: DesktopRow | undefined): void {
+  if (next?.inSight === desktops?.inSight && next?.all.join() === desktops?.all.join()) {
+    return;
+  }
+  desktops = next;
+  desktopListeners.forEach((listener) => listener(next));
+}
+
+/** The desktops a line names, or undefined for one that is not understood. */
+function desktopsOf(value: unknown): DesktopRow | undefined {
+  const { all, inSight } = (value !== null && typeof value === "object" ? value : {}) as { all?: unknown; inSight?: unknown };
+  const isRow = Array.isArray(all) && all.every((n) => typeof n === "number") && typeof inSight === "number" && all.includes(inSight);
+  return isRow ? { all, inSight } : undefined;
 }
 
 function publishAwake(next: Awake | undefined): void {
@@ -290,6 +315,9 @@ function openFeed(): void {
     if ("area" in message) {
       publishArea(areaOf(message.area));
     }
+    if ("desktops" in message) {
+      publishDesktops(desktopsOf(message.desktops));
+    }
     if (message.launcher === "wanted") {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
@@ -312,6 +340,7 @@ function openFeed(): void {
     publishFocus(undefined);
     publishCapsLock(undefined);
     publishArea(undefined);
+    publishDesktops(undefined);
     publishAwake(undefined);
     publishAppsToStart([]);
   });
@@ -402,6 +431,14 @@ export function watchDesktopArea(listener: (area: DesktopArea | undefined) => vo
   return { now: area, stop: () => areaListeners.delete(listener) };
 }
 
+/** The desktops of the bar's screen (undefined: the compositor has one and no more), and each change
+ *  of them; returns the way to stop. */
+export function watchDesktops(listener: (row: DesktopRow | undefined) => void): { readonly now: DesktopRow | undefined; readonly stop: () => void } {
+  openFeed();
+  desktopListeners.add(listener);
+  return { now: desktops, stop: () => desktopListeners.delete(listener) };
+}
+
 /** Whether the screen is locked (undefined: not said yet), and each change of it; returns the way
  *  to stop. Without a feed there is no lock. */
 export function watchLocked(listener: (isLocked: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
@@ -452,7 +489,7 @@ function sayOfArea(line: object): void {
   try {
     writeSync(fd, `${JSON.stringify(line)}\n`);
   } catch (e) {
-    log(`[shell-feed] the compositor could not be told of the desktop's edge: ${(e as Error).message}`);
+    log(`[shell-feed] the compositor could not be told of the desktop: ${(e as Error).message}`);
   }
 }
 
@@ -460,6 +497,14 @@ function sayOfArea(line: object): void {
  *  comes to `watchDesktopArea`. */
 export function askForDesktopEdge(end: number | undefined): void {
   sayOfArea(end === undefined ? { area: "back" } : { area: "in", end });
+}
+
+/** Asks for a desktop of the row that the compositor told, by its number. What is shown comes to
+ *  `watchDesktops`. */
+export function askForDesktop(desktop: number): void {
+  if (desktops !== undefined) {
+    sayOfArea({ desktop });
+  }
 }
 
 /** Says whether motion is reduced, for all that the compositor moves. */

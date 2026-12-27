@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T06:56Z
+updated: 2026-12-27T08:15Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -54,9 +54,9 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
 
 ## Done when
 
-- [ ] A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
+- [x] A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
 - [ ] The touchpad library's gestures stage reports swipes and pinches of three and four fingers as they move
-- [ ] Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
+- [x] Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
 
 ## Log
 
@@ -225,3 +225,30 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - Both pieces ran from before the clock's correction. The heads with it still run.
 - 2026-12-27T06:56Z The shared shadows are handed in: 32d7b9110 on `kit/t629-shadows`, a commit of its own from main.
   - Green on both processor types (gh-52069794569, gh-52069799811): 468 unit tests and 963 lines in the 20 steps that draw shadows, frames and corners, on both renderers. Not checked: a real screen, and the old build's pictures against the new ones pixel by pixel.
+- 2026-12-27T07:12Z A correction: the two hosted jobs named here for the clock's correction (gh-52070633029, gh-52070641891) ran piece 10's head from before it, 681a04c5f. The pushes of pieces 7 to 10 had been refused and that was not seen.
+  - So far the clock's correction is checked on the build machine only, on arm64. gh-52070633029 is green for the old head: 475 unit tests, 372 and 1108 lines, and `popup_exit` right in three turns on GLES.
+- 2026-12-27T07:12Z Main (0a4ee3a16, with pieces 1 to 3) is merged once into every piece. The heads, compared with origin:
+  - piece 4 6590ff6ae, piece 5 e0d6f179f, piece 6 0bf77c4bd
+  - piece 7 76ba01ae7, piece 8 b3628a49a
+  - piece 9 0bdc188fd, piece 10 2384fd87e
+  - Conflicts were in four files of the menu bar alone, both sides kept. Running at piece 10's head on both processor types: the pieces' checks (gh-52073435452, gh-52073445338) and the menu bar's (gh-52073456234, gh-52073465841).
+- 2026-12-27T07:37Z Pieces 9 and 10 (the fingers move the row, and a window that is moved goes along) are read and joined with the others for the thirty-ninth version: kit/joint-39-2. The desktop's whole workflow runs on it on both processor types.
+- 2026-12-27T07:41Z Piece 10's head with main and the clock's correction (2384fd87e), two red checks found, both mine:
+  - arm64 is green (gh-52073435452): 480 unit tests, 372 lines of the new steps, ten seeds, 1108 older lines.
+  - x86_64 is red in the end edge's step (gh-52073445338): 2.5 and 1.7 points off where 1.5 is allowed. The clock's rule was too strict: it cut the second step also when it was only a millisecond late.
+  - The menu bar's check is red on arm64 (gh-52073456234), though the job said passed: it read the bar's tree just as the Control Center's surface went, which the check itself had caused.
+  - Repairs, not proven yet:
+  - 00b7cf413 on `kit/t629-row-moves`: the rule acts only when the first picture missed a whole refresh. Forward in pieces 9 (2d8fef745) and 10 (bf1f63a5c). The end edge ten times on both processor types: gh-52076458639, gh-52076472239.
+  - 6ce306d71 on `kit/t629-keys-dots`: the check waits for that surface to go. Five turns on both: gh-52076245579, gh-52076250202.
+- 2026-12-27T07:44Z The thirty-ninth's first run (pieces 4 to 8) was red in one step on both types, the desktop's end edge, by a rule that was too strict: a movement's second step was cut for any lateness of the first picture. Corrected by its author, read and joined; the whole runs start again on that state (kit/joint-39-3).
+- 2026-12-27T08:14Z Both repairs hold, on arm64 and x86_64. Pieces 9 and 10 are handed in.
+  - The clock's rule (00b7cf413): the end edge ten times on both renderers, 0 red. The stricter rule before it, on the same x86_64 machine: 21 red of 60. gh-52076458639, gh-52076472239.
+  - The check now makes a first picture miss its refresh and asks that the movement waits for it (d7354b6df). Right in every turn; with a fault that makes up for the late picture it is red 10 of 10. gh-52076948011, gh-52076956759.
+  - The menu bar's check (6ce306d71): five turns on each, all right. gh-52076245579, gh-52076250202.
+  - The heads, compared with origin: piece 7 11d5c228f, piece 8 872f6f841, piece 9 2025e35a6, piece 10 7f76aa482. The page has one list of what to ask the owner after some real use.
+  - Not checked: a real screen, a graphics card, fingers on a touchpad.
+- 2026-12-27T08:15Z checked: A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
+- 2026-12-27T08:15Z checked: Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
+- 2026-12-27T08:15Z On main with the thirty-ninth version (ae8d13980): the row of desktops with its keys, the dots in the bar, three or four fingers that take the row along, and a window that is moved and goes along at the screen's side. The full runs were green on both processor types before it landed.
+  - Item 2 stays open: the strokes come from the general input library today, not from a stage of our own touchpad library.
+  - Left: the owner's words after some real use (the page has the list), and the readings of both real machines with the last pieces.

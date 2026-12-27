@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:57Z
+updated: 2026-12-27T07:41Z
 parent: T1940
 ---
 
@@ -42,3 +42,5 @@ The trial with two people (T1940) says what is there today.
   - 2. After the removal nothing of the account is left. May the removal delete /run/rouge-session/USER.tty itself, once the session's unit is gone? A name made again would otherwise start with the old number until its first sign-in.
   - 3. rouge-screen@USER runs once more when the unit has ended, perhaps after the account is gone. I see nothing in it that needs the account to exist. Do you?
   - An answer in this log is enough.
+- 2026-12-27T07:38Z Built and committed in the work branch, not pushed; with the coordinator for reading. G27 failed on a current image before the change and passes every check with the branch's files laid over it, in a VM on the Mac. The full image run waits for the push.
+- 2026-12-27T07:41Z Built and read. Two changes before its first run on an image; then both outside readings.

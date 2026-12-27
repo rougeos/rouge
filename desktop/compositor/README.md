@@ -478,8 +478,8 @@ shares no build with the renderer.
   - **The lines** are on the piece's feed. It says `{"area":"in","end":392}`, the points from the screen's
     end (half the screen at most), and `{"area":"back"}`. Its state line carries
     `"area":{"end":392,"backs":2}`: where the edge is or goes, 0 for away, and how many asks are over.
-    While it is away, `"why"` says why the last one is: `asked`, `press`, `keyboard`, `lock`,
-    `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
+    While it is away, `"why"` says why the last one is: `asked`, `press`, `desktop`, `keyboard`,
+    `lock`, `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
     sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
   - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
     or the overlay layer. A press takes back one that waits, and does what it does.
