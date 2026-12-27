@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Game mode, the base's half (T1955), inside the test machine; run by
-integrity.py's G3, which records G28.
+integrity.py's G3, which records G31.
 
     game-mode-guest.py check USER   everything but the desktop's death
     game-mode-guest.py arm USER     start a game mode and leave it running

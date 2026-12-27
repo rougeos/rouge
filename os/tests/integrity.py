@@ -3716,7 +3716,7 @@ def comp_log(uid):
 
 
 def game_mode_step(v, step, user, checks, ev):
-    """One step of game-mode-guest.py (G28), in t_session's machine."""
+    """One step of game-mode-guest.py (G31), in t_session's machine."""
     _, o = v.run(f"python3 -I /run/g3/game-mode-guest.py {step} {user} 2>&1 | tail -1", timeout=600)
     try:
         r = json.loads(o.strip().splitlines()[-1])
@@ -3844,8 +3844,8 @@ except (ValueError, KeyError, TypeError):
     ev, checks = [], {}
     ev5, rchecks = [], {}
     ev24, checks24 = [], {}
-    title28 = "Game mode: a game in front gets the processor first, and everything is given back"
-    crit28 = ("os/tests/game-mode-guest.py, as root with the person's session up (tasks T1955, spec 34). A game is a "
+    title31 = "Game mode: a game in front gets the processor first, and everything is given back"
+    crit31 = ("os/tests/game-mode-guest.py, as root with the person's session up (tasks T1955, spec 34). A game is a "
               "sleeping process in a scope of app.slice. `systemctl --user start rouge-game@UNIT.service` gives its unit "
               "CPUWeight 900, makes background.slice idle and takes logind's idle lock (cpu.weight, cpu.idle and "
               "systemd-inhibit's list read); a second game's mode ends the first. Given back (no weight of 900, "
@@ -3854,7 +3854,7 @@ except (ValueError, KeyError, TypeError):
               "is not an app's, and an app that does not run, are refused and nothing is set. `rouge-update --auto` "
               "beside a game is put off and writes since when; with that moved 25 hours back it goes on to prepare "
               "(run without a network: it says it cannot reach the update)")
-    ev28, checks28 = [], {}
+    ev31, checks31 = [], {}
     lost = False  # a fact was not read: the test ends there
     uid = mgr = U = ""
 
@@ -4314,10 +4314,10 @@ except (ValueError, KeyError, TypeError):
         record("G4", "What else a user's graphical session has today (bus, PipeWire, portals)",
                "Recorded, not judged: the list of what spec 34 says the image still lacks", "recorded", have)
 
-        # G28: game mode (T1955); its last check is made across G5's kill.
+        # G31: game mode (T1955); its last check is made across G5's kill.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "game-mode-guest.py"),
                   "/run/g3/game-mode-guest.py")
-        game_mode_step(v, "check", user, checks28, ev28)
+        game_mode_step(v, "check", user, checks31, ev31)
 
         # G5 (a, b): the compositor killed is restarted by its unit in the same
         # logind session (a new one), graphical-session.target
@@ -4328,7 +4328,7 @@ except (ValueError, KeyError, TypeError):
               "ln -sf ../g3-helper.service /run/systemd/user/graphical-session.target.wants/g3-helper.service")
         v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service; "
               f"{mgr} systemd-run --user --quiet --unit=g5-canary sleep infinity")
-        game_mode_step(v, "arm", user, checks28, ev28)
+        game_mode_step(v, "arm", user, checks31, ev31)
         # A client connected at the kill, meant to run for 60 s (g).
         v.run(f"( {U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
               f"--size {size[0]}x{size[1]} --seconds 60 > /run/g3/held.log 2>&1 & )")
@@ -4375,7 +4375,7 @@ except (ValueError, KeyError, TypeError):
         ev5.append(f"--- the menu bar across the kill: before {r1.get('bar')} {r1.get('bar_pids')} (parents "
                    f"{r1.get('bar_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bar')} {r2.get('bar_pids')} "
                    f"(parents {r2.get('bar_parents')}, ours {r2.get('comp_pid')})")
-        game_mode_step(v, "after", user, checks28, ev28)
+        game_mode_step(v, "after", user, checks31, ev31)
         _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
                       "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
                       timeout=60)
@@ -4628,7 +4628,7 @@ except (ValueError, KeyError, TypeError):
         lost = True
         ev.append(str(e))
         ev5.append(str(e))
-        ev28.append(str(e))
+        ev31.append(str(e))
         with contextlib.suppress(Exception):
             v.stop()
     except Exception:  # noqa: BLE001
@@ -4642,8 +4642,8 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
-    ok28 = verdict(checks28, lost and len(checks28) < 13) if lost else all(checks28.values()) and len(checks28) == 13
-    record("G28", title28, crit28, ok28, f"checks: {checks28}\n" + "\n".join(ev28))
+    ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
+    record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
