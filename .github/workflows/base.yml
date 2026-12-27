@@ -200,157 +200,11 @@ jobs:
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    # The services checker against its planted faults (T213), as a user
-    # (an unreadable folder) and as root (a device node, a file capability).
-    - &src-services-checker
-      name: Self-test of the services checker
-      run: |
-        python3 -I os/tools/service-check-test
-        sudo python3 -I os/tools/service-check-test
-    # What the images no longer carry (T322): the check of it against
-    # made-up roots, a good one and each fault.
-    - &src-image-absent
-      name: Self-test of os/tools/image-absent
-      run: python3 -I os/tools/image-absent self-test
-    # A log line that nobody reads ends no program of ours (os/tools/log-lines,
-    # task T1988).
-    - &src-log-lines
-      name: No program of ours ends on a log line
-      run: |
-        python3 -I os/tools/log-lines self-test
-        python3 -I os/tools/log-lines check
-    # The absence list's own check (os/tools/product-absent, task T257): it
-    # must pass a clean image and fail on a listed element carried, on a
-    # failed listing and on a listed name that is not an element.
-    - &src-product-absence-check
-      name: Self-test of the product absence check
-      run: os/tools/product-absent self-test
-    # Which keepers of the machine's secret an image carries (T260): each
-    # case must fail on a made-up root, a good one of each kind must pass.
-    - &src-keepers-check
-      name: Self-test of os/tools/keepers-check
-      run: python3 -I os/tools/keepers-check self-test
-    # How long the keys of other people's app sources last (task T1172), on
-    # made-up keys; the image's own are read further down.
-    - &src-key-days
-      name: Self-test of os/tools/key-days
-      run: python3 -I os/tools/key-days self-test
-    # The moving tag's decisions on each case (task T214), with no registry.
-    - &src-lab-tag
-      name: Self-test of os/tools/lab-tag
-      run: os/tools/lab-tag self-test
-    # The version helper and the label rewrite of sealing (task T325).
-    - &src-version-helper-and-oci-labels
-      name: Self-test of the version helper and os/tools/oci-labels
-      run: |
-        python3 -I os/files/update/rouge_version.py self-test
-        python3 -I os/tools/oci-labels self-test
-    # Every element of ours is in a cache list, or of a kind that is not
-    # cached on purpose (task T411): one that is in none is built again in
-    # every run and nobody sees it. And in a group of the reproducibility
-    # check, or named as not compared (task T264): one that is in none would
-    # never be compared, and nobody would know.
-    - &src-every-element-is-in-own-elements
-      name: Every element is in os/tools/own-elements
-      run: |
-        os/tools/own-elements self-test
-        os/tools/own-elements check
-    # Every license or notice file and every lock file of the repository has
-    # its line in settings-notices.toml (Kit's T1595; kit/docs/notices.md).
-    # Here only: it reads the repository, not an image.
-    - name: Every license notice is on the list that Settings shows
-      run: python3 -I kit/tests/ci/notices.py --files
-    # The comparison of the reproducibility check (repro.yml), on made-up
-    # files, archives and images.
-    - &src-build-again
-      name: Self-test of os/tools/build-again
-      run: python3 -I os/tools/build-again self-test
-    # The desktop entries' check's refused kinds (task T576): its verdict on
-    # made-up entries, with no image; the image's own run is further down.
-    - &src-desktop-entries-check
-      name: Self-test of os/tools/desktop-entries-check
-      run: python3 -I os/tools/desktop-entries-check self-test
-    # The kinds no app opens by a click (task T576): the rule and the check
-    # on made-up databases; the images' own run is further down.
-    - &src-not-opened-kinds
-      name: Self-test of os/tools/not-opened-kinds
-      run: python3 -I os/tools/not-opened-kinds self-test
-    # The Flatpak ceiling's lint (task T277): its verdict on each case.
-    - &src-flatpak-ceiling-lint
-      name: Self-test of os/tools/flatpak-ceiling-lint
-      run: python3 -I os/tools/flatpak-ceiling-lint self-test
-    # What the compositor offers, the list against its table at the pinned
-    # commit, which is fetched (task T611; os/docs/apps.md).
-    - &src-offered-globals
-      name: The list of what the compositor offers is its table
-      run: |
-        python3 -I os/tools/offered-globals-check self-test
-        python3 -I os/tools/offered-globals-check
-    # rouge-install's decisions on each case, with no disk (task T214).
-    - &src-rouge-install
-      name: Unit tests of rouge-install
-      run: python3 os/tests/rouge-install-unit.py
-    # The installer's service and the stick's mode, with no disk (T1561).
-    - &src-rouge-installer
-      name: Unit tests of the installer's service
-      run: python3 os/tests/rouge-installer-unit.py
-    # Every part of the accounts test has its row in the one table that
-    # accounts.yml asks (task T1498).
-    - &src-accounts-table
-      name: Every part of the accounts test has a row in its table
-      run: python3 os/tests/accounts.py check
-    # What main may take from a branch's run instead of compiling it (task
-    # T1491): each condition broken once.
-    - &src-kit-module
-      name: Self-test of os/tools/kit-module
-      run: python3 -I os/tools/kit-module self-test
-    # Which cache entries are deleted (T2107).
-    - &src-gh-cache
-      name: Self-test of os/tools/gh-cache
-      run: python3 -I os/tools/gh-cache self-test
-    # What is saved under an exact name, and that name (T2107).
-    - &src-own-cache
-      name: Self-test of os/tools/own-cache and os/tools/ci-blobs-key
-      run: |
-        os/tools/own-cache self-test
-        os/tools/ci-blobs-key self-test
-    # The dev image's publishing and start check (D189, task T214): where it
-    # may write, the index, what is pruned; what a clean start is.
-    - &src-dev-publish
-      name: Self-test of os/tools/dev-publish
-      run: python3 -I os/tools/dev-publish self-test
-    # The Mac's published image holds no firmware of Apple's or of its radio
-    # chips' maker (D186, task T1877), on made-up images.
-    - &src-mac-firmware-check
-      name: Self-test of os/tools/mac-firmware-check
-      run: python3 -I os/tools/mac-firmware-check self-test
-    - &src-dev-start-py
-      name: Self-test of os/tests/dev-start.py
-      run: python3 -I os/tests/dev-start.py self-test
-    # rouge-update's decisions (task T262): what bootc adds up, the refusal
-    # said for a person, the order of its steps.
-    - &src-rouge-update
-      name: Self-test of rouge-update
-      run: python3 -I os/files/update/rouge-update self-test
-    # Game mode: what it refuses, sets and gives back (task T1955).
-    - &src-rouge-game
-      name: Self-test of rouge-game
-      run: python3 -I os/files/game-mode/rouge-game self-test
-    # The initramfs guard's verdict on a made-up initramfs (task T358).
-    - &src-initramfs-check
-      name: Self-test of os/tools/initramfs-check
-      run: python3 -I os/tools/initramfs-check self-test
-    # Sealing refuses a kernel whose relink kit the tools lack (task T397).
-    - &src-seal-image
-      name: Self-test of os/tools/seal-image's refusal
-      run: os/tools/seal-image-test
-    # The comparison of a unit's locks with its process (test G22, task
-    # T1692), over made-up mountinfo and status texts.
-    - &src-unit-locks
-      name: Self-test of os/tests/unit-locks-guest.py
-      run: python3 -I os/tests/test_unit_locks.py
-    - name: The services' units and users, as the repository holds them
-      run: python3 -I os/tools/service-check sources
+    # Every check that needs no image, side by side (task T2110). The script
+    # is the list of them, and the same command is run before a push.
+    - &src-check-sources
+      name: Checks of the sources (os/tools/check-sources)
+      run: python3 -I -B os/tools/check-sources
 
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
@@ -1783,34 +1637,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     # What needs no image: the same steps as in "lint (sources)", which says
     # a fault in the run's first minute.
-    - *src-services-checker
-    - *src-image-absent
-    - *src-log-lines
-    - *src-product-absence-check
-    - *src-keepers-check
-    - *src-key-days
-    - *src-lab-tag
-    - *src-version-helper-and-oci-labels
-    - *src-every-element-is-in-own-elements
-    - *src-build-again
-    - *src-desktop-entries-check
-    - *src-not-opened-kinds
-    - *src-flatpak-ceiling-lint
-    - *src-offered-globals
-    - *src-rouge-install
-    - *src-rouge-installer
-    - *src-accounts-table
-    - *src-kit-module
-    - *src-gh-cache
-    - *src-own-cache
-    - *src-dev-publish
-    - *src-mac-firmware-check
-    - *src-dev-start-py
-    - *src-rouge-update
-    - *src-rouge-game
-    - *src-initramfs-check
-    - *src-seal-image
-    - *src-unit-locks
+    - *src-check-sources
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1856,7 +1683,8 @@ jobs:
         products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
         echo "PRODUCTS=$products" >> "$GITHUB_ENV"
         for v in $products rouge-test; do
-          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
+          packed=; [ "$v" = rouge-test ] || packed=out/packed-$v.json  # the size limits' (T2110)
+          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json PACKED_MANIFEST=$packed os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
         done
         sudo chown "$(id -u)" out/layerkeep-*.json
     - name: Lint and measure
@@ -2354,6 +2182,25 @@ jobs:
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The size limits of the product images (task T2110,
+    # os/files/image-size-limits), last so that every other check has spoken.
+    # Over a limit, the growths are against the lists in the report of main's
+    # newest green run, when it can be fetched.
+    - name: Size limits of the product images
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        arch=${{ matrix.arch }}
+        run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow base.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId') || run=
+        [ -z "$run" ] || gh run download "$run" -R "$GITHUB_REPOSITORY" -n report-lint-$arch -D /tmp/before || echo "no list of main's to compare with"
+        failed=
+        for v in $PRODUCTS; do
+          usr=$(sudo podman run --rm --network none localhost/$v:$arch du -xsm /usr | cut -f1)
+          python3 -I os/tools/image-size-check check --limits os/files/image-size-limits --image $v --arch $arch --usr "$usr" \
+            --manifest out/packed-$v.json --elements out/layerkeep-own-$v-$arch.txt --before /tmp/before/layerkeep-own-$v-$arch.txt \
+            | tee -a out/image-$arch.txt || failed=1
+        done
+        [ -z "$failed" ] || exit 1
     - name: Record time and disk
       if: always()
       run: |
