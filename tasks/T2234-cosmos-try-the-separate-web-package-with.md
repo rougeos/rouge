@@ -1,11 +1,11 @@
 ---
 id: T2234
 title: Cosmos — Try the separate web package with both browser layouts
-status: in-progress
+status: done
 owner: apps-cosmos-web
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:41Z
+updated: 2026-12-27T22:42Z
 parent: T503
 ---
 
@@ -33,3 +33,8 @@ Keep the public previews on sample pages. Separate what the current component ca
 - 2026-12-27T22:41Z checked: Replay address entry and a layout change against the exported component with a generated host. Count visits and closes, and identify what still needs Kit or a real engine.
 - 2026-12-27T22:41Z I read the changes to the two private samples and repeated the rehearsal against 477489d84. The trace matched byte for byte. A layout or address control change kept the page. A different tab closed it in this example.
   - The workspace check covers the package links. Check the app’s imports and its own lock entry separately. Neither preview changed.
+- 2026-12-27T22:42Z done
+
+## Result
+
+Both private browser samples worked with the separate web package. In eight cases, changing layout kept the page and submitting an address caused one visit. Switching tabs in the trial closed the current page. History restoration and profile separation need the real engine.
