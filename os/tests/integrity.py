@@ -9198,7 +9198,7 @@ def t_external_disks():
         # A disk with a cache of its own is told to empty it.
         **{f"{x}-last": rf"user 858, capabilities 0+; alone on number \d+; {end} in .*; (write back, .*: [1-9]\d*|write through, .*)"
            for x, end in (("sequence-aaa01", "written out"), ("plain", "written out"), ("sequence-bad01", "(not )?written out.*"))},
-        "plain-known": "filesystem", "plain-open": r"ok: .*-p0-\d+.*", "plain-reads": "PLN01-1", "plain-close": r"ok.*", "plain-eject": r"ok.*",
+        "plain-known": "filesystem", "plain-open": r"ok: .*-p0-\d+.*", "plain-reads": "0: PLN01-1", "plain-close": r"ok.*", "plain-eject": r"ok.*",
         "sequence-aaa01-errors": "0", "sequence-bad01-errors": r"[1-9]\d*",
         "sequence-aaa01-eject": r"ok: .*", "sequence-bad01-eject": r"ok: .*",
         "sleep-rule": "0", "sleep-slept": "1", "swap-slept": "1", "swap-number": r".*: a new attachment", "swap-folder": r"gone; .*",

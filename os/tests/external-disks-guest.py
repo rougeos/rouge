@@ -431,7 +431,11 @@ def internal():
     known = [props(d).get("ID_FS_USAGE"), sh(f"udevadm trigger --settle /dev/{d}") and props(d).get("ID_FS_USAGE")]
     say("internal-known", "what is on it, before and after udev looks again", f"{known[0]}, {known[1]}; "
         + sh(f"blkid -p -o export /dev/{d}")[1].replace("\n", " "))
-    wait(lambda: FS in objects().get(f"{UD}/block_devices/{d}", {}), 10, 0.2)
+    listed = lambda: FS in objects().get(f"{UD}/block_devices/{d}", {})
+    before = wait(listed, 3, 0.2) is not None
+    sh("systemctl restart udisks2")
+    after = wait(listed, 10, 0.2) is not None
+    say("internal-seen", "whether the disk service lists what was made on it, before and after its restart", f"{before}, {after}")
     say("internal-listed", "a disk inside the computer", f"made {rc}, system={objects()[f'{UD}/block_devices/{d}'][BLOCK]['HintSystem']}")
     ask("internal-open", ANN, d, "Mount")
     ask("internal-format", ANN, d, "Format", type="empty")
