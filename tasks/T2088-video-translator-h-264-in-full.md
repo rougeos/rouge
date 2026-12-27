@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:19Z
+updated: 2026-12-27T21:59Z
 blocked: 10-bit H.264 is switched on together with T2078's look at six films; then one outside reading and the landing.
 parent: T2078
 ---
@@ -66,3 +66,11 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 - 2026-12-27T20:21Z The last run is green: all public films of both formats give the result that the list says. If the reference player itself crashes on a film, that film is named and counted, and nothing is played twice. mpv plays an interlaced film with its own decoder, as it should. Left: 10-bit H.264 is offered, one outside reading of the H.264 half, then the landing.
 - 2026-12-27T20:21Z blocked: 10-bit H.264 is switched on together with T2078's look at six films; then one outside reading and the landing.
 - 2026-12-27T21:19Z Both outside readers have read the H.264 half: one list of seven points for it, with those of T2078.
+- 2026-12-27T21:27Z Outside readings, the H.264 points: repaired on base/video-h264 (680f9f5b2), not pushed yet. 67 library tests, clippy and a 60 s fuzz run are clean.
+  - The run is one push of the joined head, waiting for the other half of the repairs on base/video-translator.
+- 2026-12-27T21:44Z The coordinator has read all the repairs of both halves (bd0530349 to e333043fd) and accepts them. Left: the full run on e333043fd, then the landing with a joint branch.
+- 2026-12-27T21:56Z Outside readings taken into both halves. Joined head e333043fd, run 52175935876 green, all seven jobs.
+  - HEVC conformance 131 pass, 15 refused, 1 fails as listed; H.264 98 pass, 14 refused; nothing other than the lists say.
+  - A film that goes on smaller in the same surfaces is taken by the virtual decoder.
+  - GStreamer crashed again on RAP_B_Bossen_2, three pictures after the film's second change of size; the film was not held against it, as ruled.
+- 2026-12-27T21:59Z In the fifteenth joint branch with T2078 (e333043fd). Every public film ends as its list says: 98 play, 14 are refused in the run of a push. 10-bit H.264 was right on the M1 in the third trial.

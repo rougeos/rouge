@@ -141,6 +141,8 @@ const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
+const canLockListeners = new Set<(canLock: boolean) => void>();
+let canLock: boolean | undefined;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
 let focus: FocusedApp | undefined;
@@ -179,6 +181,14 @@ function publishAppsToStart(start: readonly string[]): void {
   }
   appsToStart = start;
   restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishCanLock(value: boolean): void {
+  if (value === canLock) {
+    return;
+  }
+  canLock = value;
+  canLockListeners.forEach((listener) => listener(value));
 }
 
 function publishLocked(isLocked: boolean): void {
@@ -300,6 +310,7 @@ function openFeed(): void {
     // not seen.
     if ("focus" in message) {
       publishLocked(message.locked === true);
+      publishCanLock(message.canLock === true);
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
     }
@@ -345,6 +356,7 @@ function openFeed(): void {
     publishDesktops(undefined);
     publishAwake(undefined);
     publishAppsToStart([]);
+    publishCanLock(false);
   });
 }
 
@@ -447,6 +459,32 @@ export function watchLocked(listener: (isLocked: boolean) => void): { readonly n
   openFeed();
   lockedListeners.add(listener);
   return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
+}
+
+/** Whether an order to lock is taken now: a password can be checked, and this program is the one
+ *  whose file says `may_lock` (undefined: not said yet); and each change of it. Returns the way to
+ *  stop. Without a feed there is no lock. */
+export function watchCanLock(listener: (canLock: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  canLockListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : canLock, stop: () => canLockListeners.delete(listener) };
+}
+
+/** Orders the screen locked, for a press of the person's on this program's menu (the compositor takes
+ *  one order a press, and only such). Says whether the order was sent: where it cannot be taken it
+ *  is not. `watchLocked` says when it is. */
+export function askForLock(): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || canLock !== true) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ lock: "now" })}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the screen could not be locked: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 /** What keeps the screen on now (undefined: not known, and nothing can be done about it), and each

@@ -5,7 +5,10 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:42Z
+updated: 2026-12-27T22:37Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
 ## Goal
@@ -22,6 +25,29 @@ What the menu holds was asked in T430 and is still open (D210, "Still open"). It
 - the key that opens the first menu from anywhere (T1790).
 
 A row that does nothing yet is not drawn.
+
+## Choice
+
+**The menu behind the mark at the far left, and what happens when you restart.** Today the mark opens nothing, and nobody can restart, shut down or sign out from the desktop.
+
+Open Preview shows a small desktop with the menu in its bar. The buttons under it change what is going on: nothing unfinished, one app at work, several, somebody else signed in. Then choose Restart, Shut Down or Sign Out in the menu.
+
+**The menu:** About This Computer, Settings, Lock Screen, Sleep, Restart, Shut Down, Sign Out. A row whose window does not exist yet is left out until it does.
+
+**When it asks.** With nothing unfinished, it acts at once, with no question. It asks only when an app is in the middle of something, such as copying photos: Wait lets the computer restart by itself once the app is done, and the bar shows that it is waiting. With somebody else signed in it asks for an administrator, as you decided, and says no more than "Marie is signed in".
+
+**How apps end.** The desktop first closes every window, as if you had pressed its close button. So an app of another maker can still ask whether to save a letter. Today such an app is simply ended, and the letter is lost.
+
+**The key.** Control-Escape opens this menu from anywhere, also over a full screen app. The arrows go through it, and Escape puts the cursor back where it was. Two other keys would do: Control-F2, which macOS uses for this, or a tap on the Command (Windows) key alone, which people from Windows know from their Start menu. I picked Control-Escape because it opened the Start menu before there was a Windows key, it is on every keyboard, and nothing opens by accident.
+
+On this Mac the preview may not get Control-Escape; Control and the period do the same there.
+
+1. Yes, as drawn
+2. Yes, but always ask before Restart and Shut Down
+3. Yes, but another key (say which)
+4. Not yet, see my note
+
+Lean: 1
 
 ## Done when
 
@@ -48,3 +74,19 @@ A row that does nothing yet is not drawn.
 - 2026-12-27T21:42Z Step 2 is drawn on kit/t2200-menu: the menu, the question and the wait, over a desktop with two windows.
   - Pictures come from a hosted job (gh-52175500421), looked at in light and dark; the wording was then made plainer.
   - No checks for the look before the owner's yes.
+- 2026-12-27T21:49Z Step 1 is ready for review: kit/t2200-leave at a9cbe015e.
+  - Hosted job gh-52175071129: 350 node tests, the types, the Rust tests and the session checks pass; five of six helper faults caught.
+  - The sixth, another account's work counted, was not: a check was added, and gh-52176191296 shows it red with the fault and all green without.
+  - Step 2 is drawn on kit/t2200-menu at 8c6ff3d92 and waits for the coordinator's look.
+- 2026-12-27T21:49Z Found on the way (T2213): the image builds the framework's module without the part that lets a menu open out of the menu bar. The base's coordinator is asked to switch it on; the menu's look on an image waits for that build.
+- 2026-12-27T21:58Z Looked at the drawing's 24 pictures. The menu, the waiting item in the bar and the cover stand.
+  - Sent back before the owner's round: with someone else signed in the question asks for an administrator's password, as D422 says; apps with their own icons; titles that say what is so where nothing can be answered; what "Finish First" does in words.
+- 2026-12-27T21:59Z Step 1 read whole and accepted, with one repair: an app's own weak hold does not stop its person's sleep, so it must not be named as the cause.
+  - The base is asked two things before the closing of windows is built: a call that says whether it would, and how long an administrator's yes may wait.
+- 2026-12-27T22:01Z Agreed with the base how an end of the session goes: it is prepared first, on a connection that stays open, so that every refusal is said before a window has closed; closing the connection cancels it; ten minutes at most.
+- 2026-12-27T22:11Z Design round redrawn after the coordinator's look: kit/t2200-menu at f698e6ba5, pictures of every state in light and dark from hosted job gh-52178627073. Sent to the coordinator for a look before the owner sees it. The check of the dialog with one button is still running.
+- 2026-12-27T22:13Z Check of the dialog with one button (hosted job gh-52178736959, f698e6ba5): 0 failures clean; with Escape unwired, the Escape check fails and no other. The Return and no-Cancel checks have not been seen to fail.
+- 2026-12-27T22:35Z kit/t2200-menu at f4a157798: the approved icons in the entry, and the key shown in it (Control-Escape, with Control and the period as a stand-in). In headless Linux it opens the menu from the letter, the arrows move, and Escape or the same key gives the keyboard back (gh-52181524192, 0 failures). Not tried on a Mac. Sent to the coordinator for the round's text.
+- 2026-12-27T22:36Z preview: canvas kit/t2200-menu: System menu and the end of a session
+- 2026-12-27T22:36Z asked: **The menu behind the mark at the far left, and what happens when you restart.** Today the mark opens nothing, and nobody can restart, shut down or sign out from the desktop. Open Preview shows a small desktop with the menu in its bar. The buttons under it change what is going on: nothing unfinished, one app at work, several, somebody else signed in. Then choose Restart, Shut Down or Sign Out in the menu. **The menu:** About This Computer, Settings, Lock Screen, Sleep, Restart, Shut Down, Sign Out. A row whose window does not exist yet is left out until it does. **When it asks.** With nothing unfinished, it acts at once, with no question. It asks only when an app is in the middle of something, such as copying photos: Wait lets the computer restart by itself once the app is done, and the bar shows that it is waiting. With somebody else signed in it asks for an administrator, as you decided, and says no more than "Marie is signed in". **How apps end.** The desktop first closes every window, as if you had pressed its close button. So an app of another maker can still ask whether to save a letter. Today such an app is simply ended, and the letter is lost. **The key.** Control-Escape opens this menu from anywhere, also over a full screen app. The arrows go through it, and Escape puts the cursor back where it was. Two other keys would do: Control-F2, which macOS uses for this, or a tap on the Command (Windows) key alone, which people from Windows know from their Start menu. I picked Control-Escape because it opened the Start menu before there was a Windows key, it is on every keyboard, and nothing opens by accident. On this Mac the preview may not get Control-Escape; Control and the period do the same there. (1: Yes, as drawn; 2: Yes, but always ask before Restart and Shut Down; 3: Yes, but another key (say which); 4: Not yet, see my note)
+- 2026-12-27T22:37Z Plan for closing windows before a session ends sent to the coordinator (read in the compositor's record.rs, restore.rs, decorations.rs, apps.rs; nothing built). The library's part (Menu's openRequest, the dialog with one button, with checks) waits for the coordinator's word that step 1 is on main.

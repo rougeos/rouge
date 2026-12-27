@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T20:42Z
+updated: 2026-12-27T22:26Z
 parent: T277
 ---
 
@@ -245,3 +245,4 @@ Lean: 1
   - F14 passes with all 80 checks in run 52166164376, on the images of the full run 52154778128; everything else in that run is green, and so is accounts-root 52154777946.
   - The coordinator merges it with kit/t2156-apps-access into the fifteenth joint branch, whose full run holds F14 again.
   - base/first-dialog-on, the switch in the TEST image, stays local until the desktop's dialog.
+- 2026-12-27T22:26Z The first half is in the fifteenth joint branch, switched off. Nothing to do here until that branch is on main; the second half waits for the look with the owner and for T2079.

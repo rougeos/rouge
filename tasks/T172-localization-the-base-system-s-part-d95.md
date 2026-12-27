@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T21:13Z
+updated: 2026-12-27T22:29Z
 blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
 ---
 
@@ -97,3 +97,4 @@ The OS owes:
   - The unit tests pass (121), the two changed ones seen red first. F28 has two checks more, and runs on GitHub for the first time.
   - The page on our image says now that Noto is in it.
   - The three old worktrees, their local branches and the build cache are gone.
+- 2026-12-27T22:29Z Full run 52172292132 on 5e4bf344e is green, every job. F28 passes with its four checks: a new language, the others with the formats, an app installed later, and back to the computer's language with nothing fetched. The branch merges with main without a conflict. Ready for the coordinator.

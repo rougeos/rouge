@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:33Z
+updated: 2026-12-27T21:49Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -48,3 +48,5 @@ For example, open the second volume of a USB disk in Files and choose a document
   - A request whose reply was lost, with no closing seen since, stays "not known"; a newer event says something of the disk, not of who asked.
 - 2026-12-27T21:33Z A second case from Apps' T2203: a watcher can miss `closing` and first see that an eject was refused as busy, with the volume's opening the same as before.
   - What was kept of the folder from before that result is not used any more: the first new "busy" for a disk takes back older listings, and a fresh reading is kept. A running copy or move goes on.
+- 2026-12-27T21:49Z From Apps' trial (T2207): letting go of what is held on a disk acts on all windows of one process, so a late or repeated call can take back a choice just made in another window. It works as documented; the apps' side shares one release for each closing and waits for it before a new choice.
+  - To settle with this task: whether the call should name the closing that it belongs to, so that a late one can do no harm.

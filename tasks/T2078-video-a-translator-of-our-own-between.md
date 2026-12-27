@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:19Z
+updated: 2026-12-27T22:26Z
 parent: T2071
 ---
 
@@ -156,3 +156,24 @@ Whoever writes it has not read the source of the existing one, and does not read
   - What a film does not use is not checked, so that films of other players are not refused for it.
   - Then: the same runs again, and the landing. No third reading; the coordinator reads the difference.
 - 2026-12-27T21:19Z The second readings are judged. Work on the first part of the points taken begins on base/video-translator, from bd0530349.
+- 2026-12-27T21:42Z Review points repaired: the first part of the list is done, on base/video-translator.
+  - 77 unit tests pass, also under Miri; both fuzz targets ran for 20 seconds without a finding.
+  - The full run is made once, by T2088, on the joined head.
+- 2026-12-27T21:44Z The coordinator has read all the repairs of both halves (bd0530349 to e333043fd) and accepts them. Left: the full run on e333043fd, then the landing with a joint branch.
+- 2026-12-27T21:56Z Both halves of the review repairs are joined on base/video-h264, at e333043fd.
+  - Its full run, 52175935876, is green in all seven jobs.
+  - Next for the laptop: one 10-bit film with this build, together with the small folder that is still to be played.
+- 2026-12-27T21:59Z Both formats' last run is green (52175935876, seven jobs), and the translator is in the fifteenth joint branch.
+  - It stays in no image and no package. That comes after the decoder driver's repairs.
+  - The opening of 10-bit films changed with the last repairs, so a short fourth trial on the M1 follows with a pack of its own.
+- 2026-12-27T22:02Z A short folder for the laptop is ready, from the library at e333043fd.
+  - Six films of our own: the plain and the 10-bit one of each format, and a large 10-bit one of each.
+  - A dry run with the processor in the place of the decoder passes in all 11 parts.
+  - The film that goes on smaller in the same surfaces is not in it: FFmpeg makes new surfaces when the size changes.
+- 2026-12-27T22:17Z The short folder for the laptop now also has the five public films of H.264 High 10, so one round is enough.
+  - All five are films of frames, so none has to be refused. None is published with a checksum of its pictures: FFmpeg decodes each whole and is the judge.
+  - The dry run, with the processor in the place of the decoder, passes in all 16 parts.
+- 2026-12-27T22:26Z The last trial on the M1 passed: all 16 parts, picture for picture the same as FFmpeg's.
+  - Among them for the first time a 10-bit H.264 film in 3840x2160 and the five public 10-bit H.264 films that had never been played on a real decoder.
+  - So every public conformance film that the library does not refuse has now been played there.
+  - What is left waits for the decoder driver's repairs: the trial with damaged films and under load, and the package that brings the library into apps.

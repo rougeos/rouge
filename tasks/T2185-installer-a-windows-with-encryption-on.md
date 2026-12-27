@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:11Z
+updated: 2026-12-27T22:30Z
 parent: T1558
 ---
 
@@ -21,7 +21,7 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
 
 ## Done when
 
-- [ ] The stick finds an encrypted Windows volume on any disk of the computer, and does not change the start-up keys while its protection is active: it says what to do in Windows first and stops with nothing written
+- [ ] The stick finds an encrypted Windows volume on any disk of the computer, and does not change the start-up keys while its protection is active: it says what to do in Windows first and stops with nothing written, unless the person confirms that they have the recovery key or need nothing on that drive
 - [ ] The advice to clear the security chip is never given while such a volume is in the computer
 - [ ] The page for people says it before the firmware's keys are cleared, because our stick starts only after that
 - [ ] A test with made-up volumes: active, paused, without a key, damaged, and none
@@ -41,3 +41,14 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
 - 2026-12-27T21:11Z The check that was red once in lint (aarch64), a percentage of 66 where it wanted 70: the check was wrong, not the installer.
   - Watch sends the newest state, so a watcher that wakes late misses what came between. Shown red with a watcher 10 ms late; right now up to 300 ms, with no longer wait.
   - On the branch as a commit of its own, not pushed yet.
+- 2026-12-27T22:07Z Run 52167741928 on 5794cd29d is green in every job. On the real stick in a virtual machine the three new checks passed:
+  - protection on: nothing starts without the yes, in the service and in the command
+  - protection paused: it is said
+  - no word of Windows once its disk was erased
+- 2026-12-27T22:07Z Pushed 528f131ba, run 52178643999 has begun. It adds how to start Windows once, that a stranger's drive can be unplugged, To Go drives with the second id, and a repair of the installer's test that failed when its watcher woke late (T2016).
+- 2026-12-27T22:08Z reworded item 1 of 'Done when'; it was: The stick finds an encrypted Windows volume on any disk of the computer, and does not change the start-up keys while its protection is active: it says what to do in Windows first and stops with nothing written
+- 2026-12-27T22:08Z The first version's run is green in all 37 jobs (52167741928). The repaired head is pushed and has its own run (52178643999).
+  - Both outside readers read the whole change now.
+  - Then it goes into the fifteenth joint branch.
+- 2026-12-27T22:26Z Both outside readers have read the change with the stick's check before it. Their points were judged and the ones that hold are being repaired; it lands after that.
+- 2026-12-27T22:30Z Outside reviews read; review points being repaired on the branch, tests first.
