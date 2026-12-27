@@ -399,6 +399,14 @@ impl Dpb {
                 it.surface != INVALID_SURFACE && it.flags & PICTURE_H264_INVALID == 0 && is_kept != 0
             })
         };
+        // Every picture the player lists is asked for, or it may lose its place in the decoder.
+        for it in picture
+            .references
+            .iter()
+            .filter(|it| it.flags & PICTURE_H264_INVALID == 0)
+        {
+            references.timestamp(it.surface);
+        }
         let decoded: Vec<(i32, u64)> = listed()
             .filter_map(|it| Some((it.top_order_count, references.timestamp(it.surface)?)))
             .collect();
@@ -532,6 +540,9 @@ impl<'a> SentSlice<'a> {
             .checked_add(sent.slice_data_size as usize)
             .and_then(|to| slice.data.get(from..to))
             .ok_or(Fault::Broken("a slice outside its data"))?;
+        // Players may leave the zeros that a film puts before the next start code; a unit never
+        // ends with one (7.4.1). A cabac_zero_word stays: the 3 added after it ends the unit.
+        let nal = &nal[..nal.iter().rposition(|it| *it != 0).map_or(0, |last| last + 1)];
         let defaults = [
             sent.num_ref_idx_l0_active_minus1,
             sent.num_ref_idx_l1_active_minus1,
@@ -1446,6 +1457,41 @@ mod tests {
         assert!(format.matrix(&sent(&bytes[..200])).is_err());
         format.takes_matrix = false;
         assert!(format.matrix(&sent(&bytes)).is_err());
+    }
+
+    #[test]
+    fn zeros_after_a_slice_are_not_part_of_it() {
+        let mut format = H264::default();
+        format.start(&all_controls(), &film(PROFILE_H264_MAIN)).unwrap();
+        let slice = idr_slice(6).unit();
+        // The slice's data, ended by a cabac_zero_word as a unit carries it.
+        let unit = [&slice[..], &[0x12, 0, 0, 3]].concat();
+        for zeros in 0..3 {
+            let data = [&unit[..], &[0; 3][..zeros]].concat();
+            let sent = Sent {
+                picture: picture_bytes(0),
+                matrix: None,
+                slices: vec![Slice {
+                    parameters: slice_bytes(data.len(), [0, 0], [&[], &[]]),
+                    data,
+                }],
+            };
+            let requests = format.picture(&sent, &References::default()).unwrap();
+            assert_eq!(requests[0].data, [&START_CODE[..], &unit].concat());
+        }
+    }
+
+    #[test]
+    fn every_listed_picture_is_asked_for() {
+        let mut bytes = picture_bytes(0);
+        references_bytes(&mut bytes);
+        // One more, which the player lists as no reference.
+        put_picture(&mut bytes, 36 + 108, 3, 0, 0, 0);
+        let picture: PictureParametersH264 = read(&bytes).unwrap();
+        let references = References::new(DECODED);
+        let sps = sequence_of(&film(PROFILE_H264_MAIN));
+        Dpb::new(&picture, &references, 2, &sps, false).unwrap();
+        assert_eq!(references.asked().into_iter().collect::<Vec<_>>(), [3, 4, 5, 7]);
     }
 
     #[test]
