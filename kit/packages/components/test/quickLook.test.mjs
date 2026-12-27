@@ -25,8 +25,9 @@ await build({
     contents: `
       export { QuickLook } from "./src/quickLook.tsx";
       export { usePictureReadBy, useQuickLookPicture } from "./src/useQuickLookPicture.ts";
+      export { quickLookSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
-      export { fake, Fakes } from "@rouge-kit/react";
+      export { fake, Fakes, useViewSize } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
     resolveDir: pkg,
     loader: "ts",
@@ -112,13 +113,20 @@ function files() {
 function shown(item, read = reader().read) {
   const said = [];
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
-  const fakes = read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [];
+  // No host lays the panel out here: the room it has is given.
+  const fakes = [m.fake(m.useViewSize, () => ({ width: 900, height: 600 })), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [])];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
     item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
   })));
   let r;
   act(() => { r = create(tree(item)); });
-  const part = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  // One element draws the thumbnail and then the picture: only the picture is named.
+  const drawn = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  const part = (id) => {
+    if (id !== "picture" && id !== "thumbnail") return drawn(id);
+    const n = drawn("picture");
+    return n && (n.props["aria-label"] !== undefined) === (id === "picture") ? n : undefined;
+  };
   return {
     said,
     part,
@@ -164,13 +172,13 @@ test("the first frame has the name and the thumbnail; the picture takes its plac
   p.unmount();
 });
 
-test("what is asked of the reader: the panel's picture area, pictures alone, and no background", async () => {
+test("what is asked of the reader: the largest a picture is drawn, pictures alone, and no background", async () => {
   const f = files();
   const r = reader();
   const p = shown(f.item("a"), r.read);
   await f.asked[0].opens("A");
   const { size, fit, formats, isBackground } = r.asked[0];
-  assert.deepEqual({ size, fit, isBackground }, { size: { width: 520, height: 325 }, fit: "contain", isBackground: false });
+  assert.deepEqual({ size, fit, isBackground }, { size: { width: 520, height: 400 }, fit: "contain", isBackground: false });
   assert.ok(formats.includes("jpeg") && formats.includes("svg") && !formats.includes("pdf"));
   p.unmount();
 });
@@ -191,24 +199,103 @@ test("rule 1: a late picture never replaces a newer item", async () => {
   const f = files();
   const p = shown(f.item("a"));
   p.show(f.item("b"));
-  assert.equal(p.name(), "b.png");
   await f.asked[1].opens("B");
   await f.asked[0].opens("A");
-  assert.equal(p.picture(), "B");
+  assert.deepEqual([p.name(), p.picture()], ["b.png", "B"]);
   assert.equal(f.held, 0);
   p.unmount();
 });
 
-test("rule 1: a picture on screen goes with its item, before the next one's is there", async () => {
+test("a step keeps the whole last item until the next one's picture is there, then changes all of it at once", async () => {
   const f = files();
   const p = shown(f.item("a"));
   await f.asked[0].opens("A");
-  assert.ok(p.has("size"));
-  p.show(f.item("b", { thumbnail: undefined }));
-  assert.equal(p.name(), "b.png");
-  assert.equal(p.picture(), undefined);
-  assert.ok(!p.has("size"));
+  const before = p.part("picture").props.image.source.pixels;
+  p.show({ ...f.item("b"), thumbnail: undefined });
+  assert.deepEqual([p.name(), p.picture(), p.has("size")], ["a.png", "A", true]);
+  assert.ok(before.isHeld, "its pixels are not let go while it is on screen");
+  await f.asked[1].opens("B");
+  assert.deepEqual([p.name(), p.picture(), p.has("size")], ["b.png", "B", true]);
+  assert.ok(!before.isHeld);
   p.unmount();
+});
+
+test("a step to a file that cannot be shown keeps the last item until that is known", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  await f.asked[0].opens("A");
+  p.show(f.item("b"));
+  assert.ok(!p.has("failure"));
+  await f.asked[1].fails("EIO");
+  assert.deepEqual([p.name(), p.has("failure"), p.has("picture"), p.has("size")], ["b.png", true, false, false]);
+  p.show(f.item("c"));
+  assert.ok(p.has("failure"), "a failure stands as a picture does");
+  await f.asked[2].opens("C");
+  assert.deepEqual([p.name(), p.picture(), p.has("failure")], ["c.png", "C", false]);
+  p.unmount();
+});
+
+test("a choice that is passed over is never shown, and one that comes back to the item on screen reads nothing", async () => {
+  const f = files();
+  const a = f.item("a");
+  const p = shown(a);
+  await f.asked[0].opens("A");
+  p.show(f.item("b"));
+  p.show(f.item("c"));
+  assert.ok(f.asked[1].signal.aborted);
+  await f.asked[1].opens("B");
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  p.show(a);
+  assert.ok(f.asked[2].signal.aborted);
+  assert.equal(f.asked.length, 3);
+  await f.asked[2].opens("C");
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  p.unmount();
+});
+
+test("a slow picture is waited for with a word beside the last one's name, which goes with the picture", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = files();
+  const p = shown(f.item("a"));
+  await f.asked[0].opens("A");
+  p.show(f.item("b"));
+  act(() => t.mock.timers.tick(499));
+  assert.ok(!p.has("loading"));
+  act(() => t.mock.timers.tick(1));
+  assert.ok(p.has("loading") && !p.has("size"));
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  await f.asked[1].opens("B");
+  assert.ok(!p.has("loading") && p.has("size"));
+  p.unmount();
+});
+
+test("the first item with no thumbnail: nothing at first, a small panel with a word if it is slow, then the picture", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = files();
+  const p = shown({ ...f.item("a"), thumbnail: undefined });
+  assert.ok(!p.has("name") && !p.has("waiting"));
+  act(() => t.mock.timers.tick(500));
+  assert.ok(p.has("waiting") && !p.has("name"));
+  await f.asked[0].opens("A");
+  assert.ok(!p.has("waiting"));
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  p.unmount();
+});
+
+test("the sizes: the picture's shape in the largest area and in the room, never enlarged, with a narrowest panel", () => {
+  const large = { width: 1200, height: 900 };
+  const of = (look, shape, { room = large, isWhole = true } = {}) => {
+    const { panel, picture } = m.quickLookSizes(look, room, shape, isWhole);
+    return [panel.width, panel.height, picture.width, picture.height];
+  };
+  assert.deepEqual(of("flush", { width: 1600, height: 1000 }), [520, 369, 520, 325]);
+  assert.deepEqual(of("inset", { width: 1600, height: 1000 }), [536, 361, 520, 325]);
+  assert.deepEqual(of("flush", { width: 1000, height: 1500 }), [267, 444, 267, 400]);
+  assert.deepEqual(of("flush", { width: 400, height: 3200 }), [260, 444, 50, 400], "very tall: shown whole");
+  assert.deepEqual(of("flush", { width: 160, height: 120 }), [260, 164, 160, 120], "small: its own size");
+  assert.deepEqual(of("flush", { width: 64, height: 40 }, { isWhole: false }), [520, 369, 520, 325], "a thumbnail gives the shape alone");
+  assert.deepEqual(of("flush", { width: 1600, height: 1000 }, { room: { width: 300, height: 900 } }), [300, 232, 300, 188]);
+  assert.deepEqual(of("flush", undefined), [360, 244, 360, 200], "no picture");
 });
 
 test("rule 1: A, then B, then A again is a third showing; the first A's file, arriving last, goes nowhere", async () => {
@@ -350,7 +437,8 @@ test("an open that stops because of the signal shows nothing and logs nothing", 
   p.unmount();
 });
 
-test("rule 3: a press meant for one item never acts on the next", () => {
+// The round's panel draws no buttons but the close control (T650, iteration 7).
+test("rule 3: a press meant for one item never acts on the next", { skip: "the panel of the round (T650) has no such buttons" }, () => {
   const f = files();
   const p = shown(f.item("a"));
   const [open, next] = [p.part("open"), p.part("next")];
@@ -371,16 +459,13 @@ test("rule 6: reading that fails, or never ends, leaves the panel and its caller
   await f.asked[0].fails("EIO");
   assert.ok(p.has("failure"));
   assert.equal(p.name(), "a.png");
-  p.press("next");
   p.show(f.item("b"));
-  assert.ok(!p.has("failure"), "a failure is its item's own");
   await f.asked[1].opens("B", { isBroken: true });
-  assert.ok(p.has("failure"));
+  assert.deepEqual([p.name(), p.has("failure")], ["b.png", true]);
   assert.equal(f.held, 0);
   p.show(f.item("c")); // never opens
-  p.press("next");
   p.escape();
-  assert.deepEqual(p.said, [1, 1, "close"]);
+  assert.deepEqual(p.said, ["close"]);
   p.unmount();
 });
 
@@ -474,8 +559,9 @@ test("a picture is released when its showing ends, stepped away from or dismisse
   p.show(f.item("a", { thumbnail }));
   assert.ok(drawn.isHeld, "a render of the same item keeps it");
   p.show(f.item("b", { thumbnail }));
-  assert.ok(!drawn.isHeld);
+  assert.ok(drawn.isHeld, "it stands until the next one's is there");
   await f.asked[1].opens("B");
+  assert.ok(!drawn.isHeld);
   assert.equal(r.held, 1);
   p.escape();
   assert.equal(r.held, 0);
@@ -568,7 +654,7 @@ test("twenty quick changes: never two helpers that both go on, and the last item
 
 test("none of the panel's controls takes the focus", () => {
   const p = shown(files().item("a"));
-  for (const id of ["close", "previous", "next", "open"]) {
+  for (const id of ["close"]) {
     assert.equal(p.part(id).props.focusable, false, id);
   }
   p.unmount();
