@@ -121,16 +121,37 @@ fn whole(opened: impl Iterator<Item = (i32, u8)>) -> Vec<(i32, u8)> {
         .collect()
 }
 
+/// The kernel's files of one kind that are there.
+fn all(name: &str) -> Vec<PathBuf> {
+    let files = (0..64).map(|at| PathBuf::from(format!("/dev/{name}{at}")));
+    files.filter(|it| it.exists()).collect()
+}
+
+/// The two files in `VIDEO:MEDIA`. Anything else is nothing: a slip must not open other files.
+fn pair(named: &str) -> Option<(PathBuf, PathBuf)> {
+    let (video, media) = named.split_once(':')?;
+    let is_file = |it: &str| it.starts_with('/') && !it.contains(':');
+    (is_file(video) && is_file(media)).then(|| (video.into(), media.into()))
+}
+
 impl Decoder {
     /// The first decoder that takes one of our formats, among the files this process may open.
+    /// `VIDEO_TRANSLATOR_FILES` is for tests on a computer that also has a camera: it names the
+    /// one pair to look at, and nothing else is opened then, not even to ask what it is.
     pub fn find() -> Option<Decoder> {
-        let files = |name: &str| {
-            (0..64)
-                .map(|at| PathBuf::from(format!("/dev/{name}{at}")))
-                .collect::<Vec<_>>()
+        let (videos, medias) = match std::env::var_os("VIDEO_TRANSLATOR_FILES") {
+            Some(named) => {
+                let Some((video, media)) = named.to_str().and_then(pair) else {
+                    say(format_args!(
+                        "VIDEO_TRANSLATOR_FILES is not VIDEO:MEDIA: {named:?}"
+                    ));
+                    return None;
+                };
+                (vec![video], vec![media])
+            }
+            None => (all("video"), all("media")),
         };
-        let medias: Vec<_> = files("media").into_iter().filter(|it| it.exists()).collect();
-        files("video").into_iter().find_map(|video| {
+        videos.into_iter().find_map(|video| {
             let offered = Video::open(&video).ok()?.formats(Side::Film);
             let tried: Vec<Film> = KINDS
                 .iter()
@@ -293,5 +314,21 @@ mod tests {
         assert_eq!(whole(all.into_iter()), all);
         assert_eq!(whole(all[..2].iter().copied()), all[..1]);
         assert_eq!(whole(all[1..].iter().copied()), all[1..]);
+    }
+    #[test]
+    fn a_named_pair_is_two_files_or_nothing() {
+        let both = ("/dev/video3".into(), "/dev/media1".into());
+        assert_eq!(pair("/dev/video3:/dev/media1"), Some(both));
+        for slip in [
+            "",
+            ":",
+            "/dev/video3",
+            "/dev/video3:",
+            ":/dev/media1",
+            "video3:media1",
+            "/a:/b:/c",
+        ] {
+            assert_eq!(pair(slip), None, "{slip}");
+        }
     }
 }

@@ -64,8 +64,8 @@ The steps:
 
 1. Add libva's structures to `src/border/va_abi.rs` with `readable!`, and the kernel's to
    `src/border/kernel_abi.rs` with `writable!`. Bit fields are plain numbers. Hold the sizes and
-   some offsets against what a C compiler says, as the HEVC block there does. Name the header or
-   the documentation page.
+   some offsets against what a C compiler says, as the HEVC block there does, and add libva's
+   structures to `tests/libva_layout.rs`. Name the header or the documentation page.
 2. Write the format, with tests from bytes made by hand.
 3. Add its entry to `KINDS` in `src/formats/mod.rs`: the kernel's name for the film's data, the
    profiles with their depths, the menus to ask the decoder for, and how to make one. Nothing else
@@ -105,7 +105,11 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - `tests/pack LIBRARY FOLDER` makes a folder for a computer with a real decoder, and
   `tests/real-decoder` is the script in it (`run`): each film is decoded by the processor and by the
   decoder, and every picture must have the same checksum. Nothing is installed there. The plainest
-  film goes first, and a fault of the kernel or a decoder that does not answer ends the try.
+  film goes first, and a fault of the kernel or a decoder that does not answer ends the try. The
+  folder names the decoder's kernel driver, and the script opens that driver's two files only: on
+  such a computer another video file may be a camera.
+- `tests/libva`: our copies of libva's structures and numbers against the headers of the libva that
+  is in the base system (2.24.1), with a C compiler: every field's place and size.
 
 Still to come: **recordings.** A recorder writes down what a player sends, in the form of
 `src/recording.rs`, and `Recording::play` hands it to a format. A recording holds pieces of its
@@ -145,6 +149,16 @@ with the reason written beside it. None fails.
 
 When a film does not play, `VIDEO_TRANSLATOR_LOG=1` makes the driver say on the standard error what
 it found, what it refused, and why.
+
+## Which files it opens
+
+The driver looks for the decoder among `/dev/video0` to `/dev/video63` and the `/dev/media` files. The
+kernel says only to a program that has opened a file whether a decoder is behind it, so each file is
+opened to ask, a camera's too. Nothing is recorded by that. An app in a sandbox has only the files
+that it was given.
+
+`VIDEO_TRANSLATOR_FILES=/dev/videoN:/dev/mediaM` is for tests: it names the one pair to look at, and no
+other file is opened. It is off unless set. If it is not two paths, nothing is opened at all.
 
 ## The app runtimes
 

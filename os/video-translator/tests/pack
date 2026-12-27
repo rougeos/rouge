@@ -1,17 +1,19 @@
 #!/bin/bash
 # Makes one folder for tests/real-decoder that runs on another computer of the same kind of
 # processor, with nothing to install: the driver, FFmpeg with every library that it needs, and the
-# films. Usage, where FFmpeg with libx265 is installed: tests/pack LIBRARY FOLDER
+# films. Usage, where FFmpeg with libx265 is installed: tests/pack LIBRARY FOLDER DECODER
+# (DECODER: the name of the decoder's kernel driver, as /sys has it).
 #
 # The folder holds a distribution's FFmpeg, which is under the GPL, with its licenses beside it. It
 # is for a test between our own machines, and is not passed on or published. FFmpeg must come from
 # packages of Debian or Ubuntu, which say what license each file is under.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-library=$1 out=$2
+library=$1 out=$2 decoder=$3
 rm -rf "$out"
 mkdir -p "$out"/{bin,lib,driver,films}
 cp "$library" "$out/driver/translator_drv_video.so"
+echo "$decoder" >"$out/decoder"
 for it in ffmpeg awk; do cp "$(readlink -f "$(command -v $it)")" "$out/bin/$it"; done
 ldd "$out"/bin/* "$library" | grep -o '/[^ ]*\.so[^ ]*' | grep -v ':$' | sort -u |
     while read -r it; do cp -L "$it" "$out/lib/$(basename "$it")"; done

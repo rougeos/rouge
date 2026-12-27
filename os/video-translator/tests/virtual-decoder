@@ -38,7 +38,7 @@ echo "== machine"
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    gstreamer1.0-plugins-bad mpv >"$out/apt.log" 2>&1
+    gstreamer1.0-plugins-bad mpv strace >"$out/apt.log" 2>&1
 sudo modprobe visl
 # libva wants a graphics card's file to open; it is asked for nothing.
 sudo modprobe vgem || sudo modprobe vkms
@@ -174,14 +174,32 @@ said mpv 'hardware\|error\|fail\|video-translator: [^rp]'
 judge "all of it by the decoder" test "$(given mpv)" = $pictures
 echo "== the folder for a real decoder"
 # The virtual one draws a pattern of its own, so the folder's script must find every picture wrong.
-tests/pack "$drivers/translator_drv_video.so" "$out/pack" >/dev/null
-"$out/pack/run" >"$out/pack.log" 2>&1 || true
+tests/pack "$drivers/translator_drv_video.so" "$out/pack" visl >/dev/null
+# A camera stands beside the decoder here: the kernel's virtual one. The script must open the
+# decoder's two files and no other, though it could.
+wanted=$(for it in /dev/video* /dev/media*; do echo "$it"; done)
+sudo modprobe vivid
+sudo udevadm settle
+sudo chmod a+rw /dev/video* /dev/media*
+echo "with the camera: $(echo /dev/video* /dev/media*)"
+judge "a camera is there" test "$(echo /dev/video* | wc -w)" -gt 1
+opened() { grep -o '"/dev/\(video\|media\|v4l\)[^"]*"' "$1" | tr -d '"' | sort -u; }
+strace -f -qq -e trace=open,openat,openat2 -o "$out/pack.opened" "$out/pack/run" >"$out/pack.log" 2>&1 || true
 grep '^==\|PASSED\|FAILED\|VERDICT' "$out/pack.log"
-judge "the decoder is described" grep -q 'visl' "$out/pack.log"
+grep 'dev/video\|dev/media\|taken' "$out/pack.log" | sort | uniq -c
+judge "the decoder is described" grep -q 'taken: /dev/video0 and /dev/media0' "$out/pack.log"
+judge "of the video files, the decoder's two are opened and no other" \
+    test "$(opened "$out/pack.opened")" = "$(sort -u <<<"$wanted")"
 judge "it names no computer and no path" eval '! grep -rqF -e "$(uname -n)" -e "$out" "$out"/pack/results/*.log "$out/pack/results/results.txt"'
 judge "wrong pictures are found" grep -q 'FAILED: 50 of 50 pictures differ, the first is number 0' "$out/pack.log"
 judge "a film that is not taken is no picture" grep -q 'FAILED: no picture from the decoder' "$out/pack.log"
 judge "nothing passed" eval '! grep -q PASSED "$out/pack.log"'
+echo unknown >"$out/pack/decoder"
+strace -f -qq -e trace=open,openat,openat2 -o "$out/none.opened" "$out/pack/run" >"$out/none.log" 2>&1 || true
+grep VERDICT "$out/none.log"
+judge "without the decoder it says so" grep -q 'VERDICT: not tried.*Nothing was opened' "$out/none.log"
+judge "and opens none" test -z "$(opened "$out/none.opened")"
+sudo modprobe -r vivid
 
 sudo dmesg >"$out/kernel.log"
 judge "the kernel says nothing of a fault" eval '! grep -A40 -m1 "$faults" "$out/kernel.log"'
