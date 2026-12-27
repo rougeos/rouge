@@ -295,7 +295,8 @@ fn every_operation_and_every_part_of_a_batch_has_its_example() {
     let kinds = ops.iter().filter(|o| o[0] == "c").map(|o| o[2].as_str().unwrap().to_string()).collect();
     same("the kinds", sorted(source::arms(&source::block(PROTOCOL, "impl Kind {"))), kinds, &mut wrong);
     let own = batches.iter().flat_map(|b| b.as_object().unwrap().keys().cloned()).collect();
-    same("a batch's own fields", sorted(source::named_by(&block, &["v.get(\"", "v.get_mut(\""])), own, &mut wrong);
+    let read = [source::named_by(&block, &["v.get(\""]), source::named_by(&source::block(PROTOCOL, "impl<'de> Visitor<'de> for ReadBatch"), &["key == \""])].concat();
+    same("a batch's own fields", sorted(read), own, &mut wrong);
     let mut all = BTreeSet::new();
     batches.iter().for_each(|b| keys(b, &mut all));
     knows("a batch's sizes", source::named_by(&source::block(PROTOCOL, "fn content_size("), &["v.get(\""]), &all, &mut wrong);

@@ -1,12 +1,11 @@
 ---
 id: T756
 title: App storage — Give each app data, cache and tmp and exclude rebuildable files
-status: in-progress
+status: done
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:42Z
-blocked: The coordinator's reading, and the word that the desktop's pin is on main
+updated: 2026-12-24T03:01Z
 parent: T682
 ---
 
@@ -18,9 +17,9 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 
 ## Done when
 
-- [ ] Document the mapping for fresh and existing accounts, including XDG data, cache, configuration and state, and how temporary APIs select the private folder. Distinguish the current image from the target.
-- [ ] Check two app IDs and both delivery modes. Verify that a second launch can reuse the first cache, normal temporary cleanup still works, and a package cannot read a sibling app’s directories.
-- [ ] Check that a history snapshot and a backup omit the rebuildable folders while retaining app records and durable data. Tell Apps when Files can write thumbnails and report any remaining dependency.
+- [x] Document the mapping for fresh and existing accounts, including XDG data, cache, configuration and state, and how temporary APIs select the private folder. Distinguish the current image from the target.
+- [x] Check two app IDs and both delivery modes. Verify that a second launch can reuse the first cache, normal temporary cleanup still works, and a package cannot read a sibling app’s directories.
+- [x] Check that a history snapshot and a backup omit the rebuildable folders while retaining app records and durable data. Tell Apps when Files can write thumbnails and report any remaining dependency.
 
 ## Log
 
@@ -102,3 +101,20 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
   - Found while reading: each app of the image will keep the graphics driver's compiled programs in its own cache, no longer in one that all share. So its first start in a new account, or after a driver update, compiles its own. Not measured.
 - 2026-12-23T23:42Z The full run that the merge needs is base run 51465745011, on base/image-app-folders at 03b1436ba. It replaces the partial one (51464638652), which it cancelled.
   - An empty commit started no run, since the workflow runs only when files under its paths change; so the head is a one-line comment in the branch's trigger.
+- 2026-12-24T00:45Z Base run 51465745011 is green: a full run of base/image-app-folders at 03b1436ba, 63 minutes, every job that a branch runs.
+  - G8's 25 checks of the folders all pass on the image, in 3.0 s and 4.3 s. Among them the two that need the opener: a folder opened by Files' own variables goes to the program the person chose, with the session's folders, no HOST_ names and a TMPDIR of its own; and a sandboxed app that this program starts is told the session's folders.
+  - One recorded figure of mine is wrong: the launcher's time reads 15.5 ms with and without the folders, because Python looks for a program's end only at 7.5 and 15.5 ms when a limit is set. It says only that the folders cost less than 8 ms there.
+  - Corrected in a commit that is not pushed. On the build machine, 40 starts each: 4.0 ms with the folders and 3.1 without, at the median.
+  - Files' first frame is 1.27 times the older image's (156.6 against 123.5 ms). The pin alone gave 1.26 (T704), so it is not from this change.
+  - The first start with an empty cache is not in this run: Files had already run in that account.
+- 2026-12-24T00:47Z Both halves are on main at 87eb2f712: the image's own apps have their folders, and Kit, Apps and Mac were told. Left: what a history snapshot and a backup omit (third item), and the first start with an empty cache on a real card (T1046).
+- 2026-12-24T03:01Z unblocked
+- 2026-12-24T03:01Z checked: Document the mapping for fresh and existing accounts, including XDG data, cache, configuration and state, and how temporary APIs select the private folder. Distinguish the current image from the target.
+- 2026-12-24T03:01Z checked: Check two app IDs and both delivery modes. Verify that a second launch can reuse the first cache, normal temporary cleanup still works, and a package cannot read a sibling app’s directories.
+- 2026-12-24T03:01Z checked: Check that a history snapshot and a backup omit the rebuildable folders while retaining app records and durable data. Tell Apps when Files can write thumbnails and report any remaining dependency.
+- 2026-12-24T03:01Z Closed by the coordinator, on what main's image has shown.
+  - The mapping is written in os/docs/apps.md. Two app ids and both ways of delivery are tested in every full run: F12 for Flatpaks, G8 for the image's own apps.
+  - A snapshot of an account's apps folder holds cache and tmp as empty folders, because each is a volume of its own (F12, with a start from the restored snapshot). For the image's apps G8 checks that the two are such volumes.
+  - There is no backup tool yet. When there is one, it reads a snapshot, or skips the two folders by name.
+  - Apps were told on 2026-12-24 that Files may write its thumbnails there. The first start with an empty cache on a real card is T1046.
+- 2026-12-24T03:01Z done

@@ -9,8 +9,8 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::language::Rules;
-use crate::message::{is_number, Expression, Input, Key, Markup, Message, Operand, PatternPart, Variant};
-use crate::msg::Value;
+use crate::message::{is_number, message_id, Expression, Input, Key, Markup, Message, Operand, PatternPart, Variant};
+use crate::msg::{text_of, Value};
 
 /// A piece of a formatted message: text, or the tags around parts of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,13 +52,61 @@ fn expression<'a>(e: &'a Expression, message: &Message, values: &Values, rules: 
         Operand::Literal(text) => return text.into(),
         Operand::Variable(name) => name,
     };
-    let function = e.function.as_deref().or_else(|| input(message, name).map(|i| i.function.as_str()));
-    let text = match values.get(name) {
-        None => return format!("{{${name}}}").into(),
-        Some(Value::Number(n)) if function != Some("string") => rules.number(*n, function == Some("integer")),
-        Some(value) => value.as_text().into_owned(),
+    let (function, options) = match (&e.function, input(message, name)) {
+        (Some(function), _) => (function.as_str(), &e.options),
+        (None, Some(input)) => (input.function.as_str(), &input.options),
+        (None, None) => ("", &e.options),
     };
-    inert(&text, rules.is_right_to_left).into()
+    let option = |name: &str| options.iter().find(|(key, _)| key == name).map_or("", |(_, value)| value.as_str());
+    match values.get(name) {
+        None => format!("{{${name}}}").into(),
+        // Each text of a list is a value: inert by itself, so that it cannot reorder the others.
+        Some(Value::List(texts)) if function != "string" => {
+            let texts: Vec<String> = texts.iter().map(|text| inert(text, rules.is_right_to_left)).collect();
+            rules.formats.list(&texts, option("type") == "or").into()
+        }
+        Some(value) => inert(&written(value, function, option, rules), rules.is_right_to_left).into(),
+    }
+}
+
+/// A value as its function writes it. A function that is not for the value's kind is passed over.
+fn written<'a>(value: &Value, function: &str, option: impl Fn(&str) -> &'a str, rules: &Rules) -> String {
+    let formats = &rules.formats;
+    match (value, function) {
+        (_, "string") | (Value::Text(_) | Value::List(_), _) => value.as_text().into_owned(),
+        (Value::Number(n), "percent") => formats.percent(*n),
+        (Value::Number(n), "currency") => formats.currency(*n, option("currency")),
+        (Value::Number(n), "kit:duration") => formats.duration(*n, option("style")),
+        (Value::Number(n), "kit:bytes") => bytes(*n, rules),
+        (Value::Number(n), _) => rules.number(*n, function == "integer"),
+        (Value::Time(ms), "date") => formats.date_time(*ms, Some((option("fields"), option("length"))), None),
+        (Value::Time(ms), "time") => formats.date_time(*ms, None, Some(option("precision"))),
+        (Value::Time(ms), "kit:relative") => formats.relative(*ms, option("style") == "short"),
+        (Value::Time(ms), _) => formats.date_time(*ms, Some((option("dateFields"), option("dateLength"))), Some(option("timePrecision"))),
+    }
+}
+
+/// The size of a file, by thousands: "980 bytes", "1.2 KB", "34 MB". ICU4X has no such units, so
+/// they are messages of this crate's own domain, `kit-intl`.
+fn bytes(n: f64, rules: &Rules) -> String {
+    const SIZES: [&str; 6] = [
+        ".input {$count :integer}\n.match $count\none {{{$count} byte}}\n* {{{$count} bytes}}",
+        "{$count} KB",
+        "{$count} MB",
+        "{$count} GB",
+        "{$count} TB",
+        "{$count} PB",
+    ];
+    // What is shown decides the unit: 999,600 bytes are 1 MB, not 1,000 KB.
+    let shown = |n: f64, unit: usize| if unit == 0 || n >= 9.95 { n.round() } else { (n * 10.0).round() / 10.0 };
+    let (mut n, mut unit) = (n, 0);
+    while shown(n, unit) >= 1000.0 && unit < SIZES.len() - 1 {
+        (n, unit) = (n / 1000.0, unit + 1);
+    }
+    let english = Message::parse(SIZES[unit]).expect("a message of this crate");
+    let translated = rules.own.get(&message_id(&english.to_string(), "")).and_then(|text| Message::parse(text).ok());
+    let values = Values::from([("count".to_owned(), Value::Number(shown(n, unit)))]);
+    text_of(&format(&translated.unwrap_or(english), &values, rules))
 }
 
 /// MF2's selection: for each selector, the keys that match in order of preference (an exact value
@@ -94,7 +142,7 @@ fn preferred_keys<'a>(message: &'a Message, selector: &str, value: Option<&'a Va
         Value::Number(n) => *n,
         // A text is a number when it is written as one.
         Value::Text(text) if is_number(text) => text.parse().unwrap_or(f64::NAN),
-        Value::Text(_) => f64::NAN,
+        Value::Text(_) | Value::List(_) | Value::Time(_) => f64::NAN,
     };
     if given.is_nan() {
         return vec![];

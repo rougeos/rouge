@@ -5,9 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:12Z
+updated: 2026-12-26T12:34Z
+blocked: Waiting on the owner’s review of Folder Views iteration 5 in the focused preview.
+waiting: the owner
 parent: T117
-preview: canvas kit/t775-files-views: Folder Views
+preview: canvas kit/t775-files-art: Folder Views
 ---
 
 ## Goal
@@ -26,6 +28,25 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-24T00:06Z owner: In column mode, I'm not sure we need a header. The selected folder name already should be reflected in the window title. Also, I think we'll need more detailed icons for folders and files. Can you get astra to draw a set a various sizes, vaguely consistent with the lucide style.
   - Also, get an agent to start a competitive analysis of other OSes file explorers (+ popular 3rd parties), to understand what key features we might want to implement.
 - 2026-12-24T00:07Z agent, state: I’ll try Columns without the repeated heading and keep the selected folder in the window title. I’m assigning separate work for detailed icons at several sizes and a comparison of built-in and third-party file managers.
+- 2026-12-24T00:17Z agent, iteration 2: Columns now starts with the files. The window title follows the selected folder.
+  - In Folder Views, switch to Columns and select Projects › Atlas, then Index.md. The title should stay Atlas. Select Maps and it should change to Maps.
+  - Does the title give you enough context without the headings? The current icons are still in place. The new artwork and file manager comparison are underway separately.
+- 2026-12-24T01:08Z agent, iteration 3: In Folder Views, switch between Large Icons, List and Columns. Open Projects for more file types. The drawings have separate detail at 16, 64 and 96 pt. The folder name stays in the window title.
+  - Astra drew the folder, plain file, PDF, text, image and archive. The six additional types in Projects are Kit drafts. Map Viewer looks too much like the grid button, so I flagged that one for a different shape.
+  - The comparison of seven file managers is in specs/files-comparison.md. It puts reliable Open and Save, Quick Look across views and recoverable transfers first.
+  - Can you tell the file types apart at list size, and do the large folders have enough detail?
+- 2026-12-24T01:14Z agent, iteration 4: In Projects, Map Viewer now uses a window icon so it is easier to distinguish from the grid button. Atlas tour and Coastline also have revised video and code icons.
+  - Astra drew nine of the twelve file types. Kit refined six of those and drew the audio, spreadsheet and slide icons. Those three held up better at list size.
+  - Try List, then select Map Viewer in Columns to see it larger. Are these clear enough at both sizes?
+- 2026-12-24T01:19Z agent: I also corrected the examples in Home. Library.csv and Weather.csv now show the sheet icon, and Garden plot.svg uses the image icon.
+- 2026-12-26T11:14Z owner: - The column view needs y padding.
+  - The icon view needs a border/rounded corner on images like a different agent has been building for images at small size.
+  - Not fully convinced by the new folder icon. Give me options. Work with astra if needed (when Astra is available again, send it a message and it will reply when up again).
+- 2026-12-26T11:49Z agent: The folder options you asked for are ready: four of them, in T1128 (Open Preview there, and answer in its thread).
+- 2026-12-26T12:02Z agent, state: I’ll add space above and below each column and use Kit’s rounded image edge. I’ll bring back folder icon options. Large Icons stays on an ordered grid.
+- 2026-12-26T12:29Z agent, iteration 5: In Folder Views, use the controls above the window to compare Line, Pale front and Original in the same folder. I’d pick Line for the clear tab at small sizes. The two multicolor options are still in T1128.
+  - Columns has space above and below its rows. Photos in Large Icons have rounded edges and a fine border. The grid stays sorted.
+  - Which folder works best in both Large Icons and List? You can also compare highlighting the icon and name with highlighting the whole item.
 
 ## Done when
 
@@ -66,3 +87,25 @@ Use the same folder, selection and search across three views. Large icons follow
   - Also, get an agent to start a competitive analysis of other OSes file explorers (+ popular 3rd parties), to understand what key features we might want to implement.
 - 2026-12-24T00:12Z Folder Views uses the Files screen itself. A selected folder opens the adjoining pane, but the toolbar and accessible window name still use the visited folder. Each pane already labels its own list.
   - Preparing a design patch against 0b666cabb using the existing visible selection. The registered preview and its Kit changes remain untouched.
+- 2026-12-24T00:13Z Prepared build/t775/header/header.patch for review. It applies cleanly to the three Files source files at 0b666cabb. Columns now derives the toolbar, frame name and adjoining pane from the same visible entry. Each list keeps its accessible name. Navigation and the two other views are unchanged.
+  - The draft branch predates Kit’s native window title. The newer canvas changes on main come with framework changes. No preview edits, launch or checks of the running app.
+- 2026-12-24T00:15Z Applied the approved header patch to the three Files sources. The six Kit overlays and the registered Folder Views sample still have their original hashes. Preparing offscreen design drawings with generated selections.
+- 2026-12-24T00:16Z The existing native module matched. The offscreen light and dark drawings in build/t775/header/drawings-1 show Atlas with Maps in the next pane. Selecting Index.md inside Atlas keeps the Atlas title and shows the filename in Details.
+  - The unaltered interactive entry also drew with Coast at dusk.jpg selected in Large Icons. The two starting states are separate fixture copies under build. No live interaction or build.
+- 2026-12-24T00:16Z Reviewed the generated light and dark drawings with a folder and a file selected. Atlas was the title with Maps visible, then stayed the title with Index.md selected. The first rows now start directly under the toolbar. The pane names remain on their lists.
+  - Signed 3b11f37cb on the local preview branch. The interactive sample and all six Kit changes are unchanged. No new module or workflow. The native launch title still needs the later window API when this moves onto main.
+- 2026-12-24T00:17Z The same three entries also drew in light and dark at 2× in build/t775/header/drawings-2. The six Kit overlays and the registered preset retain their original hashes. The file example scrolls to Details, leaving part of the first column visible.
+- 2026-12-24T01:08Z preview: canvas kit/t775-files-art: Folder Views
+- 2026-12-24T01:08Z Reviewed Folder Views at 3f36bd719 with local Kit grid and List changes. All six sample states drew at 1× and 2× in light and dark. Projects uses explicit examples for the extra file types. Real type detection and live input are separate checks.
+- 2026-12-24T06:06Z T1269 checked the current source. Use border-e for the separator after each folder pane in filesColumns.tsx when adopting Kit T154. The registered compiler still rejects it. No visual change made.
+  - After design approval check dividers and folder arrows in right-to-left reading order, and the spoken column count after resizing the icon grid.
+- 2026-12-26T12:20Z started: Continuing the Folder Views design. Reviewing the local work and current Kit grid before integrating column spacing, rounded thumbnails and folder choices.
+- 2026-12-26T12:22Z I saved all six previous Kit edits before taking the current canvas and shared navigation. The Kit grid now accepts full names, cuts long ones in the middle and draws picture edges itself.
+  - T1128’s Line and Pale front variants fit the two strengths of ink in the current icon data. The two paper variants use more than one color. They remain visible in T1128.
+- 2026-12-26T12:27Z The Folder Views entry has two controls above the sample window. Compare 1 Line, 2 Pale front and Original, and choose Icon and name or Whole item in the ordered grid.
+  - The list and column rows use Kit’s standard 24 pt height. Each folder pane adds 8 pt above and below its list. The grid uses the rounded picture edge and shortens long names in the middle.
+  - Scoped Files types passed. In the 1× drawings Atlas is the title when that folder is selected, and the details pane wraps the full name of the long PDF.
+- 2026-12-26T12:28Z Signed the local Folder Views preview at 12922b304 with the current canvas. The five Kit grid files match 2566d3e36 and stay local to this preview until Kit lands them.
+  - The sample and eleven private selections drew offscreen in light and dark at 1× and 2×. Focus in the comparison drawings is simulated. No live input, behavior checks or workflow. Ready for the Apps coordinator to review.
+- 2026-12-26T12:29Z Reviewed the local Folder Views design at 12922b304. All five preview dependencies match Kit 2566d3e36. I checked the grid, list, nested columns and picture in the offscreen drawings. The signed preview and types are checked. Live interaction still needs approval and testing.
+- 2026-12-26T12:34Z blocked: Waiting on the owner’s review of Folder Views iteration 5 in the focused preview.

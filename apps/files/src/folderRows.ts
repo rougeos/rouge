@@ -27,9 +27,13 @@ function indexNames(entries: readonly FolderEntry[]) {
 
 // A restore can check names before any view needs the folder in order.
 // Keep the same exact-key index when a view sorts or reverses the rows.
+export function cachedFolderIndex(snapshot: FolderSnapshot) {
+  return prepared.get(snapshot)?.byName;
+}
+
 export function folderIndex(snapshot: FolderSnapshot): FolderRows["byName"] {
-  const existing = prepared.get(snapshot);
-  if (existing) return existing.byName;
+  const existing = cachedFolderIndex(snapshot);
+  if (existing) return existing;
   const byName = indexNames(snapshot.entries);
   if (snapshot.error === undefined) prepared.set(snapshot, { byName });
   return byName;

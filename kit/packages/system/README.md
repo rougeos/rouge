@@ -1,7 +1,9 @@
 # @rouge-kit/system
 
-System values for a TSX app: the battery, the sound output, the media player shown, the
-person's Documents, Downloads and Projects folders, and the apps that run. Each is a typed source, read with
+System values for a TSX app: the battery, the sound output, automatic brightness, the media player shown, the
+person's Documents, Downloads and Projects folders, the apps that run, how each of their starts ended, and
+where the disk's space is. Each is
+a typed source, read with
 `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
 the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
 fakes the controller and shows the screen in any state with no service running. The design is
@@ -44,6 +46,22 @@ Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
 
+### `appearance.settings`
+
+What the person has set for how the system looks and moves, read and written
+([the file and its rules](../../system/README.md#appearance)):
+
+| Field | |
+| --- | --- |
+| `colorScheme` | `dark` or `light`; `undefined` is no preference |
+| `accentColor` | `#rrggbb` |
+| `contrast` | `high` or `normal` |
+| `isMotionReduced` | |
+
+A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
+An app needs none of this to look right: the settings portal tells it. It is `noService` where there
+is no helper: in a sandbox, and on a Mac.
+
 ### `power.battery`
 
 The machine's battery, as the power service sums it up (`Battery`):
@@ -56,6 +74,7 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `timeToEmpty`, `timeToFull` | seconds |
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
+| `warning` | how low the power service says it is: `none`, `low`, `critical`, or `action` (it is about to suspend or shut down) |
 
 A change shows at once: nothing is polled. Where the service does not say whether there is a battery,
 the source is `unknown`, never "no battery".
@@ -219,6 +238,10 @@ export const useStandardFolders = controller(function useStandardFolders(): Stan
 What it does not see: a change in a directory the app may not read, or once the system has no
 watch left to give. What was there at the last read then stays until another change is seen.
 
+On macOS, where all of an app's folder watches share one stream of the system's, a change made
+within about 50 ms before another part of the app starts or ends a folder watch may also be missed,
+until another change is seen.
+
 ### `apps.running`
 
 The apps that run in the person's session, and what each uses now (T788): a list, by id, of
@@ -260,6 +283,226 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 });
 ```
 
+### `apps.runs`, and `forceQuit`
+
+How each start of an app goes, and how it ended (T662), as the service manager says it: `runs`, those that
+are not over, and `ends`, those that ended by themselves while this was watched. It is for the desktop, which
+says of an app that it quit unexpectedly or could not open.
+
+| Field | |
+| --- | --- |
+| `id` | the app's id, as in `apps.names` |
+| `start` | the manager's own id of this start, which no other ever has |
+| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
+| `status` (in `ends`) | what it exited with, or the number of the fault's signal |
+
+- **An end that somebody asked for is not there:** a stop, a normal quit by a signal, a kill.
+- **An end stays until the app's next start.** Only those seen while something watched are there: what failed
+  before is not told, nor what fails while the helper is away.
+- **An app may have several runs:** a copy beside it, or a sandbox with a unit of its own.
+- **`exited` says little alone.** Many programs end with a status that is not 0 when all is well. What it means
+  goes by whether a window of the app came, which is not known here.
+- `noService` in a sandbox and on a Mac. For showing only, as `apps.running` is.
+
+`forceQuit(start)` ends one start, and no later one of the same app. The manager is asked to stop it, and does
+not start it again; what is left after 2 s is killed. It answers `done` once it is over. The person loses what
+the app had not saved, so call it on their own word alone. Once called it is seen through, even if this app ends.
+
+```ts
+const runs = useSystemValue(apps.runs);
+const quit = () => {
+  if (runs.kind !== "value") return;
+  for (const run of runs.value.runs.filter((run) => run.id === id)) void forceQuit(run.start);
+};
+```
+
+### `brightness.automatic`
+
+Whether the light around the computer sets the brightness of its display and its keys together
+(`AutomaticBrightness`, T1137), which `useSystemWrite` also sets:
+
+| Field | |
+| --- | --- |
+| `isPresent` | false on a computer that cannot. Not `noService` |
+| `isOn` | the person's choice, as the power service has saved it |
+
+```ts
+// src/useAutomaticBrightness.ts
+import { controller } from "@rouge-kit/react";
+import { brightness, useSystemValue, useSystemWrite, type AutomaticBrightness, type SystemRefusal, type SystemValue } from "@rouge-kit/system";
+
+export interface AutomaticBrightnessController {
+  readonly value: SystemValue<AutomaticBrightness>;
+  readonly isPending: boolean;
+  /** The last change's refusal, until the next change. */
+  readonly refusal: SystemRefusal | undefined;
+  readonly onChange: (isOn: boolean) => void;
+}
+
+export const useAutomaticBrightness = controller(function useAutomaticBrightness(): AutomaticBrightnessController {
+  const value = useSystemValue(brightness.automatic);
+  const { set, isPending, refusal } = useSystemWrite(brightness.automatic);
+  return { value, isPending, refusal, onChange: (isOn) => set({ isOn }) };
+});
+```
+
+- **Show no control for `noService` and for `isPresent: false`.** They are found out within a moment, so
+  leave its place empty while the first value is `unknown`.
+- **`unknown` is never "off".** It comes again when the service is lost or starts again. Keep the row that
+  is shown, disabled, until a value comes or `noService` does.
+- **A refused change needs no undoing:** the value was the confirmed one all along. Say why in the page's
+  own words: `refused` when the service could not save it, `unavailable` when it could not be asked, or
+  its answer was not seen.
+- A change made elsewhere is a new value.
+- When and how much is the service's. The levels, for sliders, are not a source yet.
+- **It needs a power service that says whether the computer can** (`auto_brightness_capable`). One that
+  does not leaves the value `unknown`.
+
+In a test, `startFakePower` of `@rouge-kit/system/testing` is a stand-in for the service: `set` is a change
+made elsewhere, `canSave: false` refuses the app's, `end` and `start` are the service going and coming back.
+Start the app under test with its `folder` as `XDG_RUNTIME_DIR`. A canvas entry fakes the controller.
+
+### `storage.report`
+
+Where the disk's space is, for the person signed in (`StorageReport`), as the system's account
+service measures it (T803). `noService` means **no reading**, whatever the cause: no report was
+ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped), it is
+too old (over 30 s, also just after the computer wakes), or it is not understood. There is no last
+known report: drop what was shown.
+
+| Field | |
+| --- | --- |
+| `view` | `"own"`, or `"admin"` for an administrator |
+| `capacity` | the disk's size |
+| `used` | the person's own |
+| `free` | what the person can write now |
+| `shared` | unused space open to everyone signed in: an upper bound and no promise |
+| `others` | the other accounts together |
+| `system`, `kept` | the system; what is kept for updates |
+| `accounts` | for an administrator only: each other account's `key`, `user` (undefined for a folder with no account) and what it `holds`. Undefined also where the list could not be read |
+
+Each figure (`StorageFigure`) is `whole` (`bytes`; only here does 0 mean nothing), `partial` (at
+least `bytes`, which may be 0, and a `reason`) or `missing` (a `reason`). A reason is `busy`,
+`not-read` or `not-known` (one this package does not have yet). "Up to" `free` plus `shared` is
+said only when both are whole. Nothing is filled in: an app draws what is not measured as that,
+never as free or system.
+
+A report replaces the one before it whole. Keep nothing of an earlier one, in state or in a cache:
+when the view goes from `admin` to `own`, no line of an account may stay on screen. A report that
+the service writes again unchanged gives no new value.
+
+```ts
+const report = useSystemValue(storage.report);
+if (report.kind === "value" && report.value.used.kind === "whole") {
+  report.value.used.bytes;
+}
+```
+
+## What the computer remembers
+
+For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
+`computer.language` and `computer.timeZone`. A person's own keyboard is not one of them. Each is what is **in
+force** and what is **kept** on the disk, and the two can differ: the system's service says yes to a change
+that it could not write, and then repeats it.
+
+```ts
+import { computer, useSystemValue, useSystemWrite, type ComputerKeyboard, type Kept, type SystemRefusal, type SystemValue, type Remembered } from "@rouge-kit/system";
+
+export interface KeyboardChoice {
+  readonly value: SystemValue<Remembered<ComputerKeyboard>>;
+  readonly isPending: boolean;
+  /** The last choice's end, when it was not kept. */
+  readonly refusal: SystemRefusal | undefined;
+  readonly onChoose: (keyboard: ComputerKeyboard) => void;
+}
+
+export const useKeyboardChoice = controller(function useKeyboardChoice(): KeyboardChoice {
+  const value = useSystemValue(computer.keyboard);
+  const { set, isPending, refusal } = useSystemWrite(computer.keyboard);
+  return { value, isPending, refusal, onChoose: set };
+});
+```
+
+- **`inForce`** is what the computer goes by now. It is `undefined` where the service does not say: a language
+  nobody has chosen (the computer then runs in `en_US.UTF-8`; choosing English is written like any other).
+- **`kept.kind`** keeps three cases apart. `unknown`: there is no list to read, so wait. `unanswered`: the list
+  has no such question yet, so ask it. `answered`: with its `value`, or with `undefined`, where no change can
+  be confirmed.
+- **Saved** is said of `kept` alone, never of `inForce`.
+- **A write** is done once the choice is on the disk, which may take some seconds. There is no time in it to
+  compare: the helper does the proof. `refusal` otherwise says:
+  - `refused`: the service said no, `detail` in its words;
+  - `unavailable`: it was not sent (no service, no helper to hand it to, or an earlier change has had no end
+    for 30 seconds);
+  - `invalid`: not a value of this source;
+  - `notKept`: the disk still says something else. Only this may be told to a person as not saved;
+  - `unknown`: it may or may not have been kept. Keep the draft; nothing is tried again by itself. A change
+    can show as long as half a minute later, in `kept`. So ends, too, a write under way when the helper goes.
+- **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
+  replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
+  only, so a page never sees it.
+- **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
+- **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
+  there is an account, needs the right from the base (T1757); without it the writes end `refused`.
+- **Not here:** the computer's name, and the lists of languages, keyboards and zones to choose from
+  ([the base's document](../../../os/docs/computer-answers.md) says where they are).
+
+### After `unknown`
+
+Nobody is stranded, and there is nothing else to call.
+
+1. **`unknown` locks nothing.** Read on, say that the change is not confirmed, keep the draft. The person may
+   press again at once.
+2. **The reading may settle it.** Where `kept` is answered with the value the person chose, it is on the disk:
+   say saved and go on. This holds for a new helper too, which reads it from the disk's list.
+3. **Another choice is a new write** with its own end. Its `done` is about its own value and call, never an
+   earlier one. While an earlier call is still waited for it may end `unavailable` after 30 s: it was not
+   sent, and may be pressed again.
+4. **Why this is safe:** a call that was lost waits only for the system's permission check, so it can take
+   effect 25 seconds later at the most. If it does, `inForce` and `kept` show it, as both are live. Nothing
+   for a page to count or wait for.
+5. **So compare, do not wait.** Before setup leaves the computer's part (before the account is made), compare
+   the three `kept` values with what the person last chose. Where one differs, show what is there, and let the
+   person accept it or choose again. A later change is like any other change of the setting.
+6. **Before a password is typed, look at `inForce` too:** the disk can have the chosen keyboard while another
+   variant is in force. It is what the computer's service says, not a word from what types: no source gives
+   that.
+
+```ts
+const isSaved = (now: SystemValue<Remembered<ComputerKeyboard>>, chosen: ComputerKeyboard) =>
+  now.kind === "value" && now.value.kept.kind === "answered" &&
+  now.value.kept.value?.layout === chosen.layout && now.value.kept.value.variant === chosen.variant;
+```
+
+The same, played by the stand-in (made-up values; `watch`, `current` and `write` are what the hooks use):
+
+```ts
+const swiss = { layout: "ch", variant: "fr" }, plain = { layout: "ch", variant: "" }, german = { layout: "de", variant: "" };
+const kept = (value: ComputerKeyboard) => ({ inForce: value, kept: { kind: "answered", value } }) as const;
+
+const fake = await startFakeComputer({ keyboard: kept(swiss), result: "unknown" });
+await write(computer.keyboard, plain);          // { kind: "unknown" }
+await fake.set({ result: "done" });
+await write(computer.keyboard, german);         // { kind: "done" }: about german alone
+await fake.set({ keyboard: kept(plain) });      // the first call takes effect after all
+// At the end of the computer's part: isSaved(current(computer.keyboard), german) is false, plain is there.
+await fake.stop();
+```
+
+A test stands in for the computer and leaves the app's code as it is:
+
+```ts
+import { startFakeComputer } from "@rouge-kit/system/testing";
+
+const fake = await startFakeComputer({
+  keyboard: { inForce: { layout: "ch", variant: "fr" }, kept: { kind: "answered", value: { layout: "ch", variant: "fr" } } },
+  result: "notKept",
+});
+// … watch and write as the app does; `fake.writes()` says what came …
+await fake.stop();
+```
+
 ## The app's own folders
 
 `appFolders()` gives the folders the system keeps for this app alone (D513): `~/apps/<id>/data`,
@@ -270,7 +513,7 @@ starts, in `main.tsx`.
 | --- | --- |
 | `data` | what the app must not lose: its database. `undefined` where the system gives the app none |
 | `cache` | what the app can make again. In no history and no backup, and empty after a restore. `undefined` where there is none |
-| `temporary` | files of the moment, gone once the app has ended. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
+| `temporary` | files of the moment. Count on none after the app has ended; the system clears the folder at sign-in, and what is left from long before while the person stays signed in. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
 
 ```ts
 // src/openThumbnails.ts
@@ -307,7 +550,8 @@ export function openThumbnails() {
 - **A finished file is written beside its destination** under another name and renamed there. A rename
   from `temporary` may fail: the three folders can be on different file systems.
 
-**Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
+**On the image** (T756) an installed app has all three, a Flatpak and an app of the image's own alike. `data`
+and `cache` are still `undefined` when the system could not make them, so the answer is asked for each time.
 
 ## Calling a service of the system's
 
@@ -359,7 +603,9 @@ A result says first whether the service may have acted:
 | `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
 
 - **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
-  again. For one that changes something, the service's page says whether it may.
+  again. For one that changes something, the service's page says whether it may. The one exception does
+  nothing twice: a service that has been renamed (`formerInterface`) is asked by its former name when it
+  answers that it does not know the new one.
 - **Stopping stops the answers, not the work.** Abort `signal` when the view goes: the connection ends,
   and nothing that comes later is delivered.
 - **`followService` takes `onProgress`**, called with each answer before the last. The last one is the
@@ -367,18 +613,84 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service (`list`, `look`, `access`, `refresh`), for every app that asks it;
-`appsServiceError` turns a result's `error` into one of its own names. A field that the service could
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`,
+`refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
+switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
+
+- The call answers at once with `job`, and the job goes on when the app leaves. Follow `watch` for how far it is:
+  each answer is the whole list, at least every 10 seconds. It has no last answer, so its result is `unknown`.
+- **Find your job by its id**, never by the order of things: `watch` can tell that it is done before the call
+  that began it has returned.
+- **After a lost answer to a job, make the same call again.** While its job waits or runs, that is the job you get.
+- A job of the service's own can go from `downloading` back to `waiting`, and its percent then starts again.
+- `updateAll` ends as `failed` when it had parts and none was done, with the first reason, `Offline` before the
+  others. If some were done it ends as `done`, and each part that failed says so in its own row. The parts
+  stay in the list as long as the whole runs.
+- `Offline`, `SourceDown` and `BadSignature`, of `look` and of a job, can be about another source than the app's own.
+  Which one is not told: say "try again later", and name no source.
+- `cancel` works until the job is `installing` (or `removing`): after that, `TooLate`.
+- `remove` takes `installationsOf(app)`, every branch's installation. Where that is `undefined`, offer no removal:
+  no app puts the set together by itself. An older service tells no other branches, which is not "there are none".
+- **The switch:** show `updates` as an answer gives it, not as it was pressed. After a `setUpdates` with no answer,
+  open a new `watch` and believe its first answer.
+
+**The apps that come with the system may not be readable** while the account's are (T1159). `list` still
+answers, with `imageApps: "not-known"`. `known` with no such app is a system that comes with none.
+
+| | while they cannot be read |
+| --- | --- |
+| `apps` | the account's; one that is only the system's may be missing |
+| `isInImage` | `undefined`, or `true` for a copy that was seen. Show "not known", never "not there" |
+| `hasUpdate` | the reason `not-known` where the answer depends on the system's copy |
+| `look`'s `can` | `not-known` for an app that is not in the account. Only `yes` lets an app offer an install |
+| `access` | the error `Failed` for an id that is not in the account, in place of `UnknownApp` |
+
+Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
+service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
+
+`answersService` is what the person said each app may do (today, notifications), for Settings. Its
+switch, in a controller: read, save with the revision that was read, and read again for every end
+but `kept`.
+
+```ts
+const readAgain = async () => {
+  const read = await answersService.read(app);
+  if (read.kind === "read") setAnswers(read);
+  setIsUnavailable(read.kind !== "read");
+};
+
+const allow = async (isOn: boolean) => {
+  if (answers === undefined) return;
+  const saved = await answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: answers.revision });
+  if (saved.kind === "kept") return setAnswers({ kind: "read", apps: [saved.app], revision: saved.revision });
+  // `changed`: something else was, so show that and let the person press again. `notKnown`: it may
+  // have been kept. Neither is saved again by itself.
+  await readAgain();
+};
+```
+
+Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
+save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
+a no.
 
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
 what is not an answer and passes over a field it does not know. One that a second app needs moves here,
 with a test against the service's interface file.
 
+**A service that tells its whole state at each change** is not followed by an app itself: it feeds a source,
+like `brightness.automatic`. That is made here, with `serviceSource` (`src/serviceSource.ts`): the method
+that tells, its reader, the method that changes, and when a change is shown.
+
 `@rouge-kit/system/testing` has `startFakeService`, a stand-in on a socket of its own for an app's
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
+`unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
+`startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
+and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
 ## Setting a value
 
@@ -513,7 +825,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`, `apps`), started at the family's first watch and ended after
+one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
@@ -546,6 +858,7 @@ stripping, which checks no type), then the helper's processes as the package run
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
-count; then the calls to a service, against the package's fake one, and the apps service's readers
-against its interface file. The helper with an app's side
+count; then the calls to a service, against the package's fake one, the apps service's readers
+against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
+the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

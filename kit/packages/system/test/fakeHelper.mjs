@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // A stand-in for kit-system, for family.test.mjs: `fakeHelper.mjs FAMILY`. FAKE_HELPER_PLAN names
 // a JSON file: { "FAMILY": { "lines": [...], "then": "wait" | "exit", "answer": {...} } }; "lines"
-// are written as they are (strings) or as JSON (objects). Each start appends FAMILY to FAKE_HELPER_LOG, and "ended"
-// when the input closes. A line that says what is watched is appended as `FAMILY watch [...]`.
+// are written as they are (strings) or as JSON (objects). Each start appends FAMILY to FAKE_HELPER_LOG, with
+// the limit on its memory pools, and "ended" when the input closes. A line that says what is watched is appended as `FAMILY watch [...]`.
 //
 // To make the order of events the test's own: "answerWhen" names a file, and a write is answered
 // only once it is there; "endWhen" names one that holds the end of a helper whose input is closed,
-// and "lateLines" are written just before that end.
+// and "lateLines" are written just before that end. With "isGoneAtWrite" it records a write and ends
+// with no answer.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const family = process.argv[2];
 const plan = JSON.parse(readFileSync(process.env.FAKE_HELPER_PLAN, "utf8"))[family] ?? { lines: [], then: "exit" };
-appendFileSync(process.env.FAKE_HELPER_LOG, `${family} started\n`);
+appendFileSync(process.env.FAKE_HELPER_LOG, `${family} pools ${process.env.MALLOC_ARENA_MAX}\n${family} started\n`);
 const say = (line) => process.stdout.write(`${typeof line === "string" ? line : JSON.stringify(line)}\n`);
 for (const line of plan.lines) say(line);
 if (plan.then === "exit") process.exit(3);
@@ -38,6 +39,7 @@ process.stdin.on("data", (chunk) => {
       continue;
     }
     appendFileSync(process.env.FAKE_HELPER_LOG, `${family} write ${JSON.stringify(w.value)}\n`);
+    if (plan.isGoneAtWrite === true) process.exit(3);
     const answer = plan.answer ?? { result: "done" };
     whenThere(plan.answerWhen, () => {
       say({ source: w.write, write: w.id, ...answer });

@@ -3,23 +3,34 @@
 //! the `flatpak`, `ostree` and `gpg` commands, and no network.
 
 use crate::apps::Apps;
+use crate::changed;
 use crate::flatpak::arch;
+use crate::flatpak::Half;
+use crate::framework::TooOld;
+use crate::sources;
+use crate::halves::{self, Halves, Part, Task, Word};
+use crate::jobs::Jobs;
+use crate::open::{self, Marks, Running};
 use crate::refresh::Refreshes;
-use crate::sources::Folders;
-use crate::wire::{Can, LookAnswer, Place, Reason, Step};
+use crate::sources::{Folders, Source};
+use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::process::{Command, Stdio};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const SOURCE: &str = "shop";
+/// Another one that the image names, in a test of the jobs.
+const OTHER: &str = "market";
 const EDITOR: &str = "org.example.Editor";
 
 /// Everything the tests make, in one folder that goes when they end.
@@ -35,6 +46,13 @@ fn root() -> &'static Path {
         // LC_ALL, which BuildStream sets, is stronger than LANG.
         std::env::set_var("LC_ALL", "en_US.UTF-8");
         std::env::remove_var("LANGUAGE");
+        // Where Flatpak notes what is open. Without a session (BuildStream's
+        // sandbox) there is none, and what is open would not be known.
+        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+            let session = dir.join("session");
+            std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&session).unwrap();
+            std::env::set_var("XDG_RUNTIME_DIR", session);
+        }
         // Gone when the tests end; gpg's agent ends with its folder.
         extern "C" fn clear() {
             let _ = std::fs::remove_dir_all(root());
@@ -67,6 +85,22 @@ fn sh(dir: &Path, script: &str) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{script}\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+// What a test starts has all the files of this process open for a moment, until
+// it is its own program: those of the other tests too, with their locks. The
+// next two are for that.
+
+/// Makes a script that a test starts as a program. A process of its own writes
+/// it: one that somebody has open for writing cannot be started.
+pub fn program(path: &Path, script: &str) {
+    let write = r#"printf '#!/bin/bash\n%s\n' "$1" > "$0"; chmod 755 "$0""#;
+    assert!(Command::new("bash").args(["-euc", write]).arg(path).arg(script).status().unwrap().success());
+}
+
+/// Takes a lock that no test holds.
+pub fn lock(path: &Path, is_alone: bool) -> std::fs::File {
+    crate::lock::take(path, is_alone, Duration::from_secs(10)).unwrap()
 }
 
 /// The source as it is first published: a runtime with three extensions, and
@@ -114,11 +148,24 @@ flatpak build-update-repo --gpg-sign="$(gpg --list-keys --with-colons good | sed
     })
 }
 
-/// Publishes in `repo` whatever `script` exports there.
+/// A folder with a copy of the source, to publish more in.
+fn copied() -> PathBuf {
+    let dir = fresh("source");
+    sh(&dir, &format!("cp -a {} .", base().join("repo").display()));
+    dir
+}
+
+/// Publishes in `repo` whatever `script` exports there, signed as the first
+/// builds are.
 fn publish(repo: &Path, script: &str) {
     let key = r#"$(gpg --list-keys --with-colons good | sed -n 's/^fpr:*\([^:]*\):$/\1/p')"#;
     let dir = repo.parent().unwrap();
-    sh(dir, &format!("source \"$BASE/app.sh\"\n{script}\nflatpak build-update-repo --gpg-sign=\"{key}\" repo"));
+    sh(dir, &format!(r#"source "$BASE/app.sh"
+{script}
+for r in $(ostree --repo=repo refs); do c=$(ostree --repo=repo rev-parse "$r")
+  [ -e "repo/objects/${{c:0:2}}/${{c:2}}.commitmeta" ] || ostree --repo=repo gpg-sign --gpg-homedir="$GNUPGHOME" "$c" "{key}" > /dev/null
+done
+flatpak build-update-repo --gpg-sign="{key}" repo"#));
 }
 
 /// Serves a repository. The first part of the address says how: `ok`; `hang`
@@ -180,7 +227,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { account: dir, image: Some(root().join("none")), folders, rules, helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -242,7 +289,7 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(list.sources[0].catalogue, Err("never-fetched"));
 
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.name, look.developer, look.version), (Can::Yes, Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
+    assert_eq!((look.can, look.name, look.developer, look.version), (Ok(Can::Yes), Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
     // Only the image has rules: anywhere else no app is refused a thing, and
     // the answer says why there is none. F14 reads the real ones.
     let has_rules = Path::new("/usr/share/rouge/flatpak/ceiling").exists();
@@ -255,8 +302,8 @@ fn a_source_from_the_first_look_to_an_update() {
     assert!(brings.contains(&("org.example.Platform.Extra", "1", false, true)), "{brings:?}");
     assert!(brings.contains(&("org.example.Platform.Locale", "1", true, true)), "{brings:?}");
     assert_eq!(brings.len(), 3, "{brings:?}");
-    assert_eq!(apps.look("org.example.Lost", SOURCE).unwrap().can, Can::NoRuntime);
-    assert_eq!(apps.look("com.rougeos.Fake", SOURCE).unwrap().can, Can::Reserved);
+    assert_eq!(apps.look("org.example.Lost", SOURCE).unwrap().can, Ok(Can::NoRuntime));
+    assert_eq!(apps.look("com.rougeos.Fake", SOURCE).unwrap().can, Ok(Can::Reserved));
     assert_eq!(apps.look("org.example.Nothing", SOURCE).err(), Some(Reason::UnknownApp));
     assert_eq!(apps.look("org.example.Platform", SOURCE).err(), Some(Reason::UnknownApp), "a runtime is not an app");
 
@@ -268,15 +315,31 @@ fn a_source_from_the_first_look_to_an_update() {
     let look = apps.look(EDITOR, SOURCE).unwrap();
     assert_eq!((look.name, look.developer, look.version), (Ok("The Editor".into()), Ok("Example & Co".into()), Ok("1".into())));
 
+    // The image has apps, and they cannot be read: whether this is one of
+    // them is not known, and all else is as before.
+    let broken = fresh("broken");
+    std::fs::create_dir(broken.join("repo")).unwrap();
+    let unread = Apps { image: broken.clone(), ..apps.clone() };
+    let list = unread.list().unwrap();
+    assert_eq!((list.apps.len(), list.image_apps), (0, "not-known"));
+    assert_eq!(unread.look(EDITOR, SOURCE).unwrap(), LookAnswer { can: Err("not-known"), ..apps.look(EDITOR, SOURCE).unwrap() });
+    assert_eq!(unread.access(EDITOR).err(), Some(Reason::Failed));
+
     install(&apps, EDITOR);
+    // Its framework is no app. And a part of the list is no list: what is left
+    // out would lose its answers.
+    assert_eq!((apps.ids(), unread.ids()), (Ok(ids(&[EDITOR])), Err(Reason::Failed)));
+    let list = unread.list().unwrap();
+    assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update, list.image_apps), (Place::Account, false, &Ok(false), "not-known"));
     let list = apps.list().unwrap();
+    assert_eq!(list.image_apps, "known");
     let app = &list.apps[0];
     assert_eq!((app.id.as_str(), &app.name, &app.version, app.source.as_str()), (EDITOR, &Ok("The Editor".into()), &Ok("1".into()), SOURCE));
     assert_eq!((app.place, app.in_image, app.running, &app.update), (Place::Account, false, false, &Ok(false)));
     assert_eq!(app.commit, look.commit);
     assert!(app.disk > 100_000 && list.shared_disk.unwrap() > 400_000);
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.brings.len()), (Can::AlreadyInstalled, 0));
+    assert_eq!((look.can, look.brings.len()), (Ok(Can::AlreadyInstalled), 0));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.place, access.source.as_str(), access.commit, access.access.err()), (Place::Account, SOURCE, look.commit, (!has_rules).then_some("rules-not-readable")));
     assert_eq!(apps.access("org.example.Lost").err(), Some(Reason::UnknownApp));
@@ -288,16 +351,37 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(apps.list().unwrap().apps[0].update, Ok(true));
 
     // The image carries it too: another build may be older.
-    let with_image = Apps { image: Some(apps.account.clone()), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
+    let with_image = Apps { image: apps.account.clone(), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
+    assert_eq!(with_image.ids(), Ok(ids(&[EDITOR])), "the image's count too");
     let list = with_image.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update), (Place::Image, true, &Err("never-asked")));
     assert_eq!(list.shared_disk, Ok(0), "the image's own runtime is not the account's");
     assert_eq!(with_image.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
     assert_eq!(with_image.access(EDITOR).map(|a| a.place), Ok(Place::Image));
-    let both = Apps { image: Some(apps.account.clone()), ..apps };
+    let both = Apps { image: apps.account.clone(), ..apps };
     let app = both.list().unwrap().apps.remove(0);
     assert_eq!((app.place, app.in_image, app.update), (Place::Account, true, Err("not-known")));
     assert_eq!(both.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
+
+    // An image without apps, or whose apps cannot be read: the account's own
+    // are an answer without them, and nothing is made in their place. Only
+    // with apps that cannot be read may another build be an older one.
+    let nowhere = ("known", Ok(true), Reason::UnknownApp);
+    let cases = [(root().join("nowhere"), nowhere), (fresh("empty"), nowhere), (broken, ("not-known", Err("not-known"), Reason::Failed))];
+    for (image, (image_apps, update, other)) in cases {
+        let before = image.join("repo").exists();
+        let without = Apps { image: image.clone(), ..both.clone() };
+        let mut list = without.list().unwrap();
+        let app = list.apps.remove(0);
+        assert_eq!((app.id.as_str(), app.place, app.in_image, app.update), (EDITOR, Place::Account, false, update), "{}", image.display());
+        assert_eq!((list.apps.len(), list.image_apps), (0, image_apps));
+        assert_eq!(without.access(EDITOR).map(|a| a.place), Ok(Place::Account));
+        assert_eq!(without.access("org.example.Lost").err(), Some(other));
+        assert_eq!(without.look(EDITOR, SOURCE).map(|l| l.can), Ok(Ok(Can::AlreadyInstalled)));
+        assert_eq!(refresh(&without), Ok(false));
+        assert_eq!(image.join("repo").exists(), before);
+        assert!(!image.join("repo/config").exists());
+    }
 
     // Turned off.
     sh(&both.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));
@@ -321,7 +405,7 @@ fn a_source_that_says_too_much_or_nothing() {
     );
     let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
     let huge = apps.look("org.example.Huge", SOURCE).unwrap();
-    assert_eq!((huge.can, huge.disk, huge.download), (Can::Yes, i64::MAX as u64, i64::MAX as u64));
+    assert_eq!((huge.can, huge.disk, huge.download), (Ok(Can::Yes), i64::MAX as u64, i64::MAX as u64));
 
     // Its list is here, and is none.
     install(&apps, EDITOR);
@@ -391,34 +475,34 @@ odd Broken '[Application]\nname=x\nnonsense\n'"#,
 
     // One that is down does not matter when another has the runtime.
     let look = of(&[("down", "broken"), ("good", "ok")]).look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, ids(&look)), (Can::Yes, whole));
+    assert_eq!((look.can, ids(&look)), (Ok(Can::Yes), whole));
     // It does when none has it: nobody knows whether it can be had.
     let apps = of(&[("down", "broken")]);
     assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::SourceDown));
     let odd = apps.look("org.example.Odd", SOURCE).unwrap();
-    assert_eq!((odd.can, ids(&odd).len()), (Can::NoRuntime, 0), "an app is no runtime");
+    assert_eq!((odd.can, ids(&odd).len()), (Ok(Can::NoRuntime), 0), "an app is no runtime");
     // All were asked, and none has it.
-    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Can::NoRuntime);
+    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Ok(Can::NoRuntime));
 
     // The library reads the second runtime of the two, and nothing of what is
     // no key file.
     let apps = of(&[("good", "ok")]);
     let twice = apps.look("org.example.Twice", SOURCE).unwrap();
-    assert_eq!((twice.can, ids(&twice).len()), (Can::NoRuntime, 0));
+    assert_eq!((twice.can, ids(&twice).len()), (Ok(Can::NoRuntime), 0));
     assert_eq!(apps.look("org.example.Broken", SOURCE).err(), Some(Reason::Failed));
 
     // One that is silent is not waited for when another had the runtime the
     // last time it was asked.
     let apps = of(&[("down", "hang"), ("good", "ok")]);
     apps.refresh("good", &|_| {}).unwrap();
-    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
+    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
     let answer = look();
     assert_eq!((&answer["parameters"]["can"], answer["parameters"]["brings"].as_array().map(Vec::len)), (&json!("yes"), Some(3)), "{answer}");
     // Its old list alone is not enough: what comes with the runtime would be
     // left out without a word.
     sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"good\"' url {others}/broken; flatpak remote-modify --user --disable down"));
     let answer = look();
-    assert_eq!(answer["error"], "io.rouge.Apps.SourceDown", "{answer}");
+    assert_eq!(answer["error"], "com.rougeos.Apps.SourceDown", "{answer}");
 }
 
 #[test]
@@ -488,11 +572,14 @@ fn call(service: &Arc<Service>, message: &str) -> Vec<(Value, Duration)> {
 /// Its limits in milliseconds: a call's, and a refresh's without a word.
 fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let limits = |silence, total| Limits { silence: Duration::from_millis(silence), total: Duration::from_millis(total) };
-    let worker = Worker { program: built("rouge-apps"), apps, one: limits(one, one), refresh: limits(silence, 60_000) };
-    Arc::new(Service { worker: Arc::new(worker), refreshes: Arc::new(Refreshes::default()), uid: 0, repeat: Duration::from_millis(200) })
+    let worker = Arc::new(Worker { program: built("rouge-apps"), apps, one: limits(one, one), refresh: limits(silence, 60_000) });
+    let none = root().join("none");
+    let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
+    let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200) })
 }
 
-const REFRESH: &str = r#"{"method":"io.rouge.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
+const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
 
 // The page's promise: something is heard at least every ten seconds (here,
 // every 200 ms), and the work ends by the service's own limits.
@@ -511,10 +598,10 @@ fn a_source_that_hangs_is_heard_of_and_ends() {
         assert!(answers.iter().all(|(_, wait)| *wait < Duration::from_secs(2)), "{how}: {answers:?}");
         assert_eq!(last.0["continues"], Value::Null);
         let name = last.0["error"].as_str().unwrap_or_default();
-        assert!(["io.rouge.Apps.SourceDown", "io.rouge.Apps.Offline"].contains(&name), "{how}: {last:?}");
+        assert!(["com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline"].contains(&name), "{how}: {last:?}");
         assert!(took >= Duration::from_secs(3) && took < Duration::from_secs(6), "{how}: {took:?}");
         if how == "hang" {
-            let answers = call(&service, r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#);
+            let answers = call(&service, r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#);
             assert_eq!(answers.len(), 1);
             assert!(answers[0].1 < Duration::from_secs(4) && answers[0].0["error"].is_string(), "{answers:?}");
         }
@@ -525,8 +612,10 @@ fn a_source_that_hangs_is_heard_of_and_ends() {
     }
 }
 
-// The process that fetches is killed in the middle of a new catalogue. The
-// old one is whole, List answers from it, and the next refresh ends well.
+// The process that fetches is killed in the middle of a new catalogue, as the
+// service kills one that is silent (the test above), but once the source was
+// asked for a first file of it and not after a time. The old one is whole,
+// List answers from it, and the next refresh ends well.
 #[test]
 fn a_refresh_that_is_killed_leaves_the_old_catalogue() {
     let dir = fresh("killed");
@@ -543,10 +632,24 @@ fn a_refresh_that_is_killed_leaves_the_old_catalogue() {
     publish(&dir.join("repo"), "app org.example.Editor org.example.Platform 2");
     let from = |how: &str| sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{SOURCE}\"' url {server}/{how}"));
     from("stall");
-    let answers = call(&service(apps.clone(), 1500, 1500), REFRESH);
-    let half = std::fs::read_to_string(dir.join("half")).unwrap();
+    let mut worker = Command::new(built("rouge-apps")).arg("--answer").stdin(Stdio::piped()).stdout(Stdio::null()).process_group(0).spawn().unwrap();
+    let work = serde_json::to_string(&(&apps, Call::Refresh { source: SOURCE.into(), more: true })).unwrap();
+    worker.stdin.take().unwrap().write_all(work.as_bytes()).unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    let half = loop {
+        let half = std::fs::read_to_string(dir.join("half")).unwrap_or_default();
+        if !half.is_empty() {
+            break half;
+        }
+        assert!(Instant::now() < end && worker.try_wait().unwrap().is_none(), "no file was asked for");
+        std::thread::sleep(Duration::from_millis(20));
+    };
     assert!(half.starts_with("objects/"), "{half}");
-    assert!(answers.last().unwrap().0["error"].is_string(), "{answers:?}");
+    assert_eq!(worker.try_wait().unwrap(), None);
+    // SAFETY: a number and a signal. The group is the child's, which is not
+    // waited for yet.
+    unsafe { libc::killpg(worker.id() as i32, libc::SIGKILL) };
+    worker.wait().unwrap();
     assert_eq!(read(), old);
     sh(&apps.account, "ostree --repo=repo fsck --quiet");
 
@@ -576,12 +679,13 @@ fn calls_over_a_socket() {
     }
     assert_eq!(answers.last().unwrap().0, json!({"parameters": {"step": "done", "changed": true}}));
     assert_eq!(one(&REFRESH.replace(r#","more":true"#, "")), json!({"parameters": {"step": "done", "changed": false}}));
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.List"}"#)["parameters"]["sources"][0]["name"], SOURCE);
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "io.rouge.Apps.UnknownApp");
-    assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "io.rouge.Apps.UnknownSource");
-    assert_eq!(one("hello")["error"], "io.rouge.Apps.BadRequest");
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
-    let long = format!(r#"{{"method":"io.rouge.Apps.List"{}}}"#, " ".repeat(5000));
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.List"}"#)["parameters"]["sources"][0]["name"], SOURCE);
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "com.rougeos.Apps.UnknownApp");
+    assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "com.rougeos.Apps.UnknownSource");
+    assert_eq!(one("hello")["error"], "com.rougeos.Apps.BadRequest");
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Erase"}"#)["error"], "org.varlink.service.MethodNotFound");
+    assert_eq!(one(r#"{"method":"org.example.Other.List"}"#), json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": "org.example.Other"}}));
+    let long = format!(r#"{{"method":"com.rougeos.Apps.List"{}}}"#, " ".repeat(5000));
     assert!(call(&service, &long).is_empty(), "over the bound: closed without an answer");
 }
 
@@ -608,3 +712,2031 @@ fn a_refresh_outlives_its_caller() {
     let job = service.refreshes.join(SOURCE, |_| panic!("a second refresh")).unwrap();
     assert!(matches!(job.wait(None, Duration::ZERO), Ok(Step::Asking)));
 }
+
+// ---- what changes an app
+
+const PLATFORM: &str = "org.example.Platform";
+/// For `publish`: another build of the extension that several apps share.
+const EXTRA_AGAIN: &str = r#"cp -a "$BASE/org.example.Platform.Extra" .; echo x > org.example.Platform.Extra/files/share/data; flatpak build-export --runtime --files=files repo org.example.Platform.Extra 1"#;
+
+/// The build that an install takes now, by Look.
+fn build(apps: &Apps, id: &str) -> String {
+    apps.look(id, SOURCE).unwrap().commit
+}
+
+fn asked(apps: &Apps, id: &str) -> Ask {
+    Ask::Install { id: id.into(), source: SOURCE.into(), commit: build(apps, id) }
+}
+
+fn pull(apps: &Apps, ask: &Ask) -> Result<Vec<Part>, (Reason, Option<TooOld>)> {
+    halves::pull(apps, ask, &|_| {})
+}
+
+/// A first half that must be over soon, and the sources it said it asks: an
+/// empty name once it asks none any more.
+fn soon(apps: &Apps, ask: &Ask) -> (Result<Vec<Part>, Reason>, Vec<String>) {
+    let (apps, ask, (say, heard)) = (apps.clone(), ask.clone(), mpsc::channel());
+    std::thread::spawn(move || {
+        let asks = Mutex::new(Vec::new());
+        let result = halves::pull(&apps, &ask, &|word| if let Word::Asks(name) = word { asks.lock().unwrap().push(name.clone().unwrap_or_default()) });
+        say.send((result.map_err(|(reason, _)| reason), asks.into_inner().unwrap()))
+    });
+    heard.recv_timeout(Duration::from_secs(20)).expect("it waits for a source that is silent")
+}
+
+const PLACED: Word = Word::Placed { changed: true, restart: false };
+const NOTHING_NEW: Word = Word::Placed { changed: false, restart: false };
+const GONE: Word = Word::Removed { is_gone: true };
+
+/// Both halves.
+#[track_caller]
+fn change(apps: &Apps, ask: &Ask) {
+    let parts = pull(apps, ask).unwrap();
+    assert_eq!(halves::place(apps, &parts), Ok(PLACED));
+}
+
+/// The ids of what is installed, runtimes too.
+fn installed(apps: &Apps) -> BTreeSet<String> {
+    apps.in_account().unwrap().into_iter().map(|i| i.piece.id).collect()
+}
+
+fn ids(all: &[&str]) -> BTreeSet<String> {
+    all.iter().map(|i| i.to_string()).collect()
+}
+
+/// An app's set of installations, as a caller puts it together from List.
+fn read(apps: &Apps, id: &str) -> BTreeSet<String> {
+    let list = apps.list().unwrap();
+    let app = list.apps.iter().find(|a| a.id == id).unwrap();
+    app.others.iter().map(|o| &o.installation).chain([&app.installation]).map(|i| i.clone().unwrap()).collect()
+}
+
+#[test]
+fn an_app_comes_in_two_halves_and_goes_whole() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    let install = asked(&apps, EDITOR);
+    assert_eq!(apps.may(&install), Ok(SOURCE.into()));
+
+    // The first half gets all of it, and nothing is in place.
+    let seen = Mutex::new(Vec::new());
+    let parts = halves::pull(&apps, &install, &|word| if let Word::Came(percent) = word { seen.lock().unwrap().push(*percent) }).unwrap();
+    let of = |id: &str| parts.iter().find(|p| p.piece.contains(&format!("/{id}/")));
+    assert_eq!(parts.len(), 4, "{parts:?}");
+    assert_eq!((of(EDITOR).unwrap().is_vital, of(PLATFORM).unwrap().is_vital, of("org.example.Platform.Extra").unwrap().is_vital), (true, true, false));
+    assert_eq!(of("org.example.Platform.Locale").unwrap().paths, ["/en"]);
+    assert_eq!(installed(&apps), ids(&[]));
+    assert!(seen.lock().unwrap().iter().is_sorted() && seen.lock().unwrap().last() <= Some(&100));
+
+    // A second half told another build than the one that came.
+    let mut other = parts.clone();
+    other[0].commit = "0f".repeat(32);
+    assert_eq!(halves::place(&apps, &other), Err((Reason::Changed, None)));
+    assert_eq!(installed(&apps), ids(&[]));
+
+    assert_eq!(halves::place(&apps, &parts), Ok(PLACED));
+    let all = ids(&[EDITOR, PLATFORM, "org.example.Platform.Extra", "org.example.Platform.Locale"]);
+    assert_eq!(installed(&apps), all);
+    assert_eq!(apps.may(&install), Err(Reason::AlreadyInstalled));
+    assert_eq!(pull(&apps, &install), Err((Reason::AlreadyInstalled, None)));
+    // The same second half again, after a cut say: there already.
+    assert_eq!(halves::place(&apps, &parts), Ok(NOTHING_NEW));
+
+    let list = apps.list().unwrap();
+    let app = &list.apps[0];
+    let Ask::Install { commit, .. } = &install else { unreachable!() };
+    assert_eq!((&app.commit, app.running, &app.restart, app.others.len()), (commit, false, &Ok(false), 0));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert!(now - app.installed.unwrap() < 100, "{app:?}");
+    // The build's own time, which need not be near: BuildStream has a fixed
+    // one for what is made in it.
+    sh(&home, &format!("date -d \"$(ostree --repo='{}' show {commit} | sed -n 's/^Date: *//p')\" +%s > made", source.join("repo").display()));
+    assert_eq!(app.date.unwrap().to_string(), std::fs::read_to_string(home.join("made")).unwrap().trim());
+    let first = read(&apps, EDITOR);
+
+    // Nothing newer, then something: only the app.
+    let update = Ask::Update { id: EDITOR.into(), installations: Some(first.clone()) };
+    assert_eq!(apps.may(&update), Ok(SOURCE.into()));
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec![])));
+    assert_eq!(pull(&apps, &update), Ok(vec![]));
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![(EDITOR.into(), SOURCE.into())], vec![])));
+    assert_eq!(pull(&apps, &install), Err((Reason::Changed, None)), "the source has another build than the one that was shown");
+    change(&apps, &update);
+    let app = &apps.list().unwrap().apps[0];
+    assert_eq!((app.commit == build(&apps, EDITOR), app.commit == *commit, &app.version), (true, false, &Ok("2".into())));
+    assert_eq!(read(&apps, EDITOR), first, "an update is no new install");
+    assert_eq!(app.update, Ok(false), "right after the update");
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(apps.list().unwrap().apps[0].update, Ok(false), "and after the cleaning");
+    // What several apps share.
+    publish(&source.join("repo"), EXTRA_AGAIN);
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec!["org.example.Platform.Extra".into()])));
+    change(&apps, &Ask::Shared);
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec![])));
+
+    // The removal takes what was shown, and leaves the data.
+    let remove = |set: &BTreeSet<String>| halves::remove(&apps, &home, EDITOR, set);
+    sh(&home, &format!("mkdir -p apps/{EDITOR}/{{data,config,cache/x,tmp}} config/xdg; echo '[Default Applications]' > config/xdg/mimeapps.list"));
+    sh(&apps.account, &format!("mkdir -p overrides; echo > overrides/{EDITOR}; echo > overrides/org.example.Other"));
+    assert_eq!(remove(&ids(&["1-1"])), Err((Reason::Changed, None)));
+    assert_eq!(apps.may(&Ask::Remove { id: EDITOR.into(), installations: ids(&["1-1"]) }), Err(Reason::Changed));
+    assert_eq!(apps.may(&Ask::Update { id: EDITOR.into(), installations: Some(ids(&["1-1"])) }), Err(Reason::Changed));
+    assert_eq!(installed(&apps), all);
+    assert_eq!(remove(&first), Ok(GONE));
+    assert_eq!(installed(&apps), ids(&[]), "the runtime that nothing needs goes too");
+    let there = |path: &str| home.join("apps").join(EDITOR).join(path).exists();
+    assert_eq!(["data", "config", "cache", "tmp"].map(there), [true, true, false, false]);
+    let overrides = |id: &str| apps.account.join("overrides").join(id).exists();
+    assert_eq!((overrides(EDITOR), overrides("org.example.Other")), (false, true));
+    assert_eq!(remove(&first), Err((Reason::NotInstalled, None)));
+    assert_eq!(apps.may(&update), Err(Reason::NotInstalled));
+
+    // Installed again: another install.
+    change(&apps, &asked(&apps, EDITOR));
+    assert!(read(&apps, EDITOR).is_disjoint(&first));
+}
+
+// The runtime is in the app's own source, and another one never answers (T1309).
+#[test]
+fn a_silent_source_does_not_hold_up_what_another_has() {
+    let source = copied();
+    let address = serve(source.join("repo"));
+    let with_silent = || {
+        let apps = account(&format!("{address}/ok"));
+        // By its name it would be asked first.
+        add_source(&apps, "another", &format!("{address}/hang"));
+        apps
+    };
+    let apps = with_silent();
+    let install = asked(&apps, EDITOR);
+    let (parts, asks) = soon(&apps, &install);
+    let parts = parts.unwrap();
+    assert_eq!((parts.len(), asks.len()), (4, 0), "{parts:?}");
+    assert!(parts.iter().all(|p| p.source == SOURCE));
+    assert_eq!(halves::place(&apps, &parts), Ok(PLACED));
+
+    // An update that needs another runtime than the one that is here.
+    publish(&source.join("repo"), r#"cp -a "$BASE/org.example.Platform" org.example.Next; sed -i s/org.example.Platform/org.example.Next/ org.example.Next/metadata
+flatpak build-export --runtime --files=files repo org.example.Next 1; app org.example.Editor org.example.Next 2"#);
+    let (parts, asks) = soon(&apps, &Ask::Update { id: EDITOR.into(), installations: None });
+    let next = parts.unwrap().into_iter().find(|p| p.piece.contains("/org.example.Next/")).unwrap();
+    assert_eq!((next.source.as_str(), next.is_vital, asks.len()), (SOURCE, true, 0));
+
+    // A runtime that the system carries is not fetched.
+    let mut apps = with_silent();
+    let image = fresh("image");
+    sh(&image, &format!("ostree --repo=repo init --mode=bare-user-only; ostree --repo=repo remote add --set=gpg-verify=true --set=gpg-verify-summary=true --gpg-import={} {SOURCE} {address}/ok; flatpak install --user -y --noninteractive {SOURCE} org.example.Next", base().join("good.gpg").display()));
+    apps.image = image;
+    let (parts, asks) = soon(&apps, &asked(&apps, EDITOR));
+    assert_eq!((parts.unwrap().iter().map(|p| p.piece.contains("/org.example.Editor/")).collect::<Vec<_>>(), asks.len()), (vec![true], 0));
+}
+
+// Flatpak looks for a runtime that is gone also when the app has nothing new.
+#[test]
+fn an_update_brings_back_a_runtime_from_the_apps_own_source() {
+    let address = serve(base().join("repo"));
+    let apps = account(&format!("{address}/ok"));
+    change(&apps, &asked(&apps, EDITOR));
+    add_source(&apps, "another", &format!("{address}/hang"));
+    let update = Ask::Update { id: EDITOR.into(), installations: None };
+    assert_eq!(soon(&apps, &update), (Ok(vec![]), vec![]));
+    sh(&apps.account, "flatpak uninstall --user -y --noninteractive --force-remove org.example.Platform");
+    let (parts, asks) = soon(&apps, &update);
+    let parts = parts.unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Platform/") && p.source == SOURCE) && asks.is_empty(), "{parts:?} {asks:?}");
+}
+
+#[test]
+fn a_job_says_which_other_source_it_asks() {
+    // The app alone in its source: the runtime is in others.
+    let source = copied();
+    sh(&source, "for r in $(ostree --repo=repo refs | grep ^runtime/); do ostree --repo=repo refs --delete $r; done");
+    publish(&source.join("repo"), "true");
+    let (own, others) = (serve(source.join("repo")), serve(base().join("repo")));
+    let with = |sources: &[(&str, &str)]| {
+        let apps = account(&format!("{own}/ok"));
+        sources.iter().for_each(|(name, how)| add_source(&apps, name, &format!("{others}/{how}")));
+        apps
+    };
+    let commit = std::fs::read_to_string(source.join(format!("repo/refs/heads/app/{EDITOR}/{}/stable", arch()))).unwrap();
+    let install = Ask::Install { id: EDITOR.into(), source: SOURCE.into(), commit: commit.trim().into() };
+
+    let (parts, asks) = soon(&with(&[("down", "broken"), ("good", "ok")]), &install);
+    let from: BTreeSet<(bool, String)> = parts.unwrap().into_iter().map(|p| (p.piece.starts_with("app/"), p.source)).collect();
+    assert_eq!((from, asks), ([(true, SOURCE.into()), (false, "good".into())].into(), vec!["down".to_string(), "good".into(), "".into()]));
+    // As in Look: one that does not answer may have had it.
+    assert_eq!(soon(&with(&[("down", "broken")]), &install), (Err(Reason::SourceDown), vec!["down".into(), "".into()]));
+    assert_eq!(soon(&with(&[]), &install), (Err(Reason::NoRuntime), vec!["".into()]));
+
+    // A terminal installs the runtime while the first half asks around: from
+    // the source that it finds, or from another one.
+    for from in ["good", "also"] {
+        let apps = with(&[("good", "ok"), ("also", "ok")]);
+        let meanwhile = |word: &Word| {
+            if *word == Word::Asks(None) {
+                sh(&apps.account, &format!("flatpak install --user -y --noninteractive {from} org.example.Platform"));
+            }
+        };
+        let parts = halves::pull(&apps, &install, &meanwhile).unwrap();
+        assert!(parts.iter().any(|p| p.piece.contains("/org.example.Editor/")) && installed(&apps).contains(PLATFORM), "{from}: {parts:?}");
+        assert_eq!(halves::place(&apps, &parts), Ok(PLACED), "{from}");
+    }
+}
+
+#[test]
+fn nothing_comes_under_an_id_that_is_kept() {
+    let mut apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    apps.reserved = fresh("reserved").join("list");
+    std::fs::write(&apps.reserved, "rouge-reserved-ids 1\norg.example.Kept\n").unwrap();
+    let install = asked(&apps, EDITOR);
+    assert_eq!(pull(&apps, &install).map(|parts| parts.len()), Ok(4));
+    // The runtime, and what comes with it: the app's own id is free.
+    for (kept, end) in [("org.example.Platform", Reason::Reserved), ("org.example.Platform.Extra", Reason::Reserved), ("no name", Reason::Failed)] {
+        std::fs::write(&apps.reserved, format!("rouge-reserved-ids 1\n{kept}\n")).unwrap();
+        assert_eq!(pull(&apps, &install), Err((end, None)), "{kept}");
+    }
+}
+
+#[test]
+fn an_app_goes_with_all_its_branches_or_not_at_all() {
+    let source = copied();
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 3 beta");
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    change(&apps, &asked(&apps, EDITOR));
+    let one = read(&apps, EDITOR);
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//beta"));
+    let both = read(&apps, EDITOR);
+    assert_eq!((one.len(), both.len()), (1, 2));
+    let remove = |set: &BTreeSet<String>| halves::remove(&apps, &home, EDITOR, set);
+    assert_eq!(remove(&one), Err((Reason::Changed, None)));
+    assert_eq!(apps.list().unwrap().apps[0].others.len(), 1);
+    assert_eq!(remove(&both), Ok(GONE));
+    assert_eq!(installed(&apps), ids(&[]));
+}
+
+#[test]
+fn a_runtime_stays_while_an_app_needs_it() {
+    let source = copied();
+    publish(&source.join("repo"), "app org.example.Two org.example.Platform 1");
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    let shared = [PLATFORM, "org.example.Platform.Extra", "org.example.Platform.Locale"];
+    let with = |more: &[&str]| ids(&[&shared[..], more].concat());
+    change(&apps, &asked(&apps, EDITOR));
+    change(&apps, &asked(&apps, "org.example.Two"));
+    halves::remove(&apps, &home, EDITOR, &read(&apps, EDITOR)).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(installed(&apps), with(&["org.example.Two"]));
+    // One that the person installed by its name in a terminal stays without
+    // an app too.
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} org.example.Platform.Later"));
+    halves::remove(&apps, &home, "org.example.Two", &read(&apps, "org.example.Two")).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(installed(&apps), ids(&["org.example.Platform.Later"]));
+}
+
+#[test]
+fn an_id_of_the_systems_is_taken_from_no_source() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let ask = |id: &str| Ask::Install { id: id.into(), source: SOURCE.into(), commit: "0f".repeat(32) };
+    assert_eq!(apps.may(&ask("com.rougeos.Fake")), Err(Reason::Reserved), "an image without the list");
+    std::fs::write(&apps.reserved, "rouge-reserved-ids 1\norg.example\n").unwrap();
+    assert_eq!((apps.may(&ask(EDITOR)), apps.look(EDITOR, SOURCE).unwrap().can), (Err(Reason::Reserved), Ok(Can::Reserved)));
+    std::fs::write(&apps.reserved, "nonsense").unwrap();
+    assert_eq!((apps.may(&ask(EDITOR)), apps.look(EDITOR, SOURCE).unwrap().can), (Err(Reason::Failed), Err("not-known")));
+    assert_eq!(apps.may(&Ask::Install { id: EDITOR.into(), source: "other".into(), commit: "0f".repeat(32) }), Err(Reason::UnknownSource));
+    assert_eq!(pull(&apps, &ask("org.example.Nobody")), Err((Reason::UnknownApp, None)));
+    std::fs::remove_file(&apps.reserved).unwrap();
+    assert_eq!(pull(&apps, &asked(&apps, "org.example.Lost")), Err((Reason::NoRuntime, None)));
+}
+
+// The framework's step (T427): held before anything is downloaded.
+#[test]
+fn an_app_and_its_framework_have_to_fit() {
+    let source = copied();
+    sh(&source, "mkdir -p org.example.Fw/files");
+    let fw = |serves: &str| format!("printf '[Runtime]\\nname=org.example.Fw\\n\\n[ExtensionOf]\\nref=app/org.example.Kit/%s/stable\\n{serves}' \"$ARCH\" > org.example.Fw/metadata; head -c 5000 /dev/urandom > org.example.Fw/files/fw; flatpak build-export --runtime --files=files repo org.example.Fw 1\n");
+    let kit_with = |id: &str, says: &str| {
+        let more = format!("\\n[Extension org.example.Fw]\\ndirectory=fw\\nversion=1\\nno-autodownload=false\\nautodelete=false\\n{says}");
+        format!("app {id} org.example.Platform 1; mkdir -p {id}/files/fw; printf '{more}' >> {id}/metadata; flatpak build-export repo {id} stable\n")
+    };
+    let kit = |id: &str, needs: &str| kit_with(id, &format!("\\n[Rouge Framework]\\nneeds={needs}\\n"));
+    let serves = |s: &str| fw(&format!("\\n[Rouge Framework]\\nserves={s}\\n"));
+    let (one, two) = ("org.example.Kit", "org.example.KitTwo");
+    let repo = source.join("repo");
+    publish(&repo, &(fw("") + &kit(one, "1.4") + &kit(two, "1.2")));
+    let apps = account(&format!("{}/ok", serve(repo.clone())));
+
+    // One that does not say what it serves is not held to it yet.
+    assert!(pull(&apps, &asked(&apps, one)).is_ok());
+    halves::clean(&apps, false).unwrap();
+
+    publish(&repo, &(serves("1.0-1.3") + &kit_with("org.example.KitOld", "")));
+    assert_eq!(pull(&apps, &asked(&apps, one)), Err((Reason::NoFramework, Some(TooOld::Framework))));
+    // Nor is an app of it that does not say what it needs (T1183).
+    let parts = pull(&apps, &asked(&apps, "org.example.KitOld")).unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Fw/")), "{parts:?}");
+    halves::clean(&apps, false).unwrap();
+    // It fits the other, and both are part of what must not fail.
+    let parts = pull(&apps, &asked(&apps, two)).unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Fw/") && p.is_vital), "{parts:?}");
+    halves::place(&apps, &parts).unwrap();
+    // The one that is installed counts when the plan has none.
+    assert_eq!(pull(&apps, &asked(&apps, one)), Err((Reason::NoFramework, Some(TooOld::Framework))));
+
+    // A framework that would leave an installed app behind.
+    publish(&repo, &serves("1.3-1.9"));
+    apps.ask_all(&|| {}).unwrap();
+    assert_eq!(pull(&apps, &Ask::Shared), Err((Reason::NoFramework, Some(TooOld::App))));
+    publish(&repo, &serves("1.0-1.9"));
+    apps.ask_all(&|| {}).unwrap();
+    change(&apps, &Ask::Shared);
+    change(&apps, &asked(&apps, one));
+    assert!(installed(&apps).is_superset(&ids(&[one, two, "org.example.Fw"])));
+}
+
+#[test]
+fn what_a_cut_left_goes() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    change(&apps, &asked(&apps, EDITOR));
+    let commit = "0f".repeat(32);
+    let branch = apps.account.join("app").join(EDITOR).join(arch()).join("stable");
+    let left = [branch.join(format!(".{commit}-AbCdEf")), apps.account.join("repo/tmp/staging-1-x")];
+    let make = || left.iter().for_each(|l| std::fs::create_dir_all(l.join("files")).unwrap());
+    let there = || left.each_ref().map(|l| l.exists());
+
+    // Between the halves only what was being put in place goes.
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    let update = Ask::Update { id: EDITOR.into(), installations: None };
+    let parts = pull(&apps, &update).unwrap();
+    make();
+    halves::clean(&apps, true).unwrap();
+    assert_eq!(there(), [false, true]);
+    halves::place(&apps, &parts).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(there(), [false, false]);
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
+
+    // Got and not put in place: it goes, of a new app and of one that is here,
+    // and the second half finds nothing of it. The build that is in place
+    // stays in the repository, so that the next update is a small one.
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 3; app org.example.Two org.example.Platform 1");
+    let new = pull(&apps, &asked(&apps, "org.example.Two")).unwrap();
+    let newer = pull(&apps, &update).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert!(halves::place(&apps, &new).is_err());
+    assert_eq!((apps.list().unwrap().apps.len(), &apps.list().unwrap().apps[0].version), (1, &Ok("2".into())));
+    assert!(halves::place(&apps, &newer).is_err());
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
+    let kept = |commit: &str| apps.account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..])).exists();
+    // Flatpak leaves the files where they are while somebody holds the lock,
+    // which can be what another test starts: the next cleaning takes them.
+    let end = Instant::now() + Duration::from_secs(10);
+    while kept(&newer[0].commit) && Instant::now() < end {
+        halves::clean(&apps, false).unwrap();
+    }
+    assert_eq!((kept(&apps.list().unwrap().apps[0].commit), kept(&newer[0].commit), kept(&new[0].commit)), (true, false, false));
+    change(&apps, &update);
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("3".into()));
+
+    // An update that needs another runtime: the one from before goes.
+    publish(&source.join("repo"), r#"cp -a "$BASE/org.example.Platform" org.example.Next; sed -i s/org.example.Platform/org.example.Next/ org.example.Next/metadata
+flatpak build-export --runtime --files=files repo org.example.Next 1; app org.example.Editor org.example.Next 4"#);
+    change(&apps, &update);
+    assert!(installed(&apps).contains(PLATFORM));
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(installed(&apps), ids(&[EDITOR, "org.example.Next"]));
+
+    // Either is held, by a flatpak in a terminal that puts its download in
+    // place, say: nothing is touched, and it is said that it was not cleaned.
+    publish(&source.join("repo"), "app org.example.Editor org.example.Next 5");
+    let theirs = pull(&apps, &update).unwrap();
+    make();
+    for file in ["lock", "repo-lock"] {
+        let held = lock(&apps.account.join(file), false);
+        assert_eq!(halves::clean(&apps, false), Err((Reason::Failed, None)));
+        assert_eq!((there(), kept(&theirs[0].commit)), ([true, true], true), "{file}");
+        drop(held);
+    }
+    assert_eq!(halves::place(&apps, &theirs), Ok(PLACED));
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(there(), [false, false]);
+}
+
+#[test]
+fn a_second_half_says_what_became_of_it() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    change(&apps, &asked(&apps, EDITOR));
+    let platform = apps.in_account().unwrap().into_iter().find(|i| i.piece.id == PLATFORM).unwrap();
+    let there = Part { source: SOURCE.into(), piece: platform.piece.to_string(), commit: platform.commit, paths: vec![], is_update: true, is_vital: false };
+
+    // All of what was still to be done fails, and what was there already does
+    // not make it a success.
+    let objects = || -> BTreeSet<PathBuf> {
+        let below = |f: PathBuf| std::fs::read_dir(f).unwrap().flatten().map(|f| f.path()).collect::<Vec<_>>();
+        below(apps.account.join("repo/objects")).into_iter().flat_map(below).filter(|f| f.extension().is_some_and(|e| e == "file")).collect()
+    };
+    let before = objects();
+    publish(&source.join("repo"), EXTRA_AGAIN);
+    apps.ask_all(&|| {}).unwrap();
+    let mut parts = pull(&apps, &Ask::Shared).unwrap();
+    assert_eq!((parts.len(), parts[0].is_vital, parts[0].is_update), (1, false, true));
+    parts.push(there);
+    for new in objects().difference(&before) {
+        std::fs::remove_file(new).unwrap();
+    }
+    assert!(halves::place(&apps, &parts).is_err());
+
+    // An app that went between the halves is not installed by its update.
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    let parts = pull(&apps, &Ask::Update { id: EDITOR.into(), installations: None }).unwrap();
+    sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {EDITOR}"));
+    assert_eq!(halves::place(&apps, &parts), Err((Reason::Changed, None)));
+    assert!(!installed(&apps).contains(EDITOR));
+}
+
+// A language added in Settings, and an update that brings no other build.
+#[test]
+fn another_language_comes_with_an_update() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    change(&apps, &asked(&apps, EDITOR));
+    let paths = |id: &str| apps.in_account().unwrap().into_iter().find(|i| i.piece.id == format!("{id}.Locale")).unwrap().paths;
+    let languages = |all: &str| sh(&apps.account, &format!("flatpak config --user --set languages '{all}'"));
+    assert_eq!(paths(PLATFORM), ["/en"]);
+    languages("en;de");
+    change(&apps, &Ask::Update { id: EDITOR.into(), installations: None });
+    assert_eq!(paths(PLATFORM), ["/de", "/en"]);
+
+    // An app with a translation of its own, and all of them (T1250). The last
+    // two are in no translation here, as are most languages of the world.
+    let two = "org.example.Two";
+    publish(&source.join("repo"), &format!(r#"app {two} org.example.Platform 1
+printf '\n[Extension {two}.Locale]\ndirectory=share/locale\nautodelete=true\nlocale-subset=true\n' >> {two}/metadata; mkdir -p {two}/files/share/locale; flatpak build-export repo {two} stable
+mkdir -p {two}.Locale/files/de; echo Hallo > {two}.Locale/files/de/x; printf '[Runtime]\nname={two}.Locale\n\n[ExtensionOf]\nref=app/{two}/%s/stable\n' "$ARCH" > {two}.Locale/metadata
+flatpak build-export --runtime --files=files repo {two}.Locale stable"#));
+    change(&apps, &asked(&apps, two));
+    let has_update = || apps.list().unwrap().apps.into_iter().map(|a| a.update).collect::<Vec<_>>();
+    let its = Ask::Update { id: two.into(), installations: None };
+    let strings = |all: &[&str]| all.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    for (all, now) in [("en;de;eo", vec!["/de", "/en", "/eo"]), ("de;tlh", vec!["/de", "/en", "/eo", "/tlh"])] {
+        assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], vec![])), vec![Ok(false); 2]), "before {all}");
+        languages(all);
+        assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], vec!["org.example.Platform.Locale".into()])), vec![Ok(false), Ok(true)]), "{all}");
+        // The app's own is of its own job alone, which can be cancelled.
+        let before = paths(two);
+        change(&apps, &Ask::Shared);
+        assert_eq!((paths(PLATFORM), paths(two)), (strings(&now), before), "{all}");
+        change(&apps, &its);
+        assert_eq!(paths(two), strings(&now), "{all}");
+        assert_eq!((pull(&apps, &its), pull(&apps, &Ask::Shared)), (Ok(vec![]), Ok(vec![])), "{all}");
+    }
+
+    // A build that no longer declares its translation leaves it here.
+    publish(&source.join("repo"), &format!("app {two} org.example.Platform 2"));
+    apps.ask_all(&|| {}).unwrap();
+    change(&apps, &its);
+    languages("fr");
+    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], vec!["org.example.Platform.Locale".into()])), vec![Ok(false), Ok(true)]));
+    change(&apps, &its);
+    assert!(paths(two).contains(&"/fr".to_string()), "{:?}", paths(two));
+    assert_eq!(has_update(), vec![Ok(false); 2]);
+
+    // When the languages cannot be read, another build still shows.
+    let account = apps.in_account().unwrap();
+    for i in &account {
+        let more = |commit: &str| crate::apps::has_more(i, Some(&commit.into()), None);
+        assert_eq!((more("0f"), more(&i.commit)), (Ok(true), if i.is_translation() { Err("not-known") } else { Ok(false) }), "{}", i.piece);
+    }
+    assert!(account.iter().any(|i| i.is_translation()));
+
+    // All of them.
+    languages("");
+    change(&apps, &its);
+    assert_eq!((paths(PLATFORM), paths(two)), (vec![], vec![]));
+    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], vec![])), vec![Ok(false); 2]));
+}
+
+// The image's copy of an app uses the same settings and folders.
+#[test]
+fn what_is_an_apps_alone_goes_with_its_last_copy() {
+    let mut apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let home = fresh("home");
+    change(&apps, &asked(&apps, EDITOR));
+    let account = apps.account.clone();
+    let make = || {
+        sh(&home, &format!("mkdir -p apps/{EDITOR}/{{data,cache,tmp}}"));
+        sh(&account, &format!("mkdir -p overrides; echo > overrides/{EDITOR}"));
+    };
+    let there = || [home.join("apps").join(EDITOR).join("cache"), account.join("overrides").join(EDITOR)].map(|f| f.exists());
+    make();
+    // As the image would have it.
+    let image = fresh("image");
+    sh(&image, &format!("cp -a {}/. .", account.display()));
+    apps.image = image;
+    assert_eq!(halves::remove(&apps, &home, EDITOR, &read(&apps, EDITOR)), Ok(Word::Removed { is_gone: false }));
+    assert_eq!((installed(&apps).contains(EDITOR), there()), (false, [true, true]));
+    // What a removal that was cut left, with no copy anywhere.
+    apps.image = root().join("none");
+    assert_eq!(halves::leftovers(&apps, &home, EDITOR), Ok(GONE));
+    assert_eq!((there(), home.join("apps").join(EDITOR).join("data").exists()), ([false, false], true));
+    // Installed again: they are that one's.
+    change(&apps, &asked(&apps, EDITOR));
+    make();
+    assert_eq!(halves::leftovers(&apps, &home, EDITOR), Ok(Word::Removed { is_gone: false }));
+    assert_eq!(there(), [true, true]);
+}
+
+#[test]
+fn a_first_half_is_held_to_what_it_was_asked_for() {
+    let sources = [Source { name: SOURCE.into(), title: "The Shop".into(), our_url: None }];
+    let commit = "0f".repeat(32);
+    let one = |piece: &str| Part { source: SOURCE.into(), piece: piece.into(), commit: commit.clone(), paths: vec![], is_update: true, is_vital: true };
+    let (a, beta, b, runtime) = (one("app/org.example.A/x/stable"), one("app/org.example.A/x/beta"), one("app/org.example.B/x/stable"), one("runtime/org.example.P/x/1"));
+    let is_of = |ask: &Ask, parts: &[&Part]| halves::is_of(ask, &parts.iter().map(|p| (*p).clone()).collect::<Vec<_>>(), &sources);
+    let install = install_of("A");
+    assert!(is_of(&install, &[&runtime, &a]));
+    let (other_build, other_source, new) = (Part { commit: "1f".repeat(32), ..a.clone() }, Part { source: "other".into(), ..runtime.clone() }, Part { is_update: false, ..beta.clone() });
+    for wrong in [&[&runtime][..], &[&b], &[&a, &b], &[&a, &beta], &[&other_build], &[&other_source, &a], &[&one("app/org.example.A"), &a]] {
+        assert!(!is_of(&install, wrong), "{wrong:?}");
+    }
+    let update = Ask::Update { id: "org.example.A".into(), installations: None };
+    assert!(is_of(&update, &[&runtime]) && is_of(&update, &[&other_build, &beta, &runtime]));
+    for wrong in [&[&b][..], &[&a, &b], &[&a, &new], &[&other_source]] {
+        assert!(!is_of(&update, wrong), "{wrong:?}");
+    }
+    assert!(is_of(&Ask::Shared, &[&runtime]) && !is_of(&Ask::Shared, &[&runtime, &a]) && !is_of(&Ask::All, &[&runtime]));
+}
+
+/// Both halves as their sockets give them, by `answer`, which gets each
+/// connection and the task that came over it. One at a time, as the units are.
+fn halves_by(answer: impl Fn(UnixStream, Half) + Send + Clone + 'static) -> Halves {
+    let dir = fresh("halves");
+    let listen = |half: Half, name: &str| {
+        let (path, answer) = (dir.join(name), answer.clone());
+        let listener = UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || listener.incoming().flatten().for_each(|s| answer(s, half)));
+        path
+    };
+    let s = Duration::from_secs;
+    Halves { pull: listen(Half::Pull, "pull"), place: listen(Half::Place, "place"), limits: Limits { silence: s(20), total: s(60) }, place_time: s(60) }
+}
+
+/// Waits until a job is as `is` says, and gives its row.
+fn until(jobs: &Jobs, job: &str, is: impl Fn(&JobStep) -> bool) -> Job {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let list = jobs.list().jobs;
+        let row = list.iter().find(|j| j.job == job).unwrap_or_else(|| panic!("{job} is not in {list:?}"));
+        if is(&row.step) {
+            return row.clone();
+        }
+        assert!(Instant::now() < end, "{list:?}");
+        jobs.wait(Duration::from_millis(50));
+    }
+}
+
+fn is_end(step: &JobStep) -> bool {
+    matches!(step, JobStep::Done { .. } | JobStep::Failed { .. } | JobStep::Cancelled)
+}
+
+const DONE: JobStep = JobStep::Done { changed: true, restart: false };
+
+// Real halves, asked by the service: install, update of all, remove.
+#[test]
+fn jobs_change_apps() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let (theirs, home, state) = (apps.clone(), fresh("home"), fresh("state"));
+    let halves = halves_by(move |mut s, half| halves::answer(&mut s, &theirs, &home, half).unwrap());
+    let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
+    let worker = Arc::new(Worker { program: built("rouge-apps"), apps: apps.clone(), one: limit, refresh: limit });
+    let jobs = Arc::new(Jobs::new(worker, halves, root().join("none/bus"), state));
+    jobs.begin().unwrap();
+    let run = |ask: &Ask| until(&jobs, &jobs.ask(ask.clone(), By::Person).unwrap(), is_end);
+
+    let install = asked(&apps, EDITOR);
+    let row = run(&install);
+    assert_eq!((row.step, row.source.as_deref(), &row.id), (DONE, Some(SOURCE), &Ok(EDITOR.into())));
+    assert_eq!(jobs.ask(install, By::Person), Err(Reason::AlreadyInstalled));
+    assert_eq!(run(&Ask::All).step, JobStep::Done { changed: false, restart: false });
+
+    publish(&source.join("repo"), &format!("app org.example.Editor org.example.Platform 2; {EXTRA_AGAIN}"));
+    let all = run(&Ask::All);
+    assert_eq!((all.step, &all.id), (DONE, &Err("many")));
+    let list = jobs.list().jobs;
+    // The newest first: the two parts, then the whole. The app's update came
+    // first, and brought what it shares.
+    let rows: Vec<_> = list[..3].iter().map(|j| (j.id.clone(), j.step)).collect();
+    assert_eq!(rows, [(Err("shared"), JobStep::Done { changed: false, restart: false }), (Ok(EDITOR.into()), DONE), (Err("many"), DONE)]);
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
+
+    // A language that was added comes with a round of the service's own, and
+    // the one after it has nothing to do.
+    sh(&apps.account, "flatpak config --user --set languages 'en;de'");
+    for (day, end) in [(1000, DONE), (1001, JobStep::Done { changed: false, restart: false })] {
+        assert!(jobs.make_round(day * 24 * 3600));
+        let row = jobs.list().jobs.into_iter().find(|j| j.kind == JobKind::UpdateAll).unwrap();
+        assert_eq!((row.step, row.by), (end, By::Itself));
+    }
+
+    let remove = Ask::Remove { id: EDITOR.into(), installations: read(&apps, EDITOR) };
+    assert_eq!(run(&remove).step, DONE);
+    assert_eq!(installed(&apps), ids(&[]));
+    // Its answer was lost: the same call is safe. Another one is told.
+    let again = run(&remove);
+    assert_eq!((again.step, again.source.as_deref()), (JobStep::Done { changed: false, restart: false }, Some(SOURCE)));
+    assert_eq!(jobs.ask(Ask::Update { id: EDITOR.into(), installations: None }, By::Person), Err(Reason::NotInstalled));
+}
+
+/// A service whose worker takes every install, and whose first halves do as
+/// the test says: the words to say, one at a time.
+struct Played {
+    jobs: Arc<Jobs>,
+    say: mpsc::Sender<Word>,
+    /// What the halves were asked.
+    tasks: Arc<Mutex<Vec<String>>>,
+    /// And the bus.
+    errands: Arc<Mutex<Vec<String>>>,
+    /// Both, as they came.
+    order: Arc<Mutex<Vec<String>>>,
+    /// What the jobs find in use, and whether the bus says that nobody uses
+    /// the computer.
+    in_use: Arc<Mutex<Or<BTreeSet<String>>>>,
+    is_idle: Arc<AtomicBool>,
+    /// A line for each question about the app that is refused.
+    refused: PathBuf,
+}
+
+fn played(state: PathBuf) -> Played {
+    played_with(state, &["A"], crate::jobs::KEPT)
+}
+
+/// `newer`: the apps that `UpdateAll` finds something newer for. `kept`: how
+/// long an ended job stays in the list.
+fn played_with(state: PathBuf, newer: &[&str], kept: Duration) -> Played {
+    played_sharing(state, newer, &[], kept)
+}
+
+/// As `played_with`; `shared`: what apps share that has something newer.
+fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duration) -> Played {
+    let shared = json!(shared);
+    let newer = Value::from_iter(newer.iter().map(|id| json!([format!("org.example.{id}"), SOURCE])));
+    let program = fresh("worker").join("worker");
+    // One app is refused whatever is asked of it, and each time is noted.
+    let refused = program.with_file_name("refused");
+    self::program(&program, &format!(r#"call=$(cat); case "$call" in *'"Installed"'*) echo '{{"Installed":["org.example.A"]}}';; *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
+    let (say, words) = mpsc::channel::<Word>();
+    let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
+    let (noted, order) = (tasks.clone(), Arc::new(Mutex::new(Vec::new())));
+    let (back, both) = (Arc::new(Mutex::new(None::<Word>)), order.clone());
+    let halves = halves_by(move |mut s, half| {
+        let line = |s: &mut UnixStream, w: &Word| s.write_all(&[serde_json::to_vec(w).unwrap(), b"\n".to_vec()].concat());
+        line(&mut s, &Word::Begun).unwrap();
+        let task: Task = serde_json::from_slice(&rouge_peer::read_message(&mut s, 1 << 20, Duration::from_secs(5)).unwrap()).unwrap();
+        let name = match &task {
+            Task::Pull(ask) => format!("pull {}", ask.id().unwrap_or("-")),
+            Task::Place(parts) => format!("place {}", parts.len()),
+            Task::Remove { id, .. } => format!("remove {id}"),
+            Task::Leftovers { id } => format!("leftovers {id}"),
+            Task::Clean { keeps_pulls } => format!("clean {keeps_pulls}"),
+        };
+        both.lock().unwrap().push(name.clone());
+        noted.lock().unwrap().push(name);
+        if let Task::Leftovers { .. } = task {
+            return line(&mut s, &GONE).unwrap();
+        }
+        if let Task::Clean { .. } = task {
+            return line(&mut s, &Word::Cleaned).unwrap();
+        }
+        s.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        loop {
+            // As a real one: it ends when the service closes its side.
+            if half == Half::Pull && matches!(s.read(&mut [0; 1]), Ok(0)) {
+                return;
+            }
+            let word = back.lock().unwrap().take().or_else(|| words.lock().unwrap().recv_timeout(Duration::from_millis(20)).ok());
+            if let Some(word) = word {
+                // It may have been ended while it waited for the word, which
+                // is then the next one's.
+                if half == Half::Pull && matches!(s.read(&mut [0; 1]), Ok(0)) {
+                    *back.lock().unwrap() = Some(word);
+                    return;
+                }
+                let is_last = !matches!(word, Word::Came(_) | Word::Asks(_));
+                let _ = line(&mut s, &word);
+                if is_last {
+                    return;
+                }
+            }
+        }
+    });
+    let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
+    let mut apps = Apps::of_account(root().join("none"), root().join("none"));
+    apps.folders = Folders { ours: root().join("none"), others: fresh("others") };
+    for name in [SOURCE, OTHER] {
+        std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
+    }
+    let worker = Arc::new(Worker { program, apps, one: limit, refresh: limit });
+    let (bus, errands) = (fresh("bus").join("bus"), Arc::new(Mutex::new(Vec::new())));
+    let (listener, noted, both) = (UnixListener::bind(&bus).unwrap(), errands.clone(), order.clone());
+    let is_idle = Arc::new(AtomicBool::new(false));
+    let idle = is_idle.clone();
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            let errand = rouge_peer::read_message(&mut s, 1024, Duration::from_secs(5)).unwrap();
+            let errand = String::from_utf8(errand).unwrap();
+            let said: &[u8] = if errand == "\"IsIdle\"" && idle.load(Ordering::SeqCst) { b"true" } else { b"null" };
+            both.lock().unwrap().push(errand.clone());
+            noted.lock().unwrap().push(errand);
+            rouge_peer::write_message(&mut s, said, Duration::from_secs(5)).unwrap();
+        }
+    });
+    let mut jobs = Jobs::new(worker, halves, bus, state);
+    jobs.kept = kept;
+    let in_use: Arc<Mutex<Or<BTreeSet<String>>>> = Arc::new(Mutex::new(Ok(BTreeSet::new())));
+    let found = in_use.clone();
+    jobs.in_use = Box::new(move || found.lock().unwrap().clone());
+    Played { jobs: Arc::new(jobs), say, tasks, errands, order, in_use, is_idle, refused }
+}
+
+/// Waits until the halves were asked for these, and nothing else. A job
+/// prepares a moment before its first half is asked: what stops it in between
+/// leaves nothing asked, so a test that stops one waits for this and not for
+/// the step.
+fn has_asked(tasks: &Mutex<Vec<String>>, these: &[&str]) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while tasks.lock().unwrap().len() < these.len() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(*tasks.lock().unwrap(), these);
+}
+
+fn install_of(id: &str) -> Ask {
+    Ask::Install { id: format!("org.example.{id}"), source: SOURCE.into(), commit: "0f".repeat(32) }
+}
+
+fn update_of(id: &str) -> Ask {
+    Ask::Update { id: format!("org.example.{id}"), installations: None }
+}
+
+fn part_of(id: &str) -> Vec<Part> {
+    vec![Part { source: SOURCE.into(), piece: format!("app/org.example.{id}/x/stable"), commit: "0f".repeat(32), paths: vec![], is_update: true, is_vital: true }]
+}
+
+const PULLING: JobStep = JobStep::Downloading { percent: 0 };
+const SOURCE_DOWN: JobStep = JobStep::Failed { error: Reason::SourceDown, too_old: None };
+
+/// The parts of an `UpdateAll` that has made them, in their order.
+fn parts_of(jobs: &Jobs, all: &str) -> Vec<String> {
+    until(jobs, all, |s| *s == PULLING);
+    let list = jobs.list().jobs;
+    let its = list.iter().position(|j| j.job == all).unwrap();
+    list[..its].iter().rev().map(|j| j.job.clone()).collect()
+}
+
+#[test]
+fn jobs_run_one_by_one_and_can_be_cancelled() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let ask = |id: &str| jobs.ask(install_of(id), By::Person);
+    let a = ask("A").unwrap();
+    until(&jobs, &a, |s| *s == JobStep::Preparing);
+    assert_eq!(ask("A"), Ok(a.clone()), "the same call gives the same job");
+    let b = ask("B").unwrap();
+    assert_eq!(jobs.ask(Ask::Update { id: "org.example.B".into(), installations: None }, By::Person), Err(Reason::Busy));
+    // The percent never goes down.
+    for (sent, is) in [(30, 30), (10, 30), (60, 60)] {
+        say.send(Word::Came(sent)).unwrap();
+        until(&jobs, &a, |s| *s == JobStep::Downloading { percent: is });
+    }
+    assert_eq!(until(&jobs, &b, |_| true).step, JobStep::Waiting);
+
+    // Cancelled while it downloads: its process ends, and what it got goes.
+    assert_eq!(jobs.cancel(&a), Ok(()));
+    until(&jobs, &a, |s| *s == JobStep::Cancelled);
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.B"]);
+    assert_eq!((jobs.cancel(&a), jobs.cancel("1-1")), (Err(Reason::TooLate), Err(Reason::UnknownJob)));
+
+    // In place: too late.
+    say.send(Word::Pulled(part_of("B"))).unwrap();
+    until(&jobs, &b, |s| *s == JobStep::Installing);
+    assert_eq!(jobs.cancel(&b), Err(Reason::TooLate));
+    // One that waits is cancelled at once, and never runs.
+    let c = ask("C").unwrap();
+    assert_eq!(jobs.cancel(&c), Ok(()));
+    assert_eq!(until(&jobs, &c, |_| true).step, JobStep::Cancelled);
+    say.send(Word::Placed { changed: true, restart: true }).unwrap();
+    assert_eq!(until(&jobs, &b, is_end).step, JobStep::Done { changed: true, restart: true });
+
+    // All of them, while the sources are asked: at once, and nothing follows.
+    let all = jobs.ask(Ask::All, By::Person).unwrap();
+    until(&jobs, &all, |s| *s == JobStep::Preparing);
+    assert_eq!(jobs.cancel(&all), Ok(()));
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
+    // And once more, to its part: that one is cancelled with it.
+    let all = jobs.ask(Ask::All, By::Person).unwrap();
+    until(&jobs, &all, |s| *s == JobStep::Downloading { percent: 0 });
+    assert_eq!(jobs.cancel(&all), Ok(()));
+    assert_eq!(until(&jobs, &all, is_end).step, JobStep::Cancelled);
+    let parts: Vec<_> = jobs.list().jobs.into_iter().filter(|j| j.kind == JobKind::Update).map(|j| (j.id, j.step)).collect();
+    assert_eq!(parts, [(Ok("org.example.A".into()), JobStep::Cancelled)]);
+
+    // Twenty wait, and no more.
+    let first = ask("D0").unwrap();
+    until(&jobs, &first, |s| *s == JobStep::Preparing);
+    for i in 1..=20 {
+        ask(&format!("D{i}")).unwrap();
+    }
+    assert_eq!(ask("D21"), Err(Reason::Busy));
+    assert!(!tasks.lock().unwrap().iter().any(|t| t.contains("org.example.C")));
+}
+
+#[test]
+fn the_person_does_not_wait_for_the_services_own() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    let own = jobs.ask(install_of("A"), By::Itself).unwrap();
+    let theirs = ["B", "C"].map(|id| jobs.ask(install_of(id), By::Person).unwrap());
+    jobs.begin().unwrap();
+    for job in theirs.iter().chain([&own]) {
+        say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+        until(&jobs, job, is_end);
+    }
+    has_asked(&tasks, &["pull org.example.B", "clean false", "pull org.example.C", "clean false", "pull org.example.A", "clean false"]);
+}
+
+#[test]
+fn a_job_waits_for_another_source_only_while_it_prepares() {
+    let Played { jobs, say, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let job = jobs.ask(install_of("A"), By::Person).unwrap();
+    until(&jobs, &job, |s| *s == JobStep::Preparing);
+    let row = || jobs.list().jobs.into_iter().find(|j| j.job == job).unwrap();
+    let waits_for = |name: Option<&str>| {
+        let end = Instant::now() + Duration::from_secs(10);
+        while row().waits_for.as_deref() != name && Instant::now() < end {
+            jobs.wait(Duration::from_millis(50));
+        }
+        assert_eq!((row().waits_for.as_deref(), row().step), (name, JobStep::Preparing));
+    };
+    let asks = |name: Option<&str>| say.send(Word::Asks(name.map(String::from))).unwrap();
+    // The first half has read what a source sent: a name that is none is not
+    // given on, nor is the app's own source.
+    for name in ["nobody", SOURCE] {
+        asks(Some(OTHER));
+        waits_for(Some(OTHER));
+        asks(Some(name));
+        waits_for(None);
+    }
+    // It answered, and nothing has come yet.
+    asks(Some(OTHER));
+    waits_for(Some(OTHER));
+    asks(None);
+    waits_for(None);
+    asks(Some(OTHER));
+    waits_for(Some(OTHER));
+    say.send(Word::Came(1)).unwrap();
+    assert_eq!(until(&jobs, &job, |s| matches!(s, JobStep::Downloading { .. })).waits_for, None);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert_eq!((until(&jobs, &job, is_end).step, row().waits_for), (SOURCE_DOWN, None));
+}
+
+#[test]
+fn a_download_of_the_services_own_makes_way() {
+    let Played { jobs, say, tasks, .. } = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
+    jobs.begin().unwrap();
+    let step = |job: &str| until(&jobs, job, |_| true).step;
+    let all = jobs.ask(Ask::All, By::Itself).unwrap();
+    let parts = parts_of(&jobs, &all);
+    let (a, b) = (&parts[0], &parts[1]);
+    say.send(Word::Asks(Some(OTHER.into()))).unwrap();
+    say.send(Word::Came(40)).unwrap();
+    until(&jobs, a, |s| *s == JobStep::Downloading { percent: 40 });
+
+    // A job of the person's comes: the download ends, and waits again.
+    let theirs = jobs.ask(install_of("C"), By::Person).unwrap();
+    until(&jobs, &theirs, |s| *s == JobStep::Preparing);
+    assert_eq!((step(a), step(b), step(&all)), (JobStep::Waiting, JobStep::Waiting, PULLING));
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&jobs, &theirs, is_end);
+    assert_eq!(until(&jobs, a, |s| *s == JobStep::Preparing).waits_for, None);
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.C", "clean false", "pull org.example.A"]);
+    // So does one of the service's that waits, once the person asks for it.
+    assert_eq!(jobs.ask(update_of("B"), By::Person), Ok(b.clone()));
+    until(&jobs, b, |s| *s == JobStep::Preparing);
+    assert_eq!(step(a), JobStep::Waiting);
+    say.send(Word::Pulled(vec![])).unwrap();
+    until(&jobs, b, is_end);
+
+    // One that is being put in place goes on.
+    until(&jobs, a, |s| *s == JobStep::Preparing);
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    until(&jobs, a, |s| *s == JobStep::Installing);
+    let theirs = jobs.ask(install_of("C"), By::Person).unwrap();
+    assert_eq!((step(a), step(&theirs)), (JobStep::Installing, JobStep::Waiting));
+    say.send(PLACED).unwrap();
+    assert_eq!((until(&jobs, a, is_end).step, until(&jobs, &all, is_end).step), (DONE, DONE));
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&jobs, &theirs, is_end);
+    let pulls: Vec<String> = tasks.lock().unwrap().iter().filter(|t| !t.starts_with("clean")).cloned().collect();
+    assert_eq!(pulls, ["A", "C", "A", "B", "A", "-", "C"].map(|id| if id == "-" { "place 1".into() } else { format!("pull org.example.{id}") }));
+}
+
+/// A state with the parts of an update that was cut after its first half.
+fn state_with_parts(ask: &Ask) -> PathBuf {
+    let state = fresh("state");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    std::fs::write(state.join("jobs"), json!({"jobs": [], "pulled": {"ask": ask, "parts": part_of("A"), "when": now}, "is_unclean": true}).to_string()).unwrap();
+    state
+}
+
+#[test]
+fn a_cancelled_job_does_not_go_on_with_what_came_before() {
+    let Played { jobs, say, tasks, .. } = played(state_with_parts(&update_of("A")));
+    let own = jobs.ask(update_of("A"), By::Person).unwrap();
+    // Cancelled when it has just begun.
+    let (job, ask) = jobs.next().unwrap();
+    assert_eq!((&job, jobs.cancel(&job)), (&own, Ok(())));
+    say.send(PLACED).unwrap();
+    assert_eq!(jobs.change(&job, &ask), JobStep::Cancelled);
+    assert_eq!(*tasks.lock().unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn nothing_is_downloaded_for_an_update_that_was_stopped() {
+    // While what came before is being put in place, which then fails.
+    let stopped = |stop: &dyn Fn(&Jobs, &str)| {
+        let Played { jobs, say, tasks, .. } = played(state_with_parts(&update_of("A")));
+        jobs.begin().unwrap();
+        let all = jobs.ask(Ask::All, By::Itself).unwrap();
+        let its = parts_of(&jobs, &all).remove(0);
+        until(&jobs, &its, |s| *s == JobStep::Installing);
+        stop(&jobs, &all);
+        say.send(Word::Failed(Reason::Failed, None)).unwrap();
+        say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+        assert_eq!((until(&jobs, &its, is_end).step, until(&jobs, &all, is_end).step), (JobStep::Cancelled, JobStep::Cancelled));
+        has_asked(&tasks, &["clean true", "place 1", "clean false"]);
+    };
+    stopped(&|jobs, _| assert!(jobs.set_updates(Updates::Off, &|| true).is_ok()));
+    stopped(&|jobs, all| jobs.cancel(all).unwrap());
+}
+
+#[test]
+fn a_setting_that_cannot_be_read_stops_updates_too() {
+    let state = fresh("state");
+    let Played { jobs, tasks, .. } = played(state.clone());
+    jobs.begin().unwrap();
+    let all = jobs.ask(Ask::All, By::Itself).unwrap();
+    let its = parts_of(&jobs, &all).remove(0);
+    has_asked(&tasks, &["pull org.example.A"]);
+    // Nothing can be written or read in this place.
+    std::fs::create_dir_all(state.join("updates/in-the-way")).unwrap();
+    assert!(jobs.set_updates(Updates::On, &|| true).is_err());
+    assert_eq!(jobs.setting(), Setting(Err("not-readable")));
+    assert_eq!((until(&jobs, &its, is_end).step, until(&jobs, &all, is_end).step), (JobStep::Cancelled, JobStep::Cancelled));
+    has_asked(&tasks, &["pull org.example.A", "clean false"]);
+}
+
+#[test]
+fn an_update_of_all_ends_as_its_parts_did() {
+    let Played { jobs, say, .. } = played_with(fresh("state"), &["A", "B", "C"], crate::jobs::KEPT);
+    jobs.begin().unwrap();
+    let failed = |error: Reason| Word::Failed(error, None);
+    let ends = |words: [Word; 3]| {
+        let all = jobs.ask(Ask::All, By::Person).unwrap();
+        words.into_iter().for_each(|w| say.send(w).unwrap());
+        until(&jobs, &all, is_end).step
+    };
+    let nothing = || Word::Pulled(vec![]);
+    let framework = || Word::Failed(Reason::NoFramework, Some(TooOld::App));
+    assert_eq!(ends([framework(), failed(Reason::SourceDown), failed(Reason::NoRoom)]), JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::App) });
+    assert_eq!(ends([failed(Reason::SourceDown), failed(Reason::Offline), failed(Reason::NoRoom)]), JobStep::Failed { error: Reason::Offline, too_old: None });
+    assert_eq!(ends([failed(Reason::SourceDown), nothing(), failed(Reason::Offline)]), JobStep::Done { changed: false, restart: false });
+    assert_eq!(ends([nothing(), nothing(), nothing()]), JobStep::Done { changed: false, restart: false });
+}
+
+#[test]
+fn the_parts_of_a_long_update_stay_in_the_list() {
+    let kept = Duration::from_millis(1500);
+    let Played { jobs, say, .. } = played_with(fresh("state"), &["A", "B"], kept);
+    jobs.begin().unwrap();
+    let all = jobs.ask(Ask::All, By::Person).unwrap();
+    let parts = parts_of(&jobs, &all);
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    say.send(Word::Placed { changed: true, restart: true }).unwrap();
+    until(&jobs, &parts[0], is_end);
+    std::thread::sleep(kept + Duration::from_millis(200));
+    assert_eq!(until(&jobs, &parts[0], is_end).step, JobStep::Done { changed: true, restart: true });
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Downloading { percent: 50 });
+    say.send(Word::Pulled(vec![])).unwrap();
+    assert_eq!(until(&jobs, &all, is_end).step, JobStep::Done { changed: true, restart: true });
+    std::thread::sleep(kept + Duration::from_millis(200));
+    assert_eq!(jobs.list().jobs, []);
+}
+
+#[test]
+fn a_removal_that_was_cut_is_made_whole() {
+    let state = fresh("state");
+    let saved = |job: &str, ask: Ask| json!({"job": job, "ask": ask, "source": SOURCE, "by": "person"});
+    let remove = Ask::Remove { id: "org.example.A".into(), installations: ids(&["1-1"]) };
+    let jobs = json!([saved("1-1", remove), saved("1-2", install_of("B"))]);
+    std::fs::write(state.join("jobs"), json!({"jobs": jobs, "pulled": null, "is_unclean": true}).to_string()).unwrap();
+    let Played { jobs, tasks, errands, .. } = played(state);
+    jobs.begin().unwrap();
+    has_asked(&tasks, &["leftovers org.example.A", "clean false"]);
+    has_asked(&errands, &[r#"{"Forget":"org.example.A"}"#, r#""Reload""#, KEEP]);
+}
+
+/// At the start, with the one app that the worker here says is installed.
+const KEEP: &str = r#"{"Keep":["org.example.A"]}"#;
+
+/// The answers of an app that had the name before go before the new one is in
+/// place. An update keeps them.
+#[test]
+fn a_new_app_is_asked_about_anew() {
+    let Played { jobs, say, order, errands, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let job = jobs.ask(install_of("B"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("B"))).unwrap();
+    has_asked(&order, &[KEEP, "pull org.example.B", r#"{"Forget":"org.example.B"}"#, "place 1"]);
+    say.send(PLACED).unwrap();
+    until(&jobs, &job, is_end);
+    let job = jobs.ask(update_of("A"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    say.send(PLACED).unwrap();
+    until(&jobs, &job, is_end);
+    has_asked(&errands, &[KEEP, r#"{"Forget":"org.example.B"}"#, r#""Reload""#, r#""Reload""#]);
+}
+
+#[test]
+fn what_nobody_asked_for_is_not_put_in_place() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let job = jobs.ask(install_of("B"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    say.send(PLACED).unwrap();
+    assert_eq!(until(&jobs, &job, is_end).step, JobStep::Failed { error: Reason::Failed, too_old: None });
+    has_asked(&tasks, &["pull org.example.B", "clean false"]);
+}
+
+#[test]
+fn updates_that_are_turned_off_stop() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let off = || jobs.set_updates(Updates::Off, &|| true).unwrap();
+    let on = || jobs.set_updates(Updates::On, &|| true).unwrap();
+    let own = || jobs.ask(Ask::All, By::Itself);
+    let its_part = |all: &str| parts_of(&jobs, all).remove(0);
+
+    // One that downloads, with one of the person's behind it.
+    let all = own().unwrap();
+    let its = its_part(&all);
+    has_asked(&tasks, &["pull org.example.A"]);
+    let theirs = jobs.ask(install_of("B"), By::Person).unwrap();
+    off();
+    for job in [&all, &its] {
+        assert_eq!(until(&jobs, job, is_end).step, JobStep::Cancelled);
+    }
+    until(&jobs, &theirs, |s| *s == JobStep::Preparing);
+    assert_eq!(own(), Err(Reason::TooLate), "a round that began before");
+
+    // One that waits.
+    on();
+    let all = own().unwrap();
+    off();
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&jobs, &theirs, is_end);
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.B", "clean false"]);
+
+    // One that is being put in place goes on to its end.
+    on();
+    let all = own().unwrap();
+    let its = its_part(&all);
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    until(&jobs, &its, |s| *s == JobStep::Installing);
+    off();
+    assert_eq!(until(&jobs, &its, |_| true).step, JobStep::Installing);
+    say.send(PLACED).unwrap();
+    assert_eq!((until(&jobs, &its, is_end).step, until(&jobs, &all, is_end).step), (DONE, JobStep::Cancelled));
+
+    // One that the person asked for as well is theirs.
+    on();
+    let all = own().unwrap();
+    let its = its_part(&all);
+    assert_eq!(jobs.ask(Ask::All, By::Person), Ok(all.clone()));
+    off();
+    until(&jobs, &its, |s| *s == JobStep::Preparing);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert!(matches!(until(&jobs, &its, is_end).step, JobStep::Failed { .. }));
+    assert_eq!((until(&jobs, &all, is_end).step, until(&jobs, &all, is_end).by), (SOURCE_DOWN, By::Person));
+    // Or only a part of it.
+    on();
+    let all = own().unwrap();
+    let its = its_part(&all);
+    assert_eq!(jobs.ask(Ask::Update { id: "org.example.A".into(), installations: None }, By::Person), Ok(its.clone()));
+    off();
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert!(matches!(until(&jobs, &its, is_end).step, JobStep::Failed { .. }));
+}
+
+#[test]
+fn a_round_is_made_once_a_day_also_on_a_full_disk() {
+    const DAY: u64 = 24 * 3600;
+    let state = fresh("state");
+    // Nothing can be written in this place.
+    std::fs::create_dir_all(state.join("round/in-the-way")).unwrap();
+    let Played { jobs, say, tasks, .. } = played(state.clone());
+    jobs.begin().unwrap();
+    let round = |now: u64| {
+        say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+        assert!(jobs.make_round(now));
+    };
+    round(10 * DAY);
+    assert!(!jobs.make_round(10 * DAY + 600) && !jobs.make_round(11 * DAY - 1));
+    round(11 * DAY);
+    // Written down, it outlives the service.
+    std::fs::remove_dir_all(state.join("round")).unwrap();
+    round(12 * DAY);
+    assert!(!played(state).jobs.make_round(12 * DAY + 600));
+    has_asked(&tasks, &["pull org.example.A", "clean false"].repeat(3));
+}
+
+#[test]
+fn a_cut_job_is_said_and_its_second_half_goes_on() {
+    let state = fresh("state");
+    let before = played(state.clone());
+    before.jobs.begin().unwrap();
+    let ask = install_of("A");
+    let job = before.jobs.ask(ask.clone(), By::Person).unwrap();
+    before.say.send(Word::Pulled(part_of("A"))).unwrap();
+    until(&before.jobs, &job, |s| *s == JobStep::Installing);
+    let waits = before.jobs.ask(install_of("B"), By::Person).unwrap();
+
+    // Another start of the service, with what the first wrote down.
+    let after = played(state.clone());
+    let list = after.jobs.list().jobs;
+    let interrupted = JobStep::Failed { error: Reason::Interrupted, too_old: None };
+    assert_eq!(list.iter().map(|j| (j.job.clone(), j.step)).collect::<Vec<_>>(), [(waits, interrupted), (job.clone(), interrupted)]);
+    after.jobs.begin().unwrap();
+    let again = after.jobs.ask(ask, By::Person).unwrap();
+    assert_ne!(again, job);
+    until(&after.jobs, &again, |s| *s == JobStep::Installing);
+    after.say.send(PLACED).unwrap();
+    assert_eq!(until(&after.jobs, &again, is_end).step, DONE);
+    // Nothing is downloaded again.
+    has_asked(&after.tasks, &["clean true", "place 1", "clean false"]);
+    // Nothing is left to go on with, which is written down after the cleaning.
+    let (left, end) = (|| std::fs::read_to_string(state.join("jobs")).unwrap(), Instant::now() + Duration::from_secs(10));
+    while left().contains(r#""is_unclean":true"#) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(left(), r#"{"jobs":[],"pulled":null,"is_unclean":false}"#);
+}
+
+#[test]
+fn a_download_that_nobody_wants_is_let_go() {
+    let start = |when: u64| {
+        let state = fresh("state");
+        let pulled = json!({"ask": install_of("A"), "parts": part_of("A"), "when": when});
+        std::fs::write(state.join("jobs"), json!({"jobs": [], "pulled": pulled, "is_unclean": true}).to_string()).unwrap();
+        let played = played(state);
+        played.jobs.begin().unwrap();
+        played
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    has_asked(&start(now - 25 * 3600).tasks, &["clean false"]);
+    let young = start(now - 3600);
+    has_asked(&young.tasks, &["clean true"]);
+    // Another job ends its wait too.
+    let other = young.jobs.ask(install_of("B"), By::Person).unwrap();
+    young.say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&young.jobs, &other, is_end);
+    has_asked(&young.tasks, &["clean true", "pull org.example.B", "clean false"]);
+}
+
+#[test]
+fn the_setting_is_what_was_saved() {
+    let state = fresh("state");
+    let jobs = |state: &Path| played(state.to_path_buf()).jobs;
+    let first = jobs(&state);
+    assert_eq!(first.setting(), Setting(Ok(Updates::On)), "never set");
+    assert_eq!(first.set_updates(Updates::Off, &|| false), Err(Reason::Failed), "its caller has left");
+    assert_eq!(jobs(&state).setting(), Setting(Ok(Updates::On)));
+    assert_eq!(first.set_updates(Updates::Off, &|| true), Ok(Setting(Ok(Updates::Off))));
+    assert_eq!((first.list().updates, jobs(&state).setting()), (Setting(Ok(Updates::Off)), Setting(Ok(Updates::Off))));
+    std::fs::write(state.join("updates"), "?").unwrap();
+    let broken = jobs(&state);
+    assert_eq!(broken.setting(), Setting(Err("not-readable")));
+    assert_eq!(broken.set_updates(Updates::On, &|| true), Ok(Setting(Ok(Updates::On))));
+}
+
+// Over the socket: the first answer is the state, and a change comes.
+#[test]
+fn a_watch_hears_of_a_change() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let service = service(apps, 5000, 5000);
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let its = service.clone();
+    let ended = std::thread::spawn(move || its.answer(&mut theirs));
+    ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    // A change that is never told ends the test.
+    ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut reader = BufReader::new(ours.try_clone().unwrap());
+    let mut next = || {
+        let mut piece = Vec::new();
+        reader.read_until(0, &mut piece).unwrap();
+        serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()
+    };
+    let state = |updates: &str| json!({"parameters": {"jobs": [], "updates": updates, "open_mark": "m", "sources_mark": "s"}, "continues": true});
+    assert_eq!(next(), state("on"));
+    let off = call(&service, r#"{"method":"com.rougeos.Apps.SetUpdates","parameters":{"on":false}}"#);
+    assert_eq!(off[0].0, json!({"parameters": {"updates": "off"}}));
+    let end = Instant::now() + Duration::from_secs(5);
+    while next() != state("off") {
+        assert!(Instant::now() < end);
+    }
+    drop((ours, reader));
+    ended.join().unwrap();
+    assert_eq!(service.watches.load(Ordering::SeqCst), 0);
+    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off", "open_mark": "m", "sources_mark": "s"}}));
+    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Cancel","parameters":{"job":"1-1"}}"#)[0].0, json!({"error": "com.rougeos.Apps.UnknownJob", "parameters": {}}));
+}
+
+// A start that has said what it is of and not yet its pid, or that died
+// there, is not open. Without the folder nothing was ever started.
+#[test]
+fn what_is_open_is_read_from_the_notes_of_each_start() {
+    let dir = fresh("runtime");
+    let folder = dir.join(".flatpak");
+    assert_eq!(open::of(&folder), Ok(vec![]));
+    let mut ended = Command::new("true").spawn().unwrap();
+    let dead = ended.id();
+    ended.wait().unwrap();
+    instance(&dir, 1, "Open", Some(std::process::id()));
+    instance(&dir, 2, "Starting", None);
+    instance(&dir, 3, "Ended", Some(dead));
+    // What is beside a start's folder, and what has no number, is not one.
+    std::fs::create_dir_all(folder.join("1-private")).unwrap();
+    std::fs::write(folder.join("4"), "").unwrap();
+    let one = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: "c1".into() };
+    assert_eq!(open::of(&folder), Ok(vec![one]));
+    // A file in its place: it is there, and no folder to list.
+    let broken = fresh("runtime");
+    std::fs::write(broken.join(".flatpak"), "").unwrap();
+    assert_eq!(open::of(&broken.join(".flatpak")), Err("not-known"));
+}
+
+/// The notes are read, and in no time.
+fn read_at_once(runtime: &Path) -> Or<Vec<Running>> {
+    let folder = runtime.join(".flatpak");
+    let (say, said) = mpsc::channel();
+    std::thread::spawn(move || say.send(open::of(&folder)));
+    said.recv_timeout(Duration::from_secs(5)).expect("the reading ends")
+}
+
+// What no start of Flatpak's leaves there is not waited for and not read.
+#[test]
+fn a_note_that_is_no_small_plain_file_is_not_known() {
+    for name in ["pid", "info"] {
+        // With a whole start beside it, so that the reading gets that far.
+        let start = || {
+            let dir = fresh("runtime");
+            instance(&dir, 1, "Open", Some(std::process::id()));
+            let note = dir.join(".flatpak/1").join(name);
+            (dir, note)
+        };
+        let (dir, note) = start();
+        std::fs::remove_file(&note).unwrap();
+        assert!(Command::new("mkfifo").arg(&note).status().unwrap().success());
+        assert_eq!(read_at_once(&dir), Err("not-known"), "a pipe as {name}");
+        // All holes: no room is taken, and it would all be read.
+        let (dir, note) = start();
+        std::fs::OpenOptions::new().write(true).open(&note).unwrap().set_len(1 << 30).unwrap();
+        assert_eq!(read_at_once(&dir), Err("not-known"), "1 GB as {name}");
+        let (dir, note) = start();
+        let elsewhere = dir.join("elsewhere");
+        std::fs::rename(&note, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &note).unwrap();
+        assert_eq!(read_at_once(&dir), Err("not-known"), "a link as {name}");
+    }
+}
+
+#[test]
+fn a_start_that_cannot_be_understood_is_not_left_out() {
+    let of = |name: &str, says: Option<&str>| {
+        let dir = fresh("runtime");
+        instance(&dir, 1, "Open", Some(std::process::id()));
+        let note = dir.join(".flatpak/1").join(name);
+        match says {
+            Some(says) => std::fs::write(note, says).unwrap(),
+            None => std::fs::remove_file(note).unwrap(),
+        }
+        open::of(&dir.join(".flatpak"))
+    };
+    for pid in ["", "no number", "0", "-1"] {
+        assert_eq!(of("pid", Some(pid)), Err("not-known"), "{pid:?}");
+    }
+    assert_eq!(of("info", None), Err("not-known"));
+    for info in ["", "no key file", "[Application]\nname=org.example.Open\n", "[Instance]\nbranch=stable\n"] {
+        assert_eq!(of("info", Some(info)), Err("not-known"), "{info:?}");
+    }
+    // A runtime alone is no app, and a build may not say which it is.
+    assert_eq!(of("info", Some("[Runtime]\nname=org.example.Platform\n[Instance]\nbranch=1\n")), Ok(vec![]));
+    let unsaid = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: String::new() };
+    assert_eq!(of("info", Some("[Application]\nname=org.example.Open\n[Instance]\nbranch=stable\n")), Ok(vec![unsaid]));
+}
+
+// What a start took beside its app is in use with it.
+#[test]
+fn what_an_open_app_took_is_in_use() {
+    let dir = fresh("runtime");
+    instance(&dir, 1, "Open", Some(std::process::id()));
+    let info = dir.join(".flatpak/1/info");
+    let says = "[Application]\nname=org.example.Open\nruntime=runtime/org.example.Platform/x86_64/1\n[Instance]\nbranch=stable\nruntime-extensions=org.example.Platform.GL.default=0f0f;org.example.Platform.Locale=1a1a\napp-extensions=org.example.Open.Plugin=2b2b\n";
+    std::fs::write(info, says).unwrap();
+    let all = ["Open", "Open.Plugin", "Platform", "Platform.GL.default", "Platform.Locale"];
+    assert_eq!(open::in_use_of(&dir.join(".flatpak")), Ok(all.map(|id| format!("org.example.{id}")).into()));
+}
+
+#[test]
+fn too_many_starts_are_not_known() {
+    let dir = fresh("runtime");
+    let make = |all: std::ops::Range<u32>| all.for_each(|i| std::fs::create_dir_all(dir.join(format!(".flatpak/{i}"))).unwrap());
+    make(0..1024);
+    assert_eq!(read_at_once(&dir), Ok(vec![]));
+    make(1024..100_000);
+    assert_eq!(read_at_once(&dir), Err("not-known"));
+}
+
+// `now` and List look in the session's folder, which the environment names:
+// each case is a process of its own.
+#[test]
+fn the_session_folder_is_where_it_looks() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_FOLDER";
+    let name = "the_session_folder_is_where_it_looks";
+    match std::env::var(INSIDE).as_deref() {
+        Ok("open") => assert_eq!(open::now().unwrap().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["org.example.Open"]),
+        // Nothing seen is not nothing open: neither `restart` nor the mark.
+        Ok("broken") => {
+            let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+            install(&apps, EDITOR);
+            let list = apps.list().unwrap();
+            assert_eq!((&list.apps[0].restart, &list.open_mark), (&Err("not-known"), &Err("not-known")));
+        }
+        Ok(other) => panic!("no such folder: {other}"),
+        Err(_) => {
+            let open = fresh("runtime");
+            instance(&open, 1, "Open", Some(std::process::id()));
+            in_session(&open, INSIDE, "open", name);
+            let broken = fresh("runtime");
+            std::fs::write(broken.join(".flatpak"), "").unwrap();
+            in_session(&broken, INSIDE, "broken", name);
+        }
+    }
+}
+
+/// What Flatpak writes of one start of an app, in a session's folder.
+fn instance(runtime: &Path, number: u32, name: &str, pid: Option<u32>) {
+    let folder = runtime.join(format!(".flatpak/{number}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("info"), format!("[Application]\nname=org.example.{name}\n\n[Instance]\nbranch=stable\napp-commit=c{number}\n")).unwrap();
+    if let Some(pid) = pid {
+        std::fs::write(folder.join("pid"), pid.to_string()).unwrap();
+    }
+}
+
+/// Runs one test again in a process whose session's folder is this one, with
+/// `inside` set to `value`.
+fn in_session(runtime: &Path, inside: &str, value: &str, test: &str) {
+    let out = Command::new(std::env::current_exe().unwrap()).args([test, "--test-threads", "1"]).env("XDG_RUNTIME_DIR", runtime).env(inside, value).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+}
+
+// A held Watch says another mark when there is one, and nothing for the same.
+#[test]
+fn a_watch_hears_of_another_mark() {
+    let mark = Arc::new(Mutex::new(Ok("one".to_string())));
+    let mut service = service(account(&format!("{}/ok", serve(base().join("repo")))), 5000, 5000);
+    let its_mark = mark.clone();
+    let inner = Arc::get_mut(&mut service).unwrap();
+    inner.marks = Marks::new(Box::new(move || its_mark.lock().unwrap().clone()), Duration::ZERO);
+    // No answer is repeated while this runs.
+    inner.repeat = Duration::from_secs(60);
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let ended = std::thread::spawn({
+        let service = service.clone();
+        move || service.answer(&mut theirs)
+    });
+    ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut reader = BufReader::new(ours.try_clone().unwrap());
+    let mut next = || {
+        let mut piece = Vec::new();
+        reader.read_until(0, &mut piece).unwrap();
+        serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()["parameters"].take()
+    };
+    assert_eq!(next()["open_mark"], "one");
+    // Looked at again, more than once.
+    std::thread::sleep(Duration::from_millis(2500));
+    *mark.lock().unwrap() = Ok("two".into());
+    assert_eq!(next()["open_mark"], "two");
+    *mark.lock().unwrap() = Err("not-known");
+    let answer = next();
+    assert_eq!((&answer["open_mark_missing"], answer.get("open_mark")), (&json!("not-known"), None));
+    drop((ours, reader));
+    ended.join().unwrap();
+}
+
+#[test]
+fn the_watchers_share_one_reading() {
+    let reads = Arc::new(AtomicU32::new(0));
+    let marks = |every| {
+        let counted = reads.clone();
+        let read = move || {
+            std::thread::sleep(Duration::from_millis(100));
+            Ok(counted.fetch_add(1, Ordering::SeqCst).to_string())
+        };
+        Marks::new(Box::new(read), every)
+    };
+    // Eight at the same moment, while the one reading takes its time.
+    let held = marks(Duration::from_secs(3600));
+    let all = std::sync::Barrier::new(8);
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| {
+                all.wait();
+                assert_eq!(held.get(), Ok("0".to_string()));
+            });
+        }
+    });
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    // And an old one is read again.
+    let short = marks(Duration::from_millis(10));
+    assert_eq!(short.get(), Ok("1".to_string()));
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(short.get(), Ok("2".to_string()));
+}
+
+// A watcher waits for what is left of the last look, and one that comes when
+// there is none gets a look of its own.
+#[test]
+fn a_new_watcher_alone_gets_a_fresh_look() {
+    let reads = Arc::new(AtomicU32::new(0));
+    let mut service = service(account(&format!("{}/ok", serve(base().join("repo")))), 5000, 5000);
+    let counted = reads.clone();
+    Arc::get_mut(&mut service).unwrap().marks = Marks::new(Box::new(move || Ok(counted.fetch_add(1, Ordering::SeqCst).to_string())), Duration::from_secs(3600));
+    assert_eq!(service.marks.due(), Duration::ZERO);
+    for seen in ["0", "1"] {
+        assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0["parameters"]["open_mark"], seen);
+    }
+    let left = service.marks.due();
+    assert!(left > Duration::from_secs(3500) && left < Duration::from_secs(3600), "{left:?}");
+}
+
+#[test]
+fn the_mark_is_of_what_is_open() {
+    let open = |id: &str, commit: &str| Running { id: id.into(), branch: "stable".into(), commit: commit.into() };
+    let mark = |all: &[Running]| open::mark(all);
+    let (a, b) = (open("org.example.A", "1"), open("org.example.B", "1"));
+    assert_eq!(mark(&[a.clone(), b.clone()]), mark(&[b.clone(), a.clone()]));
+    let beta = Running { branch: "beta".into(), ..a.clone() };
+    let others = [vec![], vec![a.clone()], vec![beta], vec![a.clone(), a.clone()], vec![open("org.example.A", "2")], vec![open("org.example.A", "2"), b.clone()], vec![a, b]];
+    let marks: std::collections::BTreeSet<String> = others.iter().map(|o| mark(o)).collect();
+    assert_eq!(marks.len(), others.len(), "{marks:?}");
+    assert!(marks.iter().all(|m| m.len() == 16));
+}
+
+// What an app says of itself goes into the note of every start of it, which
+// the service reads again and again while it is open.
+#[test]
+fn an_app_that_says_too_much_of_itself_is_not_installed() {
+    let source = copied();
+    let repo = source.join("repo");
+    let app = |id: &str, names: u32| {
+        format!("app {id} org.example.Platform 1; {{ printf '\\n[Session Bus Policy]\\n'; for i in $(seq {names}); do echo \"org.example.Name$i.of.a.long.enough.name=talk\"; done; }} >> {id}/metadata; flatpak build-export repo {id} stable\n")
+    };
+    publish(&repo, &(app("org.example.Says", 1000) + &app("org.example.SaysMore", 1600)));
+    let apps = account(&format!("{}/ok", serve(repo.clone())));
+    assert!(pull(&apps, &asked(&apps, "org.example.Says")).is_ok());
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(pull(&apps, &asked(&apps, "org.example.SaysMore")), Err((Reason::Failed, None)));
+}
+
+/// A source's own mark and its catalogue's.
+type Marked = (Or<String>, Or<String>);
+
+/// What List says of the marks: of each source its own and its catalogue's,
+/// and the one over all.
+fn source_marks(apps: &Apps) -> (Vec<Marked>, Or<String>) {
+    let list = apps.list().unwrap();
+    let each = list.sources.into_iter().map(|s| (s.mark, s.catalogue.and_then(|c| c.mark))).collect();
+    // The service's own look, for Watch, says the same.
+    assert_eq!(changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all, list.sources_mark);
+    (each, list.sources_mark)
+}
+
+/// Writes one line of a source in the account's configuration, as `flatpak
+/// remote-modify` does.
+fn set_source(apps: &Apps, name: &str, key: &str, value: &str) {
+    sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{name}\"' {key} '{value}'"));
+}
+
+// A reader that kept a list, over restarts, tells by these whether a source
+// is still the one that supplied it and its catalogue still the same.
+#[test]
+fn a_source_and_its_catalogue_have_marks_of_their_own() {
+    let (one, two) = (copied(), copied());
+    let server = serve(one.join("repo"));
+    let other = serve(two.join("repo"));
+    let apps = account(&format!("{server}/ok"));
+    add_source(&apps, "second", &format!("{other}/ok"));
+    for name in [SOURCE, "second"] {
+        apps.refresh(name, &|_| {}).unwrap();
+    }
+    let (first, all) = source_marks(&apps);
+    // Ours of the image come first, then the others by name.
+    let [(second, second_catalogue), (shop, catalogue)] = &first[..] else { panic!("{first:?}") };
+    assert!(shop.is_ok() && catalogue.is_ok() && all.is_ok() && second.is_ok() && second_catalogue.is_ok(), "{first:?} {all:?}");
+    assert_ne!(shop, second);
+    // Nothing that was not there the last time: also after a refresh, which
+    // only says again when the source answered.
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    assert_eq!(source_marks(&apps), (first.clone(), all.clone()));
+
+    // Another catalogue of the same source.
+    publish(&one.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let (newer, newer_all) = source_marks(&apps);
+    assert_eq!((&newer[0], &newer[1].0), (&first[0], shop));
+    assert!(newer[1].1.is_ok() && newer[1].1 != *catalogue && newer_all != all, "{newer:?}");
+
+    // Off, and on again: the same source, and said to have changed.
+    set_source(&apps, SOURCE, "xa.disable", "true");
+    let (off, off_all) = source_marks(&apps);
+    assert_eq!((&off[0], &off[1].0), (&first[0], shop));
+    assert_ne!(off_all, newer_all);
+    set_source(&apps, SOURCE, "xa.disable", "false");
+    assert_eq!(source_marks(&apps), (newer.clone(), newer_all.clone()));
+
+    // Another source under the same name, with the catalogue that was fetched
+    // still there, under the same path and time.
+    let before = apps.list().unwrap().sources.remove(1).catalogue.unwrap();
+    set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+    let replaced = apps.list().unwrap().sources.remove(1);
+    let kept = replaced.catalogue.unwrap();
+    assert_eq!((kept.path, kept.asked, kept.mark), (before.path, before.asked, before.mark));
+    assert_ne!(replaced.mark, *shop);
+    let (marks, marks_all) = source_marks(&apps);
+    assert_eq!(marks[0], first[0]);
+    assert_ne!(marks_all, newer_all);
+    set_source(&apps, SOURCE, "url", &format!("{server}/ok"));
+    assert_eq!(source_marks(&apps), (newer.clone(), newer_all.clone()));
+
+    // What an address holds of the person is no part of the mark.
+    let private = |who: &str| format!("{}/ok?token={who}", server.replace("://", &format!("://{who}:{who}-secret@")));
+    for who in ["ana", "bob"] {
+        set_source(&apps, SOURCE, "url", &private(who));
+        assert_eq!(source_marks(&apps).0[1].0, *shop, "{who}");
+    }
+    set_source(&apps, SOURCE, "url", &format!("{server}/ok"));
+
+    // Of another collection, unchecked or checked by other keys, it is not
+    // the same: each setting by itself.
+    for (key, value, was) in [("collection-id", "org.example.Other", None), ("gpg-verify", "false", Some("true")), ("gpg-verify-summary", "false", Some("true")), ("gpgkeypath", "/nowhere/key.gpg", None)] {
+        set_source(&apps, SOURCE, key, value);
+        assert_ne!(source_marks(&apps).0[1].0, *shop, "{key}");
+        match was {
+            Some(was) => set_source(&apps, SOURCE, key, was),
+            None => sh(&apps.account, &format!("ostree --repo=repo config unset --group='remote \"{SOURCE}\"' {key}")),
+        }
+        assert_eq!(source_marks(&apps).0[1].0, *shop, "{key} as before");
+    }
+    let again = |key: &str| {
+        sh(&apps.account, &format!("ostree --repo=repo remote delete {SOURCE}; ostree --repo=repo remote add --set=gpg-verify=true --set=gpg-verify-summary=true --gpg-import={} {SOURCE} {server}/ok", base().join(key).display()));
+        source_marks(&apps).0[1].0.clone()
+    };
+    assert_eq!(again("good.gpg"), *shop, "removed and added again as it was");
+    assert_ne!(again("other.gpg"), *shop);
+
+    // Removed: nothing to say of it, and the other stays as it is.
+    let had = source_marks(&apps).1;
+    sh(&apps.account, &format!("ostree --repo=repo remote delete {SOURCE}"));
+    let (gone, gone_all) = source_marks(&apps);
+    assert_eq!((&gone[0], &gone[1].0), (&first[0], &Err("not-known")));
+    assert!(gone_all.is_ok() && gone_all != had);
+}
+
+#[test]
+fn a_change_while_the_list_is_read_is_still_told() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let before = source_marks(&apps).1;
+    let list = apps.list_and(&|| set_source(&apps, SOURCE, "xa.disable", "true")).unwrap();
+    // The answer may hold what came after; its mark is from before.
+    assert_eq!((list.sources_mark, list.sources[0].is_on), (before.clone(), false));
+    assert_ne!(source_marks(&apps).1, before);
+}
+
+#[test]
+fn what_cannot_be_told_of_the_sources_is_not_known() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let known = sources::of_image(&apps.folders);
+    let config = apps.account.join("repo/config");
+    std::fs::remove_file(&config).unwrap();
+    assert!(Command::new("mkfifo").arg(&config).status().unwrap().success());
+    let look = changed::look(&apps.account, &apps.state, &known);
+    assert_eq!((look.all, look.sources[0].mark.clone()), (Err("not-known"), Err("not-known")));
+}
+
+// A Watch gives the mark that a List of its own process would, hears of a
+// change, and one that comes after nobody was there hears what was missed.
+#[test]
+fn a_watch_tells_of_the_sources() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let mut service = service(apps.clone(), 20_000, 20_000);
+    Arc::get_mut(&mut service).unwrap().sources = Marks::of_sources(apps.clone());
+    let watched = |service: &Arc<Service>| call(service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0["parameters"]["sources_mark"].clone();
+    let listed = call(&service, r#"{"method":"com.rougeos.Apps.List"}"#)[0].0["parameters"].take();
+    assert_eq!(watched(&service), listed["sources_mark"], "{listed}");
+
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let ended = std::thread::spawn({
+        let service = service.clone();
+        move || service.answer(&mut theirs)
+    });
+    ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut reader = BufReader::new(ours.try_clone().unwrap());
+    let mut next = || {
+        let mut piece = Vec::new();
+        reader.read_until(0, &mut piece).unwrap();
+        serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()["parameters"]["sources_mark"].take()
+    };
+    assert_eq!(next(), listed["sources_mark"]);
+    set_source(&apps, SOURCE, "xa.disable", "true");
+    // Within some of the answers, which are repeated: else this would not end.
+    let off = std::iter::repeat_with(&mut next).take(50).find(|m| *m != listed["sources_mark"]).expect("the change is told");
+    drop((ours, reader));
+    ended.join().unwrap();
+    set_source(&apps, SOURCE, "xa.disable", "false");
+    assert_ne!(listed["sources_mark"], off);
+    assert_eq!(watched(&service), listed["sources_mark"]);
+}
+
+// A reader reads files under `path` while refreshes may move on: what is under
+// one path is one catalogue's.
+#[test]
+fn a_catalogues_path_is_of_that_catalogue_alone() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let catalogue = || apps.list().unwrap().sources.remove(0).catalogue.unwrap();
+    let read = |path: &str| std::fs::read(Path::new(path).join("appstream.xml.gz"));
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let a = catalogue();
+    let of_a = read(&a.path).unwrap();
+    assert!(!a.path.ends_with("/active"), "{}", a.path);
+
+    publish(&source.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let b = catalogue();
+    assert!(a.path != b.path && a.mark != b.mark);
+    let of_b = read(&b.path).unwrap();
+    assert_ne!(of_a, of_b);
+    // Gone, or still as it was.
+    assert!(read(&a.path).map_or(true, |now| now == of_a));
+
+    // The first again, as Flatpak puts it there: a new folder of the same name.
+    std::fs::create_dir_all(&a.path).unwrap();
+    std::fs::write(Path::new(&a.path).join("appstream.xml.gz"), &of_a).unwrap();
+    let active = Path::new(&a.path).with_file_name("active");
+    let point = |to: &std::ffi::OsStr| {
+        std::fs::remove_file(&active).unwrap();
+        std::os::unix::fs::symlink(to, &active).unwrap();
+    };
+    point(Path::new(&a.path).file_name().unwrap());
+    let again = catalogue();
+    assert_eq!((&again.path, &again.mark), (&a.path, &a.mark));
+    assert_eq!(read(&again.path).unwrap(), of_a);
+
+    // A link that leads to no folder beside it: no path is made of it.
+    let arch_dir = active.parent().unwrap();
+    std::fs::create_dir_all(arch_dir.join("sub/dir")).unwrap();
+    std::fs::write(arch_dir.join("sub/dir/appstream.xml.gz"), &of_a).unwrap();
+    std::fs::write(arch_dir.join("file"), "").unwrap();
+    std::os::unix::fs::symlink(&a.path, arch_dir.join("link")).unwrap();
+    let known = sources::of_image(&apps.folders);
+    for to in [".", "..", "sub/dir", "nothing", "file", "link", &a.path, "sub/"] {
+        point(to.as_ref());
+        assert_eq!(changed::look(&apps.account, &apps.state, &known).sources[0].catalogue.as_ref().map(|c| &c.mark), Err(&"not-known"), "{to}");
+    }
+    point("sub/dir".as_ref());
+    let odd = catalogue();
+    assert_eq!((odd.path.ends_with("/active"), odd.mark), (true, Err("not-known")));
+}
+
+fn in_use(ids: &[&str]) -> Or<BTreeSet<String>> {
+    Ok(ids.iter().map(|id| format!("org.example.{id}")).collect())
+}
+
+/// A round with `halves` pulls in it, each of which ends with nothing to do,
+/// and nothing after it is running.
+fn round_of(p: &Played, now: u64, pulls: usize) {
+    for _ in 0..pulls {
+        p.say.send(Word::Pulled(vec![])).unwrap();
+    }
+    let ended = begin_round(p, now).recv_timeout(Duration::from_secs(10));
+    assert_eq!(ended, Ok(true), "the round ends");
+}
+
+/// A round that goes on beside the test: a test that fails does not wait for
+/// it.
+fn begin_round(p: &Played, now: u64) -> mpsc::Receiver<bool> {
+    let (say, said) = mpsc::channel();
+    let jobs = p.jobs.clone();
+    std::thread::spawn(move || say.send(jobs.make_round(now)));
+    said
+}
+
+/// The apps of the pulls that the halves were asked for.
+fn pulled(p: &Played) -> Vec<String> {
+    p.tasks.lock().unwrap().iter().filter_map(|t| Some(t.strip_prefix("pull ")?.replace("org.example.", ""))).collect()
+}
+
+fn pulls_are(p: &Played, these: &[&str]) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while pulled(p).len() < these.len() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(pulled(p), these);
+}
+
+const DAY_S: u64 = 24 * 3600;
+
+// The service's own round leaves an open app alone, updates it when it is
+// closed, and does what apps share the same way.
+#[test]
+fn an_update_of_its_own_waits_for_the_app_to_close() {
+    let state = fresh("state");
+    let p = played_sharing(state.clone(), &["A", "B"], &["org.example.Platform"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A", "Platform"]);
+    round_of(&p, 10 * DAY_S, 1);
+    pulls_are(&p, &["B"]);
+    assert!(p.jobs.release(), "both still wait");
+    pulls_are(&p, &["B"]);
+    // What cannot be told to be free is in use.
+    *p.in_use.lock().unwrap() = Err("not-known");
+    assert!(p.jobs.release());
+    pulls_are(&p, &["B"]);
+    // Kept over a restart.
+    let again = played_sharing(state, &["A", "B"], &["org.example.Platform"], crate::jobs::KEPT);
+    again.jobs.begin().unwrap();
+    again.say.send(Word::Pulled(vec![])).unwrap();
+    again.say.send(Word::Pulled(vec![])).unwrap();
+    *again.in_use.lock().unwrap() = in_use(&["Platform"]);
+    assert!(again.jobs.release(), "what is shared still waits");
+    pulls_are(&again, &["A"]);
+    *again.in_use.lock().unwrap() = in_use(&[]);
+    assert!(!again.jobs.release());
+    pulls_are(&again, &["A", "-"]);
+}
+
+#[test]
+fn an_update_of_its_own_goes_on_when_nobody_is_there() {
+    let p = played(fresh("state"));
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    round_of(&p, 10 * DAY_S, 0);
+    assert!(p.jobs.release());
+    p.is_idle.store(true, Ordering::SeqCst);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A"]);
+}
+
+// A computer that never says that nobody uses it, and an app that is never
+// closed: the update waits, however long, and nothing else comes of it.
+#[test]
+fn with_nobody_ever_away_an_open_app_is_left_alone() {
+    let p = played(fresh("state"));
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    for day in 10..40 {
+        round_of(&p, day * DAY_S, 0);
+        assert!(p.jobs.release());
+    }
+    pulls_are(&p, &[]);
+    assert!(p.jobs.list().jobs.iter().all(|j| j.kind == JobKind::UpdateAll));
+}
+
+// The computer's sleep waits while an update that the service began itself
+// runs, and for no other.
+#[test]
+fn an_own_update_holds_off_sleep_while_it_runs() {
+    let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
+    Arc::get_mut(&mut p.jobs).unwrap().supplies = fresh("power");
+    let listener = UnixListener::bind(p.jobs.see_somebody()).unwrap();
+    let (accepted, holds) = mpsc::channel();
+    std::thread::spawn(move || listener.incoming().flatten().for_each(|s| drop(accepted.send(s))));
+    p.jobs.begin().unwrap();
+    let person = p.jobs.ask(update_of("A"), By::Person).unwrap();
+    pulls_are(&p, &["A"]);
+    assert!(holds.recv_timeout(Duration::from_millis(500)).is_err(), "the person's own");
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &person, is_end);
+
+    let round = begin_round(&p, 10 * DAY_S);
+    let mut held = holds.recv_timeout(Duration::from_secs(10)).expect("no hold");
+    held.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    pulls_are(&p, &["A", "A"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    assert_eq!(round.recv_timeout(Duration::from_secs(10)), Ok(true));
+    assert_eq!(held.read(&mut [0; 1]).unwrap(), 0, "let go with the last of them");
+    assert!(holds.try_recv().is_err(), "one for all of them");
+}
+
+// One that the network's absence cut waits, and runs again after a pause.
+#[test]
+fn an_own_update_that_is_cut_runs_again_after_a_pause() {
+    let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
+    Arc::get_mut(&mut p.jobs).unwrap().pause = Duration::from_secs(2);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    round_of(&p, 10 * DAY_S, 0);
+    *p.in_use.lock().unwrap() = in_use(&[]);
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A"]);
+    p.say.send(Word::Failed(Reason::Offline, None)).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while p.jobs.list().jobs.iter().any(|j| j.kind == JobKind::Update && !is_end(&j.step)) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // It waits, also for a round that is due.
+    assert!(p.jobs.release());
+    assert!(!p.jobs.make_round(20 * DAY_S));
+    pulls_are(&p, &["A"]);
+    std::thread::sleep(Duration::from_millis(2100));
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A", "A"]);
+    // Any other failure is the end of it, until the next round.
+    p.say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    std::thread::sleep(Duration::from_millis(2100));
+    assert!(!p.jobs.release());
+}
+
+// What the person asks for is made at once, also while the service's own
+// round has left it out.
+#[test]
+fn what_the_person_asks_for_does_not_wait() {
+    let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A", "B"]);
+    let update = p.jobs.ask(update_of("A"), By::Person).unwrap();
+    pulls_are(&p, &["A"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &update, is_end);
+    let all = p.jobs.ask(Ask::All, By::Person).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &all, is_end);
+    pulls_are(&p, &["A", "A", "B"]);
+
+    // While a round of its own is at its parts.
+    let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    let round = begin_round(&p, 10 * DAY_S);
+    pulls_are(&p, &["B"]);
+    let all = p.jobs.ask(Ask::All, By::Person).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &all, is_end);
+    // The one that made way comes again, after the person's.
+    pulls_are(&p, &["B", "A", "B"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    assert_eq!(round.recv_timeout(Duration::from_secs(10)), Ok(true));
+}
+
+// An app that was removed while its update waited, or that has nothing newer
+// any more: it is asked once, and not again at every look.
+#[test]
+fn a_waiting_update_that_is_refused_is_asked_once() {
+    let p = played_with(fresh("state"), &["Gone"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["Gone"]);
+    round_of(&p, 10 * DAY_S, 0);
+    let asked = || std::fs::read_to_string(&p.refused).unwrap_or_default().lines().count();
+    assert!(p.jobs.release());
+    assert_eq!(asked(), 0);
+    *p.in_use.lock().unwrap() = in_use(&[]);
+    for _ in 0..3 {
+        assert!(!p.jobs.release());
+    }
+    assert_eq!(asked(), 1);
+}
+
+/// Of each source, its own mark and that of the source which supplied its
+/// catalogue.
+fn supplied(apps: &Apps) -> Vec<(Or<String>, Or<String>)> {
+    let list = apps.list().unwrap();
+    // The service's own look, for Watch, knows the same.
+    assert_eq!(changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all, list.sources_mark);
+    list.sources.into_iter().map(|s| (s.mark, s.catalogue.and_then(|c| c.source_mark))).collect()
+}
+
+// A catalogue counts as a source's only when the service noted that this very
+// source supplied it.
+#[test]
+fn a_catalogue_says_which_source_supplied_it() {
+    let (one, two) = (copied(), copied());
+    let (server, other) = (serve(one.join("repo")), serve(two.join("repo")));
+    let apps = account(&format!("{server}/ok"));
+    add_source(&apps, "second", &format!("{other}/ok"));
+    // A new account: no catalogue, so nothing of it either.
+    assert!(apps.list().unwrap().sources.iter().all(|s| s.catalogue.is_err()));
+    for name in [SOURCE, "second"] {
+        apps.refresh(name, &|_| {}).unwrap();
+    }
+    let first = supplied(&apps);
+    assert!(first.iter().all(|(mark, from)| mark.is_ok() && mark == from), "{first:?}");
+    let [_, (shop, _)] = &first[..] else { panic!("{first:?}") };
+    // What Look reads of the catalogue is read from the source's own only.
+    let named = || apps.look(EDITOR, SOURCE).map(|l| l.name).unwrap();
+    assert!(named().is_ok(), "{:?}", named());
+    // It is read from the state folder, whoever reads.
+    assert_eq!(supplied(&apps.clone()), first);
+
+    // Another address: what is there was supplied by the one before.
+    set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+    let changed = supplied(&apps);
+    assert_eq!((&changed[0], &changed[1].1), (&first[0], shop));
+    assert_ne!(changed[1].0, *shop);
+    assert_eq!(named(), Err("no-catalogue"));
+    // A fetch that fails says nothing new.
+    set_source(&apps, SOURCE, "url", "http://127.0.0.1:1/");
+    assert!(apps.refresh(SOURCE, &|_| {}).is_err());
+    assert_eq!(supplied(&apps)[1].1, *shop);
+    // One that works does, though the content is the same.
+    set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    assert!(named().is_ok(), "{:?}", named());
+    let after = supplied(&apps);
+    assert_eq!((&after[0], &after[1].1), (&first[0], &after[1].0));
+    assert_eq!(after[1].0, changed[1].0);
+
+    // What the flatpak command fetched, the service did not see come.
+    publish(&two.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    sh(&apps.account, &format!("flatpak --user update --appstream {SOURCE}"));
+    let told = supplied(&apps);
+    assert_eq!((&told[0], &told[1].1), (&first[0], &Err("not-known")));
+    assert_eq!(named(), Err("no-catalogue"));
+    let all = || changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all;
+    let before = all();
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    assert_eq!(supplied(&apps)[1].1, told[1].0);
+    assert_ne!(all(), before, "a Watch hears of it");
+
+    // Notes that cannot be read say nothing of any source, and List goes on.
+    let notes = apps.state.join("catalogues");
+    for spoil in ["garbage", "pipe"] {
+        std::fs::remove_file(&notes).unwrap();
+        match spoil {
+            "pipe" => assert!(Command::new("mkfifo").arg(&notes).status().unwrap().success()),
+            _ => std::fs::write(&notes, "{").unwrap(),
+        }
+        assert!(supplied(&apps).iter().all(|(_, from)| from.is_err()), "{spoil}");
+        // And the next fetch puts them right.
+        apps.refresh(SOURCE, &|_| {}).unwrap();
+        assert_eq!(supplied(&apps)[1].1, told[1].0, "{spoil}");
+    }
+}
+
+// Changed while the fetch ran, so who supplied what came cannot be told.
+#[test]
+fn a_source_changed_while_it_is_fetched_is_noted_nowhere() {
+    let (one, two) = (copied(), copied());
+    let (server, other) = (serve(one.join("repo")), serve(two.join("repo")));
+    let apps = account(&format!("{server}/ok"));
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let notes = || std::fs::read(apps.state.join("catalogues")).unwrap();
+    let before = notes();
+    publish(&one.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    let is_changed = std::cell::Cell::new(false);
+    apps.refresh(SOURCE, &|_| {
+        if !is_changed.replace(true) {
+            set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+        }
+    })
+    .unwrap();
+    assert!(is_changed.get(), "the fetch told of no step");
+    assert_eq!(notes(), before);
+    let (mark, from) = &supplied(&apps)[0];
+    assert_ne!(mark, from);
+}
+

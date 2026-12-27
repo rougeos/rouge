@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Popups open and close with no frame between the action and the settled picture (D70; the
-owner, 2026-12-16: no entrance or exit animation on menus, selects, popovers, tooltips and
-dialogs for now): no element enters, leaves or moves on its way, and every sampled picture is
-the one before or the one after (tests/lib/frames.py, `watch`). Real pointer and keyboard input
-on the components' test app (test/app/main.tsx), in the headless session.
+"""Popups open and close with no frame between the action and the settled picture (D70): no
+element enters, leaves or moves on its way, and every sampled picture is the one before or the
+one after (tests/lib/frames.py, `watch`). A menu, a context menu and a select's list fade as they
+close (the owner, 2026-12-23; T760): there, nothing else may move or be drawn in between, and the
+fade itself is menu_exit.py's. Real pointer and keyboard input on the components' test app
+(test/app/main.tsx), in the headless session.
 
     packages/components/test/behaviour.sh     # builds the apps, starts a session, runs this too
 
@@ -72,16 +73,16 @@ def main():
         time.sleep(0.5)
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "components"))
         flow(win, "menu.opens", lambda: click(a, "menu"), through=True)
-        flow(win, "menu.closes", lambda: key("Escape"))
+        flow(win, "menu.closes", lambda: key("Escape"), moving=("menu-menu",))
         flow(win, "select.opens", lambda: click(a, "sel"), through=True)
-        flow(win, "select.closes", lambda: key("Escape"))
+        flow(win, "select.closes", lambda: key("Escape"), moving=("sel-list",))
 
         def rclick():
             x, y = centre(a, "ctx")
             pointer("move", int(x), int(y))
             pointer("rclick")
         flow(win, "context-menu.opens", rclick)
-        flow(win, "context-menu.closes", lambda: key("Escape"))
+        flow(win, "context-menu.closes", lambda: key("Escape"), moving=("ctx-menu",))
 
         # The tooltip shows after the pointer rests on its button, and leaves with it.
         def rest():
@@ -107,7 +108,7 @@ def main():
         flow(win, "menubar.opens", lambda: click(a, "bar-file"), through=True)
         flow(win, "menubar.pointer-switches", lambda: pointer("move", int(edit[0]), int(edit[1])))
         flow(win, "menubar.right-switches", lambda: key("Right"))
-        flow(win, "menubar.closes", lambda: key("Escape"))
+        flow(win, "menubar.closes", lambda: key("Escape"), moving=("bar-file-menu", "bar-edit-menu"))
     finally:
         a.stop()
     # A sidebar group expands and collapses: its rows appear and leave, the rows below move.

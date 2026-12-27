@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:11Z
+updated: 2026-12-23T23:53Z
 parent: T625
 ---
 
@@ -89,3 +89,7 @@ Known before the design:
   - Past the bound: "an app of ours takes as many files as a request holds, and one more opens nothing". The words are in the package's README, "Several files".
   - Left: Files opening a selection with it, which is Files' own work.
 - 2026-12-23T19:11Z x86_64 read (run 51398035679, d6579deaa): the core's and the package's checks of several files pass there too, none skipped.
+- 2026-12-23T23:52Z The apps service is asked by its new name, com.rougeos.Apps, and by io.rouge.Apps only where it answers that it does not know the new one: 69e2fca95 on kit/t850-apps-name, from kit/joint-f0. Asked by the coordinator; it has no task of its own.
+  - Types and the plain tests pass, the App Store's too. Two faults put in make the new test fail.
+  - Not tried against a real service.
+- 2026-12-23T23:53Z The OS coordinator agrees with the apps service's rename as it is on kit/t850-apps-name: the interface file will be com.rougeos.Apps.varlink, and the service will answer InterfaceNotFound for a name it does not have. The framework takes both answers. It may land before or after the service's change.

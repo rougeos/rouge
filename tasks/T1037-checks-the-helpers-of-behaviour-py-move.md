@@ -1,12 +1,11 @@
 ---
 id: T1037
 title: Checks: the helpers of behaviour.py move to tests/lib
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
-blocked: Finished and reported; d6e6bf302 is in the fifth tree. Waits for the tree's full run and its landing, which are the coordinator's, and for the apps to change two import lines.
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -21,7 +20,7 @@ The coordinator, 2026-12-23: "the shared helpers out of behaviour.py into tests/
 
 ## Done when
 
-- [ ] The helpers other checks take from behaviour.py live in tests/lib, and nobody imports behaviour.py for them
+- [x] The helpers other checks take from behaviour.py live in tests/lib, and nobody imports behaviour.py for them
 - [x] Every commit only moves code: no line inside a helper is edited, and the names stay
 - [x] The same checks run with the same names and the same counts, before and after
 
@@ -45,3 +44,17 @@ The coordinator, 2026-12-23: "the shared helpers out of behaviour.py into tests/
 - 2026-12-23T22:02Z In the fifth tree, with the check of soft hyphens moved over too (it was written meanwhile). Two of the apps' own checks still take the helpers from behaviour.py, which hands them on: they work as before.
 - 2026-12-23T22:02Z blocked: Finished and reported; d6e6bf302 is in the fifth tree. Waits for the tree's full run and its landing, which are the coordinator's, and for the apps to change two import lines.
 - 2026-12-23T22:44Z On main in 42340973e. The first item is ticked once two apps' checks take the names from their new place; the painter's helpers are T1076.
+- 2026-12-24T05:06Z started
+- 2026-12-24T05:06Z Read again on main: beside the two files of Apps, four newer checks of kit take check and failures by way of behaviour.py. Moved in 886d88a0a on kit/t1037-last-imports: import lines only. The four parts before and after: gh-51514720373.
+- 2026-12-24T05:15Z Job gh-51514720373 (arm64): launcher, launcher-pools, window-parent and surface-material give 85 passes before the change and the same 85, by name, after it. No failure, nothing left unjudged.
+  - Ready to land: kit/t1037-last-imports, 886d88a0a, 4 files, 4 lines in and 5 out. Not run on x86_64 or macOS.
+  - Two files still import the old way, both of the apps: apps/files/test/check.py and apps/settings/test/provider/check.py. The first item stays open until they change.
+- 2026-12-24T05:15Z blocked: Finished in kit. Waits for the landing of kit/t1037-last-imports (886d88a0a) and for the apps to change the import lines of two checks.
+- 2026-12-24T05:20Z The last four of kit's own imports are in the next tree (886d88a0a). Two files of the apps are left; their lines are with the apps coordinator.
+- 2026-12-24T05:23Z checked: The helpers other checks take from behaviour.py live in tests/lib, and nobody imports behaviour.py for them
+- 2026-12-24T05:25Z The two files of the apps are done too (T1246) and in the next tree. The task closes as the tree lands.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in ed4415e21 and, in the apps, 011fd6b45.

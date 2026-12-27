@@ -27,10 +27,22 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 let send;
+// What was asked of the window: true for each batch that opens one (it adds the first `window` element
+// at the top of the tree), false for each request to close the one no element is in.
 const asked = [];
+const kinds = new Map();
+const open = new Set();
 globalThis.__kitHost = {
   connect(cb) { send = cb; },
-  apply() {},
+  apply(json) {
+    const wasOpen = open.size > 0;
+    for (const [op, a, b] of JSON.parse(json).ops) {
+      if (op === "c") kinds.set(a, b);
+      if (op === "a" && a === 0 && kinds.get(b) === "window") open.add(b);
+      if (op === "d" && a === 0) open.delete(b);
+    }
+    if (open.size > 0 && !wasOpen) asked.push(true);
+  },
   request(json) {
     const r = JSON.parse(json);
     if (r.op === "window") asked.push(r.open);
@@ -170,7 +182,7 @@ if (!order) {
   // window waits for the first `<Window>`, so nothing is asked of it before; a close made
   // meanwhile is told to that `<Window>`, which opens closed; a launch after the close shows it.
   for (const [o, want, isShown, wantAsked] of [
-    ["", [], true, []],
+    ["", [], true, [true]],
     ["windowclosed", ["close"], false, []],
     ["windowclosed,activate", ["activate"], true, [true]],
   ]) {
@@ -195,7 +207,7 @@ if (!order) {
     test(`a closed <Window> the app keeps, in a boundary that waits again (${kind})`, () => {
       const r = run("windowclosed", "boundary", { NODE_ENV: kind });
       assert.equal(r.status, 0, r.err);
-      assert.deepEqual(JSON.parse(r.out), { seen: ["close"], shown: 2, asked: [] });
+      assert.deepEqual(JSON.parse(r.out), { seen: ["close"], shown: 2, asked: [true] });
     });
   }
   // The `<Window>` that was to be told removed before it told: nobody is told (no `<Window>` is

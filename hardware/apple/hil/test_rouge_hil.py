@@ -608,6 +608,18 @@ class TestMatrixProbes(unittest.TestCase):
             for name in ("s2idle", "deep_sleep"):
                 self.assertEqual(rouge_hil.MATRIX_PROBES[name](env).state, "pass")
 
+        # 2b) power_profiles: rouge-power-modes active + platform-profile class -> pass
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _write_file(root, "/sys/class/platform-profile/platform-profile-0/profile", "balanced\n")
+            env = rouge_hil.ProbeEnv(
+                root=root,
+                command_runner=lambda cmd: (0, "active\n", "") if cmd == ["systemctl", "is-active", "rouge-power-modes.service"] else (127, "", ""),
+            )
+            res = rouge_hil.MATRIX_PROBES["power_profiles"](env)
+            self.assertEqual(res.state, "pass")
+            self.assertEqual(res.evidence, "rouge-power-modes=active, platform_profile=balanced")
+
         # 3) kbd_backlight remains hardware LED check
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
@@ -720,6 +732,13 @@ class TestMatrixProbes(unittest.TestCase):
                 '{"tuning":{"biquad":[{"f0":120}]}}\n',
             )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
+            # Phase 2 rouge-audio-dsp JSON profile with dsp block -> pass
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                '{"dsp":{"excursion_hp_hz":140,"eq":[{"kind":"peaking","freq_hz":250,"q":1.2,"gain_db":-2.0}]}}\n',
+            )
+            self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
 
         # 6) webcam_pipeline
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -735,6 +754,15 @@ class TestMatrixProbes(unittest.TestCase):
                 else (127, "", ""),
             )
             self.assertEqual(rouge_hil.MATRIX_PROBES["webcam_pipeline"](active_env).state, "pass")
+            isp_fw_env = rouge_hil.ProbeEnv(
+                root=root,
+                command_runner=lambda cmd: (0, "active\n", "")
+                if cmd == ["systemctl", "is-active", "rouge-apple-fwextract-isp.service"]
+                else (3, "inactive\n", ""),
+            )
+            self.assertEqual(rouge_hil.MATRIX_PROBES["webcam_pipeline"](isp_fw_env).state, "partial")
+            _write_file(root, "/run/rouge-apple-firmware/firmware/apple/isp_1820_01XX.dat", "tuned\n")
+            self.assertEqual(rouge_hil.MATRIX_PROBES["webcam_pipeline"](isp_fw_env).state, "pass")
 
         # 7) haptics_palm
         with tempfile.TemporaryDirectory() as tmpdir:

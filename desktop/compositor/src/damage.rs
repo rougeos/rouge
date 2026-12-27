@@ -123,6 +123,10 @@ impl<E: Element> Counted<E> {
     pub fn new(app: App, inner: E) -> Self {
         Counted { inner, app, claims: Claims::default() }
     }
+
+    pub fn inner(&self) -> &E {
+        &self.inner
+    }
 }
 
 impl<E: Element> Element for Counted<E> {

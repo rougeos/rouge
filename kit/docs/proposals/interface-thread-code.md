@@ -1,7 +1,9 @@
 # Code the app writes, run on the interface thread: feasibility and costs
 
-A proposal for the owner (T135). Nothing in it is built into the framework, and it decides
-nothing until the owner has chosen among the options at the end.
+**State: open** (T135). Nothing of it is built. The constraints an app declares came first
+([drags.md](../drags.md)); whether code of the app's follows is the owner's to choose.
+
+It decides nothing until the owner has chosen among the options at the end.
 
 **The question.** Can a function the app writes run on the interface thread, once per pointer
 move or once per frame, so that a drag's constraint, or more generally a mapping from a gesture or

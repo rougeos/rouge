@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storageReport } from "../src/storageReport.ts";
+import { appStorage, storageReport } from "../src/storageReport.ts";
 
 // T802's decimal GB example. All sizes and names are invented.
 const GB = 1_000_000_000;
@@ -55,13 +55,51 @@ test("divide only the account even if the disk has assigned every byte", () => {
 });
 
 test("rank by allocated size, retaining sparse files and repeated names without summing shared blocks", () => {
-  const { files } = storageReport(report);
+  const { files, fileCoverage } = storageReport(report);
+  assert.deepEqual(fileCoverage, { kind: "whole" });
   assert.deepEqual(files.map(row => row.bytes / GB), [31, 28, 14, 9, 7, 3]);
   assert.equal(files[1].logicalSize, 120 * GB);
   assert.equal(files[0].name, files[2].name);
   assert.notEqual(files[0].id, files[2].id);
   const shared = report.files.map(file => ({ ...file, bytes: 80 * GB }));
   assert.equal(storageReport({ ...report, files: shared }).account.files, 170 * GB);
+});
+
+test("file coverage distinguishes an empty reading from partial, unavailable and rejected rows", () => {
+  for (const [files, expected] of [
+    [[], { kind: "whole" }],
+    [whole([]), { kind: "whole" }],
+    [partial([]), { kind: "partial", reason: "interrupted" }],
+    [unavailable, unavailable],
+    [undefined, { kind: "unavailable", reason: "not-known" }],
+    [whole([{ ...report.files[0], bytes: -1 }]), { kind: "partial", reason: "invalid-rows" }],
+  ]) {
+    const result = storageReport({ ...report, files });
+    assert.deepEqual(result.files, []);
+    assert.deepEqual(result.fileCoverage, expected);
+    assert.equal(result.account.files, account.files);
+  }
+});
+
+test("file coverage excludes every ambiguous ID before validating sizes and keeps the other references", () => {
+  const [large, duplicate, sparse, sameName, repeated] = report.files;
+  const zero = { ...large, id: "zero", bytes: 0, logicalSize: 0 };
+  const rows = [
+    sameName, duplicate, zero, repeated, sparse, { ...duplicate, bytes: -1 }, large, repeated,
+    { ...large, id: "oversize", bytes: account.capacity }, { ...large, id: "invalid", logicalSize: 0.5 },
+  ];
+  const baseline = storageReport(report);
+  for (const [files, reason] of [
+    [rows, "invalid-rows"], [whole(rows.toReversed()), "invalid-rows"], [partial(rows), "interrupted"],
+  ]) {
+    const input = { ...report, files };
+    const before = structuredClone(input);
+    const result = storageReport(input);
+    assert.deepEqual(result.files, [large, sparse, sameName, zero]);
+    for (const row of result.files) assert.ok(rows.includes(row));
+    assert.deepEqual(result, { ...baseline, files: result.files, fileCoverage: { kind: "partial", reason } });
+    assert.deepEqual(input, before);
+  }
 });
 
 test("show only supplied account totals and reject contradictory or duplicate accounts", () => {
@@ -297,4 +335,60 @@ test("missing size, incomplete inventory and incomplete data are independent", (
   const partialZero = read({ inventory: partial([{ ...local, estimate: 0 }]) });
   assert.equal(partialZero.programs.account.estimate, undefined);
   assert.equal(partialZero.programs.account.copies[0].estimate, 0);
+});
+
+const reading = {
+  account: { appData: 25, reclaimableCache: 3 },
+  programs: { account: group([local]), image: group([image]) },
+  apps: whole({ rows: [{ id, name: "Painter", data: 19, cache: 4, temporary: 2 }], unmatched: 0 }),
+  sharedRuntimes: 10,
+};
+
+test("an independent app reading survives a missing or smaller disk reading", () => {
+  const result = appStorage(reading);
+  assert.equal(result.appData, 25);
+  assert.equal(result.apps[0].bytes, 25);
+  assert.equal(result.programs.account.estimate, 40);
+  assert.equal(result.programs.image.estimate, 90);
+  assert.equal(result.sharedRuntimes, 10);
+  assert.equal(result.reclaimableCache, 3);
+  assert.deepEqual(result.split, { active: 25, retained: 0, unmatched: 0 });
+  const small = { ...sample, ...reading, account: { ...reading.account, capacity: 100, free: 80 } };
+  assert.equal(storageReport(small).account.appData, undefined);
+  assert.deepEqual(appStorage(small), result);
+  assert.equal(appStorage(undefined), undefined);
+});
+
+test("only two complete inventories can establish that data was retained", () => {
+  const removed = { ...reading, programs: { account: group([]), image: group([]) } };
+  for (const place of ["account", "image"]) {
+    const programs = { ...removed.programs, [place]: { inventory: partial([]) } };
+    const uncertain = appStorage({ ...removed, programs });
+    assert.equal(uncertain.apps[0].status, "unmatched");
+    assert.equal(uncertain.split.retained, undefined);
+    assert.equal(uncertain.reclaimableCache, undefined);
+  }
+  assert.deepEqual(appStorage(removed).split, { active: 0, retained: 25, unmatched: 0 });
+  assert.deepEqual(appStorage(reading).split, { active: 25, retained: 0, unmatched: 0 });
+});
+
+test("unknown app measurements leave independent estimates intact and zero stays measurable", () => {
+  const missing = appStorage({ ...reading, account: undefined, sharedRuntimes: unavailable });
+  assert.equal(missing.appData, undefined);
+  assert.equal(missing.apps[0].bytes, 25);
+  assert.equal(missing.split, undefined);
+  assert.equal(missing.sharedRuntimes, undefined);
+  assert.equal(missing.programs.account.estimate, 40);
+  const empty = appStorage({
+    ...reading, account: { appData: 0, reclaimableCache: 0 },
+    apps: whole({ rows: [], unmatched: 0 }), sharedRuntimes: 0,
+  });
+  assert.equal(empty.appData, 0);
+  assert.equal(empty.sharedRuntimes, 0);
+  assert.equal(empty.reclaimableCache, 0);
+  assert.deepEqual(empty.split, { active: 0, retained: 0, unmatched: 0 });
+  const incomplete = appStorage({ ...reading, apps: unavailable });
+  assert.equal(incomplete.appData, 25);
+  assert.equal(incomplete.detailReason, unavailable.reason);
+  assert.equal(incomplete.reclaimableCache, undefined);
 });

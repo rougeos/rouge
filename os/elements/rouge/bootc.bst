@@ -1770,6 +1770,60 @@ config:
   configure-commands:
   - patch -p1 --no-backup-if-mismatch -i rouge-patches/0001-composefs-remove-stale-state-dir.patch
   - patch -p1 --no-backup-if-mismatch -i rouge-patches/0002-composefs-sync-esp-around-renames.patch
+  # Two programs of install-all that are not for this system (task T322):
+  # bootc's own CI tests, and the tool that installs another system over the
+  # running one. No -f: a program upstream stops installing fails the build.
+  install-commands:
+    (>):
+    - rm "%{install-root}%{bindir}/bootc-integration-tests" "%{install-root}%{bindir}/system-reinstall-bootc"
+    # The crates' license texts (T1730): the project's own are installed by
+    # itself, but the vendored folder is hidden from that. As
+    # rouge/compositor.bst does them, with an index: some crates carry no
+    # file, only the license field.
+    - |
+      set -eu
+      v=.vendored-crates
+      out="%{install-root}%{project_licensedir}/bootc/crates"
+      want=0; name=""; ver=""
+      while IFS= read -r line; do
+        case "$line" in
+          '[[package]]') name=""; ver="" ;;
+          'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+          'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
+          'source = '*)
+            want=$((want + 1))
+            [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
+        esac
+      done < Cargo.lock
+      have=$(( $(ls "$v" | wc -l) ))
+      [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
+      mkdir -p "$out"
+      printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
+      n=0
+      for d in "$v"/*/; do
+        d=${d%/}; c=${d##*/}
+        lic=""; lf=""; files=""
+        while IFS= read -r l; do
+          case "$l" in
+            'license = "'*) [ -n "$lic" ] || { lic=${l#license = \"}; lic=${lic%\"}; } ;;
+            'license-file = "'*) [ -n "$lf" ] || { lf=${l#license-file = \"}; lf=${lf%\"}; } ;;
+          esac
+        done < "$d/Cargo.toml"
+        for f in "$d"/*; do
+          case "${f##*/}" in
+            [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+              files="$files ${f##*/}" ;;
+          esac
+        done
+        case " $files " in *" ${lf##*/} "*) ;; *) [ -z "$lf" ] || [ ! -e "$d/$lf" ] || files="$files $lf" ;; esac
+        [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
+        mkdir -p "$out/$c"
+        for f in $files; do cp -R "$d/$f" "$out/$c/"; done
+        printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
+        n=$((n + 1))
+      done
+      # The build sandbox has coreutils but no sed or grep: plain shell above.
+      echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
 
 variables:
   make-install-args: >-

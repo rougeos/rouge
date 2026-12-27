@@ -1,9 +1,8 @@
 // Moving an item to the Trash without ever replacing one there (README.md). The operation is the
 // framework's core's (crates/core/src/fs/trash.rs), run by the native module on Node's thread pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName, types } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** What the Trash records of an item. */
@@ -39,7 +38,8 @@ export type TrashResult =
  * Moves the entry `from` to the open Trash folder `trash`, under its own name there or the next free
  * one, with a record of where it was. The record is written first: a computer that stops in between
  * leaves a record without an item, never an item without a record. Given `item`, another item that
- * has come under the name is not moved.
+ * has come under the name is not moved, unless it came in the very short time between the comparison
+ * and the move: `trashed` does not prove which one it was (README.md, "What the two moves promise").
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type, a path or a date that cannot be recorded) or a
@@ -47,7 +47,7 @@ export type TrashResult =
  */
 export async function moveToTrash(
   from: Entry,
-  trash: FileHandle | number,
+  trash: OpenDirectory,
   record: TrashedFrom,
   options: ItemOptions = {},
 ): Promise<TrashResult> {

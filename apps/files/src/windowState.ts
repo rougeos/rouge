@@ -2,18 +2,17 @@ import { randomUUID } from "node:crypto";
 import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
-import type { FolderCache } from "./folderCache.ts";
+import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
+import { writeFilesDb } from "./writeFilesDb.ts";
+
+export type FilesView = "icons" | "list" | "columns";
 
 export interface WindowState {
   readonly path: string;
   readonly selected: readonly string[];
   readonly direction: "ascending" | "descending";
 }
-
-type FileEdit =
-  | { readonly kind: "createFolder"; readonly name: string }
-  | { readonly kind: "rename"; readonly key: string; readonly name: string };
 
 interface WindowRow {
   readonly path: string;
@@ -60,6 +59,8 @@ export function visibleSelection(state: WindowState, visible: ReadonlyMap<string
 // quit. Only an explicit window close retires a key.
 export class FilesWindows {
   private readonly db: LiveDb;
+  // Bound controllers include one preparing its first render, but no dormant rows.
+  private mounted = 0;
   private readonly decoded = new Map<string, { row: WindowRow; state: WindowState }>();
 
   constructor(db: LiveDb) {
@@ -103,26 +104,59 @@ export class FilesWindows {
           ALTER TABLE open_windows ADD COLUMN window_height REAL;
           PRAGMA user_version = 4;
         `);
-      } else if (version !== 4) {
+      }
+      if (version === 0 || version === 1 || version === 2 || version === 3 || version === 4) {
+        db.raw.exec(`
+          CREATE TABLE transfer_requests (
+            id TEXT PRIMARY KEY,
+            session TEXT NOT NULL,
+            batch TEXT NOT NULL,
+            request TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'answered')),
+            progress TEXT,
+            result TEXT
+          ) STRICT;
+          PRAGMA user_version = 5;
+        `);
+      }
+      if (version !== undefined && version >= 0 && version <= 5) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN placement_id TEXT;
+          CREATE TABLE last_closed_window (
+            slot INTEGER PRIMARY KEY CHECK (slot = 1),
+            placement_id TEXT NOT NULL
+          ) STRICT;
+          PRAGMA user_version = 6;
+        `);
+      }
+      if (version !== undefined && version >= 0 && version <= 6) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN folder_view TEXT NOT NULL DEFAULT 'list'
+            CHECK (folder_view IN ('icons', 'list', 'columns'));
+          CREATE TABLE last_active_window (
+            slot INTEGER PRIMARY KEY CHECK (slot = 1),
+            window_key TEXT,
+            folder_view TEXT NOT NULL,
+            sidebar_width INTEGER NOT NULL
+          ) STRICT;
+          INSERT INTO last_active_window VALUES (1, NULL, 'list', 200);
+          PRAGMA user_version = 7;
+        `);
+      } else if (version !== 7) {
         throw new Error("Unsupported Files database version");
       }
     });
   }
 
-  // Check while holding the write transaction. Another process may
-  // have upgraded this database since this connection opened it.
   private write(sql: string, values: (string | number | null)[]) {
-    return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 4) {
-        throw new Error("Unsupported Files database version");
-      }
-      return this.db.run(sql, values, TABLES);
-    });
+    return writeFilesDb(this.db, () => this.db.run(sql, values, TABLES));
   }
 
   // Bind once at startup, outside a write transaction. Only an explicit key
   // restores an existing window. A fresh launch never borrows another key.
   open(key = this.create(), observe?: ObserveSelection) {
+    const id = this.placement(key);
+    if (id === undefined) throw new Error("Unknown Files window");
     const entry = this.db.entry(READ, [key], TABLES);
     const saved = () => {
       const row = this.db.current(entry)[0];
@@ -134,10 +168,11 @@ export class FilesWindows {
     // Keep the original names on disk if the folder is offline. They
     // must never reach the view until each item has been confirmed.
     const initial = saved();
+    let maskedSelection = initial;
     // Sorting changes the snapshot, but not which names the proof covers.
-    const sameSelection = (state: WindowState) => state.path === initial.path
-      && state.selected.length === initial.selected.length
-      && state.selected.every((name, index) => initial.selected[index] === name);
+    const sameSelection = (state: WindowState) => state.path === maskedSelection.path
+      && state.selected.length === maskedSelection.selected.length
+      && state.selected.every((name, index) => maskedSelection.selected[index] === name);
     let visible: readonly string[] | undefined = initial.selected.length ? [] : undefined;
     let shown: WindowState | undefined;
     let last: WindowState | undefined;
@@ -155,7 +190,12 @@ export class FilesWindows {
     let revision = 0;
     // A visit away and back can leave identical values in SQLite. Observe
     // each committed change while following the result of a file operation.
-    let following: { readonly row: WindowRow } | undefined;
+    let following: { readonly row: WindowRow; readonly controller: AbortController } | undefined;
+    const stopFollowing = () => {
+      const previous = following;
+      following = undefined;
+      previous?.controller.abort();
+    };
     const stop = this.db.subscribe(entry, () => {
       revision++;
       try {
@@ -163,17 +203,22 @@ export class FilesWindows {
           // A failed read may hide a visit away. Keep following only after
           // confirming that the path and selection still match.
           const operation = following;
-          following = undefined;
-          const row = this.db.current(entry)[0];
-          if (row?.path === operation.row.path && row.selected === operation.row.selected) {
-            following = operation;
+          let row;
+          try {
+            row = this.db.current(entry)[0];
+          } finally {
+            if (row?.path !== operation.row.path || row.selected !== operation.row.selected) stopFollowing();
           }
         }
       } finally {
         tellReaders(listeners);
       }
     });
-    let finished = false;
+    const lifetime = new AbortController();
+    const closed = lifetime.signal;
+    const view = this.db.entry("SELECT folder_view FROM open_windows WHERE window_key = ?", [key], TABLES);
+    const viewListeners = new Set<() => void>();
+    const stopView = this.db.subscribe(view, () => tellReaders(viewListeners));
     const sidebar = this.db.entry(READ_SIDEBAR, [key], TABLES);
     const sidebarListeners = new Set<() => void>();
     const stopSidebar = this.db.subscribe(sidebar, () => tellReaders(sidebarListeners));
@@ -210,8 +255,8 @@ export class FilesWindows {
       }
       tellReaders(listeners);
     };
-    const update = (change: Partial<WindowState>) => {
-      if (finished) {
+    const update = (change: Partial<WindowState>, matched?: string) => {
+      if (closed.aborted) {
         throw new Error("Files window no longer open");
       }
       if (change.path === undefined && change.selected === undefined) {
@@ -220,21 +265,21 @@ export class FilesWindows {
         }
         return;
       }
-      following = undefined;
+      stopFollowing();
       const beforeWrite = revision;
       const before = get();
       const next = { ...before, ...change };
       if (next.path !== before.path && !change.selected) next.selected = [];
       // A marker cannot restore anything. Only this capture can replace
       // it, even if an old process switches A → B → A while we wait.
-      const marker = observe && next.selected.length ? randomUUID() : null;
+      const marker = !matched && observe && next.selected.length ? randomUUID() : null;
       const masked = visible;
       visible = undefined;
       const prior = pending;
       pending = new AbortController();
       const capture = pending.signal;
       try {
-        this.persist(key, next, marker);
+        this.persist(key, next, matched ?? marker);
       } catch (error) {
         visible = masked;
         pending = prior;
@@ -255,10 +300,78 @@ export class FilesWindows {
       };
       void remember().catch(() => { /* Keeping the marker cannot restore a selection. */ });
     };
+    // Start before the naming prompt. Dismissal cancels even the initial read.
+    const beginEdit = <Status extends "confirmed" | "changed" | "unverified">(
+      prepare: (signal: AbortSignal) => Promise<(name: string) => Promise<Status>>,
+    ) => {
+      if (closed.aborted) throw new Error("Files window no longer open");
+      stopFollowing();
+      const operation = { row: this.db.current(entry)[0], controller: new AbortController() };
+      following = operation;
+      const cancel = () => {
+        if (following === operation) stopFollowing();
+      };
+      // Once the edit succeeds, a selection write failure must never
+      // invite repeating the operation.
+      const select = (name: string): "selected" | "superseded" | "notSaved" => {
+        if (following !== operation) return "superseded";
+        try {
+          update({ selected: [name] });
+          return "selected";
+        } catch {
+          return "notSaved";
+        }
+      };
+      const { signal } = operation.controller;
+      const prepared = prepare(signal);
+      const ready = prepared.then(() => {});
+      // The editor can close without awaiting the initial read.
+      void ready.catch(cancel);
+      let submitting = false;
+      return {
+        ready,
+        cancel,
+        // Only a rejection means nothing was written. A changed or unverified
+        // destination is final and must not receive a new selection.
+        async confirm(name: string) {
+          if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
+          submitting = true;
+          try {
+            const apply = await prepared;
+            if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
+            const status = await apply(name);
+            return status === "confirmed" ? select(name) : status;
+          } catch (error) {
+            // A corrected name uses the original capture, never a new one.
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code === "EEXIST" || code === "EINVAL" || code === "ENAMETOOLONG") submitting = false;
+            throw error;
+          } finally {
+            if (submitting) cancel();
+          }
+        },
+      };
+    };
+    this.mounted++;
     return {
       restored: restore(pending.signal),
+      id,
       key,
+      // A closed view can still have a saved row until the next render.
+      get isOpen() { return !closed.aborted; },
+      closed,
       get,
+      // A listing refresh can narrow this visit without saving a new choice.
+      // Keep the original identities, even for replacements still highlighted.
+      retainSelection(state: WindowState, names: ReadonlySet<string>) {
+        if (closed.aborted || get() !== state) return;
+        const retained = state.selected.filter(name => names.has(name));
+        if (retained.length === state.selected.length) return;
+        maskedSelection = saved();
+        visible = retained;
+        shown = undefined;
+        tellReaders(listeners);
+      },
       cancelRestore() {
         if (visible) pending.abort();
       },
@@ -266,7 +379,12 @@ export class FilesWindows {
         listeners.add(notify);
         return () => { listeners.delete(notify); };
       },
-      update,
+      update: (change: Partial<WindowState>) => update(change),
+      // Save exactly what was matched. Looking up the same name a second
+      // time could save an identity that belongs to a replacement.
+      reveal(path: string, name: string, proof: string) {
+        update({ path, selected: [name] }, proof);
+      },
       sidebar: {
         get: getSidebar,
         subscribe(notify: () => void) {
@@ -276,61 +394,63 @@ export class FilesWindows {
         // Compare in SQLite. Inside a transaction the live result still
         // shows the last commit, even after an earlier resize in that batch.
         resize: (width: number) => {
-          if (finished || !Number.isSafeInteger(width) || width <= 0) return;
+          if (closed.aborted || !Number.isSafeInteger(width) || width <= 0) return;
           this.write("UPDATE open_windows SET sidebar_width = ? WHERE window_key = ? AND sidebar_width <> ?",
             [width, key, width]);
         },
         setCollapsed: (isCollapsed: boolean) => {
-          if (finished) return;
+          if (closed.aborted) return;
           const hidden = isCollapsed ? 1 : 0;
           this.write("UPDATE open_windows SET sidebar_hidden = ? WHERE window_key = ? AND sidebar_hidden <> ?",
             [hidden, key, hidden]);
         },
       },
-      // Keep file errors intact. Once the change succeeds, a
-      // selection write failure must never invite repeating the operation.
-      edit: async (
-        cache: Pick<FolderCache, "createFolder" | "rename">, change: FileEdit,
-      ): Promise<"selected" | "superseded" | "notSaved"> => {
-        if (finished) {
-          throw new Error("Files window no longer open");
-        }
+      // Only actual window focus changes the source of a new browser's layout.
+      // A restored row may be mounted and updated in the background.
+      activate: () => {
+        if (closed.aborted) return;
+        writeFilesDb(this.db, () => this.db.run(`
+          UPDATE last_active_window SET window_key = ?
+          WHERE window_key IS NOT ? AND EXISTS (SELECT 1 FROM open_windows WHERE window_key = ?)
+        `, [key, key, key], ["last_active_window"]));
+      },
+      view: {
+        get: (): FilesView => {
+          const row = this.db.current(view)[0];
+          if (!row) throw new Error("Unknown Files window");
+          return row.folder_view;
+        },
+        subscribe(notify: () => void) {
+          viewListeners.add(notify);
+          return () => { viewListeners.delete(notify); };
+        },
+        set: (next: FilesView) => {
+          if (closed.aborted) return;
+          this.write("UPDATE open_windows SET folder_view = ? WHERE window_key = ? AND folder_view <> ?",
+            [next, key, next]);
+        },
+      },
+      beginCreateFolder: (cache: Pick<FolderCache, "prepareCreateFolder">, shown: FolderSnapshot) => {
+        return beginEdit(signal => cache.prepareCreateFolder(get().path, shown, signal));
+      },
+      beginRename: (cache: Pick<FolderCache, "prepareRename">, shown: FolderSnapshot, key: string) => {
         const { path, selected } = get();
-        if (change.kind === "rename" && (selected.length !== 1 || selected[0] !== change.key)) {
+        if (selected.length !== 1 || selected[0] !== key) {
           throw Object.assign(new Error("Selection changed"), { code: "ESTALE" });
         }
-        const { name } = change;
-        const operation = { row: this.db.current(entry)[0] };
-        following = operation;
-        try {
-          if (change.kind === "rename") {
-            await cache.rename(path, change.key, name);
-          } else {
-            await cache.createFolder(path, name);
-          }
-          if (following !== operation) {
-            return "superseded";
-          }
-          try {
-            update({ selected: [name] });
-            return "selected";
-          } catch {
-            return "notSaved";
-          }
-        } finally {
-          if (following === operation) {
-            following = undefined;
-          }
-        }
+        return beginEdit(signal => cache.prepareRename(path, key, shown, signal));
       },
       finish: (reason: ClosingReason) => {
-        if (finished) {
+        if (closed.aborted) {
           return;
         }
-        finished = true;
-        following = undefined;
+        this.mounted--;
+        lifetime.abort();
+        stopFollowing();
         pending.abort();
         stop();
+        stopView();
+        viewListeners.clear();
         stopSidebar();
         listeners.clear();
         sidebarListeners.clear();
@@ -361,11 +481,46 @@ export class FilesWindows {
       .map(row => row.window_key);
   }
 
-  create(path = ""): string {
+  // Until a placement is reused, it is the original window key, including
+  // for rows saved by older versions. Writes always use the lifetime key.
+  placement(key: string): string | undefined {
+    return this.db.get<{ id: string }>(
+      "SELECT COALESCE(placement_id, window_key) AS id FROM open_windows WHERE window_key = ?", [key],
+    )?.id;
+  }
+
+  // The desktop offers placements from front to back. A fresh row may
+  // be using a closed window's place, so its own key need not be on the list.
+  restoreKey(placements: readonly string[]): string | undefined {
+    for (const id of placements) {
+      const row = this.db.get<{ window_key: string }>(
+        "SELECT window_key FROM open_windows WHERE COALESCE(placement_id, window_key) = ?", [id],
+      );
+      if (row) return row.window_key;
+    }
+  }
+
+  // A restore may come later. Leave unrelated saved rows alone and
+  // never take a placement already claimed by one of them.
+  nextPlacement(): string | undefined {
+    if (this.mounted) return undefined;
+    return this.db.get<{ placement_id: string }>(`
+      SELECT placement_id FROM last_closed_window AS last
+      WHERE NOT EXISTS (
+        SELECT 1 FROM open_windows WHERE COALESCE(placement_id, window_key) = last.placement_id
+      )
+    `)?.placement_id;
+  }
+
+  create(path = "", key = randomUUID()): string {
     validate(path, [], "ascending");
-    const key = randomUUID();
-    this.write("INSERT INTO open_windows (window_key, path, selected, direction) VALUES (?, ?, '[]', 'ascending')",
-      [key, storedPath(path)]);
+    // Check again under the write lock after any asynchronous folder read.
+    writeFilesDb(this.db, () => this.db.run(`
+      INSERT INTO open_windows (window_key, path, selected, direction, placement_id, folder_view, sidebar_width)
+      SELECT ?, ?, '[]', 'ascending', ?,
+        COALESCE(active.folder_view, last.folder_view), COALESCE(active.sidebar_width, last.sidebar_width)
+      FROM last_active_window AS last LEFT JOIN open_windows AS active USING (window_key)
+    `, [key, storedPath(path), this.nextPlacement() ?? null], TABLES));
     return key;
   }
 
@@ -416,8 +571,24 @@ export class FilesWindows {
     }
   }
 
-  retire(key: string): void {
-    this.write("DELETE FROM open_windows WHERE window_key = ?", [key]);
+  retire(key: string, reason: "closed" | "failed" = "closed"): void {
+    writeFilesDb(this.db, () => {
+      const id = this.placement(key);
+      // While open the browser row is authoritative. Preserve just its two
+      // choices on retirement, independently of which placement closes last.
+      if (id !== undefined) {
+        this.db.run(`
+          UPDATE last_active_window SET window_key = NULL, (folder_view, sidebar_width) =
+            (SELECT folder_view, sidebar_width FROM open_windows WHERE window_key = ?)
+          WHERE window_key = ?
+        `, [key, key], ["last_active_window"]);
+      }
+      const deleted = this.db.run("DELETE FROM open_windows WHERE window_key = ?", [key], TABLES);
+      if (reason === "closed" && deleted.changes && id !== undefined) {
+        this.db.run("INSERT OR REPLACE INTO last_closed_window (slot, placement_id) VALUES (1, ?)",
+          [id], ["last_closed_window"]);
+      }
+    });
     this.decoded.delete(key);
   }
 }

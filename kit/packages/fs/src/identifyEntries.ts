@@ -1,10 +1,9 @@
 // The lasting identity of an open directory and of entries of it (README.md). The operation is the
 // framework's core's (crates/core/src/fs/identity.rs), run by the native module on Node's thread
 // pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
 
 /** What proves which item this is, or why nothing does. */
 export type Identity =
@@ -46,7 +45,7 @@ const NO_NAME = new Uint8Array(0);
  * returns its promise. Rejects only for a mistake in the caller's code (an argument of another type)
  * or a native module that is missing or older than this package.
  */
-export async function identifyEntries(directory: FileHandle | number, names: readonly EntryName[]): Promise<DirectoryIdentities> {
+export async function identifyEntries(directory: OpenDirectory, names: readonly EntryName[]): Promise<DirectoryIdentities> {
   // No `await` before the native call: it duplicates the descriptor, which the caller may close
   // as soon as it has the promise.
   const fd = directoryDescriptor(directory, "identifyEntries");

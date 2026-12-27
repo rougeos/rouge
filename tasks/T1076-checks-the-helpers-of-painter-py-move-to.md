@@ -1,12 +1,11 @@
 ---
 id: T1076
 title: Checks: the helpers of painter.py move to tests/lib
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:41Z
-blocked: Finished and reported: kit/t1076-painter-helpers d097a2611, for the sixth tree. Waits for the coordinator to take it.
+updated: 2026-12-24T02:26Z
 parent: T1022
 ---
 
@@ -43,3 +42,8 @@ The coordinator, 2026-12-23: "painter.py's helpers, the same move by the same sc
 - 2026-12-23T22:41Z checked: Every commit only moves code: no line inside a helper is edited, and the old names go on working
 - 2026-12-23T22:41Z checked: The same checks run with the same names and the same counts, before and after
 - 2026-12-23T22:41Z blocked: Finished and reported: kit/t1076-painter-helpers d097a2611, for the sixth tree. Waits for the coordinator to take it.
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in 55879a0ac; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS).

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run, develop and bundle a React app on the framework.
 //
-//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH...]
+//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH... | --uris URI-OR-PATH...]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //                   under the id <id>.Devel, with data and cache folders of its own (node/dev-folders.mjs)
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
@@ -14,7 +14,7 @@
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
 //   kit-react service-files --installed DIR [--bundle dist/app.mjs] [--launcher PATH] --out DIR
-//                   the app's desktop entry, its bus service file and its user unit
+//                   the app's desktop entry, its bus service file, its user unit and its icon
 //                   (node/service-files.mjs), written under the --out folder
 //   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR [--id ID]
 //                   the folder this app's Flatpak is made from (node/package.mjs), built,
@@ -35,13 +35,14 @@
 // process (Linux): a start while it runs hands it its launch (show the app, or --open these files
 // or folders, repeatable) and ends; --new-instance, for tests and development only, starts a
 // process of its own that owns nothing (docs/app-structure.md, "Launches").
+// --uris is the same, but takes addresses too (open-paths.mjs).
 // --files, the last of a start's own flags: every argument after it is a path to open, none
 // included (a desktop entry's %F; open-paths.mjs).
 const [cmd, ...argv] = process.argv.slice(2);
 // Read once, with the one table of options that take a value (open-paths.mjs, readArgs): a value
 // is never read as an option.
 const { readArgs } = await import("./open-paths.mjs");
-const { items, end, files, backendArgs } = readArgs(argv);
+const { items, end, files, areUris, backendArgs } = readArgs(argv);
 const own = argv.slice(0, end);
 const opt = (k, d) => { const it = items.find((x) => x.name === k); return it ? it.value : d; };
 const flag = (k) => items.some((x) => x.name === k);
@@ -56,14 +57,12 @@ const startFailed = (e) => {
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    const { launch, takeKeptOpen } = await import("./launch.mjs");
-    const { absoluteStart, openPaths, startBytes } = await import("./open-paths.mjs");
+    const { launch } = await import("./launch.mjs");
+    const { checkAppFolder, openPaths, startBytes } = await import("./open-paths.mjs");
     try {
       // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
-      // The start of a kept app again is handed names that are not text beside its arguments.
-      const open = takeKeptOpen() ?? openPaths(own, process.cwd(), files, () => startBytes(argv));
-      // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
-      process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
+      const open = openPaths(own, process.cwd(), files, () => startBytes(argv), areUris);
+      checkAppFolder(own, process.cwd());
       if (opt("--app")) process.chdir(opt("--app"));
       await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), fromBus: flag("--from-bus"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {

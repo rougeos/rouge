@@ -1,12 +1,11 @@
 ---
 id: T448
 title: Compositor: a window's resize areas follow its rounded corners
-status: in-progress
+status: done
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T14:52Z
-waiting: the owner
+updated: 2026-12-24T00:44Z
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
 
@@ -57,6 +56,11 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - What you lose without them: in that one case, the pointer has to come back about 2 pt from the screen's corner.
   - I would remove them. It is a small change to the compositor's rule, not one of the slider values.
   - Your turn: tips on or off? And are the other values right as they are?
+- 2026-12-24T00:41Z owner: We can keep them. And the grab area feels good. Ship it.
+- 2026-12-24T00:41Z agent, state: seen
+- 2026-12-24T00:42Z agent: Settled: the corner tips stay, and so do the default values.
+  - The compositor on main already works exactly this way, so nothing in it has to change.
+  - I have passed your word on to the coordinator, who closes the task.
 
 ## Done when
 
@@ -216,3 +220,19 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - Native module: the branch's own, already built; all its recorded Rust inputs match the branch, and it loads in Node. The installed packages match the lock file. So the start neither compiles, nor installs, nor waits for another build.
   - The last window's process is gone, so Open Preview starts a new one. The canvas's own source is the same as main's, the panning fix (T674) included.
   - Not seen: the entry drawn since the panning fix came in; the type check and the node tests passed with it.
+- 2026-12-24T00:42Z The design is settled by the owner in the preview's thread: the areas stay as the compositor has them.
+  - Owner, 2026-12-24T00:41Z: "We can keep them. And the grab area feels good. Ship it."
+  - "Them" is the corners' square tips, which the agent had proposed to remove.
+  - The owner named no other values, so they are the defaults: out 4, inside 3, corner_inside 6, corner_reach along the curve, corner_min 12.
+  - Main already has both, the rule and the values. grips.rs and corners.rs there are unchanged since the entry's port was compared with them, so the compositor needs no change.
+  - Left to the coordinator: closing the task, and whether the preview's entry lands.
+- 2026-12-24T00:42Z The trial's leftovers are removed, now that the values are settled: my folder and session on the macOS test VM, and my local pictures. Nothing else of this task's first part is left anywhere.
+- 2026-12-24T00:44Z done
+
+## Result
+
+Settled by the owner, 2026-12-24, in the thread: "We can keep them. And the grab area feels good. Ship it."
+
+The rule and its values are on main since the second design: 4 points outside the window's visible outline, 3 inside, 6 inside at a corner, the diagonal following the curve, at least 12 points. The square tips stay.
+
+The owner judged it with the Mac's pointer in the preview, not on the laptop's trackpad. The preview's branch does not land: it was made for this one choice.

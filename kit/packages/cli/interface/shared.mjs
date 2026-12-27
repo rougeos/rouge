@@ -32,6 +32,7 @@ export const REPLACED = {};
 export const NOT_THE_INTERFACE = {
   KIT_DEBUG: "a trace",
   KIT_DEBUG_DB: "a trace",
+  KIT_FAKE_COMPUTER_PLAN: "a test's: what startFakeComputer's stand-in begins with",
   KIT_SYSTEM_HELPER: "a checkout's own helper; the start scripts clear it",
   KIT_TRACE: "a trace",
   KIT_TRACE_NATIVE: "a trace",
@@ -41,7 +42,7 @@ export const NOT_THE_INTERFACE = {
 
 /** What an app's exported files say to the start script and the launcher. */
 export const START_LINE = {
-  start: ["--app", "--bundle", "--files", "--from-bus", "--windowless"],
+  start: ["--app", "--bundle", "--files", "--from-bus", "--uris", "--windowless"],
   "did-not-start": [],
 };
 

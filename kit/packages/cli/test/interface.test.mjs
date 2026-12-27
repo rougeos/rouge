@@ -2,13 +2,14 @@
 // the code's, that each kind of change moves what it should, and the line a bundle starts with.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bundle } from "../node/build.mjs";
 import { KIT } from "../node/create.mjs";
-import { bundleProblem, interfaceLine, versionProblem } from "../node/interface-line.mjs";
+import { bundleProblem, interfaceLine, needed, served, versionProblem } from "../node/interface-line.mjs";
 import { compare, versionFor } from "../interface/compare.mjs";
 import { check, publish } from "../interface/interface.mjs";
 import { shared } from "../interface/shared.mjs";
@@ -117,6 +118,23 @@ test("the line of a bundle: which framework serves it, and who is too old", () =
   assert.match(says("// kit-interface 3.0"), /the framework is too old/);
   assert.match(says("// kit-interface 1.9"), /the app is too old/);
   for (const none of ["", "import x from 'y'", "// kit-interface 2", "// kit-interface 2.3 or so"]) assert.match(says(none), /does not say/, none);
+});
+
+test("what a package says of the line, and what the framework's extension says it serves", () => {
+  assert.equal(needed("// kit-interface 1.10"), "1.10");
+  for (const none of ["", "1.4", "// kit-interface 2", "// kit-interface 2.3 or so", "// kit-interface 2.3.4"]) assert.equal(needed(none), undefined, none);
+  assert.equal(served("1.0"), "1.0-1.0");
+  assert.equal(served("12.10"), "12.0-12.10");
+  // The two ends are served by the launcher's own rule, and what is just outside is not.
+  for (const version of ["1.0", "2.10"]) {
+    const [first, last] = served(version).split("-");
+    const [number, step] = last.split(".").map(Number);
+    for (const v of [first, last]) assert.equal(versionProblem(`// kit-interface ${v}`, version), undefined, `${v} on ${version}`);
+    for (const v of [`${number}.${step + 1}`, `${number + 1}.0`, `${number - 1}.99`]) assert.ok(versionProblem(`// kit-interface ${v}`, version), `${v} on ${version}`);
+  }
+  // As the base system's element runs it: by its path, from another folder.
+  const ran = spawnSync(process.execPath, [at("serves.mjs")], { cwd: tmpdir(), encoding: "utf8" });
+  assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, `${served(json("version.json").version)}\n`, ""]);
 });
 
 test("kit-react build writes the line first, and the launcher reads it from the file", async () => {

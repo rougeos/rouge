@@ -1,12 +1,11 @@
 ---
 id: T243
 title: Hardware variants: the pattern for a machine family's kernel, firmware and boot pieces as elements
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-22T00:51Z
-blocked: No agent is on it. Three of four items are done; the last (a variant image with a kernel that is not ours, built by the same workflow, sealed and started) is being proven by the Mac variant's stages (T324): stage A is on main, stage B's run is in progress
+updated: 2026-12-25T21:30Z
 ---
 
 ## Goal
@@ -66,7 +65,7 @@ Lean: 1
 ## Done when
 
 - [x] Options for where a variant's elements live and how a variant image is selected and built, with a recommendation, read and chosen by the coordinator before anything is built
-- [ ] The chosen form works: a variant image with a kernel that is not ours is built by the same workflow, sealed, and started in a VM;
+- [x] The chosen form works: a variant image with a kernel that is not ours is built by the same workflow, sealed, and started in a VM;
   - the Nvidia image is expressed the same way or the difference is explained
 - [x] A guide (os/docs/hardware-variant.md) that the Mac project's coordinator can follow with its own list of elements, and its answer that it could
 - [x] What a variant may not change (the shared user space, disk formats, the sealing chain) is written and checked by a lint
@@ -225,3 +224,11 @@ Lean: 1
   - The fix rides on base/variant-apple: rouge/initramfs.bst depends by a conditional on the variant's small config element (the fourth place that names a variant), and the guide says so
 - 2026-12-22T00:51Z assigned: coordinator
 - 2026-12-22T00:51Z blocked: No agent is on it. Three of four items are done; the last (a variant image with a kernel that is not ours, built by the same workflow, sealed and started) is being proven by the Mac variant's stages (T324): stage A is on main, stage B's run is in progress
+- 2026-12-25T21:30Z unblocked
+- 2026-12-25T21:30Z The last item is shown: the variant's image, with its own kernel, is built by the same workflow and sealed, and the laptop has started from main's image of it (T600, 2026-12-23). The Nvidia image keeps its own element, and the guide says why: it adds and replaces nothing.
+- 2026-12-25T21:30Z checked: The chosen form works: a variant image with a kernel that is not ours is built by the same workflow, sealed, and started in a VM;
+- 2026-12-25T21:30Z done
+
+## Result
+
+A machine family's kernel, firmware and boot pieces are elements of their own, built and sealed by the same workflow. The Mac's image is made this way and has started on a MacBook. A guide and a check say what such a variant may not change.

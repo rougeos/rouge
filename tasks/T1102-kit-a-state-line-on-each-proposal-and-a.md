@@ -1,12 +1,11 @@
 ---
 id: T1102
 title: Kit: a state line on each proposal, and a README for tests/bench
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:28Z
-blocked: finished, waits for the landing (kit/t1102-proposal-states, b6ddcb984)
+updated: 2026-12-24T02:26Z
 parent: T1022
 ---
 
@@ -38,3 +37,8 @@ Documents only: no code changes, so no workflow run.
 - 2026-12-23T23:25Z checked: kit/tests/bench has a README that names every file in it, what it measures and how it is run
 - 2026-12-23T23:25Z checked: No broken link in the documents touched
 - 2026-12-23T23:28Z blocked: finished, waits for the landing (kit/t1102-proposal-states, b6ddcb984)
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in e8481ab7e.

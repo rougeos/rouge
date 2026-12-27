@@ -1,3 +1,17 @@
+---
+id: D526
+title: Who can see storage totals by account
+status: decided
+date: 2026-12-24
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: [D519]
+specs:
+  - specs/17-first-party-apps.md
+---
+
 # D526 — Who can see storage totals by account
 
 Settings shows each person their own storage breakdown. Only administrators can see a separate total for each other account. Everyone else sees one combined total for Other People.

@@ -1,0 +1,104 @@
+#!/usr/bin/python3 -I
+"""key-days: how long the signing keys of other people's app sources still last
+(task T1172).
+
+    key-days check FOLDER [DAYS]   every *.flatpakrepo in FOLDER; exit 1 when
+                                   one has no key that lasts DAYS (60) more
+    key-days self-test
+
+The image carries Flathub's key as freedesktop-sdk pins it
+(/usr/share/rouge/flatpak/remotes). Once that key has ended, an account can
+install and update nothing from there, so a build says it in time: take the
+new key (a newer freedesktop-sdk, or Flathub's own file) before the day named.
+Run in the image itself, which has gpg. A key counts when it can sign and is
+neither ended nor revoked; a file with several needs one that lasts.
+"""
+import base64
+import configparser
+import glob
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+DAY = 86400
+
+
+def last_day(colons, now):
+    """When the last usable signing key of `gpg --with-colons` output ends:
+    seconds, infinity for one that never does, None when there is none."""
+    ends = []
+    for line in colons.splitlines():
+        f = line.split(":")
+        # 1 validity (r revoked, e ended, i invalid), 6 end, 11 what it can do;
+        # in lower case it is this key's own ability.
+        if f[0] in ("pub", "sub") and f[1] not in ("r", "e", "i") and "s" in f[11]:
+            end = int(f[6]) if f[6] else float("inf")
+            if end > now:
+                ends.append(end)
+    return max(ends, default=None)
+
+
+def key_of(path):
+    c = configparser.ConfigParser(interpolation=None)
+    c.read(path, encoding="utf-8")
+    return base64.b64decode(c["Flatpak Repo"]["GPGKey"], validate=True)
+
+
+def shown(key):
+    with tempfile.TemporaryDirectory() as home:
+        return subprocess.run(["gpg", "--quiet", "--homedir", home, "--batch", "--show-keys", "--with-colons"],
+                              input=key, stdout=subprocess.PIPE, check=True).stdout.decode()
+
+
+def check(folder, days=60, now=None):
+    now = now or time.time()
+    files = sorted(glob.glob(f"{folder}/*.flatpakrepo"))
+    good = bool(files)
+    if not files:
+        print(f"key-days: no source in {folder}")
+    for path in files:
+        end, name = last_day(shown(key_of(path)), now), os.path.basename(path)
+        if end is None:
+            good = False
+            print(f"key-days: {name}: no key that can still sign")
+        elif end == float("inf"):
+            print(f"key-days: {name}: its key has no end")
+        else:
+            left, day = int((end - now) // DAY), time.strftime("%Y-%m-%d", time.gmtime(end))
+            enough = left >= days
+            good = good and enough
+            print(f"key-days: {name}: its key lasts until {day}, {left} days"
+                  + ("" if enough else f": fewer than {days}; take the new key (task T1172)"))
+    return good
+
+
+def self_test():
+    now = 1_000_000_000
+    line = lambda kind, valid, end, can: f"{kind}:{valid}:4096:1:AAAA:900000000:{end}::-:::{can}:::::::"
+    soon, late = now + 10 * DAY, now + 400 * DAY
+    for title, lines, want in (
+            ("one key", [line("pub", "-", late, "scSC")], late),
+            ("a key with no end", [line("pub", "-", "", "scSC")], float("inf")),
+            ("an ended key", [line("pub", "-", now - DAY, "scSC")], None),
+            ("a revoked key", [line("pub", "r", late, "scSC")], None),
+            ("a key that only certifies, its signing key ends sooner",
+             [line("pub", "-", late, "cSC"), line("sub", "-", soon, "s")], soon),
+            ("an old key beside the new one", [line("pub", "-", soon, "scSC"), line("pub", "-", late, "scSC")], late),
+            ("an encryption key alone", [line("sub", "-", late, "e")], None),
+            ("nothing", [], None)):
+        got = last_day("\n".join(lines), now)
+        print(f"{'ok' if got == want else 'NOT OK'}: {title}")
+        if got != want:
+            return False
+    return True
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a == ["self-test"]:
+        sys.exit(not self_test())
+    if a[:1] == ["check"] and len(a) in (2, 3):
+        sys.exit(not check(a[1], *map(int, a[2:])))
+    sys.exit(__doc__)

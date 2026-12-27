@@ -1,5 +1,8 @@
 # Hyphens: a word longer than its line
 
+**State: partly built** (T958). A line that ends at a soft hyphen draws it. Patterns are open:
+whether we take them, and for which languages, is the owner's (Q153).
+
 Task T958, its first page. A word that is longer than its line is cut between two letters today,
 with no hyphen. In a pane 220 points wide the German title "Keine Wiederherstellungspunkte" ends
 in "…pu" and "nkte"; it should read "Wiederherstellungs-" and "punkte".
@@ -7,8 +10,8 @@ in "…pu" and "nkte"; it should read "Wiederherstellungs-" and "punkte".
 Where a word may be cut depends on its language. This page says which data exists for that, under
 which licenses and of what size, what each way would cost, and what helps without any data.
 
-Status: the first step (section 5) is written, as a patch for the renderer
-(`patches/rune/proposed/soft-hyphen-drawn.patch`); its point 5 is done for balanced text only, since
+The first step (section 5) is a patch for the renderer
+(`patches/rune/soft-hyphen-drawn.patch`), in our pin; its point 5 is done for balanced text only, since
 justified text ends its lines at spaces. Everything about patterns is research: no pattern file was
 downloaded, and names, sizes and licenses were read on the projects' own pages on 2026-12-23. Which
 languages we ship is not decided (Q153), so the eighteen in section 3 are an assumption. Section 1

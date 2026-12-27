@@ -1,6 +1,6 @@
 ---
 id: D89
-title: The desktop will have a built-in agent mode: the desktop steps back and the agent works a window on a canvas of its own
+title: "The desktop will have a built-in agent mode: the desktop steps back and the agent works a window on a canvas of its own"
 status: decided
 date: 2026-12-17
 decided_by: owner

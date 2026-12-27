@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""What an image no longer carries, and what must still be there (task T322).
+
+    image-absent check [ROOT]
+        ROOT (default /) is an image's root, so this runs inside the image.
+        Fails when a removed file is back, when a file that must stay is
+        gone, or when a description is left that names a removed library.
+    image-absent self-test
+        the check against made-up roots: a good one, and each fault.
+
+The removals are integration commands of os/elements/oci/stack.bst, the
+dependency lines of rouge/system.bst, the install commands of
+rouge/bootc.bst and SUPERSEDED in os/files/oci/firmware.py. A removal added
+there gets its line here.
+"""
+import fnmatch
+import os
+import re
+import sys
+import tempfile
+
+GL = "usr/lib/*-linux-gnu/GL"
+NVIDIA = "usr/lib/firmware/nvidia"
+
+# (what, patterns of paths from the root; `*` crosses folders)
+ABSENT = [
+    ("the printer database", ["usr/share/foomatic", "usr/share/foomatic/*"]),
+    ("Mesa's OpenCL and what only it loads", [
+        f"{GL}/default/lib/libRusticlOpenCL.so*", f"{GL}/default/lib/libclang-cpp.so*",
+        f"{GL}/default/lib/libLLVMSPIRVLib.so*", f"{GL}/default/lib/*-linux-gnu/clang",
+        f"{GL}/default/share/clc", f"{GL}/default/lib/OpenCL", f"{GL}/default/OpenCL",
+        f"{GL}/OpenCL/vendors"]),
+    ("Ghostscript's PCL and XPS interpreters", ["usr/bin/gpcl6", "usr/bin/gxps"]),
+    ("podman-remote and xgettext", ["usr/bin/podman-remote", "usr/bin/xgettext"]),
+    ("bootc's tests and reinstaller", ["usr/bin/bootc-integration-tests", "usr/bin/system-reinstall-bootc"]),
+    ("fwupd's test programs", ["usr/libexec/installed-tests", "usr/share/installed-tests",
+                               "usr/share/fwupd/remotes.d/fwupd-tests.conf"]),
+    ("GStreamer's Spotify source", ["usr/lib/*/libgstspotify.so"]),
+    ("Python's -O and -OO bytecode", ["usr/*.opt-1.pyc", "usr/*.opt-2.pyc"]),
+]
+
+# Each pattern must match a file or a link that leads to one.
+PRESENT = [
+    f"{GL}/default/lib/libLLVM.so*", f"{GL}/default/lib/libgallium-*.so",
+    "usr/lib/*-linux-gnu/libOpenCL.so.1", "usr/bin/gs", "usr/lib/cups/daemon/cups-driverd",
+    "usr/lib/cups/filter/gstoraster", "usr/bin/podman", "usr/bin/bootc", "usr/bin/msgfmt",
+    "usr/lib/python3*/__pycache__/os.cpython-*.pyc",
+]
+
+# Files that describe a library or a program to whoever loads it.
+DESCRIPTIONS = re.compile(r"\.(icd|pc|cmake)$|^usr/share/fwupd/remotes\.d/")
+GONE = re.compile(rb"RusticlOpenCL|clang-cpp|LLVMSPIRV|libclc|/installed-tests/|share/foomatic")
+
+
+def walk(root):
+    """Every path under usr and etc, folders included, from the root."""
+    for top in ("usr", "etc"):
+        for d, dirs, files in os.walk(os.path.join(root, top)):
+            for n in dirs + files:
+                yield os.path.relpath(os.path.join(d, n), root)
+
+
+def resolves(root, path):
+    """Whether `path` leads to a file, its links followed inside `root`."""
+    for _ in range(20):
+        full = os.path.join(root, path)
+        if not os.path.islink(full):
+            return os.path.isfile(full)
+        t = os.readlink(full)
+        path = os.path.normpath(t.lstrip("/") if t.startswith("/") else os.path.join(os.path.dirname(path), t))
+    return False
+
+
+def firmware_problems(root, paths):
+    """nouveau's 535 firmware: only where a link leads to it, and 570 for
+    every chip that has a gsp folder."""
+    fw = [p for p in paths if p.startswith(NVIDIA + "/")]
+    wanted = {os.path.relpath(os.path.realpath(os.path.join(root, p)), os.path.realpath(root))
+              for p in fw if os.path.islink(os.path.join(root, p)) and "-535.113.01." not in p}
+    bad = [f"nouveau's older firmware is back: {p}" for p in fw
+           if "-535.113.01." in p and p not in wanted]
+    chips = {os.path.dirname(p) for p in fw if re.search(r"/[a-z]{2}[0-9a-z]+/gsp/[^/]+$", p)}
+    for c in sorted(chips):
+        if not any(resolves(root, p) for p in fw if p.startswith(c + "/gsp-570.144.")):
+            bad.append(f"no 570.144 firmware in {c}")
+    return bad
+
+
+def check(root):
+    paths = sorted(walk(root))
+    bad = []
+    for what, patterns in ABSENT:
+        hits = [p for p in paths for x in patterns if fnmatch.fnmatchcase(p, x)]
+        if hits:
+            bad.append(f"{what}: {len(hits)} back, such as {hits[0]}")
+    for x in PRESENT:
+        if not any(resolves(root, p) for p in paths if fnmatch.fnmatchcase(p, x)):
+            bad.append(f"must be there and is not: {x}")
+    for p in paths:
+        full = os.path.join(root, p)
+        if DESCRIPTIONS.search(p) and not p.startswith("usr/share/licenses/") and resolves(root, p) \
+                and not os.path.islink(full):
+            with open(full, "rb") as f:
+                m = GONE.search(f.read())
+            if m:
+                bad.append(f"{p} names what is not in the image ({m.group().decode()})")
+    return bad + firmware_problems(root, paths)
+
+
+def self_test():
+    a = "usr/lib/x86_64-linux-gnu"
+    good = {
+        f"{a}/GL/default/lib/libLLVM.so.22.1": "", f"{a}/GL/default/lib/libgallium-1.so": "",
+        f"{a}/libOpenCL.so.1": "", "usr/bin/gs": "", "usr/lib/cups/daemon/cups-driverd": "",
+        "usr/lib/cups/filter/gstoraster": "", "usr/bin/podman": "", "usr/bin/bootc": "",
+        "usr/bin/msgfmt": "", "usr/lib/python3.14/__pycache__/os.cpython-314.pyc": "",
+        f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst": "",
+        f"{NVIDIA}/tu102/gsp/bootloader-535.113.01.bin.zst": "",
+        f"{NVIDIA}/tu102/gsp/bootloader-570.144.bin.zst": "->bootloader-535.113.01.bin.zst",
+        f"{NVIDIA}/tu104/gsp": "->../tu102/gsp",
+    }
+
+    def run(files, drop=()):
+        with tempfile.TemporaryDirectory() as t:
+            for p, text in files.items():
+                if p in drop:
+                    continue
+                os.makedirs(os.path.dirname(os.path.join(t, p)), exist_ok=True)
+                if text.startswith("->"):
+                    os.symlink(text[2:], os.path.join(t, p))
+                else:
+                    with open(os.path.join(t, p), "w") as f:
+                        f.write(text)
+            return check(t)
+
+    cases = [("a good root", run(good), None)]
+    for what, patterns in ABSENT:
+        for x in patterns:
+            p = x.replace("*-linux-gnu", "x86_64-linux-gnu").replace("usr/lib/*/", f"{a}/").replace("*", "x")
+            cases.append((f"back: {p}", run({**good, p: ""}), what))
+    for p in good:
+        if "535" not in p and "570.144.bin" not in p and "tu104" not in p:
+            cases.append((f"gone: {p}", run(good, drop=(p,)), "must be there"))
+    cases += [
+        ("an older firmware file no link needs",
+         run({**good, f"{NVIDIA}/tu102/gsp/gsp-535.113.01.bin.zst": ""}), "older firmware"),
+        ("a chip without the newer firmware",
+         run(good, drop=(f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst",)), "no 570.144"),
+        ("an .icd naming a removed library",
+         run({**good, "etc/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n"}), "names what is not"),
+    ]
+    failed = 0
+    for name, bad, expect in cases:
+        ok = not bad if expect is None else any(expect in b for b in bad)
+        if not ok:
+            failed += 1
+            print(f"self-test FAILED: {name}: {bad}")
+    print(f"image-absent self-test: {len(cases) - failed} of {len(cases)} cases pass")
+    return 1 if failed else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        return self_test()
+    if args[:1] != ["check"] or len(args) > 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    bad = check(args[1] if len(args) == 2 else "/")
+    for b in bad:
+        print(b)
+    print(f"image-absent: {len(ABSENT)} removals checked, {len(bad)} problems")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

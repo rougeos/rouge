@@ -64,6 +64,7 @@ need ZRAM_BACKEND_ZSTD      y   we set zstd on zram0; without it the write of co
 want ZSWAP                  y   we turn it off when zram is used (the write is skipped if absent)
 
 # Security and measured start-up.
+need SECURITY_YAMA          y   only a parent may attach to a running program (os/files/hardening); yama must be in CONFIG_LSM
 want SECURITY_LOCKDOWN_LSM  y   lockdown=integrity on our command line (dropped for a foreign kernel)
 want MODULE_SIG             y   module.sig_enforce=1 on our command line (dropped for a foreign kernel)
 want TCG_TPM                y   the machine area is sealed to the TPM; without one it is not opened (a Mac has none)
@@ -74,6 +75,9 @@ want PSTORE                 y   crash logs
 
 # Apps, containers, devices.
 need FUSE_FS                ym  Flatpak's document portal, podman's fuse-overlayfs fallback
+need USB_UAS                ym  USB drives use the fast protocol (UAS); as a module it must be in the initramfs for a root on such a drive
+need TIGON3                 ym  wired network: Broadcom's common chips
+need AQTION                 ym  wired network: Aquantia's (Marvell's) 10 Gb chips
 want TUN                    ym  rootless podman networking (pasta)
 want NETFILTER              y   podman networks
 want NF_TABLES              ym  podman's default network (netavark writes nftables rules)

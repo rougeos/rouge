@@ -1349,6 +1349,16 @@ def _probe_smc(env: ProbeEnv) -> ProbeOutcome:
 
 def _probe_power_profiles(env: ProbeEnv) -> ProbeOutcome:
     plat = env.read_text("/sys/firmware/acpi/platform_profile")
+    if not plat:
+        for p in sorted(env.glob("/sys/class/platform-profile/platform-profile-*/profile")):
+            val = _read_path_text(p)
+            if val:
+                plat = val
+                break
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-power-modes.service"])
+    if rc_svc == 0 and out_svc.strip() == "active":
+        suffix = f", platform_profile={plat}" if plat else ""
+        return ProbeOutcome("pass", f"rouge-power-modes=active{suffix}")
     if plat:
         return ProbeOutcome("pass", f"platform_profile={plat}")
     rc, out, _ = env.run_cmd(["powerprofilesctl", "get"])
@@ -1968,15 +1978,18 @@ def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
     has_iio = bool(iio_names)
 
     active_svc: str | None = None
-    for cmd, label in (
-        (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
-        (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
-        (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
-    ):
-        rc, out, _ = env.run_cmd(cmd)
-        if rc == 0 and out.strip() == "active":
-            active_svc = label
-            break
+    if env.glob("/run/user/*/rouge-power/power"):
+        active_svc = "rouge-power"
+    if active_svc is None:
+        for cmd, label in (
+            (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
+            (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
+            (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
+        ):
+            rc, out, _ = env.run_cmd(cmd)
+            if rc == 0 and out.strip() == "active":
+                active_svc = label
+                break
 
     if active_svc and als_reading is not None and has_kbd_bl:
         dev_name, ch_name, val = als_reading
@@ -2010,7 +2023,20 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
         + env.glob("/usr/share/rouge-audio-dsp/profiles/*.toml")
     )
     for prof in dsp_profiles:
-        text = (_read_path_text(prof) or "").lower()
+        raw = _read_path_text(prof) or ""
+        if prof.suffix == ".json":
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                dsp_block = parsed.get("dsp")
+                if isinstance(dsp_block, dict) and any(
+                    dsp_block.get(k) for k in ("excursion_hp_hz", "eq", "envelope")
+                ):
+                    tuning_evidence = f"profile={prof.name}"
+                    break
+        text = raw.lower()
         if any(tok in text for tok in tuning_tokens):
             tuning_evidence = f"profile={prof.name}"
             break
@@ -2059,7 +2085,15 @@ def _probe_webcam_pipeline(env: ProbeEnv) -> ProbeOutcome:
     if rc_pw == 0 and any(tok in out_pw.lower() for tok in ("rouge-camera", "libcamera")):
         return ProbeOutcome("pass", f"{isp[0]} ({isp[1]}), PipeWire/libcamera pipeline node active")
 
-    return ProbeOutcome("partial", f"{isp[0]} ({isp[1]}) present without active rouge-camera-pipeline")
+    rc_isp, out_isp, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-fwextract-isp.service"])
+    isp_dats = env.glob("/run/rouge-apple-firmware/firmware/apple/isp_*.dat")
+    if rc_isp == 0 and out_isp.strip() == "active" and isp_dats:
+        return ProbeOutcome(
+            "pass",
+            f"{isp[0]} ({isp[1]}), rouge-apple-fwextract-isp active with {len(isp_dats)} ISP tuning file(s) staged",
+        )
+
+    return ProbeOutcome("partial", f"{isp[0]} ({isp[1]}) present without active denoised ISP tuning or camera pipeline")
 
 
 def _probe_haptics_palm(env: ProbeEnv) -> ProbeOutcome:

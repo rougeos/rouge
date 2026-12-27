@@ -2,12 +2,12 @@
 id: T555
 title: Desktop: the bar's overlay and now playing as a real shell piece
 status: in-progress
-owner: overlays agent
+owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T16:18Z
+updated: 2026-12-26T15:55Z
 waiting: the owner
-preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
+preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
 
 ## Goal
@@ -61,6 +61,20 @@ What is not known yet and comes first, as a short written design: where each val
   - "Menu bar: the volume in the panel's place" shows the moments side by side.
   - Not checked: the click and the drag with a real pointer, since I may not move one on this Mac. The motion I followed off-screen, frame by frame, both ways.
   - Your turn: with the pointer on the song, is the panel turning into the volume and back right, and does the progress bar feel right under the pointer?
+- 2026-12-24T00:40Z owner: Ok yeah that's great. Can I also the version with the notch?
+- 2026-12-24T00:40Z agent, state: seen
+- 2026-12-24T00:44Z agent, state: working on it: the same bar with the notch, in the same entry behind a switch
+- 2026-12-24T00:57Z agent, iteration 4: with the notch: the same bar around a camera housing, in the same entry, behind the Bar switch
+  - what differs: the artwork is left of the housing with no title, and a new song's title drops out under it for 3 seconds (press Next song); the right side is empty until the live level comes
+  - try: rest on the artwork, then Volume up or Caps Lock while the panel is out; Plain is iteration 3, unchanged
+  - your turn: yes, or what to change
+- 2026-12-26T11:06Z owner: - Let's align the height of the menu bar exactly to the notch height. Not sure we need to waste extra pixels under it.
+  - Let's add a non-animated visualizer so that I can see what it will look like with it added. Also: how are we doing on the work to get the live visualizer working?
+- 2026-12-26T11:16Z agent: How the live visualizer is doing: it had not been started. The song itself, the volume, Caps Lock and the brightness came first. It has its own task now, T1614, and an agent starts on it today. The still version you asked for comes in this thread, with the menu bar exactly as tall as the camera housing.
+- 2026-12-26T13:01Z agent: The next iteration is on its way: the bar exactly as tall as the camera housing, and a still visualizer to look at in both bars. It comes later than I said: the agent that had this work had ended and I did not notice. A new one has it now.
+- 2026-12-26T13:06Z agent, iteration 5: The bar around the camera is now exactly as tall as the camera housing, with nothing under it. There is a still visualizer in both bars: the Visualizer switch shows it quiet, middle and loud, and the Bar switch goes between the two bars. When the music is paused it rests as four small dots.
+  - Close the preview and open it again if it is already open, then look at both bars.
+  - your turn: Is the height right, and do the bars belong there?
 
 ## Done when
 
@@ -316,3 +330,19 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-23T14:52Z On it again after the restart. Iteration 3 waits for the owner's word, which is for the morning; the thread is watched.
 - 2026-12-23T16:18Z For the landing: main has a check since 46d500b7d (T291) that a class or a prop with a curve or a time of its own fails, unless its file is in the check's list with the reason. Five of the now-playing files have such ones.
   - At the next merge of main each is replaced by the standard set where that does it, or gets its row. The branch is not touched before the owner's answer on iteration 3, so that what they open is what was posted.
+- 2026-12-24T00:47Z The owner on iteration 3, in the thread (2026-12-24, 00:40Z): "Ok yeah that's great. Can I also the version with the notch?"
+  - Read with the coordinator as: iteration 3 is right, and the same is to be seen on a bar with a camera housing.
+  - Plan of iteration 4: the same entry gets a switch between the plain bar and the one with a housing; the item, the panel, the change in its place and the way back are the same code, given the bar's height and the housing's width.
+- 2026-12-24T00:52Z Iteration 4 is drawn (efe51a874 on kit/t555-now-playing, pushed, no run): the bar around a camera housing, in "Menu bar: try now playing" behind a switch.
+  - On the housing: the bar is as tall as it (made-up sizes, those of T606), the artwork stands before it with no title, a new song's title shows under it for 3 s, and the place after it is empty until the live level (step 4).
+  - The panel, the volume and Caps Lock in its place and the way back are the same code as the plain bar's, given the bar's height and the housing's width.
+  - Checked: types; the moves sampled off-screen; the group's nine other entries byte for byte as before, light and dark.
+  - Not seen: the pointer's own hover, and nothing on Linux.
+  - The pictures are with the coordinator; the post waits for a yes.
+- 2026-12-24T00:57Z Iteration 4 posted, on the coordinator's yes to its pictures. It waits for the owner.
+- 2026-12-26T13:01Z assigned: t555-bar-housing
+- 2026-12-26T13:01Z started
+- 2026-12-26T13:01Z Iteration 5 taken over by t555-bar-housing: bar exactly as tall as the camera housing, a still visualizer, a Visualizer switch in the try entry.
+- 2026-12-26T13:05Z Iteration 5 on kit/t555-now-playing (main merged in): the housing bar is 34 pt like the housing (was 36); still level bars (white, 4 bars) after the title or after the housing; Visualizer Off/Quiet/Middle/Loud in the try entry. Type check clean; looked at off-screen pictures. No checks or workflow run (design round).
+- 2026-12-26T13:06Z preview: canvas kit/t555-now-playing: Menu bar: try now playing
+- 2026-12-26T15:55Z From the Mac coordinator: the base already tells the housing's exact height on the laptop, in whole panel pixels, in a file that every program can read, and nothing where there is no housing (T598). So the bar can take its height from the machine once the owner has settled this round.

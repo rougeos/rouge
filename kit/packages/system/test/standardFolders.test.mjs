@@ -1,8 +1,8 @@
 // The person's Documents, Downloads and Projects (src/standardFolders.ts), over accounts made for
 // the test: what each line of user-dirs.dirs gives, what is none, and each change followed while
 // watched.
-// Linux only, as the names that are not UTF-8 and the watches are its own. Run with Node's type
-// stripping.
+// Made for Linux, whose names that are not UTF-8 and count of watches it asks for; macOS's watches
+// are stood in for at the end. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -304,4 +304,156 @@ test("the last watch's end closes every watch, and what is read again starts unk
   await sleep(300);
   assert.deepEqual(late, []);
   assert.equal(watched(), 0);
+});
+
+// macOS's watches, stood in for, so that these run on Linux too and lose a change each time and not
+// by luck: a watch here tells only what a case tells it, as the system's tells nothing of a change it
+// still held when a watch was made or ended.
+
+/** This process is `platform`, and each watch a stand-in. `begins` runs as each watch is made, and
+ *  may throw as fs.watch does. */
+function standIn(t, platform, { begins = () => {} } = {}) {
+  const fs = process.getBuiltinModule("node:fs");
+  const real = { watch: fs.watch, platform: Object.getOwnPropertyDescriptor(process, "platform") };
+  t.after(() => {
+    fs.watch = real.watch;
+    Object.defineProperty(process, "platform", real.platform);
+  });
+  Object.defineProperty(process, "platform", { ...real.platform, value: platform });
+  const count = counting(t);
+  const made = [];
+  const log = [];
+  // Over counting()'s, which puts the real one back.
+  const files = process.getBuiltinModule("node:fs/promises");
+  const { open } = files;
+  files.open = (...given) => (log.push("read"), open(...given));
+  fs.watch = (path, options, listener) => {
+    const directory = path.toString();
+    begins(directory);
+    const watcher = {
+      directory,
+      isOpen: true,
+      on: (name, handler) => name === "error" && (watcher.fail = handler),
+      tell: (name) => listener("rename", name),
+      close: () => {
+        if (watcher.isOpen) log.push(`end ${directory}`);
+        watcher.isOpen = false;
+      },
+    };
+    made.push(watcher);
+    return watcher;
+  };
+  const of = (directory) => made.filter((w) => w.directory === directory);
+  return { count, made, log, of, open: () => made.filter((w) => w.isOpen) };
+}
+
+/** Longer than the source's two pauses together. */
+const rest = () => sleep(600);
+
+test("macOS: a change to what was read, made while a later folder's watch begins, is followed", async (t) => {
+  const it = account({ file: lines("$HOME/user/A", undefined), make: ["A", "B"] });
+  let isChanged = false;
+  standIn(t, "darwin", { begins: (directory) => {
+    // Home's is the last watch of a read: the file has been read by now.
+    if (directory !== it.home || isChanged) return;
+    isChanged = true;
+    writeFileSync(it.file, lines("$HOME/user/B", undefined));
+  } });
+  const { seen } = await watching(t);
+  await becomes(seen, { documents: "B" }, "the change nobody told of");
+});
+
+test("macOS: a change right after the first value is followed; one more read, no watch made or ended by it, then none", async (t) => {
+  const it = account({ file: lines("$HOME/user/A", undefined), make: ["A"] });
+  const stand = standIn(t, "darwin");
+  const { seen } = await watching(t);
+  const watches = stand.made.length;
+  rmSync(join(it.home, "A"), { recursive: true });
+  await becomes(seen, {}, "the folder removed, told by nobody");
+  await rest();
+  assert.equal(stand.count.reads, 2);
+  assert.equal(stand.made.length, watches, "the watches are kept");
+  assert.equal(stand.open().length, watches);
+  assert.equal(timers(), 0);
+});
+
+test("macOS: a change told during the pause asks for no read of its own", async (t) => {
+  const it = account({ file: lines("$HOME/user/A", undefined), make: ["A"] });
+  const stand = standIn(t, "darwin");
+  await watching(t);
+  stand.of(it.home)[0].tell("A");
+  await rest();
+  assert.equal(stand.count.reads, 2);
+});
+
+test("macOS: a watch ended for a folder no longer on the way is followed by one more read, after it", async (t) => {
+  const it = account({ file: lines("$HOME/user/Work/In", undefined), make: ["Work/In", "B"] });
+  const stand = standIn(t, "darwin");
+  const { seen } = await watching(t);
+  await rest();
+  stand.log.length = 0;
+  const reads = stand.count.reads;
+  writeFileSync(it.file, lines("$HOME/user/B", undefined));
+  stand.of(it.settings)[0].tell("user-dirs.dirs");
+  await becomes(seen, { documents: "B" }, "the file written");
+  await rest();
+  assert.equal(stand.count.reads, reads + 2);
+  assert.deepEqual(stand.log, ["read", `end ${join(it.home, "Work")}`, "read"]);
+});
+
+test("macOS: a folder that may not be watched counts as no watch made: two reads and no more", async (t) => {
+  const it = account({ file: lines("$HOME/user/A", undefined), make: ["A"] });
+  let tries = 0;
+  const stand = standIn(t, "darwin", { begins: (directory) => {
+    if (directory !== it.home) return;
+    tries++;
+    throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+  } });
+  await watching(t);
+  await rest();
+  assert.equal(stand.count.reads, 2);
+  assert.equal(tries, 2, "tried again by the second read, which made nothing");
+});
+
+test("macOS: a watch that failed is made again by the next read, once", async (t) => {
+  const it = account({ file: lines("$HOME/user/A", undefined), make: ["A"] });
+  const stand = standIn(t, "darwin");
+  await watching(t);
+  await rest();
+  const reads = stand.count.reads;
+  stand.of(it.home)[0].fail(new Error("the watch failed"));
+  await rest();
+  assert.equal(stand.count.reads, reads, "a failure asks for no read");
+  stand.of(it.settings)[0].tell("user-dirs.dirs");
+  await rest();
+  assert.equal(stand.count.reads, reads + 2);
+  assert.equal(stand.of(it.home).length, 2);
+});
+
+test("macOS: a file on the way is not watched, and the folder put in its place is", async (t) => {
+  const it = account({ file: lines("$HOME/user/note/In", undefined), make: [] });
+  writeFileSync(join(it.home, "note"), "");
+  const stand = standIn(t, "darwin");
+  const { seen } = await watching(t);
+  await rest();
+  assert.deepEqual(stand.of(join(it.home, "note")), []);
+  rmSync(join(it.home, "note"));
+  mkdirSync(join(it.home, "note/In"), { recursive: true });
+  stand.of(it.home)[0].tell("note");
+  await becomes(seen, { documents: "note/In" }, "the folder in the file's place");
+  assert.equal(stand.of(join(it.home, "note")).length, 1);
+});
+
+test("Linux: one read, watched anew at each change, and no read that nothing asked for", async (t) => {
+  const it = account({ file: lines("$HOME/user/A", undefined), make: ["A"] });
+  const stand = standIn(t, "linux");
+  await watching(t);
+  await rest();
+  assert.equal(stand.count.reads, 1);
+  const watches = stand.made.length;
+  stand.of(it.home)[0].tell("A");
+  await rest();
+  assert.equal(stand.count.reads, 2);
+  assert.equal(stand.made.length, 2 * watches);
+  assert.equal(stand.open().length, watches);
 });

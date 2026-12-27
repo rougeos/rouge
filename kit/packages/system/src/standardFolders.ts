@@ -16,6 +16,13 @@
 // - Changes are read again after 100 ms, the last of a burst included: at most ten reads a second,
 //   and none while nothing changes.
 //
+// On macOS all of a process's folder watches share one stream of the system's, which each watch made
+// or ended replaces; a change the old one had held (up to 50 ms) is told to nobody, and measured, 59
+// of 60 such were lost. So a watch is kept from read to read, and a read that made or ended one is
+// followed by one more, 200 ms later: the system gives no word when a watch counts, and it is that
+// second look, not the wait, that makes it right. A watch another part of the process makes or ends
+// within 50 ms of a change can still lose it here.
+//
 // A path on disk is bytes, not text. Inside this file one is held as latin1, a character a byte,
 // so that nothing is lost and it can be cut and compared as text.
 import type { FSWatcher } from "node:fs";
@@ -39,6 +46,16 @@ const MAX_FILE = 64 * 1024;
 const MAX_PATH = 4096;
 const MAX_LINKS = 40;
 const PAUSE_MS = 100;
+/** macOS: how long after a read that made or ended a watch the next one comes. */
+const AGAIN_MS = 200;
+
+interface Watched {
+  readonly watcher: FSWatcher;
+  /** The names looked at in this directory by the latest read. */
+  names: Set<string>;
+  /** It failed and was closed: the next read makes another. */
+  isEnded: boolean;
+}
 
 const bytesOf = (path: string) => Buffer.from(path, "latin1");
 const heldAs = (text: string) => Buffer.from(text).toString("latin1");
@@ -64,7 +81,11 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
   const { homedir } = process.getBuiltinModule("node:os");
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
 
-  let watchers: FSWatcher[] = [];
+  /** macOS: watches are kept (see the head of this file). The stream there is by path, so a kept
+   *  one still covers a folder replaced by another of its name. */
+  const isKept = process.platform === "darwin";
+  /** By directory. */
+  let watched = new Map<string, Watched>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isReading = false;
   /** A change came during the read: what it read may be old. */
@@ -82,23 +103,32 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
     timer = undefined;
     isReading = true;
     isDirty = false;
-    // The names looked at in each directory. A directory may have been replaced by another of its
-    // name since the last read, so each read watches anew, and the old watches end after it.
-    const looked = new Map<string, Set<string>>();
-    const before = watchers;
-    watchers = [];
+    // A directory may have been replaced by another of its name since the last read, so each read
+    // watches anew, and the old watches end after it. A kept watch moves over instead.
+    const before = watched;
+    watched = new Map();
+    let hasNewWatch = false;
     const observe = (directory: string, name: string) => {
-      const names = looked.get(directory);
-      if (names !== undefined) return void names.add(name);
-      const mine = new Set([name]);
-      looked.set(directory, mine);
+      const mine = watched.get(directory);
+      if (mine !== undefined) return void mine.names.add(name);
       if (isOver) return;
+      const kept = isKept ? before.get(directory) : undefined;
+      if (kept !== undefined && !kept.isEnded) {
+        before.delete(directory);
+        kept.names = new Set([name]);
+        return void watched.set(directory, kept);
+      }
       try {
         const watcher = watch(bytesOf(directory), { persistent: false, encoding: "latin1" }, (_, changed) => {
-          if (changed === null || mine.has(changed)) onChange();
+          if (changed === null || entry.names.has(changed)) onChange();
         });
-        watcher.on("error", () => watcher.close());
-        watchers.push(watcher);
+        const entry: Watched = { watcher, names: new Set([name]), isEnded: false };
+        watcher.on("error", () => {
+          entry.isEnded = true;
+          watcher.close();
+        });
+        watched.set(directory, entry);
+        hasNewWatch = true;
       } catch {
         // No right to read it, or no watch left: what is there now is still read.
       }
@@ -110,18 +140,26 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       const real: string[] = [];
       const names = path.split("/").reverse();
       let links = 0;
+      // Only a folder is watched: a watch on a file, kept, would stay on it after it is replaced.
+      let isFolder = true;
       while (names.length > 0) {
         const name = names.pop()!;
         if (name === "" || name === ".") continue;
         if (name === "..") {
+          isFolder = true;
           real.pop();
           continue;
         }
+        if (!isFolder) throw new Error("not a folder");
         const directory = `/${real.join("/")}`;
         observe(directory, name);
         real.push(name);
         const at = bytesOf(`/${real.join("/")}`);
-        if (!(await lstat(at)).isSymbolicLink()) continue;
+        const found = await lstat(at);
+        if (!found.isSymbolicLink()) {
+          isFolder = found.isDirectory();
+          continue;
+        }
         if (++links > MAX_LINKS) throw new Error("too many links");
         const target = await readlink(at, "latin1");
         real.pop();
@@ -176,11 +214,20 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       // No file, or none that can be read, or no Home: no folder is set.
     }
 
-    for (const watcher of before) watcher.close();
+    // What is left is not looked at any more (all of them, where none is kept).
+    let hasEndedWatch = false;
+    for (const { watcher, isEnded } of before.values()) {
+      if (!isEnded) hasEndedWatch = true;
+      watcher.close();
+    }
     isReading = false;
     if (isOver) {
-      for (const watcher of watchers) watcher.close();
+      for (const { watcher } of watched.values()) watcher.close();
       return;
+    }
+    if (isKept && (hasNewWatch || hasEndedWatch)) {
+      // Also the read of any change told meanwhile: onChange sets no second timer.
+      timer = setTimeout(read, AGAIN_MS);
     }
     if (isDirty) onChange();
     const now = JSON.stringify([documents, downloads, projects]);
@@ -198,6 +245,6 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
   return () => {
     isOver = true;
     clearTimeout(timer);
-    for (const watcher of watchers) watcher.close();
+    for (const { watcher } of watched.values()) watcher.close();
   };
 }

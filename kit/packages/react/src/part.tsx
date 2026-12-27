@@ -7,7 +7,8 @@
 // - After the next ones it is away for 1, 2, then 4 s. A surface that reserves space stays
 //   meanwhile, with nothing in it: the windows do not move.
 // - At the fifth within a minute it is left out, its space given back, until the program starts
-//   again.
+//   again, or until `comesBackOn` asks for it: a part that the person asks for by a key (the
+//   launcher, T972) is tried once more at each such key.
 //
 // Each failure is one line in the log. An error in a timer or a promise belongs to no part: in a
 // program that has parts it is logged, and everything goes on (errors.ts).
@@ -36,6 +37,9 @@ export interface PartProps {
   /** What the part is (`menu-bar`), unique in the program: its name in the log. */
   readonly name: string;
   readonly children: ReactNode;
+  /** Called as the program starts with the way to have the part back: called while the part is away
+   *  or left out, that mounts it at once. Returns the way to stop. */
+  readonly comesBackOn?: (comeBack: () => void) => () => void;
 }
 
 interface PartState {
@@ -58,6 +62,7 @@ export class Part extends Component<PartProps, PartState> {
   private failures: readonly number[] = [];
   private failedAttempt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private stopListening: (() => void) | undefined;
 
   static getDerivedStateFromError(): Partial<PartState> {
     return { status: "away" };
@@ -71,6 +76,9 @@ export class Part extends Component<PartProps, PartState> {
 
   componentDidMount() {
     goOnAfterErrors();
+    this.stopListening = this.props.comesBackOn?.(() => {
+      if (this.state.status !== "mounted") this.mountAgain();
+    });
   }
 
   componentDidUpdate(_props: PartProps, before: PartState) {
@@ -98,10 +106,12 @@ export class Part extends Component<PartProps, PartState> {
   }
 
   componentWillUnmount() {
+    this.stopListening?.();
     clearTimeout(this.timer);
   }
 
   private mountAgain = () => {
+    clearTimeout(this.timer);
     this.setState(state => ({ status: "mounted", attempt: state.attempt + 1 }));
   };
 

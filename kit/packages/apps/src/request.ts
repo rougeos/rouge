@@ -1,4 +1,5 @@
 import { loadHost, type AppsAnswer, type NativeHost, type NativeOpenRequest } from "@rouge-kit/react/platform";
+import type { Press } from "./takePress.ts";
 
 export interface OpenOptions {
   /** Gives the request up, for a caller that stops waiting. The promise settles at once: a file is
@@ -6,6 +7,9 @@ export interface OpenOptions {
    *  or not having it. One that was answered already keeps its answer. An app that was being started is
    *  answered in the same way: `canceled` if it had not been asked to start. */
   readonly signal?: AbortSignal;
+  /** The press to open with, taken earlier with `takePress`. Without it, the one the app is answering
+   *  at this call. */
+  readonly press?: Press;
 }
 
 /** One request to the native module, for `count` answers. `send` gives none where the module does not
@@ -22,6 +26,13 @@ export async function ask(
   }
   const host = loadHost();
   const request = host.OpenRequest && new host.OpenRequest(count);
+  const press = options?.press;
+  if (press) {
+    if (!request?.press) {
+      throw new Error("the native module is older than @rouge-kit/apps; build it again");
+    }
+    request.press(press);
+  }
   const asked = request && send(host, request);
   if (!asked) {
     throw new Error("the native module is older than @rouge-kit/apps; build it again");

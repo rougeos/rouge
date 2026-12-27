@@ -24,6 +24,7 @@ test("running apps keep their own readings through late labels, exit and restart
     stdin: {
       contents: `
         export { apps, current } from "@rouge-kit/system";
+        export { observeRunningApps } from "../../kit/packages/system/src/runningApps.ts";
         export { appWindow } from "@rouge-kit/icons";
         export { useRunningApps } from "./src/useRunningApps.ts";
       `,
@@ -36,18 +37,17 @@ test("running apps keep their own readings through late labels, exit and restart
     external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   });
-  const { apps, current, appWindow, useRunningApps } = await import(pathToFileURL(bundle).href);
+  const { apps, current, appWindow, observeRunningApps, useRunningApps } = await import(pathToFileURL(bundle).href);
 
   // Deliver each reading in order, even if the worker already has the next
   // one. In particular a new baseline and an idle interval must stay distinct.
   const slice = join(folder, "app.slice");
   const pending = [];
-  const observe = apps.running.observe;
   let starts = 0;
   let stops = 0;
   t.mock.method(apps.running, "observe", (read, unavailable) => {
     starts++;
-    const stop = observe(rows => pending.push(() => read(rows)), () => pending.push(unavailable), slice, 40);
+    const stop = observeRunningApps(rows => pending.push(() => read(rows)), () => pending.push(unavailable), slice, 40);
     return () => { stops++; stop(); };
   });
 

@@ -5,11 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:14Z
-blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
+updated: 2026-12-26T17:57Z
 waiting: the owner
 parent: T651
-preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
 ---
 
 ## Goal
@@ -37,6 +36,11 @@ A person should be able to attach a picture in another app, try several pictures
   - Save in Nested Folders and Save a Long Name show how the destination wraps. The Byte and Literal examples use two different folders whose names used to look identical.
   - The pictures and Mail draft are samples. No real files change. I checked the layouts offscreen. First launch may take a little longer for workspace setup.
   - Is it clear which file you’re looking at and exactly where the new one will go?
+- 2026-12-26T10:35Z owner: I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.
+- 2026-12-26T12:02Z agent, state: I’ll compare a simpler Save dialog and a right-side name panel with the bottom field. The folder needs to be recognizable without the full path taking over the dialog.
+- 2026-12-26T14:03Z agent, iteration 5: Compare Save in Downloads with Save Below the List. Both start on the same picture, with Cover.svg in Save As. I prefer the right panel because the filename and folder stay together while you browse, though less of the list fits.
+  - Simple Save and Simple Attach open small. Browse expands them. Where shows the folder and adds its parent for nested folders. Use the info button for the full path.
+  - These are sample files. Which layout should we keep for the expanded dialog, and would you start compact?
 
 ## Done when
 
@@ -190,3 +194,29 @@ A person should be able to attach a picture in another app, try several pictures
   - T1087 covers another dialog on the same folder whose draft could stop working after the refresh. The layout is still under review.
 - 2026-12-23T23:07Z T1095 found that selecting one file to inspect it removed the rest of the attachments. In T1098 Quick Look will have a temporary target within the selection. Keep the choice of keys and visible behavior in this design round.
 - 2026-12-23T23:14Z T1098 can inspect one selected attachment with the stable dialog, the full folder snapshot and the selected name. Clear that temporary choice on dismissal, loss or request change. Save and the original ordered attachment selection stay intact.
+- 2026-12-24T01:51Z T1161 compared the request adapter with the combined chooser hook. A caller can end a request and reuse the ID before a redraw. Key the mounted chooser by the live dialog instance, and the Quick Look reader by item.id. All seven cases passed in each arm64 Linux replay. Actual desktop focus remains separate.
+- 2026-12-24T02:20Z T1174 showed that a moved picture’s name can return with different contents. The Open controller required a fresh selection. Dismiss Quick Look on confirmed loss of the selected item when connecting the window. Keep a separate Save draft and current selection intact.
+- 2026-12-24T02:34Z T1180. Keep the current Escape behavior in this inline design. Both footers turn off the Cancel shortcut while Quick Look is visible.
+  - For the live chooser use the shared panel outside Preview and one parented Window per request. The first Escape dismisses Quick Look through Kit. A later Escape can cancel the request. Avoid a second handler that could close both at once.
+- 2026-12-24T03:21Z For T949 use a fresh Window key for every dialog instance and pass onShown to its presented callback. T948 reproduced a stale frame marking a reused ID visible. Check mayConfirm synchronously in the original handler, including for Replace. Cancel and Escape remain immediate. The new Kit signal measures the window, not a second inline question.
+- 2026-12-24T04:01Z In T1209 a concurrent Save dialog could be inferred as the target for a refused folder visit. Each Open needs its own explicit browser or refusal. Check the desktop fallback at 500 ms separately because a later refusal cannot undo it.
+- 2026-12-24T11:13Z T1412 reproduced New Folder selecting a different Album after another window moved its parent and a new folder took the same name. T1414 will check the identity of the folder that was created before selecting it. The normal Open, Save and Replace trials did not submit the stale choice.
+- 2026-12-24T11:23Z T1414 at 00bf00a32 keeps the draft and avoids selecting an unrelated folder after New Folder. The Linux arm64 controller trial fixed all three replacements without changing any of the other 51 cases. Native chooser use remains unchecked.
+- 2026-12-24T12:28Z T1440 connected the real Files handler to Kit’s native transport on a private Linux test bus with a test caller. Both orders of Open and Save preserved the surviving request after Close. The same ID received a new window key.
+  - Preparing remained distinct from waiting for a person. No window appeared or access changed. The visible dialog still awaits the current design review.
+- 2026-12-26T13:49Z started: Reviewing the generated folder examples, including lookalike and mixed-script names.
+- 2026-12-26T13:49Z unblocked: Comparing a right panel, a more compact field below the list and a simple dialog in response to the owner’s review.
+- 2026-12-26T13:51Z The prior preview contains ten local design files and two local Kit overlays. I copied the examples to a separate design branch on the signed T650 panel. The earlier worktree stays intact.
+  - I’ll compare the right panel, simpler bottom row and compact Save and Attach. The ordinary destination will show the folder, with the full path on request. Nested examples keep parent context for names that look alike.
+- 2026-12-26T13:56Z The first drawing showed that combining parent and folder in one pop-up cut off the folder name in Mixed Scripts. Where now shows the folder itself and a separate parent line appears only for nested destinations. The information button opens the complete path, including the draft name.
+- 2026-12-26T13:58Z The compact Save and Attach samples now sit in the center. Both layout comparisons start with the same picture selected and Quick Look closed. Save with Quick Look shows the independent draft and preview together. A separate drawing with a popover initially open could not load the canvas entry. I’m checking its drawing in preview mode while keeping the live control unchanged.
+- 2026-12-26T14:01Z The local design on kit/t659-save-layout at d62f9134b is ready for review. It keeps the original eight entries and adds Save Below the List, Simple Save, Simple Attach and Save with Quick Look.
+  - The two comparisons start on 01 Dawn.svg with Cover.svg in Save As and no open preview. Both compact dialogs can expand. The nested parent and full path use the same escaped labels as before.
+  - Scoped types passed. All 12 samples drew in light and dark at regular and narrow widths. Four private drawings use Kit Preview for the path, long name, Replace and invalid input. No live keys, portal, real changes or verification suite. The current preview is unchanged.
+- 2026-12-26T14:03Z Owner on 26 December 2026
+  - “I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.”
+- 2026-12-26T14:03Z Reviewed the signed design and the drawings for both layouts, the two compact dialogs, the nested folder, Quick Look, full path and Replace. The side panel leaves a single Name column in the narrow list. Full path and Replace were drawn from preset states. The examples use generated files.
+- 2026-12-26T14:03Z preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+- 2026-12-26T16:05Z Agreed on Kit T1718 for editable Open requests. Only a request offering a choice shows it. Files checks whether the whole current selection is writable for display. The service checks the grant. A refused folder leaves the dialog open for another selection.
+  - Advertise the choice only when the dialog can both draw it and return the answer. The current design review remains open.
+- 2026-12-26T17:57Z A same-name replacement can outlive the earlier reading in Open (T1741). Keep the original selection evidence until confirmation. Check the whole selection again and leave the access decision to the portal. T1746 covers Linux.

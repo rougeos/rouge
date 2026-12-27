@@ -268,7 +268,7 @@ def judge(a, hand, path):
 
 def ours(work, path, surfaces):
     """The app under our compositor."""
-    from painter import COMPOSITOR, ask
+    from compositor import COMPOSITOR, ask
 
     rt = os.path.join(work, path)
     os.mkdir(rt, 0o700)
@@ -327,7 +327,7 @@ def main():
         if IS_MAC:
             on_mac(work)
         else:
-            from painter import COMPOSITOR
+            from compositor import COMPOSITOR
             if os.access(COMPOSITOR, os.X_OK):
                 ours(work, "window", False)
                 ours(work, "surface", True)

@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D405, D413]
 refines: []
 specs:
   - specs/32-guarantees-base-system.md
@@ -49,6 +49,8 @@ The owner chose the first and gave no reason beyond the choice and the condition
 - The weight moves to the owner's condition: what is allowed to run outside a sandbox at all.
 
 ## The condition, not designed
+
+Since 2026-12-23 the condition is a decision of its own: only the system's own programs run outside a sandbox ([D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md)). What follows is what was known before it.
 
 The orchestrator's observations, none decided (Q170, board task T276).
 

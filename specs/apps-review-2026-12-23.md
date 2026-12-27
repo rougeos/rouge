@@ -30,6 +30,10 @@ T997 compared all 18 registered previews, including recovery and the resizable s
 | Preview · T643, T910 | Leave comparison spacing in the sample. Use the agreed T667 title spacing and keep the 500 × 320 minimum in the packaged app. |
 | Store and Storage · T508, T802 | Connect the Store’s Back button to actual history and the shared command. Settings owns Back on the Storage page. Setup’s previous step is a separate action. |
 
+T1204 checked all 18 registered examples against Kit’s picture and Edit changes. In Quick Look the T650 comparison holds the previous name and picture together until the next result arrives. Kit T1146 can hold an image it decodes itself. Files supplies decoded pixels, so keep the explicit handoff in T650. If Open stays, it must open the item on screen (T1189). The shared reader in the integration branch still switches immediately when the item changes.
+
+Select All stays in the field while someone types, even when the field is empty. The table’s own menu can still select rows. When adding an Edit menu, declare each command in the window’s shortcuts so it works from both the keyboard and the menu (T1094).
+
 ## Check the purpose of each screen
 
 | Entry | What the review found | Next check |

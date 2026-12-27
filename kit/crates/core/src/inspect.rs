@@ -95,23 +95,24 @@ impl Action {
     }
 }
 
-/// The requests that take a window take a shell surface in an app of shell surfaces
-/// (`docs/backend.md`, "The inspect interface"; T543): `surface`, the surface's name. Without one they take
-/// the window, or in an app of shell surfaces the one surface shown, and answer an error when
-/// none or several are. A `surface` in an app with a window is an error.
+/// The requests that take a window take one of several by its `id` (T820), or a shell surface in an
+/// app of shell surfaces by its name (T543): `surface` (`docs/backend.md`, "The inspect interface").
+/// Without one they take the window the person used last, or the one surface shown, and answer an
+/// error when no surface or several are.
 pub trait Inspector: Send + Sync {
     /// The accessibility tree of the window; in an app of shell surfaces, a `shell` root with a
     /// `shellSurface` node per surface, each holding its content.
-    fn tree(&self) -> Result<InspectNode, String>;
+    fn tree(&self, surface: Option<&str>) -> Result<InspectNode, String>;
     /// Performs an action on the node with this id.
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String>;
     /// Writes an image of the window's content to `path` (PNG): the whole window, or only the
     /// area `[x, y, width, height]` in window points.
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String>;
-    /// Waits until nothing is animating and no work is pending, or `timeout_s` passes.
+    /// Waits until nothing is animating and no work is pending, or `timeout_s` passes; in every
+    /// window when none is named.
     fn wait_idle(&self, timeout_s: f64, surface: Option<&str>) -> Result<(), String>;
     /// How many frames have been presented.
-    fn frames(&self) -> Result<u64, String>;
+    fn frames(&self, surface: Option<&str>) -> Result<u64, String>;
     /// Draws one more frame, even with nothing changed, and answers once it is on screen: what
     /// a picture taken after it shows is at least everything applied before the request
     /// (`docs/protocol.md`, "Inspect"). The answer: `frame`, the sequence number of the frame
@@ -140,8 +141,12 @@ pub trait Inspector: Send + Sync {
     }
     // The review requests (crate::review) need these three.
     /// Where the elements were drawn in the last frame, and the device scale.
-    fn layout(&self) -> Result<crate::review::Layout, String> {
+    fn layout(&self, _surface: Option<&str>) -> Result<crate::review::Layout, String> {
         Err("this backend cannot report its layout".into())
+    }
+    /// The root of the tree that a request for `surface` is about ([`crate::tree::Tree::roots`]).
+    fn root(&self, _surface: Option<&str>) -> Result<crate::NodeId, String> {
+        Ok(crate::ROOT)
     }
     /// Runs `f` on the drawing thread with read access to the core's tree and overrides.
     fn read_core(&self, _f: crate::review::ReadFn) -> Result<Value, String> {
@@ -155,7 +160,7 @@ pub trait Inspector: Send + Sync {
     /// Asks for the window's content to be this size in points (a test or review tool's request;
     /// the platform may refuse), and answers the size the window was given: never smaller than
     /// the minimum it states (kit.minSize; kit/docs/shell-surfaces.md).
-    fn resize(&self, _width: f32, _height: f32) -> Result<(f32, f32), String> {
+    fn resize(&self, _width: f32, _height: f32, _surface: Option<&str>) -> Result<(f32, f32), String> {
         Err("this backend cannot resize its window".into())
     }
     /// Virtual lists, for checks that no frame shows an empty row slot (D70). Without `record`,
@@ -195,7 +200,7 @@ pub trait Inspector: Send + Sync {
     /// nothing is left out. Each with its `id` (or the backend's key), `path`, `opacity` as drawn (its
     /// own times its layer's), `bounds`, and `target` when it differs. The first-frame checks
     /// read it (tests/lib/frames.py).
-    fn unsettled(&self) -> Result<Value, String> {
+    fn unsettled(&self, _surface: Option<&str>) -> Result<Value, String> {
         Err("this backend cannot report what is moving".into())
     }
     /// The window itself, as the platform has it: `titleBar` (`shown` or `hidden`, as the app
@@ -203,8 +208,9 @@ pub trait Inspector: Send + Sync {
     /// it here), `controls`, the frames of the window's own controls that are over the app's
     /// content (`[x, y, width, height]` in window points, from the start: macOS's three buttons
     /// in a window without its title bar; none in full screen, under a title bar of the
-    /// platform's, or where the platform has none), and `fullScreen`.
-    fn window(&self) -> Result<Value, String> {
+    /// platform's, or where the platform has none), and `fullScreen`. `windows`: the `id` of each one
+    /// open (null for one that has none), in the order they opened.
+    fn window(&self, _surface: Option<&str>) -> Result<Value, String> {
         Err("this backend cannot report its window".into())
     }
 }
@@ -238,7 +244,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
         let surface = s("surface");
         let surface = surface.as_deref();
         match v.get("op").and_then(Value::as_str).unwrap_or("") {
-            "tree" => Ok(serde_json::to_value(ins.tree()?).map_err(|e| e.to_string())?),
+            "tree" => Ok(serde_json::to_value(ins.tree(surface)?).map_err(|e| e.to_string())?),
             "act" => {
                 let id = s("id").ok_or("act needs an id")?;
                 let action = s("action").unwrap_or_else(|| "press".into());
@@ -248,7 +254,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
             "snapshot" => {
                 // The area: a node's bounds (`id`), a rectangle (`rect`), or the whole window.
                 let area = if let Some(id) = s("id") {
-                    let tree = ins.tree()?;
+                    let tree = ins.tree(surface)?;
                     let n = tree.find(&id).ok_or_else(|| format!("no node {id}"))?;
                     Some(n.bounds)
                 } else if let Some(r) = v.get("rect").and_then(Value::as_array) {
@@ -287,7 +293,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0), surface)?;
                 Ok(json!(true))
             }
-            "frames" => Ok(json!(ins.frames()?)),
+            "frames" => Ok(json!(ins.frames(surface)?)),
             "present" => ins.present(v.get("timeout").and_then(Value::as_f64).unwrap_or(10.0)),
             "drawn" => {
                 // One node (`id`: its state or null), or several from the same frame (`ids`: an
@@ -322,8 +328,8 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 ins.scroll(&id, y, v.get("glide").and_then(Value::as_f64).map(|g| g as f32))?;
                 Ok(json!(true))
             }
-            "unsettled" => ins.unsettled(),
-            "window" => ins.window(),
+            "unsettled" => ins.unsettled(surface),
+            "window" => ins.window(surface),
             o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
         }
     })();

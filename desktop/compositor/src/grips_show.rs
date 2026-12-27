@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use crate::{
     decorations::{Outline, Part},
     grips::Grips,
+    screens::ScreenId,
     state::Comp,
 };
 
@@ -62,27 +63,27 @@ impl Tint {
 pub type Tints = HashMap<u64, Tint>;
 
 impl Comp {
-    /// Before a frame: each window's tint made or kept; none when off.
-    pub fn grips_show_prepare(&mut self) {
+    /// Before a frame of `screen`, at `scale`: each window's tint made or
+    /// kept; none when off.
+    pub fn grips_show_prepare(&mut self, screen: ScreenId, scale: f64) {
         if !self.grips_show {
-            self.grip_tints.clear();
+            self.screens[screen].grip_tints.clear();
             return;
         }
-        let scale = self.draw_scale();
-        let Some(origin) = self.space.output_geometry(&self.output).map(|g| g.loc) else { return };
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let Some(origin) = self.space.output_geometry(&self.screens[screen].output).map(|g| g.loc) else { return };
+        let windows: Vec<Window> = self.windows_shown(screen).cloned().collect();
         let mut seen = Vec::with_capacity(windows.len());
         for w in &windows {
             let Some(outline) = self.outline(w) else { continue };
             let id = crate::state::win_id(w);
             seen.push(id);
             let key = Key { outline, buttons: self.buttons(w), grips: self.grips, scale: scale.to_bits(), origin };
-            if self.grip_tints.get(&id).is_some_and(|t| t.key == key) {
+            if self.screens[screen].grip_tints.get(&id).is_some_and(|t| t.key == key) {
                 continue;
             }
-            self.grip_tints.insert(id, Tint { key, pieces: pieces(&key) });
+            self.screens[screen].grip_tints.insert(id, Tint { key, pieces: pieces(&key) });
         }
-        self.grip_tints.retain(|id, _| seen.contains(id));
+        self.screens[screen].grip_tints.retain(|id, _| seen.contains(id));
     }
 }
 

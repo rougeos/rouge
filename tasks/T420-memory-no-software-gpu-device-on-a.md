@@ -5,7 +5,7 @@ status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:44Z
+updated: 2026-12-24T06:24Z
 ---
 
 ## Goal
@@ -58,6 +58,7 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
 - 2026-12-23T22:44Z checked: With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
 - 2026-12-23T22:44Z checked: Checked by the coordinator and on main.
 - 2026-12-23T22:44Z done
+- 2026-12-24T06:24Z Read on the laptop by the Mac coordinator (image with the desktop b6fe0bf4): the desktop's program and the dev strip both say that the window is drawn on the graphics card. A machine with a card is not taken for one without.
 
 ## Result
 

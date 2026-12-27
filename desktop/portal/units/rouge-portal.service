@@ -23,6 +23,9 @@ RestartMaxDelaySec=5
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
+# Said outright, as every service of the system does (os/tools/service-check). It writes nothing
+# there; the bus's socket can still be connected to.
+ReadOnlyPaths=/run
 # It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
 ProtectHome=read-only
 # No PrivateTmp=: a person may choose a file in /tmp or save one there, and in a private one the
@@ -39,7 +42,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Measured: 4 MB at rest, 11 MB at most under floods of messages of every length, 32 MB for the
@@ -48,8 +51,9 @@ LimitCORE=0
 MemoryMax=128M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).
 MemorySwapMax=0
-# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry.
-TasksMax=16
+# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry. Each of the
+# last may ask Flatpak, a program of some 4 threads and 10 MB, for 10 ms (measured).
+TasksMax=32
 
 [Install]
 WantedBy=graphical-session.target

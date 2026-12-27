@@ -30,6 +30,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/toolbar-size.mjs "$out/scale-$scale" "$scale"
   # Every shadow token, in light and dark, against the values before T142.
   limited 60 node packages/components/test/shadows-elevation.mjs "$out/scale-$scale" "$scale"
+  # A box that clips its content keeps its own shadow, in every arrangement (T1047).
+  limited 60 node packages/components/test/clipped-shadow.mjs "$out/scale-$scale" "$scale"
   # The window shadow against macOS's, measured (T155).
   limited 60 node packages/components/test/shadows-window-macos.mjs "$out/scale-$scale" "$scale"
   # Every gradient direction against a browser's drawing of the same CSS (T151).
@@ -37,15 +39,19 @@ for scale in 1 2; do
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
   # A name longer than its line breaks between characters and stays clear of what is beside it.
   limited 60 node packages/components/test/long-names.mjs "$out/scale-$scale" "$scale"
-  # A table row's icon ink by tone and by selection (T521, T523).
-  limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
+  # The ink of a row's icon by tone and by selection, in a table and in a list (T521, T523, T1141).
+  limited 60 node packages/components/test/row-icon-ink.mjs "$out/scale-$scale" "$scale"
   # The field that edits a name in its row: the text stays, the field stays in its cell (T754).
   limited 60 node packages/components/test/table-edit.mjs "$out/scale-$scale" "$scale"
   # The Wi-Fi icon's parts, lit and faint, through Icon and in a list's rows (T676).
   limited 60 node packages/components/test/wifi-icon.mjs "$out/scale-$scale" "$scale"
   # The code view's syntax colors (T148), at scale 2 only (the check's header says why).
   if [ "$scale" = 2 ]; then limited 60 node packages/components/test/code-view.mjs "$out/scale-$scale" "$scale"; fi
-  if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
+  if [ -n "${2:-}" ]; then
+    # resvg draws the plain geometry, so ours is drawn without the fit of scale 1 (T041).
+    limited 300 env KIT_ICON_FIT=0 node packages/canvas/node/cli.mjs snapshot packages/components --only "Icons against resvg" --out "$out/resvg/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/resvg/scale-$scale" "$2" "$scale"
+  fi
   if [ "$scale" = 2 ]; then
     limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"
@@ -61,6 +67,14 @@ for scale in 1 2; do
   # The code examples' pages (apps/canvas/examples, T148): every page renders in light and dark.
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/canvas/examples --out "$out/examples/scale-$scale" --scale "$scale"
 done
+# Icons lie on whole pixels at scale 1 and are drawn as they are at any other (docs/icons-at-1x.md):
+# the same entry with the fit and without.
+for scale in 1 1.25 2; do
+  drawn=$out/icon-fit/scale-$scale
+  limited 300 node packages/canvas/node/cli.mjs snapshot packages/components --only "Icons at whole pixels" --out "$drawn" --scale "$scale"
+  limited 300 env KIT_ICON_FIT=0 node packages/canvas/node/cli.mjs snapshot packages/components --only "Icons at whole pixels" --out "$drawn-plain" --scale "$scale"
+  limited 60 node packages/components/test/icon-fit.mjs "$drawn" "$drawn-plain" "$scale"
+done
 # A blur follows what scrolls under it, in the frame of the scroll (a headless canvas of its own).
 limited 300 node packages/components/test/blur-scroll.mjs "$out/blur-scroll"
 # The lines along a window's edge keep their width round its continuous corner, at scale 1, 2 and 3
@@ -72,9 +86,11 @@ limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Lab/D
 limited 60 node apps/canvas/test/display-scale.mjs "$out/display-scale"
 # The bar's black pills keep their longer end and today's pill its own, and the liquid scene's pill
 # is the element's at the hand-over, at scale 1 and 2 (T347; test/pill-ends.mjs). At scale 2 the
-# stills are the prototypes' pictures above.
+# stills are the prototypes' pictures above. The same start draws the entry "Small blurs, at rest":
+# a blur of half a point and less is drawn that small (T1791; apps/canvas/test/small-blurs.mjs).
 for scale in 1 2; do
-  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare)" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare),Foundations/Motion/Small blurs*" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  limited 60 node apps/canvas/test/small-blurs.mjs "$out/pill-ends/scale-$scale" "$scale"
   stills=$out/prototypes/scale-$scale
   if [ "$scale" = 1 ]; then
     stills=$out/pill-ends/stills-1

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::format::{format, Part};
+use crate::formats::{from_iso, to_iso};
 use crate::language::{with_parents, Rules};
 use crate::message::is_number;
 use crate::{is_right_to_left, message_id, Markup, Message, Msg, Value};
@@ -124,10 +125,47 @@ fn a_message_crosses_as_its_id_and_values() {
 
 #[test]
 fn a_value_of_a_kind_this_version_does_not_know_is_missing() {
-    let sent = r#"{"domain":"a","id":"b","args":{"when":{"time":"2026-12-18T14:05:00Z"},"who":["Ada"],"is":true,"n":null,"name":"Ada"},"later":1}"#;
+    let sent = r#"{"domain":"a","id":"b","args":{"when":{"time":"tomorrow"},"who":["Ada",3],"is":true,"n":null,"name":"Ada"},"later":1}"#;
     let received: Msg = serde_json::from_str(sent).unwrap();
     let parts = received.parts("{$when}, {$who}, {$is}, {$n}, {$name}", &Rules::new("en", "en")).unwrap();
     assert_eq!(shown(&parts), "{$when}, {$who}, {$is}, {$n}, Ada");
+}
+
+/// The functions that the TypeScript package does not read yet, which `cases.json` has not.
+#[test]
+fn a_format_has_the_options_it_reads_and_no_other() {
+    let refused = |message: &str| Message::parse(message).unwrap_err().what;
+    assert_eq!(refused("{$when :date length=full}"), "the option length=full of :date is not supported (it reads fields=year-month-day|year-month-day-weekday|month-day|month-day-weekday|year-month|weekday length=long|medium|short)");
+    assert_eq!(refused("{$when :relative}"), "the function :relative is not supported");
+    assert_eq!(refused("{$when :kit:date}"), "the function :kit:date is not supported");
+    assert_eq!(refused("{$price :currency}"), ":currency takes one option, the currency's code: currency=EUR");
+    assert_eq!(refused("{$price :currency currency=eur}"), ":currency takes one option, the currency's code: currency=EUR");
+    assert_eq!(refused(".input {$when :date}\n.match $when\n* {{a}}"), "$when is chosen on with :date: only :integer, :number and :string choose");
+    let written = "{$when :kit:relative style=short} {$price :currency currency=EUR}";
+    assert_eq!(Message::parse("{ $when  :kit:relative style = |short| } {$price :currency currency=EUR}").unwrap().to_string(), written);
+}
+
+#[test]
+fn a_time_is_read_as_it_is_written() {
+    for (ms, text) in [
+        (0, "1970-01-01T00:00:00Z"),
+        (1_797_602_700_000, "2026-12-18T14:05:00Z"),
+        (951_782_399_999, "2000-02-28T23:59:59.999Z"),
+        (-1, "1969-12-31T23:59:59.999Z"),
+        (-62_167_219_200_000, "0000-01-01T00:00:00Z"),
+    ] {
+        assert_eq!((to_iso(ms).as_str(), from_iso(text)), (text, Some(ms)));
+    }
+    assert_eq!(from_iso("2026-12-18T14:05:00.5Z"), Some(1_797_602_700_500));
+    assert_eq!(from_iso("2026-12-18T14:05:00.123456789Z"), Some(1_797_602_700_123));
+    let not_one = [
+        "", "2026-12-18", "2026-12-18T14:05:00", "2026-12-18T14:05Z", "2026-12-18 14:05:00Z", "2026-02-30T14:05:00Z", "2026-13-01T14:05:00Z",
+        "2026-12-18T24:05:00Z", "2026-12-18T14:60:00Z", "2026-12-18T14:05:60Z", "2026-12-18T14:05:00.Z", "2026-12-18T14:05:00.1234567890Z",
+        "2026-12-18T14:05:00.aaéZ", "2026-12-18T14:05:00+01:00", "+026-12-18T14:05:00Z", "é26-12-18T14:05:00Z", "2026-12-18T14:05:é0Z",
+    ];
+    for text in not_one {
+        assert_eq!(from_iso(text), None, "{text}");
+    }
 }
 
 #[test]

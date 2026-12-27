@@ -5,6 +5,9 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+# The signature the TEST/dev image asks of its own published updates, with
+# TEST keys (task T1546).
+- rouge/image-policy.bst
 - test/flatpak-ceiling.bst
 # The development door: SSH with the key given to the machine, the test
 # account signed in (task T216).
@@ -50,6 +53,20 @@ depends:
 # light or dark, the accent and the fonts. TEST/dev image only, with the
 # desktop (os/files/product-absent).
 - services/portal/portal.bst
+# An app's own secret, through the Secret portal (task T1536): TEST/dev image
+# only, where the desktop's backend is (os/files/product-absent).
+- services/secrets/secrets.bst
+# One call to sign out, restart or shut down (task T878), with what the base
+# lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
+# readings are done and the desktop calls it (os/files/product-absent).
+- services/leave/leave.bst
+# Each person's answers to what an app may do (task T1733): TEST/dev image only
+# until both outside readings are done and the desktop asks
+# (os/files/product-absent).
+- services/answers/answers.bst
+# Unprivileged per-user power and brightness session service (task T601, D300):
+# TEST/dev image only for now (os/files/product-absent).
+- services/power/power.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).
@@ -73,6 +90,17 @@ depends:
 # framework, Files and Quick Look get the pixels of a picture or a PDF page
 # they do not trust. dev/TEST image only, with them.
 - rouge/picture-helper.bst
+# The picture of the song that plays (task T882, os/services/now-playing):
+# the socket and the unit of the framework's kit-artwork, which kit/system.bst
+# builds. dev/TEST image only, with the framework.
+- services/now-playing/now-playing.bst
+# An X server of its own for each X11 app (task T919, os/docs/x11-apps.md):
+# templates that nothing in the image starts. TEST/dev image only until both
+# outside readings are done.
+- services/x11/x11.bst
+# The power modes of the battery menu (task T899, os/docs/power-modes.md).
+# TEST/dev image only until a mode has been seen to reach a real processor.
+- rouge/power-modes.bst
 # Files, the first app of ours in the image (task T519, D203, D225), started
 # at sign-in with no window, and the list of our own system apps that may
 # run with no window (Files alone). TEST/dev image only for now, as the

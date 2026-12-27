@@ -6,11 +6,11 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
 use kit_core::apps::save::{self, Saved};
-use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
+use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, PressAsk, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
 use napi::Env;
 use napi::bindgen_prelude::*;
@@ -160,7 +160,7 @@ impl From<KindApps> for KindAnswer {
 /// One request to open files, or to start an app, made before it and kept by the caller to give it up. It
 /// serves once: used again, it would give the first one's answers.
 #[napi]
-pub struct OpenRequest(Request);
+pub struct OpenRequest(pub(crate) Request);
 
 #[napi]
 impl OpenRequest {
@@ -168,6 +168,14 @@ impl OpenRequest {
     #[napi(constructor)]
     pub fn new(files: u32) -> OpenRequest {
         OpenRequest(Request::new(files as usize))
+    }
+
+    /// For a press taken earlier, not for the one the app answers now. One that was used already is
+    /// no press: never the latest instead, which would take the keyboard from what came since.
+    #[napi]
+    pub fn press(&self, press: &TakenPress) {
+        let taken = press.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.0.for_press(taken.unwrap_or_else(|| Box::new(|_| std::sync::mpsc::channel().1)));
     }
 
     /// Gives the request up: what became of each file, in their order.
@@ -178,20 +186,37 @@ impl OpenRequest {
 }
 
 /// Reads left waiting on a dead disk, counted over the process's requests.
-fn disks() -> &'static Disks {
+pub(crate) fn disks() -> &'static Disks {
     static DISKS: OnceLock<Disks> = OnceLock::new();
     DISKS.get_or_init(Disks::default)
 }
 
 /// `ask` on a thread of its own, its answer the promise's. The session's variables are read here,
 /// on the JavaScript thread, the one that may change them.
-fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
-    let (deferred, promise) = env.create_deferred::<T, _>()?;
+pub(crate) fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
+    on_a_thread_or(env, None, ask)
+}
+
+/// The same, resolved with `unmade`, where there is one, when the thread cannot be started.
+pub(crate) fn on_a_thread_or<T: ToNapiValue + Send + 'static>(env: &Env, unmade: Option<T>, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
+    type Resolve<T> = Box<dyn FnOnce(Env) -> Result<T> + Send>;
+    let (deferred, promise) = env.create_deferred::<T, Resolve<T>>()?;
+    // Held here too, so that it can still be resolved when there is no thread to take it.
+    let deferred = Arc::new(Mutex::new(Some(deferred)));
+    let theirs = Arc::clone(&deferred);
     let places = Places::from_env();
-    std::thread::Builder::new().name("kit-open".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("kit-open".into()).spawn(move || {
         let answer = ask(&places);
-        deferred.resolve(move |_env| Ok(answer));
-    })?;
+        if let Some(deferred) = theirs.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            deferred.resolve(Box::new(move |_env| Ok(answer)));
+        }
+    });
+    if let Err(e) = spawned {
+        let Some(unmade) = unmade else { return Err(e.into()) };
+        if let Some(deferred) = deferred.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            deferred.resolve(Box::new(move |_env| Ok(unmade)));
+        }
+    }
     Ok(promise)
 }
 
@@ -199,12 +224,24 @@ fn as_paths(paths: &[Uint8Array]) -> Vec<PathBuf> {
     paths.iter().map(|p| OsString::from_vec(p.to_vec()).into()).collect()
 }
 
-/// Has the app that `request` opens come forward for the press that this one is answering. Asked for
-/// at once, while that press is the person's last; its answer comes as the files are looked at.
-fn for_press(request: &Request) {
-    let (tx, rx) = std::sync::mpsc::channel();
-    request.for_press(rx);
-    crate::backend().press_token(Box::new(move |token| _ = tx.send(token)));
+/// The person's press, taken to be handed on later (`takePress`). It serves once. Never used, it
+/// goes with the object that JavaScript holds.
+#[napi]
+pub struct TakenPress(Mutex<Option<PressAsk>>);
+
+/// JavaScript thread: takes the press that the app is answering.
+#[napi]
+pub fn take_press() -> TakenPress {
+    TakenPress(Mutex::new(Some(crate::backend().press_token(None))))
+}
+
+/// Has the app that `request` opens come forward for the press that this one is answering, unless the
+/// request was given one taken earlier. The press is taken at once, while it is the person's last.
+/// `app`: which one, if the caller says so.
+pub(crate) fn for_press(request: &Request, app: Option<&str>) {
+    if !request.has_press() {
+        request.for_press(crate::backend().press_token(app));
+    }
 }
 
 /// JavaScript thread: opens the files at `paths` (absolute), each in the app `with` or in the default
@@ -214,10 +251,14 @@ pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>
     if !request.0.claim(paths.len()) {
         return Err(Error::from_reason("the request was used already, or made for another number of files"));
     }
-    for_press(&request.0);
+    for_press(&request.0, with.as_deref());
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     let paths = as_paths(&paths);
-    on_a_thread(env, move |places| apps::open(&paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect::<Vec<_>>())
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        apps::open(&paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect::<Vec<_>>()
+    })
 }
 
 /// JavaScript thread: opens Settings with `link`, one to a page of it. One answer. `request` was made
@@ -230,9 +271,13 @@ pub fn open_settings<'a>(env: &'a Env, link: String, request: &OpenRequest) -> R
     if !request.0.claim(1) {
         return Err(Error::from_reason("the request was used already, or not made for one link"));
     }
-    for_press(&request.0);
+    for_press(&request.0, Some(apps::SETTINGS));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, move |places| vec![AppsAnswer::from(apps::open_settings(&link, places, disks(), deliver, &request))])
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        vec![AppsAnswer::from(apps::open_settings(&link, places, disks(), deliver, &request))]
+    })
 }
 
 /// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
@@ -242,9 +287,13 @@ pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<
     if !request.0.claim(1) {
         return Err(Error::from_reason("the request was used already, or not made for one start"));
     }
-    for_press(&request.0);
+    for_press(&request.0, Some(&id));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, move |places| vec![AppsAnswer::from(apps::start(&id, places, disks(), deliver, &request))])
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        vec![AppsAnswer::from(apps::start(&id, places, disks(), deliver, &request))]
+    })
 }
 
 /// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.

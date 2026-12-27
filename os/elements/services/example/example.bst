@@ -66,6 +66,8 @@ config:
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-example.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-example.socket"
   - install -Dm644 services/example/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-example.conf"
+  # The size limit of its folder in the machine area (os/docs/service.md).
+  - install -Dm644 services/example/area.conf "%{install-root}%{indep-libdir}/rouge/area.d/rouge-example.conf"
   # The licence of every crate in the binaries: ours and each vendored one.
   # A crate needs a licence text (LICENSE, LICENCE, COPYING, any case); a
   # NOTICE is installed beside it but is not one.

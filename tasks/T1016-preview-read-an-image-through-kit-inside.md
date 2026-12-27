@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:47Z
+updated: 2026-12-25T21:21Z
+blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
 parent: T681
 ---
 
@@ -67,3 +68,14 @@ Use the confined route from T675 with the shared framework extension and one ope
 - 2026-12-23T23:29Z Made again as one commit on today's main: e9941f7a3 of kit/t1016-landing takes the place of f8a32b91c. Types and plain tests pass; this head has not run on Linux itself.
 - 2026-12-23T23:47Z Two of the plain tests failed once on a Mac under heavy load. The cause is in one test, not in the code: it cancels four helpers within 1.5 s, and on that machine they had not started by then. Three tests of that kind now have 4 s.
   - The head to land is f102cc71b of kit/t1016-landing. It is repeated under load on both architectures (gh-51466677316, gh-51466707872).
+- 2026-12-24T00:15Z Ready to land: e52dad37b of kit/t1016-landing. A second test had a fault of the same sort (its stand-in could end by itself before the signal it waits for), mended in the test file alone.
+  - The plain tests passed 9 times of 9 on each architecture, 6 of them with 6 or 20 busy programs a processor beside them (gh-51467028626, gh-51467061184).
+- 2026-12-24T01:55Z No work left here but one pick: the change is in the seventh joint tree and waits for its run and landing.
+  - The tree has the second of the two test repairs and not the first (f102cc71b, more time for a helper to start on a busy machine); told to the coordinator. Test file only.
+- 2026-12-24T01:56Z The missing test repair is ready on the joint tree's head: 997a1b2cb of kit/t1016-repair, one test file. Plain tests on the Mac: 90 pass, 1 skipped, which runs on Linux alone.
+- 2026-12-24T02:26Z On main in 287e717e8, read by both outside readers; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS). Its tests' last repair, for a loaded machine, comes with the next tree. Left: the packaged path on x86_64 and the times.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing
+- 2026-12-24T05:05Z Its tests' last repairs are on main in 9f5b0c1e8. Left: the packaged path on x86_64 and the times.
+- 2026-12-24T05:22Z blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
+- 2026-12-25T21:21Z The packaged path is shown on both architectures by OS's T1017 (run 51810335045's images; 32 checks each): an installed app of ours on the stock Platform reads a JPEG, a PNG and an AVIF through the framework's call with the right size and pixels, a broken file gives an error, and each read is in a sandbox of its own that reaches no file of the account, no bus and no network.
+  - Left of this task: the two times, from the call to the size and to the first picture. Asked of OS for the next run of that test.

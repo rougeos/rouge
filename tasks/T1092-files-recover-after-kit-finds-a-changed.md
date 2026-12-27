@@ -1,12 +1,11 @@
 ---
 id: T1092
 title: Files — Recover after Kit finds a changed Save destination
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:01Z
-blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -39,3 +38,14 @@ Follow the existing Kit contract for a changed item. Keep the first document gra
 - 2026-12-23T22:59Z blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing.
 - 2026-12-23T22:59Z Reproduced all three failures and passed 222 cases with T1088. The one skipped check requires macOS. Verified the signed patch at 45c7e3251 and sent it to Kit for joint verification after T1090.
 - 2026-12-23T23:01Z Kit read 45c7e3251 and merged it into the sixth combined tree after T1090. Local type checks and Files tests passed there. Both Linux results remain open.
+- 2026-12-24T02:26Z Kit landed 49abb975c in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z done
+
+## Result
+
+When Kit reports a changed destination, Save keeps the draft, refreshes the folder and requires a new review. A previous Replace decision cannot carry over. T659 retains the window. Landed at 49abb975c.
+
+Both Linux suites passed. The final item remains unchecked because x86_64 finished after landing.

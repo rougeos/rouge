@@ -15,6 +15,9 @@ use std::path::Path;
 pub const FOLDERS: [&str; 3] = ["apps", "config", "user"];
 
 struct Mount {
+    /// major:minor of the file system.
+    #[cfg_attr(feature = "homed", allow(dead_code))]
+    fs: String,
     point: String,
     opts: String,
 }
@@ -46,7 +49,7 @@ fn mounts() -> Vec<Mount> {
             if f.len() < 6 {
                 return None;
             }
-            Some(Mount { point: unescape(f[4]), opts: f[5].to_string() })
+            Some(Mount { fs: f[2].to_string(), point: unescape(f[4]), opts: f[5].to_string() })
         })
         .collect()
 }
@@ -75,6 +78,15 @@ pub fn points_of_source(dev: &str) -> Vec<String> {
 
 pub fn is_mounted(path: &str) -> bool {
     top(path).is_some()
+}
+
+/// The mounts below `dir` of the file system whose mount is at `of`.
+#[cfg(not(feature = "homed"))]
+pub fn below_of_the_same_file_system(dir: &str, of: &str) -> Vec<String> {
+    let all = mounts();
+    let Some(fs) = all.iter().rfind(|m| m.point == of).map(|m| m.fs.clone()) else { return vec![] };
+    let pre = format!("{dir}/");
+    all.into_iter().filter(|m| m.fs == fs && m.point.starts_with(&pre)).map(|m| m.point).collect()
 }
 
 /// Whether anything is mounted below `path` (not on it).

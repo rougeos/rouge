@@ -1,0 +1,34 @@
+---
+id: T1451
+title: Files Trash and Put Back on the installed account
+status: in-progress
+owner: Files recovery agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T12:51Z
+blocked: Waiting for the second half of OS T783 to provision the private volume on a published test image. The stock first-layout account cannot exercise Put Back or an occupied destination.
+parent: T1339
+---
+
+## Goal
+
+Follow the main Files controllers through a move to the private Home Trash and a restore on the sealed arm64 test system. T783 covers the mount and T1355 and T1361 check completed moves. Confirm the installed paths agree with those checks.
+
+## Done when
+
+- [ ] In one private generated account record the selected item’s identity and contents before Trash and after Put Back. Reopen the reader between steps. Check the name conflict flow with a second generated item occupying the original name. A collision must leave both contents recoverable.
+- [x] Use only generated items on a fresh disposable test clone. No real data, emptying Trash, privileged calls, grants or windows. Report the first missing support, verify shutdown, keep the replay and limits.
+
+## Log
+
+- 2026-12-24T12:46Z started
+- 2026-12-24T12:47Z The sealed image contains the first half of T783. It recognizes the second layout, but the OS plan still calls for fresh accounts to have the first layout pending a rollback-compatible release.
+  - Preparing the stock Files lookup with the installed native calls. The trial will stop at a missing layout, recheck the untouched item after reopening, and leave the restore and conflict path ready for an image that provisions Trash.
+- 2026-12-24T12:49Z The 69 tracked bundle inputs match 6f1f9640f. The filesystem package, core and Node host match the sealed Kit revision. A local in-memory mount checked the selection controller.
+  - T1450 verified its guest stopped. Preflight found 58 GiB free and normal pressure. Starting one restricted arm64 guest with the stock layout and an unprivileged Files process.
+- 2026-12-24T12:50Z The private volume root was absent on the fresh arm64 account. The mounted Files command returned noTrash with no Undo. After reopening the reader, the name, parent and item identities, contents, mode, size and modification time were unchanged. The original selection was also preserved.
+  - All four installed native functions were present. There were two identity queries and no move, metadata or restore calls. No substitute or account-layout change. Shutdown was independently confirmed after one 29 s run.
+  - Offline check and limits are in build/t1451/README.md. The real Put Back and occupied-name paths remain untested on this image.
+- 2026-12-24T12:50Z checked: Use only generated items on a fresh disposable test clone. No real data, emptying Trash, privileged calls, grants or windows. Report the first missing support, verify shutdown, keep the replay and limits.
+- 2026-12-24T12:50Z blocked: Waiting for the second half of OS T783 to provision the private volume on a published test image. The stock first-layout account cannot exercise Put Back or an occupied destination.
+- 2026-12-24T12:51Z I verified the complete manifest and replayed the identity and content checks. The expected private root was absent on the stock layout of 0f501fc3e. The controller reported noTrash, retained the selection and made no move. Leave Put Back and the conflict trial open for T783 part two.

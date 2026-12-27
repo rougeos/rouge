@@ -1,5 +1,5 @@
 """Keys and presses posted through the system (CGEvent, apps/tasks/test/macpointer.swift) to an app's
-window on macOS, for the checks that ask what the system gives a window (`control_tab_mac.py`).
+window on macOS, for the checks that ask what the system gives a window (`control_tab_mac.py`, `edit_menu.py`).
 
 Nothing is posted while another app is in front. What could not be asked is UNJUDGED, with why.
 macOS only, with a display and a session that takes posted input (the workflow's macOS runner)."""
@@ -64,19 +64,23 @@ class Window:
                 return seen
             time.sleep(0.05)
 
-    def press(self, id):
-        """A press in the middle of the field `id`: the focus."""
+    def on_screen(self, x, y):
+        """Where a point of the window's content is on the screen, with the app's window on top there."""
         frame = self.run("win", self.app.p.pid)
         if frame.returncode != 0:
             raise Stopped("the app's window is not on screen", {"windows": self.run("windows", self.app.p.pid).stdout.splitlines()[:16]})
-        x, y, _, h = (float(v) for v in frame.stdout.split())
-        tree = self.app.tree()
-        b = find(tree, id)["bounds"]
+        left, top, _, h = (float(v) for v in frame.stdout.split())
         # The window's frame has its title bar above the content.
-        x, y = x + b[0] + b[2] / 2, y + h - tree["bounds"][3] + b[1] + b[3] / 2
+        x, y = left + x, top + h - self.app.tree()["bounds"][3] + y
         top = self.run("top", x, y).stdout.strip()
         if top != str(self.app.p.pid):
-            raise Stopped(f"another window is over {id}", {"at": [x, y], "pid there": top, "ours": self.app.p.pid})
+            raise Stopped("another window is over the app's", {"at": [x, y], "pid there": top, "ours": self.app.p.pid})
+        return x, y
+
+    def press(self, id):
+        """A press in the middle of the field `id`: the focus."""
+        left, top, w, h = find(self.app.tree(), id)["bounds"]
+        x, y = self.on_screen(left + w / 2, top + h / 2)
         self.run("click", x, y)
         got = self.until(self.focus, lambda focus: focus == [id])
         if got != [id]:
@@ -99,8 +103,8 @@ def judge(part, names, window, ask):
             not_judged(f"{part}.{name}", str(e), e.seen)
 
 
-def main(part, names, bundle, size, ask):
-    """Runs a check's app and its questions. The exit status: 1 with a failure, 2 when one could
+def main(part, names, bundle, size, ask, env=None):
+    """Runs a check's app, with `env` added to its environment, and its questions. The exit status: 1 with a failure, 2 when one could
     not be judged, else 0."""
     if sys.platform != "darwin":
         print(f"UNJUDGED {part}: SKIPPED, macOS only", flush=True)
@@ -111,7 +115,7 @@ def main(part, names, bundle, size, ask):
         if built.returncode != 0:
             check(f"{part}.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
             return 1
-        app = App(bundle=bundle, size=size, painter="shipped")
+        app = App(bundle=bundle, size=size, painter="shipped", env=env)
         try:
             app.wait_first_frame(30)
             app.wait_sockets()

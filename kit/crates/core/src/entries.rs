@@ -84,7 +84,8 @@ pub struct Entry {
     pub kinds: Vec<String>,
     /// Kept out of the menus of apps (`NoDisplay`); it opens files as any other.
     pub is_unlisted: bool,
-    /// Reached on the session bus (`DBusActivatable`).
+    /// Reached on the session bus (`DBusActivatable`, or our own `X-Rouge-OnBus`, for an app whose
+    /// entry standard launchers are to run: T1315).
     pub is_on_bus: bool,
     /// A Flatpak's (`X-Flatpak`, which Flatpak writes as it exports an entry).
     pub is_flatpak: bool,
@@ -250,7 +251,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
                 e.kinds = value.split(';').filter_map(one_kind).filter(|k| seen.insert(k.clone())).take(MAX_KINDS).collect();
             }
             "NoDisplay" => e.is_unlisted = is_true(value),
-            "DBusActivatable" => e.is_on_bus = is_true(value),
+            "DBusActivatable" | "X-Rouge-OnBus" => e.is_on_bus |= is_true(value),
             "X-Flatpak" => e.is_flatpak = !value.is_empty(),
             "Terminal" => e.needs_terminal = is_true(value),
             "Exec" => e.exec = text(value),
@@ -821,6 +822,14 @@ mod tests {
         assert_eq!(e.kinds, ["image/png", "image/jpeg"], "lowercased, once each, no wildcard, no word that is not a kind");
         assert!(e.is_unlisted && e.is_flatpak && e.is_on_bus && !e.is_reached_on_bus());
         assert_eq!((e.wm_class.as_deref(), e.exec.as_deref(), e.dir.as_deref()), (Some("photos"), Some("photos %f"), Some("/opt")));
+    }
+
+    #[test]
+    fn our_own_line_puts_an_app_on_the_bus_as_the_standard_one_does() {
+        assert!(app("X-Rouge-OnBus=true\nExec=view").is_reached_on_bus());
+        assert!(app("X-Rouge-OnBus=true\nDBusActivatable=false\nExec=view").is_reached_on_bus(), "either says so, in any order");
+        assert!(!app("X-Rouge-OnBus=false\nExec=view").is_reached_on_bus());
+        assert!(!app("X-Rouge-OnBus=true\nX-Flatpak=org.example.App\nExec=view").is_reached_on_bus());
     }
 
     #[test]

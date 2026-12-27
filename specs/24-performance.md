@@ -308,6 +308,8 @@ Write our own files; do not copy CachyOS-Settings (GPL-3.0, its metadata contrad
 - **Reject, because they touch security:** `kernel.unprivileged_userns_clone` (ours depends on the agent sandbox design in [05](05-agent-runtime.md)), split-lock mitigation off, `kernel.sysrq=1` beyond what spec 21 allows.
 - **Process priorities:** instead of ananicy-cpp and its rule lists, the compositor knows which app has focus and which agent desktops are in the background; it can set cgroup CPU and I/O weights through systemd slices directly (inferred; ties into S1). `gamemode` is in fdsdk if apps ask for it.
 
+Since T513 the image turns off the loading of unused kernel modules by a socket (`os/files/hardening`): netlink families and Bluetooth's protocols that nothing uses are not loaded, and a Bluetooth adapter's protocols load when it appears.
+
 ### 7.5 What reaches Flatpak apps
 
 Apps and their runtimes come built from Flathub (D21, D124). They get: the kernel and its configuration, the scheduler, memory and I/O settings, cgroup weights, and run-time dispatch inside their own libraries. They do not get our compiler flags or processor level (sourced for the model: D132 record; inferred for the list). Flathub's runtimes are freedesktop-sdk-based and built at the same baseline as ours (inferred from section 2.1).
@@ -460,7 +462,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `cups.service`, `cups.socket`, `cups.path` | cups | Print server | 30 ms | unsure: printing is a desktop feature; how it is offered is not decided |
 | `cups-lpd.socket` | cups | Legacy LPD print server, listening on TCP port 515 | 10 ms | not needed: a desktop does not serve printers to the network; enabled by preset-all |
 | `pcscd.socket` | pcsc-lite | Smart-card daemon on demand | 30 ms | unsure: smart cards |
-| `udisks2.service` | udisks | Disks and removable media | 218 ms | needed (could start on demand over D-Bus) |
+| `udisks2.service` | udisks | Disks and removable media | 218 ms | needed; since T322 the system bus starts it when a program first asks (S1 checks it with a USB disk) |
 | `upower.service` | upower | Battery and power | 220 ms | needed (as udisks) |
 | `rtkit-daemon.service` | rtkit | Real-time priority for PipeWire | 136 ms | needed (could start on demand over D-Bus) |
 | `seatd.service` | libseat, enabled by fdsdk's `vm/config/seatd` | Seat manager for compositors | – | removed from the product image (T140, section 12.10): logind is the only seat manager |
@@ -483,14 +485,14 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `bootc-fetch-apply-updates.timer` | bootc | Every 8 h, fetches and applies an update **and reboots** | – | unsure: it did not run (its condition `/run/ostree-booted` is false on our composefs boot), but if it ever does, it reboots without asking; the update policy is not decided |
 | `bootc-publish-rhsm-facts.service` | bootc | Publishes facts to Red Hat Subscription Manager | – | not needed: Red Hat specific; skipped by its condition |
 | `ostree-remount.service` | ostree | Remounts an ostree deployment's paths | – | not needed: skipped on our composefs boot (no `ostree=` argument) |
-| `fwupd-refresh.timer` | fwupd | Refreshes firmware metadata from LVFS, hourly with a random delay | – | needed for firmware updates; unsure about contacting LVFS unasked (D138) |
+| `fwupd-refresh.timer` | fwupd | Refreshes firmware metadata from LVFS, daily and after a start, with a random delay (T1508; upstream: hourly) | – | needed for firmware updates; unsure about contacting LVFS unasked (D138) |
 | `mdmonitor` timers | mdadm | RAID checks, only when `mdmonitor` runs | – | harmless |
 | `systemd-sysext`, `systemd-confext` (+ sockets) | systemd | Merge system and configuration extensions | – | unsure: skipped, no extensions; whether we use extensions is not decided |
 | `systemd-pstore.service` | systemd | Saves kernel crash records | – | needed |
 | `systemd-factory-reset.socket`, `systemd-repart`, `systemd-storage-*`, `systemd-mountfsd`, `systemd-nsresourced`, `systemd-report-*` sockets | systemd | systemd's on-demand services | `systemd-nsresourced.service` 1.603 s; sockets ~0 | unsure: `nsresourced` was started during boot (by a user database lookup, not established) and took 1.6 s in the VM |
 | `ldconfig.service` | systemd (static) | Rebuilds the dynamic linker cache | 941 ms | not needed: the image ships `/etc/ld.so.cache`, but `/etc` is new at every boot, so `ConditionNeedsUpdate` makes it run every time |
 | `systemd-journal-catalog-update.service`, `systemd-update-done.service` | systemd (static) | Same mechanism for the journal catalog | 62 ms, 16 ms | not needed, for the same reason |
-| `plymouth-start`, `-read-write`, `-quit`, `-quit-wait` | plymouth (static) | Boot splash; `quit-wait` holds the login prompts until it ends | 92, 59, 26, 28 ms | unsure: there is no splash (dracut leaves it out); on the critical chain before the login prompt |
+| `plymouth-start`, `-read-write`, `-quit`, `-quit-wait` | plymouth (static) | Boot splash; `quit-wait` holds the login prompts until it ends | 92, 59, 26, 28 ms | removed (T1495, section 12.13): there is no splash |
 | `dracut-shutdown.service` | dracut | Unpacks the initramfs for shutdown | 5 µs | harmless |
 | `getty@tty1`, `serial-getty@ttyS0` | systemd | Login prompts (root logged in automatically in the TEST image) | – | needed until there is a desktop |
 | **User services (each session, not the boot)** | | | | |
@@ -539,7 +541,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `openssh-systemd` | OpenSSH server and client, `sshd.service` disabled by fdsdk's preset | unsure | Not enabled; the test lab starts `sshd` by hand. Whether the product ships a server at all is not decided. |
 | `os-release` | fdsdk's `os-release` | not needed | `oci/image.bst` replaces the file with ours; the element only contributes the file it replaces. Harmless. |
 | `pcsc-lite` | Smart-card daemon, socket activated | unsure | As `ccid`. |
-| `plymouth` | Boot splash | unsure | The initramfs leaves it out (`dracut-rouge.conf`), but its units still run in the main system (`plymouth-start`, `plymouth-read-write`, `plymouth-quit-wait`). Whether there is a boot splash is not decided. |
+| `plymouth` | Boot splash | removed (T1495, section 12.13) | The initramfs left it out already (`dracut-rouge.conf`), and it showed nothing in the main system. An early picture of ours does not need it ([35-early-picture.md](35-early-picture.md)). |
 | `podman` | Containers | needed | Dev environments run in containers (vision pillar 6). Several of its units are enabled; see the units table. |
 | `polkit` | Authorisation for system services | needed | udisks, homed, logind and our account service rely on it. |
 | `steam-devices` | udev rules for game controllers and VR headsets | unsure | Small; gives users access to those devices. |
@@ -611,7 +613,7 @@ The critical chain lost `ldconfig.service` and `systemd-update-done.service`; it
 - `systemd-nsresourced.service` (3.9 s, not on the critical chain): started on demand during the boot. Inferred, not shown: its socket also listens in `/run/systemd/userdb/`, so a user lookup during boot (our account service makes users known through userdb) starts it. Kept on as "unsure": what it serves (unprivileged user namespaces for nspawn, mountfsd) is not used by anything of ours known today; turning its socket off would stop the start.
 - The seven `systemd-pcrlock-*` services (about 1.9 s together, two on the critical chain): see below.
 - `rouge-machine-area.service` (0.9 s): opens the machine area; needed.
-- `plymouth-*` (statically wanted by the component; `plymouth-quit-wait` is on the critical chain, 34 ms): no splash is shown; removing `components/plymouth.bst` from `rouge/system.bst` is the way, if no splash is wanted (open).
+- `plymouth-*` (statically wanted by the component; `plymouth-quit-wait` is on the critical chain, 34 ms): no splash is shown. Removed since: `components/plymouth.bst` is no longer in `rouge/system.bst` (T1495, section 12.13).
 
 **The pcrlock services** (read from the unit files of the image's systemd 261.5 and its manual; not disabled, the decision is spec 21's and Q131's). All have `ConditionSecurity=measured-uki` and run before `sysinit.target`.
 
@@ -627,7 +629,7 @@ The critical chain lost `ldconfig.service` and `systemd-update-done.service`; it
 
 What consumes it: systemd's own TPM users when told to bind to pcrlock (`systemd-cryptenroll --tpm2-pcrlock=`, `systemd-creds`, `systemd-repart`, which pick up `pcrlock.json` when it exists). Nothing of ours uses those: the machine area and the machine ID use `tpm2-tools` directly with no PCR policy, the account service uses passwords, and no LUKS volume of ours carries a systemd TPM token. **Measured** in S1 of base [49929894940](https://github.com/rougeos/rouge/actions/runs/49929894940): all seven ran and succeeded; `make-policy` wrote its policy to a new TPM NV index (`0x19EC6B6`, beside systemd's NvPCR indices `0x1D10200` to `0x1D10203`), to `/var/lib/systemd/pcrlock.json` and to `/boot/loader/credentials/pcrlock.<machine id>.cred`, binding PCRs 0, 1, 2, 3, 7, 13, 14 and 15 (it dropped 4, 5 and 11 as not recognized); the machine area's LUKS header has no token. Nothing in that boot read the policy. What disabling costs: nothing today, by that reading; later, the work of spec 21 (PCR 7 through pcrlock's updatable NV policy) would have to turn them back on with their state kept on disk, since with `/var` in memory each boot recomputes everything and, on a disk without the ESP credential, allocates a new NV index (Q131 (a)). What keeping them costs: about 1.9 s of the boot in the VM, two of them on the critical chain, and the NV index leak on hardware.
 
-**Unsure, kept on** (each is a question; the preset file says what it waits on): `getty@` on the product image, `avahi-daemon`, `cups` (service, socket, path), `pcscd.socket`, `seatd`, `systemd-oomd`, the pcrlock services and `systemd-pcrextend.socket`, `systemd-tpm2-clear` and `systemd-factory-reset.socket`, `apparmor`, `auditd` with `audit-rules` and the journal's audit socket, `systemd-boot-update`, `bootc-fetch-apply-updates.timer`, `dracut-shutdown`, `systemd-sysext`, `systemd-confext` and the sysext socket, `systemd-mountfsd.socket`, `systemd-nsresourced.socket`, the two `systemd-report` sockets, the two `systemd-storage` sockets (system and user), `systemd-imdsd.socket`, `podman.socket` (system and user), `netavark-dhcp-proxy.socket`; user units `obex`, `filter-chain`, `gamemoded`.
+**Unsure, kept on** (as of this round; settled since in 12.14, and what is left in Q157): `getty@` on the product image, `avahi-daemon`, `cups` (service, socket, path), `pcscd.socket`, `seatd`, `systemd-oomd`, the pcrlock services and `systemd-pcrextend.socket`, `systemd-tpm2-clear` and `systemd-factory-reset.socket`, `apparmor`, `auditd` with `audit-rules` and the journal's audit socket, `systemd-boot-update`, `bootc-fetch-apply-updates.timer`, `dracut-shutdown`, `systemd-sysext`, `systemd-confext` and the sysext socket, `systemd-mountfsd.socket`, `systemd-nsresourced.socket`, the two `systemd-report` sockets, the two `systemd-storage` sockets (system and user), `systemd-imdsd.socket`, `podman.socket` (system and user), `netavark-dhcp-proxy.socket`; user units `obex`, `filter-chain`, `gamemoded`.
 
 **Not verified.** The gain on hardware (the lab desktop was not used). aarch64: S1 runs on x86_64 only; the aarch64 image builds with the same files, and the preset result was simulated on it with its own `systemctl`, not booted. The `accounts=homed` build was not built or run on this branch. That nothing uses pcrlock's output is read from our sources and from one boot's state (no consumer can be proven absent by a test). Who starts `systemd-nsresourced` during boot.
 
@@ -638,7 +640,7 @@ Decided by the orchestrator on 2026-12-16 from section 12.6's findings; built on
 - **The seven `systemd-pcrlock-*` services are off.** Nothing reads the policy they build (12.6, measured), they cost about 1.9 s in the VM, and with `/var` in memory a disk without their credential gets a new TPM NV index at every boot, which filled the lab machine's index space (Q131). Spec 21's design, when built, brings them back with their state kept on disk. `systemd-pcrextend.socket` stays on. **Measured:** the TPM holds 4 NV indices after each of four boots of the same disk (systemd's NvPCR indices `0x1D10200` to `0x1D10203`); S1 now records the count at each boot, so a leak would show.
 - **`bootc-fetch-apply-updates.timer` is off.** It fetches, applies and reboots without asking; the update policy is not decided, and such a timer must not be one condition away from running.
 - **`systemd-boot-update.service` stays on, guarded.** What it does, read from systemd 261.5's `bootctl` source (`src/bootctl/bootctl-install.c`) and its unit: at every boot it runs `bootctl --variables=no --graceful update`, which looks in `/usr/lib/systemd/boot/efi/` for `systemd-boot<arch>.efi`, **skips the plain file when a `.efi.signed` file of the same name is beside it** and copies the signed one instead, and replaces `/EFI/systemd/systemd-boot<arch>.efi` (and `/EFI/BOOT/BOOT<ARCH>.EFI` if that is a systemd-boot) only if the one in `/usr` is a newer version of the same boot loader. Our sealing step (`os/tools/seal-image`, step 2) signs the loader with the image's `db` key and writes `systemd-boot<arch>.efi.signed` there, so in every sealed image, product or TEST, the copy it would make is the signed one, signed with the same key as the image's UKI. It could copy an unsigned loader only from an image without the signed file (an unsealed build); a drop-in (`ConditionPathExistsGlob=/usr/lib/systemd/boot/efi/systemd-boot*.efi.signed`) now keeps it from running then. **Who updates the loader at an OS update today:** only this unit, at the first boot of the new image. bootc 1.17.6 runs `bootctl install` only in `bootc install` (`install_composefs_bootloader`, called from `setup_composefs_boot`); its upgrade and switch write boot entries (UKIs), not the loader. **The updates test does not show it:** every image it updates between carries the same systemd, so `bootctl update` finds the same version and copies nothing (its message goes to the journal, not the console, so the test's logs show only the unit starting and finishing, 18 times). Not checked: an update that brings a newer systemd-boot; and a key change, where a loader signed with a new key would be copied before the firmware trusts that key (the same question as for the UKI, spec 21).
-- **`systemd-nsresourced` is no longer started at boot.** Confirmed what started it: its socket links itself into `/run/systemd/userdb/`, and every user lookup through the user database asks each socket there. A drop-in resets the socket's `Symlinks=` to the varlink registry link only. **Measured:** the socket is active and the service inactive after each of four boots, where it had taken 1.4 to 3.9 s. What still reaches it: programs that connect to `/run/systemd/io.systemd.NamespaceResource` directly (systemd-nspawn and systemd-mountfsd for unprivileged containers and mounts). What we ship does not use it: bubblewrap (Flatpak) makes its own user namespaces, rootless podman uses `newuidmap` and `/etc/subuid`, and our account service's users are answered by its own socket (`io.rouge.Accounts`) through userdbd. What is lost: user names for user ID ranges nsresourced has handed out, of which there are none while nothing asks it.
+- **`systemd-nsresourced` is no longer started at boot.** Confirmed what started it: its socket links itself into `/run/systemd/userdb/`, and every user lookup through the user database asks each socket there. A drop-in resets the socket's `Symlinks=` to the varlink registry link only. **Measured:** the socket is active and the service inactive after each of four boots, where it had taken 1.4 to 3.9 s. What still reaches it: programs that connect to `/run/systemd/io.systemd.NamespaceResource` directly (systemd-nspawn and systemd-mountfsd for unprivileged containers and mounts). What we ship does not use it: bubblewrap (Flatpak) makes its own user namespaces, rootless podman uses `newuidmap` and `/etc/subuid`, and our account service's users are answered by its own socket (`com.rougeos.Accounts`) through userdbd. What is lost: user names for user ID ranges nsresourced has handed out, of which there are none while nothing asks it.
 
 **Before and after, in the VM** (several boots in one run since this round: S1 restarts the same disk three times after the first boot; the first boot also creates the machine area).
 
@@ -742,7 +744,7 @@ The cut settled in 12.11, built. dracut keeps its generic selection (no host-onl
 
 **What stayed, deliberately:** every driver for a disk or its controller that dracut put in before (on x86_64: NVMe, Intel VMD, MMC, SD and the card readers, VMware's and Xen's SCSI, the Hyper-V PCI bus, virtio over MMIO, the NVDIMM pmem drivers, FireWire SBP-2, Thunderbolt; on aarch64 also the SoC support dracut adds for its storage: clocks, PHYs, regulators, interconnects, PCIe hosts, UFS hosts, USB host controllers, Type-C); `resume` (hibernation is wanted, D165, and resuming happens in the initrd); the TPM half of systemd in the initrd (`tpm2-tss`, `systemd-pcrextend`: SRK setup, NvPCRs, the phase measurements) and with it libcurl (tpm2-tools and FAPI link it) and libcryptsetup (dracut's `tpm2-tss` module installs it); and, on aarch64, the ADSP driver of Qualcomm sc8280xp and X1 laptops with the DSP firmware (55 MB), which dracut's `qcom-adsp` and `devicetree-firmware` modules put in because restarting the ADSP resets the USB-C ports, and a USB drive found before that restart is lost.
 
-**The guard.** `os/tools/initramfs-check` reads a UKI or an initramfs, prints the size of each part (sections, archives, contents by kind) and fails if a module named in `os/files/bootc/initramfs-required-<arch>` (40 on x86_64, 58 on aarch64: every disk or controller module of the initramfs before the cut, and the root's file systems) is missing, or if a module in it lacks one of its dependencies (dracut skips a dependency silently when its name matches `omit_drivers`). It runs in `seal-image` on the UKI being sealed, and in the lint job of both architectures on each image's initramfs, whose file list is kept in the lint report (`initramfs-files-<image>-<arch>.txt`). Drivers built into the kernel are not modules and are not listed: AHCI, sd_mod, virtio-blk and virtio-scsi, xHCI, USB storage, storvsc, Xen's blkfront on both architectures, and most SoC storage on aarch64.
+**The guard.** `os/tools/initramfs-check` reads a UKI or an initramfs, prints the size of each part (sections, archives, contents by kind) and fails if a module named in `os/files/bootc/initramfs-required-<arch>` (40 on x86_64, 58 on aarch64: every disk or controller module of the initramfs before the cut, and the root's file systems) is missing, or if a module in it lacks one of its dependencies (dracut skips a dependency silently when its name matches `omit_drivers`). A listed name that the kernel has built in (its `modules.builtin`, as a hardware variant's kernel may) is reported as built in and is not missing. It runs in `seal-image` on the UKI being sealed, and in the lint job of both architectures on each image's initramfs, whose file list is kept in the lint report (`initramfs-files-<image>-<arch>.txt`). Drivers built into the kernel are not modules and are not listed: AHCI, sd_mod, virtio-blk and virtio-scsi, xHCI, USB storage, storvsc, Xen's blkfront on both architectures, and most SoC storage on aarch64.
 
 **Sizes, before and after.** Before: x86_64 the lab image of `main` (6d2e68d, 12.11), aarch64 the product image of `main` (eedc414, base run [50299335904](https://github.com/rougeos/rouge/actions/runs/50299335904)). After: base run [50311364902](https://github.com/rougeos/rouge/actions/runs/50311364902) (325c557): the TEST image's UKI from integrity's sealing, the initramfs of each image from the lint job.
 
@@ -772,6 +774,62 @@ The initrd is about 0.15 s shorter and the switch about 0.07 s, on single runs o
 **What is given up.** A root on LVM, software RAID (md or firmware RAID) or LUKS; a prompt of any kind in the initramfs (a passphrase, a keyboard map: `i18n` would have to come back, and a keyboard on I2C or an Intel or AMD sensor hub would need its drivers back); a network boot (NFS, iSCSI, NBD, NVMe over TCP); file systems shared by a VM's host as the root; a root on any file system but btrfs. Crash records written by `ramoops` (a pstore backend on aarch64 boards described by a device tree) before the switch from the initrd are no longer kept: the module was only there because dracut put in every module under `fs/`; after the switch the main system loads it as before. x86_64 records through `efi-pstore`, built into the kernel, are unaffected.
 
 **Not verified.** No aarch64 image boots in CI (only its lint job ran), so the aarch64 initramfs is checked by the guard and by a trial run of dracut in the product image, not by a boot. The lab desktop booted it from its internal NVMe disk; a start from a USB disk was not tried there (the USB storage and host controller drivers are built into the kernel, as are AHCI, SCSI disks and virtio-blk; NVMe, VMD and MMC are modules in the guard's list). The size of a kernel update over the network, rather than the UKI, was not measured.
+
+### 12.13 Nothing waits for the graphics card (2026-12-24, task T1495)
+
+**What was seen.** On a computer with an Nvidia card, everything stood still for a stretch in the middle of every start: the service manager, the bus, the login service, the network, the machine's area.
+
+**How it was found.** The TEST image can record its own start: the word `trace` in the file that chooses the graphics driver (`os/files/test-graphics/rouge-test-gpu-driver`) records for ten seconds which program waits where in the kernel. Then each cause was taken away alone, and together, and the start recorded again.
+
+**Three causes, one behind the other.** Taking away only the first or the second changes nothing, because the next one then holds the start for as long.
+
+1. **The console.** While the driver starts its card it holds the kernel's console lock, and whoever opens `/dev/console` or a text terminal waits for it.
+   - The service manager opens the console for each status line it prints ("Started …"). While it waits it starts nothing and answers nobody.
+   - The setting that turns those lines off was not enough: Plymouth, the boot splash program, asks the service manager to turn them on as it starts. We show no splash.
+   - The journal waited for the lines that five of our own units sent to the console, and the login service for the spare text terminals it opens as it starts.
+2. **A module.** The kernel ends the loading of a module only when every driver's work in the background has ended, the graphics driver's too. The machine's area needs `dm_crypt`, and was the only one that loaded a module in that stretch.
+3. **The text prompts.** Before it starts a unit that has a terminal, the service manager looks up which console is active, and that takes the same lock.
+
+**What was changed.**
+
+| Change | Where |
+| --- | --- |
+| Plymouth is not in the image | `os/elements/rouge/system.bst` |
+| Status lines on the console only when something fails or takes long | `50-rouge-quiet-console.conf` |
+| None of our units writes to the console; the journal has it all. `service-check` refuses one that does | the units, `os/tools/service-check` |
+| No spare text logins on the terminals 2 to 6 | `50-rouge-no-spare-text-logins.conf` |
+| `dm_crypt` loads without waiting for other drivers | `50-rouge-dm-crypt.conf` |
+| A text prompt comes after the account service | `50-rouge-prompt-after-accounts.conf` |
+
+The four files are in `os/files/presets/`, installed by `os/elements/rouge/presets.bst`. Test S1 checks all of it in every full run.
+
+**The result.** On the test PC, with the image as built, the stretch is gone: a start after the update and three more after it agree within 0.03 s, and the sign-in is there sooner by the whole of the stretch. Before that, the settings were tried one after the other, laid over a test image, and each start recorded. The kernel's switch for every module (`module.async_probe`) gave the same, so only the one module is named.
+
+**What is given up.** On a healthy start the screen and the serial line no longer list every unit; a start that fails still does. Ctrl+Alt+F3 no longer brings up a login prompt, and the first terminal's comes a moment later.
+
+**For a new unit.** One with a terminal (`TTYPath=`, a prompt, the session) makes the service manager wait for the console lock as it starts. It is ordered after what a start is for, or does without the terminal.
+
+**What still waits.** The network's service and two others wait for a lock that the Wi-Fi driver holds while it loads its firmware. That holds up neither a sign-in nor the desktop, and is not worked on now.
+
+### 12.14 Every enabled unit has a user (2026-12-25, task T247)
+
+Section 12.6 left about thirty units on without a known user. Each was looked at again: what of ours uses it, and what would miss it. Checked in base run [51753638440](https://github.com/rougeos/rouge/actions/runs/51753638440).
+
+**Off now**, as nothing of ours uses them:
+
+- `systemd-mountfsd.socket` and `systemd-nsresourced.socket`, which hand out mounts and user ID ranges to programs without root. Our containers use their own range.
+- The two `systemd-storage` sockets and the two `systemd-report` sockets.
+- `systemd-imdsd.socket`, the metadata service of cloud machines, with the generator that would start it. It comes back with desktops in a cloud (D40).
+- `netavark-dhcp-proxy.socket`: root's containers only, which we do not offer (D400).
+- `systemd-tpm2-clear` and `systemd-factory-reset.socket`. They must fit the machine area's design (D110) first.
+- `apparmor.service` (not active in our kernel) and PipeWire's `filter-chain` for each person.
+- Two ways of answering for names on the local network in `systemd-resolved`: LLMNR and mDNS. Avahi is the one that answers for `.local` names. Its sample announcements of SSH and file transfer are gone too.
+
+**Still on, each waiting for a product decision** ([Q157](open-questions.md)): printing, network discovery (avahi), smart cards, Bluetooth file transfer, the refresh of firmware news, the login prompt on the console.
+
+**On for now:** `dracut-shutdown`, `systemd-pcrextend.socket`, and the audit log (`auditd`, `audit-rules`, the journal's audit socket). Turning the audit log off moves the kernel's audit lines elsewhere, so it is a change of its own.
+
+**What keeps it so.** The image's lint fails on an enabled unit that is not on our list, in all three images. In the started test image, S1 also fails when anything listens on the network that its list does not name.
 
 ## Sources downloaded
 

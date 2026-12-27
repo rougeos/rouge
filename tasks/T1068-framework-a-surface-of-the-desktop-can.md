@@ -1,11 +1,11 @@
 ---
 id: T1068
 title: Framework — a surface of the desktop can have the material, first the launcher
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:47Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 
 ## Done when
 
-- [ ] A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
-- [ ] The launcher uses it; opaque where nothing is blurred, as everywhere
-- [ ] Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
+- [x] A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
+- [x] The launcher uses it; opaque where nothing is blurred, as everywhere
+- [x] Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
 
 ## Log
 
@@ -62,3 +62,66 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
   - With 500 apps, from the key to the screen: 17.2 ms at the median and 17.7 at the most with the blur, 17.1 and 17.8 with it off.
   - The panel's pictures were made again on it and are as before.
   - Still running: the four faults (gh-51463941627).
+- 2026-12-24T00:00Z The faults (gh-51463941627): three of the four are seen by their lines at both scales: the shadow left under the plate, the corners not told, and corners told that the compositor does not draw.
+  - The fourth is not: with the surface's number ignored, no line failed. The line "again" closes the panel and shows it again, and each time that is another element with a handle of its own, so the number is not asked there.
+  - The number counts where one element is shown by another surface, as when it goes to another display. The check has a new line for that, another-surface (names the display, then names none; the plate is pushed aside each time), and the inspect interface's report has the surface's number.
+  - Running: the part with the new line, and that fault again.
+- 2026-12-24T00:13Z The surface's number, second try (gh-51468827980): the new line passes, and with the number ignored it still passed. The reason is in the renderer: a surface of its content's size is measured before it is shown again, so the view is built while there is no surface, and the old one is forgotten there.
+  - A surface of the display's size is not measured, so nothing is built between the two. The line now uses one of those. The part and its fault run again.
+- 2026-12-24T00:28Z checked: A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
+- 2026-12-24T00:28Z checked: The launcher uses it; opaque where nothing is blurred, as everywhere
+- 2026-12-24T00:28Z Finished on my side: head 4bc68a61a on kit/t1068-shell-material, on the launcher's ee09c6e93.
+  - The surface's number is needed, and the check now shows it (gh-51470971148, arm64). In a surface of the display's size that is shown by another surface, the part passes; with the number ignored it fails at both scales, the material is missing on the new surface, and the first change after that ends the program with a protocol error. So all four faults are seen by their lines.
+  - Not run: the whole headless check, a graphics card, scale 2 for the times.
+  - To land it: the proposed renderer patch has to be on the fork and the pin moved first, as the framework does not compile without it.
+  - Open under Done when: the test PC's list, which is the OS coordinator's.
+- 2026-12-24T00:48Z The plan for carrying this onto kit/t820-on-f, once that is in the seventh tree (asked for by the coordinator; read against b9a3c246a). Nothing is started.
+  - 1. One table: `MADE: PerWindow<Made>` holds a surface's material, a shell surface's too. `OURS` in `mod wl`, and my `SURFACES` and `PARTS` with `Part::slot`, go.
+  - 2. The kind is asked of the program, `shell::active()`, as drawers.rs does: a program has windows or shell surfaces, never both. No rule asks whether there is a slot.
+  - 3. A window only: the outline's corners (radius 0), the ground beside the material, the opaque region, and the frame between opaque and translucent. A shell surface only: its own corners, or the opaque form and one line.
+  - 4. `Link` once for the program: the connection, the manager, the reading thread, the compositor's answer, and "gave up". `Told` in each `Made`: the rectangles, the background, `late`. A window has its opaque region and the form last handed to its view beside it.
+  - 5. The answer changes: every drawer with a marked element draws again, by `drawers::of_slot`, in place of one slot per thread.
+  - 6. Which surface: a window's from `windows::native`, let go by the `released` hook as there; a shell surface's from the renderer with its number, asked before every use, as it has no such hook. Both behind one function.
+  - 7. `before_build` goes into `is_translucent` and `ground`, which view.rs already calls. A shell surface that closes is forgotten as a window is.
+  - 8. material/shell.rs goes: what is left of it is points 3 and 6. The words on `is_window_material` go where T566 has the property.
+  - 9. Checks: `material`, `surface-material` (renumbered: 557 is window-parent's there), `several-windows`, `launcher`, and the four faults again.
+  - 10. New in the check: two windows of one app with the material, the blur off and on in both, one closed and the other still told, one `kit-material` thread. Its fault: the answer handed to one window only.
+- 2026-12-24T00:49Z Answers to the plan: neither T1070 (t641-rename) nor T820's later steps (t258-painter) speak against one connection, one reading thread and one remembered refusal for the program. Two things from t258-painter go into the port:
+  - A window the app took away may stay on the screen for up to 500 ms, and is released only when it goes. So the compositor's answer goes to every slot that has our objects, never to the list of open windows (point 5), and the material lives until `released`.
+  - An app that runs without a window may have none for hours. Then nothing of a window's may be left but the thread and the connection: the check of point 10 also closes the last window and reads that.
+- 2026-12-24T00:49Z blocked: The coordinator's commit: kit/t820-on-f goes into the seventh tree first, then this is carried onto it.
+- 2026-12-24T01:00Z started
+- 2026-12-24T01:00Z The seventh tree is there (kit/joint-g0, 9afc139f0): the port begins, on kit/t1068-on-g, by the ten points.
+- 2026-12-24T01:13Z The port onto the seventh tree is written (kit/t1068-on-g, on the coordinator's 2b8fae0a8), by the ten points: one table for windows and shell surfaces, one connection and one reading thread for the program, the kind asked of the program.
+  - A new series in the check several-windows: two windows with the material, the blur off and on in both, one closed, then the other, then one opened again.
+  - One hosted job compiles it and runs its parts.
+- 2026-12-24T01:33Z The port compiles and its parts ran on a hosted arm64 runner (gh-51480425302, at 0cdaae213).
+  - Green: surface-material, material, launcher, several-surfaces, shell-menus, desktop-program, and the older lines of several-windows.
+  - From the key to the screen, 500 apps: 17.3 ms at the median with the blur and with it off, 17.7 at the 95th percentile.
+  - Red: the new series of two windows, by the check's own fault (the windows' frames were not the material in that app). Repaired.
+  - The crate's own tests did not compile there, by the tree's fault that b0a37d6cf repairs. That tree is merged now.
+  - Found, and older than the port: at another scale the launcher's hidden panel does not hear that the blur is off, so its first picture is the translucent form with nothing blurred. The check passed over it. A trace of it, the five breaks and the crate's tests are in the second job (gh-51483505422).
+- 2026-12-24T02:09Z Merged the seventh joint tree again (b6bda7b5b, with T820's later steps) into kit/t1068-on-g: a04afc32a.
+  - Read before it, both on hosted arm64 runners:
+  - gh-51480425302: every line of the material in a window and in a shell surface, the launcher, several surfaces and the desktop program pass. From the key to the screen with 500 apps: 17.3 ms at the median, 17.7 at the 95th percentile, the same with the blur off.
+  - gh-51483505422: the backend's own tests (58) and the new check of two windows with the material pass, and the five breaks put in on purpose are each seen by their line.
+  - A third job runs on the merged head: compile, those parts again, clippy, which is a gate of the tree now, and one break whose line of the check was made stricter.
+- 2026-12-24T02:28Z Finished on my side: head c9d304e48 on kit/t1068-on-g, on the seventh tree at b6bda7b5b. Only the checks' page changed after the job.
+  - The job on the merged head is green (gh-51488872368, hosted arm64, at a04afc32a): 234 lines pass in material, surface-material, several-windows, launcher, several-surfaces and desktop-program; the backend's own tests, 62; clippy finds nothing in the backend and core crates.
+  - The answer handed to one window only is still seen by its line, which is stricter now. The other four breaks were seen on the head before the merge (gh-51483505422) and were not run again.
+  - To land it, the proposed renderer patch (overlay-wayland-surface) has to be on the fork and the pin moved first.
+  - Not run: the whole headless check, x86_64, a graphics card, scale 2 for the times. No line judges that a closed shell surface's entry in the table is let go, only that nothing breaks over closings.
+  - An older fault of the launcher's, not made here and not repaired: when the scale changes so that the screen is shorter than its panel (680 points), the hidden panel does not draw again until it has been opened once. Its first picture can then be out of date.
+  - A correction to what I took it for: a screen that is that short from the start is not affected in its start. There the panel is ready, and the key opens it.
+- 2026-12-24T02:28Z blocked: The coordinator's landing: the renderer patch on the fork and the pin moved first, then the whole check.
+- 2026-12-24T02:35Z The coordinator has the head (c9d304e48): it goes in with the renderer's next pin, which has the proposed patch already.
+  - The launcher's older fault at a change of scale is T1185, with an agent of its own.
+- 2026-12-24T02:39Z Merged the seventh joint tree at d2bd2d65c into kit/t1068-on-g: 2cf05c8d1. One conflict, in the text of the checks' page.
+  - Nothing in the merge touches the material. The merged head was not compiled: the types and the plain test of the window's report pass.
+  - T1185's agent has the script of the hosted job and the trace of the launcher's fault.
+- 2026-12-24T05:05Z checked: Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 1ff9e9428: a surface of the desktop can have the material, the launcher first; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). The reading on a machine with a graphics card is on the test PC's list.

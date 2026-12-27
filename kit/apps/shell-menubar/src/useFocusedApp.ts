@@ -1,10 +1,10 @@
 // The app whose window has the focus, from the compositor's feed to the shell's pieces (T431;
-// shellFeed.ts): the menu bar's controller (kit/docs/app-structure.md).
+// @rouge-kit/shell-feed): the menu bar's controller (kit/docs/app-structure.md).
 import { controller } from "@rouge-kit/react";
 import { useEffect, useState } from "react";
-import { watchFocus, type FocusedApp } from "./shellFeed.ts";
+import { watchFocus, type FocusedApp } from "@rouge-kit/shell-feed";
 
-export type { FocusedApp } from "./shellFeed.ts";
+export type { FocusedApp } from "@rouge-kit/shell-feed";
 
 //
 // Types.

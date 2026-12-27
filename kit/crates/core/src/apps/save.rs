@@ -141,6 +141,10 @@ impl Run<'_> {
         process.args(["mime", self.kind, self.file]).env_clear().envs(self.places.env.iter().map(|(k, v)| (k, v)));
         // The list that was looked at, also where the session's own variable is none or not a whole path.
         process.env("XDG_CONFIG_HOME", folder);
+        // It writes no app that it does not find, and a program of the shell has no list of folders to give it.
+        if let Ok(all) = std::env::join_paths(self.places.folders.iter().filter_map(|f| f.path.parent())) {
+            process.env("XDG_DATA_DIRS", all);
+        }
         // See `is_found_by_tool`. A folder that is not there yet is made by the tool.
         process.current_dir(if folder.is_dir() { folder } else { Path::new("/") });
         // It reads nothing there, and holds the lock by it for as long as it runs, also when this process ends first.
@@ -236,10 +240,11 @@ mod tests {
         w
     }
 
-    /// The tool looks for the entries and for their programs by the session's variables.
+    /// The tool looks for the programs of the entries by the session's variables. As a program of the shell has
+    /// them: no list of the folders of apps.
     fn places(w: &World) -> Places {
         let at = |folder: &str| w.0.join(folder).into_os_string();
-        let env = [("LC_ALL", "C".into()), ("HOME", at("home")), ("XDG_DATA_HOME", at("home")), ("XDG_DATA_DIRS", at("flatpak")), ("PATH", at("bin")), ("XDG_RUNTIME_DIR", at("run"))];
+        let env = [("LC_ALL", "C".into()), ("HOME", at("home")), ("XDG_DATA_HOME", at("home")), ("PATH", at("bin")), ("XDG_RUNTIME_DIR", at("run"))];
         Places { env: env.map(|(k, v)| (k.into(), v)).to_vec(), ..w.places() }
     }
 

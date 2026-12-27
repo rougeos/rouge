@@ -12,6 +12,9 @@ object skipped; and at rest, no line and no wakeup of the helper's threads in 10
 """
 import json, os, select, shutil, subprocess, sys, tempfile, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
+
 here = os.path.dirname(os.path.abspath(__file__))
 HELPER = os.path.join(sys.argv[1], "kit-system")
 failed = 0
@@ -54,18 +57,6 @@ class Lines:
             elif line.get("state") == "value":
                 value = line["value"]
         return answer, value
-
-
-def wakeups(pid):
-    out = {}
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        try:
-            with open(f"/proc/{pid}/task/{tid}/status") as f:
-                fields = dict(l.split(":", 1) for l in f if ":" in l)
-            out[tid] = int(fields["voluntary_ctxt_switches"]) + int(fields["nonvoluntary_ctxt_switches"])
-        except FileNotFoundError:
-            pass
-    return out
 
 
 state = tempfile.mkdtemp(prefix="t570-sound-")
@@ -216,9 +207,9 @@ try:
 
     # At rest: no line, and not one wakeup of the helper's threads in 10 seconds.
     time.sleep(1.0)
-    before = wakeups(helper.pid)
+    before = switches(helper.pid)
     line = out.next(10.0)
-    after = wakeups(helper.pid)
+    after = switches(helper.pid)
     woke = {t: after[t] - before[t] for t in before if t in after and after[t] != before[t]}
     report(line is None and not woke and set(before) == set(after), "rest-0-wakeups",
            f"{len(before)} threads, {sum(woke.values())} wakeups in 10 s" + (f" (by thread {woke})" if woke else ""))
@@ -264,12 +255,14 @@ try:
     v = output(out.next(4.0))
     report(v and v["name"] == "Speakers" and v["volume"] == 1.0, "server-back", json.dumps(v))
 
-    # The input closed: the helper and its monitor end.
-    monitors = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    # The input closed: the helper and its monitor end. (Its own: levels.py, beside this one, has a
+    # monitor from the same stand-in.)
+    monitors = subprocess.run(["pgrep", "-P", str(helper.pid), "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
     helper.stdin.close()
     code = helper.wait(3)
     time.sleep(0.3)
-    left = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    running = subprocess.run(["pgrep", "-f", os.path.join(tools, "pw-dump")], capture_output=True, text=True).stdout.split()
+    left = [pid for pid in monitors if pid in running]
     report(code == 0 and monitors and not left, "ends-with-its-monitor", f"exit {code}, monitors {monitors} then {left}")
 
     # No tool at all: no service, never started again, and a write is unavailable.

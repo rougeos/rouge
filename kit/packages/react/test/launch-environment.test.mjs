@@ -47,16 +47,16 @@ process.stderr.write = (text, ...rest) => { lines.push(String(text)); return wri
 const { render, launchEnvironment } = await import(pathToFileURL(join(dir, "react.mjs")).href);
 render(h("view"));
 await new Promise((r) => setImmediate(r));
-const answer = (req, token) => send(JSON.stringify({ t: "activationtoken", req, ...(token && { token }) }));
+const answer = (req, token) => send(JSON.stringify({ t: "activationtoken", req, environment: token ? { ONE: token, OTHER: token } : {} }));
 
-test("each caller has the answer to its own request, whatever the order", async () => {
+test("each caller has the answer to its own request, whatever the order, with the names the desktop's side gives", async () => {
   const [first, second] = [launchEnvironment(), launchEnvironment()];
   const [a, b] = asked.splice(0);
   assert.notEqual(a, b);
   answer(b, "tok-b2");
   answer(a, "tok-a1");
-  assert.deepEqual(await first, { XDG_ACTIVATION_TOKEN: "tok-a1" });
-  assert.deepEqual(await second, { XDG_ACTIVATION_TOKEN: "tok-b2" });
+  assert.deepEqual(await first, { ONE: "tok-a1", OTHER: "tok-a1" });
+  assert.deepEqual(await second, { ONE: "tok-b2", OTHER: "tok-b2" });
 });
 
 test("no token, or a request that fails, gives nothing to pass on", async () => {
@@ -74,7 +74,7 @@ test("a second answer, or one nobody asked for, is ignored", async () => {
   answer(req, "tok-c3");
   answer(req, "tok-d4");
   answer(9999, "tok-e5");
-  assert.deepEqual(await once, { XDG_ACTIVATION_TOKEN: "tok-c3" });
+  assert.deepEqual(await once, { ONE: "tok-c3", OTHER: "tok-c3" });
 });
 
 test("no line of the log holds a token", () => {

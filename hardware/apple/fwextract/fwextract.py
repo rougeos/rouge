@@ -61,6 +61,8 @@ DEFAULT_DT_ROOT = Path("/sys/firmware/devicetree/base")
 DEFAULT_SYS_ROOT = Path("/sys")
 DEFAULT_DEV_ROOT = Path("/dev")
 DEFAULT_UDEV_DATA_ROOT = Path("/run/udev/data")
+DEFAULT_UDEV_WAIT_SECS = 5.0
+DEFAULT_UDEV_POLL_SECS = 0.025
 
 ANS_DRIVER_NAME = "nvme-apple"
 ISC_PARTITION_NAME = "iBootSystemContainer"
@@ -623,54 +625,95 @@ def discover_internal_nvme_partitions(
     sys_root: Path = DEFAULT_SYS_ROOT,
     dev_root: Path = DEFAULT_DEV_ROOT,
     udev_data_root: Optional[Path] = None,
+    *,
+    udev_wait_secs: Optional[float] = None,
+    udev_poll_secs: float = DEFAULT_UDEV_POLL_SECS,
 ) -> tuple[list[Path], list[Path]]:
-    """Discover (isc_candidates, other_apfs_candidates) on internal nvme-apple storage."""
+    """Discover (isc_candidates, other_apfs_candidates) on internal nvme-apple storage.
+
+    When reading the live udev database (or when `udev_wait_secs > 0`), waits
+    boundedly for internal nvme-apple partition udev entries to appear instead
+    of pulling systemd-udev-settle.service onto the boot critical chain (T841).
+    Hard permission/I/O errors on the udev database fail closed immediately.
+    """
     sys_block = sys_root / "class" / "block"
-    isc: list[Path] = []
-    others: list[Path] = []
     if not sys_block.is_dir():
-        return isc, others
+        return [], []
 
-    udev_dir = DEFAULT_UDEV_DATA_ROOT if (udev_data_root is None and sys_root == DEFAULT_SYS_ROOT) else udev_data_root
-    if udev_dir is not None:
-        try:
-            os.listdir(udev_dir)
-        except OSError as exc:
-            raise ExtractError(f"cannot read udev database {udev_dir}: {exc}") from exc
+    udev_dir = (
+        DEFAULT_UDEV_DATA_ROOT
+        if (udev_data_root is None and sys_root == DEFAULT_SYS_ROOT)
+        else udev_data_root
+    )
+    wait_budget = (
+        (DEFAULT_UDEV_WAIT_SECS if (udev_dir is not None and sys_root == DEFAULT_SYS_ROOT) else 0.0)
+        if udev_wait_secs is None
+        else max(0.0, float(udev_wait_secs))
+    )
+    poll_step = max(0.001, float(udev_poll_secs))
+    deadline = time.monotonic() + wait_budget if (udev_dir is not None and wait_budget > 0.0) else None
 
-    for entry in sorted(sys_block.iterdir(), key=lambda p: _block_sort_key(p.name)):
-        if not (entry / "partition").is_file():
-            continue
-        if not _is_ans_nvme_device(entry):
-            continue
-        uevent = _read_uevent(entry / "uevent")
-        devname = uevent.get("DEVNAME", entry.name)
-        if "/" in devname or ".." in devname:
-            continue
-        dev_path = dev_root / devname
-        if not dev_path.exists():
-            continue
+    while True:
+        isc: list[Path] = []
+        others: list[Path] = []
+        pending_udev = False
+        saw_nvme_partition = False
 
         if udev_dir is not None:
-            props = _read_udev_block_props(entry, uevent, udev_dir)
-            if props is None:
-                continue
-            pt_type = props.get("ID_PART_TABLE_TYPE", "").lower()
-            entry_type = props.get("ID_PART_ENTRY_TYPE", "").lower()
-            if pt_type != "gpt":
-                continue
-            if entry_type == APPLE_ISC_GPT_TYPE:
-                isc.append(dev_path)
-            elif entry_type == APPLE_APFS_GPT_TYPE:
-                others.append(dev_path)
-            continue
+            try:
+                os.listdir(udev_dir)
+            except FileNotFoundError as exc:
+                if deadline is not None and time.monotonic() < deadline:
+                    time.sleep(min(poll_step, max(0.0, deadline - time.monotonic())))
+                    continue
+                raise ExtractError(f"cannot read udev database {udev_dir}: {exc}") from exc
+            except OSError as exc:
+                raise ExtractError(f"cannot read udev database {udev_dir}: {exc}") from exc
 
-        # Explicit offline test mode only (non-default sys_root with no udev database).
-        if uevent.get("PARTNAME") == ISC_PARTITION_NAME:
-            isc.append(dev_path)
-        else:
-            others.append(dev_path)
-    return isc, others
+        for entry in sorted(sys_block.iterdir(), key=lambda p: _block_sort_key(p.name)):
+            if not (entry / "partition").is_file():
+                continue
+            if not _is_ans_nvme_device(entry):
+                continue
+            saw_nvme_partition = True
+            uevent = _read_uevent(entry / "uevent")
+            devname = uevent.get("DEVNAME", entry.name)
+            if "/" in devname or ".." in devname:
+                continue
+            dev_path = dev_root / devname
+            if not dev_path.exists():
+                pending_udev = True
+                continue
+
+            if udev_dir is not None:
+                props = _read_udev_block_props(entry, uevent, udev_dir)
+                if props is None:
+                    pending_udev = True
+                    continue
+                pt_type = props.get("ID_PART_TABLE_TYPE", "").lower()
+                entry_type = props.get("ID_PART_ENTRY_TYPE", "").lower()
+                if pt_type != "gpt":
+                    continue
+                if entry_type == APPLE_ISC_GPT_TYPE:
+                    isc.append(dev_path)
+                elif entry_type == APPLE_APFS_GPT_TYPE:
+                    others.append(dev_path)
+                continue
+
+            # Explicit offline test mode only (non-default sys_root with no udev database).
+            if uevent.get("PARTNAME") == ISC_PARTITION_NAME:
+                isc.append(dev_path)
+            else:
+                others.append(dev_path)
+
+        if (
+            deadline is not None
+            and (pending_udev or not saw_nvme_partition)
+            and time.monotonic() < deadline
+        ):
+            time.sleep(min(poll_step, max(0.0, deadline - time.monotonic())))
+            continue
+        return isc, others
 
 
 def _find_firmware_in_system_volume(

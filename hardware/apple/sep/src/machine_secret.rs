@@ -230,12 +230,21 @@ impl HostEnv for LinuxHostEnv {
         const MAX_DT_COMPATIBLE_BYTES: usize = 65_536;
 
         let compat_path = self.sys_root.join("firmware/devicetree/base/compatible");
-        let file = fs::File::open(&compat_path).map_err(|e| {
-            format!(
-                "failed to open device tree compatible {}: {e}",
-                compat_path.display()
-            )
-        })?;
+        let file = match fs::File::open(&compat_path) {
+            Ok(f) => f,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && self.sys_root.join("firmware/acpi").is_dir() =>
+            {
+                return Ok(HardwareFamily::NonApple);
+            }
+            Err(e) => {
+                return Err(format!(
+                    "failed to open device tree compatible {}: {e}",
+                    compat_path.display()
+                ));
+            }
+        };
         let mut bytes = Vec::new();
         file.take((MAX_DT_COMPATIBLE_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
@@ -461,7 +470,15 @@ pub fn probe(
     state_dir: &Path,
     wait_secs: u64,
 ) -> (ProbeOutcome, String) {
-    const POLL_INTERVAL: Duration = Duration::from_millis(100);
+    // 10 -> 20 -> 50 ms backoff cuts average probe wake latency from ~50 ms
+    // while keeping polling light across multi-second SEP startup (T842).
+    const POLL_BACKOFF_MS: [u64; 3] = [10, 20, 50];
+    let mut poll_step: usize = 0;
+    let mut next_poll_interval = || {
+        let ms = POLL_BACKOFF_MS[poll_step.min(POLL_BACKOFF_MS.len() - 1)];
+        poll_step = poll_step.saturating_add(1);
+        Duration::from_millis(ms)
+    };
 
     // First decide the hardware family structurally from DT root compatible.
     // On NonApple machines, return Absent (1) immediately before validating wait_secs or state_dir.
@@ -536,7 +553,7 @@ pub fn probe(
                 );
             }
             let remaining = deadline.saturating_duration_since(now);
-            host.sleep_poll(POLL_INTERVAL.min(remaining));
+            host.sleep_poll(next_poll_interval().min(remaining));
         }
     }
 
@@ -553,7 +570,7 @@ pub fn probe(
                     );
                 }
                 let remaining = deadline.saturating_duration_since(now);
-                host.sleep_poll(POLL_INTERVAL.min(remaining));
+                host.sleep_poll(next_poll_interval().min(remaining));
             }
         }
     }
@@ -1190,6 +1207,17 @@ mod tests {
         assert_eq!(outcome, ProbeOutcome::Broken);
         assert_eq!(outcome.exit_code(), 2);
 
+        // 3c. ACPI host (firmware/acpi/ exists) without devicetree -> NonApple / Absent (1)
+        let acpi_sys = base.join("acpi-sys");
+        fs::create_dir_all(acpi_sys.join("firmware/acpi")).unwrap();
+        let t_acpi =
+            crate::transport::LinuxSepTransport::with_roots(acpi_sys.join("dev"), &acpi_sys);
+        let h_acpi = LinuxHostEnv::with_roots(&acpi_sys, "/bin/false");
+        assert_eq!(h_acpi.detect_hardware_family(), Ok(HardwareFamily::NonApple));
+        let (outcome, _) = probe(&t_acpi, &h_acpi, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+        assert_eq!(outcome.exit_code(), 1);
+
         // 4a. Unreadable compatible (EISDIR via directory — works even as root) -> Broken (2)
         let dir_sys = base.join("eisdir-sys");
         fs::create_dir_all(dir_sys.join("firmware/devicetree/base/compatible")).unwrap();
@@ -1302,9 +1330,12 @@ mod tests {
         let elapsed = start.elapsed();
         assert_eq!(outcome, ProbeOutcome::Broken);
         let sleeps = rec.sleeps.lock().unwrap();
-        assert!(!sleeps.is_empty());
+        assert!(sleeps.len() >= 3, "expected at least 3 polls in 1s: {sleeps:?}");
+        assert_eq!(sleeps[0], Duration::from_millis(10));
+        assert_eq!(sleeps[1], Duration::from_millis(20));
+        assert_eq!(sleeps[2], Duration::from_millis(50));
         for &d in sleeps.iter() {
-            assert!(d <= Duration::from_millis(100));
+            assert!(d <= Duration::from_millis(50));
         }
         assert!(
             elapsed < Duration::from_millis(1500),

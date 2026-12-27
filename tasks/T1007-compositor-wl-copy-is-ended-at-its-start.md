@@ -5,7 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:19Z
+updated: 2026-12-24T05:06Z
+blocked: Lands with T1008, which waits for the owner's answer. The work is accepted; nothing is open here.
 ---
 
 ## Goal
@@ -38,3 +39,4 @@ The first size goes out at once again, and the toolkit is taken when the answer 
   - The toolkit is known before the first scroll: in 10 starts of a small program the answer was in whenever the window was first seen mapped. The glide's checks have it in every app they try. They now wait for the answer before they scroll, 2 seconds at most.
   - Still wrong, and T1008's: wl-paste straight after wl-copy in one command line brings nothing back and hangs (4 of 4, ended after 3 seconds).
 - 2026-12-23T20:19Z Read by the coordinator: kit/t1007-first-size a5c3ebc63 is accepted. It waits for T1008, since alone it would turn a paste that fails at once into an editor that hangs.
+- 2026-12-24T05:06Z blocked: Lands with T1008, which waits for the owner's answer. The work is accepted; nothing is open here.
