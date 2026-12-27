@@ -67,7 +67,7 @@ pub struct H264 {
     /// The decoder takes one slice at a time and wants it described.
     is_by_slice: bool,
     takes_matrix: bool,
-    has_start_codes: bool,
+    takes_weights: bool,
     /// A picture was missing, and another one stood in for it. Said once a film.
     had_stand_in: bool,
 }
@@ -110,7 +110,10 @@ impl Format for H264 {
         // codes tell it where one begins.
         let by_picture = decoder.offers(H264_DECODE_MODE, DECODE_MODE_FRAME_BASED)
             && decoder.offers(H264_START_CODE, START_CODE_ANNEX_B);
+        // Slices one by one go without start codes: `header_bit_size` leaves one out, and no
+        // decoder here shows whether it should.
         let by_slice = decoder.offers(H264_DECODE_MODE, DECODE_MODE_SLICE_BASED)
+            && decoder.offers(H264_START_CODE, START_CODE_NONE)
             && decoder.has(H264_SLICE_PARAMS)
             && has_weights;
         // Whole pictures, unless the test asks for slices one by one.
@@ -120,19 +123,12 @@ impl Format for H264 {
             (false, false) => return Err(Refusal::Decoder("a way to hand over H.264's slices")),
         };
         self.is_by_slice = mode == DECODE_MODE_SLICE_BASED;
-        // With single slices no start code is needed, and without one there is no doubt where
-        // the header's bits count from.
-        let wanted: &[i64] = if self.is_by_slice {
-            &[START_CODE_NONE, START_CODE_ANNEX_B]
+        self.takes_weights = decoder.has(H264_PRED_WEIGHTS);
+        let start_code = if self.is_by_slice {
+            START_CODE_NONE
         } else {
-            &[START_CODE_ANNEX_B]
+            START_CODE_ANNEX_B
         };
-        let start_code = wanted
-            .iter()
-            .copied()
-            .find(|it| decoder.offers(H264_START_CODE, *it))
-            .ok_or(Refusal::Decoder("a form of H.264's slices"))?;
-        self.has_start_codes = start_code == START_CODE_ANNEX_B;
         self.film = Some(*film);
         Ok(Opening {
             ways: vec![
@@ -165,7 +161,12 @@ impl Format for H264 {
         {
             return Err(Fault::Broken("slices that are not of one picture"));
         }
-        let matrix = self.matrix(sent)?;
+        // Constrained Baseline is taken without the control; a film of it that has weights all
+        // the same must not reach the queue with one.
+        if self.is_by_slice && !self.takes_weights && slices.iter().any(|it| it.header.weights.is_some()) {
+            return Err(Fault::NotOffered("weighted prediction"));
+        }
+        let matrix = self.matrix(&picture, sent)?;
         let pps = picture_set(&picture, &slices, matrix.is_some())?;
         let is_intra = slices.iter().all(|it| it.header.kind == SLICE_I);
         let dpb = Dpb::new(&picture, references, first.header.frame_num, &sps, is_intra)?;
@@ -186,9 +187,11 @@ impl Format for H264 {
             controls.extend(matrix.iter().map(|it| control(H264_SCALING_MATRIX, it)));
             controls
         };
-        let prefix: &[u8] = if self.has_start_codes { &START_CODE } else { &[] };
         if !self.is_by_slice {
-            let data = slices.iter().flat_map(|it| [prefix, it.nal]).collect::<Vec<_>>();
+            let data = slices
+                .iter()
+                .flat_map(|it| [&START_CODE[..], it.nal])
+                .collect::<Vec<_>>();
             return Ok(vec![Request {
                 controls: shared(),
                 data: data.concat(),
@@ -210,7 +213,7 @@ impl Format for H264 {
                 );
                 Ok(Request {
                     controls,
-                    data: [prefix, slice.nal].concat(),
+                    data: slice.nal.to_vec(),
                     is_continued: at + 1 < slices.len(),
                 })
             })
@@ -220,11 +223,19 @@ impl Format for H264 {
 
 impl H264 {
     /// The scaling matrices, if the film's are not all flat.
-    fn matrix(&self, sent: &Sent) -> Result<Option<H264ScalingMatrix>, Fault> {
+    fn matrix(
+        &self,
+        picture: &PictureParametersH264,
+        sent: &Sent,
+    ) -> Result<Option<H264ScalingMatrix>, Fault> {
         let Some(matrix) = &sent.matrix else {
             return Ok(None);
         };
-        let lists: MatrixH264 = read(matrix).ok_or(Fault::Broken("the scaling matrices"))?;
+        let mut lists: MatrixH264 = read(matrix).ok_or(Fault::Broken("the scaling matrices"))?;
+        // Without the 8x8 transform nothing uses the 8x8 lists, whatever they hold.
+        if !bit(picture.pic_fields, 4) {
+            lists.list_8x8 = [[16; 64]; 2];
+        }
         let mut all = lists
             .list_4x4
             .as_flattened()
@@ -348,13 +359,15 @@ fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fau
     if !is_taken || is_set(2) {
         return Err(Fault::NotOffered("a colour format of this kind"));
     }
-    if [picture.bit_depth_luma_minus8, picture.bit_depth_chroma_minus8]
-        .iter()
-        .any(|it| *it != film.depth - 8)
+    // A monochrome film has no colour for a depth to be of.
+    if picture.bit_depth_luma_minus8 != film.depth - 8
+        || chroma != 0 && picture.bit_depth_chroma_minus8 != film.depth - 8
     {
         return Err(Fault::NotOffered("a depth other than the film's"));
     }
     let (frame_bits, order_type, order_bits) = (field(8, 4), field(12, 2), field(14, 4));
+    // Only order count type 0 has a length of its least bits (7.3.2.1.1).
+    let order_bits = if order_type == 0 { order_bits } else { 0 };
     if frame_bits > 12 || order_type > 2 || order_bits > 12 || picture.num_ref_frames > 16 {
         return Err(Fault::Broken("the sequence's numbers"));
     }
@@ -364,7 +377,7 @@ fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fau
         level_idc: level(width, height, picture.num_ref_frames),
         chroma_format_idc: chroma,
         bit_depth_luma_minus8: picture.bit_depth_luma_minus8,
-        bit_depth_chroma_minus8: picture.bit_depth_chroma_minus8,
+        bit_depth_chroma_minus8: picture.bit_depth_luma_minus8,
         log2_max_frame_num_minus4: frame_bits as u8,
         pic_order_cnt_type: order_type as u8,
         log2_max_pic_order_cnt_lsb_minus4: order_bits as u8,
@@ -374,10 +387,10 @@ fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fau
         // Whole frames: a map unit is a macroblock (7.4.2.1.1).
         pic_height_in_map_units_minus1: picture.picture_height_in_mbs_minus1,
         flags: flags(&[
-            (is_set(18), H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO),
+            (order_type == 1 && is_set(18), H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO),
             (is_set(3), H264_SPS_GAPS_IN_FRAME_NUM_ALLOWED),
             (is_frames_only, H264_SPS_FRAME_MBS_ONLY),
-            (is_set(5), H264_SPS_MB_ADAPTIVE_FRAME_FIELD),
+            (!is_frames_only && is_set(5), H264_SPS_MB_ADAPTIVE_FRAME_FIELD),
             (is_set(6), H264_SPS_DIRECT_8X8_INFERENCE),
         ]),
         ..Default::default()
@@ -402,7 +415,11 @@ fn picture_set(
         && (-26 - depth_offset..=25).contains(&qp)
         && (-26..=25).contains(&qs)
         && (-12..=12).contains(&picture.chroma_qp_index_offset)
-        && (-12..=12).contains(&picture.second_chroma_qp_index_offset);
+        && (-12..=12).contains(&picture.second_chroma_qp_index_offset)
+        // SliceQPY (7.4.3).
+        && slices
+            .iter()
+            .all(|it| (-depth_offset..=51).contains(&(26 + qp + it.header.qp_delta as i16)));
     if !is_sane {
         return Err(Fault::Broken("the picture set's numbers"));
     }
@@ -549,10 +566,12 @@ impl Dpb {
             }
             // Two entries share a surface where numbers were skipped; the number tells them apart.
             let is_surface = |at: &usize| self.surfaces[*at] == from.surface;
-            let place = (0..self.surfaces.len())
-                .filter(is_surface)
+            let places = || (0..self.surfaces.len()).filter(is_surface);
+            // Where no number matches, the surface alone says which only if it has one entry.
+            let alone = || places().next().filter(|_| places().count() == 1);
+            let place = places()
                 .find(|at| self.entries[*at].frame_num as u32 == from.frame_idx)
-                .or_else(|| (0..self.surfaces.len()).find(is_surface))
+                .or_else(alone)
                 .ok_or(Fault::Broken("a slice's lists"))?;
             *to = H264Reference {
                 fields: H264_FRAME_REF,
@@ -802,7 +821,10 @@ impl Header {
         // ref_pic_list_modification(): the player's lists already have it applied.
         for _ in 0..lists {
             if bits.flag()? {
-                changes(&mut bits, 3, |bits, _| {
+                changes(&mut bits, 3, |bits, command| {
+                    if command > 3 {
+                        return Err(Fault::Broken("the changes to a list"));
+                    }
                     bits.exp_golomb()?;
                     Ok(())
                 })?;
@@ -1493,21 +1515,26 @@ mod tests {
     fn flat_matrices_are_none() {
         let mut format = H264::default();
         format.start(&all_controls(), &film(PROFILE_H264_HIGH)).unwrap();
+        // With the 8x8 transform on, and off.
+        let (on, off) = (parameters(1 << 4), parameters(0));
         let mut bytes = vec![16; 240];
         let sent = |bytes: &[u8]| Sent {
             matrix: Some(bytes.to_vec()),
             ..Default::default()
         };
-        assert_eq!(format.matrix(&sent(&bytes)).unwrap(), None);
+        assert_eq!(format.matrix(&on, &sent(&bytes)).unwrap(), None);
         // The first of the second 4x4 list, and of the second 8x8 list.
         bytes[16] = 7;
         bytes[96 + 64] = 9;
-        let matrix = format.matrix(&sent(&bytes)).unwrap().unwrap();
+        let matrix = format.matrix(&on, &sent(&bytes)).unwrap().unwrap();
         assert_eq!((matrix.list_4x4[1][0], matrix.list_4x4[0][0]), (7, 16));
         assert_eq!(matrix.list_8x8.map(|it| it[0]), [16, 9, 16, 9, 16, 9]);
-        assert!(format.matrix(&sent(&bytes[..200])).is_err());
+        // Without the transform the 8x8 lists count as flat.
+        let matrix = format.matrix(&off, &sent(&bytes)).unwrap().unwrap();
+        assert_eq!(matrix.list_8x8.map(|it| it[0]), [16; 6]);
+        assert!(format.matrix(&on, &sent(&bytes[..200])).is_err());
         format.takes_matrix = false;
-        assert!(format.matrix(&sent(&bytes)).is_err());
+        assert!(format.matrix(&on, &sent(&bytes)).is_err());
     }
 
     #[test]
@@ -1589,6 +1616,75 @@ mod tests {
             H264::default().start(&without, &film(PROFILE_H264_MAIN)),
             Err(Refusal::Decoder(_))
         ));
+        // And slices one by one only without them.
+        let mut with = by(DECODE_MODE_SLICE_BASED);
+        with.controls.get_mut(&H264_START_CODE).unwrap().choices = vec![START_CODE_ANNEX_B];
+        assert!(matches!(
+            H264::default().start(&with, &film(PROFILE_H264_MAIN)),
+            Err(Refusal::Decoder(_))
+        ));
+    }
+
+    #[test]
+    fn weights_need_their_control_slice_by_slice() {
+        let mut abilities = by(DECODE_MODE_SLICE_BASED);
+        abilities.controls.remove(&H264_PRED_WEIGHTS);
+        let mut format = H264::default();
+        format
+            .start(&abilities, &film(PROFILE_H264_CONSTRAINED_BASELINE))
+            .unwrap();
+        assert_eq!(
+            format.picture(&p_picture(&[unit(p_slice(0))]), &References::new(DECODED)),
+            Err(Fault::NotOffered("weighted prediction"))
+        );
+    }
+
+    #[test]
+    fn a_surface_alone_names_a_reference_only_if_it_has_one_entry() {
+        let mut format = H264::default();
+        format
+            .start(&by(DECODE_MODE_SLICE_BASED), &film(PROFILE_H264_HIGH))
+            .unwrap();
+        // The list's first place names surface 5 with this number, its third the surface's number 0.
+        let mut played = |number: u8, is_twice: bool| {
+            let mut sent = p_picture(&[unit(p_slice(0))]);
+            sent.slices[0].parameters[32] = number;
+            if is_twice {
+                sent.picture[36 + 72] = 5;
+                sent.slices[0].parameters[100] = 5;
+            }
+            format.picture(&sent, &References::new(DECODED)).map(|_| ())
+        };
+        assert_eq!(played(9, false), Ok(()));
+        assert_eq!(played(1, true), Ok(()));
+        assert_eq!(played(9, true), Err(Fault::Broken("a slice's lists")));
+    }
+
+    #[test]
+    fn what_a_film_does_not_use_is_not_held_against_it() {
+        let film = film(PROFILE_H264_HIGH);
+        let of = |fields: u32, chroma_depth: u8| {
+            let mut picture = parameters(0);
+            picture.seq_fields = fields;
+            picture.bit_depth_chroma_minus8 = chroma_depth;
+            sequence(&picture, &film)
+        };
+        // 4:2:0, frames only, 8 bits of frame numbers; the order count's type at bit 12.
+        let plain = 1 | 1 << 4 | 4 << 8;
+        let unused = 13 << 14 | 1 << 18 | 1 << 5;
+        for order_type in [1u32, 2] {
+            let sps = of(plain | unused | order_type << 12, 0).unwrap();
+            assert_eq!(sps.log2_max_pic_order_cnt_lsb_minus4, 0);
+            assert_eq!(sps.flags & H264_SPS_MB_ADAPTIVE_FRAME_FIELD, 0);
+            assert_eq!(
+                sps.flags & H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO != 0,
+                order_type == 1
+            );
+        }
+        assert!(of(plain | unused, 0).is_err());
+        // A monochrome film's depth of colour, and one that has colour.
+        assert_eq!(of(plain & !3, 4).unwrap().bit_depth_chroma_minus8, 0);
+        assert!(of(plain, 4).is_err());
     }
 
     #[test]
@@ -1621,14 +1717,14 @@ mod tests {
         let nals = [unit(p_slice(0))];
         assert_eq!(outcome(&|_| {}, &nals), Ok(()));
         // pic_init_qp, pic_init_qs, and the two chroma offsets: at its limit, and beyond it.
-        for (at, value) in [(628, 25i8), (628, -26), (629, -26), (630, 12), (631, -12)] {
+        for (at, value) in [(628, 25i8), (628, -21), (629, -26), (630, 12), (631, -12)] {
             assert_eq!(
                 outcome(&|sent| sent.picture[at] = value as u8, &nals),
                 Ok(()),
                 "byte {at}"
             );
         }
-        for (at, value) in [(628, 26i8), (629, -27), (630, 13), (631, -13)] {
+        for (at, value) in [(628, 26i8), (628, -22), (629, -27), (630, 13), (631, -13)] {
             assert_eq!(
                 outcome(&|sent| sent.picture[at] = value as u8, &nals),
                 Err(Fault::Broken("the picture set's numbers")),
@@ -1669,6 +1765,9 @@ mod tests {
         format.start(&all_controls(), &film(PROFILE_H264_HIGH)).unwrap();
         let mut sent = p_picture(&nals);
         zero(&mut sent);
+        // The zero is in an 8x8 list: nothing uses it until the transform is on.
+        assert!(format.picture(&sent, &References::new(DECODED)).is_ok());
+        sent.picture[632] |= 1 << 4;
         assert_eq!(
             format.picture(&sent, &References::new(DECODED)),
             Err(Fault::Broken("a zero in a scaling matrix"))
@@ -1703,9 +1802,10 @@ mod tests {
             Some((pps.pic_init_qp_minus26, pps.pic_init_qs_minus26))
         };
         assert_eq!(given(9, 12), Some((-3, 0)));
-        assert_eq!(given(37, 37), Some((25, 25)));
+        // The slice adds 4: 51 is the most that it may come to.
+        assert_eq!(given(33, 37), Some((21, 25)));
         assert_eq!(given(-26, -14), Some((-38, -26)));
-        for (qp, qs) in [(38, 12), (-27, 12), (9, 38), (9, -15)] {
+        for (qp, qs) in [(34, 12), (38, 12), (-27, 12), (9, 38), (9, -15)] {
             assert_eq!(given(qp, qs), None, "{qp} {qs}");
         }
     }
@@ -1746,6 +1846,15 @@ mod tests {
         };
         assert!(read(weighted(127), WEIGHTED).is_ok());
         assert!(read(weighted(128), WEIGHTED).is_err());
+        // Changes to the list: command 2 and the end are taken, command 4 is none.
+        let changed = |command: u32| {
+            // The list's own length is the default; then the flag of the changes.
+            let slice = start(0).bits(12, 8).bits(0, 1).bits(1, 1);
+            let slice = slice.golomb(command).golomb(0).golomb(3).bits(0, 1);
+            read(slice.signed(0).bits(0x55, 8), 0).map(|_| ())
+        };
+        assert_eq!(changed(2), Ok(()));
+        assert_eq!(changed(4), Err(Fault::Broken("the changes to a list")));
         // An I slice whose header fills four bytes exactly: nothing follows it.
         let bare = Writer::default()
             .bits(0x01, 8)
