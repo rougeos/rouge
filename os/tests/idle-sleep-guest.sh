@@ -4,6 +4,8 @@
 # since each keeps the computer awake. logind's two minutes are 8 s here, the
 # image's times 14 s, the suspend is a stand-in that notes itself, and the
 # compositor is a sign-in of type wayland whose idle hint this script sets.
+# Who may change the times is asked anew each time: g23admin loses the right
+# while a program of theirs watches, and that program asks for a change.
 # Writes "name=ok" or "name=fail" to /run/g23/result, and its evidence to
 # /run/g23/log. A step that sets up and fails ends the run.
 set -u
