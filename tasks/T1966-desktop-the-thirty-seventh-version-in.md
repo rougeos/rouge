@@ -5,7 +5,8 @@ status: in-progress
 owner: T1894's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:18Z
+updated: 2026-12-27T08:51Z
+blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835). Then the sign-in screen's own keyboard, seen on an image.
 parent: T1894
 ---
 
@@ -48,3 +49,4 @@ The thirty-sixth version is skipped.
 - 2026-12-27T07:18Z checked: The image is built from the thirty-seventh version, with the lines its coordinator named
 - 2026-12-27T07:18Z checked: On an image a person signs in at the sign-in screen, and the computer ends the sign-in on the desktop's own word, not on one that the test plays (T1934)
 - 2026-12-27T07:18Z checked: Nothing changes for an app's notifications yet: the portal still names no backend for them
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835). Then the sign-in screen's own keyboard, seen on an image.

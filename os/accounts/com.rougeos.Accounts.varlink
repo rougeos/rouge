@@ -35,8 +35,11 @@
 #
 # A revision is a whole number from 0 to 2^53 - 1.
 #
-# New fields, words, reasons and errors may come. Pass over a field you do not
-# know. Take a reason you do not know for the plain meaning of its error.
+# New fields, words, reasons and errors may come. In the file and in a reply,
+# pass over a field you do not know, and take a reason you do not know for the
+# plain meaning of its error. The service does not do the same: a call with a
+# field that it does not know is BadRequest, so that nothing the caller wished
+# for is passed over in silence.
 #
 # Limits: a call has at most 8192 bytes, and a person at most 4 connections at
 # once; one more is closed without a word. A field without a value is left out,
@@ -118,7 +121,8 @@ type Account (
 )
 
 # As the computer's own is named: layout ch with variant fr. Two layouts are
-# "us,ch", and their variants ",fr". The plain layout has variant "".
+# "us,ch", and their variants ",fr": never more variants than layouts. The
+# plain layout has variant "".
 type Keyboard (
   layout: string,
   variant: string
@@ -180,7 +184,7 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 #   signed_in: they are signed in, and the call said they were not
 #   value: `field` cannot be like that
 #   taken: `field` belongs to another account
-#   space: no room on the disk
+#   space: no room on the disk for the new account (Add)
 #   memory: not enough to check a password now
 #   busy: somebody else's turn, for 10 seconds
 #   repair: the account's password slot is damaged

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T07:50Z
+updated: 2026-12-27T08:36Z
 parent: T863
 ---
 
@@ -125,3 +125,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T07:32Z Stage 2 (one's own password, one's own account removed) is written and read; its run on the image follows, and both outside readings are running.
 - 2026-12-27T07:41Z Both outside readings of stage 2 are in and judged; the points are being repaired.
 - 2026-12-27T07:50Z Stage 2: the points of the review are repaired in the code, each with a unit test, and AC7 and AC8 have more cases. The unit, fault and root tests run now; then one push.
+- 2026-12-27T08:20Z Stage 2: review points repaired and pushed (6ce282dd7), with [accounts] [integrity:G20].
+  - 302 unit tests, the 71 shorter root tests and 16 faults put in (all caught) before it; the two longest root tests run in the workflow.
+- 2026-12-27T08:24Z The eight review points of stage 2 are repaired (6ce282dd7); I have read the whole difference and accept it. Its runs are under way: 52080450881 (the image) and 52080450811 (as root).
+- 2026-12-27T08:36Z accounts-root 52080450811 is green on 6ce282dd7: all 73 root tests. The base run 52080450881 builds the image.

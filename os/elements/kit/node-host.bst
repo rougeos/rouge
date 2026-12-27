@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: eed399c4134919481df6e72964e49cafc0b9098b
+  ref: 67e6c03100f8f9e2ef1cc52eb25c047b76920005
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: f35b47964b58d0ecc2c1e912e01b0fcf4c72883b1f0ccebc65ca5c57e463ccd3
+  ref: 4c085956eb4c5183acf75c479dc86503b35d025f4a20c8ad8081c153a699f929
 - kind: local
   path: files/kit
   directory: os-files
@@ -100,11 +100,24 @@ variables:
 environment:
   MAXJOBS: '%{max-jobs}'
   CARGO_HOME: '%{build-root}/.cargo-home'
+  # Kit's release profile has Cargo remove the symbols as it links, and then no
+  # copy would hold them. Said here, the last word wins: BuildStream's strip
+  # step moves them to the element's debug files, which no image has, so that
+  # a crash's offsets can be named (T1888). In RUSTFLAGS and not in the
+  # profile, which Cargo hashes into every symbol: the code stays as it was.
+  RUSTFLAGS: '%{rust_target_flags} -C strip=none'
 
 environment-nocache:
 - MAXJOBS
 
 config:
+  # The strip step also leaves a packed copy of the function names in the
+  # module (.gnu_debugdata, 1.7 MB): taken out, the names are in the debug
+  # files alone.
+  strip-commands:
+  - '%{strip-binaries}'
+  - objcopy --remove-section=.gnu_debugdata "%{install-root}%{kitdir}/kit_node_host.node"
+
   build-commands:
   - |
     cd kit

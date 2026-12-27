@@ -5,8 +5,8 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:11Z
-blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).
+updated: 2026-12-27T08:51Z
+blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
 parent: T1642
 ---
 
@@ -36,3 +36,4 @@ It needs an app that stays open over a step back and a new update, so nobody mee
 - 2026-12-27T07:11Z F25 passed on the image (run 52062606156): the same build set aside twice under running copies, both removals well.
 - 2026-12-27T07:11Z checked: The second time the same build is set aside under a running app, the update ends well, tested on the image
 - 2026-12-27T07:11Z checked: The patch is a file of its own, and its row is on the list of what our patches would give back to Flatpak
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).

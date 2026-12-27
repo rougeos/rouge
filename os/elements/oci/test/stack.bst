@@ -118,6 +118,7 @@ depends:
       # A signed-in user's graphical session (spec 34, T208): needs our
       # PAM service, rouge-signin.
       - test/session.bst
+      - test/setup-standin.bst
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
 # section 10.6): x86_64, our kernel only.
 - arch == "x86_64" and kernel == "rouge":

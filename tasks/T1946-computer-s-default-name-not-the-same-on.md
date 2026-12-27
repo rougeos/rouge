@@ -5,8 +5,8 @@ status: in-progress
 owner: T1946's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:25Z
-blocked: Accepted. It lands with the tenth joint branch, which is put together once the ninth is on main.
+updated: 2026-12-27T08:51Z
+blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
 parent: T863
 ---
 
@@ -38,3 +38,4 @@ Today every computer without a name of its own is called "rouge", from the image
 - 2026-12-27T06:25Z Run 52064355856 green as a whole (39 min), image products and x86_64 lint too. Result: ready for the coordinator's review; a full run is still needed before a merge. Branch base/small-two, commit 1b07bf624
 - 2026-12-27T06:25Z Read by the coordinator, code and raw results of run 52064355856 (193 results, none red): accepted. It lands with the tenth joint branch.
 - 2026-12-27T06:25Z blocked: Accepted. It lands with the tenth joint branch, which is put together once the ninth is on main.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).

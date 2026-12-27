@@ -5,8 +5,8 @@ status: in-progress
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T05:17Z
-blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
+updated: 2026-12-27T08:51Z
+blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
 parent: T322
 ---
 
@@ -41,3 +41,4 @@ It waits for the joint branch, since the updater's guess of the room it needs ch
 - 2026-12-27T03:41Z Merged base/joint-9 into base/zstd-layers and removed base.yml's job lab tag, on the coordinator's word: nothing reads rouge-lab:lab since the test PC follows rouge-dev:latest. rouge-lab now gets commit tags only. Local checks pass; not pushed.
 - 2026-12-27T03:42Z Read and accepted (ea2f3d60f, local): the job that moved the lab's own tag goes, since the test PC follows the public signed image. The red check in the installer branch's lint was this branch's: it asked an older tool on the runner something that one cannot be asked. Repaired (c46ebe02c).
 - 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
