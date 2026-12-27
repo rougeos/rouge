@@ -96,7 +96,7 @@ const LONG = [
 // More items than any window has room for (docs/overlays.md, "A menu longer than its room").
 const MANY_FONTS = Array.from({ length: 80 }, (_, i) => ({ value: `f${i + 1}`, label: `Font ${i + 1}` }));
 const MANY: MenuEntry[] = [
-  ...ARRANGE.slice(0, 3),
+  ...ARRANGE.slice(0, 2),
   { value: "fonts", label: "Font", submenu: MANY_FONTS },
   ...Array.from({ length: 80 }, (_, i) => ({ value: `i${i + 1}`, label: `Item ${i + 1}` })),
 ];
