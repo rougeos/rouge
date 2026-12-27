@@ -121,6 +121,8 @@ pub enum Event {
     Order,
     /// The machine is about to sleep.
     Sleep,
+    /// Nobody used it for the person's time (unused.rs).
+    Unused,
     /// Another session comes to the front.
     Away,
     /// Ours comes to the front, at its start or again: the next frame is the
@@ -141,7 +143,7 @@ impl Stage {
             // No move back: the cover is there at once.
             (Opening, Order) => Locked,
             (Locking | Locked, Order) => self,
-            (_, Sleep | Away) => Locked,
+            (_, Sleep | Away | Unused) => Locked,
             // The screen's first frame is the cover.
             (Locking, Front) => Locked,
             (Open | Locked | Opening, Front) => self,
@@ -452,7 +454,7 @@ impl Lock {
         };
         let mut may_open = false;
         match event {
-            Event::Order | Event::Sleep => self.permit = None,
+            Event::Order | Event::Sleep | Event::Unused => self.permit = None,
             Event::Front => {
                 may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
                 (self.was_in_front, self.is_in_front) = (true, true);
@@ -666,13 +668,16 @@ impl Comp {
             self.lock_field();
         }
         self.lock.say();
+        if was_shut != self.lock.is_shut() {
+            self.unused_lock_moved();
+        }
         if was != is || self.lock.moves() {
             self.schedule_redraw();
         }
     }
 
     /// `work` once, `after` from now. None: there is no such timer.
-    fn after(&mut self, after: Duration, work: fn(&mut Comp)) -> Option<RegistrationToken> {
+    pub fn after(&mut self, after: Duration, work: fn(&mut Comp)) -> Option<RegistrationToken> {
         let timer = self.handle.insert_source(Timer::from_duration(after), move |_, _, state| {
             work(state);
             TimeoutAction::Drop
@@ -716,6 +721,7 @@ impl Comp {
         self.lock.is_sleeping = false;
         self.backend.redraw_all();
         self.schedule_redraw();
+        self.unused_wake();
         self.away_woke();
     }
 

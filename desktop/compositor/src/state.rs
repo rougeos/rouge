@@ -231,6 +231,8 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// What the screen does when nobody uses the machine (unused.rs).
+    pub unused: crate::unused::Unused,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
@@ -579,6 +581,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            unused: crate::unused::Unused::new(),
             manager: Default::default(),
             awake,
             apps: Default::default(),
@@ -1780,7 +1783,10 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
-            let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+            // A press on a dark screen only lights it (unused.rs): no dot, no command.
+            let fate = if data.unused.only_lights {
+                KeyFate::Dropped
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
             } else if !is_locked && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
                 is_launcher = true;
@@ -1999,6 +2005,11 @@ impl Comp {
         // Locked: known to be held, and nobody's. The release of one pressed
         // before is nobody's either (lock.rs), and one pressed now is let go
         // after the lock without a word to anybody.
+        // A press on a dark screen only lights it (unused.rs).
+        if is_down && self.unused.only_lights && !self.lock.is_shut() {
+            self.button_is_down(button);
+            return self.press_kept(button);
+        }
         if self.lock.is_shut() {
             self.buttons_down.retain(|b| *b != button);
             self.kept_presses.retain(|b| *b != button);

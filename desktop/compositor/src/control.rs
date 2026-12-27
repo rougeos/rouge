@@ -1203,7 +1203,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let pos = state.in_screens((x, y).into());
-            state.pointer_to(pos, InputTime::now());
+            state.test_pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             if let Some(ms) = slow_frame_ms {
@@ -1227,7 +1227,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "state is press, release or release-press"}), None),
             };
             if still != Some(true) {
-                state.pointer_to(pos, time);
+                state.test_pointer_to(pos, time);
             }
             for st in states {
                 state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
@@ -1238,7 +1238,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.away.test_slept += Duration::from_millis(slept_ms.unwrap_or(0));
             let (wakes, asked, awake) = state.idle.report();
             let (keepers, asks, stops) = state.awake.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
+            json!({"ok": true, "screen": state.unused.report(), "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
@@ -1282,9 +1282,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            state.pointer_to(state.in_screens((x, y).into()), InputTime::now());
+            state.test_pointer_to(state.in_screens((x, y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
-            state.pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
+            state.test_pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
@@ -1301,7 +1301,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             let pos = state.in_screens((x, y).into());
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.pointer_to(pos, time);
+            state.test_pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).
@@ -1773,4 +1773,14 @@ fn windows(state: &Comp) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+impl Comp {
+    /// `pointer_to` for the requests that stand in for a device: on a dark screen the pointer
+    /// stays, as a device's does (udev.rs).
+    fn test_pointer_to(&mut self, pos: smithay::utils::Point<f64, smithay::utils::Logical>, time: smithay::backend::input::InputTime) {
+        if !self.unused.only_lights {
+            self.pointer_to(pos, time);
+        }
+    }
 }

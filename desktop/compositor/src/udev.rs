@@ -622,6 +622,17 @@ impl Udev {
         self.heads.iter().find(|h| h.id == screen)
     }
 
+    /// (Behind another session the card is not ours.)
+    pub fn set_screens_on(&mut self, on: bool) {
+        if !self.active {
+            return;
+        }
+        let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
+        for head in self.heads.iter().filter(|h| h.screen.is_set_up()) {
+            set_active(&card, head.found.crtc, &head.connector_name, on);
+        }
+    }
+
     pub fn head_mut(&mut self, screen: ScreenId) -> Option<&mut Head> {
         self.heads.iter_mut().find(|h| h.id == screen)
     }
@@ -978,6 +989,15 @@ impl Flip {
     fn watchdog_wait(&self, now: Instant) -> Duration {
         FLIP_TIMEOUT.saturating_sub(self.queued_at.map_or(Duration::ZERO, |t| now.saturating_duration_since(t)))
     }
+}
+
+/// `light::active`, timed, and said in the log if the card refuses.
+fn set_active(card: &DrmDeviceFd, crtc: crtc::Handle, connector: &str, on: bool) {
+    let t = Instant::now();
+    if let Err(e) = crate::light::active(card, crtc, on) {
+        tracing::warn!(connector, "the screen is not {}: {e}", if on { "lit" } else { "dark" });
+    }
+    tracing::debug!(connector, ms = t.elapsed().as_millis() as u64, on, "the screen's CRTC");
 }
 
 /// A mode as `WxH@Hz`, for the log.
@@ -2080,6 +2100,7 @@ impl Comp {
                 }
                 self.launcher.on_screen(time.into());
                 self.lock.on_screen(screen);
+                self.unused_shown();
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
@@ -2212,6 +2233,7 @@ impl Comp {
                     }
                 }
                 tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
+                self.unused_away();
                 self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
@@ -2224,6 +2246,7 @@ impl Comp {
                     u.shown.returned();
                 }
                 self.resume();
+                self.unused_wake();
             }
         }
     }
@@ -2436,6 +2459,7 @@ impl Comp {
         if is_scene {
             self.lock.queued(screen);
             self.lock.on_screen(screen);
+            self.unused_shown();
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.heads[0].connector_name);
         self.say_shown(word);
@@ -2469,6 +2493,8 @@ impl Comp {
                     tracing::warn!("switch to VT {vt}: {e}");
                 }
             }
+            // (A screen that was dark is only lit: the pointer stays.)
+            InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
                 let pointer = self.seat.get_pointer().unwrap();
                 let pos = self.in_screens(pointer.current_location() + event.delta());
