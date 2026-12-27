@@ -465,7 +465,57 @@ def standard_folders_ok(sf):
             and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
 
 
+def t2027(label, natural=True, window=False, repair=False):
+    """One shut-down, ordered as the release of /boot falls due."""
+    b = Box(label)
+    b.boot()
+    dropins = []
+    if window:
+        dropins.append(("10-t2027", "[Automount]\\nTimeoutIdleSec=1\\n"))
+        b.run("printf '[Unit]\\nAfter=boot.mount\\n[Service]\\nType=oneshot\\nRemainAfterExit=yes\\n"
+              "ProtectSystem=strict\\nTimeoutStopSec=60\\nExecStart=/usr/bin/true\\nExecStop=/usr/bin/sleep 5\\n"
+              "ExecStopPost=/usr/bin/true\\n' > /etc/systemd/system/t2027-window.service && "
+              "systemctl daemon-reload && systemctl start t2027-window.service", check=True)
+    if repair:
+        dropins.append(("50-rouge", "[Automount]\\nTimeoutIdleSec=0\\n"))
+    say = "systemctl show boot.automount -p TimeoutIdleUSec -p DropInPaths; systemctl show boot.mount -p ActiveState -p ActiveEnterTimestampMonotonic; cut -d' ' -f1 /proc/uptime"
+    _, before = b.run(say)
+    mounted = int(re.search(r"ActiveEnterTimestampMonotonic=(\d+)", before)[1]) / 1e6
+    if dropins:
+        for name, text in dropins:
+            b.run(f"mkdir -p /etc/systemd/system/boot.automount.d && printf '{text}' > /etc/systemd/system/boot.automount.d/{name}.conf", check=True)
+        b.run("systemctl stop boot.mount boot.automount && systemctl daemon-reload && systemctl start boot.automount && ls /boot > /dev/null", check=True)
+    _, after = b.run(say)
+    b.read_times()
+    b.times.end()
+    if natural:
+        # The fourth check, 160 s after the first mount.
+        up = float(b.run("cut -d' ' -f1 /proc/uptime")[1])
+        time.sleep(max(0.0, mounted + 160 - 0.5 - up))
+    elif window:
+        b.v.send("\nls /boot > /dev/null\n")
+    start = time.monotonic()
+    b.v.send("\nsystemctl poweroff\n")
+    while b.v.alive() and time.monotonic() - start < 420:
+        time.sleep(0.5)
+    took = round(time.monotonic() - start, 1)
+    b.v.stop()
+    b.v = None
+    with open(b.serial, errors="replace") as f:
+        serial = f.read()
+    with open(b.journal, errors="replace") as f:
+        journal = f.read()
+    seen = {k: serial.count(k) for k in ("autofs_wait", "autofs_expire_wait", "sysrq: Show State")}
+    stuck = [l for l in journal.splitlines() if "timed out" in l or "logind does not answer" in l]
+    record(f"T2027-{label}", f"Shut-down as /boot's release falls due ({label})", "the machine is off within 30 s",
+           took < 30, f"took {took} s; {seen}\nbefore: {before}\nafter: {after}\n" + "\n".join(stuck)[:1500])
+
+
 def part_o():
+    for label, args in (("A1", {}), ("A2", {}), ("A3", {}), ("W", {"natural": False, "window": True}),
+                        ("WR", {"natural": False, "window": True, "repair": True}), ("R1", {"repair": True})):
+        t2027(label, **args)
+    return
     b = Box("O")
     b.boot()
 
