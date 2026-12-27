@@ -27,8 +27,8 @@ Before anything is written it checks, and refuses on any check it cannot
 complete: the disk is a plain physical disk (a whole disk with a parent
 device, made of no other device, of a known kind: sd, vd, nvme, mmcblk;
 device mapper, RAID, loop, zram, optical, nbd and eMMC boot areas are
-refused) with 512-byte logical sectors; the system does not run from it;
-nothing holds it or its partitions (mounted in any namespace, swap, device
+refused) with logical sectors of 512 or 4096 bytes; the system does not run
+from it; nothing holds it or its partitions (mounted in any namespace, swap, device
 mapper, RAID, a loop device, a member of a mounted btrfs: each opened
 exclusively); no partition carries a member of a storage set (LVM, RAID,
 LUKS, any *_member, a btrfs of several devices); it is at least 24 GiB (plus
@@ -454,9 +454,9 @@ def check_target(t, running, swap=0, sets=False):
         return False, Why("kind", f"{t['name']} is {t['kind']}: only a plain physical disk is erased")
     if t.get("sector") is None:
         return False, Why("unreadable", f"the logical sector size of {t['name']} cannot be read")
-    if t["sector"] != 512:
-        return False, Why("sector_size", (f"{t['name']} has {t['sector']}-byte logical sectors, which are not supported "
-                                          "yet: choose a disk with 512-byte sectors"), sector_bytes=t["sector"])
+    if t["sector"] not in (512, 4096):
+        return False, Why("sector_size", (f"{t['name']} has {t['sector']}-byte logical sectors, which are not supported: "
+                                          "choose a disk with sectors of 512 or 4096 bytes"), sector_bytes=t["sector"])
     if t["name"] in running:
         return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
@@ -787,16 +787,17 @@ def root_end(table):
     return (table["lastlba"] + 1) // grain * grain - 1
 
 
-def table_script(plan, disk_bytes):
-    """sfdisk's script for the plan on a disk of disk_bytes. Every start and
-    size is said: what sfdisk would choose itself follows the disk's own
-    preferred grain, which need not be the one check_new_table expects."""
-    # 34 sectors at the end hold the backup table.
-    end = root_end({"lastlba": disk_bytes // 512 - 34, "sectorsize": 512})
-    start, lines = 2048, ["label: gpt"]
+def table_script(plan, disk_bytes, ss):
+    """sfdisk's script for the plan on a disk of disk_bytes, in its logical
+    sectors of ss bytes. Every start and size is said: what sfdisk would
+    choose itself follows the disk's own preferred grain, which need not be
+    the one check_new_table expects."""
+    # The backup table at the end: 16 KiB of entries, and its header's sector.
+    end = root_end({"lastlba": disk_bytes // ss - (16 << 10) // ss - 2, "sectorsize": ss})
+    start, lines = (1 << 20) // ss, ["label: gpt"]
     for i, (_, ptype, name, size) in enumerate(plan):
-        after = sum(p[3] // 512 for p in plan[i + 1:] if p[3])
-        sectors = size // 512 if size else end - after - start + 1
+        after = sum(p[3] // ss for p in plan[i + 1:] if p[3])
+        sectors = size // ss if size else end - after - start + 1
         lines.append(f"start={start}, size={sectors}, type={ptype}, name={name}")
         start += sectors
     return "\n".join(lines) + "\n"
@@ -1608,7 +1609,7 @@ class Install:
         self.same()
         self.phase = "the new partition table being written: the disk's earlier contents are erased from here on"
         SIGNALS["writing"] = True
-        self.write_table(table_script(plan, self.t["size"]))
+        self.write_table(table_script(plan, self.t["size"], self.t["sector"]))
         # A file system on the disk itself leaves signatures the table did not
         # overwrite.
         self.same()

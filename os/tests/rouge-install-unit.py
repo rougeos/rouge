@@ -163,6 +163,7 @@ trees = {
     "mmcblk0": sysdev("platform/fe320000.mmc/mmc_host/mmc0/mmc0:0001/block", "mmcblk0", parent="../../../mmc0:0001",
                       partitions=["mmcblk0p1"]),
     "4kn": sysdev(SATA.replace("0:0:0:0", "1:0:0:0"), "sdc", parent="../../../1:0:0:0", sector=4096),
+    "520": sysdev(SATA.replace("0:0:0:0", "2:0:0:0"), "sdd", parent="../../../2:0:0:0", sector=520),
 }
 refuse_trees = {
     "dm-0": (sysdev("virtual/block", "dm-0", slaves=[f"{SATA}/sdb/sdb2"], extra=["dm"]), "device-mapper"),
@@ -196,14 +197,14 @@ def disk(s, **kw):
 
 
 RUN = {"sda"}
-for name in ("sdb", "nvme0n1", "nvme1n1", "vdb", "mmcblk0"):
+for name in ("sdb", "nvme0n1", "nvme1n1", "vdb", "mmcblk0", "4kn"):
     ok, why = ri.check_target(disk(trees[name]), RUN)
     check(f"a plain disk may be erased: {name}", ok, why)
 for name, (s, want) in refuse_trees.items():
     ok, why = ri.check_target(disk(s), RUN)
     check(f"refused, not a plain disk: {name}", not ok and want in why, why)
-ok, why = ri.check_target(disk(trees["4kn"]), RUN)
-check("refused: 4096-byte logical sectors (not supported yet)", not ok and "4096-byte" in why and "not supported yet" in why, why)
+ok, why = ri.check_target(disk(trees["520"]), RUN)
+check("refused: logical sectors of another size than 512 or 4096 bytes", not ok and "520-byte" in why, why)
 ok, why = ri.check_target(disk(trees["sdb"], sector=None), RUN)
 check("refused: the sector size cannot be read", not ok and "sector" in why, why)
 
@@ -391,16 +392,26 @@ GIB = 1 << 30
 splan = ri.plan_table("x86_64", 2 * GIB)
 check("swap is the third and last, of its own type", [p[2] for p in splan] == ["EFI-SYSTEM", "rouge-incomplete", "swap"]
       and splan[2][1] == ri.SWAP_TYPE and ri.SWAP_TYPE != "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F", splan)
-script = ri.table_script(splan, 32 * GIB)
+script = ri.table_script(splan, 32 * GIB, 512)
 rows = [dict(kv.strip().split("=") for kv in l.split(",")) for l in script.splitlines()[1:]]
 end = ri.root_end({"lastlba": 32 * GIB // 512 - 34, "sectorsize": 512})
 check("the script's partitions follow one another and end where the disk does",
       int(rows[0]["start"]) + int(rows[0]["size"]) == int(rows[1]["start"])
       and int(rows[1]["start"]) + int(rows[1]["size"]) == int(rows[2]["start"])
       and int(rows[2]["start"]) + int(rows[2]["size"]) - 1 == end and int(rows[2]["size"]) == 2 * GIB // 512, script)
-root = dict(kv.strip().split("=") for kv in ri.table_script(ri.plan_table("x86_64"), 32 * GIB).splitlines()[2].split(","))
+root = dict(kv.strip().split("=") for kv in ri.table_script(ri.plan_table("x86_64"), 32 * GIB, 512).splitlines()[2].split(","))
 check("without swap too every start and size is said",
       root["start"] == str(2048 + ri.ESP_BYTES // 512) and int(root["start"]) + int(root["size"]) - 1 == end, root)
+# The same on a disk with 4096-byte sectors, whose last usable sector sfdisk
+# gave as 6815738 for 6815744 sectors (26 GiB, on a loop device).
+rows4 = [dict(kv.strip().split("=") for kv in l.split(",")) for l in ri.table_script(splan, 26 * GIB, 4096).splitlines()[1:]]
+table4 = {"label": "gpt", "sectorsize": 4096, "lastlba": 6815738, "partitions": [
+    {"start": int(r["start"]), "size": int(r["size"]), "type": r["type"], "name": r["name"]} for r in rows4]}
+kernel4 = {n: {"number": n, "start": p["start"] * 8, "size": p["size"] * 8, "parent": "sdc"}
+           for n, p in enumerate(table4["partitions"], 1)}
+ok, why = ri.check_new_table(splan, table4, kernel4, "sdc")
+check("4096-byte sectors: the script's partitions are the ones expected, the first at 1 MiB",
+      ok and rows4[0]["start"] == "256" and rows4[0]["size"] == "262144", (why, rows4))
 check("an unfinished root has a type no system takes for its root", ri.plan_table("x86_64")[1][1] == ri.UNFINISHED_TYPE
       and ri.UNFINISHED_TYPE not in ri.ROOT_TYPES.values() and ri.plan_table("aarch64", root_name="root")[1][1]
       == ri.ROOT_TYPES["aarch64"])
@@ -695,7 +706,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=()):
     ri.same_description = lambda a, b: (True, None)
     ri.take_lock = lambda fd, what: seen.append(("lock", ()))
     ri.finished_script = lambda dump, arch: "finished"
-    ri.table_script = lambda plan, size: "new table"
+    ri.table_script = lambda *a: "new table"
     ri.check_image_info = lambda *a: (True, None)
     kept_mkdtemp, tempfile.mkdtemp = tempfile.mkdtemp, lambda **kw: box
     for n in methods:
@@ -704,7 +715,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=()):
     for n, f in patches:
         setattr(ri.Install, n, f)
     try:
-        t = {"name": "sdb", "diskseq": 7, "size": 64 << 30}
+        t = {"name": "sdb", "diskseq": 7, "size": 64 << 30, "sector": 512}
         o = {"swap": 0, "self": True, "follow": "x", "proxy": None}
         try:
             r = ri.execute(t, o, [], "x86_64", {"self": True, "verity": "v" * 64, "digest": None})
