@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:58Z
-blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
-waiting: the owner
+updated: 2026-12-27T04:02Z
 parent: T118
 preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
 ---
@@ -36,6 +34,24 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T13:09Z agent, iteration 3: Try Welcome to Rouge offline. Confirm recovery, then sign in to reach one editable overview. The panel stays the same size over the lock screen’s animated gold background.
   - Open Personal setup to try a second user online. Skipped choices stay marked Later. Both entries simulate setup and reset on reopening. Use sample details only.
   - Does the handoff after sign-in make sense now, and how does the fixed panel feel?
+- 2026-12-27T03:53Z owner: Ok. better. Things to change:
+  - The top right bar should be the one we have on the lock screen. I do like the style you have for the accessibility button though, so let's try one version of that bar that is tweaked to look like that.
+  - We should also animate the desktop with the same lock screen animation at the end. This whole flow should be built with shared component with lock screen.
+  - Some screens still make no sense:
+  - Welcome: ok.
+  - Language and keyboard: ok (let's try to detect what we can).
+  - Wifi, why this choice, show a list right away.
+  - Timezone: where are these suggestions coming from? If we're connected to a network, we should be able to guess and offer a good default, but we need a real list of cities to pick from in case the user wants to override.
+  - Name computer: not needed. Let's go for a default name, maybe from the username. Easy to rename from settings later.
+  - Account: ok.
+  - Recovery key, only for offline accounts. But since we don't yet support online accounts then sure whynot.
+  - The next button shouldn't be "create sample account" though. That makes no sense again.
+  - Why Are we asking for language and keyboard AGAIN to the same user? And even for a first sign in of a new user, I think we can go with the system defaults and let them change in settings later if needed.
+  - Theme: yes. Default apps/mail/calendar, not at this stage. We will offer this the first time they open the mail app, or a new file type that we don't have a system app for or something.
+  - Backup: same. We might offer a notification after a few days to offer it. Not needed here.
+  - What we could offer in addition to the theme: accent color + wallpaper. And maybe by default we match these two (changing they only pick a wallpaper, and we match the accent color automatically. Picking the wallpaper changes the background right away.
+  - Go to desktop: use the standard lock screen animation to go from wallpaper to desktop. Don't duplicate, re-use existing components, and make them moregeneric if needed.
+- 2026-12-27T03:53Z agent, state: I’ll simplify first run, show networks right away and use a searchable city list. I’ll keep language and keyboard on the first pass only, leave personal setup to appearance, and work with Kit on reusing the lock screen bar and desktop transition.
 
 ## Done when
 
@@ -171,3 +187,35 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T23:51Z I replayed T1850 against the revised Kit operation in a776f1dbd. All five startup cases sent zero creation requests. Let Kit manage retries. The private example exposes Back during creation and the slow state during confirmation and sign-in. Each undo has a distinct marker for clearing the fields, even if the key page never appeared.
   - The earlier generated username needed lowercase letters for the new stand-in. With that fixture change the previous 14 results matched exactly.
 - 2026-12-26T23:58Z In T1852 the bundled worker reopened all 216 bytes with a fresh Home on the OS pin and on main. The explicit shell command in fbd28aa3a passes both setup variables. A file in a shell folder would lose them. Verify the real wrapper, native host, access and OS cleanup on the image. T1817 keeps a separate first-account path from the proposed Settings field in T1825.
+- 2026-12-27T03:54Z unblocked: The owner specified the first-run changes for the next design on 2026-12-27 UTC.
+- 2026-12-27T03:54Z Owner, 2026-12-27 UTC
+  - “Ok. better. Things to change:
+  - The top right bar should be the one we have on the lock screen. I do like the style you have for the accessibility button though, so let's try one version of that bar that is tweaked to look like that.
+  - We should also animate the desktop with the same lock screen animation at the end. This whole flow should be built with shared component with lock screen.
+  - Some screens still make no sense:
+  - Welcome: ok.
+  - Language and keyboard: ok (let's try to detect what we can).
+  - Wifi, why this choice, show a list right away.
+  - Timezone: where are these suggestions coming from? If we're connected to a network, we should be able to guess and offer a good default, but we need a real list of cities to pick from in case the user wants to override.
+  - Name computer: not needed. Let's go for a default name, maybe from the username. Easy to rename from settings later.
+  - Account: ok.
+  - Recovery key, only for offline accounts. But since we don't yet support online accounts then sure whynot.
+  - The next button shouldn't be "create sample account" though. That makes no sense again.
+  - Why Are we asking for language and keyboard AGAIN to the same user? And even for a first sign in of a new user, I think we can go with the system defaults and let them change in settings later if needed.
+  - Theme: yes. Default apps/mail/calendar, not at this stage. We will offer this the first time they open the mail app, or a new file type that we don't have a system app for or something.
+  - Backup: same. We might offer a notification after a few days to offer it. Not needed here.
+  - What we could offer in addition to the theme: accent color + wallpaper. And maybe by default we match these two (changing they only pick a wallpaper, and we match the accent color automatically. Picking the wallpaper changes the background right away.
+  - Go to desktop: use the standard lock screen animation to go from wallpaper to desktop. Don't duplicate, re-use existing components, and make them moregeneric if needed.”
+- 2026-12-27T03:55Z Keeping iteration 3 intact and drafting the shorter flow from main in kit/t497-look. Reuse Kit for the bar, wallpaper and final transition. Keep network and account actions simulated.
+- 2026-12-27T03:57Z Round 4 draft uses the lock screen’s four sample networks and keyboard layouts. The list and the bar will share each choice. The first and later sign-ins both lead straight to appearance.
+- 2026-12-27T03:59Z The live lock comparison uses its one-second soft landing. The desktop starts at 94%, the controls grow to 110%, and both use 8 points of blur.
+  - I am moving that transition into the private lock-look draft for setup and sign-in, keeping the plain fade for reduced motion.
+- 2026-12-27T04:00Z The preview now goes from recovery confirmation and simulated sign-in to appearance. Language and keyboard appear once. The account, network and city suggestion use generated examples only.
+  - Five wallpaper colors share a live accent swatch. Match Wallpaper follows changes until a manual choice. Light, dark and automatic theme use Kit’s scoped appearance.
+- 2026-12-27T04:02Z Handed the draft to Apps for review in kit/t497-look. Both Welcome entries and Personal setup share the fixed 504 × 480 panel and the same lock screen controls.
+  - The keyboard follows the suggested language until explicitly picked. The sample computer name comes from the account. A city chosen by hand survives Back. The last page remains visible during the desktop transition.
+  - Source review only. No live input, rendering, build, tests or system settings changes by the flow agent.
+- 2026-12-27T04:02Z Setup, sign-in and the four paused sign-in examples now use the same DesktopTransition in the design draft. The gold moves separately from the controls.
+  - The outgoing screen still shares its blur timing with the desktop. The lock comparison keeps its own return curve, wallpaper choices and timing for keyboard focus. This is a source review only.
+- 2026-12-27T04:02Z OS confirmed the computer already has a default name. T1946 covers making that default distinct. Language and keyboard preferences take effect at sign-in through T1776. OS can supply a time zone from the installer, with no automatic network location service yet.
+  - Kit agreed to a shared bar, scene and transition in T1945. The draft builds on the selected sign-in layout from T1618. Local drawings wait for memory pressure to return to normal.

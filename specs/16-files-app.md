@@ -289,7 +289,9 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 
-**Under review (T634).** Try the wording and the return to editing in the sample. The rule above applies with either display choice. Which extensions the list hides by default remains open.
+When a typed extension could replace a hidden one, show the complete names and offer separate buttons to use the new extension or keep both. Cancel returns to the draft. Show a forbidden character and an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
+
+**Open.** Which extensions the list hides by default remains open.
 
 ## Cache trial
 

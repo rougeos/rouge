@@ -199,6 +199,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
 | [D549](D549-files-stopped-folder.md) | Keep completed files and show the stopped result in the same transfer | decided | 2026-12-27 |
 | [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
+| [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
+| [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
 
 ### Apps
 

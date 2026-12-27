@@ -5,9 +5,11 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:47Z
+updated: 2026-12-27T03:53Z
+blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
+waiting: the owner
 parent: T117
-preview: canvas kit/t797-quiet: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — together; Apps/Files/Copy and move — separate
+preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 ---
 
 ## Goal
@@ -61,6 +63,9 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - The indeterminate progress bar is still glitchy. It freezes in the middle.
   - Can we have the normal progress bar advance continuously? Like maybe we interpolate or something.
 - 2026-12-27T03:42Z agent, state: I’ll tighten the layout, align Stop and give all transfers one shared window. Close will tuck it into the sidebar when a Files window is open. I’ll keep completed rows the same height and update both bars to the current Kit control.
+- 2026-12-27T03:53Z agent, iteration 8: Reopen Open Preview for the new version. Close tucks all transfers into the sidebar. In Sidebar, a second copy joins after four seconds. Use the larger arrow to bring both back together.
+  - The window is shorter. Stop lines up with the bar, and finishing a copy keeps its row in place. In Last browser closed, Close is disabled and the moving bar runs while the total is unknown. In Folder, try Stop on Sound checks and Show in Files.
+  - These are simulated transfers. How do the spacing and the two progress animations feel?
 
 ## Done when
 
@@ -185,3 +190,11 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-27T03:46Z The draft now gives the whole queue one window or one sidebar item. Close and Minimize use the same action and have no handler when no Files browser is open.
   - Each row reserves 24 pt for the bar and regular Stop control and 16 pt below. Its height stays the same after success or Stop.
 - 2026-12-27T03:47Z The first rendering will reuse the verified native module. Further draws wait for normal memory pressure. The previous preview remains open for anyone already in it.
+- 2026-12-27T03:48Z Four draft entries are ready for review. The sidebar adds an archive after four seconds and stays collapsed. Last browser closed keeps all three transfers together. The folder sample lets one file finish during Stop.
+  - Show in Files uses the generated folder and count. Destination identity is simulated. The one-second reports use Files’ meter, with Kit handling progress between reports.
+- 2026-12-27T03:53Z Reviewed the four local examples at 552d88e6e. Files types passed. The drawings cover light and dark, 1× and 2×, with thirteen additional generated states at 1×.
+  - The single window dropped from 102 to 90 pt and stays 90 pt during finalization, stop and completion. Stop is 24 pt and centered on the track. The two-row window stayed 182 pt, and the three-row window stayed 254 pt with Close and Minimize disabled after the browser closed.
+  - The sidebar shrank 14 pt on completion in the first draft. Fixed it and rechecked the same 71.5 pt height for addition, copying, completion and stop.
+- 2026-12-27T03:53Z In a private offscreen replay with the sample clock running, 26 frames over five seconds showed the unknown-size segment continuing through the middle. After the first one-second report the measured fill grew from 151 to 240 px with movement in every 200 ms sample. No live input, native window checks or workflow.
+- 2026-12-27T03:53Z preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
+- 2026-12-27T03:53Z blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
