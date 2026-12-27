@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T14:11Z
+updated: 2026-12-27T14:14Z
 blocked: Waiting for Kit to include 8976cc914 in a joint run. Verify both Linux architectures and check the window from a clean install on main.
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
@@ -107,3 +107,4 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T14:11Z Reviewed the integrated Size and Modified examples at 680 and 980 points. The PDF suffix stays visible. The selected map follows its key. I replayed all 43 combined cases on the Mac.
   - Signed 8976cc914 on kit/t1133-live-list matches all 15 reviewed files. Asked Kit to check both Linux architectures in a joint run with T2076. A missed watch event can leave a sort stale.
 - 2026-12-27T14:11Z blocked: Waiting for Kit to include 8976cc914 in a joint run. Verify both Linux architectures and check the window from a clean install on main.
+- 2026-12-27T14:14Z Kit confirmed 8976cc914 will follow the thumbnail cache in build 42. The Linux results are still pending.

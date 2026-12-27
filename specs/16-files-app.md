@@ -47,11 +47,15 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 OS assigns each disk and volume a number. When names match, the design shows both numbers separately from the names. For example, two drives called “Atlas 7” get badges for Disk 1 and Disk 2. After ejecting Disk 1, the notice identifies Disk 1 and the open folder still says Disk 2. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Files then retires the notice. Access always depends on the actual connection and mount.
 
-When the system starts closing a disk, stop new work on it and release idle handles across windows and dialogs. Leave active writes alone. If eject fails, read the current volumes and access rights again. Some volumes may already be closed. If the reply was lost, check the result of that particular eject before reporting success.
+**Planned handoff (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
+
+On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
+
+Check the current system state after a reply or lost connection. Only `done` for that eject confirms that the disk can be removed, including a reader that remains powered. If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again.
 
 **Sleep and wake (planned in T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
 
-The system marks a removal during sleep with `duringSleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
+The proposed system interface marks a removal during sleep with `during_sleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
@@ -63,6 +67,7 @@ The system marks a removal during sleep with `duringSleep`. Avoid an unexpected 
 - In T2050, upgrading the database during a simulated transfer prevented the earlier version of Files from recording completion. Try the upgrade at startup after the previous process has exited. An interrupted transfer can remain in history without blocking the upgrade or starting again. The trial restored both Home windows without reading either unavailable disk location.
 - In T2051 the current List reader showed all 22 thumbnails correctly. Sharing the experimental T1735 cache across drives showed an earlier drive’s pictures four times after replacement and four more after restart. Limiting reuse to the same volume opening kept all 22 correct and still let Home reuse its pictures after restart.
 - In T2053 a failed folder read kept the Save draft and canceled Replace. Closing the cache alone did not tell the chooser the disk had gone. In the trial, notifying the chooser first kept a late confirmation from reaching a different drive with the same name. Saving required a fresh choice of writable folder and another confirmation.
+- In T2085 the old Size and Modified results stayed out of the replacement listing, but all four trials that kept the old selection selected a same-named file on the new disk. A fresh visit with a cleared selection prevented that in all four comparisons. The second disk stayed usable. A deliberately delayed lookup held one folder handle past a second on eject, sign-out and shutdown.
 
 **Open.** [Q542](open-questions.md) covers when to mount an unlocked volume, including after USB power loss during sleep (T2036). Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
