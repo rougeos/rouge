@@ -3,22 +3,32 @@
 # processor, with nothing to install: the driver, FFmpeg with every library that it needs, and the
 # films. Usage, where FFmpeg with libx265 is installed: tests/pack LIBRARY FOLDER
 #
-# The folder holds a distribution's FFmpeg, which is under the GPL. It is for a test between our
-# own machines, and is not published.
+# The folder holds a distribution's FFmpeg, which is under the GPL, with its licenses beside it. It
+# is for a test between our own machines, and is not passed on or published. FFmpeg must come from
+# packages of Debian or Ubuntu, which say what license each file is under.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 library=$1 out=$2
 rm -rf "$out"
 mkdir -p "$out"/{bin,lib,driver,films}
 cp "$library" "$out/driver/translator_drv_video.so"
-cp "$(readlink -f "$(command -v ffmpeg)")" "$out/bin/ffmpeg"
-ldd "$out/bin/ffmpeg" "$library" | grep -o '/[^ ]*\.so[^ ]*' | grep -v ':$' | sort -u |
+for it in ffmpeg awk; do cp "$(readlink -f "$(command -v $it)")" "$out/bin/$it"; done
+ldd "$out"/bin/* "$library" | grep -o '/[^ ]*\.so[^ ]*' | grep -v ':$' | sort -u |
     while read -r it; do cp -L "$it" "$out/lib/$(basename "$it")"; done
+
+mkdir "$out/licenses"
+{ command -v ffmpeg awk; ldd "$out"/bin/* | grep -o '/[^ ]*\.so[^ ]*'; } | sort -u | while read -r it; do
+    # A library may be known by its path from before /usr was merged.
+    dpkg -S "$(readlink -f "$it")" 2>/dev/null || dpkg -S "$it" 2>/dev/null || dpkg -S "*/$(basename "$it")"
+done | cut -d: -f1 | sort -u | while read -r package; do
+    cp -L "/usr/share/doc/$package/copyright" "$out/licenses/$package"
+done
+cp -rL /usr/share/common-licenses "$out/licenses/common"
 
 film() { # NAME SIZE PIXELS PICTURES WHAT PARAMETERS
     # Moving shapes under noise: something for every kind of block.
     ffmpeg -v error -y -f lavfi -i "testsrc2=size=$2:rate=25,noise=alls=9:allf=t:all_seed=7" \
-        -frames:v "$4" -c:v libx265 -preset fast -pix_fmt "$3" -x265-params "log-level=error:$6" \
+        -frames:v "$4" -c:v libx265 -preset fast -pix_fmt "$3" -x265-params "log-level=none:pools=4:$6" \
         "$out/films/$1.h265"
     local pixels=nv12
     [ "$3" = yuv420p ] || pixels=p010le
@@ -29,8 +39,9 @@ format=hevc
 lopsided >"$out/films/lists.txt"
 tools="slices=4:weightp=1:weightb=1:rect=1:amp=1:tskip=1:cu-lossless=1:cbqpoffs=2:crqpoffs=-3:\
 deblock=2,-1:ref=5:bframes=6:open-gop=1"
-film plain 1280x720 yuv420p 50 "8 bits, usual settings" keyint=30
+# The plainest one first: tests/real-decoder tries the others only after it.
 film simple 416x240 yuv420p 50 "8 bits, small, few tools" "wpp=0:sao=0:deblock=0:bframes=0:ref=1:weightp=0"
+film plain 1280x720 yuv420p 50 "8 bits, usual settings" keyint=30
 film pairs 416x240 yuv420p 50 "8 bits, two slices a picture" slices=2
 film tools 1918x1078 yuv420p 50 "8 bits, many tools, an odd size" "$tools:scaling-list=default"
 film lists 1280x720 yuv420p 25 "8 bits, scaling lists of its own" "scaling-list=$out/films/lists.txt"

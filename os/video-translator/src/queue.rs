@@ -7,6 +7,7 @@ use crate::formats::{self, References};
 use crate::say::{is_on, say, say_all};
 use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind, Result};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -71,6 +72,23 @@ pub struct Queue {
     inputs: Vec<Input>,
     slots: Vec<Slot>,
     time: u64,
+    /// For a test: a decoder that stops answering.
+    is_silent: bool,
+}
+
+/// Whether this is the queue that plays the silent decoder: the first one, in the test's library.
+fn is_silent() -> bool {
+    static HAS_ONE: AtomicBool = AtomicBool::new(false);
+    cfg!(feature = "silent") && !HAS_ONE.swap(true, Ordering::Relaxed)
+}
+
+#[cfg(feature = "silent")]
+impl Drop for Queue {
+    fn drop(&mut self) {
+        while self.is_silent {
+            std::thread::park();
+        }
+    }
 }
 
 impl Queue {
@@ -97,6 +115,7 @@ impl Queue {
             inputs,
             slots: (0..slots).map(|_| Slot::default()).collect(),
             time: 0,
+            is_silent: is_silent(),
         })
     }
 
@@ -236,8 +255,11 @@ impl Queue {
         }
         // Last, so that a request that was refused leaves no picture waiting for nothing.
         say_all(format_args!("picture {time} gets place {slot}"));
-        self.video
-            .queue_picture(slot as u32, picture.file(), picture.layout.size)?;
+        // Without a picture to fill, a request is never done.
+        if !self.is_silent || time < 10_000 {
+            self.video
+                .queue_picture(slot as u32, picture.file(), picture.layout.size)?;
+        }
         self.slots[slot].held = Some(Held {
             surface,
             _picture: picture.clone(),
