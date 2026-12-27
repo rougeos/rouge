@@ -5,7 +5,7 @@ status: in-progress
 owner: t1886-focus-stays
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T11:48Z
+updated: 2026-12-27T12:29Z
 ---
 
 ## Goal
@@ -51,3 +51,11 @@ The same is wanted for every element that can have the keyboard. For fields it w
   - The focused node is looked up once per focus move, not per batch.
   - 101 lines pass; the new ones were each seen red with a fault (gh-52101633586, gh-52100126244, gh-52102389871).
   - The full run on a1fe895f9 passed on arm64, x86_64 and macOS (run 52095153256); the final head's run is in progress.
+- 2026-12-27T12:29Z Window check made to go by order, not the clock (e825920f7).
+  - The part three times on each type: 101 lines, 0 failed, all six runs (gh-52105790607 arm64, gh-52105795391 x86_64).
+  - Full run on 78b51e525 passed on arm64, x86_64 and macOS (run 52102392808).
+- 2026-12-27T12:29Z The whole run 52102392808 is read: every job green on both processor types and macOS, no check line fewer than on main. The six repeats of the new check are green too (101 lines each). Joined into the forty-first version.
+- 2026-12-27T12:29Z Handed in and accepted. Known limits:
+  - Nothing checks this on macOS yet; there the same code runs, seen only by the general suite.
+  - Whether text that is still being composed stays drawn in a field that is switched off was not looked at. Nothing of it goes in.
+  - Function keys are swallowed too; only Escape, Tab and keys with Command or Control pass.

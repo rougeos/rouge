@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:26Z
+updated: 2026-12-27T12:31Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -35,3 +35,7 @@ For example, open the second volume of a USB disk in Files and choose a document
 - 2026-12-27T12:06Z Two disks with the same name: the service gives the second one a number that stays with it until it is gone, and the framework makes the shown and spoken name from it once, for Files, the Eject button, the message "in use by" and the notice. Proposed to the base and to Apps.
 - 2026-12-27T12:25Z A grant for a file on an external disk ends when the volume closes (agreed with the base and apps teams). The base's trial shows it; the stand-in for apps plays a disk that leaves before and after a first read.
 - 2026-12-27T12:26Z The folder of an open volume is meant to be new at every opening, not only at every attachment (the base team tries it). For Files and the family of calls nothing depends on it: the folder is read from the state, a path is never the identity of a place.
+- 2026-12-27T12:31Z The base team made its plan simpler:
+  - No state "checking" after a sleep. A disk whose port kept its power and that was not unplugged stays open as it was. In every other case it is gone before a person's program runs again, and comes back as newly attached.
+  - The entry of such a disk in the list of vanished ones says that it happened during a sleep, so the desktop raises no alarm for it.
+  - The folder of a volume is new at every opening.

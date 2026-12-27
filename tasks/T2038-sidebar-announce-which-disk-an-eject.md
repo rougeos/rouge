@@ -5,7 +5,7 @@ status: in-progress
 owner: t2038-action-names
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T11:58Z
+updated: 2026-12-27T12:37Z
 parent: T2031
 ---
 
@@ -26,3 +26,5 @@ SidebarAction has one label for every row. SidebarItem selects action ids and th
 - 2026-12-27T11:50Z started
 - 2026-12-27T11:57Z Built: SidebarAction.label also takes a function of the row's item; names are record fields. Pushed to kit/t2038-action-names; checks next in a hosted job.
 - 2026-12-27T11:58Z Hosted jobs started at 251f604a7: gh-52104995150 (arm64), gh-52105000484 (x86_64), each with two faults put back.
+- 2026-12-27T12:36Z Read and joined into the forty-first version, with T2046.
+- 2026-12-27T12:37Z Done on kit/t2038-action-names at 72ec283a4. Clean: typecheck, plain tests, interface, translations, 220 behaviour lines, 0 failures (gh-52106969062 arm64, gh-52106977720 x86_64). Faults A, B, C, E seen red on both; D on arm64 (gh-52109215923, 5 failures). Coordinator joined it.

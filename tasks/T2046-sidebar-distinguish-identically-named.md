@@ -5,7 +5,7 @@ status: in-progress
 owner: t2038-action-names
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:15Z
+updated: 2026-12-27T12:37Z
 parent: T2031
 ---
 
@@ -26,3 +26,5 @@ For a minimal example use two expanded SidebarItem rows with the same label, dis
 - 2026-12-27T12:13Z started
 - 2026-12-27T12:13Z Built at ea10cb913 (badgeLabel on SidebarItem, as List's). Hosted jobs gh-52106808491 (arm64) and gh-52106814594 (x86_64), with faults put back.
 - 2026-12-27T12:15Z First runs: every record was sent again at each render with a new actions array (the plain test saw it, as on main's code), and the test pane widened jc. Both fixed at 72ec283a4; jobs gh-52106969062 (arm64), gh-52106977720 (x86_64).
+- 2026-12-27T12:36Z Read and joined into the forty-first version. Found on the way: an app that writes its actions anew at each render had every row of the sidebar sent again; that is gone.
+- 2026-12-27T12:37Z Done at 72ec283a4, same runs as T2038's last entry. Apps: the kit changes page has one example with badge, badgeLabel and the action's function.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2037-held-items
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T11:48Z
+updated: 2026-12-27T12:50Z
 parent: T2035
 ---
 
@@ -32,3 +32,13 @@ What is held keeps the volume busy: it cannot be ejected. So everything held on 
 - 2026-12-27T11:44Z started
 - 2026-12-27T11:46Z Read the package, the core and the volume check. Sent kit-coordinator the plan; waiting for the answer.
 - 2026-12-27T11:48Z kit-coordinator accepted the plan with conditions (released is its own answer; refused names say the disk refused them; a measure for thousands of held items; case-only rename measured first). Writing the code.
+- 2026-12-27T12:37Z 12:37Z: cancelling hosted job gh-52104913660 (compile and plain tests of bb7a4ebe2): 39 minutes in one command, probably standing still in a test. Reading its log and the code for it.
+- 2026-12-27T12:39Z gh-52104913660 did not compile (a name used twice in the core) and then stood in the Node tests with no native module. Fixed; the next job has a time limit on every step. Started 12:39Z; usual length 10 to 15 min, I stop waiting at 25 min.
+- 2026-12-27T12:44Z gh-52109866718: the module builds and the package's Node tests pass 83 of 83; the core's checks did not compile (one borrow) and clippy refused two casts. Fixed; next job started 12:44Z, usual length 3 to 5 min, I stop waiting at 15.
+- 2026-12-27T12:48Z gh-52110410805: core's checks 132 of 132 and 47 of 47, clippy core clean, Node tests 83 of 83; one clippy line in node-host, allowed. Pushed 7a1447b29 to start the kit workflow (the volume step is in its unit job). 12:48Z; I stop waiting after 60 min.
+- 2026-12-27T12:49Z Kit run 52110880274 runs; beside it hosted job gh-52110957588 puts six faults into held.rs one at a time (usual length 3 to 5 min, I stop waiting at 15).
+- 2026-12-27T12:50Z What the red jobs said:
+  - gh-52109866718: the checks of the core did not compile (a borrow in the new pulled-out check) and clippy refused two casts. Module built; Node tests 83 of 83.
+  - gh-52110410805: core 132 of 132 and 47 of 47; clippy refused the eight arguments of the copy in node-host.
+  - The first job stood in the Node tests with no native module, most likely linkedFolders.test.mjs (the file after the last one printed); not looked into.
+  - Repaired from the reading of bb7a4ebe2 (committed, not pushed while kit run 52110880274 goes).

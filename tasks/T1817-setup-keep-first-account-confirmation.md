@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T12:21Z
+updated: 2026-12-27T12:30Z
 parent: T497
 ---
 
@@ -106,3 +106,8 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - The program runs green in Node on the Mac, against a service of the test's own.
   - Root's side is tried now on a hosted runner (gh-52107674504), with its real systemd and journal and stand-ins for the service, the sign-in screen and the session.
   - The base team gave the test the number G30; its lines in `integrity.py` are written after their eleventh joint branch has landed.
+- 2026-12-27T12:30Z The dry run of the trial is written and has found its first faults, at `8a29566d4` on `kit/t1817-image-trial`.
+  - Two of the dry run's checks did not see their fault at first (a program that confirms with no order, one that ends); both do now.
+  - A hosted job may not act as root, so root's side is tried over a computer played by processes of one user: at-key, signed-in, confirm-ended and signin-ended are green there on the Mac.
+  - Hosted runs on both processor types are under way (gh-52108805833, gh-52108812501).
+  - The base's own setup test took 237 s for five starts (run 52096882287), so three machines with four starts are estimated at about 4 minutes.
