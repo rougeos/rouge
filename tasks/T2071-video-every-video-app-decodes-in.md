@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T16:57Z
+blocked: Waits for two others. The browsers' setting: T2083's trial, whose agent looks into the graphics process that ends with twelve films at once. VLC: it opens no window until apps of the older display system are let in (T919, after T527).
 parent: T1737
 ---
 
@@ -96,3 +97,4 @@ Lean: 1
   - It matters where a computer has no AV1 decoder of its own, such as Macs with an M1 or M2.
   - Its makers report less memory (6 to 17 % at 1080p) and small gains with few threads (2 to 3 % with 4 or 8), large ones only with 32 threads and more; nothing is said about Apple's chips.
   - Our base has 1.5.4 from freedesktop-sdk, and apps have their runtime's. Both bring the new one with their next update; we change nothing ourselves. To look at when the base moves (T1693).
+- 2026-12-27T16:57Z blocked: Waits for two others. The browsers' setting: T2083's trial, whose agent looks into the graphics process that ends with twelve films at once. VLC: it opens no window until apps of the older display system are let in (T919, after T527).

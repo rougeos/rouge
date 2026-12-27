@@ -50,6 +50,8 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
+
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
@@ -193,6 +195,10 @@ An app can close while its Software page stays open (T1652). Use the [open build
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
+
+**Integration in progress (OS T1607, Kit T2144).** Read the saved value and the permitted action separately. A missing value means off. Until the desktop can ask for an administrator’s password, a person without administrator rights can turn their own switch off and needs an administrator to turn it back on.
+
+Send one request at a time with the account, its displayed revision and the desired value. A delayed request to turn editing on could undo a more recent decision to turn it off. If the revision changed, read again and require a fresh press to enable editing. A revision change alone never blocks turning it off. After a lost reply, read again without repeating the request. The reply confirms the saved setting. Avoid saying editing has stopped everywhere. [Files](16-files-app.md#apps-location-under-review) can still be waiting for the new account reading or finishing a change it already sent (T2152).
 
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:50Z
+updated: 2026-12-27T17:25Z
 blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
 waiting: the owner
 parent: T118
@@ -161,3 +161,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Scoped types, Running apps and 16 private layouts drew in light and dark. I checked the group, individual warning and expanded lists. The sample clears an automatic group selection on collapse. The drawings cannot confirm keyboard focus or live actions.
 - 2026-12-27T04:50Z preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 - 2026-12-27T04:50Z blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
+- 2026-12-27T17:25Z T2112 found one test that imports Kit’s implementation file directly. Asked Kit for T2149 so the same reader can watch a generated app.slice through the testing package. No change to the runtime reader or the preview.

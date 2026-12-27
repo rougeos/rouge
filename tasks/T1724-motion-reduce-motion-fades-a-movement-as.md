@@ -1,11 +1,11 @@
 ---
 id: T1724
 title: Motion: Reduce Motion fades a movement, as the page says, and an app can tell that it is on
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1724-reduce-motion
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:58Z
+updated: 2026-12-27T16:34Z
 ---
 
 ## Goal
@@ -23,3 +23,17 @@ It is to be seen first whether the page or the program is wrong: a fade in place
 - [ ] What a movement does with Reduce Motion is decided and is the same on the page and in the program
 - [ ] An app can ask whether Reduce Motion is on, and is told when it changes, on Linux and on macOS
 - [ ] A check with the setting on, seen red without the change
+
+## Log
+
+- 2026-12-27T14:59Z The smallest example, found while the menu bar over full screen apps was tried (T1639):
+  - A bar that is out of sight above the window and comes down: `absolute inset-x-0 h-7 motion-move`, at `-top-7` or `top-0` by a state. With Reduce Motion the drawn record shows it at its new place in one frame, fully opaque: no fade.
+  - The cause was read in the renderer: a position counts as movement and is made instant, and nothing adds a fade.
+- 2026-12-27T15:32Z assigned: t1724-reduce-motion
+- 2026-12-27T15:32Z started
+- 2026-12-27T15:34Z Plan sent to kit-coordinator: no renderer patch; Move elements whose own place changes fade in at the new place (core + backend); hook useIsMotionReduced in @rouge-kit/react. Waiting for the answer.
+- 2026-12-27T15:35Z Coordinator agreed the plan. motion-move uses: one in product code (the prototype desktop's end edge), changes a margin, stays at once; nothing in the product starts to fade.
+- 2026-12-27T15:39Z Written: travel flag on motion-move/-out (both resolvers), Plan::travels, backend-rune motion_reduced.rs (fade at new place, landing as the setting comes on), event motionreduced and useIsMotionReduced. TS style tests 31 pass. Rust not yet built.
+- 2026-12-27T15:42Z Committed 52f2934608 and pushed. Hosted job gh-52131946575 running: build with test-hooks, interface lists, core and style tests, npm test, behaviour part motion-reduced, conformance motion and enter-delay.
+- 2026-12-27T16:16Z First clean run of motion-reduced: all but the two fade checks pass; a single change stayed unseen, as a view's wake for a time already come brings no frame. Now an update of the state lets it in. Running clean then seven faults.
+- 2026-12-27T16:34Z Cause of the element left unseen: the built subtree was kept from before (memo), fixed at c4a836ab0. Clean run, faults and regressions running: gh-52138371854, gh-52138394975.

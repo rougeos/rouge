@@ -4,13 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { Worker } from "node:worker_threads";
+import { setTimeout as sleep } from "node:timers/promises";
+import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 
 const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../target/addon/kit_node_host.node", import.meta.url));
 const hasAddon = existsSync(addon);
@@ -198,15 +199,18 @@ test("the app's own second thread in the middle of a write does not keep it from
 // What each of two threads does in one round, at the same moment: open a new database, make the tables
 // if they are not there, write a row of its own.
 const FIRST_START = `const { workerData: { bundle, gate }, parentPort } = require("node:worker_threads");
+  const { setTimeout: sleep } = require("node:timers/promises");
   import(bundle).then(async ({ LiveDb }) => {
     let db;
-    parentPort.on("message", async ({ reserved, round }) => {
+    parentPort.on("message", async ({ reserved, round, asksAgain }) => {
       if (reserved === undefined) return db?.raw.close(), (db = undefined), parentPort.postMessage({});
       process.env.ROUGE_RESERVED_DIR = reserved;
       parentPort.postMessage("ready");
       Atomics.wait(gate, 0, round - 1);
       try {
-        const opened = await LiveDb.openState("windows.sqlite");
+        let opened = await LiveDb.openState("windows.sqlite");
+        // As the page tells an app to (app-structure.md, "The app's small state").
+        for (let i = 0; asksAgain && opened.reason === "inUse" && i < 20; i++) opened = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
         db = opened.db;
         db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
         db?.run("INSERT INTO win VALUES (2)", [], ["win"]);
@@ -229,7 +233,7 @@ test("two threads that open a new one at once both get it, one at least as new, 
     for (let round = 1; round <= 50; round++) {
       const reserved = be();
       const ready = answer();
-      worker.postMessage({ reserved, round });
+      worker.postMessage({ reserved, round, asksAgain: true });
       await ready;
       const theirs = answer();
       Atomics.store(gate, 0, round);
@@ -240,6 +244,8 @@ test("two threads that open a new one at once both get it, one at least as new, 
       let opened;
       try {
         opened = await LiveDb.openState("windows.sqlite");
+        // One is told "inUse" where the other takes long to make the file, on a slow disk: it asks again.
+        for (let i = 0; opened.reason === "inUse" && i < 20; i++) opened = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
         opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
         opened.db?.run("INSERT INTO win VALUES (1)", [], ["win"]);
         mine = { isNew: opened.isNew, reason: opened.reason };
@@ -261,3 +267,225 @@ test("two threads that open a new one at once both get it, one at least as new, 
   }
   assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} rounds of 50`);
 });
+
+// ---- Two at once, each step of one held while the other runs (T2130) ----
+
+// What the other does: open the state, write a row of its own if it gets it.
+const OTHER = `async (bundle) => {
+  const { LiveDb } = await import(bundle);
+  const opened = await LiveDb.openState("windows.sqlite");
+  opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
+  opened.db?.run("INSERT OR IGNORE INTO win VALUES (9)", [], ["win"]);
+  opened.db?.raw.close();
+  return opened.reason ?? "written";
+}`;
+
+/** Runs the other to its end while this thread stands still, as a program or as a thread of this one. */
+const others = {
+  program: () => execFileSync(process.execPath, ["-e", `(${OTHER})(${JSON.stringify(pathToFileURL(bundle).href)}).then((said) => process.stdout.write(said))`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }),
+  thread() {
+    const gate = new Int32Array(new SharedArrayBuffer(4));
+    const { port1, port2 } = new MessageChannel();
+    const worker = new Worker(
+      `const { workerData: { bundle, gate, port } } = require("node:worker_threads");
+       console.error = () => {};
+       (${OTHER})(bundle).catch((error) => error.message).then((said) => { port.postMessage(said); Atomics.store(gate, 0, 1); Atomics.notify(gate, 0); });`,
+      { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate, port: port2 }, transferList: [port2], env: process.env },
+    );
+    Atomics.wait(gate, 0, 0, 10_000);
+    const said = receiveMessageOnPort(port1)?.message;
+    worker.unref();
+    return said;
+  },
+};
+
+/** Puts `step` around `method` of every connection of this thread until the test ends. */
+function around(t, method, step) {
+  const real = DatabaseSync.prototype[method];
+  t.mock.method(DatabaseSync.prototype, method, function (...args) {
+    return step.call(this, () => real.apply(this, args), ...args);
+  });
+}
+/** Runs `run` once, after the next connection closes. */
+function afterClose(t, run) {
+  const seen = { isDone: false };
+  around(t, "close", (close) => {
+    close();
+    if (!seen.isDone) {
+      seen.isDone = true;
+      seen.said = run();
+    }
+  });
+  return seen;
+}
+/** The next room is not to be had: SQLite's own "full". */
+function full(t) {
+  let isDone = false;
+  around(t, "exec", function (exec, sql) {
+    if (sql === "BEGIN IMMEDIATE" && !isDone) {
+      isDone = true;
+      this.exec("PRAGMA max_page_count = 1");
+    }
+    return exec();
+  });
+}
+
+const DAMAGE = {
+  "that is no database": (path) => writeFileSync(path, "x".repeat(8192)),
+  // The first page, which names the tables, stays.
+  "with broken pages": (path) => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(statSync(path).size - 4096, 0x5a)])),
+};
+async function damaged(damage) {
+  const path = join(be(), "windows.sqlite");
+  (await withRow()).db.raw.close();
+  rmSync(`${path}-wal`);
+  DAMAGE[damage](path);
+  return path;
+}
+/** The ids in the database, as the next start finds them. */
+async function found() {
+  const opened = await LiveDb.openState("windows.sqlite");
+  const ids = opened.db.raw.all("SELECT id FROM win ORDER BY id").map((row) => row.id);
+  opened.db.raw.close();
+  return ids;
+}
+
+for (const kind of ["program", "thread"]) {
+  for (const damage of Object.keys(DAMAGE)) {
+    test(`a ${kind} that makes a database ${damage} anew while this one is about to keeps what it wrote`, needsAddon, async (t) => {
+      t.mock.method(console, "error", () => {});
+      await damaged(damage);
+      const other = afterClose(t, others[kind]);
+      const opened = await LiveDb.openState("windows.sqlite");
+      opened.db?.raw.close();
+      t.mock.restoreAll();
+      assert.equal(other.said, "written");
+      assert.equal(opened.reason, undefined);
+      assert.deepEqual(await found(), [9]);
+    });
+
+    test(`a ${kind} that comes while this one empties a database ${damage} waits or is told "inUse"`, needsAddon, async (t) => {
+      t.mock.method(console, "error", () => {});
+      await damaged(damage);
+      let said;
+      around(t, "exec", (exec, sql) => {
+        if (sql === "VACUUM") said = others[kind]();
+        return exec();
+      });
+      const opened = await LiveDb.openState("windows.sqlite");
+      opened.db?.raw.close();
+      t.mock.restoreAll();
+      assert.equal(opened.reason, undefined);
+      assert.equal(said, "inUse");
+    });
+  }
+
+  test(`on a full disk, what a ${kind} has made since this one gave up stays`, needsAddon, async (t) => {
+    be();
+    full(t);
+    const other = afterClose(t, others[kind]);
+    assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "noRoom" });
+    t.mock.restoreAll();
+    assert.equal(other.said, "written");
+    assert.deepEqual(await found(), [9]);
+  });
+}
+
+test("on a full disk, a database that another connection has just made and has open stays", needsAddon, async (t) => {
+  const path = join(be(), "windows.sqlite");
+  const first = new DatabaseSync(`${pathToFileURL(path).href}?vfs=unix-excl`);
+  first.exec("PRAGMA journal_mode = WAL");
+  full(t);
+  assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "noRoom" });
+  t.mock.restoreAll();
+  first.exec("CREATE TABLE win (id INTEGER PRIMARY KEY); INSERT INTO win VALUES (1)");
+  first.close();
+  assert.deepEqual(await found(), [1]);
+});
+
+test("a damaged one that another connection has open is in use, and left as it is", needsAddon, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const path = await damaged("with broken pages");
+  const holder = new DatabaseSync(`${pathToFileURL(path).href}?vfs=unix-excl`);
+  holder.prepare("SELECT name FROM sqlite_schema").all();
+  const before = readFileSync(path);
+  assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "inUse" });
+  assert.deepEqual(readFileSync(path), before);
+  holder.close();
+  const emptied = await LiveDb.openState("windows.sqlite");
+  assert.equal(emptied.isNew, true, "emptied once nobody has it");
+  emptied.db.raw.close();
+});
+
+test("two threads that open a damaged one at once lose nothing that either wrote: twenty rounds", needsAddon, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  be();
+  const worker = new Worker(`console.error = () => {};\n${FIRST_START}`, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env });
+  const answer = () => new Promise((resolve) => worker.once("message", resolve));
+  const wrong = [];
+  try {
+    for (let round = 1; round <= 20; round++) {
+      const path = await damaged(Object.keys(DAMAGE)[round % 2]);
+      const ready = answer();
+      worker.postMessage({ reserved: join(path, ".."), round });
+      await ready;
+      const theirs = answer();
+      Atomics.store(gate, 0, round);
+      Atomics.notify(gate, 0);
+      // Every fourth round both begin together.
+      for (const until = performance.now() + (round % 4) * 0.3; performance.now() < until; );
+      const opened = await LiveDb.openState("windows.sqlite");
+      opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
+      opened.db?.run("INSERT INTO win VALUES (1)", [], ["win"]);
+      const other = await theirs;
+      const ids = opened.db?.raw.all("SELECT id FROM win ORDER BY id").map((row) => row.id);
+      const expected = other.reason ? [1] : [1, 2];
+      if (other.error || (opened.reason && other.reason) || (ids && ids.join() !== expected.join())) wrong.push({ round, mine: opened.reason, other, ids });
+      opened.db?.raw.close();
+      const closed = answer();
+      worker.postMessage({});
+      await closed;
+    }
+  } finally {
+    await worker.terminate();
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} rounds of 20`);
+});
+
+test("a program that dies while it empties a damaged one leaves the next to do it", needsAddon, async (t) => {
+  t.mock.method(console, "error", () => {});
+  await damaged("that is no database");
+  const code = `const { DatabaseSync } = require("node:sqlite");
+    const exec = DatabaseSync.prototype.exec;
+    DatabaseSync.prototype.exec = function (sql) { if (sql === "VACUUM") process.kill(process.pid, "SIGKILL"); return exec.call(this, sql); };
+    import(${JSON.stringify(pathToFileURL(bundle).href)}).then(({ LiveDb }) => LiveDb.openState("windows.sqlite"));`;
+  assert.throws(() => execFileSync(process.execPath, ["-e", code], { stdio: "ignore" }), { signal: "SIGKILL" });
+  const opened = await LiveDb.openState("windows.sqlite");
+  assert.equal(opened.isNew, true, opened.reason);
+  opened.db.raw.close();
+});
+
+for (const [where, isAtInsert] of [["at the insert", true], ["once the room is written", false]]) {
+  test(`a disk that is full ${where}: the next start with room gets its room, and the file is not made twice as large`, needsAddon, async (t) => {
+    const path = join(be(), "windows.sqlite");
+    if (isAtInsert) full(t);
+    else {
+      // The second time it is asked for: after the commit, with the room's own table left there.
+      let asked = 0;
+      around(t, "exec", (exec, sql) => {
+        if (sql === "DROP TABLE IF EXISTS kit_room" && ++asked === 2) throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
+        return exec();
+      });
+    }
+    assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "noRoom" });
+    t.mock.restoreAll();
+    const opened = await LiveDb.openState("windows.sqlite");
+    assert.equal(opened.isNew, true, opened.reason);
+    assert.equal(opened.db.get("SELECT count(*) AS n FROM sqlite_schema").n, 0);
+    opened.db.raw.close();
+    const size = statSync(path).size;
+    assert.ok(size >= 512 * 1024 && size < 768 * 1024, `${size}`);
+    assert.ok(statSync(`${path}-wal`).size >= 512 * 1024);
+  });
+}

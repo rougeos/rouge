@@ -65,8 +65,9 @@ Each entry says what changed, and one of:
   launch whole now sees the field.
 - **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
   T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
-  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When an eject
-  begins: stop copies, close watchers and handles, then
+  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When a volume is
+  closing: begin nothing new, close watchers and handles, leave a running copy alone, and once the last
+  call there has answered
 
   ```ts
   await releaseHeld(stickDirectory);
@@ -81,16 +82,18 @@ Each entry says what changed, and one of:
 - **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
   reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
   person's language as before.
-- **New, not for use yet: `LiveDb.openState`, for an app's window state, saved on a full disk too**
-  (T2063, D554). Wait with it: when two of the app's programs or connections make the database at the
-  same moment on a full disk, one can remove what the other has just made. The repair comes next, and
-  its entry here says "Act". Which state belongs there: what may be lost with the machine (windows, open folders, panel
+- **Act: `LiveDb.openState`, for an app's window state, saved on a full disk too** (T2063, D554). It is
+  ready for use: the fault that could remove a database another program had made is repaired, and no file
+  is removed any more. Which state belongs there: what may be lost with the machine (windows, open folders, panel
   sizes). Settings and drafts do not: they stay in `data/`, with their history.
   - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
     with its state in memory.
   - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
   - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
   - The rules: [app-structure.md](app-structure.md), "The app's small state".
+- **Note: the key for shortcuts can be kept, and nothing follows it yet** (T1796, D257). `keyboard.settings` in
+  `@rouge-kit/system` reads and writes it ([README](../packages/system/README.md#keyboardsettings)); apps and the
+  desktop go on with Command until the next step.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

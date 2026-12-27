@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:15Z
+updated: 2026-12-27T16:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -137,3 +137,9 @@ Lean: 1
   - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
   - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
   - G29 has an optical disc now too, in a virtual USB drive.
+- 2026-12-27T16:37Z Run 52136015633 failed in the image build, before G29: one of the service's unit tests.
+  - It wrote an access list for user 1000. Where the image is built only one user is known, and the kernel refuses a list that names another. Shown with the list alone, outside our code.
+  - The test now names whoever runs it. All 33 pass in both surroundings.
+- 2026-12-27T16:37Z Pushed again with main merged; run 52138762326 has G29 alone.
+  - New in it: the bus lets the service make its six calls to the disk service and no other, and keeps signals of other programs from it. Tried on a private bus so far.
+  - The coordinator's sleep test on the test PC is in the design and in os/docs/external-disks.md: where the port kept its power, an open disk stayed the same one through two sleeps. That says nothing of a port that loses its power, or of a laptop.

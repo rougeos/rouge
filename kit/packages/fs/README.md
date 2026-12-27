@@ -1,12 +1,13 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Ten today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Eleven today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
-copying one to another folder in the same way, making a folder and having it open, moving an item to
-the Trash and back, opening one only if it is a regular file, knowing later whether an item is still
-the same one, holding items through an action and letting go of a volume's, and telling which links lead to a folder inside the person's home. Everything else an app
-does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
-behind it.
+copying one to another folder in the same way, making a folder and having it open, opening a folder
+below an open one without leaving it, moving an item to the Trash and back, opening one only if it
+is a regular file, knowing later whether an item is still the same one, holding items through an
+action and letting go of a volume's, and telling which links lead to a folder inside the person's
+home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
+permissions; there is no service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 
@@ -492,6 +493,58 @@ the memory file system on Linux, APFS on macOS. For what is on any other the ans
 FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
 document shared through a portal is in a file system that is a program and may use a number again.
 
+## `openFolder(directory, path, { signal })`
+
+An app that has proven once which folder or disk it opened starts everything else from that open
+folder: its full path can lead to another disk that has come to the same place meanwhile. This opens a
+folder below an open one, by its path inside: never one outside it or on another mount, whatever is
+renamed or replaced while it is looked up.
+
+An external disk, from the folder that was proven to be its own:
+
+```ts
+const opened = await openFolder(disk, "Photos/2026");
+if (opened.kind === "opened") {
+  const { folder } = opened;
+  try {
+    // The listing, without naming the disk's path again.
+    const listed = await folder.use((path) => readdir(path, { withFileTypes: true }));
+    // Every call of this package takes the folder as it is.
+    await copyWithoutReplacing({ directory: folder, name: "a.jpg" }, { directory: album, name: "a.jpg" });
+  } finally {
+    await folder.close();
+  }
+}
+```
+
+The answers: `opened` with `folder`, `missing`, `notFolder`, `outside`, `invalidName` (empty, absolute,
+or no path) and `failed` with the system's `code`. `path` is relative, with `/` between names; `.` is
+the directory itself, open once more. It may be a `Uint8Array`, for names that are not text.
+
+- **A link is followed when it stays inside**, and is `outside` when it leads out; so is every
+  absolute link, wherever it points. The app knows a link from its own listing.
+- **Another mount is `outside`**: a disk or a share mounted below. A btrfs subvolume is not a mount and
+  opens.
+- **Where the system cannot promise this**, a kernel or a sandbox without `openat2`, the answer is
+  `failed` (`ENOSYS`, `EPERM`), never a weaker open. Inside a Flatpak this is not checked yet.
+- **On macOS** it works too, but follows no link at all (`outside`), and `use` answers `unsupported`.
+
+### `folder.use(task)` and `folder.close()`
+
+The folder has a path for Node's own calls (`readdir`, `lstat`, `watch`) only inside `use`, so that
+the library knows of each use: after a close the descriptor's number can be another folder's.
+
+- **`use(async (path, signal) => …)`** gives `used` with the `value`, `retired` after `close`, or
+  `unsupported` where the system has no such path. Never keep `path` after the task has ended.
+- **`close()`** ends new uses at once (`fd` reads -1, so every call answers `EBADF`), aborts the
+  `signal` of the running ones, and closes when the last has ended. Never await it inside a `use` of
+  the same folder. The signal is for a long task of the app's own, such as a listing. When a volume is
+  being closed, a running copy or move is left alone, as [`releaseHeld`](#releasehelddirectory) says.
+- **A watch** counts only while it is started: `folder.use((path) => watch(path, changed))`. An open
+  watch holds nothing and does not keep the disk busy; close it with the folder.
+
+The folder that `createFolder` gives is the same kind.
+
 ## `holdEntries(directory, names, { signal })`
 
 For an action on items that the person chose, where nothing lasting proves them: a FAT or an exFAT
@@ -541,24 +594,28 @@ for 4, and 10,000 about 100 ms, still for 7 (a hosted arm64 runner).
 
 ## `releaseHeld(directory)`
 
-**What is held keeps the volume busy**: it cannot be ejected. When an eject begins:
+**What is held keeps the volume busy**: it cannot be ejected. When the system says that a volume is
+closing:
 
-1. Make no new holds for that volume.
-2. Stop copies (their `signal`) and wait for the results of every call of this package that is under way
-   there: a copy, a move, a rename, `isAt`. Each has a directory of the volume open until it ends.
-3. Close watchers and the files and directories the app has open there.
-4. `await releaseHeld(stickDirectory)`, then close `stickDirectory`.
-5. Ask the system to eject.
+1. Make no new holds and begin no new call there.
+2. Let go at once of what no running call uses: `release()` those holds, close watchers and the files and
+   directories the app has open there.
+3. **Leave a running copy or move alone.** The system finds the volume busy and says so. To stop it is
+   the person's own choice, made at that transfer (its `signal`).
+4. When the last call there has answered, `await releaseHeld(stickDirectory)`, then close
+   `stickDirectory`. With nothing running that is at once.
 
 ```ts
-const onEjecting = async (stick: FileHandle) => {
-  stopCopies.abort();
-  await copies;
+const onClosing = async (stick: FileHandle) => {
   watcher.close();
+  await Promise.allSettled(running); // every call of this package under way there
   await releaseHeld(stick);
   await stick.close();
 };
 ```
+
+**Never `releaseHeld` under a running call that was given an `item`**: the call looks at the item once
+more before its last step, and a released one is `otherItem`, as if somebody had changed the file.
 
 It releases every hold that this process made on the volume of `directory`, from any thread, also one
 that `holdEntries` was still making. It works where the mount was detached or the disk is gone. An

@@ -24,7 +24,7 @@ test("running apps keep their own readings through late labels, exit and restart
     stdin: {
       contents: `
         export { apps, current } from "@rouge-kit/system";
-        export { observeRunningApps } from "../../kit/packages/system/src/runningApps.ts";
+        export { observeRunningApps } from "@rouge-kit/system/testing";
         export { appWindow } from "@rouge-kit/icons";
         export { useRunningApps } from "./src/useRunningApps.ts";
       `,
@@ -47,7 +47,7 @@ test("running apps keep their own readings through late labels, exit and restart
   let stops = 0;
   t.mock.method(apps.running, "observe", (read, unavailable) => {
     starts++;
-    const stop = observeRunningApps(rows => pending.push(() => read(rows)), () => pending.push(unavailable), slice, 40);
+    const stop = observeRunningApps(rows => pending.push(() => read(rows)), () => pending.push(unavailable), { folder: slice, interval: 40 });
     return () => { stops++; stop(); };
   });
 
