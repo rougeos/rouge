@@ -2,11 +2,12 @@
 
 What Node's own calls cannot do safely with a person's files. Eleven today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
-copying one to another folder in the same way, making a folder and having it open, opening a folder below an open one without leaving it, moving an item to
-the Trash and back, opening one only if it is a regular file, knowing later whether an item is still
-the same one, holding items through an action and letting go of a volume's, and telling which links lead to a folder inside the person's home. Everything else an app
-does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
-behind it.
+copying one to another folder in the same way, making a folder and having it open, opening a folder
+below an open one without leaving it, moving an item to the Trash and back, opening one only if it
+is a regular file, knowing later whether an item is still the same one, holding items through an
+action and letting go of a volume's, and telling which links lead to a folder inside the person's
+home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
+permissions; there is no service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 

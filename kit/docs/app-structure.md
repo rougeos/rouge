@@ -502,9 +502,10 @@ if (state.db !== undefined) createTables(state.db); // every table with CREATE T
   asks again, as below. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
   until then the app keeps its state in memory and says nothing was remembered.
 - **No file of it is removed**, by any of the framework's calls, so that two programs never end up with
-  two files under one name. A damaged one is emptied in place, by one program or connection alone:
-  while someone else has it open the answer is "inUse". Where
-  the disk is too full to empty it, "noRoom". Under Bun a damaged one is not emptied: the call rejects.
+  two files under one name. A damaged one is emptied in place, one program or connection at a time (a
+  file `<name>.lock` beside it, made only then, holds them apart). While someone else has it open the
+  answer is `inUse`. Where the disk is too full to empty it, `noRoom`. Under Bun a damaged one is not
+  emptied: the call rejects.
 - **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
   from starting over, and it then grows into the disk. Live queries read and let go.
 - **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for

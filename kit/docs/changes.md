@@ -33,7 +33,6 @@ Each entry says what changed, and one of:
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes
   ([app-structure.md](app-structure.md), "A database that a newer version made").
-
 - **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
   T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
   and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
@@ -95,7 +94,7 @@ Each entry says what changed, and one of:
   - The rules: [app-structure.md](app-structure.md), "The app's small state".
 - **Note: the key for shortcuts can be kept, and nothing follows it yet** (T1796, D257). `keyboard.settings` in
   `@rouge-kit/system` reads and writes it ([README](../packages/system/README.md#keyboardsettings)); apps and the
-  desktop go on with Command until the renderer's switch is in.
+  desktop go on with Command until the next step.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
