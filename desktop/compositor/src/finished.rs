@@ -9,9 +9,14 @@
 //! - **No input.** Each of its surfaces has an empty input region, set here after each commit, so
 //!   every hit test passes through it, whatever its client asked for.
 //! - **No new place and no new size.** A reposition is answered with the place it has, and a commit
-//!   that changes what its surfaces cover dismisses it.
-//! - **One second at most** (`KEPT`), and no longer than to the next popup grab, by anyone: that one
-//!   is refused while a popup is in the seat's list (`NotTheTopmostPopup`, a protocol error).
+//!   that changes the rectangle its surfaces cover, its place or its window geometry dismisses it.
+//!   A surface that becomes one of its subsurfaces takes no input either.
+//! - **Nothing opens from it**, nor from a popup that was told to go: such a popup is dismissed as
+//!   it is made, and a popup that is in no tree is given no grab (state.rs, `grab`).
+//! - **One second at most** (`KEPT`), and no longer than to the next popup grab that is given, to
+//!   anyone: that one is refused while a popup is in the seat's list (`NotTheTopmostPopup`, a
+//!   protocol error).
+//! - **A press made on it** that is still down ends there: its release goes to nobody.
 //! - Whatever else dismisses popups (the lock, a screen's change) takes it at once.
 
 use std::time::Duration;
@@ -22,22 +27,22 @@ use smithay::{
         calloop::{RegistrationToken, timer::{TimeoutAction, Timer}},
         wayland_server::{backend::ClientId, protocol::wl_surface::WlSurface},
     },
-    utils::{Logical, Rectangle},
+    utils::{Logical, Point, Rectangle},
     wayland::{
-        compositor::{RegionAttributes, SurfaceAttributes, TraversalAction, get_parent, with_states, with_surface_tree_upward},
+        compositor::{RegionAttributes, SurfaceAttributes, TraversalAction, get_parent, with_surface_tree_upward},
         shell::xdg::PopupSurface,
     },
 };
 
-use crate::state::{ClientGrab, Comp};
+use crate::state::{ClientGrab, Comp, popup_parent};
 
 /// How long a finished popup stays at most.
 const KEPT: Duration = Duration::from_secs(1);
 
 pub struct Finished {
     grab: PopupGrab<Comp>,
-    /// The chain, each with what its surfaces covered when it was finished.
-    popups: Vec<(PopupSurface, Rectangle<i32, Logical>)>,
+    /// The chain, each with where it was when it was finished (`place_of`).
+    popups: Vec<(PopupSurface, Place)>,
     timer: RegistrationToken,
 }
 
@@ -54,15 +59,20 @@ fn mute(surface: &WlSurface) {
     );
 }
 
-/// The mark of a popup asked for from a finished one, dismissed as it was made.
-struct Refused;
-
-pub fn refuse(surface: &WlSurface) {
-    with_states(surface, |states| states.data_map.insert_if_missing_threadsafe(|| Refused));
+/// What a finished popup may not change.
+#[derive(PartialEq)]
+struct Place {
+    covers: Rectangle<i32, Logical>,
+    at: Point<i32, Logical>,
+    geometry: Rectangle<i32, Logical>,
 }
 
-pub fn is_refused(surface: &WlSurface) -> bool {
-    with_states(surface, |states| states.data_map.get::<Refused>().is_some())
+fn place_of(popup: &PopupSurface) -> Place {
+    Place {
+        covers: bbox_from_surface_tree(popup.wl_surface(), (0, 0)),
+        at: popup.with_committed_state(|state| state.map(|state| state.geometry.loc).unwrap_or_default()),
+        geometry: PopupKind::Xdg(popup.clone()).geometry(),
+    }
 }
 
 impl Comp {
@@ -74,26 +84,7 @@ impl Comp {
         if grab.has_ended() {
             return;
         }
-        let parent = |s: &WlSurface| match self.popups.find_popup(s) {
-            Some(PopupKind::Xdg(p)) => p.get_parent_surface(),
-            _ => None,
-        };
-        let up = |from: Option<WlSurface>| std::iter::successors(from, |s| parent(s)).take_while(|s| *s != root);
-        // The popups that hold the grab, the topmost first.
-        let held: Vec<WlSurface> = up(grab.current_grab()).collect();
-        let Some(first) = held.last() else { return };
-        if !up(Some(surface.clone())).any(|s| held.contains(&s)) {
-            return;
-        }
-        let popups: Vec<(PopupSurface, Rectangle<i32, Logical>)> = PopupManager::popups_for_surface(&root)
-            .filter_map(|(k, _)| if let PopupKind::Xdg(p) = k { Some(p) } else { None })
-            .filter(|p| up(Some(p.wl_surface().clone())).any(|s| s == *first))
-            .map(|p| {
-                let covers = bbox_from_surface_tree(p.wl_surface(), (0, 0));
-                (p, covers)
-            })
-            .collect();
-
+        // The two grabs before any walk.
         let keyboard = self.seat.get_keyboard().unwrap();
         let pointer = self.seat.get_pointer().unwrap();
         let holds_keyboard = keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
@@ -101,6 +92,22 @@ impl Comp {
         if !holds_keyboard && !holds_pointer {
             return;
         }
+        // The lowest popup the grab was given to: what is under it goes on as it is.
+        let Some(first) = g.given.iter().find(|p| p.alive()).map(|p| p.wl_surface().clone()) else { return };
+        // The parents are read off each surface: the tree is copied at each look into it.
+        let of_first = |from: &WlSurface| std::iter::successors(Some(from.clone()), popup_parent).take_while(|s| *s != root).any(|s| s == first);
+        if !of_first(surface) {
+            return;
+        }
+        let popups: Vec<(PopupSurface, Place)> = PopupManager::popups_for_surface(&root)
+            .filter_map(|(k, _)| if let PopupKind::Xdg(p) = k { Some(p) } else { None })
+            .filter(|p| of_first(p.wl_surface()))
+            .map(|p| {
+                let place = place_of(&p);
+                (p, place)
+            })
+            .collect();
+
         let Ok(timer) = self.handle.insert_source(Timer::from_duration(KEPT), |_, _, state: &mut Comp| {
             state.finished_goes();
             TimeoutAction::Drop
@@ -113,8 +120,17 @@ impl Comp {
         self.menu_grabs_end(serial, g.popup_root, g.had, None);
         let pointer = self.seat.get_pointer().unwrap();
         // A drag from inside the menu goes on: it is the client's grab now (`popup_gone`).
-        self.client_grab = g.drag.filter(|s| pointer.has_grab(*s)).map(|serial| ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None });
+        self.client_grab = g.drag.filter(|s| pointer.has_grab(*s)).map(|serial| ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() });
         self.finished = Some(Finished { grab, popups, timer });
+        // The window under it did not have a press made on it: the release goes to nobody.
+        for button in self.buttons_down.clone() {
+            if self.menu_presses.contains(&button) {
+                self.press_kept(button);
+            }
+        }
+        // At once, not at the loop's pass: a release or a scroll may be read before that. This is
+        // a client's request, never inside a grab.
+        self.pointer_follow();
     }
 
     /// Whether `surface` is a finished popup's own.
@@ -132,8 +148,8 @@ impl Comp {
         self.schedule_redraw();
     }
 
-    /// After a commit of `surface`: one of a finished popup's tree takes no input still, and may
-    /// not cover other ground than before.
+    /// After a commit of `surface`, or a subsurface made of one of its children: one of a finished
+    /// popup's tree takes no input still, and stays where and as large as it was.
     pub fn finished_commit(&mut self, surface: &WlSurface) {
         if self.finished.is_none() {
             return;
@@ -142,9 +158,9 @@ impl Comp {
         while let Some(parent) = get_parent(&of) {
             of = parent;
         }
-        let Some(covers) = self.finished.as_ref().and_then(|f| f.popups.iter().find(|(p, _)| *p.wl_surface() == of).map(|(_, c)| *c)) else { return };
+        let Some((popup, place)) = self.finished.as_ref().and_then(|f| f.popups.iter().find(|(p, _)| *p.wl_surface() == of)) else { return };
         mute(&of);
-        if bbox_from_surface_tree(&of, (0, 0)) != covers {
+        if place_of(popup) != *place {
             self.finished_goes();
         }
     }

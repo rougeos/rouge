@@ -28971,7 +28971,7 @@ def popup_exit(renderer, target, work):
         n = finished_menu()
         where = p("popup-xy")
         moved = (where, p("popup-reposition 1"), p("popup-xy"), p("popup-finish"), is_at(170, 120, "22aa22"), done() - n)
-        check(moved[0] == moved[2] and moved[3:] == ("ok", True, 0), f"{name}: asked to move, it is told the place it has, and finished again it stays: {moved} (finish again)")
+        check(moved[1] == "configures 1" and moved[0] == moved[2] and moved[3:] == ("ok", True, 0), f"{name}: asked to move, it is told the place it has, and finished again it stays: {moved} (finish again)")
         n = finished_menu()
         t0 = time.monotonic()
         went = bool(wait_for(lambda: done() > n, 3))
@@ -28994,7 +28994,7 @@ def popup_exit(renderer, target, work):
             r, n = menu(sub=True), done()
             asked = (p(which), grabs(), key(), done() - n)
             check(r == ["ok done 0"] * 2 and asked[:3] == ("ok", {"pointer": False, "keyboard": False}, "keys-on main") and asked[3] == 0
-                  and pressed(170, 120) == (2, ["170", "120"]),
+                  and pressed(170, 120) == (2, ["170", "120"]) and pressed(45, 45) == (2, ["45", "45"]),
                   f"{name}: {which}: the whole chain, menu and submenu, is finished: {r}, {asked} (finish chain)")
             p("submenu-destroy")
             p("popup-destroy")
@@ -29003,7 +29003,7 @@ def popup_exit(renderer, target, work):
         p("popup-at 160 110 200 120 22aa22")
         n = done()
         asked = (p("popup-finish"), done() - n, pressed(170, 120))
-        check(asked[0] == "ok" and asked[1] == 0 and asked[2] != (2, ["170", "120"]),
+        check(asked == ("ok", 0, (2, ["100", "60"])),
               f"{name}: a popup with no grab is not finished: it keeps its input: {asked} (finish other)")
         p("popup-destroy")
 
@@ -29022,7 +29022,7 @@ def popup_exit(renderer, target, work):
         t0 = time.monotonic()
         locked = bool(wait_for(lambda: done() > n, 0.6))
         ask(ctl, {"cmd": "unlock"})
-        check(locked, f"{name}: the lock takes a finished popup at once: {locked} after {time.monotonic() - t0:.2f} s (finish lock)")
+        check(locked, f"{name}: the lock dismisses a finished popup at once (by its own dismissal or finished.rs's): {locked} after {time.monotonic() - t0:.2f} s (finish lock)")
         p("popup-destroy")
 
         one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
@@ -29033,18 +29033,94 @@ def popup_exit(renderer, target, work):
         went = ask(ctl, {"cmd": "test_desktop_go", "desktop": two}).get("ok")
         gone = bool(wait_for(lambda: done() > n, 0.6))
         ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
-        check(went and gone, f"{name}: a change of desktop takes a finished popup at once: {went}, {gone} (finish desktop)")
+        check(went and gone, f"{name}: a change of desktop dismisses a finished popup at once (by its own end of menus or finished.rs's): {went}, {gone} (finish desktop)")
         p("popup-destroy")
 
-        # Opened from the finished one, with a grab asked before it has read a popup_done.
+        def nothing():
+            """Where a grab and a key are: (no grab, the keyboard the window's)."""
+            return grabs() == {"pointer": False, "keyboard": False} and p("kfocus") == "kfocus main" and key() == "keys-on main"
+
+        # Opened from the finished one, with a grab asked before it has read a popup_done: told so
+        # once, given nothing, and the finished one stays.
         first = menu()
         p("popup-finish")
         r = p("submenu 80 60 aa2222 grab last")
-        n = done()
-        on = p("kfocus")
-        check(r.startswith("ok done") and n >= 0 and on == "kfocus main",
-              f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {first}, {r}, popup_done {n}, {on}, {grabs()}, {key()} (finish from finished)")
+        ok = (r, nothing(), is_at(170, 120, "22aa22"))
+        check(first == ["ok done 0"] and ok == ("ok done 1", True, True),
+              f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {first}, {ok} (finish from finished)")
+        # And from that one, which is in no tree.
+        r = p("subsub 60 40 2222aa grab last")
+        ok = (r, nothing())
+        check(ok == ("ok done 1", True), f"{name}: a popup asked for from a dismissed one is dismissed, and given nothing: {ok} (finish from dismissed)")
         p("submenu-destroy")
+        p("popup-destroy")
+
+        # A submenu made before the finish, whose grab and first commit come after it.
+        menu()
+        p("submenu-make 80 60")
+        n = done()
+        p("popup-finish")
+        r = p("submenu-made 80 60 aa2222 grab last")
+        ok = (r, done() - n, nothing())
+        check(ok[1:] == (2, True), f"{name}: a submenu made before the finish is given no grab after it: {ok} (finish made before)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # The same where the menus ended another way, and the client has a press again.
+        menu()
+        p("submenu-make 80 60")
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": two})
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        r = p("submenu-made 80 60 aa2222 grab last")
+        ok = (r, nothing())
+        check(ok[1] is True, f"{name}: a submenu of a menu that a change of desktop ended is given no grab: {ok} (finish made before, ended)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # The grab was the submenu's alone: finished, its menu goes on as it was.
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        p("popup-at 160 110 200 120 22aa22")
+        r = p("submenu 80 60 aa2222 grab last")
+        n = done()
+        asked = (p("popup-finish submenu"), grabs(), pressed(170, 120))
+        time.sleep(1.3)
+        check(r == "ok done 0" and asked == ("ok", {"pointer": False, "keyboard": False}, (2, ["100", "60"])) and done() - n == 1,
+              f"{name}: what is under the popup the grab was given to is not finished: {r}, {asked}, popup_done {done() - n} (finish grab's lowest)")
+        p("popup-destroy")
+
+        # A new place told before the finish and acknowledged after it.
+        menu()
+        p("noack on")
+        p("popup-reposition 1")
+        n = done()
+        p("popup-finish")
+        p("noack off")
+        p("popup-ack")
+        moved = bool(wait_for(lambda: done() > n, 0.6))
+        check(moved, f"{name}: a finished popup that takes a place told before is dismissed: {moved} (finish moved)")
+        p("popup-destroy")
+
+        # A subsurface with a picture, larger than the popup, and no commit of the popup.
+        menu()
+        n = done()
+        p("popup-finish")
+        p("popup-sub 300 200 aa2222")
+        grown = bool(wait_for(lambda: done() > n, 0.6))
+        check(grown, f"{name}: a subsurface that a finished popup gets counts at once: {grown} (finish subsurface)")
+        p("popup-destroy")
+
+        # Finished with a button still down on it: its release is nobody's.
+        menu()
+        at = {"cmd": "test_button", "x": w["x"] + 170, "y": w["y"] + 120}
+        p("order")
+        ask(ctl, {**at, "state": "press"})
+        before = p("order")
+        p("popup-finish")
+        ask(ctl, {**at, "state": "release"})
+        after = p("order")
+        check("press" in before and "release" not in after,
+              f"{name}: the release of a press made on a finished popup goes to no window: {before}; {after} (finish release)")
         p("popup-destroy")
 
         # A second menu finished within the first one's second has a second of its own.
@@ -29058,7 +29134,7 @@ def popup_exit(renderer, target, work):
         apart, t0 = time.monotonic() - t0, time.monotonic()
         went = bool(wait_for(lambda: done() > n, 3))
         after = time.monotonic() - t0
-        check(went and after > 0.8, f"{name}: a second finish has a second of its own: {went} after {after:.2f} s, {apart:.2f} s after the first (finish twice)")
+        check(went and apart > 0.2 and after > 0.9, f"{name}: a second finish has a second of its own: {went} after {after:.2f} s, {apart:.2f} s after the first (finish twice)")
         p("popup-destroy")
 
     run_at(1, pictures, painter=True)
