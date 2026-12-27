@@ -53,7 +53,7 @@ use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
 use kit_core::protocol::{Event, Kind, listen};
 use kit_core::style::Env;
-use kit_core::tree::Tree;
+use kit_core::tree::{Effect, Tree};
 use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
@@ -109,6 +109,19 @@ struct Wanted {
     corner: Option<i32>,
     /// Laying its content out asks for the window's state (`needs_state`).
     needs_state: bool,
+}
+
+/// What was asked of a node in a popup's overlay.
+enum Asked {
+    Effect(Effect),
+    /// A field that asks for the focus and arrives while the popup is open (`carry_out`).
+    AutoFocus(NodeId),
+}
+
+impl Asked {
+    fn is_focus(&self) -> bool {
+        matches!(self, Asked::AutoFocus(_) | Asked::Effect(Effect::Focus(_) | Effect::FocusFirst(..)))
+    }
 }
 
 /// The wake that ends a finished popup's stay (`State::finishing`).
@@ -197,6 +210,10 @@ struct Popups {
     anchored: RefCell<Vec<(NodeId, Option<NodeId>, [f32; 4])>>,
     /// Something was reported since the popups last followed.
     is_dirty: Cell<bool>,
+    /// What the app asked of nodes in popups' overlays, each with its overlay, in the order asked,
+    /// until it is done on that popup's own tx (`route`), and whether a blur was asked.
+    asked: RefCell<Vec<(NodeId, Asked)>>,
+    is_blur_asked: Cell<bool>,
     /// The window the popups hang from, to wake its loop: a popup's new content is laid out, and
     /// what a layout reported is followed, only at the window's next poll. None for a shell surface,
     /// whose poll is asked for as an update (`poll_soon`).
@@ -239,6 +256,8 @@ impl Popups {
             laid: RefCell::default(),
             anchored: RefCell::default(),
             is_dirty: Cell::new(false),
+            asked: RefCell::default(),
+            is_blur_asked: Cell::new(false),
             window: RefCell::new(None),
             // A shell surface has it only once it is told so (`parent_focus`): a bar never is.
             is_focused: Cell::new(!crate::shell::active()),
@@ -481,6 +500,157 @@ fn still_wanted(h: &Host, id: NodeId) -> bool {
     h.tree().nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
         enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive
     }) && h.tree().root_of(id).is_some_and(|root| h.draws(root))
+}
+
+/// The overlay that goes to a popup and holds node `id`: the innermost one, `id` itself counted.
+/// None for what is drawn in the window.
+fn popup_of(h: &Host, id: NodeId) -> Option<NodeId> {
+    let popups = of(h.slot);
+    // The host is out while the popups are polled; what is shown says that there are popups then.
+    if !enabled() || !popups.state.try_borrow().is_ok_and(|s| s.host.is_some() || !s.shown.is_empty()) {
+        return None;
+    }
+    let mut at = id;
+    loop {
+        if still_wanted(h, at) && !popups.state.borrow().failed.contains(&at) {
+            return Some(at);
+        }
+        let parent = h.tree().nodes.get(&at)?.parent;
+        if parent == at {
+            return None;
+        }
+        at = parent;
+    }
+}
+
+/// Takes an effect of a batch for the popup its node is in: the window's tx has no such node, so
+/// it is held and done on the popup's own (`run_asked`). Gives back what is the window's. Among
+/// the requests for the focus the last one asked wins, wherever each was to go (T2217).
+pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
+    let find = |key: &str| h.tree().find_key_in(h.root, key);
+    let node = match &fx {
+        Effect::Focus(key) | Effect::Reveal(key) => find(key),
+        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, _) | Effect::Follow(_, id) => Some(*id),
+        Effect::InsertText(id, _) | Effect::Edit(id, _) => Some(*id),
+        Effect::FocusFirst(id, _) | Effect::FocusPlace(id, _) | Effect::PresentedIn(id, _) => Some(*id),
+        // Every popup that has the focus loses it, and nothing held takes it after.
+        Effect::Blur => {
+            drop_held_focus(h.slot);
+            // The window's own is taken as ever.
+            let popups = of(h.slot);
+            if popups.state.try_borrow().is_ok_and(|s| !s.shown.is_empty()) {
+                popups.is_blur_asked.set(true);
+                popups.wake();
+                poll_soon(h.slot);
+            }
+            None
+        }
+        _ => None,
+    };
+    let is_focus = matches!(fx, Effect::Focus(_) | Effect::FocusFirst(..));
+    if is_focus {
+        drop_held_focus(h.slot);
+    }
+    match node.and_then(|id| popup_of(h, id)) {
+        Some(overlay) => {
+            ask(h.slot, overlay, Asked::Effect(fx));
+            None
+        }
+        None => Some(fx),
+    }
+}
+
+/// Takes the autofocus of node `id`, which a batch created, when it is in a popup (`carry_out`).
+pub(crate) fn route_autofocus(h: &Host, id: NodeId) -> bool {
+    let Some(overlay) = popup_of(h, id) else { return false };
+    // One whose popup is not open yet is focused as it opens, by the popup itself.
+    if of(h.slot).state.borrow().shown.contains_key(&overlay) {
+        ask(h.slot, overlay, Asked::AutoFocus(id));
+    }
+    true
+}
+
+fn ask(at: Slot, overlay: NodeId, what: Asked) {
+    let popups = of(at);
+    popups.asked.borrow_mut().push((overlay, what));
+    popups.wake();
+    poll_soon(at);
+}
+
+/// The requests for the focus still held are dropped: a later one, or a blur, replaces them.
+fn drop_held_focus(at: Slot) {
+    let dropped: Vec<Effect> = {
+        let popups = of(at);
+        let mut asked = popups.asked.borrow_mut();
+        let (focus, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *asked).into_iter().partition(|(_, what)| what.is_focus());
+        *asked = others;
+        focus.into_iter().filter_map(|(_, what)| match what {
+            Asked::Effect(fx) => Some(fx),
+            Asked::AutoFocus(_) => None,
+        }).collect()
+    };
+    crate::host::unanswered(dropped);
+}
+
+/// Does what was held for popups that are open, each on its own tx. What is for one not open yet
+/// is kept; for one that is gone, dropped, and answered where the app waits for an answer; for
+/// one drawn in the window after all, done on the window's.
+fn run_asked(h: &mut Host, popups: &Popups, tx: &mut Tx) {
+    let is_blur = popups.is_blur_asked.take();
+    if !is_blur && popups.asked.borrow().is_empty() {
+        return;
+    }
+    let Some(mut host) = popups.state.borrow_mut().host.take() else { return };
+    if is_blur {
+        // Nothing for one without the focus.
+        let shown: Vec<PopupId> = popups.state.borrow().shown.values().map(|sh| sh.popup).collect();
+        for popup in shown {
+            host.update_popup_tx(popup, |tx| tx.blur());
+        }
+    }
+    let asked = std::mem::take(&mut *popups.asked.borrow_mut());
+    let mut kept = Vec::new();
+    let mut is_done = is_blur;
+    for (overlay, what) in asked {
+        let (popup, is_in_window) = {
+            let s = popups.state.borrow();
+            (s.shown.get(&overlay).map(|sh| sh.popup), s.failed.contains(&overlay))
+        };
+        match (popup, what) {
+            (Some(popup), what) => {
+                is_done = true;
+                host.update_popup_tx(popup, |tx| match what {
+                    // Once shown: its content may not have been given to the popup yet.
+                    Asked::Effect(Effect::Focus(key)) => {
+                        let ring = tx.focus_visible();
+                        tx.focus_when_shown(key, ring);
+                    }
+                    Asked::Effect(fx) => h.effect(fx, tx),
+                    Asked::AutoFocus(id) => {
+                        let is_free = tx.focused().is_none_or(|key| h.tree().has_lost(key));
+                        if is_free && let Some(key) = h.key(id) {
+                            tx.focus_when_shown(key, false);
+                        }
+                    }
+                });
+            }
+            (None, Asked::Effect(fx)) if is_in_window => h.effect(fx, tx),
+            (None, Asked::Effect(fx)) if !still_wanted(h, overlay) => crate::host::unanswered(vec![fx]),
+            (None, what) if still_wanted(h, overlay) => kept.push((overlay, what)),
+            (None, _) => {}
+        }
+    }
+    // What was asked meanwhile comes after what is kept.
+    let mut held = popups.asked.borrow_mut();
+    kept.append(&mut held);
+    *held = kept;
+    drop(held);
+    popups.state.borrow_mut().host = Some(host);
+    // The popup commits it at its next poll.
+    if is_done {
+        popups.wake();
+        poll_soon(popups.at);
+    }
 }
 
 /// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup placed
@@ -1257,6 +1427,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.
     follow(&popups);
+    run_asked(h, &popups, tx);
     tell_others(&popups, open_modal(&popups.state.borrow()));
     changed
 }
