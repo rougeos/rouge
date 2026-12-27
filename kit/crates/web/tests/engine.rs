@@ -515,6 +515,7 @@ fn a_page_closes_while_another_draws() {
     b.loaded();
     a.until("both draw", |a| a.shown(|s| s.pictures) > 20);
     a.view.close();
+    assert!(a.shown(|s| s.has_ended), "its surface refuses what is on its way by now");
     let (closed, others) = (a.shown(|s| s.pictures), b.shown(|s| s.pictures));
     b.until("the other goes on", |b| b.shown(|s| s.pictures) > others + 50);
     assert_eq!(a.shown(|s| s.pictures), closed, "nothing more, once close() had returned");

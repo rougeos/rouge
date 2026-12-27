@@ -1011,6 +1011,25 @@ mod tests {
         }
     }
 
+    /// Whoever ends a hold waits for what is being put on the surface just then.
+    #[test]
+    fn nobody_ends_a_hold_in_the_middle() {
+        let s = get("in-the-middle");
+        let hold = s.clone().attach(Arc::new(Nobody));
+        let same = Hold { surface: s.clone(), number: *s.holder.lock().unwrap() };
+        let (tell, told) = std::sync::mpsc::channel();
+        let ends = same.has(|_| {
+            let ends = std::thread::spawn(move || {
+                hold.end();
+                tell.send(()).ok();
+            });
+            assert!(told.recv_timeout(std::time::Duration::from_millis(200)).is_err(), "it had ended");
+            ends
+        });
+        ends.unwrap().join().unwrap();
+        assert!(same.has(|_| ()).is_none());
+    }
+
     #[test]
     fn a_caret_is_on_its_surface() {
         let size = SurfaceSize { width: 100.0, height: 50.0, scale: 1.0 };

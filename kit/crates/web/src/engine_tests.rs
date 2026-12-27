@@ -305,6 +305,7 @@ fn an_offer_goes_with_its_page() {
     assert!(both.offers(opener, "a:b".into()));
     both.closes(both.offered);
     both.app_reads().unwrap();
+    assert!(both.app.0.lock().run.as_ref().unwrap().offers.is_empty(), "they would grow without an end");
     let offer = view.hear().iter().find_map(|e| if let Event::Offered { offer, .. } = e { Some(*offer) } else { None }).unwrap();
     assert!(both.app.take(offer, Arc::new(Nothing), Arc::new(|| {})).is_none());
 }
