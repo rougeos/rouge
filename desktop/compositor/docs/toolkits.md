@@ -491,8 +491,12 @@ How far the content went on the screen for 100 points of a finger, in steps of 4
 - **That helps every GTK app shown so**: the plain GTK 3 window went 100, 100, 98, 97 and 91, and now
   goes 100 each time.
 - **Only what a scroll loses is mended**, and only widgets that read the wheel themselves lost any. A
-  slow finger moves a widget as far as a fast one now. How far that is stays the widget's own: the
-  division goes by the window's height (above), and these widgets make something else of a point.
+  slow finger moves a widget as far as a fast one now.
+- **wxWidgets' list and text field go further than the finger at every speed**: 125 to 150 points and
+  223 for its 100, before this change and with it. At three quarters of the size it is 147 (once 168)
+  and 223 or 224. That is how far these widgets go for a point, and no fault of the slow scroll. The
+  division goes by the window's height (above), and nothing seen from outside tells which widget is
+  under the finger.
 
 Not measured: a real touchpad; x86_64; wxWidgets on GTK 4 or Qt.
 
