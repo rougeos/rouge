@@ -14,13 +14,12 @@ const Screen = tiwi.view`
   relative
   grow
   min-h-0
-  bg-surface
+  bg-surface-1
 `;
 
-const List = tiwi.view`
+const List = tiwi.scroll`
   grow
   min-h-0
-  overflow-y-scroll
 `;
 
 const Line = tiwi.view`
@@ -49,7 +48,7 @@ const Swatch = tiwi.view`
 
 const Words = tiwi.text`
   text-sm
-  text-ink
+  text-primary
 `;
 
 const Bar = tiwi.view`
@@ -65,7 +64,7 @@ const Bar = tiwi.view`
 
   ${{
     frosted: "bg-material backdrop-material",
-    opaque: "bg-surface",
+    opaque: "bg-surface-1",
   }}
 `;
 
