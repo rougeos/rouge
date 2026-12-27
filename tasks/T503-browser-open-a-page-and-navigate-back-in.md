@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T14:02Z
+updated: 2026-12-27T14:16Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -44,3 +44,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - “We need all videos apps to do hardware decoding.”
   - D442 applies to Cosmos. In a signed browser, check which decoder plays a known supported clip with default settings. Record the engine build, platform and codec. The sample pages in T2058 cannot establish this. OS T2071 is checking the path for each GPU.
 - 2026-12-27T14:02Z D445 calls for the shared Chromium build to support hardware decoding on Apple silicon. The signed app still needs a playback check. D444 covers the separately supplied translation library for players.
+- 2026-12-27T14:16Z In T2084 a delayed visit and a child page stayed with the opener’s profile even with the same site in two profiles. Asked Kit how a child can acquire its own handlers before its first visit. Actual history, per-profile site storage and page release await the real engine.
