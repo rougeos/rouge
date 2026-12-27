@@ -1,11 +1,11 @@
 ---
 id: T2099
 title: Files — Explain an incompatible database after a rollback
-status: queued
+status: in-progress
 owner: apps-restore-transfers
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:57Z
+updated: 2026-12-27T15:00Z
 parent: T856
 ---
 
@@ -19,3 +19,13 @@ Trace the existing startup paths and Kit support. In a private trial use a gener
 
 - [ ] Identify where to report the version problem on visible Open, Activate and Restore without interrupting a background launch. Check how to answer a caller and avoid sending a false success.
 - [ ] Report the smallest implementation or Kit request with evidence. Confirm the generated newer data stays intact. Leave the production window and design reviews unchanged.
+
+## Log
+
+- 2026-12-27T14:58Z started: Trace Files and Kit startup, launch replies and error reporting. Check how a newer database differs from ordinary startup errors with generated data only.
+- 2026-12-27T14:59Z Files fails before registering its launch handler when the existing constructor rejects a newer version. Kit reports a load failure to a waiting caller, subject to its startup deadline.
+  - Returning false from onLaunch can refuse focus. The session bus separately acknowledges delivery. Show in Files has its own unconfirmed answer. Checking how to classify errors before a window is requested.
+- 2026-12-27T15:00Z The two generated newer WAL databases stayed byte-identical. A newer database in DELETE mode kept its schema and rows, but Kit switched it to WAL before Files could check the version.
+  - A negative version produced the same message as a newer one. Classify by a typed error for an observed version above 7. Busy, failed upgrade, invalid database and missing data folder need separate handling.
+- 2026-12-27T15:00Z My replay confirmed that both WAL cases stayed identical. The DELETE case changed journal mode and bytes before rejection. No schema, record or version changed. Filed T2102 with Kit to check the version before that persistent change.
+  - Guard the failed launch separately from the temporary browser in Q545. If transfer history is newer than this release, opening a temporary browser cannot make it compatible.

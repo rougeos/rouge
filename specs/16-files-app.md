@@ -380,7 +380,9 @@ Restored records describe what Files knew when the backup was made. In T2095 a c
 
 In a generated example, copying the windows first, recording the change in the original database and only then making the copy available survived all six interruptions. Changing the database version also prevents a running older app from recording a transfer result. Wait for it to finish before changing versions.
 
-Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version. In T2090 the previous window and transfer code both refused the newer database and left its bytes unchanged. Startup rethrows the error. A visible explanation is still missing.
+Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version. Startup currently rethrows the error. A visible explanation is still missing.
+
+In T2090 and T2099 the older Files code rejected the newer databases. The two files already in write-ahead log mode stayed byte-identical. Kit changed a third file from DELETE to WAL journal mode before the check, preserving its version, schema and rows. Kit T2102 covers detection before that change. Keep the check under the writer lock too. An invalid negative version raised the same error as a newer version, so the message alone cannot identify the problem.
 
 An older backup without the reserved file looks like a first upgrade. Importing missing rows from it brought a closed window back. The trial required separate evidence of an upgrade to import those windows. Today the system gives the app no indication that its data came from a backup. Whether to import those old windows remains open. Losing the reserved file after the move left the four transfer records intact and started with no saved windows.
 
