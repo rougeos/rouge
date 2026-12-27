@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:52Z
+updated: 2026-12-27T05:57Z
 blocked: Waiting for shared Table headings in T1960 and review of the Applications sample in T771. The folder preference trial remains separate from installed storage.
 parent: T771
 ---
@@ -44,3 +44,4 @@ Keep Installed and Uninstalled distinct without making a separate section for bu
 - 2026-12-27T05:51Z Kit has a first preview with headings identified by key and title. I asked for a combined local version because the shared context menu and group headings change the same Table code.
   - The owner’s current sample remains on iteration 7.
 - 2026-12-27T05:52Z Kit supplied 305c94736 with headings and row menus. It needs a matching native module and a merge with the T772 dimming change. Keep the current sample available during that work.
+- 2026-12-27T05:57Z T771 iteration 8 combines T1960 headings, T1670 row menus and T772 dimming. The choices in this sample last only for the preview. The database checks in T1962 are separate.

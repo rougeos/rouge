@@ -5,7 +5,8 @@ status: in-progress
 owner: Files catalog agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:51Z
+updated: 2026-12-27T05:54Z
+blocked: Waiting for Kit’s joint run on both targets and comparison with main.
 parent: T1924
 ---
 
@@ -17,10 +18,18 @@ Update the offline instructions to include the generated catalogs. Keep both tra
 
 ## Done when
 
-- [ ] Generate both catalogs from the current sources. Preserve all existing translations, check that the menu and kind have distinct IDs and useful context and that no message is stale, missing or broken.
+- [x] Generate both catalogs from the current sources. Preserve all existing translations, check that the menu and kind have distinct IDs and useful context and that no message is stale, missing or broken.
 - [ ] Stage a private copy from the documented commands and verify that the bundle can find both catalogs. Check the result with Kit and verify the change on main.
 
 ## Log
 
 - 2026-12-27T05:50Z started: Separate the two meanings of File. Verify both built catalogs with the offline copy steps.
 - 2026-12-27T05:51Z Both uses share J2eKUI7C. Kit includes the context in the ID and keeps translator notes separately. I will give each use its own context and retain the draft translations.
+- 2026-12-27T05:52Z The menu now uses o1Gk17Oj and the kind uses pfV8qlzg. Repeating the CLI extraction left both catalogs byte-for-byte unchanged. Each check found 24 drafts with zero missing, broken or stale messages. The offline commands built a 485 KiB bundle and staged both catalogs without warnings.
+- 2026-12-27T05:54Z Checked the staged menu title and Kind cell with the Linux startup replaced in memory. Both read Datei in German and 파일 in Korean, with File for the session alone.
+  - Both also returned distinct test values from separate sample catalogs. All prior translations survived, including plural forms. All nine filesTable tests passed. No Linux window or OS image was tested.
+- 2026-12-27T05:54Z Signed local commit 515e8492a on kit/t1969-file-context. The worktree is clean and the whitespace check passed. Handed to Apps for review with Kit and verification on main.
+- 2026-12-27T05:54Z checked: Generate both catalogs from the current sources. Preserve all existing translations, check that the menu and kind have distinct IDs and useful context and that no message is stale, missing or broken.
+- 2026-12-27T05:54Z Verified the signature of 515e8492a and checked that it applies to main. I ran the README commands again. The staged directory matched the first build byte for byte. Each catalog kept its original wording, with 24 Files drafts among 75 combined messages. Nine Files table checks passed.
+  - With the Linux startup replaced in memory, the bundle used the draft language only when asked. Two different sample labels for File reached the right places in each language. Kit has the patch for its joint run.
+- 2026-12-27T05:54Z blocked: Waiting for Kit’s joint run on both targets and comparison with main.
