@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:11Z
+updated: 2026-12-27T02:18Z
 parent: T197
 ---
 
@@ -52,3 +52,5 @@ The setup user of a new computer uses the same service (T863).
   - The build of stage 1 starts with the tests on virtual radios: how a wrong password shows comes first.
 - 2026-12-27T02:11Z The design is accepted by the coordinator and stage 1 is to be built. First a test bed with virtual radios, which has to answer three questions before the rest is written: how a wrong password shows, what leaving a network does, how fast the old network is back.
   - The rules that close NetworkManager land with T897.
+- 2026-12-27T02:18Z Kit has read the design as well: stage 1 is a yes from both teams. Six changes to the interface, taken now, with the examples as a file, before the rest.
+  - The test bed and the questions to it are written; the parts that need no radio are being tried in a container.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:15Z
+updated: 2026-12-27T02:20Z
+blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
 ---
 
 ## Goal
@@ -105,3 +106,10 @@ Lean: 1
   - Next: the page is brought in line, on kit/t1031-never.
   - Tried now with a stand-in for Terminal (Neovim 0.13): an editor whose settings send every copy to the desktop cannot put back its own copy when the answer is empty. A line it moves (dd, then p) is gone from the document. With Neovim's own defaults the same move works.
   - A way out, tried with the stand-in and for the coordinators to judge: Terminal gives a session back only what a program in that same session copied last.
+- 2026-12-27T02:20Z The page is in line with D435, on kit/t1031-never, for the desktop's coordinator to land. Text only.
+  - It leaves one point open, for the coordinators to judge: whether Terminal gives a session back what a program in that same session copied last. Without it, Neovim with one common way of setup loses a line that is only moved; undo brings it back. Inside tmux the cases tried were right.
+  - A copied picture does not reach a command-line agent either. How a person gives it one belongs to Terminal's design.
+- 2026-12-27T02:20Z blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
+- 2026-12-27T02:20Z A correction to the entry before the last: I called that way of setting up Neovim common. How many people use it was not looked at. It is clipboard=unnamedplus with OSC 52 chosen by hand.
+- 2026-12-27T02:20Z A row of D435 is corrected: an editor in the terminal gets back what it keeps itself, not what it sent to the clipboard. Tried with Neovim 0.13.
+  - Open, for Terminal's design and then for the owner: whether Terminal gives a session back the last text that a program in that same session copied.
