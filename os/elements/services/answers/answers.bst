@@ -22,6 +22,8 @@ depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 # The answers are in the machine area (rouge-machine-area.service).
 - rouge/machine-area.bst
+# The folder that says that something changed.
+- rouge/answers-rights.bst
 
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'

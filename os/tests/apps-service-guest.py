@@ -64,7 +64,7 @@ RULES = r"""
 import json, os, socket, subprocess, sys
 ours, its = socket.socketpair()
 p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its, stderr=subprocess.PIPE, text=True); its.close()
-ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n"}).encode() + b"\0")
+ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n", "allowed": []}).encode() + b"\0")
 rest = b""
 while piece := ours.recv(65536):
     rest += piece
@@ -130,7 +130,14 @@ def ask(path, message):
             said += piece
     except OSError as e:
         said = said or str(e).encode()
-    return said[:12].decode()
+    return said
+# What the rules' unit says that the app gets, in one word: Ok, Err, or what
+# came in place of an answer.
+def gets(said):
+    try:
+        return "".join(json.loads(said.rstrip(b"\0"))["gets"])
+    except (ValueError, KeyError, TypeError):
+        return said[:40].decode(errors="replace")
 def kill(units):
     subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
 apps, rules = sys.argv[1:]
@@ -141,20 +148,20 @@ def gone(unit):
     until = time.time() + 10
     while pid != "0" and os.path.exists(f"/proc/{pid}") and time.time() < until:
         time.sleep(0.01)
-call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
+call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":"","allowed":[]}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
-    gone("rouge-apps.service"); said["apps"].append(ask(apps, call))
+    gone("rouge-apps.service"); said["apps"].append(ask(apps, call)[:12].decode())
 said["seconds"] = round(time.time() - start, 1)
 for _ in range(6):
     waits = connect(rules); time.sleep(0.2)
-    kill("rouge-apps-rules@*.service"); said["rules"].append(ask(rules, question))
+    kill("rouge-apps-rules@*.service"); said["rules"].append(gets(ask(rules, question)))
 many = [connect(rules) for _ in range(300)]
 for s in many:
     s.close()
 for _ in range(20):
-    said["after 300"] = ask(rules, question)
-    if said["after 300"].startswith('{"Ok"'):
+    said["after 300"] = gets(ask(rules, question))
+    if said["after 300"] == "Ok":
         break
     time.sleep(0.5)
 print(json.dumps(said))
@@ -172,11 +179,11 @@ for name, asks in cases.items():
     took = []
     for _ in range(5):
         s, rest, start = socket.socket(socket.AF_UNIX), b"", time.time()
-        s.connect(sys.argv[1]); s.sendall(json.dumps({"id": "org.example.X", "metadata": "[Context]\n" + asks}).encode() + b"\0")
+        s.connect(sys.argv[1]); s.sendall(json.dumps({"id": "org.example.X", "metadata": "[Context]\n" + asks, "allowed": []}).encode() + b"\0")
         while piece := s.recv(65536):
             rest += piece
         took.append(round((time.time() - start) * 1000))
-    said = json.loads(rest.rstrip(b"\0") or "null")
+    said = json.loads(rest.rstrip(b"\0") or "{}").get("gets")
     said = {k: len(v) for k, v in said["Ok"].items()} if said and "Ok" in said else said
     print(f"{name}: {sorted(took)} ms, {len(rest)} bytes, {said}")
 """
@@ -501,8 +508,8 @@ def permissions(s, test):
         asked[how] = fg.as_user(user, f"systemd-run --user --pipe --wait -q -E FLATPAK_USER_DIR=/home/{user}/config/flatpak "
                                       f"{options} python3 -I {WORK}/rules.py {apps['all']}")
     got = {how: s.read(out) for how, out in asked.items()}
-    note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}) and got["open"].get("root") == 0
-         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"Err": "rules-not-readable"}, asked)
+    note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}).get("gets", {}) and got["open"].get("root") == 0
+         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "gets": {"Err": "rules-not-readable"}}, asked)
 
     # A file of the person's that is not one of the rules is closed to it: the
     # app's override, a link out of its folder, is followed by Flatpak's own
@@ -557,6 +564,7 @@ def permissions(s, test):
                        s.one("Access", {"id": apps["all"]}, keep="access-rules-not-readable")[0])
     note("with no rules to read, it does not say that all is refused", all(
         look.get("permissions_missing") == access.get("access_missing") == "rules-not-readable" and "permissions" not in look and "access" not in access
+        and access.get("asks") == []
         for look, access in broken.values()), broken)
 
     ungrant()
@@ -746,7 +754,12 @@ def run(user):
     note("Access answers for an installed app only", access[0][1] is None and "access" in access[0][0]
          and {k: access[0][0].get(k) for k in ("id", "place", "source", "branch", "commit")}
          == {"id": APP, "place": "account", "source": SOURCE, "branch": "stable", "commit": look[0].get("commit")}
+         and access[0][0].get("asks") == ["files"]
          and access[1][1] == "com.rougeos.Apps.UnknownApp", access)
+    about = s.one("About", {"id": APP}, keep="about"), s.one("About", {"id": OTHER})
+    note("About says who an installed app is from", about == (
+        ({"id": APP, "name_missing": "not-given", "source": SOURCE, "title": "The test", "maker": "confirmed", "running": False}, None),
+        ({}, "com.rougeos.Apps.UnknownApp")), about)
     places(s, test)
     permissions(s, test)
 
@@ -878,8 +891,8 @@ def run(user):
         f.write(KILLED)
     out = fg.as_user(user, f"python3 -I {WORK}/killed.py {s.socket} {s.rules}", timeout=180)
     killed, sockets = s.read(out), fg.as_user(user, f"systemctl --user show -P ActiveState {UNIT.replace('.service', '.socket')} rouge-apps-rules.socket")[1].split()
-    note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ['{"Ok":{"gets'] * 6
-         and killed.get("after 300") == '{"Ok":{"gets' and sockets == ["active"] * 2, (out, sockets))
+    note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ["Ok"] * 6
+         and killed.get("after 300") == "Ok" and sockets == ["active"] * 2, (out, sockets))
     evidence.append("--- left as it was\n" + str([
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),

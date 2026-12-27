@@ -265,7 +265,10 @@ cache_elements() {
   printf '%s\n' services/leave/leave.bst rouge/leave-rights.bst
   # What an app may do, each person's answers (task T1733), TEST/dev image
   # only: a small Rust build.
-  echo services/answers/answers.bst
+  printf '%s\n' services/answers/answers.bst rouge/answers-rights.bst
+  # The questions about it (the same task), TEST/dev image only: a small Rust
+  # build.
+  echo services/permissions/permissions.bst
   # The computer's networks (task T898), with what the base gives the service:
   # TEST/dev image only for now; a small Rust build.
   printf '%s\n' services/network/network.bst rouge/network-rights.bst
