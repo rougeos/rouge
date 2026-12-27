@@ -1,0 +1,32 @@
+---
+id: T2071
+title: Video: every video app decodes in hardware, on each kind of computer
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-27
+updated: 2026-12-27T13:29Z
+parent: T1737
+---
+
+## Goal
+
+Every app that plays video uses the part of the computer made for it, on each kind of computer: a Mac, and PCs with Intel, AMD or Nvidia graphics.
+
+The owner, 2026-12-27, answering T1737: "What's the missing piece we need for browsers/VLC? We need all videos apps to do hardware decoding."
+
+First a page, then what follows from it:
+
+- One table: the apps people use most for video (Firefox, Chromium and those built on it, our own browser, VLC, mpv, players on GStreamer, video calls, Electron apps) against each kind of computer. For each: does it decode in hardware today, as it comes from the store, with nothing set by hand?
+- For each "no", the reason: a driver that is not in the app's runtime, a setting that is off, a permission, a codec that is missing.
+- For the Mac's missing piece, the ways to give it, with license, upkeep and which apps each one reaches.
+- What we can do for all apps at once, so that nobody has to change a setting.
+
+What was read before is in T603 and T1737.
+
+## Done when
+
+- [ ] The table, each cell with its source or with the picture and the counter that show it
+- [ ] On the test PC: what each app does, measured as it comes from the store
+- [ ] The ways to reach the apps that do not, with a recommendation, and the owner's questions among them asked
+- [ ] A test holds what works: an app that stops decoding in hardware is noticed

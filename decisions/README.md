@@ -278,6 +278,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D439](D439-an-app-that-opens-the-camera-directly-waits-for-the-answer.md) | An app that opens the camera directly is held until the person answers, and closed when the yes is taken back | decided | 2026-12-27 |
 | [D440](D440-computers-trust-two-offline-keys.md) | Computers trust only two offline keys, and the key in GitHub is issued by one of them | decided | 2026-12-27 |
 | [D441](D441-games-a-game-mode-and-no-exception-for-anti-cheat.md) | A game mode gives the game more of the computer, and no game maker's program runs outside the sandbox | decided | 2026-12-27 |
+| [D442](D442-apps-decode-video-in-hardware.md) | An app that may use the graphics card may also use the computer's video decoder, and every video app should | decided | 2026-12-27 |
 
 ### App state and integrations
 

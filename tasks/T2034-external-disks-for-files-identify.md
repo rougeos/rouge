@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:54Z
+updated: 2026-12-27T13:23Z
 parent: T2031
 ---
 
@@ -56,3 +56,10 @@ Please assess the existing disk service and session permissions with Kit. Provid
   - Under our text files a program of the person's no longer reaches the disk service, and nothing runs from the disk.
   - New for the design: a file handed to an app keeps the volume busy until it is taken back from the portal.
 - 2026-12-27T12:54Z Pushed again, with the cases for files handed to an app, for a sleep, for a disk that fails to write, and for a disk inside the computer.
+- 2026-12-27T13:22Z The trial's new cases, all as the design needs them:
+  - A file handed to an app ends with the opening: for the next disk, for the same disk opened again, and after a new file was handed over.
+  - The volume's folder had a new name at every opening, at a price of 0.03 seconds.
+  - A volume that an app has let go of closes at once when the file is taken back from the portal, and stays busy without that.
+  - After a sleep, the disk that was open is a new attachment, whether it was exchanged or not. In the virtual machine the ports lose their power; real computers have to be looked at.
+  - One case of the test did not try what it should (a disk inside the computer). Corrected and pushed; its run is under way.
+- 2026-12-27T13:23Z One more case pushed, in place of the run that had just begun: whether renewing an app's grant makes the portal let go of a volume, so that a refused eject ends nothing.

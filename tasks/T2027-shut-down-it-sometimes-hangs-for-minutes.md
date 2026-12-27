@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:46Z
+updated: 2026-12-27T13:22Z
 ---
 
 ## Goal
@@ -54,3 +54,7 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - Next: make it come every time, then repair it. The repeats are ended.
 - 2026-12-27T12:46Z The records agree with the probable cause. Of 727 shut-downs in our test journals three hung, all three ordered between 165.7 and 167.0 s after the start; no good one lies in that window.
   - systemd looks every 40 s whether /boot is idle, and the look at about 166 s is the first that finds it so.
+- 2026-12-27T13:22Z A fourth hang, on another branch's run (52104604557, part B-frontend), where the explanation said it would be.
+  - The shut-down was ordered 165.71 s after the start. The other three: 165.74, 166.10 and 166.96 s.
+  - 730 shut-downs are on record. None ordered between 165.70 and 167.40 s ended well, and none outside that window hung.
+  - The proof run (52110783364) is still going.
