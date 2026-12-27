@@ -539,6 +539,23 @@ manager it means the unit of whoever asks, the app's own.
 An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
 family: what it asked for then waits too.
 
+### `session`
+
+What the desktop asks before and at the end of a session (T2200), of the login service.
+
+- `session.unfinishedWork`, served only while it is watched:
+  `{"apps":[{"app":ID,"summaries":[TEXT]}],"hasOthers":false}`, the lines of `ListInhibitors` of this
+  person, of the kind `shutdown` and the mode `block` or `block-weak` (spec 34 section 5). The app is
+  found from the line's process and its unit below the person's `app.slice`, never from the name in the
+  line. The text of a line of a program that is no app is not passed on: it only sets `hasOthers`. The
+  list is read twice, around the look at the processes, and a line that is not in both is left out. 32
+  apps at most, 4 lines of 120 characters each.
+- The login service says nothing when one of several lines goes, so the list is read every second
+  while it is watched. That is this family's one poll; unwatched it reads nothing.
+- The write `session.sleep` calls `Suspend`, with no question for a password. Where that is refused,
+  the value of `session.sleep` comes first: what holds a sleep, in the form above, another account's
+  lines counted in `hasOthers`.
+
 ### `computer`
 
 Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each

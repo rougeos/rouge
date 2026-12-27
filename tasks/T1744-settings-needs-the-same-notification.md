@@ -5,7 +5,8 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T21:21Z
+updated: 2026-12-27T23:01Z
+blocked: Waiting for an image with the base's answers service and its change signal (OS), to run the trial on a built system. The framework's half is on main; no agent work until then.
 parent: T1733
 ---
 
@@ -90,3 +91,4 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
   - Open: the trial against the installed service, on an image with the base's branch for the first dialog.
 - 2026-12-27T21:21Z On main in the forty-fifth build (95865a3af).
   - Left: the trial on a built system, once the base's answers service and its change signal are in an image.
+- 2026-12-27T23:01Z blocked: Waiting for an image with the base's answers service and its change signal (OS), to run the trial on a built system. The framework's half is on main; no agent work until then.

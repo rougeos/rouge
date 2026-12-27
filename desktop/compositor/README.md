@@ -2013,6 +2013,12 @@ What a client can and cannot do today:
   - **What is written** beside the places, in the same file: each open window of an app, from the front to the
     back, with its place and whether it had the keyboard; and the person's setting. No dialog, and no program
     that is no app. Of an app that names its windows, those that have a name or had one. Of another, the one in front.
+  - **Only a window that a person has seen** (T2165): 50 by 50 points of it or more, once in the session, in a picture
+    that the display was given, and not covered by another window, as far as that one says that it is opaque, nor under
+    the lock or at the sign-in screen. Once is enough.
+    One that came back by itself and was not seen since counts too, while it is that large. A window that its app
+    closes and opens again under the same name is a new one, and counts once it is seen. Whether a picture has anything
+    in it is not asked (that would mean reading its pixels), so a fully see-through window counts.
   - **The order:** first the app that had the keyboard, alone, then the others from the front to the back, two at a
     time. The next one is started as a window of the one before shows, as that one is over, or 3 s after its
     start. A window that has not shown 60 s after its app's start is given up. An app that nobody has started

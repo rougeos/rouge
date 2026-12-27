@@ -1051,6 +1051,7 @@ impl Comp {
                     let mut fb = self.take_feedback(screen, &states);
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
+                    self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     match flip {

@@ -1,11 +1,11 @@
 ---
 id: T224
 title: App icons: a set of rich SVG icons for the core apps
-status: in-progress
-owner: icons agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T21:40Z
+updated: 2026-12-27T23:20Z
 preview: page App icons: round 8
 ---
 
@@ -317,3 +317,5 @@ Lean: 1
 - 2026-12-26T10:24Z blocked: Waiting for the kit coordinator to land Files' icon on the image (T869, step 1: kit/t869-own-icons at e8def1a79, its run is green), then for the image's pin that brings it. After that the last item is a look at the dock and the launcher.
 - 2026-12-27T21:40Z unblocked
 - 2026-12-27T21:40Z Can go on: Files' icon is in the image. Left: the prototype's dock, app grid and launcher use the set.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.

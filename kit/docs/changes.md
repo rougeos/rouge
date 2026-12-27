@@ -32,8 +32,8 @@ Each entry says what changed, and one of:
 - **New.** A scene can stand where it is and go on from there: `hold` in its `params`
   ([scenes.md](scenes.md)). For a background that should not be drawn while nobody is there.
 - **New.** `onMinute(listener)` of `@rouge-kit/system` and `useBattery(isFollowed?)` of
-  `@rouge-kit/system/battery`: one tick a minute for the whole program, and the battery read on it. For what is on the screen all day; an app's own battery
-  value is `power.battery`, as before.
+  `@rouge-kit/system/battery`: one tick a minute for the whole program, and the battery read on it.
+  For what is on the screen all day; an app's own battery value is `power.battery`, as before.
 - **Note**, for the desktop's own programs: `surfacesHanded()` of `@rouge-kit/react` answers once every
   surface has given its picture to the display server, seen or not
   ([shell-surfaces.md](shell-surfaces.md), "The locked screen").
@@ -44,6 +44,36 @@ Each entry says what changed, and one of:
 of `@rouge-kit/intl` write a date and a time in the app's language, in the region of the person's
 formats and on their 12- or 24-hour clock. **Act** for an app that writes day names, month names or
 "AM" and "PM" itself: take these instead.
+
+## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
+
+**Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
+now takes what is typed, secure fields too, and needs nothing from the app. Two things still differ
+from a popover drawn in the window ([overlays.md](overlays.md)): what the app itself asks of it
+(`Tx::focus`, a password's `focus()`) does not reach it, and it keeps its focus when another
+popover opens, so one that closes as the focus leaves it does not close then.
+
+## 2026-12-27: only a window that a person has seen comes back after a restart (T2165)
+
+**Note:** an app changes nothing. A window that was never in sight, or is under 50 by 50 points, is not one that its
+app is started again for.
+
+## 2026-12-27: a sidebar's rows have a menu, and a row can open nothing (T2060)
+
+- **New:** a `ContextMenu` whose `entries` are a function, around a `Sidebar`, opens the menu of the
+  row that was pressed, as around a `Table`: the function gets `[item.id]`, or `[]` beside the rows,
+  and `onAction(value, rows)` the same ([lists.md](lists.md), "A menu for the rows").
+- **New:** `SidebarItem.isOpenable`. `false` draws the row dimmed and keeps it from being selected,
+  but it has its menu and its actions. For a folder or a disk that is away, use it instead of
+  `isDisabled`, which has no menu. Say why with `badge` and `badgeLabel`.
+- **Note:** a press on a disabled sidebar row selected it, and no longer does.
+
+## 2026-12-27: on macOS, `bringForward` is no longer lost just after a window opens (T2212)
+
+**Note.** On macOS an app that asked for one of its windows to come forward right after another had
+opened over it could have the order dropped: not late, lost, and the window stayed behind
+(149 times in 1500 tries on a hosted Mac). It is run now. Nothing to change; a workaround that
+asked twice or waited before asking can go.
 
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
@@ -59,6 +89,16 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
   move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
 
+- **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
+  `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
+  An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
+  person's language without one. `className` and `style` go to the box around the page. `src` is the first
+  address, not the present one: an app that gives it what `onStateChange` tells visits each page again
+  ([web-view.md](web-view.md#in-react)).
+- **New: a page that stopped, or does not answer, says so** (T2054). `WebView` shows a notice with a
+  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
+  Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
+  ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
 - **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
   (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
   `useSystemValue`; it is read again after another window's or the desktop's change, and after your
