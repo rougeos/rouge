@@ -3647,6 +3647,15 @@ def t_own_language():
         push_file(v, os.path.join(here, "own-language-guest.py"), "/run/g25/own-language-guest.py")
         push_file(v, os.path.join(here, "accounts-guest.py"), "/run/g25/ag.py")
         rc, out = v.run("python3 /run/g25/own-language-guest.py 2>&1", timeout=900)
+        # The pictures of Files' window that T2093's checks compare.
+        import base64
+        for shot in (f"mia_{of}-{how}" for of in ("japanese", "chinese") for how in ("session", "alone")):
+            _, png = v.run(f"base64 -w 1000 /run/g25/{shot}.png", timeout=120)
+            with contextlib.suppress(ValueError):
+                data = base64.b64decode("".join(re.findall(r"^[A-Za-z0-9+/]+={0,2}\r?$", png, re.M)).replace("\r", ""), validate=True)
+                if data.startswith(b"\x89PNG"):
+                    with open(os.path.join(A.out, f"G25-{shot}.png"), "wb") as f:
+                        f.write(data)
         got = {n: ok == "True" for n, ok in re.findall(r"^check ([a-z_]+): (True|False)\b", out.replace("\r", ""), re.M)}
         ev.append(out[-16000:])
         if rc or not all(got.get(c) for c in checks):
@@ -9396,7 +9405,7 @@ def t_delivery():
                 ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
                 "same seven and still reads and writes ~/user. Files, given a program that crashes before it has the app's name, "
-                "answers a launch of it with DidNotStart and its id within 10 s, and starts again once it has its own program "
+                "answers a launch of it within 10 s with an error whose message is its id (DidNotStart's), and starts again once it has its own program "
                 "(T714). The TEST app, open, refuses as not a copy of it a launch from the ordinary app's sandbox, which the bus "
                 "proxy lets through (T661). A text file given to the TEST app "
                 "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "

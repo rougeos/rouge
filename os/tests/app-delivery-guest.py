@@ -777,8 +777,16 @@ def folder(user):
     # The app is open. Another app, from its own sandbox and let through to it
     # by the bus proxy, asks it to come forward, as a second start of it would
     # (T661): the app itself refuses, by name.
+    # The image's Flatpak widens no app's bus by --talk-name alone: a grant of
+    # root's says it too, for this call only.
+    grant = f"/var/lib/rouge/flatpak/grants/{ORDINARY}"
+    os.makedirs(os.path.dirname(grant), exist_ok=True)
+    with open(grant, "w") as f:
+        f.write(f"rouge-flatpak-grant 1\n# T661: this run only\ntalk {APP}\n")
+    os.chmod(grant, 0o644)
     _, out = u(f"flatpak run --user --talk-name={APP} --command=gdbus {ORDINARY} call --session --timeout 20 "
                f"--dest {APP} --object-path /{APP.replace('.', '/')} --method org.freedesktop.Application.Activate '@a{{sv}} {{}}' 2>&1")
+    os.unlink(grant)
     note("another app's launch of it, from that app's sandbox", out)
     checks["a launch from another app's sandbox is refused by the app, as not a copy of it"] = "com.rougeos.Launch.NotACopy" in out
     beside = os.path.dirname(given)
@@ -814,12 +822,15 @@ def dies_at_start(user):
     u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
     try:
         t = time.monotonic()
-        rc, out = u.direct("gdbus", "call", "--session", "--timeout", "30", "--dest", FILES, "--object-path",
-                           f"/{FILES.replace('.', '/')}", "--method", "org.freedesktop.Application.Activate", "@a{sv} {}", timeout=60)
+        # One call and nothing before it: `gdbus call` asks what the name offers first, and its call
+        # can then reach the unit's answer as that leaves, which the bus says as NoReply. busctl prints
+        # an error's message alone: DidNotStart's is the app's id.
+        rc, out = u.direct("busctl", "--user", "--timeout=30", "call", FILES, f"/{FILES.replace('.', '/')}",
+                           "org.freedesktop.Application", "Activate", "a{sv}", "0", timeout=60)
         took = time.monotonic() - t
         note(f"a launch of Files, which crashes at its start (rc {rc}, {took:.2f} s)", out)
         checks["a launch of an app that crashes at its start is answered, with the app's name"] = (
-            "com.rougeos.Launch.DidNotStart" in out and FILES in out and took < 10)
+            out == f"Call failed: {FILES}" and took < 10)
     finally:
         shutil.rmtree(drop)
     u(f"systemctl --user daemon-reload; systemctl --user stop {unit}; systemctl --user reset-failed {unit}")
