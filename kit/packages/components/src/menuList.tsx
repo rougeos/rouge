@@ -178,7 +178,7 @@ const Surface = tiwi.view`
   exit-standard
 
   ${{
-    isChosen: "exit-delay-100",
+    chosen: "exit-delay-100",
   }}
 `;
 
@@ -548,9 +548,8 @@ export const MenuList: FC<MenuListProps> = props => {
     <Surface
       ref={(n: any) => { own.current = n; if (surfaceRef) surfaceRef.current = n; }}
       measure
-      $isChosen={chosen !== undefined}
-      // Chosen, it is for the pointer and the keys as one already gone.
-      overlay={chosen !== undefined ? { ...overlay, modal: false, passive: true } : isPreview ? { ...overlay, modal: false } : overlay}
+      $chosen={chosen !== undefined}
+      overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? close : undefined}
       onPointerMove={onMove}
       role={role}
@@ -558,7 +557,7 @@ export const MenuList: FC<MenuListProps> = props => {
       testID={testID}
       focusable={!keysTo}
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
-      keys={keysTo || chosen !== undefined ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
+      keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
       onKeyDown={keysTo ? undefined : onKey}
       style={minWidth ? { min_w: minWidth } : undefined}
     >

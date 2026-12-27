@@ -69,7 +69,8 @@ def place(work, surfaces):
         n = len(said())
         o.key(ctl, ENTER)
         wait_for(lambda: len(said()) > n, 2, 0.01)
-        gone = find(a.tree(), "edge-menu") is None
+        # (The log has the choice before the commit that removes the menu reaches the tree.)
+        gone = bool(wait_for(lambda: find(a.tree(), "edge-menu") is None, 0.3, 0.01))
         time.sleep(0.8)
         check(f"menu-blink.{path}.gone", gone and said()[n:] == ["chose two"], f"gone {gone}, said {said()[n:]}")
         if surfaces:
