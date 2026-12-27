@@ -22,6 +22,16 @@ pub struct Password {
 }
 
 impl Password {
+    /// Made of the first `length` bytes of `block`. None where they are none or
+    /// not UTF-8.
+    pub(crate) fn formed(mut block: Block, length: usize) -> Option<Password> {
+        let (raw, out) = block.parts();
+        let text = std::str::from_utf8(&raw[..length]).ok().filter(|t| !t.is_empty())?;
+        let len = form::write(text, out)?;
+        util::zero_bytes(raw);
+        Some(Password { block, len })
+    }
+
     pub fn bytes(&mut self) -> &[u8] {
         &self.block.parts().1[..self.len]
     }
@@ -40,11 +50,8 @@ pub(crate) fn password_by(s: &mut UnixStream, length: usize, end: Instant) -> Op
         return None;
     }
     let mut block = Block::new().map_err(|e| eprintln!("signin: the password's memory: {e}")).ok()?;
-    let (raw, out) = block.parts();
-    check::read_by(s, &mut raw[..length], end)?;
-    let len = form::write(std::str::from_utf8(&raw[..length]).ok()?, out)?;
-    util::zero_bytes(raw);
-    Some(Password { block, len })
+    check::read_by(s, &mut block.parts().0[..length], end)?;
+    Password::formed(block, length)
 }
 
 /// A sign-in that did not get as far as its password.

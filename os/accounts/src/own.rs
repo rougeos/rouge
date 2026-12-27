@@ -504,7 +504,7 @@ fn make_account(how: impl FnOnce(&Ctx, &NewAccount) -> Res<Created>, new: NewAcc
         // Nothing of an account that had the number before, and no wrong
         // tries of one that had the name (tries.rs).
         forget_notice(name, uid);
-        tries::shared().forget(name);
+        tries::forget(name);
         how(&ctx(), &NewAccount { uid, ..new })
     })
 }
@@ -729,10 +729,11 @@ pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
     ask::is_administrator(&svc().area, uid, name)
 }
 
-/// `want` made of the caller's own account. Every reader's file is new before
-/// this returns, whatever it returns. A call that touches no record is not in
-/// ops.log, and nothing is written for it.
-pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Change) -> ask::Said {
+/// A change that a person makes of their own account `name`, by `make` under the
+/// account's lock, which calls what it is given before it first writes anything.
+/// Every reader's file is new before this returns, whatever it returns. A call
+/// that touches no record is not in ops.log, and nothing is written for it.
+fn own_change(op: &str, caller: &UnixStream, name: &str, make: impl FnOnce(&mut dyn FnMut()) -> ask::Said) -> ask::Said {
     let (t0, started, mut begun) = (Instant::now(), util::now_ns(), false);
     let ul = user_lock(name);
     let said = lock_behind(&ul, name, Some(caller)).map(|_u| {
@@ -740,9 +741,9 @@ pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Chan
         let left = !matches!(svc().area.read_intent(name), Ok(None));
         let said = steps::begin_request(&ctx(), name, false).map(|done| {
             done.iter().for_each(|d| recovered(d));
-            ask::change(&ctx(), uid, name, want, || {
+            make(&mut || {
                 begun = true;
-                log_start("change", name, started);
+                log_start(op, name, started);
             })
         });
         if left || begun {
@@ -750,21 +751,92 @@ pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Chan
         }
         said
     });
-    let said = said.flatten().unwrap_or_else(|e| {
-        // Busy is nobody's fault: a line for each would fill the journal.
-        if e != turns::BUSY {
-            eprintln!("change {name:?}: {e}");
-        }
-        ask::not_begun(&e)
-    });
+    let said = said.flatten().unwrap_or_else(|e| ask::not_begun(op, name, &e));
     if begun {
-        log_end("change", name, t0, started, &said.logged());
-        let _ = hook_at("change", name, 1);
+        log_end(op, name, t0, started, &said.logged());
+        let _ = hook_at(op, name, 1);
     } else {
         // Of no request that is logged.
         slow::taken();
     }
     said
+}
+
+pub(crate) fn change(caller: &UnixStream, uid: u32, name: &str, want: &ask::Change) -> ask::Said {
+    own_change("change", caller, name, |begin| ask::change(&ctx(), uid, name, want, begin))
+}
+
+pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, mut want: ask::SetPassword) -> ask::Said {
+    // Looked at again under the lock. Here so that an old press costs no try.
+    if let Err(said) = ask::as_seen("set-password", &svc().area, uid, name, want.revision) {
+        return said;
+    }
+    let ticket = match tries::asked().enter(name, want.password.bytes(), &|| turns::hung_up(caller.as_raw_fd())) {
+        Ok(ticket) => ticket,
+        Err(tries::Refused::Early(seconds)) => return ask::Said::Early(seconds),
+        Err(tries::Refused::Busy) => return ask::Said::Refused("busy"),
+    };
+    // No password has this form, and the key does not do in its place here.
+    if tries::is_recovery_key(want.password.bytes()) {
+        return ask::Said::Wrong(ticket.finish(tries::Said::Wrong));
+    }
+    turns::checking(caller, Instant::now() + CHECK_WAIT);
+    let mut ticket = Some(ticket);
+    let said = own_change("set-password", caller, name, |begin| {
+        let said = ask::set_password(&ctx(), uid, name, &mut want, || {
+            ticket.take().map(|t| t.finish(tries::Said::Right));
+            begin();
+        });
+        if matches!(said, ask::Said::Done(_)) {
+            tries::forget(name);
+        }
+        said
+    });
+    match (said, ticket) {
+        (ask::Said::Wrong(_), Some(ticket)) => ask::Said::Wrong(ticket.finish(tries::Said::Wrong)),
+        (said, _) => said,
+    }
+}
+
+/// The caller's own account removed, with everything in it. The caller, whose
+/// session ends with this, is told as it begins, once all is looked at and with
+/// the locks held; where they cannot be told, nothing is removed. None from then
+/// on: only the logs say how it ended.
+pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, revision: u64, mut password: signin::Password) -> Option<ask::Said> {
+    use ask::Said;
+    let op = "remove-own";
+    let look = || ask::may_be_removed(op, &svc().area, uid, name, revision);
+    // Here so that an old press costs no try.
+    if let Err(said) = look() {
+        return Some(said);
+    }
+    match check::counted(tries::asked(), name, caller, password.bytes(), check_password) {
+        Answer::Right => drop(password),
+        Answer::Wrong(seconds) => return Some(Said::Wrong(seconds)),
+        Answer::Early(seconds) => return Some(Said::Early(seconds)),
+        Answer::Busy => return Some(Said::Refused("busy")),
+        Answer::Unavailable(why @ ("memory" | "repair")) => return Some(Said::Refused(why)),
+        Answer::Unavailable(_) => return Some(Said::Refused("failed")),
+    }
+    // The locks of `op_wipe`, in its order, but not waited for without an end.
+    let end = Instant::now() + CHECK_WAIT;
+    let ul = user_lock(name);
+    let Some(admins) = slow::timed(ADMINS_LOCK, || lock_by(admin_lock(), end, Some(caller))) else { return Some(Said::Refused("busy")) };
+    let hurry = turns::hurry(name);
+    let Some(own) = slow::timed(USERS_LOCK, || lock_by(&ul, end, Some(caller))) else { return Some(Said::Refused("busy")) };
+    match with_user_locked(name, true, || Ok(look())) {
+        Ok(Ok(())) => {}
+        Ok(Err(said)) => return Some(said),
+        Err(e) => return Some(ask::not_begun(op, name, &e)),
+    }
+    if !ask::reply(caller, &Said::Begun) {
+        return None;
+    }
+    let _ = logged(op, name, move || {
+        let _held = (own, hurry, admins);
+        with_user_locked(name, true, || wipe_locked(name, true))
+    });
+    None
 }
 
 // --- what the sign-in screen's requests (greet.rs) ask of the service -------
@@ -1049,7 +1121,7 @@ fn show_screen(name: &str) {
 
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
 /// `asked`: somebody asked for this sign-out and will look at the screen (not
-/// every account at once, and not on the way to a wipe).
+/// every account at once, and not on the way to an administrator's wipe).
 fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
@@ -1298,7 +1370,7 @@ fn op_passwd(req: &Value) -> R {
         let t0 = Instant::now();
         steps::passwd(&ctx(), name, old.bytes(), new.bytes())?;
         // The wrong tries were at a password that is gone (tries.rs).
-        tries::shared().forget(name);
+        tries::forget(name);
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
@@ -1312,7 +1384,7 @@ fn op_repair(req: &Value) -> R {
     with_password_user(name, true, None, || {
         let t0 = Instant::now();
         steps::repair(&ctx(), name, rk.bytes(), new.bytes())?;
-        tries::shared().forget(name);
+        tries::forget(name);
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
@@ -1375,37 +1447,43 @@ fn op_wipe(req: &Value) -> R {
                 }
             }
         }
-        let t0 = Instant::now();
-        let mut shrink = Value::Null;
-        // Before the record goes: what the session's notice is named by.
-        let uid = svc().area.read_record(name).ok().flatten().map(|r| r.uid);
-        if folder::is_open(name)? {
-            // No time to give anything back: the image goes next.
-            shrink = signout_locked(name, std::time::Duration::ZERO, false)?["shrink"].take();
-        }
-        let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
-        tries::shared().forget(name);
-        // Not of the account's existence: a name made again starts without it.
-        if let Err(e) = svc().area.remove_note(name) {
-            eprintln!("{name}: the note: {e}");
-        }
-        if let Some(uid) = uid {
-            forget_notice(name, uid);
-        }
-        let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
-        // Asked of the kernel, not of /dev/mapper (udev's links can lag a
-        // retired mapping's rename).
-        if let Some(m) = folder::live_mapping(name)? {
-            left.push(format!("mapping {m}"));
-        }
-        if !matches!(svc().disk.exists(name), Ok(false)) {
-            left.push(format!("{}/{name}.home", folder::IMAGES));
-        }
-        if !left.is_empty() {
-            return Err(format!("{name}: still present after removal: {left:?}"));
-        }
-        Ok(json!({"erased_keyslots": erased, "shrink": shrink, "seconds": t0.elapsed().as_secs_f64()}))
+        wipe_locked(name, false)
     })
+}
+
+/// The wipe itself, under the administrators' lock and the account's. `asked`:
+/// its person asked for it and looks at the screen, as in `signout_locked`.
+fn wipe_locked(name: &str, asked: bool) -> R {
+    let t0 = Instant::now();
+    let mut shrink = Value::Null;
+    // Before the record goes: what the session's notice is named by.
+    let uid = svc().area.read_record(name).ok().flatten().map(|r| r.uid);
+    if folder::is_open(name)? {
+        // No time to give anything back: the image goes next.
+        shrink = signout_locked(name, std::time::Duration::ZERO, asked)?["shrink"].take();
+    }
+    let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
+    tries::forget(name);
+    // Not of the account's existence: a name made again starts without it.
+    if let Err(e) = svc().area.remove_note(name) {
+        eprintln!("{name}: the note: {e}");
+    }
+    if let Some(uid) = uid {
+        forget_notice(name, uid);
+    }
+    let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
+    // Asked of the kernel, not of /dev/mapper (udev's links can lag a
+    // retired mapping's rename).
+    if let Some(m) = folder::live_mapping(name)? {
+        left.push(format!("mapping {m}"));
+    }
+    if !matches!(svc().disk.exists(name), Ok(false)) {
+        left.push(format!("{}/{name}.home", folder::IMAGES));
+    }
+    if !left.is_empty() {
+        return Err(format!("{name}: still present after removal: {left:?}"));
+    }
+    Ok(json!({"erased_keyslots": erased, "shrink": shrink, "seconds": t0.elapsed().as_secs_f64()}))
 }
 
 /// The account's folder, in one word, for `status` and `list`: "inactive"
@@ -1575,7 +1653,7 @@ fn folder_now(name: &str, until: Instant) -> answer::Now {
 /// failed has changed nothing; a sign-out or a wipe that failed may have, and
 /// so may a change of role, which the next look at the account finishes.
 fn changes_answers(op: &str, ok: bool) -> bool {
-    matches!(op, "signout" | "signout-all" | "wipe" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create" | "confirm"))
+    matches!(op, "signout" | "signout-all" | "wipe" | "remove-own" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create" | "confirm"))
 }
 
 /// Spec 26 section 6.7: bring the machine to a known state.

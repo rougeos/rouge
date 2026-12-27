@@ -1,7 +1,9 @@
 //! The waits after wrong passwords (task T1307): one count for each account,
 //! for the sign-in screen (greet.rs) and the lock screen (check.rs) together,
-//! and no other request adds to it or reads it; a new password and a wipe set
-//! it back. Kept in the machine's area and written before "wrong" is answered.
+//! and one of its own for what a person's programs ask with their password
+//! (ask.rs), so that no program keeps the person out of either screen. No other
+//! request adds to them or reads them; a new password and a wipe set both back.
+//! Kept in the machine's area and written before "wrong" is answered.
 //!
 //! Text in the form of a recovery key is tried against the key's slot only,
 //! all other text against the password's only (steps::authenticate), and no
@@ -119,10 +121,26 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The counts of this computer.
+/// The counts of the two screens.
 pub fn shared() -> &'static Tries {
     static T: OnceLock<Tries> = OnceLock::new();
-    T.get_or_init(|| Tries::new(&Path::new(crate::own::AREA).join("tries"), Box::new(boot_clock)))
+    T.get_or_init(|| of_this_computer("tries"))
+}
+
+/// Those of what a person's programs ask.
+pub fn asked() -> &'static Tries {
+    static T: OnceLock<Tries> = OnceLock::new();
+    T.get_or_init(|| of_this_computer("tries-asked"))
+}
+
+fn of_this_computer(dir: &str) -> Tries {
+    Tries::new(&Path::new(crate::own::AREA).join(dir), Box::new(boot_clock))
+}
+
+/// Both set back: `user` has a new password, or is gone.
+pub fn forget(user: &str) {
+    shared().forget(user);
+    asked().forget(user);
 }
 
 fn boot_clock() -> (String, u64) {

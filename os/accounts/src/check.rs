@@ -305,7 +305,7 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
 
 /// `check`, made only where the account's count of wrong tries lets it be, and
 /// counted before it is answered.
-fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8],
+pub(crate) fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8],
            check: impl Fn(&str, &UnixStream, &[u8]) -> Answer) -> Answer {
     let ticket = match tries.enter(name, secret, &|| crate::turns::hung_up(caller.as_raw_fd())) {
         Ok(t) => t,

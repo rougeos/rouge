@@ -304,6 +304,12 @@ fn write_copies(ctx: &Ctx, keys: &dyn Keys, r: &Record, op: &str, first_step: u3
 /// Change the password from `old` to `new`. The recovery key is not needed
 /// and its slot is not touched.
 pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
+    passwd_proven(ctx, user, old, new, || {})
+}
+
+/// The same. `proven` is called when `old` was found right, before anything is
+/// written.
+pub fn passwd_proven(ctx: &Ctx, user: &str, old: &[u8], new: &[u8], proven: impl FnOnce()) -> Res<()> {
     no_change_in_progress(ctx, user)?;
     let rec = record_of(ctx, user)?;
     let keys = ctx.images.open(user)?;
@@ -314,6 +320,7 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
     if !binds(&rec, &*keys, m, &vk)? {
         return Err(IMAGE_MISMATCH.to_string());
     }
+    proven();
     let active = keys.active_slots()?;
     let n = (0..32u32)
         .find(|s| !active.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
@@ -1152,12 +1159,12 @@ pub mod tests {
         /// Every lookup of an image fails (an I/O error on /home).
         lookup_fails: Cell<bool>,
         /// Every password slot is refused its turn (turns.rs).
-        busy: Cell<bool>,
+        pub no_turn: Cell<Option<&'static str>>,
         /// The next this many image opens fail (a passing I/O error).
         open_fails: Cell<u32>,
         /// The slots tried so far, and one whose derivation fails.
         tried: RefCell<Vec<u32>>,
-        slot_fails: Cell<Option<u32>>,
+        pub slot_fails: Cell<Option<u32>>,
         /// Every image's header is damaged: libcryptsetup finds no LUKS2.
         not_luks: Cell<bool>,
         /// Names in the images folder changed since its last `fsync`: their
@@ -1223,8 +1230,8 @@ pub mod tests {
             })
         }
         fn add_slot(&self, slot: u32, vk: &[u8], secret: &[u8], kdf: Kdf) -> Res<()> {
-            if kdf == Kdf::Password && self.disk.busy.get() {
-                return Err(crate::turns::BUSY.into());
+            if let (Kdf::Password, Some(why)) = (kdf, self.disk.no_turn.get()) {
+                return Err(why.into());
             }
             crate::store::crash::point()?;
             self.disk.tick()?;
@@ -3382,7 +3389,7 @@ pub mod tests {
         let b = Bed::new("busy-create");
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
-        b.disk.busy.set(true);
+        b.disk.no_turn.set(Some(crate::turns::BUSY));
         let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
         assert_eq!(r.map(|_| ()), Err(crate::turns::BUSY.to_string()));
         recover(&c, "u2").unwrap();
@@ -3394,12 +3401,12 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             let c = b.ctx(&imgs, &NoHook);
             let rk = needing_repair(&b, wiped);
-            b.disk.busy.set(true);
+            b.disk.no_turn.set(Some(crate::turns::BUSY));
             assert_eq!(repair(&c, "u1", rk.as_bytes(), b"rep-pw"), Err(crate::turns::BUSY.to_string()));
             let _ = recover(&c, "u1");
             assert!(needs_repair(&c, "u1").unwrap());
             assert!(full(&b, "u1", &rk).is_ok());
-            b.disk.busy.set(false);
+            b.disk.no_turn.set(None);
             repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
             settled(&b, "u1", "rep-pw").unwrap();
         }
