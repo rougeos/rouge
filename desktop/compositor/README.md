@@ -1949,12 +1949,13 @@ What a client can and cannot do today:
     the person had begun (a window is open, something was pressed, or 5 s went by). The first picture waits for it
     100 ms at the most. The 7 days are by the date at the start, and by our own time from then on; a day that lies
     ahead counts as today. An offer that was taken is written as one until each window is here or the session ends.
-  - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
-    setting, the apps to start now, and those that are offered. A `failed` gives up only what still waits:
+  - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[],"pictures":true}`:
+    the setting, the apps to start now, and those that are offered. A `failed` gives up only what still waits:
     for an app whose windows are all here it changes nothing. An app is in `start` until the piece says
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
-    back (`src/feed.rs`). `{"restore":"pictures","id":"…","on":true}` says that an app's windows may be pictured.
+    back (`src/feed.rs`). `{"restore":"pictures","id":"…","on":true}` says that an app's windows may be pictured:
+    a compositor that takes it says `"pictures":true`, and a piece that starts says it anew of every app.
   - **Their last pictures** (`src/shots.rs`, `src/pictures.rs`) are taken as the computer shuts down or restarts,
     which is the login service's word (`src/login.rs`), and at no other end: of each open window that comes back and
     whose app the piece has said may be pictured, at half its size, and those of windows that still wait. All are
@@ -3224,11 +3225,11 @@ test input only). Not shown here: that the kernel says so of a real keyboard, wh
 and a real session that comes to the front with Shift held.
 
 Then the pictures of the open windows (task T426, `windows_pictured`; with both painters): as the machine stops, of
-which windows there is one, in which order, and what is in it; that it is gone when that is taken back, and when
+which windows there is one, in which order, and what is in it; that a window's own word on which app it is of counts
+for nothing; that what the desktop's program said ends with it; that it is gone when that is taken back, and when
 nothing is to come back; the next start, which has them, and writes one again for a window that waits still; a
-sign-out, which takes none; and a disk that takes its time for each
-(`ROUGE_COMPOSITOR_TEST_PICTURES_WRITE_MS`). Not shown here: what it takes with a card, which was measured with a
-program of its own.
+sign-out, which takes none; and a disk that takes its time for each (`ROUGE_COMPOSITOR_TEST_PICTURES_WRITE_MS`). Not
+shown here: what it takes with a card, which was measured with a program of its own.
 
 Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the login service (`LoginBus`) is told
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by

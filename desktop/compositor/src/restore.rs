@@ -265,6 +265,12 @@ impl Restore {
         (self.record, self.shelf, self.started) = (record, shelf, (date, self.now()));
     }
 
+    /// The desktop's program has started, again it may be: it says of each app whether its
+    /// windows may be pictured, so what the one before it said counts no more.
+    pub fn told_anew(&mut self) {
+        self.pictured.clear();
+    }
+
     pub fn pictures(&self) -> &[Picture] {
         &self.pictures
     }
@@ -609,11 +615,13 @@ impl Comp {
     }
 
     /// For the state line of the piece that starts them. No app is started before the
-    /// guard for it is on the disk, or cannot be written (disk.rs).
+    /// guard for it is on the disk, or cannot be written (disk.rs). `pictures`: this
+    /// compositor takes the word on which apps may be pictured; one that does not would
+    /// hear nothing more after it.
     pub fn restore_told(&self) -> serde_json::Value {
         let r = &self.restore;
         let starts = if r.is_in_front && r.disk.may_start(&r.end) { r.entries.starts() } else { Vec::new() };
-        serde_json::json!({ "on": r.is_on(), "start": starts, "offer": r.entries.offered() })
+        serde_json::json!({ "on": r.is_on(), "start": starts, "offer": r.entries.offered(), "pictures": true })
     }
 
     /// For the check (control.rs, `places`).
@@ -625,6 +633,7 @@ impl Comp {
             "coming": r.entries.kept(Vec::new()),
             "ends": r.is_ending(),
             "stops": r.stops(),
+            "pictured": &r.pictured,
             "pictures": r.pictures.iter().map(|p| serde_json::json!({ "whose": p.whose, "size": p.size })).collect::<Vec<_>>(),
         })
     }

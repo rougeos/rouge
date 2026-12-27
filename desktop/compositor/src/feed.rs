@@ -135,7 +135,7 @@
 //!   `{"apps":"end","program":3}` for a Force Quit: that program is ended.
 //! - **The apps of the last session** (T426, restore.rs): for a piece whose file
 //!   also says `restores = yes`, the state line carries
-//!   `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
+//!   `"restore":{"on":true,"start":["org.example.Mail"],"offer":[],"pictures":true}`: the
 //!   person's setting, the apps to start now, in that order, and those that did
 //!   not come back by themselves and are offered. An app is in `start` until the
 //!   piece says that it has started it, so a piece that starts anew is told what
@@ -145,6 +145,10 @@
 //!   `{"restore":"open"}` and `{"restore":"dismiss"}` for the offer;
 //!   `{"restore":"setting","on":true}`; and `{"restore":"end","on":false}` as the
 //!   person confirms an end after which nothing is to come back.
+//!   `{"restore":"pictures","id":"…","on":true}` says of each app whose windows may
+//!   be pictured for the next start that they may, and with `false` that they may
+//!   not any more. A piece that starts says all of it anew. `"pictures":true` in
+//!   the state line says that this compositor takes that word.
 //! - **The launcher** (T972, launcher.rs): the piece whose file gives a
 //!   `launcher` has `"launcher":"closed"` or `"launcher":"opened"` in its state
 //!   line: whether its panel is on the screen. So it says from the first line
@@ -716,6 +720,9 @@ impl Comp {
         let (keys, awake, launcher, restores, may_lock, area, apps) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps);
         if apps {
             self.launches_look();
+        }
+        if restores {
+            self.restore.told_anew();
         }
         let queue = Queue::new(self.feed_line((keys, awake, launcher, restores, may_lock, area, apps)));
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };

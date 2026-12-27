@@ -4671,8 +4671,8 @@ def windows_pictured(renderer, target, work):
     end: of which windows, in which order, what is in one, and what becomes of them when it does
     not stop after all, when the disk is slow, and at the start after it (pictures.rs)."""
     rt = os.path.join(work, renderer + "-windows-pictured")
-    entries, folder, tools, state, cache = (os.path.join(rt, d) for d in ("entries", "shell.d", "bin", "state", "cache"))
-    for d in (rt, entries, folder, tools, state, cache):
+    entries, folder, tools, state, fresh, cache = (os.path.join(rt, d) for d in ("entries", "shell.d", "bin", "state", "fresh", "cache"))
+    for d in (rt, entries, folder, tools, state, fresh, cache):
         os.mkdir(d, 0o700)
     FILM, TERM, MANY = (f"org.example.{n}" for n in ("Film", "Term", "Many"))
     for id in (FILM, TERM, MANY):
@@ -4693,7 +4693,7 @@ def windows_pictured(renderer, target, work):
     def says(ok, what):
         return check(ok, f"{renderer}: {what} (T426)")
 
-    def begin(write=None):
+    def begin(write=None, state=state):
         n[0] += 1
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "STATE_DIRECTORY": state, "CACHE_DIRECTORY": cache, "NOTIFY_SOCKET": note.getsockname(),
                "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus-{n[0]}"}
@@ -4716,15 +4716,27 @@ def windows_pictured(renderer, target, work):
     def say(word, **more):
         now["desk"]("feed-write " + (json.dumps({"restore": word, **more}) + "\n").encode().hex())
 
-    def app(who, window):
+    def runs(who):
+        """A program in the unit of `who`."""
         group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}-{len(probes)}.scope"
         ask(now["ctl"], {"cmd": "test_units", "entries": entries, "group": group})
         p = Probe(target, {k: v for k, v in now["env"].items() if k != "PROBE_CONTROL"})
         p("s told")
-        # (It says that it is this app's, as an app's own do.)
-        p(f"toplevel {window} app={who}")
         probes.append(p)
         return p
+
+    def app(who, window):
+        p = runs(who)
+        # (It says that it is this app's, as an app's own do.)
+        p(f"toplevel {window} app={who}")
+        return p
+
+    def says_to_be(who, *apps):
+        """A program in the unit of `who`, with a window for each app that it says to be."""
+        p = runs(who)
+        p("s get one - 1")
+        for n, a in enumerate(apps):
+            p(f"s open w{n} {120 + 20 * n} 80 3355aa in=one name=w{n} app={a}")
 
     def restore():
         return ask(now["ctl"], {"cmd": "test_places"})["restore"]
@@ -4811,6 +4823,26 @@ def windows_pictured(renderer, target, work):
         end()
         says(r[:4] == [True, [], True, [("Many", None, (60, 40)), ("Film", None, (126, 90))]] and is_near(r[4], (0xaa, 0x55, 0x33, 255)) and is_near(r[5], (100.5, 70.5, 0x40, 255)),
              f"the picture of a window that waits still is written again, behind those that are open: {r}")
+
+        # Whose a window is goes by where its program runs, whatever it says itself. (With a record
+        # of its own: no window of before is waited for.)
+        begin(state=fresh)
+        say("pictures", id=FILM, on=True)
+        says_to_be(TERM, FILM)
+        says_to_be(MANY, MANY, FILM)
+        r = [bool(stops()), heads(), stops(False)]
+        says_to_be(FILM, FILM, MANY)
+        r += [bool(stops()), sorted(h[:2] for h in heads() or [])]
+        says(r == [True, None, True, True, [("Film", "w0"), ("Film", "w1")]], f"a window that says it is an app that may be pictured is not, in the unit of another; and one in that app's unit is, whatever it says: {r}")
+        # The desktop's program ends, and the next one says it anew.
+        r = [stops(False)]
+        now["desk"]("exit 0")
+        now["desk"] = ShellProbe(listener)
+        r += [bool(stops()), heads(), stops(False)]
+        say("pictures", id=FILM, on=True)
+        r += [bool(stops()), len(heads() or [])]
+        end()
+        says(r == [True, True, None, True, True, 2], f"what a desktop's program said that has ended counts no more: {r}")
 
         # Ends that are none of the machine's.
         begin()
