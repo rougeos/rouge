@@ -1,0 +1,33 @@
+---
+id: T1873
+title: Apps — Retire leftover waits after delegated checks finish
+status: done
+owner: apps coordinator
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T00:45Z
+parent: T118
+---
+
+## Goal
+
+Check which background jobs still serve current work when memory pressure delays a check. Coordinate with the other areas. Keep the area and design subscriptions live. Do not change anyone’s editor, virtual machine, user sessions or account data.
+
+## Done when
+
+- [x] Identify repeated work and distinguish active watches from finished assignments. Measure the cost and the change after retiring unneeded Apps waits.
+- [x] Verify the two area subscriptions and the current task listeners. Report larger opportunities privately with their effects.
+
+## Log
+
+- 2026-12-27T00:40Z started
+- 2026-12-27T00:40Z Requested an inventory from all five other area coordinators. The largest group of project waits was the task listeners. A sleeping Git process was a file system monitor. I am separating completed assignments from the current area and design watches.
+- 2026-12-27T00:45Z I retired 25 task and 97 message listeners left over from Apps assignments. I checked the task, process and active subscriptions before stopping each group. Only the coordinator and backup subscription pairs remain in this session.
+- 2026-12-27T00:45Z All five other coordinators replied. Across the machine, the task and message listeners’ combined footprint fell from about 4.3 GiB to 2.8 GiB during the cleanup. That includes work by other areas. The figure includes compressed memory.
+- 2026-12-27T00:45Z checked: Identify repeated work and distinguish active watches from finished assignments. Measure the cost and the change after retiring unneeded Apps waits.
+- 2026-12-27T00:45Z checked: Verify the two area subscriptions and the current task listeners. Report larger opportunities privately with their effects.
+- 2026-12-27T00:45Z done
+
+## Result
+
+Retired 122 redundant Apps listeners. Both area watches still receive messages and cover the current design threads. Keep each delegated watch only while its agent is working.

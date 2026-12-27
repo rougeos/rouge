@@ -1072,7 +1072,7 @@ A downloaded update is to be checked four times before it can affect the machine
 - A check that fails stages nothing: the running system is unchanged.
 - A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). The computer returns to it by itself after three failed starts ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)).
 
-**Until check 2 is built, an update channel carries TEST images only,** never a product image (Q132). It is in its first tests (T1546).
+**Until product images ask for check 2, an update channel carries TEST images only,** never a product image (Q132). The TEST/dev image asks for it (T1546).
 
 **Freeze attacks.** Someone who controls the network can withhold updates. Releases can carry an expiry date in their signed metadata, so that a machine that sees no newer release for a long time tells the user. That is a later addition (**proposal**).
 

@@ -5,8 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:06Z
-blocked: OS will announce T1765 on main after the fifth joint run. Then integrate the catalog checks, a shared refresh, and the T1793 and T1798 corrections. Both Linux targets and a separate installed check remain.
+updated: 2026-12-27T00:36Z
+blocked: Waiting on Kit T1819 for both Linux targets and a separate comparison with the installed service.
 parent: T1727
 ---
 
@@ -57,3 +57,8 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
 - 2026-12-26T21:39Z The private patch from T1799 (a127c31486a3) applies in one step over the ea024debf reader and 12c334088 update correction. I reran 177 Store and 22 Kit checks and verified the four failure cases.
   - Use the same refresh controller in every window. Confirm with two readers after both dependencies land. Checks of observed changes cannot rule out a replacement the service has yet to report.
 - 2026-12-26T22:06Z T1789 landed in d03b844eb and matches the correction used by T1799. The source reader in OS T1765 remains on its work branch.
+- 2026-12-26T22:40Z OS confirmed the seventh build includes T1765. On 044cf6c97 the Store matches Kit 33 and the actual source mark decoder is present. T1819 can prepare the local change now. Wait for T1765 on main before combining with Kit and checking both Linux targets.
+- 2026-12-26T22:45Z The combined T1819 change now has a signed local commit d223e9213. The actual reader on 044cf6c97 passed all 177 Store tests and 22 Kit service tests in my replay. Kit has the request for joint verification after T1765 lands.
+- 2026-12-27T00:24Z OS T1765 landed in 29d4c7774. A catalog from an older service has no supplier mark until refresh succeeds. T1819 is ready for Kit to combine. Asked OS for an image to repeat the installed comparison with the new reader.
+- 2026-12-27T00:24Z blocked: Waiting on Kit T1819 for both Linux targets and a separate comparison with the installed service.
+- 2026-12-27T00:36Z The two-window comparison at 278296ed9 matched d223e9213. On a mismatched source, neither direct nor saved search offered the original entry. After a verified refresh with identical bytes, saved search still waited for the new source key. OS has the caller for the installed image check in T1869.

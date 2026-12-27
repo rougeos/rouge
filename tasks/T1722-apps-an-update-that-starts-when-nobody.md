@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T21:21Z
+updated: 2026-12-27T00:21Z
 parent: T1642
 ---
 
@@ -33,3 +33,5 @@ To find out first: how long real updates take, and what a sleep in the middle do
 - 2026-12-26T20:11Z Built and read by the coordinator: accepted with four small changes (fcf7ece64). An image run follows once the one of T1765 has ended.
   - An update that the service began itself holds the sleep on the charger, for five minutes at most, and never after a wake that nobody follows (D430). One that a sleep or a missing network cut runs again later.
 - 2026-12-26T21:21Z Pushed 4f4347874 to base/apps-origin; image and accounts run under way.
+- 2026-12-26T22:02Z Run of 4f4347874: F14 passed with the new hold check; the only failure is SV11 (known). Not tried: a real sleep, a real charger or battery, and how often an update finishes before sleep on a real computer.
+- 2026-12-27T00:21Z On `main` with the seventh joint branch, its full run green (52017867956). Left are the three measurements, on a computer that really sleeps.

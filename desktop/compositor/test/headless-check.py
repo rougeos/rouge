@@ -23973,6 +23973,8 @@ def edge_ends(renderer, target, work):
         now = d.told()[-1]
         say(near[0] < near[1] and now == {"end": 0, "backs": backs + 2, "why": "lock"}, f"the lock gives it back at once, and an ask meanwhile is over: {near[0]} off the desktop and {near[1]} off the column in the first frame, {now}")
         say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
+        locked = [line["locked"] for line in map(json.loads, json.loads(d.desk("feed"))["lines"]) if "locked" in line]
+        say(locked[0] is False and True in locked and locked[-1] is False, f"the piece is told that the screen was locked, and that it is open again: {locked}")
         d.into()
         d.say({"area": "back"})
         wait_for(lambda: d.told()[-1]["end"] == 0, 3)
@@ -28061,8 +28063,11 @@ def material_move(renderer, target, work):
             check(there and max(worst) <= BOUND and wide == [int(gles)] * 3,
                   f"{name}: three places reached by a drag, and by a window put there: {worst} levels apart at most (want {BOUND}); drawn from a wide "
                   f"picture {wide} (same place)")
-            # At rest: its own picture again, the memory given back, no frame more.
+            # At rest: its own picture again, the memory given back, no frame more. (The working
+            # pictures of the drag's sizes go once no blur was made for `REST`, in a pass that finds
+            # nothing to draw, which `settled` does not see: it is waited for.)
             rests = wait_for(lambda: stats()["wide"] == 0, 6 * REST, 0.05)
+            time.sleep(REST)
             settled()
             f0 = passes()
             time.sleep(2 * REST)

@@ -74,6 +74,7 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `timeToEmpty`, `timeToFull` | seconds |
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
+| `warning` | how low the power service says it is: `none`, `low`, `critical`, or `action` (it is about to suspend or shut down) |
 
 A change shows at once: nothing is polled. Where the service does not say whether there is a battery,
 the source is `unknown`, never "no battery".
@@ -398,6 +399,110 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
 }
 ```
 
+## What the computer remembers
+
+For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
+`computer.language` and `computer.timeZone`. A person's own keyboard is not one of them. Each is what is **in
+force** and what is **kept** on the disk, and the two can differ: the system's service says yes to a change
+that it could not write, and then repeats it.
+
+```ts
+import { computer, useSystemValue, useSystemWrite, type ComputerKeyboard, type Kept, type SystemRefusal, type SystemValue, type Remembered } from "@rouge-kit/system";
+
+export interface KeyboardChoice {
+  readonly value: SystemValue<Remembered<ComputerKeyboard>>;
+  readonly isPending: boolean;
+  /** The last choice's end, when it was not kept. */
+  readonly refusal: SystemRefusal | undefined;
+  readonly onChoose: (keyboard: ComputerKeyboard) => void;
+}
+
+export const useKeyboardChoice = controller(function useKeyboardChoice(): KeyboardChoice {
+  const value = useSystemValue(computer.keyboard);
+  const { set, isPending, refusal } = useSystemWrite(computer.keyboard);
+  return { value, isPending, refusal, onChoose: set };
+});
+```
+
+- **`inForce`** is what the computer goes by now. It is `undefined` where the service does not say: a language
+  nobody has chosen (the computer then runs in `en_US.UTF-8`; choosing English is written like any other).
+- **`kept.kind`** keeps three cases apart. `unknown`: there is no list to read, so wait. `unanswered`: the list
+  has no such question yet, so ask it. `answered`: with its `value`, or with `undefined`, where no change can
+  be confirmed.
+- **Saved** is said of `kept` alone, never of `inForce`.
+- **A write** is done once the choice is on the disk, which may take some seconds. There is no time in it to
+  compare: the helper does the proof. `refusal` otherwise says:
+  - `refused`: the service said no, `detail` in its words;
+  - `unavailable`: it was not sent (no service, no helper to hand it to, or an earlier change has had no end
+    for 30 seconds);
+  - `invalid`: not a value of this source;
+  - `notKept`: the disk still says something else. Only this may be told to a person as not saved;
+  - `unknown`: it may or may not have been kept. Keep the draft; nothing is tried again by itself. A change
+    can show as long as half a minute later, in `kept`. So ends, too, a write under way when the helper goes.
+- **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
+  replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
+  only, so a page never sees it.
+- **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
+- **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
+  there is an account, needs the right from the base (T1757); without it the writes end `refused`.
+- **Not here:** the computer's name, and the lists of languages, keyboards and zones to choose from
+  ([the base's document](../../../os/docs/computer-answers.md) says where they are).
+
+### After `unknown`
+
+Nobody is stranded, and there is nothing else to call.
+
+1. **`unknown` locks nothing.** Read on, say that the change is not confirmed, keep the draft. The person may
+   press again at once.
+2. **The reading may settle it.** Where `kept` is answered with the value the person chose, it is on the disk:
+   say saved and go on. This holds for a new helper too, which reads it from the disk's list.
+3. **Another choice is a new write** with its own end. Its `done` is about its own value and call, never an
+   earlier one. While an earlier call is still waited for it may end `unavailable` after 30 s: it was not
+   sent, and may be pressed again.
+4. **Why this is safe:** a call that was lost waits only for the system's permission check, so it can take
+   effect 25 seconds later at the most. If it does, `inForce` and `kept` show it, as both are live. Nothing
+   for a page to count or wait for.
+5. **So compare, do not wait.** Before setup leaves the computer's part (before the account is made), compare
+   the three `kept` values with what the person last chose. Where one differs, show what is there, and let the
+   person accept it or choose again. A later change is like any other change of the setting.
+6. **Before a password is typed, look at `inForce` too:** the disk can have the chosen keyboard while another
+   variant is in force. It is what the computer's service says, not a word from what types: no source gives
+   that.
+
+```ts
+const isSaved = (now: SystemValue<Remembered<ComputerKeyboard>>, chosen: ComputerKeyboard) =>
+  now.kind === "value" && now.value.kept.kind === "answered" &&
+  now.value.kept.value?.layout === chosen.layout && now.value.kept.value.variant === chosen.variant;
+```
+
+The same, played by the stand-in (made-up values; `watch`, `current` and `write` are what the hooks use):
+
+```ts
+const swiss = { layout: "ch", variant: "fr" }, plain = { layout: "ch", variant: "" }, german = { layout: "de", variant: "" };
+const kept = (value: ComputerKeyboard) => ({ inForce: value, kept: { kind: "answered", value } }) as const;
+
+const fake = await startFakeComputer({ keyboard: kept(swiss), result: "unknown" });
+await write(computer.keyboard, plain);          // { kind: "unknown" }
+await fake.set({ result: "done" });
+await write(computer.keyboard, german);         // { kind: "done" }: about german alone
+await fake.set({ keyboard: kept(plain) });      // the first call takes effect after all
+// At the end of the computer's part: isSaved(current(computer.keyboard), german) is false, plain is there.
+await fake.stop();
+```
+
+A test stands in for the computer and leaves the app's code as it is:
+
+```ts
+import { startFakeComputer } from "@rouge-kit/system/testing";
+
+const fake = await startFakeComputer({
+  keyboard: { inForce: { layout: "ch", variant: "fr" }, kept: { kind: "answered", value: { layout: "ch", variant: "fr" } } },
+  result: "notKept",
+});
+// … watch and write as the app does; `fake.writes()` says what came …
+await fake.stop();
+```
+
 ## The app's own folders
 
 `appFolders()` gives the folders the system keeps for this app alone (D513): `~/apps/<id>/data`,
@@ -720,7 +825,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`), started at the family's first watch and ended after
+one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
@@ -754,5 +859,6 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own. The helper with an app's side
+against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
+the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

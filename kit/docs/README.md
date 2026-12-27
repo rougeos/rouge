@@ -117,6 +117,7 @@ reference; the parts dated in their text are records.
 
 | Document | Open question |
 | --- | --- |
+| [proposals/first-account.md](proposals/first-account.md) | The first account of a new computer, for the setup program (T1817; nothing built): one operation from the password to the signed-in person, its states and their moves, every way it can end, where the password and the recovery key are held, the stand-in for Apps, the checks, and the questions for OS and Apps |
 | [proposals/command-key.md](proposals/command-key.md) | Command as the key for shortcuts on our desktop (T1796): which key it is on a PC's keyboard, what our apps do (being built), what apps of other makers get, what was tried |
 | [proposals/localization.md](proposals/localization.md) | The localization interface a developer writes (`<Tr>`, `tr`, `tr!`), the tooling and the catalog files, with a survey of the leading libraries; for the owner's review (Q86, T165, 2026-12-18) |
 | [proposals/app-skeleton.md](proposals/app-skeleton.md) | An app outside `kit/`: where it lives, its declaration, the commands to create, run, check and build it, and packaging for our OS (a Flatpak runtime of ours, bundling, the host's copy, system apps in the image), with measured sizes and questions for the owner (T244, 2026-12-19) |
@@ -145,6 +146,7 @@ reference; the parts dated in their text are records.
 | [proposals/hyphens.md](proposals/hyphens.md) | A hyphen where a word longer than its line is cut (T958): the soft hyphen, which is drawn; and patterns by language, their data, licenses and sizes |
 | [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); not built |
 | [proposals/emoji-size.md](proposals/emoji-size.md) | Emoji as large as the Mac's at every text size (T131): the Mac's rule, where it would be decided, the line and the caret, what would differ from text, and what it costs; an estimate, nothing built |
+| [proposals/password-field.md](proposals/password-field.md) | A password field whose text the app never has (T1825, D248; settled, nothing built): what an app writes, where the text is from the key to the service, the fixed list of calls that take one, and what the field does not protect from |
 | [proposals/web-view-component.md](proposals/web-view-component.md) | A web page inside an app, as a developer writes it (T1658; a design, nothing built beyond the first proof): the page as an object, its state, the questions a page asks, sign-ins, and what the browser needs beyond it |
 | [proposals/web-view-engine.md](proposals/web-view-engine.md) | The engine under it (T1659; a study): how Chromium is embedded, its sandbox inside an app's, what a machine that builds it must be and costs, security updates. The trial of the sandbox is in `desktop/web-runtime-eval/sandbox-probe` (T1676) |
 | [proposals/web-view-frames.md](proposals/web-view-frames.md) | A page's picture from the engine to our screen on Linux (T1660; a study): the way of a frame, its pace, films, memory; its code follows in a later build |

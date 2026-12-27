@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T21:53Z
+updated: 2026-12-27T00:26Z
 parent: T1117
 ---
 
@@ -41,3 +41,11 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-26T21:53Z The review points are repaired, and I read the whole change (cd34a23be). Its second and last outside readings are running.
   - A sign-in, a sign-out and a creation take back from others only what is truly missing; the sharing is the pass's. For the seconds until that pass a person who signs in beside another has the smallest free room.
   - Accepted: a shrink that is ended loses the piece it was moving, so requests that come faster than about one a second would hold it. Only root's programs and the sign-in screen can ask.
+- 2026-12-26T22:08Z Review points repaired. Root and unit checks on the build machine under way; the push waits for the image run in progress to end.
+- 2026-12-26T22:24Z Review points repaired and pushed (293c6782f); root and unit checks pass on the build machine; the image run and the root-test run are in progress.
+- 2026-12-26T22:26Z The last repair round is read and accepted. New in it: the sharing of space runs right after a sign-in and not at the next tick, so that a person who copies much at once finds the room. An image run is under way; it lands after the seventh joint branch.
+- 2026-12-26T23:21Z A new account now sets aside only the smallest folder; flush tests given a lower ceiling. Pushed; image and root-test runs in progress.
+- 2026-12-26T23:27Z The refused eighth account: the rule was at fault. A new account now sets aside only the smallest folder and gets its share at the first sign-in. The coordinator read the change: right, and less code than before. The full runs are under way.
+- 2026-12-27T00:02Z Review points repaired, at 759c72d68. Root-test run 52024074381 passes. Image run 52024074436: every accounts group passes but SV11, a known failure repaired on main since. Waiting for the coordinator to read and land.
+- 2026-12-27T00:26Z Accepted, and in the eighth joint branch (local). The image run 52024074436 passed every test but SV11, whose repair is on `main` since.
+  - Two unit tests of the account service no longer depend on how busy the machine is: 100 repeats, none failed.

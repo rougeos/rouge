@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T20:49Z
+updated: 2026-12-26T23:09Z
 blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
 parent: T346
 ---
@@ -22,11 +22,11 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 
 ## Done when
 
-- [ ] The program is an element of the image, pinned, unpatched, with its licence; its size and what it links are written
+- [x] The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written
 - [x] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
 - [ ] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
 - [x] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
-- [ ] Memory and start time of one server measured on the lab PC
+- [x] Memory and start time of one server measured on the lab PC
 - [x] Read by both outside harnesses before it merges
 
 ## Log
@@ -61,3 +61,8 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T20:41Z blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
 - 2026-12-26T20:49Z Kit's own check of two X11 apps on two servers passes against our program, on both kinds of processor: windows, keys, copy and paste (T346, closed). With both on one server it fails, as it should.
   - Still to add to our tests on the image: copy and paste between two apps through the service. Kit's test client on main can do it.
+- 2026-12-26T23:08Z Measured on the test PC with the image of today, eight starts in a row. One server's start is not something a person notices, its memory is that of a small app, and each start left nothing behind. The figures are with the coordinator.
+- 2026-12-26T23:08Z checked: Memory and start time of one server measured on the lab PC
+- 2026-12-26T23:09Z reworded item 1 of 'Done when'; it was: The program is an element of the image, pinned, unpatched, with its licence; its size and what it links are written
+- 2026-12-26T23:09Z The program is 5.9 MB and links the C library and the small libraries of the X protocol (xcb), all from the base. Xwayland beside it is 2.6 MB.
+- 2026-12-26T23:09Z checked: The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written

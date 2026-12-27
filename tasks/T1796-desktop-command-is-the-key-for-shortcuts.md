@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:11Z
+updated: 2026-12-26T23:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -68,3 +68,6 @@ Lean: 1
 - 2026-12-26T22:05Z Compositor check: run 52012880110 green with XDG_CURRENT_DESKTOP passed to shell pieces; run 52012886334 without that line red on exactly the B6 check, once on pixman and once on gles. Rebuilding the framework trial with the two proposed patches, and Files tests on x86_64.
 - 2026-12-26T22:06Z kit/t1796-own-apps at 79da8e603: compositor passes XDG_CURRENT_DESKTOP, framework takes the logo key as Command on our desktop, two proposed renderer patches, docs and changes.md entry. First patched run: 19 of 20 command-key checks green, the 20th was a fault in the check (fixed). Running again with counts for the neighbors, the apps tests before and after, and the Files test on arm64.
 - 2026-12-26T22:11Z Coordinator's four points done on kit/t1796-own-apps (main merged): Option types nothing on our desktop and AltGr still does, one mac_keys() helper in the renderer patch, the worker has the native module before the app's modules load, a sentence on Rust apps. Trial job with planted faults running.
+- 2026-12-26T22:49Z arm64 (gh-52017498795): command-key 27 of 27 green on the patched build. Faults each red on their own lines: told it is elsewhere (12, ours only), German layout told US (AltGr only), worker's native-module line removed (written-at-load only), Option rule removed (the 3 Option checks). Neighbors 182 PASS 0 FAIL; unit tests commands/components/react/canvas green, tsc 0, Files 7/7. apps package not judged there (the rebuilt module has no test hooks). Same job now on x86_64.
+- 2026-12-26T23:15Z x86_64 (gh-52020515293): the same as arm64, line for line: command-key 27 of 27, the same faults red (12, 1, 1, 3), neighbors 182/0, unit tests and tsc green, Files 7/7. Patches and commit texts sent to the coordinator. Step 1 and 2 are ready for the pin.
+- 2026-12-26T23:28Z The two changes to the renderer are in its next pin, pin-2026-12-26u, and the whole is in the next joint tree. Types and all plain tests pass there; its whole run is still to come.

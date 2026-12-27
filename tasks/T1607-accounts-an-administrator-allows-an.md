@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T10:49Z
+updated: 2026-12-26T23:07Z
 parent: T1115
 ---
 
@@ -58,3 +58,7 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
   - The mark lets Files offer changes. It gives nobody a view of another person's files.
 - 2026-12-26T10:49Z reworded item 2 of 'Done when'; it was: Seen in the image test: an administrator switches it on for themselves, someone else only with an administrator's password, nobody for another account, and a wrong password or a cancelled question changes nothing
 - 2026-12-26T10:49Z reworded the title; it was: Accounts: a switch to change one's own app data, with an administrator's password for everyone else
+- 2026-12-26T23:07Z From Apps' review (T1829), to answer in the design:
+  - Files needs to know its own switch as it is now, apart from who may change it.
+  - Seen off, or not readable: both windows give up their pending edits at once, even if it is switched on again right after.
+  - The design must say what happens to a change that was already sent when the switch goes off. Files does not assume that it is undone.

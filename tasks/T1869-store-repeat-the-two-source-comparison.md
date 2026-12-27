@@ -1,0 +1,39 @@
+---
+id: T1869
+title: Store — Repeat the two-source comparison with the installed catalog reader
+status: in-progress
+owner: Store integration agent
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T00:36Z
+blocked: Waiting for the OS F14 image check with T1819. The offline replay and the caller for the five installed readings are ready. No live service or installed catalog has been tested in this comparison.
+parent: T1766
+---
+
+## Goal
+
+OS T1765 landed in 29d4c7774. T1761 observed text and icons from a previous catalog after a source changed its address. Repeat the controlled two-source check with the service’s new supplier mark and the T1819 Store caller.
+
+Prepare an offline probe for an isolated TEST account using the T1761 generated sources. Keep signed fixture data and service output private. Coordinate the image with Apps before any guest work. Never change a live account or install an app.
+
+## Done when
+
+- [x] Use the current Kit List and Watch reader and the Store’s actual decision about whether a listing is usable. Check an unknown or old origin, a matching origin, a changed address, a failed refresh, refresh with unchanged catalog content and a steady second source. Include a delayed reading across reconnect.
+- [ ] Confirm which text, icons, saved results and Install offers a person could use at each step. Count refresh attempts and check a second reader. Keep the offline results separate from the installed observations. Report the exact tested revisions, a bounded replay and any gaps.
+
+## Log
+
+- 2026-12-27T00:24Z started
+- 2026-12-27T00:26Z Pinned d223e9213 and confirmed its Kit packages and OS service source match 29d4c7774. Preparing a two-source offline run with the T1761 generated text and icons.
+  - The probe will allow List, Watch and Refresh on a private fixture. A separate controller replay will use generated Look answers to check offer eligibility without sending Install.
+- 2026-12-27T00:27Z OS offered the next test PC slot on the new main image. I requested one short offline script for review, using generated sources and a disposable test account. No additional VM on the Mac while memory is tight.
+- 2026-12-27T00:30Z The installed service accepts only sources named by the image. Adding a pair of test sources to a user account cannot exercise this path. OS offered its isolated T1765 image test instead. I requested one caller and expected output for that check.
+- 2026-12-27T00:30Z The pinned Store and Kit reader ran against two generated sources, including the previous supplier after a change of address. I am checking the result with an earlier List held across reconnect.
+  - The service reads the image source set only. OS confirms that a private pair in the test account cannot exercise this case on the existing desktop. I am checking the T1765 image fixture as the installed route.
+- 2026-12-27T00:33Z Offline replay on d223e9213 passed both reconnect orders. An old List delivered before either new answer exposed neither row nor offer. Delivered after both, only the unaffected source remained. Saved and direct readers rejected the earlier selection in both intervals.
+  - The unmodified Store reader also ran beside the three raw Kit TypeScript files that F14 uses. Eight private List calls passed, including missing and explicitly unknown origin and a rejected incomplete fixture. No installed run has been made.
+- 2026-12-27T00:33Z checked: Use the current Kit List and Watch reader and the Store’s actual decision about whether a listing is usable. Check an unknown or old origin, a matching origin, a changed address, a failed refresh, refresh with unchanged catalog content and a steady second source. Include a delayed reading across reconnect.
+- 2026-12-27T00:34Z I replayed the comparison with the combined Kit reader at 278296ed9. The two delayed List orders, legacy and unknown origins, and all eight single-call cases matched the reviewed records. I sent OS the one-file caller and expected results to repeat at five points in the F14 image test after T1819 lands.
+- 2026-12-27T00:34Z Two final offline replays agreed. Both readers shared one repair attempt and one explicit retry. After an unchanged catalog was verified under a new source mark, direct search returned it. Saved search waited for that source’s new key. No Install was sent.
+  - The F14 handoff uses one List per settled checkpoint with a generated candidate row. Actual answers after the address change, failed refresh, recovery and service restart remain for the isolated image test.
+- 2026-12-27T00:36Z blocked: Waiting for the OS F14 image check with T1819. The offline replay and the caller for the five installed readings are ready. No live service or installed catalog has been tested in this comparison.
