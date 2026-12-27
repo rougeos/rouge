@@ -23,7 +23,7 @@ export interface MenuProps {
   /** Previews only: open, with this item's submenu showing. */
   readonly defaultSubmenu?: string;
   /** For a key that leads to the menu: each new number above 0 opens it with its first item
-   *  highlighted. */
+   *  highlighted, or closes it when it is open. */
   readonly openRequest?: number;
   readonly testID?: string;
   /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
@@ -65,7 +65,9 @@ export const Menu: FC<MenuProps> = props => {
     if (!hold.isOurs()) openByKey();
   };
   useEffect(() => {
-    if (openRequest) openByKey();
+    if (!openRequest) return;
+    if (isOpen) setIsOpen(false);
+    else openByKey();
   }, [openRequest]);
   return (
     <>

@@ -44,7 +44,7 @@ interface TopBarProps {
   readonly status?: ReactNode;
   /** Previews only: the system menu drawn open. */
   readonly isSystemMenuOpen?: boolean;
-  /** The key into the bar (T1790): each new number above 0 opens the system menu. */
+  /** The key into the bar (T1790): each new number above 0 opens or closes the system menu. */
   readonly systemMenuRequest?: number;
 }
 

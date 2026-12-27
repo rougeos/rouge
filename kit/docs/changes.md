@@ -30,7 +30,7 @@ Each entry says what changed, and one of:
 ## 2026-12-27: a menu that a key opens (T2200)
 
 **New.** `Menu` takes `openRequest` (each new number above 0 opens it with its first item
-highlighted, for a key that leads to it).
+highlighted, or closes it when open: for a key that leads to it).
 
 ## 2026-12-27: a dialog with one button (T2200)
 

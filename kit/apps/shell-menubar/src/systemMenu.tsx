@@ -19,7 +19,7 @@ import { useSystemMenu, type SystemMenuRow } from "./useSystemMenu.ts";
 interface SystemMenuProps {
   /** Previews only: drawn open. */
   readonly isInitiallyOpen?: boolean;
-  /** Each new number above 0 opens the menu as a key does: its first row highlighted. */
+  /** As Menu's: the key into the bar. */
   readonly openRequest?: number;
 }
 
