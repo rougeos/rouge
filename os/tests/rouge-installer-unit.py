@@ -87,7 +87,7 @@ def describe(p):
 
 
 ri.check_chip = check_chip
-ri.windows_on = lambda name: disks[name].get("windows")
+ri.windows_on = lambda name: (disks[name].get("windows") or "").split()
 ri.describe = describe
 asked_size = []
 ri.verdict = lambda t, running, sold: asked_size.append(sold) or t["verdict"]
@@ -440,6 +440,9 @@ go("ok")
 check("no word of a paused drive where there is none", to_end(watcher())[-1]["start_windows"] is False)
 p, computer = windows(None, "active")
 check("on the disk to erase it stops nothing", p["windows"] == [], p)
+p, computer = windows("active paused")
+check("one on and one paused on the same disk: both count", [x["code"] for x in p["windows"]] == ["windows_active"]
+      and p["start_windows"] and computer["start_windows"], (p, computer))
 p, computer = windows("paused", "active")
 check("a paused one stops nothing and is told", p["windows"] == [] and p["start_windows"] and computer["start_windows"], (p, computer))
 for what, there, how, want in (("on a disk that stays, installed", "paused", "ok", True),
@@ -458,7 +461,7 @@ kept_describe_, s.ri.describe = ri.describe, lambda p: (_ for _ in ()).throw(OSE
 kept_journal, ri.journal = ri.journal, lambda msg: None
 states = s.windows_states(s.looked(["sdb"]))
 ri.describe, ri.journal = kept_describe_, kept_journal
-check("a disk that cannot be read may hold one", states == {7: "unknown"}, states)
+check("a disk that cannot be read may hold one", states == {7: ["unknown"]}, states)
 chip["refusal"] = ri.BAD_CHIP
 got = []
 for state in (None, "active", "paused", "unknown"):

@@ -308,10 +308,9 @@ def looked(names):
 
 
 def windows_states(found):
-    """The states of the drives that Windows encrypted, by disk, of what looked
+    """{disk: the states of the drives that Windows encrypted} of what looked
     gave. On a disk that could not be read one may be."""
-    states = {d["id"]: t["windows"] if t else "unknown" for t, d in found}
-    return {seq: state for seq, state in states.items() if state}
+    return {d["id"]: t["windows"] if t else ["unknown"] for t, d in found}
 
 
 def windows_locks(found, states, disk):
@@ -320,7 +319,7 @@ def windows_locks(found, states, disk):
     locks = []
     for _, d in found:
         called = d["model"] or "a disk without a name"
-        why = ri.windows_lock(states.get(d["id"]), called, d["model"] or "", d["serial"] or "",
+        why = ri.windows_lock(states[d["id"]], called, d["model"] or "", d["serial"] or "",
                               d["size_bytes"]) if d["id"] != disk else None
         if why:
             locks.append(note(why.code, str(why), **why.names))
@@ -457,7 +456,7 @@ class Service:
         with self.working:
             self.idle_only()
             found = looked(disk_names())
-            return {"computer": self.computer(windows_states(found).values()), "disks": [d for _, d in found]}
+            return {"computer": self.computer(sum(windows_states(found).values(), [])), "disks": [d for _, d in found]}
 
     def Plan(self, disk):
         with self.working:
@@ -465,7 +464,7 @@ class Service:
             self.plan = None
             everything = looked(disk_names())
             windows = windows_states(everything)
-            machine = self.computer(windows.values())
+            machine = self.computer(sum(windows.values(), []))
             if machine["refusal"]:
                 raise Error("ComputerRefused", note=machine["refusal"])
             found = next(((t, d) for t, d in everything if d["id"] == disk), None)
@@ -483,7 +482,7 @@ class Service:
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
-                    "start_windows": "paused" in [state for seq, state in windows.items() if seq != disk]}
+                    "start_windows": any("paused" in states for seq, states in windows.items() if seq != disk)}
             self.plan = (sent, t, image, machine["start_windows"])
             return {"plan": sent}
 

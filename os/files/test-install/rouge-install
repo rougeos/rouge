@@ -1497,30 +1497,32 @@ def windows_state(node):
 
 
 def windows_on(name):
-    """The most pressing state of the drives on the disk of that name, or None
-    where none is one of Windows' encrypted ones."""
+    """The states of the drives that Windows encrypted on the disk of that
+    name, the most pressing first, each once. All of them count: who paused C:
+    may have forgotten D: beside it."""
     s = f"/sys/class/block/{name}"
     try:
         if read(f"{s}/size") == "0":
-            return None
+            return []
         seq = f"/dev/disk/by-diskseq/{read(f'{s}/diskseq')}"
         numbers = [read(f"{s}/{e}/partition") for e in sorted(os.listdir(s)) if os.path.exists(f"{s}/{e}/partition")]
         found = {limited(n, lambda n=n: windows_state(n)) for n in [seq] + [f"{seq}-part{i}" for i in numbers]}
     except (OSError, ToolHung) as e:
         journal(f"/dev/{name}: not known whether Windows encrypted it: {getattr(e, 'detail', None) or e!r}")
-        return "unknown"
-    return next((x for x in WINDOWS_STATES if x in found), None)
+        return ["unknown"]
+    return [x for x in WINDOWS_STATES if x in found]
 
 
 def windows_here():
-    """{disk's name: the state of its drives} for every disk there is."""
+    """{disk's name: the states of its drives} for every disk there is."""
     return {n: windows_on(n) for n in sorted(os.listdir("/sys/block")) if DISK_NAME.fullmatch(n)}
 
 
-def windows_lock(state, disk, model="", serial="", size_bytes=""):
-    """Why an installation stops for a drive in this state on a disk that
+def windows_lock(states, disk, model="", serial="", size_bytes=""):
+    """Why an installation stops for drives in these states on a disk that
     stays, or None. The firmware's settings have changed by now, or the stick
     would not have started, so all it can do is say so in time."""
+    state = states[0] if states else None
     drive = f"{disk} holds a drive that Windows encrypted, and its protection is on"
     if state == "active":
         return Why("windows_active", f"{drive}. After this installation Windows may ask for its recovery key.",
@@ -3152,13 +3154,13 @@ def execute(t, o, keys, arch, image):
 def confirm_windows(windows, t):
     """The person says of each disk that stays, by its name, that its Windows
     drive may ask for its recovery key; anything else stops."""
-    for name, state in sorted(windows.items()):
-        why = windows_lock(state, f"/dev/{name}") if name != t["name"] or t.get("given") else None
+    for name, states in sorted(windows.items()):
+        why = windows_lock(states, f"/dev/{name}") if name != t["name"] or t.get("given") else None
         if not why:
             continue
         out(f"\n{why}\n{WINDOWS_FIRST}")
         sys.stdout.flush()
-        key = "" if state == "no_key" else f"have the recovery key of the Windows drive on {name}, or "
+        key = "" if states[0] == "no_key" else f"have the recovery key of the Windows drive on {name}, or "
         try:
             answer = input(f"Type yes only if you {key}no longer need what is on {name}; anything else stops: ")
         except EOFError:
@@ -3173,12 +3175,12 @@ def main(argv):
         return by_hand(argv, windows)
     finally:
         # The last word of every ending, once a drive was found paused.
-        if "paused" in windows.values():
+        if any("paused" in states for states in windows.values()):
             say(START_WINDOWS)
 
 
 def by_hand(argv, windows):
-    """The command. windows: filled with the state of the drives that Windows
+    """The command. windows: filled with the states of the drives that Windows
     encrypted, by the name of their disk, without a disk that was erased."""
     try:
         o = parse_args(argv)

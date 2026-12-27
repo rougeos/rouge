@@ -1946,8 +1946,8 @@ with tempfile.TemporaryDirectory() as d:
         got.append(ri.windows_on("sdb"))
     finally:
         ri.read, ri.windows_state, os.listdir, os.path.exists, ri.journal = kept
-    check("a disk's state is that of its most pressing drive, and one that cannot be read is not passed over",
-          got == [None, "paused", "active", "unknown", "no_key", "unknown", None], got)
+    check("a disk's states: of all its drives, the most pressing first, and one that cannot be read is not passed over",
+          got == [[], ["paused"], ["active", "paused"], ["unknown", "paused"], ["no_key", "active"], ["unknown"], []], got)
 
 # The superblock of a btrfs, read from its own fields: the label, which whoever
 # made the disk chose, says nothing.
@@ -2273,7 +2273,7 @@ ri.sh, ri.REPORT, ri.journal = reading, said, lambda msg: None
 ri.describe, ri.running_disks = lambda path: {"name": "sdb", "size": 64 << 30}, lambda: {"sda"}
 ri.check_target, ri.TOOL = lambda *a: (True, ""), {"skopeo": "skopeo"}
 ri.check_computer, ri.memory_bytes = lambda o, windows: [], lambda: 16 << 30
-ri.windows_here = lambda: {"sda": None, "sdb": None}
+ri.windows_here = lambda: {"sda": [], "sdb": []}
 ri.confirm = ri.execute = lambda *a: executed.append(a)
 ri.policy_refusal = lambda ref, proxy=None: "A signature was required, but no signature exists"
 os.geteuid, os.uname = lambda: 0, lambda: types.SimpleNamespace(machine="x86_64")
@@ -2288,7 +2288,7 @@ try:
         line it said, whether it came to the question about the disk, and to
         the installation)."""
         said.lines.clear(), executed.clear(), asked.clear()
-        ri.windows_here = lambda: {"sda": None, "sdb": None, **windows}
+        ri.windows_here = lambda: {"sda": [], "sdb": [], **{n: states.split() for n, states in windows.items()}}
         ri.policy_refusal = lambda ref, proxy=None: None
         ri.check_computer = lambda o, w: [] if chip else (_ for _ in ()).throw(ri.Refuse(ri.CHIP_OF_WINDOWS if w else ri.BAD_CHIP))
         ri.on_terminal, ri.show = lambda: None, lambda *a: None
@@ -2307,7 +2307,7 @@ try:
     ends["two"] = whole({"sdc": "active", "sdd": "unknown"}), list(asked)
     ends["paused elsewhere"] = [whole({"sdc": "paused"}, **more)[:2] for more in (
         {}, {"chip": False}, {"result": {"failed": True}}, {"result": {"failed": True, "nothing_written": True}})]
-    ends["one on, one paused"] = whole({"sdc": "active", "sdd": "paused"}, "no")
+    ends["one on, one paused"] = [whole(w, "no") for w in ({"sdc": "active", "sdd": "paused"}, {"sdc": "active paused"})]
     ends["paused here"] = [whole({"sdb": "paused"}, **more)[1] for more in (
         {}, {"chip": False}, {"result": {"failed": True}}, {"result": {"failed": True, "nothing_written": True}})]
     ends["chip"] = whole({"sdb": "active"}, chip=False)[1], whole({}, chip=False)[1]
@@ -2337,13 +2337,14 @@ check("two such disks: a question for each", [q[-20:] for q in ends["two"][1]] =
 check("a paused one on another disk: every ending says last to start Windows once",
       [e[1] for e in ends["paused elsewhere"]] == [ri.START_WINDOWS] * 4 and [e[0] for e in ends["paused elsewhere"]] == [0, 1, 1, 1],
       ends["paused elsewhere"])
-check("the stop for one drive says it too, for the other", ends["one on, one paused"][:2] == (1, ri.START_WINDOWS), ends["one on, one paused"])
+check("the stop for one drive says it too, for the other, on another disk or the same",
+      [e[:2] for e in ends["one on, one paused"]] == [(1, ri.START_WINDOWS)] * 2, ends["one on, one paused"])
 check("a paused one on the disk to erase: only where nothing was written",
       [e == ri.START_WINDOWS for e in ends["paused here"]] == [False, True, False, True], ends["paused here"])
 ri.input, asked_ = lambda q: asked_.append(q) or "", []
 kept_report, ri.REPORT = ri.REPORT, Heard()
 try:
-    ri.confirm_windows({"sdb": "active"}, {"name": "sdb", "given": {"root": {}}})
+    ri.confirm_windows({"sdb": ["active"]}, {"name": "sdb", "given": {"root": {}}})
     got = None
 except ri.Refuse as e:
     got = str(e)

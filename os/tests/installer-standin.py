@@ -145,7 +145,7 @@ def serve(path, ending, seconds, slow):
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
     s.smallest_disk = lambda: 64 * 10 ** 9
     s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
-    ri.windows_on = lambda name: DISKS[name].get("windows")
+    ri.windows_on = lambda name: DISKS[name].get("windows", [])
     s.computer = lambda windows: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
                                   "refusal": None, "start_windows": "paused" in windows}
     for old in (path, path + ".state", started(path)):
@@ -176,7 +176,7 @@ def main():
         return pretend(a.ending, a.seconds)
     if a.check:
         return read(a.socket, a.ending, a.seconds, slow)
-    DISKS["nvme1n1"]["windows"] = a.windows
+    DISKS["nvme1n1"]["windows"] = [a.windows] if a.windows else []
     try:
         serve(a.socket, a.ending, a.seconds, slow)
     except KeyboardInterrupt:

@@ -126,6 +126,7 @@ The command and the installer's service look for drives that Windows encrypted (
 | its protection is paused, or was never switched on | goes on; the last line of every ending is to start Windows once, when nothing was installed too |
 | opened by a password that a person types | goes on: our change does not touch that |
 
+- **Every drive counts.** With C: paused and D: beside it still on, the installation stops for D:, and the last line still says to start Windows once, for C:.
 - **A person can go on all the same,** with the recovery key at hand or when nothing on that drive is needed. The command asks for a `yes` for each disk, by its name.
 - **On the disk that is erased** a Windows drive stops nothing: the question about that disk says what is on it.
 - **The start-up keys are not changed by the installer.** The person changes them in the firmware before the stick starts, so for that drive the stick's word comes late. Section 3 is the real protection.
