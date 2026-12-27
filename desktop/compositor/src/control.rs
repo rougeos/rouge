@@ -122,7 +122,7 @@
 //! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_pinch` (fingers that spread, close or turn, the same way),
-//! `test_desktop_add` (an empty desktop at the end of a screen's row),
+//! `test_desktop_add` (an empty desktop at the end of a screen's row, whose empty ones all stay),
 //! `test_desktop_go` (its screen shows it), `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
@@ -1466,12 +1466,15 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Err(e) => json!({"ok": false, "error": e}),
         },
         Request::TestDesktopAdd { output } => match named_screen(state, output.as_deref()) {
-            Ok(screen) => json!({"ok": true, "desktop": state.screens[screen].row.add().number()}),
+            Ok(screen) => {
+                let row = &mut state.screens[screen].row;
+                row.is_kept = true;
+                json!({"ok": true, "desktop": row.add().number()})
+            }
             Err(e) => json!({"ok": false, "error": e}),
         },
         Request::TestDesktopGo { desktop } => {
-            let found = state.screens.ids().find_map(|s| state.screens[s].row.desktops().iter().copied().find(|d| d.number() == desktop));
-            match found.ok_or("no such desktop").and_then(|to| state.go_to_desktop(to)) {
+            match state.desktop_numbered(desktop).ok_or("no such desktop").and_then(|to| state.go_to_desktop(to)) {
                 Ok(()) => json!({"ok": true}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
