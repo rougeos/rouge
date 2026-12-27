@@ -49,6 +49,8 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable", "stagi
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 # KDE's server-decoration protocol, for the probe (already in the lock through Smithay).
 wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
+# What the pictures of all windows take at a shutdown (examples/picture-cost.rs, a trial).
+zstd = { version = "0.13", default-features = false }
 
 # Smithay at the commit the base system pins for the TEST image's anvil
 # (os/include/graphics-test-sources.yml). Built without libdisplay-info (that
