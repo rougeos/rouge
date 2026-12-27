@@ -23751,18 +23751,20 @@ class EdgeDesk:
         wait_for(lambda: (lambda n: time.sleep(0.15) or self.drawn()[0] == n)(self.drawn()[0]), 5)
 
     def follow(self, act, then=None, at_least=0):
-        """`act`, and each frame drawn from then on until none is: {its number: (when it began, how far
-        in the edge is in it)}. `then` is done once, as soon as a frame has the edge `at_least` in."""
+        """`act`, and each frame drawn from then on until none is: {its number, the first after `act`
+        being 1: (when it began, how far in the edge is in it)}. `then` is done once, as soon as a
+        frame has the edge `at_least` in."""
         n, seen = self.drawn()[0], {}
         act()
         last = time.monotonic()
         while time.monotonic() - last < 0.35:
             before, row = self.drawn(), self.row()
-            if before[0] == n or before[0] in seen or self.drawn() != before:
+            k = before[0] - n
+            if k == 0 or k in seen or self.drawn() != before:
                 continue
-            seen[before[0]] = (before[1], self.edge_in(row))
+            seen[k] = (before[1], self.edge_in(row))
             last = time.monotonic()
-            if then and (seen[before[0]][1] or 0) >= at_least:
+            if then and (seen[k][1] or 0) >= at_least:
                 then()
                 then = None
         return seen
@@ -23852,9 +23854,16 @@ def edge(renderer, target, work):
         end = SIZE[0] - d.END - 1
         say(all(corner(d.inn, end, y) == (0, 0, 0) != corner(d.away, end, y) for y in (d.BAR, SIZE[1] - 1)), "the area's end corners are at the edge")
 
-        # Each frame of the movement: 20 a second, so that none is missed.
+        # Each frame of the movement: 20 a second, so that none is missed. (A busy machine can miss the
+        # first, which begins as soon as it is asked for: its number tells that from a movement that
+        # is a frame ahead.)
         d.do("test_screen_set", output="HEADLESS-1", refresh=20)
         time.sleep(0.3)
+
+        def since(got):
+            """How long the edge had moved as each frame began: one refresh in the first."""
+            began = got[min(got)][0] - 0.05 * min(got) if got else 0
+            return [t - began for t, _ in got.values()]
 
         def compared(seen, want):
             """The largest difference, in points, between where the edge is and where it is to be."""
@@ -23863,12 +23872,11 @@ def edge(renderer, target, work):
         for act, whole, left, back in ((d.say_in, 0.4, d.END, False), (lambda: d.say({"area": "back"}), 0.3, d.END, True)):
             got = d.follow(act)
             seen, name = list(got.values()), "back" if back else "in"
-            # (The first frame has moved for one refresh.)
-            at = [t - seen[0][0] + 0.05 for t, _ in seen] if seen else []
+            at = since(got)
             rest = [spring(left, 0, whole, t)[0] for t in at]
             off = compared(seen, rest if back else [left - r for r in rest]) if seen else None
             places = [p for _, p in seen]
-            say(len(got) >= 5 and list(got) == list(range(min(got), max(got) + 1)) and off <= 1.5,
+            say(len(got) >= 5 and min(got) <= 2 and list(got) == list(range(min(got), max(got) + 1)) and off <= 1.5,
                 f"{name}: each frame has the edge where the standard Move has it as the frame begins: {places}, at most {off if off is None else round(off, 1)} off")
             steps = [b - a for a, b in zip(places, places[1:])] if None not in places else [None]
             say(None not in steps and all((s <= 0) if back else (s >= 0) for s in steps) and places[-1] == (0 if back else d.END) and at[-1] <= 1.75 * whole + 0.05,
@@ -23882,17 +23890,17 @@ def edge(renderer, target, work):
             kept.append(d.do("picture")["png"])  # (Read later: that takes longer than a frame.)
         got = d.follow(d.say_in, turn, 100)
         seen = list(got.values())
-        times = [t - seen[0][0] + 0.05 for t, _ in seen]
+        times = since(got)
 
         def turned(k, keeps_speed):
             """Where the edge is to be when it turns after frame k."""
             left, speed = spring(d.END, 0, 0.4, times[k])
             return [d.END - spring(d.END, 0, 0.4, t)[0] for t in times[:k + 1]] + [
                 spring(d.END - left, -speed if keeps_speed else 0, 0.3, t - times[k])[0] for t in times[k + 1:]]
-        offs = {k: round(compared(seen, turned(k, True)), 1) for k in range(1, min(len(seen) - 1, 7))}
+        offs = {k: round(compared(seen, turned(k, True)), 1) for k in range(2 - min(got), min(len(seen) - 1, 7))}
         k = min(offs, key=offs.get)
         stopped = compared(seen, turned(k, False))
-        say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and list(got) == list(range(min(got), max(got) + 1)),
+        say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and min(got) <= 2 and list(got) == list(range(min(got), max(got) + 1)),
             f"turned round in the middle it goes on from its place and its speed: {[p for _, p in seen]}, at most {offs[k]} off (stopped dead first: {stopped:.0f})")
         rows = [bytes(r) for r in png_rgba(kept[0])[2]] if kept else d.away
         at = d.edge_in(rows[d.ROW])
