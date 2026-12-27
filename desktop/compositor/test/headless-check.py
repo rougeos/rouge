@@ -29512,6 +29512,8 @@ def window_enter(renderer, target, work):
         p, _ = on.new("toplevel 420 300 dfe6ee")
         there(on)
         go(two)
+        # (One that the person asked for brings its window's desktop back.)
+        p("asked off")
         s0 = entering(on)["stats"]
         for n in range(5):
             p(f"d open out{n} 100 80 aa5533 over=main")
@@ -29716,24 +29718,27 @@ def row_windows(renderer, target, work):
         do("test_screen_set", output="HEADLESS-1", refresh=60)
         look("a window closed as the row came to rest")
 
-        # The screen beside.
+        # The screen beside: two windows on their way in are taken there, and one of them is closed.
+        def drag(x):
+            """The newest window, moved by its middle to `x`."""
+            at = max(on.windows(), key=lambda v: v["id"])
+            for k in (29, 125):
+                do("test_key", code=k, state="press")
+            do("test_drag", x=at["x"] + 150, y=at["y"] + 100, to_x=x, to_y=at["y"] + 100)
+            for k in (125, 29):
+                do("test_key", code=k, state="release")
+            do("test_motion", x=W + 1, y=1)
         do("test_screen_add", width=W, height=H)
-        do("test_motion", x=W + 200, y=200)
         b = opened()
+        drag(W + 300)
+        opened()
+        drag(W + 400)
         on.settled()
         do("test_row", output="HEADLESS-1", at=0.5)
-        opened()
         b("close")
         told["beside"] = on_way()
         do("test_row", output="HEADLESS-1", at=None)
-        at = max((v for v in on.windows()), key=lambda v: v["id"])
-        assert at["x"] >= W, at
-        for k in (29, 125):
-            do("test_key", code=k, state="press")
-        do("test_drag", x=at["x"] + 150, y=at["y"] + 100, to_x=W + 100, to_y=at["y"] + 100)
-        for k in (125, 29):
-            do("test_key", code=k, state="release")
-        do("test_motion", x=W + 1, y=1)
+        drag(W + 100)
         do("test_row", output="HEADLESS-1", at=0.5)
         told["over"] = on_way()
         last = [None]
