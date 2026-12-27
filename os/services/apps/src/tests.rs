@@ -2257,7 +2257,7 @@ fn a_change_is_finished_with_nobody_reading_the_log() {
     // the log at each step of the change.
     std::fs::create_dir_all(state.join("jobs/in-the-way")).unwrap();
     let call = json!({"method": "com.rougeos.Apps.Install", "parameters": {"id": EDITOR, "source": SOURCE, "commit": build(&apps, EDITOR)}});
-    println!("{WAITING}");
+    writeln!(std::io::stdout(), "{WAITING}").unwrap();
     std::io::stdin().read_line(&mut String::new()).unwrap();
     // On this thread: a panic here ends the program, as it does the service.
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
