@@ -68,6 +68,7 @@ const PAGES = [{
 const Desk = tiwi(Column)`
   items-center
   gap-4
+  p-6
 `;
 
 const Body = tiwi(Row)`
@@ -138,9 +139,9 @@ const Words = tiwi.text`
   tabular-nums
 `;
 
-/** Where the row's button is, and the ring in its place. */
+/** Where the row's button is, and the ring centered in its place. */
 const Action = tiwi(Row)`
-  w-20
+  w-16
   h-8
   shrink-0
   items-center
@@ -220,7 +221,7 @@ const Updates: FC = () => {
                     <Words>{words(app)}</Words>
                   </Copy>
                   <Action>
-                    {app.stage === "available" ? <Button onPress={() => update(app.name)} testID={`update-${app.name}`}>Update</Button>
+                    {app.stage === "available" ? <Button className="w-full" onPress={() => update(app.name)} testID={`update-${app.name}`}>Update</Button>
                       : app.stage === "updated" ? undefined
                       : <Spinner size={32} tone="accent" isImmediate label={`Updating ${app.name}`}
                           value={app.stage === "downloading" ? app.share : undefined} testID={`ring-${app.name}`} />}
@@ -243,4 +244,4 @@ const Updates: FC = () => {
 // Entries.
 //
 
-export const UpdatesPage = entry("Spinner: progress", () => <Updates />, { group: "Components/Spinner", size: [808, 720], moving: true });
+export const UpdatesPage = entry("Spinner: progress", () => <Updates />, { group: "Components/Spinner", size: [808, 716], moving: true });
