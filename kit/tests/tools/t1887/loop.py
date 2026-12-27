@@ -134,8 +134,8 @@ def proof(s):
         dump = read(f"{W}/crashes/crash-{app.p.pid}.txt")
         names = sum(dump.count(x) for x in ("kit_node_host::", "kit_backend_rune::", "rune::"))
         print(f"proof {when}: status {app.p.returncode}, dump {len(dump)} bytes, {names} frames named from our module")
-        if app.p.returncode != -signal.SIGSEGV or names == 0 or "=== all threads" not in dump:
-            print(read(app.out)[-3000:]); print(dump[:8000])
+        if app.p.returncode != -signal.SIGSEGV or names == 0 or "=== libraries" not in dump or "WorkerThread" not in dump:
+            print(read(app.out)[-3000:]); print(dump[:4000])
             sys.exit("t1887: proof failed")
         os.rename(f"{W}/crashes/crash-{app.p.pid}.txt", f"{W}/crashes/proof-{when}.txt")
         shutil.rmtree(home, ignore_errors=True)
