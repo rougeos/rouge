@@ -53,27 +53,17 @@ build)
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
   wait "$helper" || failed=1
   cat "$KIT_CI_LOGS/system-helper.log"
-  # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
+  # What the unit-rust job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
+# The unit tests in two jobs, side by side (T2140): `unit` is what needs no cargo, `unit-rust` what
+# does, with the task tool and, as steps of the workflow after it, the checks on real volumes.
 unit)
   setup
   stage typecheck "npm run typecheck" || failed=1
-  # Offline with what the build job handed over (tests/ci/cargo-offline.sh); without it (a run
-  # whose build job made none), cargo fetches what it needs, as before.
-  offline=
-  if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
-    stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
-  fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl" || failed=1
-  # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
-  stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   stage npm-test "npm test" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
   stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
-  # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
-  stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
-  stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
   stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
   # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
@@ -90,6 +80,24 @@ unit)
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
   # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
   stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
+  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
+  # under apps/* with no package.json, the image's build refuses it.
+  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
+  ;;
+unit-rust)
+  setup
+  # Offline with what the build job handed over (tests/ci/cargo-offline.sh); without it (a run
+  # whose build job made none), cargo fetches what it needs, as before.
+  offline=
+  if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
+    stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
+  fi
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl" || failed=1
+  # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
+  stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
+  # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
+  stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
+  stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
@@ -101,9 +109,6 @@ unit)
   stage system "bash system/tests/run.sh" || failed=1
   # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
   stage notices "python3 tests/ci/notices.py" || failed=1
-  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
-  # under apps/* with no package.json, the image's build refuses it.
-  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
   ;;
 behaviour)
   setup
