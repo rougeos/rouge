@@ -102,6 +102,7 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
+- `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER` makes a folder for a computer with a real decoder, and
   `tests/real-decoder` is the script in it (`run`): each film is decoded by the processor and by the
   decoder, and every picture must have the same checksum. Nothing is installed there. The plainest
@@ -162,12 +163,13 @@ other file is opened. It is off unless set. If it is not two paths, nothing is o
 
 ## The app runtimes
 
-The library is loaded inside apps, next to the glibc of the app's runtime. Built on Ubuntu 24.04 it
-needs glibc 2.34, for three functions only: `pthread_key_create`, `pthread_key_delete` and
-`pthread_setspecific`. They moved from `libpthread` into `libc` in that version and are not new.
-`stat64` and `fstat64` ask for 2.33 in the same way.
+The library is loaded inside apps, next to the glibc of the app's runtime. **It needs glibc 2.33 or
+newer**, whatever it was built with. That covers the runtimes made from Freedesktop 21.08 and later:
+GNOME 41 and later, and KDE's of the same age. GNOME 41, with one app, is the oldest runtime still in
+use on Flathub (December 2026).
 
-The oldest runtime still in use on Flathub (December 2026) is GNOME 41, with one app. It is made
-from Freedesktop 21.08, whose glibc is 2.33. **Proposed:** link the library against Freedesktop SDK
-21.08, and hold the result with `tests/needs LIBRARY 2.33`. Linked there, the three functions come
-from `libpthread`, under their old version. This has not been tried yet.
+What is linked today would ask for 2.34, for functions that are much older: in that version glibc
+moved libpthread and libdl into libc and gave their functions a new version. `build.rs` makes two
+empty libraries with the old names and versions, and links against those. No old system is needed for
+the build. `tests/needs` reads what the library asks for, and `tests/loads` loads it on a system with
+glibc 2.33.
