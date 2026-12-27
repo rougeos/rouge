@@ -215,6 +215,8 @@ struct Popups {
 }
 
 thread_local! {
+    /// A popup's content is being laid out to be measured (`open_fitted`).
+    static IS_MEASURING: Cell<bool> = const { Cell::new(false) };
     static ALL: RefCell<HashMap<Slot, Rc<Popups>>> = RefCell::new(HashMap::new());
     /// Whose view is running, or ran last.
     static BUILT_FOR: Cell<Slot> = const { Cell::new(OWN_WINDOW) };
@@ -751,6 +753,12 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
     crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit).child(crate::overlay::layer())
 }
 
+/// Whether a popup's content is being measured: what takes the focus there is not the popup the
+/// app asked for, and the app is not told (view.rs, T2043).
+pub(crate) fn is_measuring() -> bool {
+    IS_MEASURING.get()
+}
+
 /// Whether the layout that opens a popup of node `id`'s content calls a handler that asks for the
 /// window's state: a text field's (its text, and the focus it takes), or those of what asks for the
 /// focus and hears of it (view.rs). Such a popup opens only while the state is lent (T2043). Read
@@ -816,7 +824,9 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                     eprintln!("kit: overlay-step id={id} opening ms={:.2} parent={parent:?} after-layout={opening_only}", t.elapsed().as_secs_f64() * 1e3);
                 }
                 let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room), parent);
+                IS_MEASURING.set(true);
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
+                IS_MEASURING.set(false);
                 if let PopupOutcome::Native(handle) = outcome {
                     if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                         eprintln!("kit: overlay-step id={id} opened ms={:.2} fitted={}x{}", t.elapsed().as_secs_f64() * 1e3, fitted.0, fitted.1);

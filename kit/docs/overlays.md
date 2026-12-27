@@ -241,7 +241,11 @@ changes for a component or an app.
   is measured (its text, the focus it takes), so a popup whose content has one, or has what asks
   for the focus and hears of it, opens at the window's next poll, with the state lent (popups.rs,
   `needs_state`). So a popover holds fields, secure ones too, whether they are there as it opens or
-  arrive later (T2043). A handler of another kind that a layout calls has to be named there.
+  arrive later (T2043). A handler of another kind that a layout calls has to be named there. What
+  takes the focus while the popup is measured is not the popup: neither that focus nor its loss as
+  the popup takes the content is told to the app (`Host::is_focus_told`). What the app itself asks
+  of a popup in a surface of its own (`Tx::focus`, a password's `focus()`) does not reach it: it is
+  done on the window's tree.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):

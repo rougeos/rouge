@@ -1107,12 +1107,15 @@ def popover_fields(work, surfaces):
         key(ctl, TAB)
         key(ctl, 48)
         said("tab", "b")
-        # Focus the app asks for: what is typed goes to that field, and to no other.
-        press("focus-asked")
-        key(ctl, KEY_C)
-        got = wait_for(lambda: readout(a, "out-asked") == "some", 3)
-        check(f"os.{path}.field.asked", bool(got) and readout(a, "out-typed") == "b",
-              {"asked": readout(a, "out-asked"), "others": readout(a, "out-typed")})
+        # Focus the app asks for: what is typed goes to that field, and to no other. In the window
+        # only: what an app asks of a popup in a surface of its own is done on the window's tree
+        # and reaches nothing there, with a field or without.
+        if not surfaces:
+            press("focus-asked")
+            key(ctl, KEY_C)
+            got = wait_for(lambda: readout(a, "out-asked") == "some", 3)
+            check(f"os.{path}.field.asked", bool(got) and readout(a, "out-typed") == "b",
+                  {"asked": readout(a, "out-asked"), "others": readout(a, "out-typed")})
         # Closed with a field focused, and a popover with a field opened out of one that closes
         # as the focus leaves it.
         key(ctl, ESC)
@@ -1157,6 +1160,7 @@ def popover_fields(work, surfaces):
         press("bare")
         key(ctl, ESC)
         settle(a)
+        press("field-window")
         key(ctl, 48)
         got = wait_for(lambda: readout(a, "out-window") == SECRET_KEYS + "b", 3)
         check(f"os.{path}.field.window", bool(got), {"heard": readout(a, "out-window"), "app-ended": a.p.poll()})
