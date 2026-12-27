@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:25Z
-blocked: Kit's word on the page
+updated: 2026-12-27T14:35Z
 parent: T1733
 ---
 
@@ -44,3 +43,8 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 - 2026-12-27T14:25Z The page's line on the portal's front end is corrected (1.22.2, both releases compared).
   - The trial's frame is settled with the coordinator: the rule and its test cover the camera's connections and the picture's; first the TEST image in a virtual machine, then one script for the test PC.
   - It starts when Kit has agreed to the page.
+- 2026-12-27T14:34Z unblocked
+- 2026-12-27T14:34Z The desktop's coordinator agrees with the page, with five changes that are being written in. The trial's first half (the session manager's rule, a browser in its sandbox, a made-up source) starts; the drawing half waits for the desktop's forty-second version. The owner's three questions come after the trial.
+- 2026-12-27T14:35Z Kit has agreed to the page and to who does what. Its six points are in the page:
+  - the compositor makes the buffers; what is behind a see-through window is never in its picture; a whole screen is a copy of the finished frame where nothing is left out; a picture is begun only when it fits before the next pass; the question uses the mechanism of an app's first dialog (T1734); a minimized window goes on like a covered one.
+  - Started: the base's half of the trial. A rule for the session manager and a browser in its sandbox, with a made-up source, for the camera's and the picture's connections.

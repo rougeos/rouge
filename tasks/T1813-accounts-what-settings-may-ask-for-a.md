@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:29Z
+updated: 2026-12-27T14:33Z
 parent: T863
 ---
 
@@ -200,3 +200,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - AC10, two administrators at each other: the second is refused at once where the test let it wait. That is right. A right that is taken counts from the moment it is written down, and a change that is written down is always finished. The test now has both orders.
   - Part C, two folders: the test's own filler went on past the level it was given. Tried by itself on a small file system: red before, green now.
   - Next: the group short-5 by hand on the same image.
+- 2026-12-27T14:29Z Both reds were the tests' own: the second administrator's no at once is right, since a right counts as taken from the moment it is written down, and the filler took its level twice. Both repaired; the one group runs again on the same image.
+- 2026-12-27T14:33Z The image run 52115351862 has ended: every job is green but short-5, whose two reds (S-C, AC10) are the tests' and are repaired.
+  - Pushed: base/account-others at 15ad38bbf, tests and one sentence of spec 26, no code of the service.
+  - Running: the group short-5 by hand on the same image, run 52123326774, about 20 minutes.

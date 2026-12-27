@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T14:28Z
+updated: 2026-12-27T14:30Z
 ---
 
 ## Goal
@@ -47,3 +47,7 @@ The OS owes:
   - One LC_ variable that names a locale the image lacks turns a whole program to plain English.
   - systemd's sign-in module can set all of it from the user record we already give it.
 - 2026-12-27T14:28Z The page on a person's languages and region is read and agreed on our side; its words went to the desktop's coordinator. No code before the answer.
+- 2026-12-27T14:30Z The page has what a sandboxed app and a dev environment see.
+  - Tried with one app from Flatpak, words in German: with formats of French Switzerland and French never fetched, the whole app is in English.
+  - Repair, tried too: name the language in Flatpak's extra-languages at the change and update; 22 s, 117 MB for French, and the app is right.
+  - So the app service gets a small piece of work beside the account service's. No code until Kit has answered.

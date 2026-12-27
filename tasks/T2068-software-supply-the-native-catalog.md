@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:14Z
+updated: 2026-12-27T14:37Z
+blocked: The desktop's forty-second version on main (T2067 and the reader's source)
 parent: T1003
 ---
 
@@ -17,8 +18,8 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
 
 ## Done when
 
-- [ ] Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
-- [ ] With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.
+- [x] Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
+- [x] With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.
 
 ## Log
 
@@ -47,3 +48,17 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
 - 2026-12-27T14:14Z Pushed two more branches.
   - base/app-store-reader-package, ef551d279: the TEST app carries the reader as its helper; waits for the pins to hold T2067.
   - base/reader-trial, run 52120974109: installs it on the stock Platform in both image jobs and runs the reader inside.
+- 2026-12-27T14:31Z Trial passed on both processor types (run 52120974109, the two image jobs green).
+  - TEST app with the helper installed on the stock Platform 26.08 (glibc 2.44); the reader, started inside the sandbox by the page rules, read a catalog and failed on a cut one.
+  - Program in the sandbox: 476,144 bytes x86_64, 463,784 bytes aarch64, the same bytes as the element made; links libc and libgcc_s only.
+  - Product images carry none of the listed elements, the reader among them.
+  - Not tried: appHelper() inside the installed app (the framework pin is older than T2067).
+- 2026-12-27T14:37Z Both runs green: 52120798644 (base/app-store-reader, 1dbadd407; product images and aarch64 lint included) and 52120974109 (trial).
+  - No integrity or update tests were run: the words named the images only.
+  - Left for the coordinator: the merge (a full run without words first), then the second commit once the pins hold T2067.
+  - base/reader-trial is throw-away; not deleted.
+- 2026-12-27T14:37Z Read by the coordinator: good. The reader builds on both processor types and ran inside an installed sandbox on the stock Platform.
+  - It lands together with the desktop's forty-second version, which brings the reader's source and the packaging step: then it stands at the same commit as everything of ours, and needs no exception.
+- 2026-12-27T14:37Z blocked: The desktop's forty-second version on main (T2067 and the reader's source)
+- 2026-12-27T14:37Z checked: Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
+- 2026-12-27T14:37Z checked: With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.

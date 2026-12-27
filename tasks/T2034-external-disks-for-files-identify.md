@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:23Z
+updated: 2026-12-27T14:32Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -111,3 +111,7 @@ Lean: 1
   - The base's text files are in os/files/disks-rights, with an element of their own that goes in only with the service. The product images do not change yet.
   - G29 tries the image with and without each of the four files: bus, polkit, mount options, udev.
   - User 858 is registered, with the element services/disks/disks.bst (user and interface so far).
+- 2026-12-27T14:32Z Step 4 is written, in a commit of its own (desktop/portal, not pushed yet).
+  - When a disk is closing, rouge-portal gives each app's grant for its files again, with an empty list of rights. No app gains or loses a right.
+  - Checked against a stand-in for the document portal: once for each eject, within 0.06 s, also after a restart of the program, and a portal that does not answer holds up nothing else.
+  - G29 tries the same call against the real one in its next run.

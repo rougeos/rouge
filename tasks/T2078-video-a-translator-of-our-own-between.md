@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:27Z
+updated: 2026-12-27T14:40Z
 parent: T2071
 ---
 
@@ -59,3 +59,11 @@ Whoever writes it has not read the source of the existing one, and does not read
   - A stray unsafe line outside the border folder stops the build; tried.
   - Not tried yet: a real film, a player, or any decoder. The driver's own part comes next.
   - The second agent can start on H.264; what it must know is in os/video-translator/README.md.
+- 2026-12-27T14:32Z Pushed 870b04e17: a format's start now also returns a plain sequence of the film's size and depth.
+  - The decoder then names its own buffer size, and refuses a film beyond it before the first picture.
+  - V4L2's structures and call numbers are in, held against a C compiler.
+  - Next: the calls to the kernel, the pictures' memory, and libva's side.
+- 2026-12-27T14:40Z The kernel's virtual decoder can be loaded on GitHub's hosted machines, x86_64 and arm64 (run 52123738234).
+  - So the test with real players needs no virtual machine of ours.
+  - That run is red only because its script called a tool that was not installed; the check job in it passed, with a minute of fuzzing.
+  - Written since: the kernel's calls, opening the decoder, picture memory, and one film's queue. They compile; nothing has run them yet.
