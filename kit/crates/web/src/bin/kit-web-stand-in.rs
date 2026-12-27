@@ -209,7 +209,7 @@ mod linux {
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
             p.title = title.unwrap_or_else(|| format!("{} {}{}", std::process::id(), p.steps, p.answers));
-            let state = ToApp::State { page, life, address: p.address.clone(), title: p.title.clone(), loading, can_back: false, can_forward: false };
+            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back: false, can_forward: false };
             self.say(state);
         }
 

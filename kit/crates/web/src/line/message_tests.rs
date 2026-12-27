@@ -60,8 +60,12 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Hello { number: 1, can: vec![] }, r#"{"is":"hello","number":1,"can":[]}"#),
         (ToApp::Here { mark: 4 }, r#"{"is":"here","mark":4}"#),
         (
-            ToApp::State { page: 1, life: Life::Live, address: address(), title: "T".into(), loading: true, can_back: false, can_forward: true },
+            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true },
             r#"{"is":"state","page":1,"life":"live","address":"https://a.example/","title":"T","loading":true,"can_back":false,"can_forward":true}"#,
+        ),
+        (
+            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false },
+            r#"{"is":"state","page":1,"life":"live","title":"","loading":true,"can_back":false,"can_forward":false}"#,
         ),
         (ToApp::LoadFailed { page: 1, address: address(), reason: "R".into() }, r#"{"is":"load-failed","page":1,"address":"https://a.example/","reason":"R"}"#),
         (picture(Pixels::Memory { stride: 16 }), r#"{"is":"picture","page":1,"layer":"main","picture":9,"width":4,"height":2,"pixels":{"in":"memory","stride":16}}"#),
@@ -117,7 +121,7 @@ fn what_is_not_known_is_ignored() {
 #[test]
 fn every_limit_holds() {
     let long = |n: usize| "x".repeat(n + 1);
-    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address, title, loading: false, can_back: false, can_forward: false };
+    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false };
     let ask = |wants: usize, origin: String, top: String| ToApp::Question { page: 1, question: 1, asks: Asks::Permission { wants: vec![Want::Camera; wants], origin, top } };
     let card = |fourcc: u32, modifier: u64, planes: &[(u32, u32)]| picture(Pixels::Card { fourcc, modifier, planes: planes.iter().map(|&(offset, stride)| Plane { offset, stride }).collect() });
     let sized = |width: u32, height: u32, stride: u32| ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width, height, pixels: Pixels::Memory { stride } });
@@ -125,6 +129,7 @@ fn every_limit_holds() {
     assert_eq!(sized(7680, 4320, 7680 * 4).check(), Ok(()));
     let download = |name: &str| ToApp::Download { page: 1, download: 1, address: String::new(), name: name.into() };
     assert_eq!(download("..a report\\.é").check(), Ok(()));
+    assert_eq!(download(&"\"".repeat(NAME)).check(), Ok(()), "a file system counts the bytes");
     let caret = |place: [f32; 4]| ToApp::Caret { page: 1, place: Some(place) };
     assert_eq!(caret([-5.0, -5.0, 0.0, 0.0]).check(), Ok(()), "a caret has no width, and may lie outside");
     const AR24: u32 = 0x3432_5241;
@@ -139,7 +144,11 @@ fn every_limit_holds() {
         ("top", ask(1, String::new(), long(WORDS))),
         ("offer", ToApp::Offered { page: 2, opener: 1, address: long(ADDRESS), from_press: true }),
         ("visit", ToApp::Visit { page: 1, address: long(ADDRESS) }),
-        ("download's name", download(&long(WORDS))),
+        ("an address of quotes", state("\"".repeat(ADDRESS / 2 + 1), String::new())),
+        ("download's name", download(&long(NAME))),
+        ("a name that turns around", download("a\u{202e}gpj.exe")),
+        ("a name with nothing in its ending", download("a.jp\u{200b}g")),
+        ("a name of two lines", download("a.jpg\u{2028}.exe")),
         ("a name that is a way", download("../a")),
         ("a name that is a line", download("a\nb")),
         ("a name that ends early", download("a\0b")),
@@ -193,6 +202,25 @@ fn every_limit_holds() {
     assert!(read::<ToApp>(&[b' '; MESSAGE_BYTES + 1], 0).is_err());
 }
 
+/// A limit counts what the line carries, whatever the text is made of.
+#[test]
+fn a_text_is_as_long_as_it_is_written() {
+    let all: String = (0..0x250).filter_map(char::from_u32).chain("€😀\u{2028}".chars()).collect();
+    for c in all.chars() {
+        let c = c.to_string();
+        assert_eq!(written(&c), serde_json::to_string(&c).unwrap().len() - 2, "{c:?}");
+    }
+    assert_eq!(fitting(&all, usize::MAX), all);
+    for most in 0..200 {
+        let part = fitting(&all, most);
+        let next = all[part.len()..].chars().next().unwrap().to_string();
+        assert!(written(part) <= most && written(part) + written(&next) > most && all.starts_with(part));
+    }
+    // The longest that there is of each fits in one message.
+    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true };
+    assert!(write(&state, 0).is_ok());
+}
+
 #[test]
 fn only_what_the_newer_one_replaces_is_merged() {
     let mods = Mods::default();
@@ -216,7 +244,7 @@ fn only_what_the_newer_one_replaces_is_merged() {
     let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
     let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
     assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
-    assert!(replaced.len() == 6 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(replaced.len() == 7 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
 }
 

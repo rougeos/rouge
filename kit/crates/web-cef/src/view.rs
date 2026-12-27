@@ -486,13 +486,14 @@ impl WebView for CefView {
     fn stop(&self) {
         self.self_arc().with(|b| b.stop_load());
     }
-    fn eval(&self, script: &str) {
+    fn eval(&self, script: &str) -> bool {
         let s = script.to_string();
         self.self_arc().with(move |b| {
             if let Some(f) = b.main_frame() {
                 f.execute_java_script(Some(&CefString::from(s.as_str())), None, 0)
             }
         });
+        true
     }
     fn close(&self) {
         let id = self.id;

@@ -29,7 +29,7 @@ use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, Su
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, ToApp, ToEngine, lets_go};
+use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, WAITING_BYTES, pair};
 
 /// How long the engine may take to answer.
@@ -58,6 +58,8 @@ const UNSEEN: SurfaceSize = SurfaceSize { width: 800.0, height: 600.0, scale: 1.
 const SPARE: u32 = 64;
 /// The longest side of a page's own list, which may be larger than its view.
 pub const POPUP: u32 = 4096;
+/// The most parts of one text: 1 MiB, more than anybody writes at once, and far from what may wait for an engine.
+const PARTS: usize = 64;
 /// The most events of a page that wait to be heard: twice what an engine lets a page say (`serve::UNHEARD`).
 const UNHEARD: u32 = 64;
 
@@ -79,6 +81,8 @@ pub enum Standing {
 #[derive(Clone, PartialEq)]
 pub struct PageState {
     pub standing: Standing,
+    /// The one that was asked for until the page shows a document. Empty when it cannot be known: a page may
+    /// make one of any length.
     pub address: String,
     pub title: String,
     pub is_loading: bool,
@@ -207,14 +211,14 @@ impl PageState {
         PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false }
     }
 
-    fn take(&mut self, life: Life, address: String, title: String, is_loading: bool, back: bool, forward: bool) {
+    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) {
         let standing = match life {
             Life::Live => Standing::Live,
             Life::Crashed => Standing::Stopped,
             Life::Closed => Standing::Closed,
         };
         // A page that has not shown a document yet has no address: the one it was asked for stays, for a reload.
-        let address = if address.is_empty() { std::mem::take(&mut self.address) } else { address };
+        let address = address.unwrap_or_else(|| std::mem::take(&mut self.address));
         *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward };
     }
 }
@@ -299,7 +303,7 @@ impl View {
     pub fn go(&self, address: &str) {
         self.shared.with(|s, after| {
             let Some(slot) = s.views.get_mut(&self.id) else { return };
-            if address.len() > ADDRESS {
+            if written(address) > ADDRESS {
                 return slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
             }
             match slot.page {
@@ -346,9 +350,13 @@ impl View {
         });
     }
 
-    /// Runs a script in the page (tests, measurements).
-    pub fn script(&self, script: &str) {
-        self.to_page(|page| ToEngine::Script { page, script: script.into() });
+    /// Runs a script in the page (tests, measurements). False for one that is longer than the line takes.
+    pub fn script(&self, script: &str) -> bool {
+        let fits = written(script) <= ADDRESS;
+        if fits {
+            self.to_page(|page| ToEngine::Script { page, script: script.into() });
+        }
+        fits
     }
 
     /// Answers a question of this page. Once: a second answer goes nowhere.
@@ -435,8 +443,8 @@ impl crate::WebView for View {
     fn stop(&self) {
         self.command(Do::Stop);
     }
-    fn eval(&self, script: &str) {
-        self.script(script);
+    fn eval(&self, script: &str) -> bool {
+        self.script(script)
     }
     fn close(&self) {
         View::close(self);
@@ -472,9 +480,33 @@ impl SurfaceClient for Client {
             let (Some(run), Some(page)) = (&s.run, slot.page) else { return };
             // Not kept for later while the engine does not answer, or has not begun.
             if (run.has_greeted && !run.is_silent) || lets_go(&input) {
-                self.shared.say(s, ToEngine::Input { page, input });
+                in_parts(input, |input| self.shared.say(s, ToEngine::Input { page, input }));
             }
         });
+    }
+}
+
+/// What an input method gives has no limit, and the line has one. A text that is written comes in parts, up
+/// to [`PARTS`] of them. One that is still being composed is only shown, so its start is enough.
+fn in_parts(input: Input, mut say: impl FnMut(Input)) {
+    match input {
+        Input::Commit { text } => {
+            let mut rest = text.as_str();
+            for _ in 0..PARTS {
+                let (part, after) = rest.split_at(fitting(rest, TYPED).len());
+                say(Input::Commit { text: part.into() });
+                rest = after;
+                if rest.is_empty() {
+                    break;
+                }
+            }
+        }
+        Input::Compose { mut text, cursor } => {
+            text.truncate(fitting(&text, TYPED).len());
+            let cursor = cursor.min(text.chars().count());
+            say(Input::Compose { text, cursor });
+        }
+        input => say(input),
     }
 }
 
@@ -637,17 +669,19 @@ impl Shared {
 
     /// The page that the view was offered, or a new one. Starts the program if none is at work.
     fn give_page(self: &Arc<Self>, s: &mut State, id: u64, after: &mut After) {
+        let Some(slot) = s.views.get_mut(&id) else { return };
+        slot.tell(Event::State(slot.state.clone()), after);
+        // Before a program is started, which would have no page and nobody to end it.
+        let address = slot.state.address.clone();
+        if written(&address) > ADDRESS {
+            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+            return slot.stand(Standing::Stopped, after);
+        }
         if s.run.is_none() && !s.has_quit {
             s.run = self.start(s).ok();
         }
         let State { run, views, .. } = &mut *s;
         let Some(slot) = views.get_mut(&id) else { return };
-        slot.tell(Event::State(slot.state.clone()), after);
-        let address = slot.state.address.clone();
-        if address.len() > ADDRESS {
-            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
-            return slot.stand(Standing::Stopped, after);
-        }
         let Some(run) = run else { return slot.stand(Standing::Stopped, after) };
         let size = slot.size;
         let (page, message) = match slot.page {

@@ -54,8 +54,8 @@ pub trait WebView: Send + Sync {
     fn forward(&self);
     fn reload(&self);
     fn stop(&self);
-    /// Runs a script in the page (tests, measurements).
-    fn eval(&self, script: &str);
+    /// Runs a script in the page (tests, measurements). False for one that is longer than the engine takes.
+    fn eval(&self, script: &str) -> bool;
     /// Closes the view; its surface shows nothing more.
     fn close(&self);
 }

@@ -27,6 +27,8 @@ interface WebHost {
   webClose(id: number): void;
 }
 
+/** "closed": the page closed itself. The app is not told of it, and the view keeps the last picture. Nobody
+ *  meets that yet: only a page that another opened may close itself, and an app cannot take one so far. */
 type Life = "live" | "silent" | "stopped" | "closed";
 
 type Said =
@@ -35,6 +37,7 @@ type Said =
   | { readonly is: "error"; readonly url: string; readonly message: string };
 
 export interface WebViewState {
+  /** `src` until the page shows its first document. Empty when its address cannot be known. */
   readonly url: string;
   readonly title: string;
   readonly isLoading: boolean;

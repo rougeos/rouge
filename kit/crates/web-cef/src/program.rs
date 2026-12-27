@@ -170,7 +170,7 @@ fn take(message: ToEngine) {
 fn open(page: u32, size: SurfaceSize, options: &ViewOptions) {
     let Some(engine) = ENGINE.with(|e| e.borrow().clone()) else { return };
     let surface = Arc::new(Sent { page, size: Mutex::new(size), lender: Mutex::default(), blocks: Mutex::default() });
-    let view = Arc::new(CefView::new(page, engine, surface.clone(), events(page, options.url.clone())));
+    let view = Arc::new(CefView::new(page, engine, surface.clone(), events(page)));
     VIEWS.add(&view);
     PAGES.with(|p| p.borrow_mut().insert(page, Page { view: view.clone(), surface }));
     view.open(options);
@@ -201,10 +201,10 @@ fn end() {
 }
 
 /// What a page does, as its state whole each time.
-fn events(page: u32, asked: String) -> Events {
+fn events(page: u32) -> Events {
     struct Now {
         life: Life,
-        address: String,
+        address: Option<String>,
         title: String,
         loading: [bool; 3],
     }
@@ -213,11 +213,11 @@ fn events(page: u32, asked: String) -> Events {
         shorten(&mut address);
         address
     };
-    let now = Mutex::new(Now { life: Life::Live, address: short(asked), title: String::new(), loading: [true, false, false] });
+    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false] });
     Arc::new(move |event| {
         let mut n = now.lock().unwrap();
         match event {
-            WebEvent::Url(url) => n.address = short(url),
+            WebEvent::Url(url) => n.address = Some(short(url)),
             WebEvent::Title(title) => n.title = title,
             WebEvent::Loading { loading, can_back, can_forward } => {
                 n.loading = [loading, can_back, can_forward];

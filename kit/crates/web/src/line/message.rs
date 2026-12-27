@@ -12,12 +12,16 @@ use serde::{Deserialize, Serialize};
 
 use super::{End, MESSAGE_BYTES, Picture};
 
+// Every text's limit counts it as the line writes it ([`written`]).
+
 /// The longest address, script and folder, in bytes.
 pub const ADDRESS: usize = 32 * 1024;
 /// The longest text that a person types or an input method gives at once.
 pub const TYPED: usize = 16 * 1024;
-/// The longest title, name, origin and reason.
+/// The longest title, origin and reason.
 pub const WORDS: usize = 1024;
+/// The longest name of a file, in bytes as they are: what a file system takes.
+pub const NAME: usize = 255;
 /// The most things that a side says it can do, or that a question asks for.
 pub const LIST: usize = 64;
 /// The farthest that anything lies from a page's corner, in points.
@@ -88,7 +92,19 @@ pub enum ToApp {
     Here { mark: u64 },
     /// How a page is now, whole: a newer one replaces an older. Told at once, also of a page that is
     /// offered and not yet taken, so that whoever takes it knows that it has closed meanwhile.
-    State { page: u32, life: Life, address: String, title: String, loading: bool, can_back: bool, can_forward: bool },
+    ///
+    /// `address`: absent until the page shows its first document, and never again after that. An empty one
+    /// is one that nobody can say.
+    State {
+        page: u32,
+        life: Life,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        address: Option<String>,
+        title: String,
+        loading: bool,
+        can_back: bool,
+        can_forward: bool,
+    },
     LoadFailed { page: u32, address: String, reason: String },
     Picture(Picture),
     /// Where the page's own list lies, in points: left, top, width, height.
@@ -217,8 +233,23 @@ pub fn read<M: Message>(bytes: &[u8], handles: usize) -> Result<M, End> {
 // ---------------------------------------------------------------------------------------------
 // The limits
 
+/// How long a text is on the line, in bytes: a quote takes two there, and some controls six.
+pub fn written(s: &str) -> usize {
+    s.bytes().map(|b| if matches!(b, b'"' | b'\\' | 8..=10 | 12 | 13) { 2 } else if b < 32 { 6 } else { 1 }).sum()
+}
+
+/// As much of a text, from its start, as a limit lets through. No half of a letter.
+pub fn fitting(s: &str, most: usize) -> &str {
+    let mut length = 0;
+    let end = s.char_indices().find(|(at, c)| {
+        length += written(&s[*at..at + c.len_utf8()]);
+        length > most
+    });
+    &s[..end.map_or(s.len(), |(at, _)| at)]
+}
+
 fn text(s: &str, most: usize) -> Result<(), End> {
-    if s.len() > most { Err(End::Broken("a text too long")) } else { Ok(()) }
+    if written(s) > most { Err(End::Broken("a text too long")) } else { Ok(()) }
 }
 
 fn list<T>(l: &[T]) -> Result<(), End> {
@@ -237,11 +268,28 @@ fn place(p: &Option<[f32; 4]>) -> Result<(), End> {
     if p[2] >= 0.0 && p[3] >= 0.0 { Ok(()) } else { Err(End::Broken("a place out of range")) }
 }
 
-/// A page can choose it, and an app may make a path of it: it is one name in a folder and no way out.
+/// A page can choose it, and an app may make a path of it: it is one name in a folder and no way out. A
+/// person reads in it what they are about to open, so its end is where it seems to be.
 fn file_name(n: &str) -> Result<(), End> {
-    text(n, WORDS)?;
-    let is_way = matches!(n, "" | "." | "..") || n.contains(|c: char| c == '/' || c.is_control());
+    let is_way = n.len() > NAME || matches!(n, "" | "." | "..") || n.contains(|c| breaks(c) || is_unseen(c));
     if is_way { Err(End::Broken("a file's name that is none")) } else { Ok(()) }
+}
+
+/// Whether it ends a name, or a line of it.
+pub fn breaks(c: char) -> bool {
+    c == '/' || c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// Whether nothing is drawn for it: Unicode's "default ignorable" characters. Among them are all that turn the
+/// direction of writing, and with those `a\u{202e}gpj.exe` reads as `aexe.jpg`.
+pub fn is_unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
 }
 
 fn size(s: &SurfaceSize) -> Result<(), End> {
@@ -321,7 +369,7 @@ impl Message for ToApp {
     fn check(&self) -> Result<(), End> {
         match self {
             ToApp::Hello { can, .. } => hello(can),
-            ToApp::State { address, title, .. } => text(address, ADDRESS).and(text(title, WORDS)),
+            ToApp::State { address, title, .. } => text(address.as_deref().unwrap_or_default(), ADDRESS).and(text(title, WORDS)),
             ToApp::LoadFailed { address, reason, .. } => text(address, ADDRESS).and(text(reason, WORDS)),
             ToApp::Picture(p) => p.check(),
             ToApp::Popup { place: p, .. } | ToApp::Caret { place: p, .. } => place(p),

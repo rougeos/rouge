@@ -24,6 +24,9 @@ fn an_address_is_told_whole_or_as_whose_it_is() {
         (format!("https://{long}/"), "https:"),
         (format!("file:///{long}"), "file:"),
         (format!("data:text/html,//b.example/{long}"), "data:"),
+        (format!("blob:https://a.example/{long}"), "blob:https://a.example/"),
+        (format!("blob:https://b.example@a.example:8443/{long}"), "blob:https://a.example:8443/"),
+        (format!("blob:{long}"), "blob:"),
         (format!("{long}:"), ""),
         (long.clone(), ""),
     ] {
@@ -37,11 +40,20 @@ fn what_does_not_fit_is_made_to_or_left_out() {
         Some(ToApp::Download { name, .. }) => name,
         _ => panic!("{name:?} was left out"),
     };
-    for (asked, told) in [("a.txt", "a.txt"), ("/etc/a", "_etc_a"), ("a\0b\n", "a_b_"), ("..", "_"), (".", "_"), ("", "_"), ("/", "_"), ("...", "...")] {
+    for (asked, told) in [("a.txt", "a.txt"), ("/etc/a", "_etc_a"), ("a\0b\n", "a_b_"), ("..", "_"), (".", "_"), ("", "_"), ("/", "_"), ("...", "..."), ("a\u{202e}gpj.exe", "agpj.exe"), ("a.jp\u{200b}g", "a.jpg"), ("a.jpg\u{2028}.exe", "a.jpg_.exe"), (".\u{200b}.", "_")] {
         assert_eq!(name(asked), told);
     }
-    // Two bytes each: no half of one is left.
-    assert_eq!(name(&format!("a{}", "é".repeat(WORDS))).len(), WORDS - 1);
+    // Two bytes each: no half of one is left. And the ending is.
+    assert_eq!(name(&format!("a{}", "é".repeat(NAME))), format!("a{}", "é".repeat(NAME / 2)));
+    assert_eq!(name(&format!("{}.tar.gz", "é".repeat(NAME))), format!("{}.gz", "é".repeat(NAME / 2 - 1)));
+    assert_eq!(name(&format!("a.{}", "x".repeat(NAME))), format!("a.{}", "x".repeat(NAME - 2)), "that is no ending");
+    // As the line counts them.
+    let title = |title: &str| match fit(ToApp::State { page: 1, life: crate::line::message::Life::Live, address: None, title: title.into(), loading: false, can_back: false, can_forward: false }) {
+        Some(ToApp::State { title, .. }) => title,
+        _ => panic!("left out"),
+    };
+    assert_eq!(title(&"\"".repeat(WORDS)), "\"".repeat(WORDS / 2));
+    assert_eq!(title(&"\u{1}".repeat(WORDS)), "\u{1}".repeat(WORDS / 6));
     let caret = |place: [f32; 4]| fit(ToApp::Caret { page: 1, place: Some(place) });
     assert!(caret([1.0, 1.0, 0.0, 9.0]).is_some() && caret([0.0, 0.0, -1.0, 0.0]).is_none() && caret([f32::INFINITY, 0.0, 0.0, 0.0]).is_none());
     let asks = |origin: String| ToApp::Question { page: 1, question: 1, asks: crate::line::message::Asks::Permission { wants: vec![], origin, top: String::new() } };

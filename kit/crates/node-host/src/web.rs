@@ -163,8 +163,8 @@ mod engine {
         fn stop(&self) {
             self.view.stop();
         }
-        fn eval(&self, script: &str) {
-            self.view.eval(script);
+        fn eval(&self, script: &str) -> bool {
+            self.view.eval(script)
         }
         fn close(&self) {
             self.view.close();
@@ -214,8 +214,7 @@ pub fn web_command(id: u32, command: String) -> Result<()> {
 
 #[napi]
 pub fn web_eval(id: u32, script: String) -> Result<()> {
-    shown(id)?.page.eval(&script);
-    Ok(())
+    if shown(id)?.page.eval(&script) { Ok(()) } else { Err(Error::from_reason("the script is too long")) }
 }
 
 #[napi]

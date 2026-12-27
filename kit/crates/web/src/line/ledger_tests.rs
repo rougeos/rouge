@@ -11,7 +11,7 @@ fn greeted() -> Ledger {
 }
 
 fn state(page: u32) -> ToApp {
-    ToApp::State { page, life: Life::Live, address: String::new(), title: String::new(), loading: false, can_back: false, can_forward: false }
+    ToApp::State { page, life: Life::Live, address: Some(String::new()), title: String::new(), loading: false, can_back: false, can_forward: false }
 }
 
 fn picture(page: u32, layer: Layer, picture: u64) -> ToApp {

@@ -18,7 +18,7 @@ use kit_core::surface::Layer;
 
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
-use crate::line::message::{ADDRESS, Message, ToApp, ToEngine, WORDS, lets_go};
+use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
 use crate::line::{LENT, Line, NUMBER, PAGES, WAITING, WAITING_BYTES};
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
@@ -224,44 +224,56 @@ impl Pages {
 /// somebody else.
 fn fit(mut message: ToApp) -> Option<ToApp> {
     match &mut message {
-        ToApp::State { address, title: words, .. } | ToApp::LoadFailed { address, reason: words, .. } => {
+        ToApp::State { address, title, .. } => {
+            address.as_mut().map(shorten);
+            cut(title);
+        }
+        ToApp::LoadFailed { address, reason, .. } => {
             shorten(address);
-            cut(words, WORDS);
+            cut(reason);
         }
         ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => shorten(address),
         ToApp::Download { address, name, .. } => {
             shorten(address);
-            *name = name.replace(|c: char| c == '/' || c.is_control(), "_");
-            cut(name, WORDS);
-            if matches!(name.as_str(), "" | "." | "..") {
-                *name = "_".into();
-            }
+            *name = named(name);
         }
         _ => {}
     }
     message.check().is_ok().then_some(message)
 }
 
-fn cut(text: &mut String, most: usize) {
-    text.truncate(text.floor_char_boundary(most));
+fn cut(text: &mut String) {
+    text.truncate(fitting(text, WORDS).len());
+}
+
+/// A name for a file out of what a page asked for. What cannot be seen is left out, so that the ending is the
+/// one that is read, and of a name that is too long the ending stays.
+fn named(asked: &str) -> String {
+    let mut name: String = asked.chars().filter(|c| !is_unseen(*c)).map(|c| if breaks(c) { '_' } else { c }).collect();
+    if name.len() > NAME {
+        let ending = name.rfind('.').filter(|at| name.len() - at <= NAME / 4).map_or(String::new(), |at| name.split_off(at));
+        name.truncate(name.floor_char_boundary(NAME - ending.len()));
+        name += &ending;
+    }
+    if matches!(name.as_str(), "" | "." | "..") { "_".into() } else { name }
 }
 
 /// An address that is too long is told as far as it says whose it is: `https://a.example/`, or `data:`. A
-/// part of it would look like one too, and lead elsewhere.
+/// part of it would look like one too, and lead elsewhere. Of one that says nothing of that it is empty.
 pub fn shorten(address: &mut String) {
-    // As it is written on the line.
-    let bytes: usize = address.bytes().map(|b| if matches!(b, b'"' | b'\\') { 2 } else if b < 32 { 6 } else { 1 }).sum();
-    if bytes <= ADDRESS {
+    if written(address) <= ADDRESS {
         return;
     }
-    let (scheme, rest) = address.split_once(':').filter(|(scheme, _)| scheme.len() <= 32).unwrap_or_default();
+    // What a page made itself, and whose it is stands inside.
+    let (made, address_of) = address.strip_prefix("blob:").map_or(("", address.as_str()), |of| ("blob:", of));
+    let (scheme, rest) = address_of.split_once(':').filter(|(scheme, _)| scheme.len() <= 32).unwrap_or_default();
     let host = rest.strip_prefix("//").and_then(|r| r.split(['/', '\\', '?', '#']).next());
     // Without the name and password that may stand before it, as those can look like a host.
     let host = host.and_then(|h| h.rsplit('@').next()).filter(|h| !h.is_empty() && h.len() <= WORDS);
     *address = match host {
-        Some(host) => format!("{scheme}://{host}/"),
-        None if scheme.is_empty() => String::new(),
-        None => format!("{scheme}:"),
+        Some(host) => format!("{made}{scheme}://{host}/"),
+        None if scheme.is_empty() => made.into(),
+        None => format!("{made}{scheme}:"),
     };
 }
 

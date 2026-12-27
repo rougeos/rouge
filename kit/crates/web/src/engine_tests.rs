@@ -143,7 +143,7 @@ fn a_question_is_answered_by_whom_it_was_put_to() {
     // The engine's own numbers mean nothing here.
     a.answer(1, Answer::Allow);
     a.answer(2, Answer::Allow);
-    assert_eq!(both.answers(), []);
+    assert!(both.answers().is_empty());
     b.answer(from_b, Answer::Refuse);
     b.answer(from_b, Answer::Allow);
     assert_eq!(both.answers(), [(2, Answer::Refuse)]);
@@ -158,7 +158,7 @@ fn a_question_is_answered_by_whom_it_was_put_to() {
     assert!(both.asks(of_a));
     both.app_reads().unwrap();
     a.answer(from_a, Answer::Allow);
-    assert_eq!(both.answers(), [], "an answer to a question of before");
+    assert!(both.answers().is_empty(), "an answer to a question of before");
     let again = questions(&a.hear())[0];
     a.answer(again, Answer::Allow);
     assert_eq!(both.answers(), [(1, Answer::Allow)]);
@@ -268,7 +268,7 @@ fn a_question_unknown_here_is_counted_in_its_turn() {
     let page = page_of(&both, &view).unwrap();
     let takes = |message: ToApp| both.app.0.take(1, message, vec![], &mut Vec::new()).unwrap();
     let heard = || {
-        let mut counts = vec![];
+        let mut counts: Vec<u32> = vec![];
         while let Some((message, _)) = both.engine.line.try_next(&mut Vec::new()).unwrap() {
             match message {
                 ToEngine::Heard { count, .. } => counts.push(count),
@@ -282,7 +282,7 @@ fn a_question_unknown_here_is_counted_in_its_turn() {
     assert_eq!(heard(), [1], "nothing would make the app listen");
     takes(ToApp::Visit { page, address: "a:1".into() });
     takes(ToApp::Question { page, question: 2, asks: Asks::Unknown });
-    assert_eq!(heard(), [], "the visit is not heard yet");
+    assert!(heard().is_empty(), "the visit is not heard yet");
     assert!(view.hear().len() >= 2);
     assert_eq!(heard(), [2]);
 }
@@ -299,4 +299,64 @@ fn an_offer_goes_with_its_page() {
     both.app_reads().unwrap();
     let offer = view.hear().iter().find_map(|e| if let Event::Offered { offer, .. } = e { Some(*offer) } else { None }).unwrap();
     assert!(both.app.take(offer, Arc::new(Nothing), Arc::new(|| {})).is_none());
+}
+
+/// What the app takes for a page's address: an address bar shows it.
+#[test]
+fn an_address_never_outlives_its_page() {
+    let mut both = Both::new();
+    let view = both.app.open(Arc::new(Nothing), ViewOptions { url: "https://asked.example/".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let says = |address: Option<&str>| {
+        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false };
+        both.app.0.take(1, state, vec![], &mut Vec::new())
+    };
+    let shown = || view.state().unwrap().address;
+    says(None).unwrap();
+    assert_eq!(shown(), "https://asked.example/", "it has shown nothing yet");
+    says(Some("https://a.example/")).unwrap();
+    says(Some("")).unwrap();
+    assert_eq!(shown(), "", "nobody can say it, and it is not the one before");
+    assert!(says(None).is_err());
+}
+
+/// Both sides count a text the same way, and nothing that is too long goes without a word.
+#[test]
+fn what_is_too_long_is_said_or_comes_in_parts() {
+    let quotes = |n: usize| "\"".repeat(n);
+    // No program: were one started, this would have a page that stopped for another reason.
+    let app = Engine::new(PathBuf::from("/nothing/here"), None);
+    let view = app.open(Arc::new(Nothing), ViewOptions { url: quotes(ADDRESS / 2 + 1), ..ViewOptions::default() }, Arc::new(|| {}));
+    assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
+    assert!(view.state().unwrap().standing == Standing::Stopped);
+    assert!(app.0.lock().runs == 0, "an engine without a page, which nobody would end");
+
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    view.go(&quotes(ADDRESS / 2 + 1));
+    assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
+    assert!(!view.script(&quotes(ADDRESS / 2 + 1)) && view.script(&quotes(ADDRESS / 2)));
+    let client = Client { id: view.id, shared: both.app.0.clone() };
+    let long = "é\"".repeat(TYPED);
+    both.engine_reads();
+    client.input(Input::Commit { text: long.clone() });
+    both.engine_reads();
+    client.input(Input::Compose { text: long.clone(), cursor: usize::MAX });
+    client.input(Input::Commit { text: String::new() });
+    both.engine_reads();
+    let (mut typed, mut parts, mut composed) = (String::new(), 0, String::new());
+    for message in both.done.drain(..) {
+        match message {
+            ToEngine::Input { input: Input::Commit { text }, .. } => (typed, parts) = (typed + &text, parts + 1),
+            ToEngine::Input { input: Input::Compose { text, cursor }, .. } => {
+                assert_eq!(cursor, text.chars().count());
+                composed = text;
+            }
+            _ => {}
+        }
+    }
+    assert!(typed == long && parts == 5, "{parts} parts");
+    assert!(long.starts_with(&composed) && composed.len() > TYPED / 2);
 }

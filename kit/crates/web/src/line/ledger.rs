@@ -45,11 +45,13 @@ struct Page {
     /// The number of its newest picture.
     newest: u64,
     lent: Vec<(Layer, u64)>,
+    /// Whether it has shown a document.
+    has_address: bool,
 }
 
 impl Page {
     fn new(stage: Stage) -> Page {
-        Page { stage, newest: 0, lent: Vec::new() }
+        Page { stage, newest: 0, lent: Vec::new(), has_address: false }
     }
 }
 
@@ -132,6 +134,9 @@ impl Ledger {
                     known.lent.push((p.layer, p.picture));
                 }
             }
+            // The app would go on with the address of a page that is not shown any more.
+            ToApp::State { address: None, .. } if known.has_address => return Err(End::Broken("a page without its address")),
+            ToApp::State { address, .. } => known.has_address = address.is_some(),
             _ => {}
         }
         Ok(if leaving { Verdict::Leave } else { Verdict::Take })
