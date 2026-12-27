@@ -8,12 +8,16 @@
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
 //! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
 //!   one back when the next has come.
-//! - `asks`: asks for the camera. Every answer stays in the title, after the steps.
+//! - `asks`, `asks-9`: asks for the camera, once or so many times. Every answer stays in the title, after
+//!   the steps.
 //! - `itself`: the title is what the program got from the app.
-//! - `opens`: a press opens a page. `schedule-0` to `schedule-4`: a press opens a page that opens one more
+//! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `hangs`: a press keeps the engine's thread for good.
-//! - `visits-without-end`, `flips-without-end`, `a-fourth-picture`, `a-large-picture`: what no engine may do.
+//! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `flips`
+//!   its cursor and its title 20,000 times, and `long`: an address of 1 MB, a title of 4 KB, and a download
+//!   whose name is a way.
+//! - What no engine may do: `visits-unheard`, `a-fourth-picture`, `a-large-picture`.
 //!
 //! Under another name the program speaks by itself (`by_hand`).
 
@@ -40,7 +44,7 @@ mod linux {
     use std::sync::mpsc::sync_channel;
 
     use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
-    use kit_web::line::message::{Asks, Command, Life, ToApp, ToEngine, Want};
+    use kit_web::line::message::{Answer, Asks, Command, Life, ToApp, ToEngine, Want};
     use kit_web::line::{Picture, Pixels};
     use kit_web::serve::{Lender, Served, serve};
 
@@ -85,13 +89,13 @@ mod linux {
     }
 
     impl StandIn {
-        fn say(&self, message: ToApp) {
-            self.served.line.send(message, vec![]).ok();
+        fn say(&self, message: ToApp) -> bool {
+            self.served.say(message, vec![])
         }
 
         fn take(&mut self, message: ToEngine) {
             match message {
-                ToEngine::StillThere { mark } => self.say(ToApp::Here { mark }),
+                ToEngine::StillThere { mark } => _ = self.say(ToApp::Here { mark }),
                 ToEngine::NewPage { page, address, size, .. } => {
                     self.pages.insert(page, Page::new(String::new(), size, None));
                     self.load(page, address);
@@ -125,15 +129,21 @@ mod linux {
                     }
                 }
                 ToEngine::Answer { answer, .. } => {
-                    let words = serde_json::to_string(&answer).unwrap_or_default();
                     for page in self.pages.keys().copied().collect::<Vec<_>>() {
-                        if let Some(p) = self.pages.get_mut(&page).filter(|p| p.has("asks")) {
-                            p.answers = format!("{} {words}", p.answers);
-                            self.state(page, None, Life::Live, false);
+                        if self.pages[&page].times("asks") > 0 {
+                            self.answered(page, answer);
                         }
                     }
                 }
                 _ => {}
+            }
+        }
+
+        fn answered(&mut self, page: u32, answer: Answer) {
+            let words = serde_json::to_string(&answer).unwrap_or_default();
+            if let Some(p) = self.pages.get_mut(&page) {
+                p.answers = format!("{} {words}", p.answers);
+                self.state(page, None, Life::Live, false);
             }
         }
 
@@ -142,8 +152,8 @@ mod linux {
             p.words = address.trim_start_matches("stand-in:").split(',').map(String::from).collect();
             p.address = address.clone();
             let has = |word: &str| p.has(word);
-            let (dies, animates, asks, is_itself, visits, flips, fourth, large) =
-                (has("dies"), has("animates"), has("asks"), has("itself"), has("visits-without-end"), has("flips-without-end"), has("a-fourth-picture"), has("a-large-picture"));
+            let (dies, animates, is_itself, fourth, large) = (has("dies"), has("animates"), has("itself"), has("a-fourth-picture"), has("a-large-picture"));
+            let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
             self.state(page, None, Life::Live, true);
             if dies {
                 std::process::abort();
@@ -154,15 +164,32 @@ mod linux {
             if animates {
                 self.step(page);
             }
-            if asks {
+            for _ in 0..asks {
                 self.given += 1;
                 let asks = Asks::Permission { wants: vec![Want::Camera], origin: "https://asks.example".into(), top: "https://top.example".into() };
-                self.say(ToApp::Question { page, question: self.given, asks });
+                if !self.say(ToApp::Question { page, question: self.given, asks }) {
+                    self.answered(page, Answer::Refuse);
+                }
             }
-            // More than the app lets wait, and fewer than would wait on this side.
-            (0..if visits { 300 } else { 0 }).for_each(|_| self.say(ToApp::Visit { page, address: address.clone() }));
-            // These replace each other while they wait, so as many as this side can say.
-            (0..if flips { 200_000 } else { 0 }).for_each(|n| self.say(ToApp::Cursor { page, cursor: if n % 2 == 0 { Cursor::Text } else { Cursor::Default } }));
+            if visits {
+                (0..1000).for_each(|n| _ = self.say(ToApp::Visit { page, address: format!("stand-in:{n}") }));
+            }
+            if unheard {
+                (0..300).for_each(|_| _ = self.served.line.send(ToApp::Visit { page, address: address.clone() }, vec![]));
+            }
+            for n in 0..if flips { 20_000 } else { 0 } {
+                self.say(ToApp::Cursor { page, cursor: if n % 2 == 0 { Cursor::Text } else { Cursor::Default } });
+                self.state(page, Some(format!("{} {n}", std::process::id())), Life::Live, false);
+            }
+            if long {
+                let far = format!("https://bank.example@a.example:8080/{}", "x".repeat(1_000_000));
+                self.say(ToApp::Visit { page, address: far.clone() });
+                self.say(ToApp::Download { page, download: 1, address: far.clone(), name: "../../a\nb".into() });
+                if let Some(p) = self.pages.get_mut(&page) {
+                    p.address = far;
+                }
+                self.state(page, Some(format!("{} 0 {}", std::process::id(), "\u{e9}".repeat(2000))), Life::Live, false);
+            }
             if fourth {
                 (100..104).for_each(|n| self.picture(page, n, (4, 4)));
             }
@@ -189,7 +216,7 @@ mod linux {
         fn draw(&mut self, page: u32) {
             let Some(p) = self.pages.get_mut(&page) else { return };
             let size = p.size.pixels();
-            if let Some(number) = p.lender.lend(Layer::Main) {
+            if let Some(number) = p.lender.lend(Layer::Main, size) {
                 self.picture(page, number, size);
             }
         }
@@ -215,9 +242,9 @@ mod linux {
                     std::thread::park();
                 }
             }
-            let opens = p.has("opens");
+            let opens = p.times("opens");
             let schedule = p.words.iter().find_map(|w| w.strip_prefix("schedule-")?.parse::<usize>().ok());
-            if is_press && opens {
+            for _ in 0..if is_press { opens } else { 0 } {
                 self.offer(page, "stand-in:".into(), VecDeque::new(), Life::Live);
             }
             if let (true, Some(schedule)) = (is_press, schedule) {
@@ -240,8 +267,11 @@ mod linux {
             let page = self.offered;
             let size = self.pages.get(&opener).map_or(SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 }, |p| p.size);
             self.pages.insert(page, Page::new(address.clone(), size, Some(later)));
-            self.say(ToApp::Offered { page, opener, address, from_press: true });
-            self.state(page, None, life, false);
+            if self.say(ToApp::Offered { page, opener, address, from_press: true }) {
+                self.state(page, None, life, false);
+            } else {
+                self.pages.remove(&page);
+            }
             page
         }
 
@@ -312,6 +342,11 @@ mod linux {
 
         fn has(&self, word: &str) -> bool {
             self.words.iter().any(|w| w == word)
+        }
+
+        /// The number behind the word, 1 for the word alone.
+        fn times(&self, word: &str) -> u32 {
+            self.words.iter().find_map(|w| w.strip_prefix(word)).map_or(0, |n| n.strip_prefix('-').map_or(1, |n| n.parse().unwrap_or(0)))
         }
     }
 

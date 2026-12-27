@@ -65,6 +65,7 @@ impl<Out: Message, In: Message> Line<Out, In> {
         if files.is_empty() && out.waiting.back_mut().is_some_and(|(last, _)| last.merge(&message)) {
             return Ok(());
         }
+        out.waiting.retain(|(older, _)| !message.replaces(older));
         if out.waiting.len() == WAITING {
             return Err(self.close(&mut out, End::Broken("too many messages wait")));
         }

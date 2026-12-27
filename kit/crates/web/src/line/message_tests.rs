@@ -23,6 +23,7 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Resize { page: 1, size }, r#"{"is":"resize","page":1,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::PictureDone { page: 1, picture: 7 }, r#"{"is":"picture-done","page":1,"picture":7}"#),
         (ToEngine::Answer { question: 3, answer: Answer::Refuse }, r#"{"is":"answer","question":3,"answer":"refuse"}"#),
+        (ToEngine::Heard { page: 1, count: 2 }, r#"{"is":"heard","page":1,"count":2}"#),
         (ToEngine::StillThere { mark: 4 }, r#"{"is":"still-there","mark":4}"#),
         (ToEngine::End, r#"{"is":"end"}"#),
         input(Input::PointerMove { x: 1.5, y: -2.0, mods }, format!(r#"{{"pointer-move":{{"x":1.5,"y":-2.0,{MODS}}}}}"#)),
@@ -208,8 +209,15 @@ fn only_what_the_newer_one_replaces_is_merged() {
     assert!(!m.merge(&wheel(0.0, WheelPhase::Ended)), "nor its end");
     let key = ToEngine::Input { page: 1, input: Input::Key { key: Key::Enter, down: true, repeat: false, mods, native: 0, text: None } };
     assert!(!key.clone().merge(&key), "nor a key");
-    let mut m = ToApp::Visit { page: 1, address: "a".into() };
-    assert!(!m.merge(&ToApp::Visit { page: 1, address: "b".into() }), "nor a visit");
+    let mut m = ToEngine::Heard { page: 1, count: 2 };
+    assert!(m.merge(&ToEngine::Heard { page: 1, count: 3 }) && !m.merge(&ToEngine::Heard { page: 3, count: 1 }));
+    assert_eq!(m, ToEngine::Heard { page: 1, count: 5 });
+    // How something is now takes the place of how it was; what happened is never replaced.
+    let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
+    let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
+    assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
+    assert!(replaced.len() == 6 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
 }
 
 /// A small generator, so that a run that fails fails again (xorshift64*).

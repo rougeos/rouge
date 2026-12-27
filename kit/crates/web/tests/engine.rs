@@ -335,9 +335,14 @@ fn an_engine_that_does_not_answer_is_said_to_and_holds_nothing_up() {
     p.until("a key after that", |p| p.shown(|s| s.blue) >= 3);
     assert_eq!(p.shown(|s| s.blue), 3, "the wheel before the silence and the key after it, and nothing between");
     // The way out of one that never answers again: a reload ends it, and the next one starts when it is gone.
+    // Not a reload of a page that was closed.
     signal(pid, libc::SIGSTOP);
     p.wheel();
     p.stands(Standing::Silent, "again");
+    third.view.close();
+    third.view.reload();
+    p.hear();
+    assert!(p.state.standing == Standing::Silent && !is_gone(pid), "a closed page ends no engine");
     p.view.reload();
     p.until("a new engine", |p| p.state.standing == Standing::Live && !p.state.is_loading);
     assert!(p.pid() != pid && is_gone(pid));
@@ -382,7 +387,7 @@ fn what_no_engine_may_do_ends_it_and_not_the_app() {
         let engine = engine_named(name);
         open(&engine, "").stands(Standing::Stopped, name);
     }
-    for words in ["visits-without-end", "a-fourth-picture", "a-large-picture"] {
+    for words in ["visits-unheard", "a-fourth-picture", "a-large-picture"] {
         let engine = engine();
         let mut p = open(&engine, words);
         p.shown(|s| s.keeps = usize::MAX);
@@ -393,16 +398,78 @@ fn what_no_engine_may_do_ends_it_and_not_the_app() {
             std::thread::sleep(Duration::from_millis(5));
         }
         p.stands(Standing::Stopped, words);
-        assert!(p.heard.len() <= 256, "{words}");
+        assert!(p.heard.len() <= 70, "{words}");
         p.view.go("stand-in:");
         p.until("a page after that", |p| p.state.standing == Standing::Live && p.state.address == "stand-in:" && !p.state.is_loading);
         engine.quit();
     }
+}
+
+/// What a page may do as often as it likes. Its engine stops it before a limit that would end the line, so
+/// it gets no more than its own share, and the page beside it notices nothing.
+#[test]
+fn a_page_at_its_limits_takes_no_other_along() {
     let engine = engine();
-    let mut p = open(&engine, "flips-without-end");
+    let mut other = open(&engine, "other");
+    let pid = other.loaded();
+    let mut steps = 0;
+    // The engine has one thread, so when the other page took its step, the page is through with its doings.
+    let mut lives_on = |what: &str| {
+        steps += 1;
+        other.wheel();
+        other.until(what, |o| o.shown(|s| s.blue) == steps);
+        assert!(other.state.standing == Standing::Live && other.pid() == pid, "{what}");
+    };
+    let count = |p: &Page, is: fn(&Event) -> bool| p.heard.iter().filter(|e| is(e)).count();
+
+    let mut p = open(&engine, "asks-9");
+    lives_on("nine questions");
+    p.until("the ninth is refused unasked", |p| p.state.title.ends_with(r#" 0 "refuse""#));
+    assert_eq!(count(&p, |e| matches!(e, Event::Question { .. })), 8);
+    let first = p.heard.iter().find_map(|e| if let Event::Question { question, .. } = e { Some(*question) } else { None }).unwrap();
+    p.view.answer(first, Answer::Allow);
+    p.until("the first is answered", |p| p.state.title.contains("allow"));
+
+    let mut p = open(&engine, "opens-9");
+    p.loaded();
+    for presses in 1..=2 {
+        p.press();
+        lives_on("nine windows");
+        p.until("the press", |p| p.shown(|s| s.blue) == presses);
+        p.hear();
+        assert_eq!(p.offers().len(), 8 * presses as usize);
+        p.offers().iter().for_each(|o| engine.refuse(*o));
+    }
+
+    let mut p = open(&engine, "visits");
+    lives_on("a thousand visits");
+    p.until("the newest visit", |p| p.heard.iter().any(|e| matches!(e, Event::Visit { address } if address == "stand-in:999")));
+    assert_eq!(count(&p, |e| matches!(e, Event::Visit { .. })), 33, "what was on its way, and the newest");
+
+    let mut p = open(&engine, "flips");
+    lives_on("a cursor and a title that flip");
+    p.until("the last title", |p| p.state.title.ends_with(" 19999"));
+
+    let mut p = open(&engine, "long");
+    lives_on("what is long");
+    p.until("a title cut", |p| p.state.title.ends_with('\u{e9}'));
+    assert!((1000..=1024).contains(&p.state.title.len()));
+    let own = "https://a.example:8080/";
+    assert_eq!(p.state.address, own, "whose it is, and not a part of it");
+    assert!(p.heard.contains(&Event::Visit { address: own.into() }));
+    assert!(p.heard.contains(&Event::Download { download: 1, address: own.into(), name: ".._.._a_b".into() }));
+
+    // A person who types on while a page holds the engine's thread. The app says that the engine is silent,
+    // and does not lose it.
+    let mut p = open(&engine, "hangs");
     p.loaded();
     p.press();
-    p.until("a page that flips its cursor goes on", |p| p.shown(|s| s.blue) == 1);
+    for _ in 0..2500 {
+        p.wheel();
+        p.key(Key::Enter);
+    }
+    p.stands(Standing::Silent, "held");
+    other.stands(Standing::Silent, "held too, and there");
     engine.quit();
 }
 

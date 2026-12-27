@@ -11,6 +11,8 @@
 //!   exactly as many as it says it does.
 //! - Every text, number and list in it has a limit, checked as it is read ([`message::read`]).
 //! - At most [`WAITING`] messages wait to be sent. The one after that ends the line.
+//! - **No page gets so far by itself.** The engine's side stops each page earlier (`serve::Served::say`),
+//!   or one page would take all the others along.
 //! - What was not asked for is not taken: a page nobody opened, an answer to no question, a picture
 //!   more than the framework has given back room for ([`Ledger`]).
 //! - What a side does not know it ignores: a message by its name, a field by its name. A new *value*
@@ -25,7 +27,7 @@ mod picture;
 
 #[cfg(target_os = "linux")]
 pub use channel::{Line, pair};
-pub use ledger::{LENT, Ledger, Verdict};
+pub use ledger::{LENT, Ledger, PAGES, Verdict};
 #[cfg(target_os = "linux")]
 pub use picture::Opened;
 pub use picture::{Picture, Pixels, Plane};
@@ -35,7 +37,7 @@ pub use picture::{Picture, Pixels, Plane};
 pub const NUMBER: u32 = 1;
 pub const MESSAGE_BYTES: usize = 64 * 1024;
 pub const HANDLES: usize = 4;
-pub const WAITING: usize = 256;
+pub const WAITING: usize = 4096;
 
 /// Why a line ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,26 +1,52 @@
 //! The engine's side, as far as it is the same for every engine: its end of the line, what has come
-//! and is not done yet, and the count of the pictures it has lent.
+//! and is not done yet, what each page has open, and the count of the pictures it has lent.
 //!
 //! One thread reads, whatever the engine's own thread is busy with. So the program ends when its app
 //! is gone, also while a page keeps the engine's thread for itself.
+//!
+//! **No page gets to a limit that ends the line**, or it would take every other page along. So an engine
+//! says all it says through [`Served::say`], which makes it fit and stops each page by itself.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, sleep};
 
 use kit_core::surface::Layer;
 
-use crate::engine::GRACE;
-use crate::line::message::{Message, ToApp, ToEngine};
-use crate::line::{LENT, Line, NUMBER, WAITING};
+use crate::engine::{GRACE, POPUP};
+use crate::line::message::{ADDRESS, Message, ToApp, ToEngine, WORDS, lets_go};
+use crate::line::{LENT, Line, NUMBER, PAGES, WAITING};
+
+/// What a page may have open at once, of questions and of offers. The app takes twice as many.
+pub const OPEN: usize = 8;
+/// How many events of a page may be on their way before the app has heard them. It takes twice as many.
+pub const UNHEARD: usize = 32;
 
 /// The engine's end of the line.
 pub struct Served {
+    /// Past every limit of a page's: for an engine that is to break one (the stand-in).
     pub line: Line<ToApp, ToEngine>,
     heard: Mutex<VecDeque<ToEngine>>,
+    pages: Mutex<Pages>,
+}
+
+#[derive(Default)]
+struct Pages {
+    known: HashMap<u32, Unheard>,
+    /// Open questions, and the page that asks.
+    questions: HashMap<u64, u32>,
+    /// Pages on offer, and the page that opened them.
+    offers: HashMap<u32, u32>,
+}
+
+#[derive(Default)]
+struct Unheard {
+    count: usize,
+    /// The newest visit and the newest failure since the app fell behind.
+    later: Vec<ToApp>,
 }
 
 /// Takes the line from standard input, exchanges hellos, and reads from then on. Gives back the folder
@@ -37,7 +63,7 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
         }
         OwnedFd::from_raw_fd(copy)
     };
-    let served = Arc::new(Served { line: Line::new(socket)?, heard: Mutex::default() });
+    let served = Arc::new(Served::new(Line::new(socket)?));
     served.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).ok();
     // The app says its own before anything else, and before this program was started.
     let Ok((ToEngine::Hello { number: NUMBER, folder, .. }, _)) = served.line.next(&mut Vec::new()) else {
@@ -56,10 +82,28 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
     Ok((served, folder))
 }
 
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Served {
+    fn new(line: Line<ToApp, ToEngine>) -> Served {
+        Served { line, heard: Mutex::default(), pages: Mutex::default() }
+    }
+
     /// What has come since the last call.
     pub fn hear(&self) -> VecDeque<ToEngine> {
-        std::mem::take(&mut self.heard.lock().unwrap_or_else(PoisonError::into_inner))
+        let mut heard = std::mem::take(&mut *lock(&self.heard));
+        let mut pages = lock(&self.pages);
+        heard.retain(|message| pages.hear(message, &self.line));
+        heard
+    }
+
+    /// Says it for a page, as far as the page may. False when it was not said: the engine then does what it
+    /// does when the app refuses. No window opens, no download begins, and the answer to the question is no.
+    pub fn say(&self, message: ToApp, files: Vec<OwnedFd>) -> bool {
+        let Some(message) = fit(message) else { return false };
+        lock(&self.pages).say(message, files, &self.line)
     }
 
     fn read(&self, wake: &impl Fn()) {
@@ -75,8 +119,14 @@ impl Served {
 
     /// Whether there was room for it.
     fn keep(&self, message: ToEngine) -> bool {
-        let mut heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut heard = lock(&self.heard);
         if heard.back_mut().is_some_and(|last| last.merge(&message)) {
+            return true;
+        }
+        heard.retain(|older| !message.replaces(older));
+        // A person goes on while a page holds the engine's thread. What they do so far ahead is lost, and
+        // the line is not ended for it.
+        if heard.len() >= WAITING / 2 && matches!(&message, ToEngine::Input { input, .. } if !lets_go(input)) {
             return true;
         }
         let has_room = heard.len() < WAITING || message == ToEngine::End;
@@ -85,6 +135,116 @@ impl Served {
         }
         has_room
     }
+}
+
+impl Pages {
+    fn say(&mut self, message: ToApp, files: Vec<OwnedFd>, line: &Line<ToApp, ToEngine>) -> bool {
+        let Some(page) = message.page() else { return line.send(message, files).is_ok() };
+        let open = self.known.len();
+        // After its last word nothing more is said of a page.
+        let Some(known) = self.known.get_mut(&page) else { return false };
+        if let ToApp::Closed { .. } = message {
+            known.later.drain(..).for_each(|m| _ = line.send(m, vec![]));
+            self.known.remove(&page);
+            self.questions.retain(|_, p| *p != page);
+        } else if message.is_event() {
+            if known.count >= UNHEARD {
+                // Where it is now, and why it is not elsewhere, is worth telling later.
+                let is_kept = matches!(message, ToApp::Visit { .. } | ToApp::LoadFailed { .. });
+                if is_kept {
+                    known.later.retain(|m| std::mem::discriminant(m) != std::mem::discriminant(&message));
+                    known.later.push(message);
+                }
+                return is_kept;
+            }
+            match message {
+                ToApp::Question { question, .. } => {
+                    if self.questions.values().filter(|p| **p == page).count() >= OPEN {
+                        return false;
+                    }
+                    self.questions.insert(question, page);
+                }
+                ToApp::Offered { page: new, .. } => {
+                    if open >= PAGES || self.offers.values().filter(|p| **p == page).count() >= OPEN {
+                        return false;
+                    }
+                    self.offers.insert(new, page);
+                }
+                _ => {}
+            }
+            known.count += 1;
+            if let ToApp::Offered { page: new, .. } = message {
+                self.known.insert(new, Unheard::default());
+            }
+        }
+        line.send(message, files).is_ok()
+    }
+
+    /// Whether the engine has something to do for it.
+    fn hear(&mut self, message: &ToEngine, line: &Line<ToApp, ToEngine>) -> bool {
+        match message {
+            ToEngine::NewPage { page, .. } => _ = self.known.insert(*page, Unheard::default()),
+            ToEngine::Adopt { page, .. } | ToEngine::Close { page } => _ = self.offers.remove(page),
+            ToEngine::Answer { question, .. } => _ = self.questions.remove(question),
+            ToEngine::Heard { page, count } => {
+                if let Some(known) = self.known.get_mut(page) {
+                    known.count = known.count.saturating_sub(*count as usize) + known.later.len();
+                    known.later.drain(..).for_each(|m| _ = line.send(m, vec![]));
+                }
+                return false;
+            }
+            _ => {}
+        }
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A page may write more than the line carries
+
+/// What the line takes of it. `None` when nothing is left that is true: a part of who asks would be
+/// somebody else.
+fn fit(mut message: ToApp) -> Option<ToApp> {
+    match &mut message {
+        ToApp::State { address, title: words, .. } | ToApp::LoadFailed { address, reason: words, .. } => {
+            shorten(address);
+            cut(words, WORDS);
+        }
+        ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => shorten(address),
+        ToApp::Download { address, name, .. } => {
+            shorten(address);
+            *name = name.replace(|c: char| c == '/' || c.is_control(), "_");
+            cut(name, WORDS);
+            if matches!(name.as_str(), "" | "." | "..") {
+                *name = "_".into();
+            }
+        }
+        _ => {}
+    }
+    message.check().is_ok().then_some(message)
+}
+
+fn cut(text: &mut String, most: usize) {
+    text.truncate(text.floor_char_boundary(most));
+}
+
+/// An address that is too long is told as far as it says whose it is: `https://a.example/`, or `data:`. A
+/// part of it would look like one too, and lead elsewhere.
+pub fn shorten(address: &mut String) {
+    // As it is written on the line.
+    let bytes: usize = address.bytes().map(|b| if matches!(b, b'"' | b'\\') { 2 } else if b < 32 { 6 } else { 1 }).sum();
+    if bytes <= ADDRESS {
+        return;
+    }
+    let (scheme, rest) = address.split_once(':').filter(|(scheme, _)| scheme.len() <= 32).unwrap_or_default();
+    let host = rest.strip_prefix("//").and_then(|r| r.split(['/', '\\', '?', '#']).next());
+    // Without the name and password that may stand before it, as those can look like a host.
+    let host = host.and_then(|h| h.rsplit('@').next()).filter(|h| !h.is_empty() && h.len() <= WORDS);
+    *address = match host {
+        Some(host) => format!("{scheme}://{host}/"),
+        None if scheme.is_empty() => String::new(),
+        None => format!("{scheme}:"),
+    };
 }
 
 /// The pictures of one page that are the app's now. An engine asks before each picture, so it never
@@ -99,8 +259,12 @@ pub struct Lender {
 
 impl Lender {
     /// The number for a picture that is about to be sent. `None` while the app has as many of this
-    /// layer as it takes: then [`Lender::done`] says when to draw again.
-    pub fn lend(&mut self, layer: Layer) -> Option<u64> {
+    /// layer as it takes: then [`Lender::done`] says when to draw again. `None` also for a list of the
+    /// page's that is larger than the app takes, which is then not shown.
+    pub fn lend(&mut self, layer: Layer, (width, height): (u32, u32)) -> Option<u64> {
+        if layer == Layer::Popup && width.max(height) > POPUP {
+            return None;
+        }
         if self.lent.iter().filter(|(l, _)| *l == layer).count() >= LENT {
             if !self.behind.contains(&layer) {
                 self.behind.push(layer);
@@ -120,3 +284,7 @@ impl Lender {
         Some(self.behind.remove(behind))
     }
 }
+
+#[cfg(test)]
+#[path = "serve_tests.rs"]
+mod tests;

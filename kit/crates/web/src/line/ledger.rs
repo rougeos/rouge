@@ -14,12 +14,12 @@ use kit_core::surface::Layer;
 use super::message::ToApp;
 use super::{End, NUMBER};
 
-/// The most pages at once.
-pub const PAGES: usize = 1024;
-/// The most offers at once that nobody has answered.
-pub const OFFERS: usize = 32;
-/// The most questions at once that nobody has answered.
-pub const QUESTIONS: usize = 64;
+/// The most pages at once that either side opens. As both may be opening some, twice as many end the line.
+pub const PAGES: usize = 512;
+/// The most offers of one page at once that nobody has answered.
+pub const OFFERS: usize = 16;
+/// The most questions of one page at once that nobody has answered.
+pub const QUESTIONS: usize = 16;
 /// The most pictures of one page's layer that are ours at once: the one shown, the one that will be
 /// shown next, and one that the graphics card is still reading.
 pub const LENT: usize = 3;
@@ -34,7 +34,8 @@ pub enum Verdict {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    Offered,
+    /// By the page with this number.
+    Offered(u32),
     Open,
     Closing,
 }
@@ -80,21 +81,12 @@ impl Ledger {
         if !self.greeted {
             return Err(End::Broken("a message before the hello"));
         }
-        let page = match message {
-            ToApp::Hello { .. } | ToApp::Unknown => return Ok(Verdict::Leave),
-            ToApp::Here { mark } => {
-                return if self.mark.take() == Some(*mark) { Ok(Verdict::Take) } else { Err(End::Broken("an answer to no question")) };
-            }
-            ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } => *page,
-            ToApp::Cursor { page, .. } | ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } => *page,
-            ToApp::Question { page, .. } | ToApp::Visit { page, .. } => *page,
-            ToApp::Download { page, .. } | ToApp::Closed { page } => *page,
-            // An offer is its opener's doing.
-            ToApp::Offered { opener, .. } => *opener,
-            ToApp::Picture(p) => p.page,
-        };
+        if let ToApp::Here { mark } = message {
+            return if self.mark.take() == Some(*mark) { Ok(Verdict::Take) } else { Err(End::Broken("an answer to no question")) };
+        }
+        let Some(page) = message.page() else { return Ok(Verdict::Leave) };
         let Some(known) = self.pages.get_mut(&page) else { return Err(End::Broken("a page that is not open")) };
-        if known.stage == Stage::Offered && !matches!(message, ToApp::State { .. }) {
+        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. }) {
             return Err(End::Broken("more than its state of a page that nobody has taken"));
         }
         let leaving = known.stage == Stage::Closing;
@@ -110,11 +102,11 @@ impl Ledger {
                 if new % 2 != 0 || *new <= self.offered {
                     return Err(End::Broken("an offer under a number that is not its own"));
                 }
-                if self.pages.len() >= PAGES || self.pages.values().filter(|p| p.stage == Stage::Offered).count() >= OFFERS {
+                if self.pages.len() >= 2 * PAGES || self.pages.values().filter(|p| p.stage == Stage::Offered(page)).count() >= OFFERS {
                     return Err(End::Broken("too many offers"));
                 }
                 self.offered = *new;
-                self.pages.insert(*new, Page::new(Stage::Offered));
+                self.pages.insert(*new, Page::new(Stage::Offered(page)));
                 return Ok(Verdict::Take);
             }
             ToApp::Download { download, .. } => {
@@ -124,7 +116,7 @@ impl Ledger {
             ToApp::Visit { .. } => return Ok(Verdict::Take),
             ToApp::Question { question, .. } => {
                 rising(&mut self.question, *question)?;
-                if self.questions.len() >= QUESTIONS {
+                if self.questions.values().filter(|p| **p == page).count() >= QUESTIONS {
                     return Err(End::Broken("too many questions"));
                 }
                 if !leaving {
@@ -159,7 +151,7 @@ impl Ledger {
     /// Takes an offered page. False when it is not on offer (any more): an offer is answered once.
     pub fn adopt(&mut self, page: u32) -> bool {
         match self.pages.get_mut(&page) {
-            Some(p) if p.stage == Stage::Offered => {
+            Some(p) if matches!(p.stage, Stage::Offered(_)) => {
                 p.stage = Stage::Open;
                 true
             }

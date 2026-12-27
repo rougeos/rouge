@@ -144,7 +144,9 @@ fn an_answer_belongs_to_a_question() {
     for n in 1..=QUESTIONS as u64 {
         assert_eq!(l.take(&question(page, n)), Ok(Take));
     }
-    assert!(l.take(&question(page, QUESTIONS as u64 + 1)).is_err(), "too many");
+    let other = l.open().unwrap();
+    assert_eq!(l.take(&question(other, 100)), Ok(Take), "each page has its own");
+    assert!(l.take(&question(page, 101)).is_err(), "too many");
     // The other way round: the framework asks.
     let mut l = greeted();
     assert!(l.take(&ToApp::Here { mark: 1 }).is_err(), "nobody asked");
@@ -163,12 +165,19 @@ fn there_is_an_end_to_pages_and_offers() {
     for n in 1..=OFFERS as u32 {
         assert_eq!(l.take(&offer(a, n * 2)), Ok(Take));
     }
+    let b = l.open().unwrap();
+    assert_eq!(l.take(&offer(b, 998)), Ok(Take), "each page has its own");
     assert!(l.take(&offer(a, 1000)).is_err());
     let mut l = greeted();
     for _ in 0..PAGES {
         assert!(l.open().is_some());
     }
     assert_eq!(l.open(), None);
+    // Those that pages opened at the same time still come, a few of each.
+    for n in 0..PAGES as u32 {
+        assert_eq!(l.take(&offer(n * 2 + 1, n * 2 + 2)), Ok(Take));
+    }
+    assert!(l.take(&offer(1, 5000)).is_err());
 }
 
 /// Messages of every kind with any numbers, and the framework's own calls between them. After a
@@ -207,7 +216,7 @@ fn no_order_of_messages_goes_past_a_limit() {
                 _ => ToApp::Unknown,
             };
             let verdict = l.take(&m);
-            assert!(l.pages.len() <= PAGES && l.questions.len() <= QUESTIONS);
+            assert!(l.pages.keys().all(|page| l.questions.values().filter(|p| *p == page).count() <= QUESTIONS));
             assert!(l.questions.values().all(|p| l.pages.contains_key(p)), "a question of a page that is gone");
             for p in l.pages.values() {
                 assert!([Layer::Main, Layer::Popup].iter().all(|on| p.lent.iter().filter(|(l, _)| l == on).count() <= LENT));

@@ -22,9 +22,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
 use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, Lent, SurfaceClient, SurfaceHost, SurfaceSize, UiTask};
-use kit_web::line::message::{ADDRESS, Command as Do, Life, ToApp, ToEngine, WORDS};
+use kit_web::line::message::{Command as Do, Life, ToApp, ToEngine};
 use kit_web::line::{self, HANDLES, Pixels, Plane};
-use kit_web::serve::{Lender, Served, serve};
+use kit_web::serve::{Lender, Served, serve, shorten};
 use kit_web::{EngineConfig, Events, ViewOptions, WebEvent, WebView};
 
 use crate::view::{CefView, VIEWS};
@@ -115,7 +115,7 @@ fn wake() {
 
 fn say(message: ToApp) {
     if let Some(served) = SERVED.get() {
-        served.line.send(message, vec![]).ok();
+        served.say(message, vec![]);
     }
 }
 
@@ -162,7 +162,7 @@ fn take(message: ToEngine) {
             }
         }
         // It asks no questions and offers no pages yet.
-        ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Unknown => {}
+        ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
 }
 
@@ -207,12 +207,17 @@ fn events(page: u32, asked: String) -> Events {
         title: String,
         loading: [bool; 3],
     }
-    let now = Mutex::new(Now { life: Life::Live, address: cut(asked, ADDRESS), title: String::new(), loading: [true, false, false] });
+    // Up to 2 MB, and it is said again with each change of the page.
+    let short = |mut address: String| {
+        shorten(&mut address);
+        address
+    };
+    let now = Mutex::new(Now { life: Life::Live, address: short(asked), title: String::new(), loading: [true, false, false] });
     Arc::new(move |event| {
         let mut n = now.lock().unwrap();
         match event {
-            WebEvent::Url(url) => n.address = cut(url, ADDRESS),
-            WebEvent::Title(title) => n.title = cut(title, WORDS),
+            WebEvent::Url(url) => n.address = short(url),
+            WebEvent::Title(title) => n.title = title,
             WebEvent::Loading { loading, can_back, can_forward } => {
                 n.loading = [loading, can_back, can_forward];
                 if loading {
@@ -220,7 +225,7 @@ fn events(page: u32, asked: String) -> Events {
                 }
             }
             WebEvent::Crashed => n.life = Life::Crashed,
-            WebEvent::LoadError { url, message } => return say(ToApp::LoadFailed { page, address: cut(url, ADDRESS), reason: cut(message, WORDS) }),
+            WebEvent::LoadError { url, message } => return say(ToApp::LoadFailed { page, address: url, reason: message }),
             WebEvent::Closed => return closed(page),
             // The app counts the pictures itself.
             WebEvent::FirstFrame { .. } => return,
@@ -228,12 +233,6 @@ fn events(page: u32, asked: String) -> Events {
         let [loading, can_back, can_forward] = n.loading;
         say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward });
     })
-}
-
-/// A page may write what the line does not carry. The beginning of an address says whose it is.
-fn cut(mut text: String, most: usize) -> String {
-    text.truncate(text.floor_char_boundary(most));
-    text
 }
 
 /// A view's surface: the app's, over the line.
@@ -286,7 +285,7 @@ impl Sent {
 
 impl SurfaceHost for Sent {
     fn present(&self, layer: Layer, frame: Picture<'_>, _lent: Option<Lent>) {
-        let (Some(served), Some(picture)) = (SERVED.get(), self.lender.lock().unwrap().lend(layer)) else { return };
+        let (Some(served), Some(picture)) = (SERVED.get(), self.lender.lock().unwrap().lend(layer, (frame.width, frame.height))) else { return };
         let (pixels, files) = match frame.handle {
             FrameHandle::Bgra { data, stride } => (Pixels::Memory { stride }, self.in_memory(data, picture).map(|f| vec![f])),
             FrameHandle::Dmabuf { fourcc, modifier, planes } => {
@@ -299,7 +298,7 @@ impl SurfaceHost for Sent {
             FrameHandle::IoSurface(_) => return,
         };
         let message = ToApp::Picture(line::Picture { page: self.page, layer, picture, width: frame.width, height: frame.height, pixels });
-        if files.is_ok_and(|files| served.line.send(message, files).is_ok()) {
+        if files.is_ok_and(|files| served.say(message, files)) {
             return;
         }
         // It is not on its way, so nobody will give it back.

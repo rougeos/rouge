@@ -7,7 +7,7 @@ use super::super::message::tests::Chance;
 use super::super::message::{Command, ToApp, ToEngine};
 use super::super::{Picture, Pixels};
 use super::*;
-use kit_core::surface::{Input, Layer, Mods};
+use kit_core::surface::{Cursor, Input, Layer, Mods};
 
 type AppSide = Line<ToEngine, ToApp>;
 type EngineSide = Line<ToApp, ToEngine>;
@@ -139,7 +139,7 @@ fn a_side_that_does_not_read_holds_nobody_up() {
 }
 
 #[test]
-fn the_message_after_256_that_wait_ends_the_line() {
+fn the_message_after_the_most_that_wait_ends_the_line() {
     let (app, _engine) = joined();
     let close = |page: u32| app.send(ToEngine::Close { page }, vec![]);
     let mut sent = 0;
@@ -154,6 +154,24 @@ fn the_message_after_256_that_wait_ends_the_line() {
     assert_eq!(close(0), Err(End::Broken("too many messages wait")));
     assert_eq!(close(0), Err(End::Broken("too many messages wait")), "and it stays ended");
     assert_eq!(next(&app).err(), Some(End::Broken("too many messages wait")));
+}
+
+#[test]
+fn how_a_page_is_now_waits_once() {
+    let (app, engine) = joined();
+    let cursor = |n: u32| ToApp::Cursor { page: 1, cursor: if n.is_multiple_of(2) { Cursor::Text } else { Cursor::Pointer } };
+    let caret = |n: u32| ToApp::Caret { page: 1, place: Some([n as f32, 0.0, 0.0, 1.0]) };
+    let visit = || ToApp::Visit { page: 1, address: "between".into() };
+    // Neither is the last that waits when the other comes.
+    for n in 0..20_000 {
+        engine.send(cursor(n), vec![]).unwrap();
+        engine.send(caret(n), vec![]).unwrap();
+    }
+    engine.send(visit(), vec![]).unwrap();
+    engine.send(cursor(20_000), vec![]).unwrap();
+    let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, _)| m.clone()).collect();
+    assert_eq!(waiting, [caret(19_999), visit(), cursor(20_000)]);
+    drop(app);
 }
 
 #[test]

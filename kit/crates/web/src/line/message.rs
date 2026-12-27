@@ -49,6 +49,8 @@ pub enum ToEngine {
     /// The picture is the engine's again.
     PictureDone { page: u32, picture: u64 },
     Answer { question: u64, answer: Answer },
+    /// The app has heard so many more of the page's events ([`ToApp::is_event`]).
+    Heard { page: u32, count: u32 },
     /// Answered with `here` by the thread that does the engine's work, not by the one that reads.
     StillThere { mark: u64 },
     /// The program is to end by itself.
@@ -109,6 +111,30 @@ pub enum ToApp {
     Unknown,
 }
 
+impl ToApp {
+    /// The page whose doing it is: an offer is its opener's.
+    pub fn page(&self) -> Option<u32> {
+        match self {
+            ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => Some(*page),
+            ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => Some(*page),
+            ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
+            ToApp::Offered { opener, .. } => Some(*opener),
+            ToApp::Picture(p) => Some(p.page),
+            ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Unknown => None,
+        }
+    }
+
+    /// Something that happened: the app hears each one, in order, when it gets to it.
+    pub fn is_event(&self) -> bool {
+        matches!(self, ToApp::LoadFailed { .. } | ToApp::Question { .. } | ToApp::Offered { .. } | ToApp::Visit { .. } | ToApp::Download { .. })
+    }
+}
+
+/// Whether the page would think a button or a key held for good, or the pointer still there, were it not told.
+pub fn lets_go(input: &Input) -> bool {
+    matches!(input, Input::PointerLeave | Input::Focus { .. } | Input::Button { down: false, .. } | Input::Key { down: false, .. })
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(test, derive(Debug))]
 #[serde(rename_all = "kebab-case")]
@@ -151,7 +177,11 @@ pub trait Message: Serialize + DeserializeOwned {
     fn handles(&self) -> Option<usize>;
     /// Takes `newer` into itself, where only the newer one counts or both add up. Asked only of the
     /// last message that waits, so nothing changes its place.
-    fn merge(&mut self, newer: &Self) -> bool;
+    fn merge(&mut self, _newer: &Self) -> bool {
+        false
+    }
+    /// Whether `older` need not be said any more once this one is, whatever is said between them.
+    fn replaces(&self, older: &Self) -> bool;
 }
 
 /// A message as it goes out, with `handles` descriptors. One that this side could not take itself is
@@ -245,8 +275,8 @@ impl Message for ToEngine {
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
             ToEngine::Input { input: i, .. } => input(i),
-            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } | ToEngine::Answer { .. } => Ok(()),
-            ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
+            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } => Ok(()),
+            ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
     }
 
@@ -256,7 +286,10 @@ impl Message for ToEngine {
 
     fn merge(&mut self, newer: &Self) -> bool {
         match (&mut *self, newer) {
-            (ToEngine::Resize { page: a, .. }, ToEngine::Resize { page: b, .. }) if a == b => {}
+            (ToEngine::Heard { page: a, count }, ToEngine::Heard { page: b, count: more }) if a == b => {
+                *count = count.saturating_add(*more);
+                return true;
+            }
             (ToEngine::Input { page: a, input: Input::PointerMove { .. } }, ToEngine::Input { page: b, input: Input::PointerMove { .. } }) if a == b => {}
             (ToEngine::Input { page: a, input: Input::Wheel { dx, dy, phase: p, precise, mods, .. } }, ToEngine::Input { page: b, input: new }) if a == b => {
                 let Input::Wheel { x, y, dx: more_x, dy: more_y, phase, precise: new_precise, mods: new_mods } = new else { return false };
@@ -271,6 +304,10 @@ impl Message for ToEngine {
         }
         *self = newer.clone();
         true
+    }
+
+    fn replaces(&self, older: &Self) -> bool {
+        matches!((self, older), (ToEngine::Resize { page: a, .. }, ToEngine::Resize { page: b, .. }) if a == b)
     }
 }
 
@@ -298,18 +335,15 @@ impl Message for ToApp {
         }
     }
 
-    fn merge(&mut self, newer: &Self) -> bool {
-        let same = match (&*self, newer) {
+    fn replaces(&self, older: &Self) -> bool {
+        match (self, older) {
             (ToApp::State { page: a, .. }, ToApp::State { page: b, .. }) => a == b,
             (ToApp::Popup { page: a, .. }, ToApp::Popup { page: b, .. }) => a == b,
             (ToApp::Cursor { page: a, .. }, ToApp::Cursor { page: b, .. }) => a == b,
             (ToApp::Caret { page: a, .. }, ToApp::Caret { page: b, .. }) => a == b,
+            (ToApp::FocusLeaves { page: a, .. }, ToApp::FocusLeaves { page: b, .. }) => a == b,
             _ => false,
-        };
-        if same {
-            *self = newer.clone();
         }
-        same
     }
 }
 

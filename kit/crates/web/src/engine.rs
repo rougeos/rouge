@@ -28,8 +28,8 @@ use std::time::{Duration, Instant};
 use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
 
 use crate::ViewOptions;
-use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, ToApp, ToEngine};
-use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, WAITING, pair};
+use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, ToApp, ToEngine, lets_go};
+use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Verdict, pair};
 
 /// How long the engine may take to answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -56,7 +56,9 @@ const UNSEEN: SurfaceSize = SurfaceSize { width: 800.0, height: 600.0, scale: 1.
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
 /// The longest side of a page's own list, which may be larger than its view.
-const POPUP: u32 = 4096;
+pub const POPUP: u32 = 4096;
+/// The most events of a page that wait to be heard: twice what an engine lets a page say (`serve::UNHEARD`).
+const UNHEARD: u32 = 64;
 
 /// Told when a view has something to say; [`View::hear`] then gives all of it. Any thread; must not block.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -174,6 +176,8 @@ struct Slot {
     opened: Instant,
     has_picture: bool,
     heard: VecDeque<Event>,
+    /// How many of those the engine counts.
+    unheard: u32,
     is_woken: bool,
 }
 
@@ -268,8 +272,13 @@ impl View {
     /// What the page did since the last call.
     pub fn hear(&self) -> VecDeque<Event> {
         let mut s = self.shared.lock();
-        let Some(slot) = s.views.get_mut(&self.id) else { return VecDeque::new() };
+        let State { views, run, .. } = &mut *s;
+        let Some(slot) = views.get_mut(&self.id) else { return VecDeque::new() };
         slot.is_woken = false;
+        let count = replace(&mut slot.unheard, 0);
+        if let (Some(run), Some(page), true) = (run, slot.page, count > 0) {
+            run.line.send(ToEngine::Heard { page, count }, vec![]).ok();
+        }
         std::mem::take(&mut slot.heard)
     }
 
@@ -305,6 +314,10 @@ impl View {
     /// way out: that one is ended, with every page in it, and this page opens in a new one.
     pub fn reload(&self) {
         self.shared.with(|s, after| {
+            // One that was closed ends no engine under the others.
+            if !s.views.contains_key(&self.id) {
+                return;
+            }
             if s.run.as_ref().is_some_and(|r| r.is_silent) {
                 self.shared.stop(s, End::Closed, after);
             }
@@ -412,10 +425,8 @@ impl SurfaceClient for Client {
                 slot.has_focus = on;
             }
             let (Some(run), Some(page)) = (&s.run, slot.page) else { return };
-            // Not kept for later while the engine does not answer. What lets go is said all the same,
-            // or the page would think a button held for good.
-            let lets_go = matches!(input, Input::PointerLeave | Input::Focus { .. } | Input::Button { down: false, .. } | Input::Key { down: false, .. });
-            if !run.is_silent || lets_go {
+            // Not kept for later while the engine does not answer, or has not begun.
+            if (run.has_greeted && !run.is_silent) || lets_go(&input) {
                 self.shared.say(s, ToEngine::Input { page, input });
             }
         });
@@ -467,6 +478,7 @@ impl Slot {
             opened: Instant::now(),
             has_picture: false,
             heard: VecDeque::new(),
+            unheard: 0,
             is_woken: false,
         }
     }
@@ -778,26 +790,19 @@ impl State {
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
         }
-        let page = match &message {
-            ToApp::Hello { .. } | ToApp::Here { .. } => {
-                run.has_greeted = true;
-                run.asked = None;
-                let asks_again = replace(&mut run.asks_again, false);
-                if replace(&mut run.is_silent, false) {
-                    self.each_page(number, |slot| if slot.state.standing == Standing::Silent { slot.stand(Standing::Live, after) });
-                }
-                if asks_again {
-                    shared.ask(self);
-                }
-                return Ok(None);
+        if matches!(message, ToApp::Hello { .. } | ToApp::Here { .. }) {
+            run.has_greeted = true;
+            run.asked = None;
+            let asks_again = replace(&mut run.asks_again, false);
+            if replace(&mut run.is_silent, false) {
+                self.each_page(number, |slot| if slot.state.standing == Standing::Silent { slot.stand(Standing::Live, after) });
             }
-            ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => *page,
-            ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => *page,
-            ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => *page,
-            ToApp::Offered { opener, .. } => *opener,
-            ToApp::Picture(p) => p.page,
-            ToApp::Unknown => return Ok(None),
-        };
+            if asks_again {
+                shared.ask(self);
+            }
+            return Ok(None);
+        }
+        let Some(page) = message.page() else { return Ok(None) };
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
@@ -827,6 +832,7 @@ impl State {
             ToApp::Question { question, asks: Asks::Unknown, .. } => {
                 if run.ledger.answer(question) {
                     run.line.send(ToEngine::Answer { question, answer: Answer::Refuse }, vec![]).ok();
+                    run.line.send(ToEngine::Heard { page, count: 1 }, vec![]).ok();
                 }
                 return Ok(None);
             }
@@ -865,12 +871,12 @@ impl State {
             }
             _ => return Ok(slot.map(|v| (v.host.clone(), message))),
         };
-        // Of states only the newest waits; of everything else as much as the line itself lets wait.
-        let waiting = self.views.values().flat_map(|v| &v.heard).filter(|e| !matches!(e, Event::State(_))).count();
-        if waiting >= WAITING {
-            return Err(End::Broken("more events than the app has heard"));
-        }
         if let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) {
+            // Each a line's own words at most, and only from pages that the app opened or took.
+            if slot.unheard >= UNHEARD {
+                return Err(End::Broken("more events than the app has heard"));
+            }
+            slot.unheard += u32::from(!matches!(event, Event::Closed));
             slot.tell(event, after);
         }
         Ok(None)

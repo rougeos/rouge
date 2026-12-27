@@ -90,18 +90,31 @@ engine, with messages of ours that name no engine. A message and its files trave
 sides use the same code, and each takes the other's messages as hostile, because the engine runs
 the web's code.
 
-| Limit | |
-| --- | --- |
-| A message | 64 KiB, and 4 files; exactly as many files as it says |
-| An address; a title, name or origin | 32 KiB; 1 KiB |
-| Messages that wait to be sent, on either side | 256 |
-| A picture | 16,384 pixels a side, 48 Mi pixels in all |
-| Pictures that the app holds of one layer | 3 |
-| Pages; offers and questions without an answer | 1,024; 32 and 64 |
+**What breaks a rule ends the line, and with it the engine, never the app.** An app that sends too long
+an address is the one exception: that call is refused, and the line goes on.
 
-- **What breaks a rule ends the line, and with it the engine, never the app.** That holds for the
-  257th message that waits, in both directions. An app that sends too long an address is the one
-  exception: that call is refused, and the line goes on.
+All pages are in one engine, so **no page may get to a limit that ends the line**. The engine's side stops
+each page by itself before that (`Served::say` in `serve.rs`, the same for every engine). An engine that is
+in order never meets the app's limits; they are for one that a page has taken over.
+
+| What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
+| --- | --- | --- | --- |
+| A message | more than 64 KiB or 4 files, or another number of files than it says | nothing longer comes about: its texts are cut (below) | `a_hostile_message_ends_the_line_and_leaves_nothing_open` |
+| An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
+| A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
+| Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
+| A download's name | one that is no name in a folder: with `/` or a control character, empty, `.` or `..` | these characters become `_` | the same two |
+| Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
+| Pages on offer that a page opened | 17 | the ninth is not opened | the same |
+| Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
+| Events of a page that the app has not heard | 65 | after 32 only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
+| Messages that wait to be sent | 4,097, on either side | how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `how_a_page_is_now_waits_once` |
+| What a person does while a page holds the engine's thread | (the same) | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
+| A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave | `what_no_engine_may_do_ends_it_and_not_the_app` |
+| The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
+| Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
+
+- **After a page's address was too long, a reload in a new engine opens only whose it was.**
 - **Nothing is taken that was not asked for** (`line/ledger.rs`): a page that nobody opened, an
   answer to no question, a number used before, a word after a page's `closed`.
 - **A picture's file is judged before it is touched** (`line/picture.rs`): it must be of the kind it
