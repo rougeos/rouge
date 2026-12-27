@@ -111,6 +111,9 @@ export interface BaseProps {
   onKeyDown?: (e: KeyDownEvent) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
   forceState?: ("press" | "focus")[];
+  /** The shortest time, in seconds, this element is drawn pressed: a click or a key press over
+   *  sooner still shows. `onPress` runs when it always did. */
+  pressHold?: number;
   disabled?: boolean;
   focusable?: boolean;
   /** Takes the keyboard focus as it appears when nothing in the window has it: a field (T353),

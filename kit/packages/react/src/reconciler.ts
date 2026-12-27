@@ -11,7 +11,7 @@ import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
-import { handling, type Input } from "./mayConfirm.ts";
+import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
@@ -613,6 +613,26 @@ export function bringForward(id: string): boolean {
   return true;
 }
 
+/** Called in the handler of a press or a key that acts a moment later (a menu's chosen row blinks
+ *  first): what is then run through the returned function is still that input's. `mayConfirm`
+ *  answers as it would have, and what it changes and what it asks of elements (a focus) go in one
+ *  batch, as from the handler itself. */
+export function keepInput(): (run: () => void) => void {
+  const input = currentInput();
+  return (run) => handling(input, () => {
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      run();
+    } catch (e) {
+      log("[react] handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    reconciler.flushSyncWork();
+  });
+}
+
 /** The person has let go of the edge of the window they resized: its size now. */
 function windowResizedByPerson(root: number | undefined, size: WindowSize) {
   const prev = currentPriority;
@@ -808,6 +828,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.cancelAction) w.cancel_action = true;
   if (p.keys?.length) w.keys = p.keys;
   if (p.forceState?.length) w.force = p.forceState;
+  if (p.pressHold) w.press_hold = p.pressHold;
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;

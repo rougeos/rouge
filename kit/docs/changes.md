@@ -37,6 +37,17 @@ Each entry says what changed, and one of:
   after five minutes without a key (`onExpire`: empty what belongs with it). One field for one handle, and
   for good: a field for another is another element, with a `key`. Sending one to a service of
   ours comes next; until then a page has nothing to do with what is typed.
+- **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
+  pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
+  go. `onPress` runs when it did. A `Pressable` that shows its click another way takes
+  `hasPressHold={false}`; an element of your own made with `usePressable` asks with
+  `hasPressHold: true`.
+- **Act, if a check reads the result of a menu's item at once: a chosen row blinks first.** In
+  every menu, context menu, menu bar menu and select's list the row blinks for 0.1 s, and the
+  menu leaves and `onPick`, the command or `onChange` runs after that. A check waits for it. The
+  system's own menus on macOS are as they were. An app that starts something from a menu's item does nothing
+  for this: the menu keeps the press or key, and `mayConfirm` answers as before. Only a component
+  of your own that itself acts on a press a moment later uses `keepInput` (`@rouge-kit/react`).
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
   windows that wait, its window comes up behind what the person does, and it must not count on a
