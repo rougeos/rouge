@@ -393,6 +393,14 @@ jobs:
         sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
         python3 -I test/awake.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-awake.log
         exit "${PIPESTATUS[0]}"
+    # 1 min 50 s, a minute of it for a limit that is a count a minute. The program lets in no caller of
+    # this machine's, which is checked, so it is built once more without that.
+    - name: The check of the notifications of apps, with stand-ins on every side (T1832)
+      run: |
+        cp target/checked/rouge-portal-notices ../../build/as-shipped
+        cargo build --locked --profile checked --features any-caller --bin rouge-portal-notices
+        python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped ../../build/as-shipped 2>&1 | tee ../../build/portal-notices.log
+        exit "${PIPESTATUS[0]}"
     - name: Keep the checks' logs
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

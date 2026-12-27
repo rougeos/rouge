@@ -466,16 +466,20 @@ def tells(desk):
     # The longest that is served: what is added to it for Files stays within Files' own limit.
     def size(message):
         return int.from_bytes(message.to_blob(Gio.DBusCapabilityFlags.NONE)[4:8], "little")
-    patterns = [(0, "p" * 255)] * 1981
+    def whole(message):
+        # All but the first bytes, as it comes to the program: the bus puts in who sent it.
+        message.set_sender(desk.front.get_unique_name())
+        return len(message.to_blob(Gio.DBusCapabilityFlags.NONE)) - 16
+    patterns = [(0, "p" * 255)] * 1980
     for last in range(1, 256, 8):
         options = {"filters": GLib.Variant("a(sa(us))", [("", patterns + [(0, "p" * last)])])}
         message = Gio.DBusMessage.new_method_call(NAME, PATH, CHOOSER, "OpenFile")
         message.set_body(GLib.Variant("(osssa{sv})", ("/a", "org.example.App999", "wayland:w1", "Attach", options)))
-        if size(message) > 511 * 1024 - 8:
+        if whole(message) > 511 * 1024 - 8:
             break
     long, dialog = desk.show(options=options, handle="/a", app="org.example.App999")
     sent = size(dialog.invocation.get_message())
-    check("the longest request reaches Files, and is not too long for it", 511 * 1024 - 8 < size(message) <= 511 * 1024 < 512 * 1024 and sent <= 512 * 1024, (size(message), sent))
+    check("the longest request reaches Files, and is not too long for it", 511 * 1024 - 8 < whole(message) <= 511 * 1024 and sent <= 512 * 1024, (whole(message), sent))
     dialog.end("canceled")
     desk.ended(long)
     desk.bus.stop()
