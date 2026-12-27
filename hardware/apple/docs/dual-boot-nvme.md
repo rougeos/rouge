@@ -69,8 +69,9 @@ Capture the machine's factory calibration blob once while still in macOS and
 store the resulting `aop-als-cal.bin` on removable media (or transfer it over
 SSH after first boot into Rouge):
 
-- Verify in macOS that the ambient light sensor reports `FDRCalibration = Yes`
-  (`ioreg -r -c AppleSPUVD6286 -l | grep FDRCalibration`).
+- Confirm the ambient light sensor node in macOS IOKit (for example
+  `ioreg -r -c AppleSPU -l | grep -iE "ALS|Calibration"`, covering both CT720
+  on M1-class laptops and VD6286 on newer models).
 - Save the captured `aop-als-cal.bin` alongside your raw ESP backup.
 - After the first Rouge boot (once the SEP-backed machine area is open), place
   it at `/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin`
