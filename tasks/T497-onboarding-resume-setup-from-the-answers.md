@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:18Z
+updated: 2026-12-27T23:26Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -241,3 +241,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T22:36Z Kit starts T2218 with the shared lock screen package from the local T497 draft at 080dc7a7f. Keep the branch intact through that landing. Then use the shared package from main and carry only the appearance changes still under review here.
 - 2026-12-27T23:18Z OS T2185 proposed a stop before installing when another disk has a Windows drive whose protection is active or uncertain. T2242 checks the installer simulator on that branch. Only the installer screens are affected. No change yet on main.
   - Keep confirmation with the current plan. Recheck the final Windows reminder even on an early exit and follow the matching Watch after Start. Keep this separate from creating the first local account.
+- 2026-12-27T23:23Z OS confirmed the installer should ask once about every affected disk in that plan. A fresh plan requires a fresh confirmation. The proposed change in T2185 will put the disk identifier in each warning. Even two unnamed disks of the same size can be told apart in the disk list.
+  - The screens still need a check with the updated simulator before the interface lands.
+- 2026-12-27T23:26Z T2242 recovered all five simulated lost replies by matching the plan ID in Watch. A new paused disk can change the reminder on that same plan. For a refusal before starting or backing out, keep the computer’s reminder. After Start read the matching final result.
+  - OS T2185 still needs the disk identifier in the warning. Check both warnings and the case where only the second of two unnamed disks is affected.

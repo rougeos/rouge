@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:12Z
+updated: 2026-12-27T23:27Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -81,3 +81,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Kit’s current component gave one address. The proposed pending address and its source were supplied separately in the example. Actual key delivery and the choice of whether to resume unfinished typing remain open.
 - 2026-12-27T23:12Z A replayed Submit on a blank tab could open the old destination and undo a visit in the other profile. The T2240 comparison that checked the current edit kept all 22 intended navigations without replaying the old ones. A title change alone left all four held submissions usable.
   - Check native input and the selected action when palette items change order. The public previews remain as they were.
+- 2026-12-27T23:27Z T2243 found that a title update can put a second tab with the same address and label under the original row. Activating by row ran a different action in ten of 16 generated cases. Replaying an earlier action could also restore a closed tab or undo a later visit.
+  - Resolve a delayed choice against current results while its profile, tab and Favorite still match. The trial preserved all twelve valid actions. A new press of Enter depends on which row is visibly selected. Keep that design choice open.
