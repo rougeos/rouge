@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
+  gives the reader's own account, the others, whether the list is whole and what may be done with
+  each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
+  stands in for the service in tests. No call that changes an account is there yet.
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
   lists what is near by, and the computer looks only while a component that calls it is on screen;

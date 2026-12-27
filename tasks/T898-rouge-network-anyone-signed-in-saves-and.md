@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T05:28Z
+updated: 2026-12-27T05:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -117,3 +117,6 @@ Lean: 1
   - After a failed join the computer is back on the network it had in about 4 s.
   - Six small points went back, none of them changes the interface. Then the two outside readers, on the head whose tests are green.
 - 2026-12-27T05:28Z The coordinator accepted network.rs, manager.rs, the bus file and the polkit rule; six small points go in the commit after the image run's result: a full channel is a new read, tidying does not repeat itself, the room for 300 networks is measured, NW0 by name only, Leave after off and on in the interface, a private note.
+- 2026-12-27T05:39Z Four of the six points are written, tested and committed on the Mac, not pushed while run 52061939078 is under way.
+  - A message that is dropped leads to a new read; a profile that was asked to be saved or taken away is not asked again for ten minutes, by profile and by what was asked. Three new tests, each seen to fail without its change (33 in all).
+  - NW0 runs only by its name. The room for 300 networks is measured on the image (new test NW17).
