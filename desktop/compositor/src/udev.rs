@@ -2100,7 +2100,6 @@ impl Comp {
                 }
                 self.launcher.on_screen(time.into());
                 self.lock.on_screen(screen);
-                self.unused_shown();
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
@@ -2113,6 +2112,7 @@ impl Comp {
             self.handle.remove(t);
         }
         self.say_shown(word);
+        self.unused_shown();
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
         self.scanout.check.shown(time.into());
@@ -2459,10 +2459,10 @@ impl Comp {
         if is_scene {
             self.lock.queued(screen);
             self.lock.on_screen(screen);
-            self.unused_shown();
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.heads[0].connector_name);
         self.say_shown(word);
+        self.unused_shown();
         let (at, has_window) = (self.ms_since_start(), self.has_window());
         self.screens[screen].frames.drawn(at, t.elapsed(), has_window);
         self.screens[screen].frames.first_flip_ms.get_or_insert(at);
