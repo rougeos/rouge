@@ -155,7 +155,7 @@ On a running session with the control socket (a development build, `--control`):
 
     {"cmd":"cursor_debug","on":true}
 
-At start: `ROUGE_CURSOR_DEBUG=on` in the compositor's environment.
+At start: `ROUGE_CURSOR_DEBUG=on` in the compositor's environment. Both only in a build with `test-hooks`.
 
 What a client can do with it is in the README's security notes: it gets our cursor of that kind,
 which it could have asked for by name, and nothing else.

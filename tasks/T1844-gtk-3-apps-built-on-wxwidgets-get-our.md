@@ -5,9 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T14:11Z
 parent: T482
 preview: page Lists in GTK apps
 ---
@@ -36,6 +34,10 @@ Shall we add the line?
 2. No, leave GTK's lists as they are
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T13:58Z option 1: Yes, add it
 
 ## Done when
 
@@ -81,3 +83,20 @@ Lean: 1
   - The line that would cure the cut-off lists is not in it. It changes how every GTK 3 app looks, so it is the owner's choice.
 - 2026-12-27T00:54Z asked: Some GTK 3 apps, such as the audio editor Tenacity, give their drop-down lists a fixed height. Our larger letters do not fit in it, so the text is cut off at the bottom. One more line in the style file we give to GTK 3 apps cures it. It also makes ordinary lists in all GTK 3 apps 2 points lower, which puts them level with the buttons beside them. Open Preview shows both, before and after. Shall we add the line? (1: Yes, add it; 2: No, leave GTK's lists as they are)
 - 2026-12-27T01:31Z On main (bdbc2b254). What is left is the question in the inbox, one line of style for drop-down lists.
+- 2026-12-27T13:58Z answered: option 1 (Yes, add it)
+- 2026-12-27T14:00Z started
+- 2026-12-27T14:00Z The owner's answer of 13:58Z is option 1, "Yes, add it": the line that keeps drop-down lists uncut goes into the style file of GTK 3 apps.
+  - Begun on kit/t1844-list-line, from main.
+  - Its check is to fail without the line, on a list held at a fixed height and on an ordinary list beside a button.
+  - Looked at as well: lists with pictures in them and lists with two lines. If one looks worse, the work stops there and the coordinator is told.
+- 2026-12-27T14:02Z Read in GTK 3's source: an opened list hangs below the closed one in the style tree (gtk_window_set_attached_to, 3.24.51). So the line as it was worded, 'combobox cellview', also reaches the rows of the opened list.
+  - The pictures of opened lists were taken without the line, so nobody has seen that yet.
+  - The next job measures it, beside a wording that reaches the closed list alone: 'combobox button cellview'.
+- 2026-12-27T14:03Z The rule and its check are on kit/t1844-list-line (7b1b426c6), not run yet.
+  - Two hosted jobs run a trial of them: gh-52119849824 on arm64 and gh-52119820615 on x86_64, from kit/t1844-list-trial, which never lands.
+  - They run the check with the rule, without it and with the wider wording, then draw lists with words, pictures of three sizes, two lines, an app's own tight look, and lists held low.
+  - On arm64 also Tenacity, GIMP and Inkscape, without the rule and with it.
+- 2026-12-27T14:11Z The check ran for the first time, on arm64 (gh-52119849824) and x86_64 (gh-52119820615), with the same result. It is not green yet, and shows two things that the pictures did not:
+  - The line as it was worded also lowers the rows of opened lists, from 34 to 28. With 'combobox button cellview' they stay at 34, and the closed list gets the same. That wording is used.
+  - In a list held at 25, letters that go below the line (g, p, y) are still partly cut: 'Hxgpy' shows 9 of its 18 rows of pixels without the line and 15 with it. The words in the earlier pictures have no such letters, so 'whole' was said too early.
+  - The pictures of many kinds of lists were not taken: the trial's script stopped at a wrong path. The next one takes them, and compares larger values.

@@ -41,7 +41,7 @@ The advice against it was that Chromium's makers say the switch can crash the br
 
 ## What it costs
 
-- A fault that these switches bring is ours to notice and to answer for. So they are tried first on a real card, with jumps in a film, small videos, calls and an hour of play. If something does not hold, the owner is asked again.
+- A fault that these switches bring is ours to notice and to answer for. So they are tried first on a real card, with jumps in a film, small videos, calls and an hour of film played fast. If something does not hold, the owner is asked again.
 - A short list to keep: which app, which file, which line, for which graphics card. A line goes when the app's makers switch it on themselves.
 
 ## Asking other projects

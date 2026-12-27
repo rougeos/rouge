@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:08Z
+updated: 2026-12-27T14:37Z
 parent: T1888
 ---
 
@@ -27,3 +27,4 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 
 - 2026-12-27T14:08Z started
 - 2026-12-27T14:08Z All programs' print lines now drop what they cannot write, and the lint refuses a new one (red first: 421 lines). accounts/src/own.rs waits for two branches that change it. No test yet with a real reader going away in the account or apps service. A full run is under way.
+- 2026-12-27T14:37Z The image run is red: one program does not compile after the change (the new line stands above the file's opening comment). Being repaired, and every program the change touches is built before the next push.
