@@ -75,6 +75,7 @@
 //! another process by the time it is used.
 
 mod rule;
+mod secret;
 mod serve;
 mod sys;
 mod wire;
@@ -82,6 +83,7 @@ mod wire;
 pub mod session;
 pub mod state;
 
+pub use secret::{read_secret, Secret, SecretMemory};
 pub use serve::{listen_activated, listen_activated_named, serve};
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 

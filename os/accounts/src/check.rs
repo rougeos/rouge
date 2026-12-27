@@ -21,6 +21,7 @@ use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use rouge_peer::session::{self, Peer, Real, Session};
+use rouge_peer::SecretMemory;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -122,56 +123,22 @@ impl Drop for Place {
 
 // --- the password -----------------------------------------------------------------
 
-/// One block, locked in memory: the bytes as they came, then their one form.
-/// Zeroed when dropped, and by `wipe` after every request.
-pub struct Block {
-    at: *mut u8,
-}
-
-const BLOCK: usize = form::MAX + form::grown(form::MAX);
+/// One block of memory for a secret: the bytes as they came, then their one
+/// form. Zeroed when dropped, and by `wipe` after every request.
+pub struct Block(SecretMemory);
 
 impl Block {
     pub fn new() -> io::Result<Block> {
-        // SAFETY: a new private mapping of our own.
-        let at = unsafe { libc::mmap(std::ptr::null_mut(), BLOCK, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0) };
-        if at == libc::MAP_FAILED {
-            return Err(io::Error::last_os_error());
-        }
-        let b = Block { at: at.cast() };
-        // SAFETY: the mapping just made.
-        if unsafe { libc::mlock(at, BLOCK) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // In no core dump, and empty in a child.
-        for advice in [libc::MADV_DONTDUMP, libc::MADV_WIPEONFORK] {
-            // SAFETY: the mapping just made.
-            if unsafe { libc::madvise(at, BLOCK, advice) } != 0 {
-                return Err(io::Error::last_os_error());
-            }
-        }
-        Ok(b)
-    }
-
-    fn all(&mut self) -> &mut [u8] {
-        // SAFETY: BLOCK bytes, mapped as long as self, reached only through it.
-        unsafe { std::slice::from_raw_parts_mut(self.at, BLOCK) }
+        SecretMemory::new(form::MAX + form::grown(form::MAX)).map(Block)
     }
 
     /// Where the password goes, and where its form is made.
     pub(crate) fn parts(&mut self) -> (&mut [u8], &mut [u8]) {
-        self.all().split_at_mut(form::MAX)
+        self.0.split_at_mut(form::MAX)
     }
 
     fn wipe(&mut self) {
-        crate::util::zero_bytes(self.all());
-    }
-}
-
-impl Drop for Block {
-    fn drop(&mut self) {
-        self.wipe();
-        // SAFETY: the mapping of `new`, not used after this.
-        unsafe { libc::munmap(self.at.cast(), BLOCK) };
+        self.0.wipe();
     }
 }
 
@@ -494,24 +461,6 @@ mod tests {
     }
 
     #[test]
-    fn the_block_is_locked_in_no_dump_and_empty_in_a_child() {
-        let mut block = Block::new().unwrap();
-        let at = block.all().as_ptr() as usize;
-        // The mapping it lies in: the kernel joins two blocks side by side into
-        // one, and another test may have its own beside this.
-        let holds = |line: &str| {
-            let (from, to) = line.split(' ').next()?.split_once('-')?;
-            Some((usize::from_str_radix(from, 16).ok()?..usize::from_str_radix(to, 16).ok()?).contains(&at))
-        };
-        let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
-        let flags = maps.lines().skip_while(|l| holds(l) != Some(true)).find(|l| l.starts_with("VmFlags:")).unwrap();
-        let flags: Vec<_> = flags.split_whitespace().collect();
-        for f in ["lo", "dd", "wf"] {
-            assert!(flags.contains(&f), "{f} in {flags:?}");
-        }
-    }
-
-    #[test]
     fn the_socket_is_in_place_with_its_mode() {
         let path = std::env::temp_dir().join(format!("check-{}", std::process::id()));
         let path = path.to_str().unwrap();
@@ -598,7 +547,7 @@ mod tests {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
-            block.all().to_vec()
+            block.0.to_vec()
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         told_ready(&near);
