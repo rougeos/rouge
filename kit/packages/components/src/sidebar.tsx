@@ -447,31 +447,43 @@ export const Sidebar: FC<SidebarProps> = props => {
   const open = useMemo(() => new Set(openIds), [openIds]);
   const flat = useMemo(() => flatten(sections, open), [sections, open]);
 
-  const records = useMemo<Rec[]>(() => flat.map((f) => {
-    const it = f.item;
-    const isSel = !!it && it.id === sel;
-    // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
-    const hasBadge = it?.badge != null && it.badge !== "";
-    const name = hasBadge && it?.badgeLabel ? `${it.label}, ${it.badgeLabel}` : String(it?.label ?? "");
-    const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
-    const actionName = (i: number): string => {
-      if (!it || !acts[i]) return "";
-      const { label: named } = actions[i]!;
-      return String(typeof named === "function" ? named(it) : named);
-    };
-    return {
-      key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
-      badge: it?.badge != null ? String(it.badge) : "", hasBadge,
-      depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
-      isExpanded: it?.children?.length ? open.has(it.id) : null,
-      chevron: it && open.has(it.id) ? chevronDown : chevronRight,
-      disclose: it && open.has(it.id) ? t.string`Collapse ${name}` : t.string`Expand ${name}`, isSelected: isSel,
-      tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
-      ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
-      hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
-      actionName0: actionName(0), actionName1: actionName(1), actionName2: actionName(2), actionName3: actionName(3),
-    };
-  }), [flat, sel, open, actions, actionsShown, look, isFocused]);
+  const cache = useRef(new Map<string, Rec>());
+  const records = useMemo<Rec[]>(() => {
+    const next = new Map<string, Rec>();
+    const out = flat.map((f) => {
+      const it = f.item;
+      const isSel = !!it && it.id === sel;
+      // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
+      const hasBadge = it?.badge != null && it.badge !== "";
+      const name = hasBadge && it?.badgeLabel ? `${it.label}, ${it.badgeLabel}` : String(it?.label ?? "");
+      const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
+      const actionName = (i: number): string => {
+        if (!it || !acts[i]) return "";
+        const { label: named } = actions[i]!;
+        return String(typeof named === "function" ? named(it) : named);
+      };
+      const made: Rec = {
+        key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
+        badge: it?.badge != null ? String(it.badge) : "", hasBadge,
+        depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
+        isExpanded: it?.children?.length ? open.has(it.id) : null,
+        chevron: it && open.has(it.id) ? chevronDown : chevronRight,
+        disclose: it && open.has(it.id) ? t.string`Collapse ${name}` : t.string`Expand ${name}`, isSelected: isSel,
+        tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
+        ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
+        hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
+        actionName0: actionName(0), actionName1: actionName(1), actionName2: actionName(2), actionName3: actionName(3),
+      };
+      // An app may write its actions or sections anew at each render. A record equal to the one the
+      // core has is kept, and is not sent again (as the List's).
+      const old = cache.current.get(f.key);
+      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old[k], made[k])) ? old : made;
+      next.set(f.key, rec);
+      return rec;
+    });
+    cache.current = next;
+    return out;
+  }, [flat, sel, open, actions, actionsShown, look, isFocused]);
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);

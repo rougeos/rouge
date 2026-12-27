@@ -99,7 +99,6 @@ const Readouts = tiwi.view`
 const DisksPane = tiwi.view`
   flex
   flex-col
-  w-[220px]
   h-[150px]
   bg-surface-2
   rounded-lg
