@@ -24,8 +24,13 @@ function answerOn(socket, count) {
     const word = WORDS[op][Math.min(count[op]++, WORDS[op].length - 1)];
     const lines = op === "signin" ? [...STEPS_BEFORE[word], word] : [word];
     socket.write(lines.map((line) => `${SAID[op][line]}\n`).join(""));
+    // Its last word: nothing is open any more that would keep the program.
+    if (op === "signin") socket.end();
   });
 }
+
+/** A moment in which what is not meant to come would. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test("the trial's program: a start again at the key, and on to the end", { timeout: 60_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "kit-"));
@@ -77,9 +82,11 @@ test("the trial's program: a start again at the key, and on to the end", { timeo
 
   const second = start();
   assert.deepEqual(await second.upTo("key"), ["asking", "ready undone", "making", "key"]);
+  await settled();
   assert.equal(count.confirm, 0, "nothing is confirmed without the order");
   writeFileSync(at("orders/confirm"), "");
   assert.deepEqual(await second.upTo("over"), ["confirming", "signingIn checking", ...STEPS_BEFORE.done.map((step) => `signingIn ${step}`), "over"]);
+  await settled();
   assert.equal(second.program.exitCode, null, "it stays, as a window would");
 
   assert.deepEqual(readdirSync(at("progress")), ["key-shown"]);

@@ -50,6 +50,8 @@ STAYS = 60
 # What the program's file said at each key, the last one last.
 shown = []
 results = {}
+# What a line begins with. With a fault put in, a red one is no result of the test's.
+word = "check"
 
 
 def sh(*args, **env):
@@ -71,7 +73,7 @@ def forms():
 
 def check(name, ok, detail=""):
     results[name] = bool(ok)
-    line = f"check {name}: {bool(ok)} {str(detail)[:400]}"
+    line = f"{word} {name}: {bool(ok)} {str(detail)[:400]}"
     for secret in forms():
         line = line.replace(secret, "[a secret]")
     print(line, flush=True)
@@ -138,8 +140,8 @@ def to_key(what, since, was_shown, limit=120):
         new = json.load(f)
     is_new = new["key"] not in [one["key"] for one in shown]
     shown.append(new)
-    took = f", {found[0] - states()[since][0]:.1f} s after the first of these states"
-    check(f"{what}: a key is shown, and not one that was", is_new and len(new["key"]) == 71, seen + [took])
+    took = found[0] - states()[since][0]
+    check(f"{what}: a key is shown, and not one that was", is_new and len(new["key"]) == 71, f"{took:.1f} s after the first of {seen}")
 
 
 def confirm():
@@ -223,7 +225,7 @@ def search(when):
     found = sum(count(path.encode() + data) for path, data in files.items())
     is_read = any(path in files for path in (f"{PROGRESS}/key-shown", f"{PROGRESS}/.done"))
     check(f"{when}: neither secret is in the setup's folders", is_read and not found and (own is None or count(own) == 2),
-          f"{found} in {sorted(files)}; left out: {SECRETS}, {'gone with the setup' if own is None else f'which has {count(own)}'}")
+          f"{found}; left out: {SECRETS}, {'gone with the setup' if own is None else f'which has {count(own)}'}; read: {sorted(files)}")
 
     uid = pwd.getpwnam("rouge-setup").pw_uid
     dumps = [n for n in os.listdir(DUMPS) if f".{uid}." in n or "rouge-accounts" in n] if os.path.isdir(DUMPS) else []
@@ -288,11 +290,14 @@ def faults():
         good = f.read()
 
     def seen_red(fault, old, new, run, name):
+        global word
         if good.count(old) != 1:
             raise RuntimeError(f"not once in the operation: {fault}")
         with open(OPERATION, "w") as f:
             f.write(good.replace(old, new))
+        word = "faulty"
         run()
+        word = "check"
         check(f"with {fault}, red: {name}", results.pop(name) is False)
 
     def after_start_again(run):

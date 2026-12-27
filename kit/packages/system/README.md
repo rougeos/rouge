@@ -987,7 +987,8 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
-the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The trial of the first account
-against the real service, on an image, is in `trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's side
-(Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
+against its interface file, and the answers service, with its stand-in, against its own. The trial
+of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
+head says how it is run. The trial of the first account against the real service, on an image, is in
+`trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's
+side (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
