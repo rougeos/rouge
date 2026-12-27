@@ -47,6 +47,8 @@ pub enum Said {
     Newer { apps: Vec<(String, String)>, shared: Vec<String> },
     /// Every app of the account and of the image.
     Installed(BTreeSet<String>),
+    /// The languages that Flatpak fetches because the service asked for them.
+    Speaks(Vec<String>),
 }
 
 /// The words of a process, a line each, as they come. Not waited for: a
@@ -157,6 +159,7 @@ pub fn work() -> Result<(), String> {
         Call::Change(ask) => apps.may(ask).map_or_else(Said::Failed, Said::May),
         Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, shared)| Said::Newer { apps, shared }),
         Call::Installed => apps.ids().map_or_else(Said::Failed, Said::Installed),
+        Call::Speak { before, now } => apps.speak(before, now).map_or_else(Said::Failed, Said::Speaks),
         // Answered by the service itself.
         Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } => Said::Failed(Reason::Failed),
     })

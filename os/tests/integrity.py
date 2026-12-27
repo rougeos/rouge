@@ -9954,6 +9954,7 @@ def main():
     A.image_b = bool(A.image_b_disk)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
+    person_times.disk(A.work)
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
     for t in order:

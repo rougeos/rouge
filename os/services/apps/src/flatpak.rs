@@ -101,6 +101,8 @@ mod ffi {
         pub fn flatpak_get_default_arch() -> Text;
         pub fn flatpak_installation_new_for_path(path: Object, is_user: c_int, c: Object, e: Failure) -> Object;
         pub fn flatpak_installation_get_default_languages(i: Object, e: Failure) -> Texts;
+        pub fn flatpak_installation_get_config(i: Object, key: Text, c: Object, e: Failure) -> *mut c_char;
+        pub fn flatpak_installation_set_config_sync(i: Object, key: Text, value: *const c_char, c: Object, e: Failure) -> c_int;
         pub fn flatpak_installation_list_installed_refs(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_unused_refs(i: Object, arch: *const c_char, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remotes(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
@@ -365,6 +367,7 @@ impl std::fmt::Display for Piece {
 /// The end of a translation's name, which begins with the name of what it
 /// translates.
 const TRANSLATION: &str = ".Locale";
+const EXTRA_LANGUAGES: &CStr = c"extra-languages";
 
 /// An installed app or runtime.
 pub struct Installed {
@@ -575,6 +578,24 @@ impl Installation {
         let all = unsafe { texts(all.as_ptr()) };
         // One that somebody set may have its slash already.
         Ok(all.into_iter().map(|l| if l.starts_with('/') { l } else { format!("/{l}") }).collect())
+    }
+
+    /// The languages that Flatpak fetches besides those of the session.
+    pub fn extra_languages(&self) -> Result<Vec<String>, Error> {
+        match call(|e| unsafe { ffi::flatpak_installation_get_config(self.0.ptr(), EXTRA_LANGUAGES.as_ptr(), null_mut(), e) }) {
+            // SAFETY: a text that is ours.
+            Ok(all) => Ok(unsafe { taken(all.as_ptr()) }.unwrap_or_default().split(';').filter(|l| !l.is_empty()).map(String::from).collect()),
+            // G_KEY_FILE_ERROR_KEY_NOT_FOUND, or no group of Flatpak's yet.
+            Err(e) if e.domain == "g-key-file-error-quark" && matches!(e.code, 3 | 4) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// With none, the setting goes.
+    pub fn set_extra_languages(&self, all: &[String]) -> Result<(), Error> {
+        let value = name(&all.join(";"));
+        let value = if all.is_empty() { null() } else { value.as_ptr() };
+        did(|e| unsafe { ffi::flatpak_installation_set_config_sync(self.0.ptr(), EXTRA_LANGUAGES.as_ptr(), value, null_mut(), e) })
     }
 
     pub fn installed(&self) -> Result<Vec<Installed>, Error> {
