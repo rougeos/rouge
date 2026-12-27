@@ -9,10 +9,11 @@ base's test G30 (os/tests/integrity.py):
     python3 -I guest.py faults          a machine of its own, once: the checks
                                         are seen red
 
-On the disk before the first start: a folder that the setup's user can read,
-with trial/program.mjs, trial/guest.py and src/firstAccountOperation.ts of one
-tree. A drop-in has the setup's unit start `/usr/bin/node .../program.mjs` as
-the compositor's --shell, and changes nothing else.
+In the machine before the setup comes on: a folder that the setup's user can
+read, with package.json, trial/program.mjs, trial/guest.py and
+src/firstAccountOperation.ts of one tree. A drop-in has the setup's unit start
+`/usr/bin/node .../program.mjs` as the compositor's --shell, and changes
+nothing else.
 
 The program is ended with SIGABRT: SIGKILL never leaves a dump, and the search
 for one would prove nothing.
@@ -151,7 +152,8 @@ def to_key(what, since, was_shown, limit=120):
     page = "says that the key shown before opens nothing" if was_shown else "says nothing of a key"
     check(f"{what}: the first page {page}", right in seen and wrong not in seen, seen)
     if not found:
-        return check(f"{what}: a key is shown", False, f"not in {limit} s: {seen}")
+        check(f"{what}: a key is shown", False, f"not in {limit} s: {seen}")
+        raise RuntimeError("nothing goes on without a key")
     with open(SECRETS) as f:
         new = json.load(f)
     is_new = new["key"] not in [one["key"] for one in shown]

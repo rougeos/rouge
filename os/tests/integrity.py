@@ -2899,9 +2899,11 @@ def t_setup():
 def t_first_account():
     """G30 (task T1817): the setup's own operation against the real account
     service. As G26, with the program and root's side of
-    kit/packages/system/trial in the stand-in's place: they are put on the
-    disk, and a drop-in changes the program that the setup's unit starts, and
-    nothing else."""
+    kit/packages/system/trial in the stand-in's place, and a drop-in changes
+    the program that the setup's unit starts, and nothing else. The files come
+    on @machine, which the image keeps for root alone (rouge-machine-area): at
+    each start, before the setup, they are copied to where its user can read
+    them."""
     title = "The setup's own operation makes the first account, over a power cut and the service's end (TEST image)"
     crit = ("A new computer starts into the setup by itself, and the operation gets to the recovery key. After the program's "
             "death and after a power cut at the key, the first page says that the key shown before opens nothing, and a new "
@@ -2913,31 +2915,34 @@ def t_first_account():
     kit = os.path.join(repo, "kit/packages/system")
     unit = "rouge-setup-first.service"
     folder = "first-account-trial"
+    at = f"/run/{folder}-program"
     with open(os.path.join(repo, "os/services/setup/units", unit)) as f:
         start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
     real = "--shell /usr/libexec/rouge-setup/program"
     if real not in start:
         raise RuntimeError(f"{unit} starts another program: {start}")
-    start = start.replace(real, f'--shell "/usr/bin/node /var/lib/rouge/machine/{folder}/trial/program.mjs"')
+    start = start.replace(real, f'--shell "/usr/bin/node {at}/trial/program.mjs"')
     qsock = os.path.join(tempfile.mkdtemp(prefix="g30-"), "qmp.sock")
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
     args += smbios_cred("rouge.test.greeter", "1")
     args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g30", f"[Service]\nExecStart=\n{start}\n")
+    args += smbios_cred("tmpfiles.extra", f"C {at} - - - - /var/lib/rouge/machine/{folder}\n")
     ev, checks = [], {}
     t0 = time.time()
 
     def machine(name):
         d = overlay(name)
         with os_root(d) as (top, _, _):
-            for path in ("trial/program.mjs", "trial/guest.py", "src/firstAccountOperation.ts"):
+            for path in ("package.json", "trial/program.mjs", "trial/guest.py", "src/firstAccountOperation.ts"):
                 to = os.path.join(top, "@machine", folder, path)
                 os.makedirs(os.path.dirname(to), exist_ok=True)
                 shutil.copyfile(os.path.join(kit, path), to)
+            sh("chmod", "-R", "u=rwX,go=rX", os.path.join(top, "@machine", folder))
         return vm(d, name, extra_args=args)
 
     def part(v, name):
         t = time.time()
-        _, out = v.run(f"python3 -I /var/lib/rouge/machine/{folder}/trial/guest.py {name}", timeout=900)
+        _, out = v.run(f"python3 -I {at}/trial/guest.py {name}", timeout=900)
         got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
         for n, ok, _ in got:
             checks[f"{name}: {n}"] = ok == "True"
