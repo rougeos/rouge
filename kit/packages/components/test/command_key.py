@@ -7,7 +7,10 @@ our compositor, which alone says that the logo key was pressed. The same app twi
   Control-C copies nothing, and a letter with Command that is no command types nothing; Option with
   a letter types nothing either, and Option-Left and Option-Backspace go by a word;
 - on another desktop: Control does all of that, and the logo key types nothing;
-- on our desktop with a German layout: AltGr still types its letters.
+- on our desktop with a German layout: AltGr still types its letters;
+- on our desktop, in a popup and in a piece of the shell (test/app/controlChords.tsx), which have
+  keyboard paths of their own: Control-A goes to the line's start and Control-J, a chord of the
+  app's own, reaches it.
 
 Linux, in the shard's session:
 
@@ -25,12 +28,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from kitapp import App  # noqa: E402
+from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
 from reading import node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "commandKey.mjs")
+CHORDS = os.path.join(HERE, "app", "dist", "controlChords.mjs")
 # The kernel's numbers of the keys.
-CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106
+CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT, J = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106, 36
 ALT, ALTGR, LEFT, SPACE, BACKSPACE = 56, 100, 105, 57, 14
 
 
@@ -202,17 +206,88 @@ def judge_altgr(person):
     check("command-key.ours.altgr-still-types", got == "@", got)
 
 
+def judge_surfaces():
+    """A popup's field and a shell piece's: Control with a letter arrives there too."""
+    place = tempfile.mkdtemp(prefix="ck-")
+    bar = Inspect(inspect_path(os.path.join(place, "bar.sock")))
+    env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SHELL="1",
+               KIT_INSPECT=bar.path, XDG_CURRENT_DESKTOP="Rouge", DO_NOT_TRACK="1")
+    for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "XKB_DEFAULT_LAYOUT", "KIT_OVERLAY_SURFACES"):
+        env.pop(k, None)
+    control = os.path.join(place, "command-key.control")
+    log_path = os.path.join(place, "compositor.log")
+    with open(log_path, "w") as log:
+        compositor = subprocess.Popen(
+            [COMPOSITOR, "--headless", "--size", "900x800", "--scale", "1", "--renderer", "pixman", "--socket", "command-key", "--control",
+             "--no-shell-folders", "--wallpaper", "none", "--shell", f"{NODE} {CLI} start --bundle {CHORDS}"],
+            cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    app = None
+    try:
+        def in_bar(id):
+            try:
+                return find(bar.tree(), id)
+            except OSError:
+                return None
+
+        wait_for(lambda: os.path.exists(control) and in_bar("layer"), 40)
+        app = App(bundle=CHORDS, size="600x400", n=0, painter="cpu", cwd=KIT,
+                  env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "command-key", "XDG_CURRENT_DESKTOP": "Rouge",
+                       "CHORDS_MODE": "window", "KIT_OVERLAY_SURFACES": "1", "KIT_OVERLAY_TRACE": "1"})
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        person = Person(app, control)
+
+        def field(where, node_of):
+            def key(code, held=None):
+                person.key(code, held)
+                bar.idle(5)
+
+            look = lambda: (node_of(where) or {}).get("value") or ""
+            key(B)
+            key(C)
+            got = person.says(look, "bc")
+            check(f"command-key.{where}.input-arrives", got == "bc", got)
+            key(A, CTRL)
+            key(X)
+            got = person.says(look, "xbc")
+            check(f"command-key.{where}.control-a-goes-to-the-lines-start", got == "xbc", got)
+            key(J, CTRL)
+            said = lambda: str((node_of(f"{where}-own") or {}).get("label"))
+            got = person.says(said, f"{where}-own=1")
+            check(f"command-key.{where}.the-apps-own-control-chord", got == f"{where}-own=1", got)
+
+        x, y, wide, high = in_bar("layer")["bounds"]
+        person.ask(cmd="test_click", x=int(x + wide / 2), y=int(y + high / 2))
+        bar.idle(5)
+        field("layer", in_bar)
+        person.click("open")
+        wait_for(lambda: find(app.tree(), "popup"), 5)
+        check("command-key.popup.in-a-surface-of-its-own", "kit: overlay-step" in open(app.err_path, errors="replace").read(), "the trace")
+        field("popup", lambda id: find(app.tree(), id))
+    except Exception as error:
+        check("command-key.surfaces.ran-to-their-end", False, f"{type(error).__name__}: {error}")
+        for path in [log_path] + ([app.err_path] if app else []):
+            print("--- %s\n%s" % (path, open(path, errors="replace").read()[-2500:]), flush=True)
+    finally:
+        if app:
+            app.stop()
+        compositor.send_signal(signal.SIGTERM)
+        compositor.wait(10)
+
+
 def main():
     if not os.path.exists(COMPOSITOR):
         print(f"UNJUDGED command-key: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
         return 0
-    if not os.path.exists(BUNDLE):
-        check("command-key.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
-        return len(failures)
+    for bundle in (BUNDLE, CHORDS):
+        if not os.path.exists(bundle):
+            check("command-key.app", False, f"no bundle at {os.path.relpath(bundle, KIT)} (its part builds it)")
+            return len(failures)
     # The fault of the check's own: our desktop's run told it is elsewhere.
     ours = os.environ.get("COMMAND_KEY_OURS", "Rouge")
     run(ours, True)
     run("sway", False)
+    judge_surfaces()
     # "us" is the check's own fault: there the same key is Alt, which types nothing.
     run(ours, True, os.environ.get("COMMAND_KEY_LAYOUT", "de"))
     print(f"{'PASS' if not failures else 'FAIL'}: {len(failures)} failed", flush=True)
