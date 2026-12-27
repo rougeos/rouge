@@ -13813,6 +13813,7 @@ def app_scaled(renderer, target, work):
                                       (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
                                       (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
                                       (both, ("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.4.so.0"), 0.75),
+                                      (both, ("libgtk-3.so.0", "libSDL3.so.0", "libdecor-0.so.0", "libgegl-0.4.so.0"), 0.75),
                                       (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
                                       ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
             turn(*versions)
