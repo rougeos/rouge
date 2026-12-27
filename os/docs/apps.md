@@ -102,6 +102,14 @@ A new global, or a new version of one, is not added to the list to make a check 
 
 The socket `inherit-wayland-socket`, which hands an app a connection its starter already had, is never given: no ceiling may list it (`os/tools/flatpak-ceiling-lint`), and G21 sees that an override and `flatpak run --socket=` do not give it.
 
+## The video decoder
+
+An app that may use the graphics card is also given the computer's video
+decoder, where the image's device rules list one, and never the camera
+(D442; `os/docs/flatpak-ceiling.md`). The decoder's files go with the person
+in front, as the camera does: a background person's app decodes new video
+with the processor.
+
 ## The folders of an app
 
 An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.

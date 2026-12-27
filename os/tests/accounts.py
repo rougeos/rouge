@@ -3200,6 +3200,22 @@ def part_fp():
            "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
+    # F27: the video decoder's files (patch 0013, D442).
+    vd = r.get("video_decoder", {})
+    seen = lambda key: vd.get(key, "").split()
+    both, none = ["video200", "media200", "done"], ["done"]
+    f27 = {"with": seen("with") == both, "no_folder": seen("no_folder") == none, "taken": seen("taken") == none,
+           "without": seen("without") == none, "sub_plain": seen("sub_plain")[-3:] == both,
+           "sub_sandbox": seen("sub_sandbox")[-1:] == none and not set(both[:2]) & set(seen("sub_sandbox")),
+           "sub_gpu": seen("sub_gpu")[-3:] == both}
+    record("F27", "An app that may use the graphics card is given the video decoder's files and no other",
+           "with files made by hand, two of them linked in /dev/rouge/video-decoder: an app with the graphics card sees "
+           "those two, not the one without a link (the camera's stand-in), nor what a link gives under another name, "
+           "that leads nowhere or that is no device; an app without the card, the app with --nodevice=dri and a "
+           "--sandbox sub-sandbox see none; a sub-sandbox that keeps the card sees the two; without the folder "
+           "nothing changes (our Flatpak's patch 0013; without it no app sees them)",
+           all(f27.values()), ", ".join(f"{k} {v}" for k, v in f27.items()) + "\n" + json.dumps(vd, indent=1)[:4000])
+
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
     f19 = judge_styles(st)
@@ -3630,7 +3646,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).

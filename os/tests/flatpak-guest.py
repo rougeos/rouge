@@ -657,6 +657,75 @@ def dirs(user):
     return res
 
 
+# --- F27: the video decoder's files (D442, T1737) ----------------------------
+#
+# Our Flatpak's patch 0013: an app that may use the graphics card is also given
+# the files linked in /dev/rouge/video-decoder. The image's device rules make
+# those links, and no computer under test has such a decoder, so the files here
+# are made by hand: video200 and media200 are the decoder's, video201 is the
+# camera's stand-in (no link). The other links must give nothing: a file under
+# another name, one that is not there, and one that is no device.
+DECODER_LOOK = 'cd /dev; for f in video20* media20* fg20*; do [ ! -e "$f" ] || echo "$f"; done; echo done'
+# From inside the app, a sub-sandbox asked of the Flatpak portal: a plain one
+# (the app's own permissions), a --sandbox one (portal flag 4), and a
+# --sandbox one that asks to keep the graphics card (its sandbox flag 4).
+DECODER_SPAWN = r"""
+set -u
+app_dir=${XDG_DATA_HOME%/*}
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
+case "$1" in
+  plain) out="$XDG_DATA_HOME/fg-decoder"; flags=0; opts=(0) ;;
+  sandbox) out="$app_dir/sandbox/sub/fg-decoder-sandbox"; flags=4; opts=(1 sandbox-expose as 1 sub) ;;
+  gpu) out="$app_dir/sandbox/sub/fg-decoder-gpu"; flags=4; opts=(2 sandbox-expose as 1 sub sandbox-flags u 4) ;;
+esac
+W='{ LOOK; } > "'"$out"'"'
+busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+  'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 "$flags" "${opts[@]}" 2>&1
+for _ in {1..100}; do [ -f "$out" ] && grep -qx done "$out" && break; sleep 0.2; done
+cat "$out"; rm -f "$out"
+"""
+
+
+def video_decoder(user):
+    """What of a decoder's files an app and its sub-sandboxes are shown."""
+    app, plain = "org.rouge.Test.Ceil.Video", "org.rouge.Test.Ceil.NoDirs"
+    links = "/dev/rouge/video-decoder"
+    with open(f"{WORK}/decoder-look.sh", "w") as f:
+        f.write(DECODER_LOOK)
+    with open(f"{WORK}/decoder-spawn.sh", "w") as f:
+        f.write(DECODER_SPAWN.replace("LOOK", DECODER_LOOK))
+    for name in ("decoder-look.sh", "decoder-spawn.sh"):
+        os.chmod(f"{WORK}/{name}", 0o644)
+
+    def look(which, args=""):
+        return as_user(user, f"flatpak run {args} --command=bash {which} -c \"$(cat {WORK}/decoder-look.sh)\" 2>&1",
+                       timeout=180)[1]
+
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app} {plain}", timeout=600)}
+    nodes = ("video200", "video201", "media200", "fg200")
+    try:
+        # The nodes are there and the folder is not: a computer with no decoder.
+        for name in nodes:
+            res[f"mknod_{name}"] = sh(f"mknod -m 666 /dev/{name} c 1 3")
+        res["no_folder"] = look(app)
+        sh("touch /dev/video203 && chmod 666 /dev/video203")
+        sh(f"mkdir -p {links}")
+        for name in ("video200", "media200", "fg200", "video202", "video203"):
+            res[f"link_{name}"] = sh(f"ln -sfn ../../{name} {links}/{name}")
+        res["with"] = look(app)
+        res["taken"] = look(app, "--nodevice=dri")
+        res["without"] = look(plain)
+        for kind in ("plain", "sandbox", "gpu"):
+            res[f"sub_{kind}"] = as_user(user, f"flatpak run --command=bash {app} -c "
+                                         f"\"$(cat {WORK}/decoder-spawn.sh)\" spawn {kind} 2>&1", timeout=180)[1]
+    finally:
+        sh(f"rm -rf {links}; rmdir /dev/rouge")
+        sh("rm -f " + " ".join(f"/dev/{n}" for n in (*nodes, "video203")))
+        res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {app} {plain}",
+                                   timeout=600)
+    return res
+
+
 # --- F9: the permission ceiling (os/docs/flatpak-ceiling.md; T277) -----------
 #
 # Our Flatpak's patch 0003 caps every app's permissions to a list in the
@@ -2506,6 +2575,7 @@ def main():
     step("message_size", lambda: message_size(user))
     step("aside", lambda: aside(user))
     step("dirs", lambda: dirs(user))
+    step("video_decoder", lambda: video_decoder(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))
