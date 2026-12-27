@@ -373,9 +373,10 @@ def second():
         digests = re.findall(r"rouge\.installer\.nvidia=([0-9a-f]{128}):[0-9a-f]{64}(?:\s|$)", f.read())
     say("the second digest", len(digests) == 1 and over, " ".join(digests))
 
-    # The store's names of images hidden: a stick that lost its second system.
-    refs = "/sysroot/composefs/streams/refs"
-    hidden = sh("mount", "-t", "tmpfs", "none", refs).returncode == 0
+    # Its name in the store hidden: a stick that lost its second system.
+    refs = "/sysroot/composefs/streams/refs/oci"
+    hidden = all(sh(*c).returncode == 0 for c in (
+        ["cp", "-a", refs, "/run/names"], ["rm", "/run/names/nvidia"], ["mount", "--bind", "/run/names", refs]))
     code, why, took = refused_within(120)
     _, plan_why = call("Plan", disk=1)
     log = journal()
@@ -439,7 +440,7 @@ def damaged():
     _, why = call("Start", plan=(got or {}).get("plan", {}).get("plan", ""))
     s, seen, took = watched(2400)
     percents = [p for _, _, p in seen if p is not None]
-    say("Start waits for the stick", why is None and {x[1] for x in seen} == {"checking"} and len(percents) > 3
+    say("a start waits for the stick", why is None and {x[1] for x in seen} == {"checking"} and len(percents) > 3
         and percents == sorted(percents), f"{why or ''} {told(seen)}")
     say("the damage is told before the erase", s["state"] == "failed" and (s.get("note") or {}).get("code") == "source"
         and s["disk_untouched"], f"after {took:.0f} s: {json.dumps([s['state'], s.get('note'), s.get('disk_untouched')])}")

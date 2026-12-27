@@ -3785,7 +3785,7 @@ def damaged_stick(tid):
 def t_damaged():
     """I17 and I18 (task T2016): the stick of I16 with one damaged byte."""
     from integrity import Verdicts
-    V = Verdicts({"I17": ["a quick person gets a plan", "Start waits for the stick", "the damage is told before the erase",
+    V = Verdicts({"I17": ["a quick person gets a plan", "a start waits for the stick", "the damage is told before the erase",
                           "nothing more is offered", "switched off", "the disk holds what it held"],
                   "I18": ["told where that system is needed", "not told where it is not", "with little memory", "switched off"]})
     for tid, memory in (("I17", 6144), ("I18", 1024)):
