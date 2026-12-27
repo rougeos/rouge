@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:41Z
+updated: 2026-12-27T15:46Z
+blocked: On main. The last item is shown by T1983's test, which is being run.
 parent: T1940
 ---
 
@@ -71,3 +72,4 @@ The trial with two people (T1940) says what is there today.
 - 2026-12-27T14:12Z unblocked
 - 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). What one person's program can read of another's is T1983's: that item stays open here until its test is there. One race in this work's own test is being repaired (base/g20-wait).
 - 2026-12-27T14:41Z G20's one race in the test repaired on base/g20-wait: shown red without the change and green with it, the race made sure in a VM. It joins the next joint branch.
+- 2026-12-27T15:46Z blocked: On main. The last item is shown by T1983's test, which is being run.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:16Z
-blocked: Done and accepted; it waits for the eleventh joint branch to land on main (the coordinator's). The two builds of the compositor wait for Kit's T1995.
+updated: 2026-12-27T16:12Z
+blocked: On main. The two builds of the compositor (one for people, one with the test options) come with the desktop's forty-first version, whose full run is going (52126700999).
 ---
 
 ## Goal
@@ -36,3 +36,5 @@ Today no image for people carries the desktop at all: the list of what they must
 - 2026-12-27T14:12Z checked: The image job looks in the finished image: no unit, script or drop-in starts the compositor with a test option, and a made-up fault turns it red
 - 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). Left here: the compositor's two builds, with Kit's T1995.
 - 2026-12-27T14:16Z The two builds of the compositor are pushed with the forty-first pin on base/desktop-41: people's without the checks' hooks, the TEST image's with them, and both stripped programs read in the run. A full run is under way.
+- 2026-12-27T15:46Z blocked: On main. The two builds of the compositor (one for people, one with the test options) come with the desktop's forty-first version, whose full run is going (52126700999).
+- 2026-12-27T16:12Z Run 52126700999 read for the two builds: the stripped compositor for people holds no test option or variable, the test build is refused for seven options and six names, both product images pass. Its one red, G20, is a race in the test, repaired in the twelfth joint branch.

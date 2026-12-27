@@ -667,8 +667,8 @@ Anything that cannot be read, or an order that logind refuses: no sleep, and ano
 
 - `GetTimes` and `Watch`, for anyone; both also say whether the caller may set.
 - `SetTimes`, for an administrator: one time or both, each 180 to 86400 s.
-- An administrator is root, or a person outside a sandbox whose connection carries the group `wheel`. Who may change the times is open, the owner's.
-- Groups are those of the sign-in: an account made, or unmade, an administrator is answered as before until it signs in again.
+- That is root, or a person outside a sandbox who is an administrator. Who may change the times is open, the owner's.
+- Who is an administrator is asked anew at each call, and for each message to a watcher: a right given or taken counts at once, with no new sign-in (T1813).
 
 **The record** says `why=idle` where the guard ordered the sleep, and `why=nobody` where nobody had been there since the wake before. A sleep by hand or by the lid has an empty `why`.
 

@@ -355,7 +355,7 @@ Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minu
 
 When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
 
-Part IG of the updates tests (`rouge-install` into given partitions, task T1876, and the second system of a stick, T1759) takes 22 to 26 minutes for the tests themselves and 30 to 38 in all, by the runner it gets (runs 52082680008, second attempt, and 52088969266). It is a part of its own because part IC already takes 18 (run 51834215772).
+Part IG of the updates tests (`rouge-install` into given partitions, task T1876, and the second system of a stick, T1759) takes 22 to 26 minutes for the tests themselves and 30 to 38 in all, by the runner it gets (runs 52082680008, second attempt, and 52088969266). With I17 and I18, the damaged sticks of T2016, it took 32 and 26 in all (runs 52104220443 and 52110680062). It is a part of its own because part IC already takes 18 (run 51834215772).
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 
