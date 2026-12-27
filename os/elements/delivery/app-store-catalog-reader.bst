@@ -15,20 +15,18 @@
 # links a library outside files/delivery/platform-libraries, or needs a
 # newer glibc than the Platform's (files/delivery/check-helper).
 #
-# The source is at the commit that first holds the reader, on its own until
-# the commit the other elements of our repository are pinned to holds it too
-# (os/tools/own-elements, `check`). The crates are those of its own
-# Cargo.lock, vendored at fetch time and pinned by a digest; its release
-# profile is the one of its Cargo.toml. Moving the commit:
-# `os/tools/bst source track delivery/app-store-catalog-reader.bst`, then the
-# git_repo ref set back to the commit meant (os/docs/apps.md).
+# The source is at the commit the other elements of our repository are pinned
+# to. The crates are those of its own Cargo.lock, vendored at fetch time and
+# pinned by a digest; its release profile is the one of its Cargo.toml.
+# Moving the commit: with the others built from our repository
+# (os/docs/apps.md, "Moving the pin").
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 9bfb635d24cdbfd527ca6d5fd88368ffb1e5205d
+  ref: c8de522f3875413d26202861e00e6d40a76feb37
 - kind: cargo-vendor
   manifest: apps/app-store/catalog-reader/Cargo.toml
   ref: ab97bad44931dd32254b086b5d37f2484d53dd548438078f8812535334481199

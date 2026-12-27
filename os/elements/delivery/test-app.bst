@@ -1,12 +1,13 @@
 # A TEST app on the framework's extension (task T245), delivered as an app
 # of ours will be: the app the framework's own command makes from its
-# template (`kit-react create`, T244), unchanged, as com.rougeos.TestSample.
+# template (`kit-react create`, T244), as com.rougeos.TestSample.
 # Never published, in no image (os/docs/app-delivery.md, which also says what
-# a real app's element changes). One line is added to its declaration: it
-# opens text files, so that a test can give it one through its exported entry
-# (T701). And it declares a helper (kit T2067), for which it carries
-# Software's catalog reader (delivery/app-store-catalog-reader.bst, T2068):
-# the one way a compiled program of an app's own gets into a package.
+# a real app's element changes). Two things are added. It opens text files,
+# so that a test can give it one through its exported entry (T701). And it
+# declares a helper (kit T2067), for which it carries Software's catalog
+# reader (delivery/app-store-catalog-reader.bst, T2068), with a few lines of
+# its own that call appHelper() and say what the reader made of a catalogue
+# (files/delivery/helper-check.ts), for test DL1.
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
@@ -20,13 +21,16 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: d1042e094e6fbf498c69ab66d471d9021f8b55fc
+  ref: c8de522f3875413d26202861e00e6d40a76feb37
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
 - kind: local
   path: tools/app-catalogue
   directory: os-catalogue
+- kind: local
+  path: files/delivery
+  directory: os-delivery
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
@@ -74,7 +78,12 @@ config:
       const fs = require("fs"), f = "apps/sample/package.json", d = JSON.parse(fs.readFileSync(f, "utf8"));
       d.kit.opens = ["text/plain"];
       d.kit.helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" };
+      d.dependencies["@rouge-kit/system"] = "*";
       fs.writeFileSync(f, JSON.stringify(d, null, 2) + "\n");'
+  - |
+    set -eu
+    cp os-delivery/helper-check.ts apps/sample/src/helperCheck.ts
+    printf 'import "./helperCheck.ts";\n' >> apps/sample/src/main.tsx
   - |
     set -eu
     cd apps/sample

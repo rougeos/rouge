@@ -16,7 +16,7 @@ Five elements in `os/elements/delivery/`. No image depends on them, and `os/file
 | Element | What it holds |
 | --- | --- |
 | `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, the picture helper with its decoders, their licences, and a small start script |
-| `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template |
+| `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template, with the catalog reader as its helper (T2068) |
 | `files-trial.bst` | Files of the same commit under a trial's id, `org.example.FilesTrial`, as `kit-react package --id` makes it for anyone. For test DL5 only |
 | `app-store-catalog-reader.bst` | Software's catalog reader, the one compiled program its app's package carries (T2068): [below](#an-apps-own-compiled-program) |
 | `repo.bst` | the framework and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
