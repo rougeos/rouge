@@ -26,9 +26,8 @@ import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "./format.ts";
 import { strings } from "./strings.ts";
-import { ActionsHeader, type HeaderAction } from "../header-navigation/actionsHeader.tsx";
-import { ToolbarHeader } from "../header-navigation/toolbarHeader.tsx";
-import { contentInShape, lookInShape, shapeMetrics, type HeaderPreview } from "../header-navigation/windowShape.ts";
+import type { HeaderSpacing } from "../header-navigation/headerSpacing.ts";
+import { ToolbarHeader, type HeaderAction } from "../header-navigation/toolbarHeader.tsx";
 import { Frost } from "../frost.ts";
 
 //
@@ -88,9 +87,9 @@ export interface MessagesProps {
   readonly layout?: WindowLayout;
   /** Where the window controls sit (WindowFrame). */
   readonly controls?: "start" | "end";
-  /** T545's design round: the name in the header Settings' pages have, with two buttons at its end, in
-   *  place of the header below, and the window's shape around it. Unified only. */
-  readonly headerPreview?: HeaderPreview;
+  /** T545's design round: the name and the search field in the window's toolbar, as in Settings, over a
+   *  panel that starts under it, with these spacings. Unified only. */
+  readonly headerPreview?: HeaderSpacing;
   /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
   readonly menuBar?: ReactNode;
   /** The window's commands, when the caller draws their menus too (the desktop prototype's menu
@@ -188,6 +187,14 @@ const Thread = tiwi(TemplateList<ThreadRecord>)`
     inset: {
       header: "pt-[28px]",
       none: "",
+      // T545: under the toolbar, its messages fade at the panel's top as they scroll. Not at the bottom,
+      // where the field's line cuts them, as in the emoji picker (owner, 2026-12-23: "Let's have the
+      // scrollfade only at the top").
+      toolbar: `
+        scroll-fade
+        scroll-fade-e-0
+        scroll-fade-min-e-0
+      `,
     },
   }}
 `;
@@ -413,21 +420,16 @@ export const Messages: FC<MessagesProps> = props => {
 
   const isUnified = layout === "unified";
   // The bar's height, as WindowFrame sets it for its default toolbar size (large).
-  const standardBar = barMetrics(useMetrics("large").height);
-  const headerLook = isUnified && headerPreview ? lookInShape(headerPreview) : undefined;
-  const shape = headerPreview && headerLook ? shapeMetrics(headerPreview, headerLook) : undefined;
-  const bar = shape?.bar ?? standardBar;
-  const headerToolbar = headerLook && headerPreview?.shape === "toolbar" ? headerPreview.toolbar : undefined;
+  const bar = barMetrics(useMetrics("large").height);
 
   // Unified, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
   // height); the name is in the content's header. Divided, as before: the toolbar's title.
+  const headerSpacing = isUnified ? headerPreview : undefined;
   // New Message is not built yet: the button is there, and does nothing (the entry's note).
   const compose = <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />;
-  const toolbar = headerLook && headerToolbar ? (
-    <ToolbarHeader look={headerLook} toolbar={headerToolbar} leading={compose} way={null} title={person} isTitleInPage={false}
-      actions={headerToolbar.hasActions ? HEADER_ACTIONS : []}
-      search={headerToolbar.searchAt === "toolbar" ? { label: strings.search, placeholder: strings.search, value: search, onChange: setSearch } : undefined}
-      testID={`${testID}-header`} />
+  const toolbar = headerSpacing ? (
+    <ToolbarHeader title={person} leading={compose} actions={HEADER_ACTIONS} buttonGap={headerSpacing.buttonGap} testID={`${testID}-header`}
+      search={{ label: strings.search, placeholder: strings.search, value: search, onChange: setSearch }} />
   ) : isUnified ? <view role="none" /> : (
     <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>
       <ToolbarTitle title={person || strings.appName} subtitle={typing != null && typing === open ? strings.typing : undefined} testID={`${testID}-title`} />
@@ -439,18 +441,16 @@ export const Messages: FC<MessagesProps> = props => {
   // desktop prototype's other layout) keeps the content under it.
   // The New Message button shows where the lights' row is right above the side pane.
   const hasCompose = isUnified && !menuBar;
-  const wrap = (content: ReactNode) => (isUnified && !menuBar && !headerToolbar ? <Column role="none" style={{ mt: -bar.height, ...(shape ? { pt: shape.inset } : {}) }}>{content}</Column> : content);
+  const wrap = (content: ReactNode) => (isUnified && !menuBar && !headerSpacing ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
     <CommandWindow registry={registry ?? ownRegistry} isActive={isActive}>
-      <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} barPreview={shape?.bar} chromePreview={shape && headerPreview?.shape === "full" ? "no-card" : undefined} testID={testID}>
+      <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
         <Body role="none">
           <SidePane role="none" $layout={layout}>
-            {hasCompose && !headerToolbar ? (
-              <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>{compose}</ComposeRow>
-            ) : null}
+            {hasCompose && !headerSpacing ? <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>{compose}</ComposeRow> : null}
             {/* The large search field (owner, T158: "use the large textbox for search"). */}
-            {headerToolbar?.searchAt === "toolbar" ? null : (
+            {headerSpacing ? null : (
               <SearchBox role="none" $under={hasCompose ? "compose" : "bar"}><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></SearchBox>
             )}
             <Conversations
@@ -477,8 +477,8 @@ export const Messages: FC<MessagesProps> = props => {
                 rowHeight={40}
                 shouldFollowEnd
                 listRef={threadRef}
-                $inset={isUnified && !headerToolbar ? "header" : "none"}
-                style={headerPreview && headerLook ? contentInShape(headerPreview, headerLook) : undefined}
+                $inset={headerSpacing ? "toolbar" : isUnified ? "header" : "none"}
+                style={headerSpacing ? { pt: headerSpacing.panelInset, pb: headerSpacing.panelInset } : undefined}
                 testID={`${testID}-thread`}
                 row={(m) => (
                   <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
@@ -494,9 +494,7 @@ export const Messages: FC<MessagesProps> = props => {
                 )}
               />
             )}
-            {headerToolbar ? null : headerLook ? (
-              person ? <ActionsHeader look={headerLook} title={person} actions={HEADER_ACTIONS} testID={`${testID}-header`} /> : null
-            ) : isUnified ? (
+            {isUnified && !headerSpacing ? (
               <Header $frosted={isFrosted} role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
                 {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
               </Header>

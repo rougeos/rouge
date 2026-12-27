@@ -87,9 +87,6 @@ export interface WindowFrameProps {
   readonly controls?: "start" | "end";
   /** Previews only: an alternative tone for the unified layout (WindowChromePreview). */
   readonly chromePreview?: WindowChromePreview;
-  /** Previews only: a toolbar's bar of another height, its lights and controls centered in it, and the
-   *  first light's center from the start edge (T545). */
-  readonly barPreview?: { readonly height: number; readonly lightCentre: number };
   /** The size of the toolbar's controls that are given none, and so the bar's height (the
    *  controls plus the toolbar inset above and below). Default: TOOLBAR_SIZE (large). */
   readonly toolbarSize?: ControlSize;
@@ -263,7 +260,7 @@ const Body = tiwi.view`
 
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
-    title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview, barPreview,
+    title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
     toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
     zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
@@ -271,8 +268,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   const chrome = useContext(WindowChromeContext);
   const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
   const hasGlyphs = isOver || !!shouldShowGlyphs;
-  const standardBar = barMetrics(useMetrics(toolbarSize).height);
-  const bar = barPreview ?? standardBar;
+  const bar = barMetrics(useMetrics(toolbarSize).height);
   // With a toolbar: as tall as the controls and the inset above and below them (the divided
   // layout's line under that), the lights' padding putting the first one's centre on the
   // diagonal, the inset at the other end. pl and pr are the core's padding names (D75).

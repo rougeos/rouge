@@ -5,9 +5,8 @@
 // page it showed (D501, specs/10-reactive-data.md, "Reopening with work intact"). On the canvas
 // the database is the entry's fixture, made new each time the entry opens.
 //
-// Two ways back, one of which the owner chooses with a pattern: `parent`, Back goes to the page
-// that holds this one and there is no Forward (the hierarchy); `history`, Back and Forward walk
-// the places shown, as Files and a browser do.
+// Back and Forward walk the places shown, as Files' and a browser's do (owner, 2026-12-27: "Back and
+// forward").
 import { useMemo } from "react";
 import { getDb, useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
@@ -18,14 +17,12 @@ import { controller } from "@rouge-kit/react";
 
 export type PagePath = readonly string[];
 
-export type BackWay = "parent" | "history";
-
 export interface PagePlaceController {
   /** The page shown, after the pages that hold it. */
   readonly path: PagePath;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
-  /** Shows a place: a page a row opens, an area, an ancestor, a search result. */
+  /** Shows a place: a page a row opens, an area, a search result. */
   readonly show: (path: PagePath) => void;
   readonly back: () => void;
   readonly forward: () => void;
@@ -42,13 +39,13 @@ const KEPT = 50;
 // Controller.
 //
 
-export const usePagePlace = controller(function usePagePlace(windowId: string, way: BackWay, start: PagePath): PagePlaceController {
+export const usePagePlace = controller(function usePagePlace(windowId: string, start: readonly PagePath[]): PagePlaceController {
   const [row] = useLiveQuery<{ stack: string; at: number }>(
     "SELECT stack, at FROM page_places WHERE window = ?", [windowId], ["page_places"]);
   const kept = row?.stack;
-  const stack = useMemo<readonly PagePath[]>(() => (kept === undefined ? [start] : JSON.parse(kept)), [kept]);
-  const at = row?.at ?? 0;
-  const path = stack[at] ?? start;
+  const stack = useMemo<readonly PagePath[]>(() => (kept === undefined ? start : JSON.parse(kept)), [kept]);
+  const at = row?.at ?? stack.length - 1;
+  const path = stack[at] ?? [];
 
   const write = (places: readonly PagePath[], to: number) => getDb().run(
     "INSERT OR REPLACE INTO page_places (window, stack, at) VALUES (?, ?, ?)", [windowId, JSON.stringify(places), to], ["page_places"]);
@@ -59,15 +56,10 @@ export const usePagePlace = controller(function usePagePlace(windowId: string, w
     const places = [...stack.slice(0, at + 1), to].slice(-KEPT);
     write(places, places.length - 1);
   };
-  const canGoBack = way === "parent" ? path.length > 1 : at > 0;
-  const canGoForward = way === "history" && at < stack.length - 1;
+  const canGoBack = at > 0;
+  const canGoForward = at < stack.length - 1;
   const back = () => {
-    if (!canGoBack) {
-      return;
-    }
-    if (way === "parent") {
-      show(path.slice(0, -1));
-    } else {
+    if (canGoBack) {
       write(stack, at - 1);
     }
   };

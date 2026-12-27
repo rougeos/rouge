@@ -43,12 +43,6 @@ const Content = tiwi.view`
         bg-window-content
         overflow-hidden
       `,
-      full: `
-        bg-window-content
-        border-s
-        border-line-1
-        overflow-hidden
-      `,
     },
     line: `
       ring-[0.5px]
@@ -71,9 +65,8 @@ export const WindowContent: FC<WindowContentProps> = props => {
   const preview = useContext(WindowChromePreviewContext);
   const isInAppWindow = useContext(AppWindowContext);
   const isUnified = layout === "unified";
-  const isFull = isUnified && preview === "no-card";
   return (
-    <Content role="none" isWindowContent={isInAppWindow} $layout={isFull ? "full" : layout} $line={isUnified && !isFull && preview !== "no-card-line"} $alone={isAlone && isUnified && !isFull} testID={testID}>
+    <Content role="none" isWindowContent={isInAppWindow} $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID}>
       <WindowCardContext.Provider value={isUnified}>
         <OnMaterial.Provider value={false}>{children}</OnMaterial.Provider>
       </WindowCardContext.Provider>
