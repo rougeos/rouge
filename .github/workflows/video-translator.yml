@@ -1,6 +1,7 @@
 # Checks the video translator (os/video-translator): its tests, the linter, and each format's fuzz
 # target for a minute. The second job plays a film through it and the kernel's virtual decoder, which
 # the hosted machines' kernel has.
+# The formats that have films there are in tests/formats.
 name: video-translator
 
 on:
