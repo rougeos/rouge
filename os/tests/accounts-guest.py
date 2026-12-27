@@ -3061,14 +3061,15 @@ def part_a(rounds):
 def fill(path_dir, user=None, reserve_mib=0):
     """Fill a file system until it refuses: preallocated files, halving the
     size each time one is refused, down to 1 MiB; then 64 KiB files, then
-    1-byte files, until ENOSPC (or EDQUOT)."""
+    1-byte files, until ENOSPC (or EDQUOT). With `reserve_mib` only what is
+    free above that level now, in preallocated files."""
     top = path_dir
 
     def f(path_dir=top):
         os.makedirs(path_dir, exist_ok=True)
         st = os.statvfs(path_dir)
         res = {"free_before": st.f_bavail * st.f_frsize, "preallocated": 0, "files": 0, "small": 0, "tiny": 0}
-        size = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024)
+        size = left = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024)
         i = 0
         while size >= 1024 * 1024:
             p = f"{path_dir}/big-{i}"
@@ -3078,6 +3079,11 @@ def fill(path_dir, user=None, reserve_mib=0):
                 res["preallocated"] += size
                 res["files"] += 1
                 i += 1
+                # Down to a level, that much is taken once and in all: going
+                # on until a file is refused would take the level too.
+                if reserve_mib:
+                    left -= size
+                    size = min(size, left)
             except OSError:
                 os.close(fd)
                 os.unlink(p)
@@ -6305,17 +6311,30 @@ def ac10(say):
         and list(theirs) == [ACA, ACB, ACC] and administrators() == [ACA, ACC])
     revision += 2
 
-    # Both at each other, at once: the first one is held while it is made.
-    theirs, t0 = right(ACC, ACA, False), time.time_ns()
-    finish = held_call(say, ACC, "update", 1, right(ACA, ACC, False), by=ACA)
-    second = beside(ACC, theirs)
-    waits = second(3) == {}
-    first, second = finish(), second()
-    for op, user in (("set-administrator", ACC), ("check", ACC)):
+    # Both at each other, at once: the second is an administrator still when its
+    # password is checked, and none once it is its turn.
+    t0 = time.time_ns()
+    finish = held_call(say, ACC, "check", 1, right(ACC, ACA, False))
+    first = beside(ACA, right(ACA, ACC, False))
+    waits = first(3) == {}
+    second, first = finish(), first()
+    for op, user in (("set-administrator", ACC), ("check", ACC), ("check", ACA)):
         note(t0, op=op, user=user, what="held by the test")
     say("two at each other: one is done, and the other is no administrator any more", [waits, first["reply"], second, administrators()], waits
         and first["reply"] == {"parameters": {"revision": revision + 1}} and second["reply"] == refusal("not_allowed") and administrators() == [ACA]
         and [r["name"] for r in second["file"]["accounts"]] == [ACC])
+
+    # Taken counts from the moment it is written down, since it is finished
+    # whatever comes: the second is refused at once. Their own file may lag, and
+    # say until the first is done that they are one.
+    asks(ACA, right(ACA, ACC, True))
+    theirs, t0 = right(ACC, ACA, False), time.time_ns()
+    finish = held_call(say, ACC, "update", 1, right(ACA, ACC, False), by=ACA)
+    second, first = asks(ACC, theirs), finish()
+    note(t0, op="set-administrator", user=ACC, what="held by the test")
+    say("taken is taken once it is written down: the other is refused at once", [first["reply"], second["reply"], second["seconds"], administrators()],
+        first["reply"] == {"parameters": {"revision": revision + 3}} and second["reply"] == refusal("not_allowed") and second["seconds"] < 2
+        and administrators() == [ACA] and list(list_read(ACC)["rows"]) == [ACC])
     times.append(sleep_times(ACC))
     say("another service goes by the right of the moment, in one session", times, times == [[False, False], [False, True], [False, False], [False, True], [False, False]])
     unanswered, after = sleep_times_unanswered(), sleep_times(ACA)

@@ -2228,7 +2228,8 @@ AC = {
             "removes it; somebody who is signed out; their programs are told of the end first; the program that asked gone after it had begun: done whole; "
             "from start to end: the file says so at the reply, nothing of the account left and nobody else signed out"),
     "AC10": ("An administrator gives and takes the right", "the last one keeps it; given: both files say so at the reply, and what is so already "
-             "changes nothing; one of two takes their own; the service killed while it is given: the next one gives it; two administrators at each other: one is done, the other is refused as none; one removed while they take the "
+             "changes nothing; one of two takes their own; the service killed while it is given: the next one gives it; two administrators at each "
+             "other: one is done, the other is refused as none, at once if it asks when that is written down; one removed while they take the "
              "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before, "
              "and tells a program that watches all along"),
 }
