@@ -1,11 +1,11 @@
 ---
 id: T1953
 title: List — Leave space below a row scrolled into view
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t1953-list-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T04:44Z
+updated: 2026-12-27T05:29Z
 parent: T644
 ---
 
@@ -23,3 +23,15 @@ In Files’ Open With sample on kit/t644-open-choice, select a partly visible ro
 
 - [ ] Offer an isolated preview with enough rows to select a partly visible row by click or keyboard. Let the owner compare the space with the list’s bottom padding.
 - [ ] After the design is approved, check a middle row, the final row and a fully visible row that should stay put. Tell Apps how the Open With list can use the result.
+
+## Log
+
+- 2026-12-27T05:17Z assigned: t1953-list-room
+- 2026-12-27T05:17Z started
+- 2026-12-27T05:18Z Read the code on main: a row moved to by keys already stops the list's own padding from the edge (T1628, on main since 2026-12-26).
+  - kit/t644-open-choice, where the owner saw it flush, does not have that commit.
+  - List and Table do not scroll on a click at all, by the code (not yet seen running).
+  - Plan sent to kit-coordinator.
+- 2026-12-27T05:29Z kit/t1953-list-room e7ac72c4c: a click on a partly hidden row brings it into view (List, Table).
+  - Canvas entry "List: a row at the edge": the list with 0, 3 and 8 pt of padding, and Files' chooser.
+  - Hosted trial gh-52062951151 running (types, stills, clicks and arrow keys).

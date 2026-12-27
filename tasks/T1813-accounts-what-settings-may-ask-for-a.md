@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:54Z
+updated: 2026-12-27T05:26Z
 parent: T863
 ---
 
@@ -83,3 +83,4 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - The push waits for main's two x86_64 image jobs of run 52053463787: they store the caches it needs.
 - 2026-12-27T04:54Z Merged with the setup's branch (T1757) as a trial, outside both branches: no conflict, everything compiles, 285 unit tests pass.
   - The setup's own sign-in goes the same way as the sign-in screen's, so the accounts files are rewritten after it too.
+- 2026-12-27T05:26Z Pushed base/account-calls (de66b10f8) with [accounts], after main's image jobs of run 52053463787 had ended green.

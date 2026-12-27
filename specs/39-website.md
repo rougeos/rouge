@@ -130,6 +130,7 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
   - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.
+  - Cosmos video DRM / Google Widevine outreach (`T1959`, `D69`/`D145`/`D159`, `T503`/`T1658`): trigger-gated on settled domain + live `/cosmos` page (`Q79`, `T1663`) and the first runnable signed Cosmos Chromium preview build so the founder can submit the Widevine browser agreement (WMLA) and parallel 3PL/CWIP VMP certification scoping for macOS/Windows 4–6 months ahead of Cosmos launch; zero public DRM/streaming claims on `/cosmos` until verified.
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 

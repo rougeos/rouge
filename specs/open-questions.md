@@ -528,3 +528,4 @@ Questions that were answered by a finding, not by a choice.
 | D550 | [Keep all Files transfers in one window or its sidebar summary](../decisions/D550-files-transfer-window.md) (T797). | 2026-12-27 | Owner |
 | D551 | [Finish first setup with appearance](../decisions/D551-first-setup-appearance.md). Keep other app choices for first use (T497). | 2026-12-27 | Owner |
 | D552 | [Call the app for finding and managing apps Software](../decisions/D552-software-name.md) (Q537, T1667). | 2026-12-27 | Owner |
+| D553 | [Remember grouping per folder and start Applications grouped by status](../decisions/D553-files-folder-grouping.md) (T771, T1957). | 2026-12-27 | Owner |

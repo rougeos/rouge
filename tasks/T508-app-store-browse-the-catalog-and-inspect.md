@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:05Z
+updated: 2026-12-27T05:23Z
 blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
 waiting: the owner
 parent: T118
@@ -229,3 +229,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-26T16:05Z blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
 - 2026-12-27T04:05Z preview: canvas kit/t1338-group-preview: Apps/Software/App catalog; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 - 2026-12-27T04:05Z In T1667 the owner chose Software. The window title, toolbar, signature message and canvas group use that name in 6ae1079a7. All seven entries have their original titles. The package identifier stays the same.
+- 2026-12-27T05:23Z T1963 used a generated index in two processes. Keep the original source mark when saving a catalog page. If it is missing on restore, wait for a fresh selection. A direct lookup by ID is separate.
+  - A change reported before the press blocked Install, even in the same turn. A change still unknown to Software reached the recording service. Keep the post-install comparison from T1773. Test with the installed service when the page is connected.

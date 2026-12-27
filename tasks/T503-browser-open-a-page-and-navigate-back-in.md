@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:26Z
-blocked: Waiting for the initial public component proposal in Kit T1658 before the first window.
+updated: 2026-12-27T05:02Z
+blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
 
@@ -32,3 +32,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-26T13:26Z The owner in T1663 on 26 December
   - “Also: we'll publish some apps standalone. One will be the browser, Cosmos, another will be the Apple ecosystem support.”
   - The browser name and standalone distribution are settled. The component and update design are still under review.
+- 2026-12-26T16:43Z unblocked: Kit T1658 now has a component proposal on main in fd232c3db.
+- 2026-12-26T16:43Z Compared the first browser window with Kit’s proposed page and tab model. A tab keeps one WebPage in either layout. A typed address, a pending navigation and the committed page are distinct. Back, Forward and Reload use that page. A stale reply cannot replace a later visit.
+  - The proposed package and page API are still absent. The current prototype owns a page inside a mounted view. T1656 covers the choices for ordinary apps. T1660 covers the Linux drawing path. No working browser or Windows result yet.
+- 2026-12-26T16:43Z blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
+- 2026-12-27T05:02Z Tell Branding (T1959) when the first signed Cosmos preview can open a page on the supported engine. The component proposal alone does not meet that milestone. Downloads in a Flatpak browser are separately at risk on the current image (OS T1958).

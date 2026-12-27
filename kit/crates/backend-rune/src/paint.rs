@@ -36,6 +36,24 @@ pub fn turn(period: f64) -> LoopSpec {
     }
 }
 
+/// Whether the view being built reduces motion: [`apply`] is not handed the context that says so.
+static REDUCED: AtomicBool = AtomicBool::new(false);
+
+/// Told by the view before it builds.
+pub fn set_reduced_motion(on: bool) {
+    REDUCED.store(on, Ordering::Relaxed);
+}
+
+/// A turn every `period` seconds; with reduced motion, a fade to a third and back every two
+/// seconds, which the renderer is told to keep playing.
+pub fn turn(period: f64) -> LoopSpec {
+    if REDUCED.load(Ordering::Relaxed) {
+        LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true)
+    } else {
+        LoopSpec::rotation(period)
+    }
+}
+
 pub fn color(c: kit_core::style::Color) -> rune::Color {
     rune::Color::srgba_u8(c.r, c.g, c.b, c.a)
 }

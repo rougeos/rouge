@@ -536,6 +536,9 @@ shares no build with the renderer.
   - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5), a sleep (step 6) and
     the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order alone locks it, and the control socket opens it too.
+  - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
+    [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
+    desktop behind may do and costs, and the pieces in order.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
   lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of

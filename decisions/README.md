@@ -201,6 +201,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
 | [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
+| [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 
 ### Apps
 
