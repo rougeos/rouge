@@ -118,6 +118,10 @@ const DiskPane = tiwi(Pane)`
   h-[120px]
 `;
 
+const MenuPane = tiwi(Pane)`
+  h-[220px]
+`;
+
 const LongPane = tiwi(Pane)`
   h-[420px]
 `;
@@ -224,9 +228,13 @@ export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)
 ), { group: "Components/Sidebar", size: [960, 500] });
 
 export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
-  <ContextMenu label="Favorite" entries={rowEntries} onAction={() => {}} defaultAt={[120, 150]} defaultRows={["backup"]} testID="sb-menu">
-    <Sidebar label="Favorites" sections={FAVORITES} defaultSelected="home" testID="sb-favorites" />
-  </ContextMenu>
+  <Preview>
+    <MenuPane>
+      <ContextMenu label="Favorite" entries={rowEntries} onAction={() => {}} defaultAt={[120, 150]} defaultRows={["backup"]} shouldFill testID="sb-menu">
+        <Sidebar label="Favorites" sections={FAVORITES} defaultSelected="home" testID="sb-favorites" />
+      </ContextMenu>
+    </MenuPane>
+  </Preview>
 ), { group: "Components/Sidebar", size: [360, 300] });
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
