@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:09Z
+updated: 2026-12-27T13:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
@@ -47,3 +47,4 @@ Lean: 1
   - Checked the form labels, local links and JavaScript syntax. The form sends nothing. The owner can copy any subset of choices into a reply.
 - 2026-12-27T13:09Z checked: Offer a short comparison of what happens to a Favorite after browsing, closing and reopening it. Keep the choice independent of tab placement.
 - 2026-12-27T13:09Z asked: When you choose Journal after following a link, should you return to the article or open the saved front page? Try T2058 in Open Preview. Close the article and choose Journal again. All three versions keep the saved address until you remove it. The Arc and Chrome study is in specs/cosmos-comparison.md. You can add any other features you want from the worksheet to your reply. (1: Resume the article in its open tab. Keep a separate shortcut that opens the front page after Close.; 2: Use one persistent item for both the Favorite and its tab. Closing the page leaves that item in place.; 3: Always open the saved front page like a bookmark. Keep the article independent.)
+- 2026-12-27T13:14Z The worksheet logic preserved all four kinds of choice while filtering, including when no row matched. Its reply kept all four marked items. Checked without opening a window or touching the clipboard.
