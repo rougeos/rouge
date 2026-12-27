@@ -53,7 +53,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1422 targets the extension built with the image and compares the result with the earlier example package.
    - T1436 builds the image trial using the viewer and Kit together at the image revision. The new placement option stays with T1367.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
-   - T2081 follows D260. Read the reference app’s plugin design first, then propose what a worker receives for one operation, when that access ends and how the system keeps accounts separate. Keep the app database private (D259).
+   - T2081 follows D260. The [proposal for one adapter operation](adapter-access.md) takes the reference app’s checks on dispatch and delivery and puts them in the system. Choose the worker lifetime (Q544) before trying two accounts with identical message numbers. Keep the app database private (D259).
    - Apps owns the Google provider (T405, D500). T1951 tracks preparation for verification with Branding, the Settings page (T398) and Mail (T500). Confirm the first release’s data flows and the OS storage needed for online accounts before making public claims.
 
 ## Starting points from T387

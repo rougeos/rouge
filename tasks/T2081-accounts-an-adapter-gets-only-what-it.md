@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:01Z
+updated: 2026-12-27T14:08Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1868
 ---
 
@@ -19,13 +21,36 @@ To be found out: what exactly it is given, how, and when that ends. The referenc
 
 Spec 19 has the accounts, sources and adapters as a proposal (Q209, T405). Contacts and calendars, which several apps need, are kept by a service of the person; it has no design yet.
 
+## Choice
+
+Should we start a fresh adapter process for each operation, such as syncing one page of mail?
+Either way, the system keeps the account and gives each attempt a fresh channel. Starting fresh clears memory between calls. I’d measure launch time and peak memory on ten pages before adding reuse.
+
+1. Start fresh each time and measure the cost first.
+2. Keep a process warm for one app and source until idle. It may retain data between calls.
+
+Lean: 1
+
 ## Done when
 
-- [ ] A page says what an adapter is given when it runs, for how long, and what it can never see: no password, no other account, no other app's data
-- [ ] It says what was taken from the reference app's plugins, what was changed and why, without its names or paths
-- [ ] Spec 19 says the same, with what is decided apart from what is proposed
+- [x] A page says what an adapter is given when it runs, for how long, and what it can never see: no password, no other account, no other app's data
+- [x] It says what was taken from the reference app's plugins, what was changed and why, without its names or paths
+- [x] Spec 19 says the same, with what is decided apart from what is proposed
 
 ## Log
 
 - 2026-12-27T14:01Z The public quotation uses [the reference app’s] for the app name, as in D260. The original answer is in T1868.
 - 2026-12-27T14:01Z started: Read the reference app’s plugin architecture before proposing the lifetime and limits of a single adapter operation. D260 settles account ownership. The interface remains open.
+- 2026-12-27T14:03Z Read the reference plugin interface and the code that runs it. The host owns storage and supplies access to one connection at a time.
+  - For D260, narrow that further to one operation. Keep authentication in the system so the adapter can never retain a reusable credential.
+- 2026-12-27T14:04Z A saved method in the reference app keeps the lifetime of its original call. Closing that call also blocks a reply still waiting for delivery.
+  - Only requests that pass through those checks get this protection. Apply both checks in the system, including after reconnect.
+- 2026-12-27T14:05Z Finished the source review and shared the findings with the coordinator. No services or tests ran.
+  - For Work message 42, limit the request to the flag change. If access ends after dispatch, Mail must check what happened remotely before retrying on a verified source.
+- 2026-12-27T14:07Z Checked the separate display and connection interfaces, the reread before updating a connection and the checks on both success and error. I propose one fresh channel per attempt. Its lifetime is separate from the lifetime of the local edit and of the worker process.
+- 2026-12-27T14:08Z Wrote specs/adapter-access.md and updated spec 19. The proposal limits Work 42 to one flag change, checks permission on dispatch and delivery and keeps late replies out of the writer after reconnect.
+  - The reference review informed the design. No runtime was built. The 31 local links checked in the proposal, spec and related index entries resolve.
+- 2026-12-27T14:08Z checked: A page says what an adapter is given when it runs, for how long, and what it can never see: no password, no other account, no other app's data
+- 2026-12-27T14:08Z checked: It says what was taken from the reference app's plugins, what was changed and why, without its names or paths
+- 2026-12-27T14:08Z checked: Spec 19 says the same, with what is decided apart from what is proposed
+- 2026-12-27T14:08Z asked: Should we start a fresh adapter process for each operation, such as syncing one page of mail? Either way, the system keeps the account and gives each attempt a fresh channel. Starting fresh clears memory between calls. I’d measure launch time and peak memory on ten pages before adding reuse. (1: Start fresh each time and measure the cost first.; 2: Keep a process warm for one app and source until idle. It may retain data between calls.)
