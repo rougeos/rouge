@@ -5,7 +5,7 @@ status: in-progress
 owner: Files catalog agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:54Z
+updated: 2026-12-27T06:00Z
 blocked: Waiting for Kit’s joint run on both targets and comparison with main.
 parent: T1924
 ---
@@ -33,3 +33,5 @@ Update the offline instructions to include the generated catalogs. Keep both tra
 - 2026-12-27T05:54Z Verified the signature of 515e8492a and checked that it applies to main. I ran the README commands again. The staged directory matched the first build byte for byte. Each catalog kept its original wording, with 24 Files drafts among 75 combined messages. Nine Files table checks passed.
   - With the Linux startup replaced in memory, the bundle used the draft language only when asked. Two different sample labels for File reached the right places in each language. Kit has the patch for its joint run.
 - 2026-12-27T05:54Z blocked: Waiting for Kit’s joint run on both targets and comparison with main.
+- 2026-12-27T06:00Z Kit included a49e18891 in joint 38 at 5bf396b51. The whole Files tree matches the reviewed local commit. Run 52065912802 started on both Linux architectures and macOS.
+  - T1626 keeps the middle cut on the Name column. The candidate uses that option. Check the result with the newer emoji sizing after landing.

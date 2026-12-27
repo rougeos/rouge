@@ -5,7 +5,7 @@ status: in-progress
 owner: Software installation agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:52Z
+updated: 2026-12-27T06:00Z
 blocked: Waiting for Kit’s joint run on both targets and the matching change on main.
 parent: T508
 ---
@@ -37,3 +37,4 @@ Keep Done. Prevent a comparison made for the old copy from being attributed to t
 - 2026-12-27T05:52Z checked: Reproduce the wrong verdict in the existing Software tests. Cover both source marks, a first missing or absent copy, a different identity, failed or late readings and an unchanged installation. The original outcome remains and no write repeats.
 - 2026-12-27T05:52Z I verified the signature and patch against main, read how List and Watch order the shared result and repeated the eight focused cases, 181 Software checks, scoped types and controller structure. All passed. Kit has the change for both Linux targets.
 - 2026-12-27T05:52Z blocked: Waiting for Kit’s joint run on both targets and the matching change on main.
+- 2026-12-27T06:00Z Kit included d5226417a in joint 38 at 5bf396b51. The whole Software tree matches the reviewed local commit. Run 52065912802 started on both Linux architectures and macOS. The result and landing are pending.
