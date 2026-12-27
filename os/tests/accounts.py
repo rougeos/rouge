@@ -289,7 +289,7 @@ class Box:
             return
         try:
             _, out = self.run(f"python3 /run/ag/ag.py requests {self.times.next} 2>> /run/ag/driver.err", timeout=60)
-            self.times.add(last_json(out)["result"])
+            self.times.add(last_json(out)["result"], read=time.time())
         except Exception as e:  # noqa: BLE001
             self.times.faults.append(f"boot {self.boots}: the times of the requests were not read: {e!r}"[:600])
 
@@ -870,11 +870,12 @@ def part_o():
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
 
 
-def record_times(part, host=None):
+def record_times(part, host=None, disk=None):
     """The part's requests, judged: no part passes with a slow one, nor with
     none collected (task T1117)."""
     requests = [r for b in BOXES for r in b.times.requests]
-    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults], host=host)
+    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults],
+                                     host=host, disk=disk)
     if host:
         for r in requests:
             r["host"] = host
@@ -3489,6 +3490,8 @@ def main():
     for part in A.parts.split(","):
         t0 = time.time()
         request_times.host_begin()
+        # On the file system of the machines' disks, which lie in A.work.
+        disk = request_times.Disk(A.work).start()
         try:
             PARTS[part].run()
         except Exception:
@@ -3497,7 +3500,8 @@ def main():
             stress_line(part, "error", {"note": "harness error, see results.md"}) if not unstressed else None
         host = request_times.host_end()
         if part != "AD":  # it makes no request to the account service
-            record_times(part, host)
+            record_times(part, host, disk)
+        disk.stop()
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
                person_times.CRITERION, *person_times.report(A.out, host))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
