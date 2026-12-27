@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: what the computer plays, as four levels, and a source read only some of the time**
+  (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
+  times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
+  `undefined` for "nothing to watch now" and answers `unknown`. Nothing to change.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
