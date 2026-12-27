@@ -72,6 +72,7 @@ mod lock;
 mod align;
 mod material;
 mod shape;
+mod shots;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
@@ -585,7 +586,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     // What the last session left: in the folder that whoever starts us names, or, in
     // a session, in our own (record.rs).
-    let (mut slow, mut slow_pictures) = (record::Slow::default(), std::time::Duration::ZERO);
+    let (mut slow, mut slow_pictures) = (record::Slow::default(), pictures::Slow::default());
     if state.test_input {
         // How fast the time of what comes back runs (restore.rs), how long the disk
         // takes, Shift, and a start behind another session, for the check.
@@ -597,7 +598,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             guard: ms("ROUGE_COMPOSITOR_TEST_GUARD_MS"),
             write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS"),
         };
-        slow_pictures = ms("ROUGE_COMPOSITOR_TEST_PICTURES_MS");
+        slow_pictures = pictures::Slow { empties: ms("ROUGE_COMPOSITOR_TEST_PICTURES_MS"), write: ms("ROUGE_COMPOSITOR_TEST_PICTURES_WRITE_MS") };
         state.restore.test_shift = of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
         state.restore.test_behind = of("ROUGE_COMPOSITOR_TEST_BEHIND").is_some();
         // The time between two signs of life (away.rs).
@@ -611,13 +612,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.handle.insert_source(told, |_, _, state| state.record_told()).map_err(|e| format!("the record's ping: {e}"))?;
     let date = restore::date();
     // The windows' pictures are gone from the disk whatever comes back (pictures.rs).
-    let emptied = folder(&record::CACHE).and_then(|dir| {
+    let (shelf, emptied) = folder(&record::CACHE).and_then(|dir| {
         let started = pictures::start(dir, slow_pictures, &state.handle);
         started.map_err(|e| tracing::warn!("windows' pictures: no thread for them ({e}): they are left alone")).ok()
-    });
+    }).unzip();
     let record = folder(&record::STATE).and_then(|dir| record::start(dir, date, slow, emptied, move || tells.ping()));
     state.sessions.start(screen, record.is_some());
-    state.restore.start(record, date);
+    state.restore.start(record, shelf, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
     state.manager = session::Manager::new(notify);

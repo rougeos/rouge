@@ -1954,11 +1954,18 @@ What a client can and cannot do today:
     for an app whose windows are all here it changes nothing. An app is in `start` until the piece says
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
-    back (`src/feed.rs`).
-  - **Their last pictures** (`src/pictures.rs`) are one file, `windows.pictures`. At a start it is deleted before
-    anything else is done with it: it is opened, unlinked, and read from there on a thread of its own, and no app is
-    told to start before that. It holds also with the setting off, with Shift, and with no record kept. A picture is
-    in memory for as long as its window is waited for. Nothing draws them yet.
+    back (`src/feed.rs`). `{"restore":"pictures","id":"…","on":true}` says that an app's windows may be pictured.
+  - **Their last pictures** (`src/shots.rs`, `src/pictures.rs`) are taken as the computer shuts down or restarts,
+    which is the login service's word (`src/login.rs`), and at no other end: of each open window that comes back and
+    whose app the piece has said may be pictured, at half its size, and those of windows that still wait. All are
+    copied out of the card at once, packed on four threads (one or two windows on one), and written into one file in
+    the order of the windows, `windows.pictures`, which is then synced. The login service's line is held for them for
+    a second at the most, and the windows behind go without if that is over. Taken back, or with nothing to come back,
+    the file is deleted.
+  - **At the next start that file is deleted before anything else is done with it:** it is opened, unlinked, and read
+    from there on a thread of its own, and no app is told to start before that. It holds also with the setting off,
+    with Shift, and with no record kept. A picture is in memory for as long as its window is waited for. Nothing draws
+    them yet.
   - **The guard** is `guard.json` beside the record, written and synced before anything comes back. One mark in it
     says that windows come back: from before the first app may start until a minute after the last window, and after
     a fault until the record on the disk says that they were set aside. The other says that the compositor runs. An
@@ -3215,6 +3222,13 @@ that takes it before the pictures are deleted, `ROUGE_COMPOSITOR_TEST_SHIFT=1` i
 Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
 test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC,
 and a real session that comes to the front with Shift held.
+
+Then the pictures of the open windows (task T426, `windows_pictured`; with both painters): as the machine stops, of
+which windows there is one, in which order, and what is in it; that it is gone when that is taken back, and when
+nothing is to come back; the next start, which has them, and writes one again for a window that waits still; a
+sign-out, which takes none; and a disk that takes its time for each
+(`ROUGE_COMPOSITOR_TEST_PICTURES_WRITE_MS`). Not shown here: what it takes with a card, which was measured with a
+program of its own.
 
 Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the login service (`LoginBus`) is told
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by

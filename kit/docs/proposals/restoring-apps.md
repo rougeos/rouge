@@ -236,10 +236,14 @@ pixels, the size of a large one:
 | half | 6 MB | 0.1 to 0.3 MB | 2 to 4 ms | 1 to 2 ms |
 
 - **Half it is.** It lies under gray, and twenty windows then take 120 MB for the moments after sign-in.
-- **Twenty windows at the end** take 40 to 80 ms to pack and 2 to 6 MB to write, by calculation.
-- **Photographs hardly pack.** A window full of them can take 4 MB at half size, by estimate.
-- Not measured: the copy out of the graphics card, for all windows at once. It is measured before anything else of
-  this step, since it has to fit into that second.
+- **They are packed as PNG, and not with zstd,** by a comparison on both hosted types (gh-52051440788,
+  gh-52051446970). At half size a window of photographs is 2.8 MB instead of 4.6 in the same 7 to 9 ms, and that is the
+  case that counts. A window of text is 0.7 MB instead of 0.1, in 2 ms instead of 3 to 4. It needs no new library.
+- **The copy out of the graphics card, the packing and the writing** of twenty windows were measured on two real
+  machines with a program for that (T426), and fit into that second many times over. On the one with a real disk the
+  sync that keeps them through a power cut was part of it; the other's disk is still to be measured.
+- **All windows are copied at once,** four threads pack, or one for one or two windows, and one file takes them all: a
+  file for each takes the disk longer than all the rest.
 
 **Where it is, and for how long:**
 
@@ -248,11 +252,13 @@ pixels, the size of a large one:
 - **So it is in no snapshot and in no backup.** That folder is a btrfs subvolume of its own. A snapshot of the folder
   around it shows an empty one there, and the backup reads snapshots (specs 09, section 5.4, and 20). The account
   service makes it **(R)**, `os/accounts/src/session.rs`.
-- **Its file is named by a number of ours,** used once and written in the window's entry. Nothing of an app's is in
-  the name. An entry with no picture, or with one that is missing, has the frame alone.
-- **At the next sign-in the pictures are read, and the folder is emptied,** before the first app is started. That holds
-  with the setting off and with Shift too, and for a file that could not be read. From then on a picture is in memory
-  only.
+- **All are in one file,** the front window's first, `windows.pictures`. Whose each is stands beside it there: the
+  app's id, and what the app calls the window. It is not in the record, since a desktop from before an update that was
+  taken back would not know that word, and would put the whole record aside. An entry with no picture, or with one
+  that is missing, has the frame alone.
+- **At the next sign-in that file is deleted before it is read,** and before the first app is started: once it is open,
+  it needs no name any more. That holds with the setting off and with Shift too, and for a file that cannot be read.
+  From then on a picture is in memory only.
 - **When no sign-in comes** (the computer is started and turned off again), they wait for the next one. They lie in
   the person's folder, which is encrypted and locked until then. Such a start neither reads nor adds any.
 - **When a window never comes back,** its picture goes from memory with its entry, by the table above.
@@ -413,7 +419,7 @@ numbers are proposed.
 | Sessions known | 16 | |
 | Places, those of open windows included | 64 | 500 |
 | Pictures on the disk | 16, and 50 MB | 200 MB |
-| Pictures unpacked at sign-in | 16 | 256 MB, from the front; the rest have the frame alone |
+| Pictures unpacked, as they are taken and at sign-in | 16, and 128 MB | 256 MB, from the front; the rest have the frame alone |
 | One picture | half of its display's pixels each way | |
 | Captures | one of each window, at the end | one under way |
 
@@ -610,6 +616,21 @@ The offer, the setting and the box are not built. The desktop's program starts w
 - A file opened with an app before its turn, from Files and from the dock.
 - A display taken away between a window's size and its first frame.
 - The time to the desktop's first picture with no record and with a full one: at most 100 ms apart.
+
+### What step 6 built: all but what is seen
+
+The compositor takes the pictures, keeps them and deletes them (`shots.rs`, `pictures.rs`). Nothing draws one yet, so it
+does not go to `main` before the look is settled.
+
+- **Which apps may be pictured** is the desktop's program's to say, one line for each app:
+  `{"restore":"pictures","id":"org.example.Mail","on":true}`. Until it has, that app has the frame alone. How the
+  program knows is in [hidden-from-captures.md](hidden-from-captures.md).
+- **A picture has the window's own surfaces and its fill.** Where the window has a material, and so shows what is behind
+  it, the picture is clear, and the gray frame is seen there.
+- **The computer stops** by the login service's word alone. When that comes on top of a sign-out they are taken as well.
+- **It waits for them** as for the record, for 1 s at the most. The windows behind go without if that is over.
+- **A session that is behind another one** as the computer stops takes none of what is open, since the graphics card is
+  not its to draw with. Its windows have the frame alone.
 
 ## The owner's answers
 

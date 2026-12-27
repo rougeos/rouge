@@ -170,6 +170,21 @@ impl Backend {
         }
     }
 
+    /// The pictures of windows as each is by itself (shots.rs).
+    pub fn take_pictures(&mut self, shots: &[crate::shots::Shot], until: Instant, each: impl FnMut(usize, Vec<u8>)) {
+        use crate::shots::{take_gles, take_pixman};
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => take_gles(renderer, shots, until, each),
+                HeadlessGfx::Pixman { renderer } => take_pixman(renderer, shots, until, each),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => take_gles(r, shots, until, each),
+                ScreenRenderer::Pixman(r) => take_pixman(r, shots, until, each),
+            },
+        }
+    }
+
     /// Whether the screen is ours (always, headless).
     pub fn is_active(&self) -> bool {
         match self {

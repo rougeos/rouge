@@ -4666,6 +4666,190 @@ class LoginBus:
         return bool(select.select([self.lines[n]], [], [], within)[0])
 
 
+def windows_pictured(renderer, target, work):
+    """T426: the pictures of the open windows, as the machine stops (shots.rs) and at no other
+    end: of which windows, in which order, what is in one, and what becomes of them when it does
+    not stop after all, when the disk is slow, and at the start after it (pictures.rs)."""
+    rt = os.path.join(work, renderer + "-windows-pictured")
+    entries, folder, tools, state, cache = (os.path.join(rt, d) for d in ("entries", "shell.d", "bin", "state", "cache"))
+    for d in (rt, entries, folder, tools, state, cache):
+        os.mkdir(d, 0o700)
+    FILM, TERM, MANY = (f"org.example.{n}" for n in ("Film", "Term", "Many"))
+    for id in (FILM, TERM, MANY):
+        open(os.path.join(entries, id + ".desktop"), "w").close()
+    file = os.path.join(cache, "windows.pictures")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "desk.sock"))
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {os.path.join(rt, 'desk.sock')}\nfeed = yes\nrestores = yes\n")
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    now, probes, n = {}, [], [0]
+
+    def says(ok, what):
+        return check(ok, f"{renderer}: {what} (T426)")
+
+    def begin(write=None):
+        n[0] += 1
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "STATE_DIRECTORY": state, "CACHE_DIRECTORY": cache, "NOTIFY_SOCKET": note.getsockname(),
+               "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus-{n[0]}"}
+        if write:
+            env["ROUGE_COMPOSITOR_TEST_PICTURES_WRITE_MS"] = str(write)
+        now["login"] = LoginBus(f"{rt}/bus-{n[0]}")
+        now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, f"wayland-pictured-{n[0]}", env, ("--shell-folders", folder))
+        now["desk"] = ShellProbe(listener)
+        wait_for(lambda: now["login"].lines, 5)
+
+    def end():
+        stop(now["comp"], now["log"])
+        now["desk"].close()
+        for p in probes:
+            p.close()
+        probes.clear()
+        while select.select([note], [], [], 0)[0]:
+            note.recv(4096)
+
+    def say(word, **more):
+        now["desk"]("feed-write " + (json.dumps({"restore": word, **more}) + "\n").encode().hex())
+
+    def app(who, window):
+        group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}-{len(probes)}.scope"
+        ask(now["ctl"], {"cmd": "test_units", "entries": entries, "group": group})
+        p = Probe(target, {k: v for k, v in now["env"].items() if k != "PROBE_CONTROL"})
+        p("s told")
+        # (It says that it is this app's, as an app's own do.)
+        p(f"toplevel {window} app={who}")
+        probes.append(p)
+        return p
+
+    def restore():
+        return ask(now["ctl"], {"cmd": "test_places"})["restore"]
+
+    def stops(word=True):
+        """The login service says so; how long until our line is let go."""
+        bus = now["login"]
+        had, t = len(bus.lines), time.monotonic()
+        bus.stops(word)
+        if word:
+            return bus.is_let_go(had - 1) and time.monotonic() - t
+        return bool(wait_for(lambda: len(bus.lines) > had and not restore()["ends"], 3))
+
+    def there():
+        """The file: whose each picture is, its size and its rows."""
+        if not os.path.exists(file):
+            return None
+        data, at, all = open(file, "rb").read(), 0, []
+        while at < len(data):
+            size, = struct.unpack_from("<I", data, at)
+            its = data[at + 4:at + 4 + size]
+            at += 4 + size
+            whose = json.loads(re.search(rb"iTXtrouge-window\0{5}(\{.*?\})(?=.{8}IDAT)", its, re.S)[1])
+            w, h, rows = png_rgba(its)
+            all.append((whose["app"].rsplit(".", 1)[-1], (whose["name"] or {}).get("name"), (w, h), rows))
+        return all
+
+    def heads():
+        return [p[:3] for p in there() or []] if os.path.exists(file) else None
+
+    def pixel(p, x, y):
+        return tuple(p[3][y][x * 4:x * 4 + 4])
+
+    def is_near(a, b, by=2):
+        return all(abs(x - y) <= by for x, y in zip(a, b))
+
+    try:
+        begin()
+        # (The first has the keyboard, and what nobody asked for opens under it.)
+        term = app(TERM, "200 100 03000000 server")
+        term("material version 2")
+        term("material win rects 0 0 200 100 0")
+        term("material win fill 336699ff")
+        term("material win commit")
+        term("popup 60 40 ff0000")
+        # (Each pixel is its own place in the buffer; the window is a part of that.)
+        film = app(FILM, "301 200 400000 pattern")
+        film("geometry 20 10 251 180")
+        app(MANY, "120 80 aa5533 server")
+        say("pictures", id=FILM, on=True)
+        say("pictures", id=TERM, on=True)
+        r = heads()
+        t = stops()
+        got = there() or []
+        r = r, [p[:3] for p in got], restore()["stops"]
+        says(r == (None, [("Term", None, (100, 50)), ("Film", None, (126, 90))], True) and 0 < t < 0.7, f"as the machine stops, the windows that may be pictured are, from the front to the back, at half their size; an app that nobody spoke of is not: {r}, {t}")
+        if len(got) == 2:
+            fill, film_ = got
+            at = {(x, y): pixel(film_, x, y) for x, y in ((0, 0), (40, 30), (100, 89))}
+            says(all(is_near(px, (20.5 + 2 * x, 10.5 + 2 * y, 0x40, 255)) for (x, y), px in at.items()), f"its window alone is in it, without what is around it: {at}")
+            at = {pixel(fill, x, y) for x, y in ((0, 0), (20, 15), (50, 25), (99, 49))}
+            says(len(at) == 1 and is_near(next(iter(at)), (0x33, 0x66, 0x99, 255), 3), f"with the color that the compositor paints for it, and no menu: {at}")
+        mode = oct(os.stat(file).st_mode & 0o777) if got else None
+        r = stops(False), bool(wait_for(lambda: not os.listdir(cache), 3))
+        says(mode == "0o600" and r == (True, True), f"it is for the person's eyes only, and gone once the machine does not stop after all: {mode}, {r}")
+        say("pictures", id=TERM, on=False)
+        r = bool(stops()), heads()
+        says(r == (True, [("Film", None, (126, 90))]), f"the next time they are taken again, and none of an app that may not be pictured any more: {r}")
+        say("end", on=False)
+        gone = bool(wait_for(lambda: not os.path.exists(file), 3))
+        say("end", on=True)
+        r = gone, bool(wait_for(lambda: heads() == [("Film", None, (126, 90))], 3))
+        says(r == (True, True), f"nothing is to come back, and then it is: {r}")
+        end()
+
+        # The next start has it, and writes it again for a window that has not come by then.
+        begin()
+        r = [bool(wait_for(lambda: [p["whose"]["app"] for p in restore()["pictures"]] == [FILM], 3)), os.listdir(cache)]
+        app(MANY, "120 80 aa5533")
+        say("pictures", id=MANY, on=True)
+        say("pictures", id=FILM, on=True)
+        r += [bool(stops()), heads()]
+        r += [pixel(p, *at) for p, at in zip(there() or [], ((30, 20), (40, 30)))]
+        end()
+        says(r[:4] == [True, [], True, [("Many", None, (60, 40)), ("Film", None, (126, 90))]] and is_near(r[4], (0xaa, 0x55, 0x33, 255)) and is_near(r[5], (100.5, 70.5, 0x40, 255)),
+             f"the picture of a window that waits still is written again, behind those that are open: {r}")
+
+        # Ends that are none of the machine's.
+        begin()
+        app(MANY, "120 80 aa5533")
+        say("pictures", id=MANY, on=True)
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(os.path.join(rt, "rouge-compositor", "session"))
+        s.settimeout(3)
+        s.sendall(b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0')
+        r = s.recv(4096), restore()["ends"], os.listdir(cache)
+        end()
+        says(r == (b'{"parameters":{}}\0', True, []) and os.listdir(cache) == [], f"at a sign-out none is taken: {r}, {os.listdir(cache)}")
+
+        # A disk that takes its time.
+        begin(write=700)
+        app(TERM, "120 80 aa5533")
+        app(FILM, "100 60 3355aa")
+        app(MANY, "90 50 3355aa")
+        for id in (FILM, TERM, MANY):
+            say("pictures", id=id, on=True)
+        now["login"].stops(True)
+        wait_for(lambda: restore()["stops"], 3)
+        r = stops(False), bool(wait_for(lambda: os.path.exists(file), 1.2))
+        says(r == (True, False), f"taken back before the first is written, none is: {r}")
+        t = stops()
+        time.sleep(1.5)
+        r = heads()
+        end()
+        says(0.9 < t < 1.6 and r == [("Term", None, (60, 40))], f"nobody waits for them for longer than a second, and what is there by then is of the window in front: {t}, {r}")
+    finally:
+        for p in probes:
+            p.close()
+        if now["comp"].poll() is None:
+            now["comp"].kill()
+            now["comp"].wait()
+        listener.close()
+        note.close()
+
+
 def machine_sleeps(renderer, target, work):
     """T1552: the login service is told that nobody is there (away.rs): after the
     time in the base system's file, at once after a wake that nobody follows, and
@@ -29744,6 +29928,7 @@ STEP_SECONDS = {
     "windows_return": (10, 12),
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
     "windows_come_back": (53, 0),
+    "windows_pictured": (12, 14),
     "machine_sleeps": (16, 0),
     "keyboard_layout": (33, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
@@ -31095,7 +31280,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, windows_pictured, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

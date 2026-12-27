@@ -47,8 +47,9 @@
 //!   session goes on. If the compositor is still there `STAYS` after the last word, it
 //!   goes on, and sets aside the windows that went meanwhile.
 //! - **Whether the machine stops,** or starts anew, is the login service's word alone; at a
-//!   sign-out only the account service says something. For the first alone the
-//!   windows' pictures are to be written, unless nothing is to come back (`stops`).
+//!   sign-out only the account service says something. The first alone has the windows'
+//!   pictures written (shots.rs), unless nothing is to come back (`stops`). Whoever tells it
+//!   waits for them too, for `shots::WITHIN` at the most.
 //! - **An end that nobody told** (the compositor alone is asked to stop): an app that
 //!   went in the last `GOES` counts as open, however it ended, with what of its was still
 //!   to come, unless the person was seen to close its window. One that they quit
@@ -63,7 +64,7 @@
 //!   as long as its window is to come back by itself: until it is there or is given up. Of
 //!   what is set aside there is none.
 //! - **The desktop's program says back** (`Say`) which app it has started and which
-//!   it could not, and what the person wants: the offer opened or dismissed, the
+//!   it could not, of which apps there may be pictures, and what the person wants: the offer opened or dismissed, the
 //!   setting, and whether the end that is coming keeps the open windows. That last
 //!   word stands until another, until an end is taken back, or for `STAYS` if none comes.
 
@@ -91,9 +92,9 @@ use crate::{
     disk::{self, Disk, End, State, Wanted},
     entries::{Entries, Entry, Name, Verdict, Went},
     guard::Started,
-    pictures::Picture,
+    pictures::{Picture, Shelf, Whose},
     record::{self, Kept, Opened, Record},
-    sessions,
+    sessions, shots,
     state::{ClientState, Comp},
     waiting::{self, HeldQuestion, Question},
 };
@@ -128,6 +129,8 @@ pub enum Say {
     Setting(bool),
     /// `{"restore":"end","on":false}`: for the end that is coming alone.
     End(bool),
+    /// `{"restore":"pictures","id":"…","on":true}`: whether that app's windows may be pictured.
+    Pictures(String, bool),
 }
 
 #[derive(serde::Deserialize)]
@@ -147,6 +150,7 @@ enum Word {
     Dismiss,
     Setting,
     End,
+    Pictures,
 }
 
 impl TryFrom<Line> for Say {
@@ -160,6 +164,7 @@ impl TryFrom<Line> for Say {
             (Word::Dismiss, None, None) => Ok(Say::Dismiss),
             (Word::Setting, None, Some(on)) => Ok(Say::Setting(on)),
             (Word::End, None, Some(on)) => Ok(Say::End(on)),
+            (Word::Pictures, Some(id), Some(on)) => Ok(Say::Pictures(id, on)),
             _ => Err("not a word on what comes back"),
         }
     }
@@ -191,6 +196,14 @@ pub struct Restore {
     keeps_open: Option<(Duration, bool)>,
     /// Of those that come back, from the front to the back.
     pictures: Vec<Picture>,
+    /// Who has them on the disk. None: there are none.
+    shelf: Option<Shelf>,
+    /// The apps that may be pictured.
+    pictured: BTreeSet<String>,
+    /// They were taken for this end.
+    are_taken: bool,
+    /// The number of the writing that is under way, and until when it is waited for.
+    writing: Option<(u32, Duration)>,
     /// The last session's windows, from the front to the back.
     order: Vec<(String, Option<Name>)>,
     /// The first picture has not waited any longer.
@@ -248,8 +261,12 @@ impl Restore {
     }
 
     /// `date`: that of now.
-    pub fn start(&mut self, record: Option<Record>, date: u64) {
-        (self.record, self.started) = (record, (date, self.now()));
+    pub fn start(&mut self, record: Option<Record>, shelf: Option<Shelf>, date: u64) {
+        (self.record, self.shelf, self.started) = (record, shelf, (date, self.now()));
+    }
+
+    pub fn pictures(&self) -> &[Picture] {
+        &self.pictures
     }
 
     fn date_at(&self, now: Duration) -> u64 {
@@ -476,7 +493,7 @@ impl Comp {
         self.disk_follows(now);
         let r = &self.restore;
         let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
-        let of_who_waits = of_who_waits.chain(r.held_questions.iter().map(|(until, _)| *until));
+        let of_who_waits = of_who_waits.chain(r.held_questions.iter().map(|(until, _)| *until)).chain(r.writing.map(|(_, until)| until));
         let of_its_own = if r.is_ending() {
             [Some(r.ends_until), None]
         } else {
@@ -510,7 +527,7 @@ impl Comp {
     }
 
     /// The next write, if there is one; and whoever told an end is answered once all of
-    /// it is on the disk, or once they wait no longer.
+    /// it is on the disk, the pictures as well, or once they wait no longer.
     fn disk_follows(&mut self, now: Duration) {
         let is_told = if self.restore.is_kept() {
             let r = &self.restore;
@@ -523,10 +540,42 @@ impl Comp {
         } else {
             true
         };
+        self.pictures_follow(now);
         let r = &mut self.restore;
+        r.writing.take_if(|(_, until)| now >= *until);
+        let is_told = is_told && r.writing.is_none();
         for (_, answer) in r.answers.extract_if(.., |(until, _)| is_told || now >= *until) {
             answer();
         }
+    }
+
+    /// The windows' pictures are taken once the machine stops, and deleted once it does
+    /// not after all.
+    fn pictures_follow(&mut self, now: Duration) {
+        let r = &mut self.restore;
+        let stops = r.stops();
+        if std::mem::replace(&mut r.are_taken, stops) == stops {
+            return;
+        }
+        let Some(shelf) = &mut r.shelf else { return };
+        let then = match &r.end {
+            End::Told(then) if stops => then,
+            _ => {
+                r.writing = None;
+                return shelf.deletes();
+            }
+        };
+        let of: Vec<Whose> = then.entries.iter().filter(|e| !e.is_aside() && r.pictured.contains(&e.app)).map(Whose::from).collect();
+        let until = Instant::now() + shots::WITHIN / r.speed.unwrap_or(1);
+        let (number, give) = shelf.writes(of.len(), until);
+        r.writing = Some((number, now + shots::WITHIN));
+        self.pictures_taken(|whose| of.contains(whose), until, |picture| _ = give.send(picture));
+    }
+
+    /// The writing of that number is over.
+    pub fn pictures_written(&mut self, number: u32) {
+        self.restore.writing.take_if(|(n, _)| *n == number);
+        self.restore.is_changed = true;
     }
 
     /// Whether anything is written now.
@@ -599,6 +648,8 @@ impl Comp {
                     }
                 }
                 Say::End(on) => r.keeps_open = Some((now + STAYS, on)),
+                Say::Pictures(id, true) => _ = r.pictured.insert(id),
+                Say::Pictures(id, false) => _ = r.pictured.remove(&id),
                 Say::Started(id) => _ = r.entries.is_started(&id, now),
                 Say::Failed(id) => {
                     // (The first of them goes last: `Went::at`.)
@@ -778,6 +829,12 @@ impl Comp {
         Some(dialogs::root_of(&w))
     }
 
+    /// The window that it is on the disk; None: it is not written.
+    pub fn whose(&self, w: &Window) -> Option<Whose> {
+        let name = sessions::with(w, |s| s.last_name()).flatten();
+        self.entry_of(w, name, false).as_ref().map(Whose::from)
+    }
+
     /// The windows that are open, from the front to the back.
     fn entries_open(&self) -> Vec<Entry> {
         let focus = self.window_with_keyboard();
@@ -905,7 +962,7 @@ mod tests {
     }
 
     #[test]
-    fn the_program_has_six_words() {
+    fn the_program_has_seven_words() {
         let said = |line: &str| serde_json::from_str::<Say>(line).ok();
         assert_eq!(said(r#"{"restore":"started","id":"a.b"}"#), Some(Say::Started("a.b".into())));
         assert_eq!(said(r#"{"restore":"failed","id":"a.b"}"#), Some(Say::Failed("a.b".into())));
@@ -913,6 +970,7 @@ mod tests {
         assert_eq!(said(r#"{"restore":"dismiss"}"#), Some(Say::Dismiss));
         assert_eq!(said(r#"{"restore":"setting","on":false}"#), Some(Say::Setting(false)));
         assert_eq!(said(r#"{"restore":"end","on":true}"#), Some(Say::End(true)));
+        assert_eq!(said(r#"{"restore":"pictures","id":"a.b","on":true}"#), Some(Say::Pictures("a.b".into(), true)));
         for bad in [
             r#"{"restore":"started"}"#,
             r#"{"restore":"open","id":"a.b"}"#,
@@ -920,6 +978,8 @@ mod tests {
             r#"{"restore":"setting"}"#,
             r#"{"restore":"end","on":1}"#,
             r#"{"restore":"end","id":"a.b","on":true}"#,
+            r#"{"restore":"pictures","on":true}"#,
+            r#"{"restore":"pictures","id":"a.b"}"#,
             r#"{"restore":"now"}"#,
             r#"{"id":"a.b","on":true}"#,
         ] {
