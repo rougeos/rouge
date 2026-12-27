@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:48Z
+updated: 2026-12-27T17:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1733
 ---
 
@@ -18,6 +20,34 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 - The desktop draws the choice and the sign that something is being shown, with a way to stop it. The compositor gives the picture. Both are Kit's.
 - The base's part is the request, the way the picture reaches the app, and that no app gets one without the choice.
 - First a page, agreed with Kit.
+
+## Choice
+
+Three rules for apps that show your screen to others, as in a video call.
+
+How it works: you press "Share" in the app. The system, not the app, opens a question with your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar.
+
+a) Should an app ask every time?
+- Example: you record your screen every morning with the same app. Each morning it asks what to record.
+- Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking.
+- The other way: a box "Let this app show this window again without asking", which you can take back in Settings.
+
+b) When you show your whole screen, do the others see your notifications?
+- Example: you show a plan to colleagues, and your sister writes to you. You see her message at the corner of your screen, as always.
+- Recommended: the others do not see it. In their picture that corner looks as if nothing had come. The cost: you cannot show somebody a notification this way.
+- When you show one window only, notifications are never in the picture.
+
+c) You lock the computer while you are showing something. Does it go on when you unlock?
+- Example: you show a window, lock the screen, fetch a coffee and come back. While it is locked, the others see the word "paused", never your lock screen.
+- Recommended: yes, it goes on. Only you can unlock it, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing.
+- The other way: locking ends it, and you share again if you want to.
+
+Where it stands: the base's half and the desktop's half each work in a trial of their own. Nothing an app can use is switched on.
+
+1. All three as recommended: ask every time, notifications left out, goes on after unlocking
+2. Point by point: I answer a, b and c myself
+
+Lean: 1
 
 ## Done when
 
@@ -72,3 +102,7 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
   - G32 is new, in the session test's machine (group graphics), where Flatpak and the sound server already run. It adds about 5 seconds.
   - The image's front end offers apps neither a screen nor a camera yet. So the test's connections are stood in for, with the front end's own words and rights.
   - Tried by hand in a virtual machine with the image of main's last finished run (52119376345): red without the rule, green with it, several times.
+- 2026-12-27T17:24Z Read what Kit's own trial (T2131) found against the design: nothing in it changes.
+  - On the page, section 2: a picture that is left out is owed and tried again, and "recent" means the last two seconds.
+  - The three questions for the owner are with the coordinator, each to be read without the page.
+- 2026-12-27T17:25Z asked: Three rules for apps that show your screen to others, as in a video call. How it works: you press "Share" in the app. The system, not the app, opens a question with your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar. a) Should an app ask every time? - Example: you record your screen every morning with the same app. Each morning it asks what to record. - Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking. - The other way: a box "Let this app show this window again without asking", which you can take back in Settings. b) When you show your whole screen, do the others see your notifications? - Example: you show a plan to colleagues, and your sister writes to you. You see her message at the corner of your screen, as always. - Recommended: the others do not see it. In their picture that corner looks as if nothing had come. The cost: you cannot show somebody a notification this way. - When you show one window only, notifications are never in the picture. c) You lock the computer while you are showing something. Does it go on when you unlock? - Example: you show a window, lock the screen, fetch a coffee and come back. While it is locked, the others see the word "paused", never your lock screen. - Recommended: yes, it goes on. Only you can unlock it, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing. - The other way: locking ends it, and you share again if you want to. Where it stands: the base's half and the desktop's half each work in a trial of their own. Nothing an app can use is switched on. (1: All three as recommended: ask every time, notifications left out, goes on after unlocking; 2: Point by point: I answer a, b and c myself)

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:37Z
+updated: 2026-12-27T17:11Z
 parent: T1940
 ---
 
@@ -40,3 +40,7 @@ It lands before a second sign-in is offered to anybody.
 - 2026-12-27T16:10Z reworded item 2 of 'Done when'; it was: Every service that has to look at other people's programs is named and still works, each shown on an image
 - 2026-12-27T16:10Z reworded item 4 of 'Done when'; it was: An administrator still has a way to see what runs
 - 2026-12-27T16:37Z Run 52135439245: the check ran; the container did not start as the test set it up. That is fixed and a new run started.
+- 2026-12-27T17:02Z Run 52138845616: the check of base/app-view (3935c62d5) runs whole. It is not green yet; details are with the coordinator. Not to be merged as it stands.
+- 2026-12-27T17:11Z The check runs on an image and is made well: it finds what it looks for where nothing hides it, and turns red when the image's permission list is opened.
+  - What comes with an app's right to use the network is counted here and decided in T2143, before a second sign-in is offered.
+- 2026-12-27T17:11Z Coordinator's decision: a fourth view, an app without the right to use the network, judged by its list; what comes with that right is counted and decided in T2143. Pushed to base/app-view; run started.

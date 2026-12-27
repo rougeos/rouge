@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:51Z
+updated: 2026-12-27T17:16Z
 parent: T277
 ---
 
@@ -213,3 +213,12 @@ Lean: 1
   - Each repair was taken out once, and a test failed for each.
   - The log lines of rouge-answers and rouge-permissions go through rouge_peer::log! (T1988).
   - RT-AN on run 52128884611: main's green run 52119376345 has the same sign-out of 10.3 s, on purpose held by the test's own program. It is left out there only since the power cut follows.
+- 2026-12-27T17:06Z accounts-root 52140463431 is red in one test, and not by this branch: space::root::a_request_does_not_wait_for_a_resize_that_nobody_waits_for (space.rs:5984).
+  - Main's own run 52137629692 at fc0859799 and base/module-ancestor fail in the same line; base/joint-13 passes it.
+  - os/accounts and os/peer are main's here, without a change.
+  - The full run 52140463555 goes on; lint (sources) is green.
+- 2026-12-27T17:11Z Second look by two outside readers, at the changed parts only: small review points, no third round.
+  - The repairs and the merge of main go up in one push after the thirteenth has landed.
+- 2026-12-27T17:16Z Eight small review points repaired, each with a unit test that fails without its repair (rouge-permissions: 29 tests). Committed on the branch, not pushed: the full run 52140463555 still goes.
+  - rouge-answers follows in a commit of its own: only what was said about an install counts for it. 26 tests.
+  - The last push comes with main, once the thirteenth joint branch has landed.
