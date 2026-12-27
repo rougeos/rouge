@@ -28,6 +28,9 @@ StandardOutput=null
 StandardError=journal
 Restart=always
 RestartSec=1
+# Refused (the status of a standard input that could not be had): not tried
+# again by itself. The next session's start asks again.
+RestartPreventExitStatus=208
 
 NoNewPrivileges=yes
 CapabilityBoundingSet=

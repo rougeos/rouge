@@ -502,9 +502,22 @@ fn remove(path: &str) -> bool {
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
     undo_left(&mut System { caller: None, screen: GREETER_UNIT });
-    // A try that had already shown its session leaves the sign-in screen
-    // behind it: the screen rules see to that.
-    ask_rules();
+    ask_where_the_screen_is(|| property(GREETER_UNIT, "ActiveState"), ask_rules);
+}
+
+/// A try that had already shown its session leaves the sign-in screen behind
+/// it, which the screen rules stop: they are asked where that screen's unit
+/// runs or starts, and only there. At the start of the computer it does not,
+/// and rules run before a graphics card is there would not run again when it
+/// comes (rouge-screen.service stays active).
+fn ask_where_the_screen_is(state: impl Fn() -> String, ask: impl FnOnce()) {
+    if runs_or_starts(&state()) {
+        ask();
+    }
+}
+
+fn runs_or_starts(state: &str) -> bool {
+    matches!(state, "active" | "activating")
 }
 
 /// A try as its note says it.
@@ -666,7 +679,7 @@ pub(crate) fn leave_screen(screen: &str) {
 /// `leave_screen` only where that screen runs or starts: elsewhere, as on the
 /// installer's stick, nothing is done.
 pub(crate) fn end_screen(screen: &str) {
-    if matches!(property(screen, "ActiveState").as_str(), "active" | "activating") {
+    if runs_or_starts(&property(screen, "ActiveState")) {
         leave_screen(screen);
     }
 }
@@ -970,6 +983,15 @@ mod tests {
         let (answer, w, _) = run(fake(done(false), false, ""), &move || asked.replace(asked.get() + 1) > 1);
         assert_eq!(answer.unwrap()["answer"], "done");
         assert_eq!(w.did, ["terminal", "permit", "start", "ready", "front", "frame", "signed in"]);
+    }
+
+    #[test]
+    fn a_start_of_the_service_asks_the_screen_rules_only_where_the_sign_in_screen_is() {
+        for (state, asks) in [("active", true), ("activating", true), ("inactive", false), ("failed", false), ("", false)] {
+            let mut asked = false;
+            ask_where_the_screen_is(|| state.to_string(), || asked = true);
+            assert_eq!(asked, asks, "{state}");
+        }
     }
 
     #[test]

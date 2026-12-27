@@ -45,6 +45,7 @@ last=
 { read -r last <"$note"; } 2>/dev/null
 verb=start
 [ -z "$last" ] || [ "$last" = "$user" ] || verb=restart
+chown root:tty "/dev/tty$mine" || { echo "session-terminal: terminal $mine is not root's"; exit 1; }
 # Type=exec: when this returns, the terminal is taken. One that somebody else
 # has as theirs is refused.
 timeout -k 1 5 systemctl "$verb" "rouge-terminal@$mine.service" ||

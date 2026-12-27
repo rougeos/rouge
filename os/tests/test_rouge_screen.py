@@ -189,6 +189,62 @@ class Rules(unittest.TestCase):
         self.assertEqual(re.findall(r"pause (\d+)", asked), ["5", "10", "20"])
         self.assertEqual(started.count("rouge-greeter.service"), 4)
 
+    def greeter_ends_too_often(self, result="start-limit-hit", starts=False):
+        runs = 'start) echo active >"$T/active.$2" ;;'
+        body = (TOOLS["systemctl"].replace(runs, runs if starts else "start) ;;")
+                .replace("*) echo success ;;",
+                         f'*) case "$4" in rouge-greeter.service) echo {result} ;; *) echo success ;; esac ;;'))
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n{body}\n")
+
+    def test_a_failed_screen_run_that_was_cut_short_goes_on(self):
+        self.without_the_text_login()
+        self.put("run/rouge-screen.shown", "")
+        self.greeter_ends_too_often()
+        # It ends where the unit's time would (the lock's limit here).
+        status, started, _ = self.run_rules("not-new", args=("-failed",))
+        self.assertEqual(status, 1)
+        self.assertIn("rouge-greeter.service", started)
+        # The unit's result was reset by the run itself.
+        self.greeter_ends_too_often("success")
+        self.assertIn("rouge-greeter.service", self.run_rules("not-new", args=("-failed",))[1])
+        # Once a screen is in front there is nothing left of it.
+        self.greeter_ends_too_often(starts=True)
+        self.assertEqual(self.run_rules("not-new", args=("-failed",))[0], 0)
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n{TOOLS['systemctl']}\n")
+        os.unlink(os.path.join(self.t, "active.rouge-greeter.service"))
+        self.assertEqual(self.run_rules("not-new", args=("-failed",))[1], [])
+
+    def test_no_account_without_the_text_login_starts_no_sign_in_screen(self):
+        self.without_the_text_login()
+        status_file = os.path.join(self.t, "sys/class/drm/card0-eDP-1/status")
+        os.unlink(status_file)
+        status, started, asked = self.run_rules("no-account")
+        self.assertEqual((status, started), (1, []))
+        # A display that comes, with no screen shown so far: a failed start.
+        self.put("bin/sleep", f"#!/bin/sh\nT={self.t}\n[ \"$1\" != 30 ] || echo connected >{status_file}\n{TOOLS['sleep']}\n")
+        status, started, asked = self.run_rules("no-account")
+        self.assertEqual(status, 0)
+        self.assertEqual(started, ["rouge-start-failed@rouge-greeter.service.service"])
+        # After a screen was shown: stopped, and nothing more.
+        self.put("run/rouge-screen.shown", "")
+        self.assertEqual(self.run_rules("no-account")[:2], (0, []))
+
+    def test_a_sign_in_screen_that_is_starting_is_not_left_behind_a_session(self):
+        self.sessions(9, ben=9)
+        self.put("active.rouge-greeter.service", "activating")
+        self.assertIn("systemctl stop rouge-greeter.service", self.run_rules("not-new")[2])
+        # A session that comes to the front while the screen starts.
+        os.unlink(os.path.join(self.t, "units"))
+        self.put("sys/class/tty/tty0/active", "tty1\n")
+        body = TOOLS["systemctl"].replace(
+            'start) echo active >"$T/active.$2" ;;',
+            'start) echo active >"$T/active.$2"; echo "rouge-session@ben.service loaded active running x" >$T/units\n'
+            "    echo tty9 >$T/sys/class/tty/tty0/active ;;")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n{body}\n")
+        status, started, asked = self.run_rules("not-new")
+        self.assertIn("rouge-greeter.service", started)
+        self.assertIn("systemctl stop rouge-greeter.service", asked)
+
     def test_without_a_display_nothing_is_counted(self):
         self.without_the_text_login()
         os.unlink(os.path.join(self.t, "sys/class/drm/card0-eDP-1/status"))

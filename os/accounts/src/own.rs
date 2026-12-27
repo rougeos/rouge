@@ -997,6 +997,21 @@ fn stop_session(name: &str) {
     }
 }
 
+/// The note of `name`'s terminal goes once their session's unit has ended. A
+/// unit still going is taken for terminal 8 without it; the note then stays,
+/// and the next sign-in writes it anew.
+fn forget_terminal(name: &str) {
+    let unit = format!("rouge-session@{name}.service");
+    let state = util::run("systemctl", &["show", "-P", "ActiveState", &unit], &[], std::time::Duration::from_secs(5));
+    if state.is_ok_and(|o| o.code == 0 && has_ended(o.stdout.trim())) {
+        let _ = std::fs::remove_file(format!("{SESSION_RUN}/{name}.tty"));
+    }
+}
+
+fn has_ended(state: &str) -> bool {
+    matches!(state, "inactive" | "failed")
+}
+
 /// Where a session's unit finds its permission to open (greet.rs), and
 /// rouge-screen who is being signed out.
 pub(crate) const SESSION_RUN: &str = "/run/rouge-session";
@@ -1108,10 +1123,9 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     if c.data_may_be_lost {
         note_unsaved(name);
     }
-    // The session is over, and what it was told with it, and its terminal's
-    // note.
+    // The session is over, and what it was told with it.
     forget_notice(name, uid);
-    let _ = std::fs::remove_file(format!("{SESSION_RUN}/{name}.tty"));
+    forget_terminal(name);
     drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
@@ -1950,6 +1964,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_note_goes_only_once_the_session_has_ended() {
+        for (state, goes) in [("inactive", true), ("failed", true), ("active", false), ("activating", false), ("deactivating", false), ("", false)] {
+            assert_eq!(has_ended(state), goes, "{state}");
+        }
+    }
 
     // Task T1621: the session is told in a file, made at each sign-in from
     // the note; a note that cannot be written does not stop it, and one that

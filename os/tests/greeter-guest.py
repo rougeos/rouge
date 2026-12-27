@@ -181,7 +181,9 @@ def leaving():
 
     rc, took = signout()
     check("a sign-out leaves the greeter in front", rc == 0 and wait(greeter_front, 10), f"rc={rc} {took} s {state()}")
-    # What the wait adds is told against a screen's unit that returns at once.
+    # What the wait adds is told against a screen's unit that returns at once,
+    # in both runs with nothing done at the session's end (the marks wait).
+    sh("systemctl stop rouge-screen-ended.path")
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
     _, usual = signout()
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/sleep 60\n")
@@ -190,6 +192,7 @@ def leaving():
           rc == 0 and not open_folder() and 1.5 <= broken - usual <= 3.5, f"rc={rc} {broken} s, usual {usual} s")
     sh(f"systemctl stop rouge-screen@{USER}.service")
     undo("rouge-screen@.service", "g20")
+    sh("systemctl start rouge-screen-ended.path")
     sh("systemctl start rouge-screen.service")
     sh("chvt 1")
 

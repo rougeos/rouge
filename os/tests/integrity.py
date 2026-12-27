@@ -3632,12 +3632,14 @@ except (ValueError, KeyError, TypeError):
         _, _, o = facts(
             f"echo program=$({comp_show(mgr, user, '-P ExecStart')} 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
             f"echo notify=$({comp_show(mgr, user, '-P NotifyAccess')} 2>/dev/null); "
-            f"echo envfiles=$({comp_show(mgr, user, '-P EnvironmentFiles')} 2>/dev/null | wc -w); "
+            f"echo envfiles=$({comp_show(mgr, user, '-P EnvironmentFiles')} 2>/dev/null); "
             f"echo dropins=$({comp_show(mgr, user, '-P DropInPaths')} 2>/dev/null); "
             f"echo own_unit=$({mgr} systemctl --user list-unit-files --no-legend 'rouge-compositor*' 2>/dev/null | wc -l); "
             f"echo pixman=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'EGL device is a software one: drawing with pixman')")
         checks["ours by default, run by the session's unit"] = (
-            o.get("program") == ours and o.get("notify") == "main" and o.get("envfiles") == "0"
+            o.get("program") == ours and o.get("notify") == "main"
+            # One file of variables, root's: the session's terminal (T1980).
+            and o.get("envfiles") == f"/run/rouge-session/{user}.tty (ignore_errors=yes)"
             and "50-rouge-session" not in o.get("dropins", "") and o.get("own_unit") == "0")
         checks["ours chose software rendering itself"] = (
             int(o.get("pixman") or 0) >= 1 and "software rendering" not in out and "hardware rendering" not in out)

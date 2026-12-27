@@ -15,6 +15,7 @@ import fcntl
 import importlib.util
 import os
 import pwd
+import re
 import subprocess
 import sys
 import time
@@ -116,6 +117,17 @@ def setup():
     for user in (A, B):
         rc, o = sh(f"rouge-accounts create {user} --size 1G", env={"NEWPASSWORD": PASSWORD})
         check(f"{user} created", rc == 0, "" if rc == 0 else o[-200:])
+    keymap = "systemd-vconsole-setup.service"
+    fact("the console's keymap unit", out(f"systemctl status --no-pager --lines=0 {keymap}; "
+                                          f"systemctl show -p Result -p ExecStart {keymap}"))
+    said = out("journalctl -b -o short-monotonic --no-pager | grep -a -i vconsole")
+    fact("its journal, the initrd's and the system's", said[-3000:])
+    check("the console's keymap unit ended well, and nothing of it failed or was not found",
+          out(f"systemctl show -P Result {keymap}") == "success" and g.active(keymap)
+          and not re.search(r"(?i)fail|not found", said), said[-300:])
+    rc, o = sh("loadkeys -q -d")
+    check("the default keymap is there for the development account", rc == 0, o[-200:])
+    sh(f"systemctl restart {keymap}")
     g.drop_in("rouge-greeter.service", "g27", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/greeter-guest.py greeter\n")
     sh("systemctl restart rouge-greeter")
     # A holder left over on terminal 8 (its file was not root's in time): the
@@ -310,8 +322,9 @@ def text_login():
 
 def another():
     """Terminal 8 was A's; B's next session there gets it from a new holder."""
-    # The text login that was here hung it up; it is taken again a second
-    # after the login has gone.
+    # The text login that was here hung it up, and it was refused while that
+    # held the terminal: taken again by hand, so that a new one can be told.
+    sh("systemctl start rouge-terminal@8.service")
     wait(lambda: g.active("rouge-terminal@8.service"), 10)
     holder = holder_pid(8)
     for user in (A, B):

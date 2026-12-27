@@ -42,6 +42,12 @@ of_name() { case " $name " in *" $1 "*) ;; *) return 1 ;; esac; }
 # failed one. A repair of a folder at sign-in, however long, comes after this.
 shown() { : >/run/rouge-screen.shown; }
 
+# The same where it is in front now: the -failed run has nothing left to do.
+in_sight() {
+  rm -f /run/rouge-screen.failed
+  shown
+}
+
 # Not without a display: there is nothing to show a screen on.
 waiting() {
   ! keeps_text_login && [ ! -e /run/rouge-screen.shown ] &&
@@ -129,7 +135,8 @@ END
 # A sign-in screen left behind a person's session in front is stopped; not
 # while a sign-in is under way, which has it behind for a moment.
 stop_left_behind() {
-  [ -n "$held" ] && systemctl -q is-active $greeter || return 0
+  [ -n "$held" ] || return 0
+  case "$(systemctl show -P ActiveState $greeter)" in active | activating) ;; *) return 0 ;; esac
   for t in /run/rouge/accounts/try-*; do [ ! -e "$t" ] || return 0; done
   systemctl stop $greeter
 }
@@ -157,7 +164,7 @@ ask_to_come_forward() {
   may_come_forward
   case $? in
     0) return 0 ;;
-    1) shown; stop_left_behind; exit 0 ;;
+    1) in_sight; stop_left_behind; exit 0 ;;
     *) no_answer ;;
   esac
 }
@@ -270,13 +277,13 @@ bring() {
             # Looked at once more right before the switch.
             if [ -n "$sid" ] && vt=$(loginctl show-session "$sid" -p VTNr --value) && [ -n "$vt" ] &&
               may_come_forward && loginctl activate "$sid" && in_front "$vt"; then
-              shown
+              in_sight
               # What the time to a first screen is read from (journal).
               echo "rouge-screen: $screen is in front $(now) s after the start"
               exit 0
             fi
             ;;
-          1) shown; exit 0 ;;
+          1) in_sight; stop_left_behind; exit 0 ;;
           *) unknown=1 ;;
         esac
       fi
@@ -303,7 +310,7 @@ fall_back() {
   if keeps_text_login; then
     text_login
     to_terminal_1
-    shown
+    in_sight
     exit 0
   fi
   pause=5
@@ -319,12 +326,18 @@ fall_back() {
 }
 
 if [ "$name" = -failed ]; then
-  # OnFailure= also follows a stop that did not end well.
-  [ "$(systemctl show -P Result $greeter)" = start-limit-hit ] ||
-    [ "$(systemctl show -P Result $setup)" = start-limit-hit ] || exit 0
+  # OnFailure= also follows a stop that did not end well. A run of this that was
+  # cut short (TimeoutStartSec=) has a mark: bring() resets the unit's result,
+  # which the run after it would ask.
+  mark=
+  { read -r mark </run/rouge-screen.failed; } 2>/dev/null
+  [ "$(systemctl show -P Result $greeter)" != start-limit-hit ] || mark=$greeter
+  [ "$(systemctl show -P Result $setup)" != start-limit-hit ] || mark=$setup
+  [ -n "$mark" ] || exit 0
   echo "rouge-screen: the screen ended again and again"
   name=
-  [ "$(systemctl show -P Result $setup)" != start-limit-hit ] || screen=$setup
+  screen=$mark
+  echo "$screen" >/run/rouge-screen.failed
   ! waiting || bring
   fall_back
 fi
@@ -416,7 +429,17 @@ if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/non
           echo "This computer holds part of an account it does not know. Restart it; if this stays, it has to be reset." \
             >/run/issue.d/50-rouge-no-account.issue
           systemctl stop $greeter
-          fall_back
+          ! keeps_text_login || fall_back
+          # No text login, and an empty sign-in screen would say nothing: it
+          # stays stopped. A display that comes where no screen was ever shown
+          # makes a failed start of it.
+          while [ ! -e /run/rouge-screen.shown ]; do
+            flock -u 9
+            sleep 30
+            flock -w 60 9 || exit 1
+            ! waiting || cannot_start
+          done
+          exit 0
         fi
         ;;
       *)
