@@ -3,6 +3,10 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { t, type Text } from "@rouge-kit/intl";
+import {
+  audioLines, bookA, calculator, camera, clock, cloudSun, crown, dices, fileText, hardDrive, languages, map, mic, penTool, radio, type,
+  type Icon as IconData,
+} from "@rouge-kit/icons";
 
 //
 // Types.
@@ -10,6 +14,14 @@ import { t, type Text } from "@rouge-kit/intl";
 
 /** An app that does not answer (T662), or one that asks for the person (T511). */
 export type SwitchMark = "stuck" | "asks";
+
+export type SwitchHue = "blue" | "green" | "red" | "violet" | "teal" | "slate";
+
+/** For a made-up app with no icon of its own: a glyph on a plain colored tile. */
+export interface SwitchGlyph {
+  readonly glyph: IconData;
+  readonly hue: SwitchHue;
+}
 
 export interface SwitchWindow {
   readonly id: string;
@@ -23,8 +35,8 @@ export interface SwitchWindow {
 export interface SwitchApp {
   readonly id: string;
   readonly name: Text;
-  /** The path of its icon. */
-  readonly icon: string;
+  /** The path of its icon, or what a made-up app has instead. */
+  readonly icon: string | SwitchGlyph;
   readonly desktop: 0 | 1;
   readonly mark: SwitchMark | undefined;
   /** The one used last comes first. */
@@ -48,8 +60,10 @@ const KIT = (() => {
   }
 })();
 
+const own = (icon: string) => join(KIT, "design", "app-icons", `com.rougeos.${icon}.svg`);
+
 const app = (id: string, name: Text, icon: string, windows: readonly SwitchWindow[], desktop: 0 | 1 = 0): SwitchApp => (
-  { id, name, icon: join(KIT, "design", "app-icons", `com.rougeos.${icon}.svg`), desktop, mark: undefined, windows }
+  { id, name, icon: own(icon), desktop, mark: undefined, windows }
 );
 
 const one = (id: string, title: Text, rect: SwitchWindow["rect"], lines: readonly Text[] = []): SwitchWindow => ({ id, title, rect, lines });
@@ -70,20 +84,35 @@ const ALL: readonly SwitchApp[] = [
   app("videos", t`Videos`, "Videos", [one("videos", t`Library`, [350, 120, 760, 520])]),
   app("terminal", t`Terminal`, "Terminal", [one("terminal", t`Home`, [420, 200, 680, 440])]),
   app("settings", t`Settings`, "Settings", [one("settings", t`General`, [380, 100, 720, 560])]),
-  app("store", t`Store`, "Store", [one("store", t`Discover`, [300, 80, 860, 600])]),
+  app("software", t`Software`, "Store", [one("software", t`Discover`, [300, 80, 860, 600])]),
   app("passwords", t`Passwords`, "Passwords", [one("passwords", t`All Items`, [440, 130, 620, 520])]),
   app("agents", t`Agents`, "Agents", [one("agents", t`All Agents`, [280, 120, 840, 560])]),
 ];
 
-// Past the fourteen apps that have an icon, the same icons come again under other names, so that a
-// long row looks like a long row.
-const MORE: readonly Text[] = [
-  t`Calculator`, t`Camera`, t`Chess`, t`Clock`, t`Dictionary`, t`Maps`, t`Podcasts`, t`Radio`,
-  t`Recorder`, t`Translator`, t`Weather`, t`Backgammon`, t`Drawing Board`, t`Font Viewer`, t`Disk Usage`, t`Office Text Documents`,
+// Past the fourteen apps that have an icon: made-up ones, each with a glyph and a window of its own.
+const MORE: readonly (readonly [Text, IconData, SwitchHue, Text])[] = [
+  [t`Calculator`, calculator, "slate", t`Calculator`],
+  [t`Camera`, camera, "slate", t`Camera`],
+  [t`Chess`, crown, "green", t`Game with Sam`],
+  [t`Clock`, clock, "slate", t`World Clock`],
+  [t`Dictionary`, bookA, "red", t`serendipity`],
+  [t`Maps`, map, "green", t`Lisbon`],
+  [t`Podcasts`, audioLines, "violet", t`Up Next`],
+  [t`Radio`, radio, "red", t`Stations`],
+  [t`Recorder`, mic, "red", t`Interview, part 2`],
+  [t`Translator`, languages, "blue", t`Portuguese to English`],
+  [t`Weather`, cloudSun, "blue", t`Lisbon, this week`],
+  [t`Backgammon`, dices, "teal", t`New game`],
+  [t`Drawing Board`, penTool, "violet", t`Garden plan`],
+  [t`Font Viewer`, type, "slate", t`Inter Regular`],
+  [t`Disk Usage`, hardDrive, "teal", t`Home folder`],
+  [t`Office Text Documents`, fileText, "blue", t`Letter to the library`],
 ];
 
 /** The first `count` apps. */
 export const switchApps = (count: number): readonly SwitchApp[] => [
   ...ALL,
-  ...MORE.map((name, i) => ({ ...ALL[i % ALL.length]!, id: `more-${i}`, name, desktop: 0 as const, windows: [one(`more-${i}`, t`Untitled`, [300, 100, 700, 500])] })),
+  ...MORE.map(([name, glyph, hue, title], i): SwitchApp => (
+    { id: `more-${i}`, name, icon: { glyph, hue }, desktop: 0, mark: undefined, windows: [one(`more-${i}`, title, [300, 100, 700, 500])] }
+  )),
 ].slice(0, count);

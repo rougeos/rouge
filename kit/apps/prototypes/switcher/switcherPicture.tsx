@@ -6,7 +6,7 @@ import { Icon } from "@rouge-kit/components";
 import { loaderCircle } from "@rouge-kit/icons";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { SwitchMark } from "./switch-apps.ts";
+import type { SwitchGlyph, SwitchMark } from "./switch-apps.ts";
 
 //
 // Constants.
@@ -20,7 +20,7 @@ const MARGIN = 96 / 1024;
 //
 
 interface SwitcherPictureProps {
-  readonly icon: string;
+  readonly icon: string | SwitchGlyph;
   readonly size: number;
   readonly mark: SwitchMark | undefined;
 }
@@ -37,6 +37,27 @@ const Place = tiwi.view`
 const Picture = tiwi(Image)`
   absolute
   inset-0
+`;
+
+// The tile of a made-up app, in the shape of the drawn icons'.
+const Tile = tiwi.view`
+  absolute
+  flex
+  items-center
+  justify-center
+  corner-continuous
+  text-white
+
+  ${{
+    hue: {
+      blue: "bg-[#2f6fe0]",
+      green: "bg-[#2f8f55]",
+      red: "bg-[#c8453c]",
+      violet: "bg-[#7a52c7]",
+      teal: "bg-[#14808f]",
+      slate: "bg-[#56606e]",
+    },
+  }}
 `;
 
 const Turning = tiwi.view`
@@ -73,7 +94,11 @@ export const SwitcherPicture: FC<SwitcherPictureProps> = props => {
 
   return (
     <Place role="none" style={{ w: size, h: size }}>
-      <Picture source={{ path: icon }} isDecorative />
+      {typeof icon === "string" ? <Picture source={{ path: icon }} isDecorative /> : (
+        <Tile role="none" $hue={icon.hue} style={{ abs: [margin, margin], w: tile, h: tile, radius: tile * 0.235 }}>
+          <Icon icon={icon.glyph} size={Math.round(tile * 0.55)} />
+        </Tile>
+      )}
       {mark === "stuck" ? (
         <Veil role="none" style={{ abs: [margin, margin], w: tile, h: tile, radius: tile * 0.235 }}>
           <Turning role="none"><Icon icon={loaderCircle} size={Math.round(tile * 0.5)} stroke={2.25} /></Turning>

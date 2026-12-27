@@ -37,8 +37,9 @@ The classic macOS settles most of it ([D63](../../../decisions/D063-the-classic-
   ([D225](../../../decisions/D225-an-app-may-outlive-its-last-window.md)); one kept running unseen is not listed.
 - **Marks** as elsewhere: an app that does not answer is darkened with a spinner, one that asks for the
   person has its dot. Both can be chosen.
-- **Many apps:** the icons of the row shrink; past the smallest size a second row begins. One app: the
-  panel holds it alone. None: the key does nothing.
+- **Many apps:** the icons of the row and their padding shrink together; when a row would bring an icon
+  under 44 pt, the apps split evenly into two rows. One app: the panel holds it alone. None: the key
+  does nothing.
 - **Two screens:** the panel is on the screen that has the keyboard.
 - **Minimized windows** are settled with minimizing (T780, T1941). The lean: an app whose windows are
   all minimized gets its last one back, which the Mac does not do.
@@ -47,14 +48,14 @@ The classic macOS settles most of it ([D63](../../../decisions/D063-the-classic-
 
 ## Asked of the owner
 
-1. **Which look:** A, a row of large icons with the selected one's name; or B, a list with each app's
-   front window beside it. The pick is A.
+1. **Which look:** A, a row of large icons with the selected one's name below; or B, a list with each
+   app's front window beside it. The pick is A.
 2. **With Control chosen, what Alt-Tab goes between.**
-   - Apps: one behavior for everyone, whichever key they chose. A second window is Alt-`.
-   - Windows: what a hand from Windows expects, and the reason Control can be chosen. Every window is
-     one press further, but a row of icons cannot tell two windows of one app apart until each is selected.
-
-   The pick is apps.
+   - Apps (the pick): one behavior for everyone, whichever key they chose. A second window of the same
+     app is on the key above Tab.
+   - Single windows: what a hand from Windows expects, and the reason Control can be chosen. Every
+     window is one press further, but a row of icons cannot tell two windows of one app apart until
+     each is selected.
 
 ## How it would be built
 
@@ -70,6 +71,9 @@ sends the place and waits for the panel's next picture.
 
 **The program slow or gone.** No panel, or one that comes when it has drawn; never a blank or an old one.
 The key steps and switches all the same.
+
+**The mark of an app that does not answer:** the panel knows the state when it comes, so it shows the
+spinner at once, without the Spinner's 0.3 s of delay.
 
 **To find out when building:** that a picture answers the place just sent and no earlier one; and
 what a game that holds the keyboard sees of the release.

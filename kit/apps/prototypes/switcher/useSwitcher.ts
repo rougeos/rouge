@@ -3,7 +3,7 @@
 // do this part; here it is only what the drawing needs.
 import { useEffect, useState } from "react";
 import type { Text } from "@rouge-kit/intl";
-import type { SwitchApp, SwitchMark } from "./switch-apps.ts";
+import type { SwitchApp, SwitchGlyph, SwitchMark } from "./switch-apps.ts";
 
 //
 // Types.
@@ -18,7 +18,7 @@ export interface SwitchItem {
   readonly name: Text;
   /** The window's title beside an app's name, or the app's name beside a window's. */
   readonly detail: Text;
-  readonly icon: string;
+  readonly icon: string | SwitchGlyph;
   readonly mark: SwitchMark | undefined;
 }
 

@@ -1,5 +1,6 @@
-// Look A: one row of the apps' icons in the middle of the screen. With more than fit, the icons
-// shrink so that all stay in one row; past the smallest size a second row begins.
+// Look A: one row of the apps' icons in the middle of the screen, large, each in a tile that hugs
+// it. With more than fit, icon and padding give way together; before the icon gets small, the apps
+// split evenly into one more row. The selected one's name stands below its tile.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
@@ -11,9 +12,15 @@ import type { SwitchItem } from "./useSwitcher.ts";
 // Constants.
 //
 
-const PAD = 24, GAP = 8, CELL = 96, SMALLEST_CELL = 48, NAME_ROOM = 160;
+// Sizes of the icon's face, without the margin its file keeps around it.
+const ICON = 72, SMALLEST_ICON = 44, PADDING = 10;
+const PAD = 24, GAP = 4, NAME_ROOM = 200;
 /** The room the panel leaves on each side of the screen. */
 const AROUND = 48;
+
+const paddingFor = (icon: number) => Math.round((icon * PADDING) / ICON);
+/** The largest icon with which so many tiles fit in a row. */
+const iconFor = (count: number, room: number) => Math.floor(((room + GAP) / count - GAP) / (1 + (2 * PADDING) / ICON));
 
 //
 // Props.
@@ -32,8 +39,10 @@ interface SwitcherRowProps {
 //
 
 const Plate = tiwi(Column)`
-  p-6
-  gap-2
+  px-6
+  pt-6
+  pb-1.5
+  gap-1
   rounded-[18px]
   corner-continuous
   bg-material
@@ -45,7 +54,7 @@ const Plate = tiwi(Column)`
 
 const Line = tiwi(Row)`
   shrink-0
-  gap-2
+  gap-1
 `;
 
 //
@@ -55,30 +64,33 @@ const Line = tiwi(Row)`
 export const SwitcherRow: FC<SwitcherRowProps> = props => {
   const { items, selected, screenWidth, testID, onPick } = props;
   const room = screenWidth - 2 * AROUND - 2 * PAD;
-  const width = Math.max(SMALLEST_CELL, Math.min(CELL, Math.floor((room + GAP) / items.length) - GAP));
-  // A cell keeps 12 around its icon, and 6 once it is narrow, so that the icon shrinks less.
-  const iconSize = width - (width >= 72 ? 24 : 12);
-  const perLine = Math.min(items.length, Math.floor((room + GAP) / (width + GAP)));
-  const panelWidth = perLine * (width + GAP) - GAP + 2 * PAD;
+  let lines = 1;
+  while (iconFor(Math.ceil(items.length / lines), room) < SMALLEST_ICON && lines < items.length) {
+    lines += 1;
+  }
+  const perLine = Math.ceil(items.length / lines);
+  const icon = Math.min(ICON, iconFor(perLine, room));
+  const tile = icon + 2 * paddingFor(icon);
+  const panelWidth = perLine * (tile + GAP) - GAP + 2 * PAD;
 
-  // The name is centered under its cell, and kept 8 inside the panel.
+  // The name is centered under its tile, and kept 8 inside the panel.
   const nameWidth = Math.min(NAME_ROOM, panelWidth - 16);
   const nameStart = (column: number) => {
-    const cellStart = PAD + column * (width + GAP);
-    const centered = cellStart + (width - nameWidth) / 2;
+    const cellStart = PAD + column * (tile + GAP);
+    const centered = cellStart + (tile - nameWidth) / 2;
     return Math.max(8, Math.min(panelWidth - 8 - nameWidth, centered)) - cellStart;
   };
 
   return (
     <Plate role="listbox" aria-label={t`Switch Apps`} testID={testID} style={{ w: panelWidth }}>
-      {Array.from({ length: Math.ceil(items.length / perLine) }, (_, line) => (
+      {Array.from({ length: lines }, (_, line) => (
         <Line key={line} role="none">
           {items.slice(line * perLine, (line + 1) * perLine).map((item, column) => (
             <SwitcherCell
               key={item.id}
               item={item}
-              width={width}
-              iconSize={iconSize}
+              tile={tile}
+              icon={icon}
               nameStart={nameStart(column)}
               nameWidth={nameWidth}
               isSelected={line * perLine + column === selected}

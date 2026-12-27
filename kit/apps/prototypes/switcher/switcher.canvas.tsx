@@ -171,6 +171,9 @@ export const RowPast = entry("08 A: thirty apps, a second row", () => <Still app
 export const RowOne = entry("09 A: one app", () => <Still apps={switchApps(1)} held={shown(0)} />, OPTIONS);
 export const None = entry("10 No app: nothing comes", () => <Still apps={[]} />, OPTIONS);
 export const RowMarks = entry("11 A: one asks for you, one does not answer", () => <Still apps={MARKED} held={shown(3)} />, OPTIONS);
+// The longest name, under the first tile and under the last.
+const LONG = switchApps(30)[29]!;
+
 export const Stuck = entry("12 The app in front does not answer: the key works", () => <Still apps={STUCK_FRONT} held={shown(1)} />, OPTIONS);
 
 export const WindowFirst = entry("13 Two windows of one app", () => <Still apps={NOTES_FRONT} />, OPTIONS);
@@ -188,3 +191,6 @@ export const ListPast = entry("20 B, apps: thirty, two columns", () => <Still ap
 export const ListMarks = entry("21 B, apps: the marks", () => <Still apps={MARKED} look="list" held={shown(3)} />, OPTIONS);
 export const ListWindows = entry("22 B, windows: Alt-Tab to a second window", () => <Still apps={NOTES_FRONT} look="list" unit="windows" held={shown(1)} />, OPTIONS);
 export const RowWindows = entry("23 A, windows: Alt-Tab to a second window", () => <Still apps={NOTES_FRONT} unit="windows" held={shown(1)} />, OPTIONS);
+
+export const LongFirst = entry("24 A: a long name under the first", () => <Still apps={[LONG, ...FULL.slice(0, 13)]} held={shown(0)} />, OPTIONS);
+export const LongLast = entry("25 A: a long name under the last", () => <Still apps={[...FULL.slice(0, 13), LONG]} held={shown(13)} />, OPTIONS);
