@@ -158,6 +158,12 @@ impl Device {
         stat.split_ascii_whitespace().nth(6).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0).saturating_mul(512)
     }
 
+    /// The second: the writes that the disk has been given and has not answered.
+    pub fn is_writing(&self, device: &str) -> bool {
+        let inflight = self.read(device, "inflight").unwrap_or_default();
+        inflight.split_ascii_whitespace().nth(1).is_some_and(|n| n != "0")
+    }
+
     pub fn last_event(&self) -> u64 {
         fs::read_to_string(self.sys.join("kernel/uevent_seqnum")).ok().and_then(|n| n.trim_ascii().parse().ok()).unwrap_or(0)
     }
@@ -207,6 +213,11 @@ mod tests {
         fs::write(sdb.join("diskseq"), "41\n").unwrap();
         fs::write(sdb.join("device/ioerr_cnt"), "0x1f\n").unwrap();
         fs::write(sdb.join("stat"), "  10 0 80 5   20 0 160 9 0 5 5 0 0 0 0 1 0\n").unwrap();
+        assert!(!Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") }.is_writing("sdb"));
+        for (inflight, is_writing) in [("       2        0\n", false), ("       0       12\n", true)] {
+            fs::write(sdb.join("inflight"), inflight).unwrap();
+            assert_eq!(Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") }.is_writing("sdb"), is_writing);
+        }
         fs::write(root.join("kernel/uevent_seqnum"), "4163\n").unwrap();
         fs::write(root.join("b8:16"), "S:disk/by-id/x\nE:ROUGE_LABELS=no\nE:ROUGE_LABEL=MY\\x20DISK\nE:ROUGE_EXTERNAL=1\n").unwrap();
         let device = Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") };

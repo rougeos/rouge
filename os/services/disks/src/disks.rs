@@ -42,7 +42,9 @@ const MOVES: Duration = Duration::from_secs(1);
 /// How often an open volume is asked whether it can still be written to: no
 /// event tells that.
 const FAULTS: Duration = Duration::from_secs(15);
-/// A disk that goes this soon after a sleep went in it.
+/// A disk that goes this soon after a sleep went in it. (The login service says
+/// when one is over. The kernel's clocks do not on every computer: where the
+/// processor has no deep idle state, they go on in a suspend to idle.)
 const WAKING: Duration = Duration::from_secs(10);
 
 /// A volume that a person has open.
@@ -91,13 +93,16 @@ pub struct Disk {
     /// While the computer is being switched off: systemd closes it. With what
     /// had been written to the disk when that began.
     leaving: Option<(Closing, u64)>,
-    /// The disk's count of errors before its first volume was opened. One that
-    /// was open before this process has 0: whatever is counted may be its own.
-    /// It stays after the closing: what failed to be written then is still not
-    /// there at the next eject.
+    /// The disk's count of errors before its first volume was opened. It stays
+    /// after the closing: what failed to be written then is still not there at
+    /// the next eject. The next process of this service gets it too. Without
+    /// that a volume that is open already has 0: whatever is counted may be its
+    /// own.
     errors: Option<u64>,
     /// Ejected, and nothing opened since: it may be taken out.
     is_done: bool,
+    /// It has gone already, and `close` has still to say how its eject ended.
+    is_gone: bool,
     /// One thing at a time.
     turn: Rc<Mutex<()>>,
 }
@@ -148,8 +153,10 @@ struct Inner {
     /// Switched off, and not gone from the list yet.
     over: BTreeSet<u64>,
     files: BTreeMap<u32, File>,
-    slept: u64,
+    /// The last time the computer was seen going to sleep or coming from it.
     woke: Option<Instant>,
+    /// `errors` of all disks, as the base keeps it.
+    remembered: BTreeMap<u64, u64>,
 }
 
 impl Inner {
@@ -206,8 +213,8 @@ impl<B: Base> Disks<B> {
             disks: Vec::new(),
             over: BTreeSet::new(),
             files: BTreeMap::new(),
-            slept: base.slept(),
             woke: None,
+            remembered: base.remembered(),
         };
         Rc::new(Disks { base, boot, inner: RefCell::new(inner), looking: Mutex::new(()), moved: Notify::new() })
     }
@@ -227,7 +234,12 @@ impl<B: Base> Disks<B> {
         let mut look_at = Some(Instant::now());
         loop {
             if look_at.is_some_and(|at| at <= Instant::now()) {
-                look_at = if self.look().await { None } else { Some(Instant::now() + READ_AGAIN) };
+                self.look().await;
+                look_at = None;
+            }
+            // Whoever looked last.
+            if !self.inner().is_known {
+                look_at.get_or_insert(Instant::now() + READ_AGAIN);
             }
             let is_closing = self.inner().disks.iter().any(|d| d.under.is_some() || d.leaving.is_some());
             let is_open = self.inner().disks.iter().any(|d| d.open.values().any(|o| !o.is_read_only));
@@ -299,11 +311,10 @@ impl<B: Base> Disks<B> {
     }
 
     fn take(&self, inner: &mut Inner, people: People, mut seen: Vec<base::Disk>) {
-        let slept = self.base.slept();
-        if slept > inner.slept + 500 {
+        // The first look after it is one of them.
+        if people.is_sleeping || inner.people.is_sleeping {
             inner.woke = Some(Instant::now());
         }
-        inner.slept = slept;
         let during_sleep = inner.woke.is_some_and(|woke| woke.elapsed() < WAKING);
         inner.people = people;
 
@@ -313,10 +324,13 @@ impl<B: Base> Disks<B> {
         seen.truncate(DISKS_MAX);
         seen.iter_mut().for_each(|d| d.volumes.truncate(VOLUMES_MAX));
 
-        let (still, gone) = std::mem::take(&mut inner.disks).into_iter().partition(|d| seen.iter().any(|s| s.seq == d.at.seq));
-        inner.disks = still;
-        for disk in &gone {
-            self.vanish(inner, disk, during_sleep);
+        for mut disk in std::mem::take(&mut inner.disks) {
+            disk.is_gone = !seen.iter().any(|s| s.seq == disk.at.seq);
+            if !disk.is_gone || (disk.is_done && disk.under.is_some()) {
+                inner.disks.push(disk);
+            } else {
+                self.vanish(inner, &disk, during_sleep);
+            }
         }
         for at in seen {
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.at.seq == at.seq) {
@@ -325,6 +339,7 @@ impl<B: Base> Disks<B> {
             }
             inner.disks.push(Disk {
                 attachment: format!("{}-{}", self.boot, at.seq),
+                errors: inner.remembered.get(&at.seq).copied(),
                 at,
                 owner: None,
                 open: BTreeMap::new(),
@@ -332,8 +347,8 @@ impl<B: Base> Disks<B> {
                 failed: BTreeSet::new(),
                 under: None,
                 leaving: None,
-                errors: None,
                 is_done: false,
+                is_gone: false,
                 turn: Rc::default(),
             });
         }
@@ -417,7 +432,7 @@ impl<B: Base> Disks<B> {
     fn say(&self) {
         self.moved.notify_one();
         let mut inner = self.inner_mut();
-        let Inner { is_known, number, people, disks, files, .. } = &mut *inner;
+        let Inner { is_known, number, people, disks, files, remembered, .. } = &mut *inner;
         files.retain(|uid, file| {
             let is_here = people.signed_in.iter().any(|p| p.uid == *uid);
             if (!is_here || !*is_known) && std::mem::take(&mut file.is_written) {
@@ -427,6 +442,11 @@ impl<B: Base> Disks<B> {
         });
         if !*is_known {
             return;
+        }
+        let errors: BTreeMap<u64, u64> = disks.iter().filter_map(|d| Some((d.at.seq, d.errors?))).collect();
+        if *remembered != errors {
+            self.base.remember(&errors);
+            *remembered = errors;
         }
         for me in &people.signed_in {
             let file = files.entry(me.uid).or_default();
@@ -668,12 +688,12 @@ impl<B: Base> Disks<B> {
             };
             let end = End { eject, asked_by, how, busy, power };
             inner.files.values_mut().for_each(|f| f.ejected(&attachment, &end));
-            // Switched off: it goes from the list a moment later.
-            if power == Some(Power::Off)
-                && let Some(i) = inner.disks.iter().position(|d| d.attachment == attachment)
-            {
-                let seq = inner.disks.remove(i).at.seq;
-                inner.over.insert(seq);
+            // Switched off: it goes from the list a moment later, if it has not yet.
+            if let Some(i) = inner.disks.iter().position(|d| d.attachment == attachment && (power == Some(Power::Off) || d.is_gone)) {
+                let disk = inner.disks.remove(i);
+                if !disk.is_gone {
+                    inner.over.insert(disk.at.seq);
+                }
             }
             if let Some(disk) = inner.disk_mut(&attachment) {
                 disk.under = None;
@@ -724,11 +744,16 @@ impl<B: Base> Disks<B> {
         }
         // An answer that a volume was closed says nothing of what was written.
         // The disk has to say it, and its errors have to be no more than before.
-        let began = Instant::now();
+        // The kernel takes a volume off the list before it writes the last of it,
+        // and nobody waits for that any more if this service was started again.
+        let mut written = Instant::now();
         let flushed = loop {
             match self.base.flush(&at).await {
-                Flushed::Used if began.elapsed() < LET_GO => sleep(TRY_AGAIN).await,
+                Flushed::Used if written.elapsed() < LET_GO => sleep(TRY_AGAIN).await,
                 flushed => break flushed,
+            }
+            if self.base.is_writing(&at) {
+                written = Instant::now();
             }
         };
         if !self.base.is_there(&at, &held) {

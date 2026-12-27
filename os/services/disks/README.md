@@ -21,7 +21,9 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 | `src/device.rs` | The kernel and udev: numbers, errors, what is mounted, the flush. |
 | `src/file.rs` | A person's folder and file. |
 
-At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left. It stores nothing.
+At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
+
+One thing cannot be read again: how many errors a disk had counted before its first volume was opened. The service keeps these numbers for its next process, in `/run/rouge/disks/errors.json`, which nobody else can read. Without that file every error counts, and an eject ends `failed` rather than `done`.
 
 An opening:
 
@@ -33,7 +35,7 @@ An eject:
 
 1. The file says `closing`.
 2. udisks closes each volume. Whoever holds one has a second to let go. A write under way is never cut off (udisks' `force` is never used).
-3. The service opens the disk for itself alone, which the kernel refuses while anything uses it, and has it write out what it holds.
+3. The service opens the disk for itself alone, which the kernel refuses while anything uses it, and has it write out what it holds. The kernel can still be writing a volume that is off its list already, after this service was started again. That is waited for, as long as the disk is given something to write.
 4. The disk's own count of errors is compared with the one from before the opening. If it grew, the end is `failed`, and stays so at each further eject until a volume is opened anew.
 5. The disk is switched off, or the tray is opened. A card, and a disk that shares its plug with another one, stays on.
 

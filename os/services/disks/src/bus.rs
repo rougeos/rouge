@@ -259,7 +259,12 @@ impl Bus {
         const SESSION: &str = "org.freedesktop.login1.Session";
         let answer = self.send(LOGIN, "/org/freedesktop/login1", MANAGER, "ListUsers", &(), Some(TIME)).await?;
         let users: Vec<(u32, String, OwnedObjectPath)> = answer.body().deserialize().map_err(|_| unread("who is signed in"))?;
-        let mut people = People { is_shutting_down: self.property("/org/freedesktop/login1", MANAGER, "PreparingForShutdown").await?, ..People::default() };
+        let is_preparing = async |what: &str| self.property("/org/freedesktop/login1", MANAGER, what).await;
+        let mut people = People {
+            is_shutting_down: is_preparing("PreparingForShutdown").await?,
+            is_sleeping: is_preparing("PreparingForSleep").await?,
+            ..People::default()
+        };
         for (uid, name, path) in users.into_iter().filter(|(uid, ..)| PEOPLE.contains(uid)) {
             match self.property::<String>(&path, USER, "State").await {
                 Ok(state) if matches!(state.as_str(), "opening" | "online" | "active") => people.signed_in.push(Person { uid, name }),

@@ -3,6 +3,8 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
+use std::collections::BTreeMap;
+
 use crate::messages::{Kind, Name, State};
 
 /// Why something that was asked of udisks was not done.
@@ -99,6 +101,8 @@ pub struct People {
     pub is_locked: bool,
     /// The computer is being switched off or started again.
     pub is_shutting_down: bool,
+    /// From shortly before the computer sleeps until shortly after it woke.
+    pub is_sleeping: bool,
 }
 
 /// How the last of a disk went out.
@@ -144,15 +148,20 @@ pub trait Base: 'static {
     fn errors(&self, disk: &Disk) -> Option<u64>;
     /// Bytes written to it since it was plugged in.
     fn written(&self, disk: &Disk) -> u64;
+    /// Whether something is being written to it at this moment.
+    fn is_writing(&self, disk: &Disk) -> bool;
     /// Whether the volume at this folder can only be read now. None: there is
     /// none.
     fn is_read_only(&self, folder: &str) -> Option<bool>;
     /// The number of the kernel's last event about any device.
     fn last_event(&self) -> u64;
-    /// How long the computer has slept, in milliseconds since its start.
-    fn slept(&self) -> u64;
     /// A number above every one that an earlier process gave.
     fn first_number(&self) -> u64;
+
+    /// Keeps, for a process after this one, how many errors each disk (its
+    /// `seq`) had before its first volume was opened.
+    fn remember(&self, errors: &BTreeMap<u64, u64>);
+    fn remembered(&self) -> BTreeMap<u64, u64>;
 
     /// One person's file, replaced whole. None: not known.
     fn say(&self, uid: u32, state: Option<&State>);

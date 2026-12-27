@@ -2,6 +2,7 @@
 //! The computer: udisks and the login service (bus.rs), the kernel (device.rs)
 //! and the files (file.rs), as the rules ask for them.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::rc::Rc;
 
@@ -92,6 +93,10 @@ impl Base for Real {
         self.device.written(&disk.device)
     }
 
+    fn is_writing(&self, disk: &Disk) -> bool {
+        self.device.is_writing(&disk.device)
+    }
+
     fn is_read_only(&self, folder: &str) -> Option<bool> {
         self.device.mounts().ok()?.iter().find(|m| m.folder == folder).map(|m| m.is_read_only)
     }
@@ -100,15 +105,21 @@ impl Base for Real {
         self.device.last_event()
     }
 
-    fn slept(&self) -> u64 {
-        let (all, awake) = since_start();
-        all.saturating_sub(awake)
-    }
-
     /// The milliseconds since the computer's start: nobody makes a thousand
     /// numbers a second for as long as a process runs.
     fn first_number(&self) -> u64 {
-        since_start().0 + 1
+        since_start() + 1
+    }
+
+    fn remember(&self, errors: &BTreeMap<u64, u64>) {
+        if let Err(e) = self.files.remember(errors) {
+            log!("rouge-disks: the file of the errors: {e}");
+            std::process::exit(1);
+        }
+    }
+
+    fn remembered(&self) -> BTreeMap<u64, u64> {
+        self.files.remembered()
     }
 
     fn say(&self, uid: u32, state: Option<&State>) {

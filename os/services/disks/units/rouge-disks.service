@@ -1,6 +1,6 @@
 # External disks, for the person at the screen (os/services/disks/README.md).
 # The skeleton's unit (os/docs/service.md), without a state folder: it keeps
-# nothing. Where it differs, a line says why.
+# nothing beyond this start of the computer. Where it differs, a line says why.
 [Unit]
 Description=External disks
 Requires=rouge-disks.socket
@@ -20,7 +20,8 @@ Environment=ROUGE_BOOT=%b
 # give each of them a memory area of its own with a page of 2 MB: 64 MB, for a
 # service that uses 2.
 Environment=GLIBC_TUNABLES=glibc.malloc.arena_max=1:glibc.malloc.hugetlb=0
-# However it ended: a file that nobody keeps true says nothing.
+# However it ended: a file that nobody keeps true says nothing. (Not
+# errors.json beside them: the next process needs it.)
 ExecStopPost=/usr/bin/sh -c "rm -f /run/rouge/disks/*/state.json"
 # Its own system user, with a fixed number (os/files/services/users). What
 # this user may do beyond nothing is the base's: os/files/disks-rights.

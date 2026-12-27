@@ -3,7 +3,10 @@
 //! person alone. No file means "not known". The folder above is the base's,
 //! there from the start of the computer; those in it are made once and stay, so
 //! that a watch holds.
+//!
+//! /run/rouge/disks/errors.json: for the next process of this service alone.
 
+use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write};
@@ -14,10 +17,21 @@ use std::path::{Path, PathBuf};
 use crate::messages::State;
 
 const FILE: &str = "state.json";
-const NEW: &str = ".state.json.new";
+const ERRORS: &str = "errors.json";
 
 pub struct Files {
     folder: PathBuf,
+}
+
+/// Replaces a file whole. `mode`: its rights, there before its name.
+fn put(path: &Path, text: &[u8], mode: u32) -> io::Result<()> {
+    let new = path.with_extension("new");
+    remove(&new)?;
+    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
+    file.write_all(text)?;
+    file.write_all(b"\n")?;
+    file.set_permissions(Permissions::from_mode(mode))?;
+    fs::rename(&new, path)
 }
 
 fn remove(path: &Path) -> io::Result<()> {
@@ -83,27 +97,26 @@ impl Files {
     /// file away.
     pub fn say(&self, uid: u32, state: Option<&State>) -> io::Result<()> {
         let Some(state) = state else { return remove(&self.folder.join(uid.to_string()).join(FILE)) };
-        let folder = self.folder(uid)?;
-        let new = folder.join(NEW);
-        remove(&new)?;
-        let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
-        file.write_all(&serde_json::to_vec(state)?)?;
-        file.write_all(b"\n")?;
         // Only that person gets as far as the file.
-        file.set_permissions(Permissions::from_mode(0o644))?;
-        fs::rename(&new, folder.join(FILE))
+        put(&self.folder(uid)?.join(FILE), &serde_json::to_vec(state)?, 0o644)
+    }
+
+    pub fn remember(&self, errors: &BTreeMap<u64, u64>) -> io::Result<()> {
+        put(&self.folder.join(ERRORS), &serde_json::to_vec(errors)?, 0o600)
+    }
+
+    /// Nothing, if it cannot be read: then every error counts.
+    pub fn remembered(&self) -> BTreeMap<u64, u64> {
+        fs::read(self.folder.join(ERRORS)).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
     }
 }
 
-/// Since the computer's start in milliseconds: with its sleep, and without.
-pub fn since_start() -> (u64, u64) {
-    let read = |clock| {
-        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // SAFETY: fills one timespec.
-        unsafe { libc::clock_gettime(clock, &mut t) };
-        t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
-    };
-    (read(libc::CLOCK_BOOTTIME), read(libc::CLOCK_MONOTONIC))
+/// Since the computer's start in milliseconds, with its sleep.
+pub fn since_start() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: fills one timespec.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
 }
 
 #[cfg(test)]
@@ -133,6 +146,14 @@ mod tests {
         files.say(me, None).unwrap();
         files.say(1002, None).unwrap();
         assert_eq!(fs::read_dir(root.join(me.to_string())).unwrap().count(), 0, "nothing is left beside it");
+        // For the next process: what this one kept, and nothing from a file that is not whole.
+        assert_eq!(files.remembered(), BTreeMap::new());
+        let errors = BTreeMap::from([(41, 3), (42, 0)]);
+        files.remember(&errors).unwrap();
+        assert_eq!(Files::new(&root).unwrap().remembered(), errors);
+        assert_eq!(fs::metadata(root.join(ERRORS)).unwrap().permissions().mode() & 0o777, 0o600);
+        fs::write(root.join(ERRORS), "{\"41\":").unwrap();
+        assert_eq!(files.remembered(), BTreeMap::new());
         fs::remove_dir_all(root).unwrap();
     }
 

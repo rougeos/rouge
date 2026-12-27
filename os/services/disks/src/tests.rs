@@ -32,8 +32,13 @@ struct World {
     held: std::rc::Weak<()>,
     errors: u64,
     errors_at_close: u64,
+    /// What the service has kept for a process after it.
+    kept: BTreeMap<u64, u64>,
+    /// The kernel still writes, though no volume is on its list any more.
+    writes_until: Option<Instant>,
+    /// Switched off, it is gone before the answer comes; so is a disc.
+    goes_at_once: bool,
     event: u64,
-    slept: u64,
 }
 
 struct Fake {
@@ -45,6 +50,14 @@ struct Fake {
 impl Fake {
     fn do_it(&self, what: String) {
         self.world.borrow_mut().done.push(what);
+    }
+
+    async fn goes(&self, device: &str) {
+        if self.world.borrow().goes_at_once {
+            self.world.borrow_mut().disks.retain(|d| d.device != device);
+            self.changed.notify_one();
+            sleep(Duration::from_millis(200)).await;
+        }
     }
 
     fn volume(&self, path: &str, set: impl Fn(&mut Volume)) {
@@ -121,11 +134,12 @@ impl Base for Rc<Fake> {
 
     async fn flush(&self, disk: &base::Disk) -> Flushed {
         self.do_it(format!("flush {}", disk.device));
-        if self.world.borrow().is_used { Flushed::Used } else { Flushed::Done }
+        if self.world.borrow().is_used || self.is_writing(disk) { Flushed::Used } else { Flushed::Done }
     }
 
     async fn switch_off(&self, switch: &str) -> Result<(), Fault> {
         self.do_it(format!("off {switch}"));
+        self.goes(switch).await;
         self.changed.notify_one();
         Ok(())
     }
@@ -136,6 +150,7 @@ impl Base for Rc<Fake> {
             return Err(Fault::Busy);
         }
         self.do_it(format!("tray {tray}"));
+        self.goes(tray).await;
         Ok(())
     }
 
@@ -157,8 +172,16 @@ impl Base for Rc<Fake> {
         self.world.borrow().event
     }
 
-    fn slept(&self) -> u64 {
-        self.world.borrow().slept
+    fn is_writing(&self, _: &base::Disk) -> bool {
+        self.world.borrow().writes_until.is_some_and(|until| until > Instant::now())
+    }
+
+    fn remember(&self, errors: &BTreeMap<u64, u64>) {
+        self.world.borrow_mut().kept = errors.clone();
+    }
+
+    fn remembered(&self) -> BTreeMap<u64, u64> {
+        self.world.borrow().kept.clone()
     }
 
     fn first_number(&self) -> u64 {
@@ -482,18 +505,24 @@ fn a_disk_that_was_pulled_out() {
         let file = t.file(ANN);
         assert!(file.vanished.windows(2).all(|w| w[0].vanished < w[1].vanished) && file.vanished[0].volumes[0].name == Name::of(b"A"));
         assert_eq!(t.file(BOB).vanished, []);
-        // In a sleep, and a while after one.
-        t.change(|w| (w.slept, w.disks) = (60_000, vec![stick(45, "sdd", &["D"])])).await;
-        assert!(was(&t)[3].3);
-        sleep(Duration::from_secs(60)).await;
+        // At the first look after a sleep: which looks saw it, that before it or this one.
+        for (seq, before, now) in [(45, true, true), (46, true, false), (47, false, true)] {
+            t.change(|w| w.people.is_sleeping = before).await;
+            sleep(Duration::from_secs(60)).await;
+            t.change(|w| (w.people.is_sleeping, w.disks) = (now, vec![stick(seq, "sdd", &["D"])])).await;
+            t.change(|w| w.people.is_sleeping = false).await;
+            sleep(Duration::from_secs(60)).await;
+        }
+        assert!(was(&t)[3..].iter().all(|v| v.3) && was(&t).len() == 6);
+        // A while after one.
         t.change(|w| w.disks.clear()).await;
-        assert!(!was(&t)[4].3);
+        assert!(!was(&t)[6].3);
         // No more than twenty.
         for seq in 50..70 {
             t.change(|w| w.disks = vec![stick(seq, "sda", &["A"])]).await;
         }
         let file = t.file(ANN);
-        assert_eq!((file.vanished.len(), file.vanished[0].attachment.as_str()), (20, "boot-45"));
+        assert_eq!((file.vanished.len(), file.vanished[0].attachment.as_str()), (20, "boot-47"));
     });
 }
 
@@ -564,6 +593,8 @@ fn a_process_that_starts_finds_what_is_open() {
         assert_eq!(opened(t.open(ANN, "boot-41-p1").await).1, folder);
         assert_eq!(t.open(BOB, "boot-41-p1").await, refused(Refused::Behind));
         // An error that it did not see begin may be of this opening.
+        t.fake.world.borrow_mut().kept.clear();
+        let t = Trial::start(t.fake.clone());
         t.change(|w| w.errors = 1).await;
         assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
         // Asked again, it is no truer that everything was written.
@@ -571,6 +602,51 @@ fn a_process_that_starts_finds_what_is_open() {
         // A new opening is a new account.
         opened(t.open(ANN, "boot-41-p1").await);
         assert!(matches!(t.eject(ANN, "boot-41").await, Reply::Ejected { .. }));
+    });
+}
+
+/// The next process knows what the disk had failed to do before the opening.
+#[test]
+fn an_end_in_the_middle_of_an_eject() {
+    let end = |at_close: u64| {
+        let out = Rc::new(RefCell::new(None));
+        let to = out.clone();
+        trial(|| async move {
+            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+            t.change(|w| w.errors = 3).await;
+            opened(t.open(ANN, "boot-41-p1").await);
+            // Closed, with the kernel still writing, and then the process ends.
+            t.fake.volume("sda1", |v| v.mount = None);
+            t.change(|w| (w.errors, w.writes_until) = (3 + at_close, Some(Instant::now() + Duration::from_secs(30)))).await;
+            let t = Trial::start(t.fake.clone());
+            t.change(|_| {}).await;
+            assert_eq!(t.states(ANN), [VolumeState::Closed]);
+            let began = Instant::now();
+            let reply = t.eject(ANN, "boot-41").await;
+            assert!(began.elapsed() > Duration::from_secs(29), "not while the disk is still written to: {:?}", began.elapsed());
+            *to.borrow_mut() = Some(reply);
+        });
+        out.take().unwrap()
+    };
+    assert!(matches!(end(0), Reply::Ejected { .. }));
+    assert!(matches!(end(1), Reply::NotEjected { end: Ended::Failed, .. }));
+}
+
+/// The disk is off the list before the call that switched it off has ended.
+#[test]
+fn a_disk_that_goes_at_once() {
+    trial(|| async {
+        let disc = base::Disk { switch: None, tray: Some("sr0".into()), kind: Kind::Optical, ..stick(42, "sr0", &["FILM"]) };
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"]), disc]);
+        t.change(|w| w.goes_at_once = true).await;
+        for (disk, how) in [("boot-41", Power::Off), ("boot-42", Power::On)] {
+            opened(t.open(ANN, &format!("{disk}-p1")).await);
+            assert!(matches!(t.eject(ANN, disk).await, Reply::Ejected { power, .. } if power == how));
+            let file = t.file(ANN);
+            let last = file.ejected.last().map(|e| (e.attachment.as_str(), e.end, e.power));
+            assert_eq!(last, Some((disk, Ended::Done, Some(how))));
+            assert!(!file.disks.iter().any(|d| d.attachment == disk) && file.vanished.is_empty());
+        }
     });
 }
 
@@ -589,6 +665,12 @@ fn not_known_is_no_file_and_no_call() {
         sleep(READ_AGAIN * 2).await;
         assert_eq!(t.states(ANN), [VolumeState::Open]);
         assert_eq!(opened(t.open(ANN, "boot-41-p1").await), before);
+        // Also when it was a call that found it so, and nothing else happens.
+        t.fake.world.borrow_mut().is_lost = true;
+        assert_eq!(t.eject(ANN, "boot-41").await, Reply::Unavailable(Unavailable::NotRunning));
+        t.fake.world.borrow_mut().is_lost = false;
+        sleep(READ_AGAIN * 2).await;
+        assert_eq!(t.states(ANN), [VolumeState::Open]);
         // Lost in the middle of an eject, for a while and for good.
         t.change(|w| w.writing = BTreeMap::from([("sda1".into(), Duration::from_secs(5))])).await;
         let eject = t.eject_later(ANN, "boot-41");
