@@ -27,7 +27,7 @@ const WRITES = 200;
 const MANY = 1000;
 /** Rounds of the cases with several connections at once. A hundred were run to show the repair
  *  (T2063); the unit suite's checks of the log's length are what guards it on every run. */
-const ROUNDS = 10;
+const ROUNDS = 100;
 /** A step of the app's that takes longer than this has hung. */
 const STEP_MS = 60_000;
 const FAULT = process.env.KIT_STATE_FAULT ?? "";
