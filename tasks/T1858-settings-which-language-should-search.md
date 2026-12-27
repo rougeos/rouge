@@ -1,11 +1,11 @@
 ---
 id: T1858
 title: Settings — Which language should search use for names from the session?
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1865-copy-open-file
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T00:32Z
+updated: 2026-12-27T01:36Z
 parent: T645
 ---
 
@@ -26,3 +26,7 @@ Identify the supported source of the session language for a caller, or the small
 
 - 2026-12-27T00:32Z Two points from the review of T1857, to be part of the answer. Each label and each query is compared by the rules of the label's own language: with English for both, İzmir is missed for izmir, and with Turkish for both, MAİL would find Mail.
   - A list of names can hold some that had no translation and came in another language, without a word on which (comment() in entries.rs). A caller has to know the language of each name, and when the names must be read again.
+- 2026-12-27T01:10Z assigned: t1865-copy-open-file
+- 2026-12-27T01:10Z The form proposed: each name comes with the language it was found in, left out where the file did not say. No separate call for the session's language, because one list can hold names in two.
+- 2026-12-27T01:28Z started
+- 2026-12-27T01:36Z KindApps.nameLanguage written on kit/t1858-name-language (d646c0999). App names get none: Settings' search matches no app name. First hosted job gh-52038237044 was red on one line of the new check (its locale could not be ranked); repaired, running again.

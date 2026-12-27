@@ -5,11 +5,10 @@ status: in-progress
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T08:59Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T01:38Z
 waiting: the owner
 parent: T854
-preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: actions, the launcher (compare)
+preview: canvas kit/t862-faint-text: Faint text: Preview, menus, disabled (compare); Faint text: two grays (compare); Faint text: actions, the launcher (compare)
 ---
 
 ## Goal
@@ -32,6 +31,10 @@ One thing is new, at the bottom of the third page. In dark, over a white window,
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T01:30Z wrote: I provided feedback.
+
 ## Thread
 
 - 2026-12-23T15:01Z agent, iteration 1: Faint text, before and after, in three pages. Nothing in the library has changed.
@@ -50,6 +53,16 @@ Lean: 1
   - Accent: no words in it, only black or white. Icons, marks and fills keep the accent. The third page shows "See All". Two small texts follow: "latest" in the Tasks app's thread, and the unread count on a selected row.
   - A window in the background: the sidebar's names and icons go to the second gray, with the title. Its headers are then the same gray as its names, and only their weight tells them apart. It is at the bottom of the first page.
   - One question is left, at the bottom of the third page. In dark, over a white window, the launcher's small gray text is hard to read (3.8, where text needs 4.5). May the second gray be a little stronger on the see-through material only? My pick is yes. Light stays as it is.
+- 2026-12-27T01:30Z owner: Yes to all the proposed.
+  - A few things:
+  - These colors need to be standard tokens, not just arbitrary values used in components.
+  - The shortcut color for a disabled item in a menu is too close to the enabled color.
+- 2026-12-27T01:30Z agent, state: Read. The shortcut of a disabled item first, measured and drawn again; every color a token of the theme.
+- 2026-12-27T01:35Z agent, iteration 3: Your remark on the disabled item is drawn, in the middle of the first page.
+  - The whole item now fades together, its shortcut too. The shortcut of Paste is much fainter than the ones you can use, and still a little lighter than the word Paste.
+  - Contrast: 1.8 against 5.3 in light, 2.2 against 6.3 in dark. Before, it was 2.5 and 3.3.
+  - Tokens: yes. Every color you said yes to becomes a name in the theme, with its light and its dark value, and a check will refuse text in a color that has no name.
+  - I am building the rest now, as you approved it. Is the disabled shortcut right like this?
 
 ## Done when
 
@@ -114,3 +127,16 @@ Lean: 1
   - The order: the disabled color and its fade; the third gray and the placeholder's gray out; the sidebar; the two texts in the accent; the gray on the see-through material.
   - It starts from main once T642 is there, because T642 changes the list too. T1593 (sidebar rows) is also open on it.
   - The menu's caption in dark corrected from 6.6 to 6.2, as it is drawn: 01ac85a41, pushed with [skip ci].
+- 2026-12-27T01:30Z answered: I provided feedback.
+- 2026-12-27T01:30Z The owner answered in the thread, 2026-12-27T01:30Z, in their words:
+  - "Yes to all the proposed."
+  - "These colors need to be standard tokens, not just arbitrary values used in components."
+  - "The shortcut color for a disabled item in a menu is too close to the enabled color."
+  - The second is still a matter of design: measured and drawn again before anything in the library.
+- 2026-12-27T01:30Z The owner's yes is there. What is settled is built now, one commit a step, from the thirty-fifth build on; the shortcut of a disabled item is drawn again first.
+- 2026-12-27T01:31Z preview: canvas kit/t862-faint-text: Faint text: Preview, menus, disabled (compare); Faint text: two grays (compare); Faint text: actions, the launcher (compare)
+- 2026-12-27T01:38Z started
+- 2026-12-27T01:38Z The build has begun on kit/t862-build, from main, one commit a step.
+  - Step 1 is committed there, not run yet: the color and the fade of what cannot be used, the same in light and dark. Rows of lists, tables and sidebars fade whole, so a disabled row's count or date is no longer stronger than its name.
+  - The disabled shortcut of iteration 3 comes with it and needs no line of its own.
+  - Next: the third gray and the placeholder's gray go.

@@ -1,11 +1,11 @@
 ---
 id: T1839
 title: App structure: a restore can come while a request is still being answered
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:28Z
+updated: 2026-12-27T01:36Z
 parent: T426
 ---
 
@@ -21,9 +21,9 @@ Only the app knows whether the earlier request succeeded and which of the two co
 
 ## Done when
 
-- [ ] kit/docs/app-structure.md says that a restore can come while an earlier launch is still unanswered, with the example, and what an app does then
-- [ ] The paragraph agrees with what Files does after T1837
-- [ ] The apps' coordinator has read it
+- [x] kit/docs/app-structure.md says that a restore can come while an earlier launch is still unanswered, with the example, and what an app does then
+- [x] The paragraph agrees with what Files does after T1837
+- [x] The apps' coordinator has read it
 
 ## Log
 
@@ -37,3 +37,12 @@ Only the app knows whether the earlier request succeeded and which of the two co
   - Found by the apps' coordinator, and confirmed in the code: a restore can also come while the app is still answering an earlier request. Example: a person asks for a folder in the first seconds after a sign-in, the folder is slow to look up, and the offer of the old windows arrives meanwhile.
   - Files then says that it has nothing to restore, because a request is open. The folder turns out to be missing, and Files stands there without a window. What was saved is not lost.
   - Every app would have to think of this order by itself. The framework knows which launches are unanswered, so it can keep the restore back.
+- 2026-12-27T01:31Z checked: kit/docs/app-structure.md says that a restore can come while an earlier launch is still unanswered, with the example, and what an app does then
+- 2026-12-27T01:31Z checked: The paragraph agrees with what Files does after T1837
+- 2026-12-27T01:31Z On main (bdbc2b254). The apps' coordinator is asked to read it.
+- 2026-12-27T01:36Z checked: The apps' coordinator has read it
+- 2026-12-27T01:36Z done
+
+## Result
+
+On main (bdbc2b254). The apps' coordinator has read it against Files and says the paragraph is right.

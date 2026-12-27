@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:35Z
+updated: 2026-12-27T01:27Z
 parent: T1813
 ---
 
@@ -67,3 +67,14 @@ It is needed before Settings can change a password. The base builds other parts 
   - The memory search, one run: 12 letters are there twice while the field is open, never as a JavaScript string, and nowhere once it has closed. An ordinary field's word was found 29 times, 9 of them as a JavaScript string.
   - Why the search was blind in the run before: most likely the 1,023 letters whose time had run out went on being typed into the next app, between the letters of the words. That typing is gone. Not proven; each search now has to find the ordinary field's word, or its line is red.
   - Merged main. Running now: the framework's whole workflow on c56ff8c27, and gh-52032320020, which puts eight faults back one at a time.
+- 2026-12-27T01:01Z The workflow on c56ff8c27 (run 52032313363): the arm64 behaviour, pictures, conformance and macOS jobs are green; the unit job is red with two tests. One is mine: the handle's Node test read before React had told of a field that is gone; it now waits for that. The other is the answers service's copy of its interface file in kit/packages/system, untouched here; main's own run is red in the same job.
+  - Eight faults put back, gh-52032320020: six are caught by the lines named beforehand. Two are not: the window's own guard, and the guard for a field that is disabled while it is typed in. Either the check does not reach them or they guard nothing. gh-52035191618 looks at which.
+- 2026-12-27T01:02Z Piece 1 is read whole by the coordinator, and both outside readers have it now, as it stands at c56ff8c27.
+  - Open before it can land: two of the eight faults that turned nothing red, the handle's Node test that is red on the runner, a clean run on x86_64, and what the readers find.
+- 2026-12-27T01:13Z Both outside readers have read piece 1. Their points are judged and with the agent; what they are is told by message until they are repaired.
+  - Two rules come out of it: an input that asks for a password keeps that one for its life, and one table of the fields that hold something decides when they are emptied and when a crash leaves no dump.
+  - The check of Return was blind and is written anew. Both readers then read once more what has changed.
+- 2026-12-27T01:27Z Pushed a11eeaa1a: what the two outside readers asked for in the field, judged by the coordinator.
+  - An input keeps the first password it is given, in the core and in the client; one table and one thread for every field that holds something; every key, paste and menu edit goes through one function first.
+  - The check is stricter: Return with a plain input that shows what it was given, the limit letter by letter, a disabled field compared with its repeat, the end of the time read twice.
+  - Checked on the Mac: the handle's Node test 8 of 8, each of its two new tests seen to fail with its fault, types clean. The build, x86_64 and eleven faults run in five hosted jobs now (gh-52037921281, gh-52037932044, gh-52037945589, gh-52037957900, gh-52037970417).

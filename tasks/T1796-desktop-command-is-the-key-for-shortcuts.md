@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:28Z
+updated: 2026-12-27T01:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -46,7 +46,7 @@ Lean: 1
 ## Done when
 
 - [ ] A page says which key is Command on a Mac's keyboard and on a PC's, what an app of another maker gets for it, and what stays Control's; the owner has chosen
-- [ ] In our own apps on our desktop Command-C copies, and menus, buttons and the list of shortcuts name the key as it is
+- [x] In our own apps on our desktop Command-C copies, and menus, buttons and the list of shortcuts name the key as it is
 - [ ] The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
 
 ## Log
@@ -71,3 +71,5 @@ Lean: 1
 - 2026-12-26T22:49Z arm64 (gh-52017498795): command-key 27 of 27 green on the patched build. Faults each red on their own lines: told it is elsewhere (12, ours only), German layout told US (AltGr only), worker's native-module line removed (written-at-load only), Option rule removed (the 3 Option checks). Neighbors 182 PASS 0 FAIL; unit tests commands/components/react/canvas green, tsc 0, Files 7/7. apps package not judged there (the rebuilt module has no test hooks). Same job now on x86_64.
 - 2026-12-26T23:15Z x86_64 (gh-52020515293): the same as arm64, line for line: command-key 27 of 27, the same faults red (12, 1, 1, 3), neighbors 182/0, unit tests and tsc green, Files 7/7. Patches and commit texts sent to the coordinator. Step 1 and 2 are ready for the pin.
 - 2026-12-26T23:28Z The two changes to the renderer are in its next pin, pin-2026-12-26u, and the whole is in the next joint tree. Types and all plain tests pass there; its whole run is still to come.
+- 2026-12-27T01:31Z checked: In our own apps on our desktop Command-C copies, and menus, buttons and the list of shortcuts name the key as it is
+- 2026-12-27T01:31Z On main (bdbc2b254), the first step: Command is the key for shortcuts in our own apps on our desktop. The key on a PC's keyboard and the apps of other makers wait for the owner's choice.
