@@ -143,6 +143,13 @@ test("a list that was refused is written at the next commit, though nothing has 
   // Another commit, with the same ids.
   show("e");
   await until(() => run()?.windows.join() === "e");
+  // Refused after one that was written: going back to that one writes it again.
+  mkdirSync(`${folder}/run.json.new`);
+  show("e", "f");
+  await until(() => elements.has("f") && run() === undefined);
+  rmSync(`${folder}/run.json.new`, { recursive: true });
+  show("e");
+  await until(() => run()?.windows.join() === "e");
   show();
   await until(() => run() === undefined);
 });

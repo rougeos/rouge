@@ -68,8 +68,8 @@ export function noteWindows(ids: readonly string[]): void {
   const is = own();
   const now = JSON.stringify(ids);
   if (!is || is.isClosing || is.written === now) return;
-  // One that was refused is written again at the next commit.
-  if (writeRecord(is.folder, "run.json", is.run, ids)) is.written = now;
+  // One that was refused has left no file, whatever was written before: the next commit writes again.
+  is.written = writeRecord(is.folder, "run.json", is.run, ids) ? now : "";
 }
 
 /** The process has begun to close: an end from here on is no crash to offer anything after. */
