@@ -7430,7 +7430,7 @@ def t_play():
         checks["a sandboxed app is given our emoji font for emoji"] = (
             rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
         ev.append(f"--- the sandbox's emoji font (rc {rc_e})\n{o_e}")
-        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/emoji", timeout=120, lines=3)
+        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/user/Emoji", timeout=120, lines=3)
 
         def is_gtk(w):
             return "zenity" in str(w.get("app_id", "")).lower() and w.get("mapped")
