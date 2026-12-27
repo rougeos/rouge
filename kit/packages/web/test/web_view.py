@@ -246,7 +246,8 @@ def folder():
 
     def its(id, n):
         """The folder of an app's engine, as the engine says it; the app is left running."""
-        own, env = None, {}
+        # Its JavaScript on the thread where the variables that it writes are the program's own; a worker has a copy.
+        own, env = None, {"KIT_THREAD": "interface"}
         if id:
             own = os.path.join(root, id)
             env = {"XDG_DATA_HOME": os.path.join(own, "data"), "XDG_CACHE_HOME": os.path.join(own, "cache")}
