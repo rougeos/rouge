@@ -112,6 +112,7 @@ export const FullScreenStage: FC = () => {
             isReduced={k.reduceMotion === "on"}
             isStill={isSnapshot()}
             openMenu={undefined}
+            openRequest={bar.openRequest}
             onHold={bar.hold}
             onMenu={bar.menu}
             onLeave={bar.leaveFullScreen}
@@ -154,7 +155,7 @@ export const FullScreenStage: FC = () => {
           />
         </Choice>
       </Choices>
-      {k.app === "game" ? <Label><Tr>Hold Escape for the bar: the real key is not chosen yet.</Tr></Label> : null}
+      <Label><Tr>Control and the period open the first menu: a stand-in, the real key is not chosen yet.</Tr></Label>
     </Page>
   );
 };

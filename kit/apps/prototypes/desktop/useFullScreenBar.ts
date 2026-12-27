@@ -41,6 +41,10 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
   const shown = useRef(false);
   const isHeld = useRef(false);
   const openMenus = useRef(new Set<string>());
+  /** Counts the key's presses since the bar was last away: each opens the first menu. */
+  const [openRequest, setOpenRequest] = useState(0);
+  /** The key opened the menus: when the last one closes, the bar goes. */
+  const isByKey = useRef(false);
   const coming = useRef<ReturnType<typeof setTimeout>>(undefined);
   const going = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -62,9 +66,11 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
     stopComing();
     stopGoing();
     shown.current = false;
+    isByKey.current = false;
     setIsShown(false);
+    setOpenRequest(0);
   };
-  // A game holds the pointer: the bar the key brought goes only at a press in the game.
+  // A game holds the pointer: a bar that a pointer did not leave goes only at a press in the game.
   const goLater = () => {
     if (shown.current && app !== "game" && openMenus.current.size === 0) {
       stopGoing();
@@ -111,7 +117,15 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
       return;
     }
     openMenus.current.delete(title);
-    if (zone.current === "app") {
+    if (isByKey.current) {
+      // Left and Right close one menu as they open the next: ask again once both are told.
+      stopGoing();
+      going.current = setTimeout(() => {
+        if (openMenus.current.size === 0) {
+          hide();
+        }
+      }, 0);
+    } else if (zone.current === "app") {
       goLater();
     }
   };
@@ -133,12 +147,14 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
     stopComing();
     stopGoing();
   }, []);
-  // In a game, the key held stands for the key that will lead back: its first repeat is the hold.
+  // Control and the period stand for the key that will lead to the bar (T1790), in every scene.
   useEffect(() => addKeyListener((k) => {
-    if (k.key === "Escape" && k.repeat && app === "game" && isFullScreen) {
+    if (k.key === "." && k.ctrl && !k.repeat) {
       show();
+      isByKey.current = true;
+      setOpenRequest((n) => n + 1);
     }
-  }), [app, isFullScreen]);
+  }), []);
 
-  return { isFullScreen, isShown, move, hold, menu, leaveFullScreen, enterFullScreen };
+  return { isFullScreen, isShown, openRequest, move, hold, menu, leaveFullScreen, enterFullScreen };
 });

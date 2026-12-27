@@ -26,6 +26,8 @@ interface FullScreenScreenProps {
   readonly isStill: boolean;
   /** Previews only: this menu of the bar open. */
   readonly openMenu: string | undefined;
+  /** As MenuBar's: the key asked for the first menu. */
+  readonly openRequest: number;
   readonly onHold: (isDown: boolean) => void;
   readonly onMenu: (title: string, isOpen: boolean) => void;
   readonly onLeave: () => void;
@@ -71,7 +73,7 @@ const AppArea = tiwi.view`
 //
 
 export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
-  const { app, isFullScreen, isBarShown, isReduced, isStill, openMenu, onHold, onMenu, onLeave, onEnter } = props;
+  const { app, isFullScreen, isBarShown, isReduced, isStill, openMenu, openRequest, onHold, onMenu, onLeave, onEnter } = props;
   const commands = useCommandRegistry(FULL_SCREEN_KEYMAP, FULL_SCREEN_MENUS);
   const name = app === "film" ? t.string`Film` : app === "library" ? t.string`Library` : t.string`Game`;
   // The menus' items are there to be seen as usable: each does nothing.
@@ -103,7 +105,7 @@ export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
           <DesktopBar
             look="black"
             style={{ h: 28, pl: 8, pr: 8 }}
-            app={{ id: app, name, commands, defaultOpen: openMenu }}
+            app={{ id: app, name, commands, defaultOpen: openMenu, openRequest }}
             clock={undefined}
             testID="full-screen-desktop"
             onLeaveFullScreen={isFullScreen ? onLeave : undefined}

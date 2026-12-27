@@ -27,6 +27,9 @@ export interface MenuBarProps {
   readonly menus: MenuBarMenu[];
   /** Previews only: this menu (by title) open. */
   readonly defaultOpen?: string;
+  /** For a key that leads to the bar: each new number above 0 opens the first menu with its first
+   *  item highlighted, as Left and Right open one. */
+  readonly openRequest?: number;
   /** A title's key is `${testID}-${its title in lower case}`, its menu's that and `-menu`. */
   readonly testID: string;
   /** Renders a title: a pressable control, which takes the press that opens its menu, its open
@@ -66,7 +69,7 @@ const LiveTitle = tiwi.view`
  * hear the pointer and the press.
  */
 export const MenuBar: FC<MenuBarProps> = props => {
-  const { menus, defaultOpen, testID, title, onAction } = props;
+  const { menus, defaultOpen, openRequest, testID, title, onAction } = props;
   const at = defaultOpen ? menus.findIndex((m) => sourceOf(m.title) === defaultOpen) : -1;
   const [open, setOpen] = useState<{ i: number; isByKeys: boolean } | null>(at >= 0 ? { i: at, isByKeys: false } : null);
   const refs = useRef<any[]>([]);
@@ -88,6 +91,9 @@ export const MenuBar: FC<MenuBarProps> = props => {
     tryMeasure();
     return () => clearTimeout(timer);
   }, []);
+  useEffect(() => {
+    if (openRequest) show(0, true);
+  }, [openRequest]);
   const step = (by: 1 | -1) => { if (open) show((open.i + by + menus.length) % menus.length, true); };
   const menu = open ? menus[open.i] : null;
   // A press on a title, held: its menu opens, and the held pointer moves to another title's menu

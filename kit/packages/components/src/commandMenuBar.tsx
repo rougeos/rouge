@@ -16,6 +16,8 @@ export interface CommandMenuBarProps {
   readonly registry: CommandRegistry;
   /** Previews only: this menu (by title) open. */
   readonly defaultOpen?: string;
+  /** As MenuBar's. */
+  readonly openRequest?: number;
   /** As MenuBar's: a title's key is `${testID}-${its title in lower case}`. */
   readonly testID: string;
   /** Renders a title, as MenuBar's. */
@@ -27,7 +29,7 @@ export interface CommandMenuBarProps {
 //
 
 export const CommandMenuBar: FC<CommandMenuBarProps> = props => {
-  const { registry, defaultOpen, testID, title } = props;
+  const { registry, defaultOpen, openRequest, testID, title } = props;
   useRegistryVersion(registry);
   const menus: readonly CommandsMenu[] = registry.menus;
 
@@ -35,6 +37,7 @@ export const CommandMenuBar: FC<CommandMenuBarProps> = props => {
     <MenuBar
       menus={menus.map((m) => ({ title: m.title, entries: commandEntries(registry.resolveMenu(m.items)) }))}
       defaultOpen={defaultOpen}
+      openRequest={openRequest}
       testID={testID}
       title={title}
       onAction={(value) => registry.invokeMenuItem(menus.flatMap((m) => m.items), value)}
