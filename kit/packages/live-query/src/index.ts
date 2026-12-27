@@ -155,9 +155,8 @@ export class LiveDb {
         if (check?.quick_check !== "ok") {
           throw Object.assign(new Error(`${path} is damaged: ${check?.quick_check}`), { code: "ERR_SQLITE_ERROR", errcode: 11 });
         }
-        // Left by a start that ended while it set the room aside.
-        raw.exec("DROP TABLE IF EXISTS kit_room");
-        isNew = raw.get("SELECT 1 FROM sqlite_schema") === undefined;
+        // `kit_room` is setAside's own, there while another connection is at it.
+        isNew = raw.get("SELECT 1 FROM sqlite_schema WHERE name <> 'kit_room'") === undefined;
         setAside(raw, path);
         keepWithin(raw, path);
         return { db: new LiveDb(raw), path, isNew };
@@ -560,19 +559,38 @@ export class LiveDb {
 }
 
 /** Sets the room of the database at `path` aside, once: zeros written through the file and the log,
- *  and given back to the database as free pages. Both files keep their size from then on. */
+ *  and given back to the database as free pages. Both files keep their size from then on. Two
+ *  connections may be at it at once: the zeros are written by one of them, under the write lock. */
 function setAside(db: SyncDb, path: string) {
   const { statSync } = process.getBuiltinModule("node:fs");
-  db.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
   const size = (file: string) => statSync(file, { throwIfNoEntry: false })?.size ?? 0;
-  if (size(path) >= ROOM && size(`${path}-wal`) >= ROOM) {
-    return;
+  // The pages as committed, in the file or still in the log alone.
+  const isWritten = () => db.get<{ n: number }>("SELECT page_count * page_size AS n FROM pragma_page_count(), pragma_page_size()")!.n >= ROOM && size(`${path}-wal`) >= ROOM;
+  db.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
+  if (!isWritten()) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // Another may have written them while this one waited for the lock.
+      if (!isWritten()) {
+        db.exec("CREATE TABLE IF NOT EXISTS kit_room(b BLOB)");
+        db.run("INSERT INTO kit_room VALUES (zeroblob(?))", [ROOM]);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // SQLite ended the transaction itself: the error to report is the first one.
+      }
+      throw error;
+    }
   }
-  db.exec("CREATE TABLE kit_room(b BLOB)");
-  db.run("INSERT INTO kit_room VALUES (zeroblob(?))", [ROOM]);
   // Into the file itself, where a full disk fails this and not a write of the app's later.
-  db.get("PRAGMA wal_checkpoint(FULL)");
-  db.exec("DROP TABLE kit_room");
+  if (size(path) < ROOM) {
+    db.get("PRAGMA wal_checkpoint(FULL)");
+  }
+  // Also what a start left that ended while it was at this.
+  db.exec("DROP TABLE IF EXISTS kit_room");
 }
 
 /** The database grows no further than its file. A page past it would be taken into the log but not into

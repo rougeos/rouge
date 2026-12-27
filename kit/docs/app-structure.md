@@ -422,8 +422,8 @@ either of these:
 
 ```ts
 const state = await LiveDb.openState("windows.sqlite");
-if (state.db === undefined) return; // state.reason: "noFolder", "noRoom" or "inUse": keep it in memory
-if (state.isNew) createTables(state.db);
+if (state.db !== undefined) createTables(state.db); // every table with CREATE TABLE IF NOT EXISTS
+// Without one, state.reason is "noFolder", "noRoom" or "inUse": keep the state in memory.
 ```
 
 - **What goes there** is what may be lost with the machine: the folder is in no history and no backup,
@@ -433,7 +433,8 @@ if (state.isNew) createTables(state.db);
   disk and the rows stay as they were. A change that makes no row longer still works then.
 - **One question** for every database of the framework's: `isDiskFull(error)`.
 - **`isNew`** is true while it holds no table: the first start, or one that was damaged or gone and was
-  made anew. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next
+  made anew. Two connections that open a new one at once may both be told so: make the tables in either,
+  with `CREATE TABLE IF NOT EXISTS`, and take `isNew` for what to say or fill in, never for who makes them. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next
   start; until then the app keeps its state in memory and says nothing was remembered.
 - **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
   from starting over, and it then grows into the disk. Live queries read and let go.
@@ -442,7 +443,17 @@ if (state.isNew) createTables(state.db);
   holds the lock is the other connection's write transaction, a few milliseconds as a rule. With two
   threads writing without a pause on a full disk, one has waited up to a second for its turn.
 - **Another process** that has the file is answered "inUse" at once, within 100 ms: an app's last start
-  that is still ending too. Nothing waits for it, so that a start never stands still.
+  that is still ending too. Nothing waits for it, so that a start never stands still. An app that was
+  quit and opened again asks again, for as long as `LiveDb.open` would have waited:
+
+  ```ts
+  import { setTimeout as sleep } from "node:timers/promises";
+  let state = await LiveDb.openState("windows.sqlite");
+  for (let i = 0; state.reason === "inUse" && i < 20; i++) state = await sleep(250).then(() => LiveDb.openState("windows.sqlite"));
+  ```
+
+  Do not hold up with it what the start has to answer. State kept in memory meanwhile never replaces
+  what the database turns out to hold.
 - **A save that fails** ("locked" or full) is an ordinary one: keep the value in memory, write it with
   the next change, and say it once in the log, without what was in it.
 - **A power cut** may lose the last writes, never the file.
