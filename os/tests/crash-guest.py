@@ -1,14 +1,17 @@
 """In the test's machine, as root, once something has crashed (integrity.py,
 `crashes`, task T1888): every crash of a person's program in this boot, with
-its stack as systemd-coredump made it and the build id of each module of ours
-it had mapped. The cores of our apps and shell pieces go to the drive given,
+its stack as systemd-coredump made it and the build id, or with none the
+file's SHA-256, of each module of ours it had mapped; and what
+systemd-coredump itself said, which is why a stack or a core is missing. The cores of our apps and shell pieces go to the drive given,
 as a tar: the machine's data is made up, and the results are public.
 
     crash-guest.py DRIVE
 """
+import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -47,6 +50,19 @@ def build_id(path):
     except (OSError, struct.error):
         pass
     return None
+
+
+def identity(path):
+    """What tells an ELF file from another build of it, or None for any other file."""
+    try:
+        with open(path, "rb") as f:
+            if f.read(4) != b"\x7fELF":
+                return None
+            f.seek(0)
+            found = build_id(path)
+            return f"build id {found}" if found else f"no build id, sha256 {hashlib.file_digest(f, 'sha256').hexdigest()}"
+    except OSError:
+        return None
 
 
 def stacks(message):
@@ -90,9 +106,16 @@ for n, e in enumerate(crashed):
     paths = {fields[5] for fields in (line.split(None, 5) for line in text(e.get("COREDUMP_PROC_MAPS")).splitlines())
              if len(fields) == 6}
     for path in sorted(p for p in paths if "rouge" in p or p == exe):
-        found = build_id(path)
+        found = identity(path)
         if found:
-            print(f"build id {found} {path}")
+            print(f"{found} {path}")
+said = subprocess.run(["journalctl", "-b", "-q", "-t", "systemd-coredump", "-o", "json"],
+                      capture_output=True, text=True).stdout
+print("=== systemd-coredump's other lines:",
+      *[text(e.get("MESSAGE"))[:240] for e in map(json.loads, said.splitlines())
+        if e.get("MESSAGE_ID") != "fc2e22bc6ee647b6b90729ab34a250b1"][-20:], sep="\n")
+disk = shutil.disk_usage("/var/lib/systemd/coredump")
+print(f"=== free where the cores are kept: {disk.free >> 20} of {disk.total >> 20} MiB")
 if cores:
     with tarfile.open(sys.argv[1], "w") as tar:
         for path, name in cores:

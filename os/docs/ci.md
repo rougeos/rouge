@@ -216,11 +216,13 @@ A run started by hand with a variant and `variant-only=true` runs the plan and t
 
 ## A crash of our programs in an image test
 
-The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build ids of our modules it had mapped. The cores of our apps and shell pieces are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password. `os/tests/crash-guest.py` is what reads them.
+The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build id of each of our modules it had mapped, or the file's SHA-256 where it has none (our Rust programs). The cores of our apps and shell pieces are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password. `os/tests/crash-guest.py` is what reads them.
 
-Names and lines for an offset come from the unstripped module, by its build id:
+Node's own stack can be missing, with only the core beside the results, or both can be: what systemd-coredump said is printed after the crashes.
 
-- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id. The compositor has line tables, Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
+Names and lines for an offset come from the unstripped module of the same build:
+
+- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id, or the SHA-256 of the stripped file. The compositor has line tables, Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
 - The framework's native module (`kit/node-host.bst`): nothing to fetch. Cargo removes the symbols as it links, so no unstripped copy is ever made.
 - freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
 
