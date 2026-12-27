@@ -17,7 +17,7 @@ with another song the item, the artist and the level move to their places over s
 
     python3 apps/shell-menubar/test/nowPlaying.py     # after building the bar and test/app/level.tsx
 """
-import json, os, shutil, signal, socket, subprocess, sys, tempfile, time
+import json, os, shutil, signal, socket, subprocess, sys, tempfile, time, traceback
 
 import menubar as m
 from kitapp import App, find, pointer
@@ -44,7 +44,10 @@ def node(app, id):
 
 
 def middle(app, id):
-    b = node(app, id)["bounds"]
+    got = wait(lambda: node(app, id), bool)
+    if got is None:
+        raise RuntimeError("no node " + id)
+    b = got["bounds"]
     return int(b[0] + b[2] / 2), int(b[1] + b[3] / 2)
 
 
@@ -112,6 +115,10 @@ def player_checks():
         away = (ow // 4, oh - 100)
 
         def panel_out():
+            # From away, with the panel gone: a pointer that never left would not bring it again.
+            pointer("move", *away)
+            wait(lambda: there("bar-now-playing-panel"), lambda t: not t)
+            time.sleep(0.6)
             x, y = middle(bar, item)
             pointer("move", x, y + 1)
             pointer("move", x, y)
@@ -162,7 +169,7 @@ def player_checks():
         gone = wait(label, lambda l: l is None)
         check("nowPlaying.gone-with-its-player", gone is None, {"item": gone})
     except Exception as e:
-        check("nowPlaying.run", False, {"error": str(e)[:800]})
+        check("nowPlaying.run", False, {"error": str(e)[:200], "at": traceback.format_exc()[-900:]})
     finally:
         bar.stop()
         if failures:
@@ -186,6 +193,14 @@ def level_app(shape, state="playing", change=False):
     return a
 
 
+def drawn(app, id):
+    """Where the node is drawn, `[x, y, width, height]`: what is inside a button is not in the tree."""
+    got = app.inspect.drawn(id, surface="menu-bar")
+    if got is None:
+        raise RuntimeError("nothing drawn for " + id)
+    return got["bounds"]
+
+
 def heights(x):
     """The rows of light in the middle of each of the four bars of a level that starts at `x`."""
     w, h, px = pixels((x, 0, 18, 34))
@@ -200,7 +215,7 @@ def level_checks():
             try:
                 bar = node(a, "menu-bar")["bounds"]
                 item = node(a, "bar-now-playing-item")["bounds"]
-                level = node(a, "bar-now-playing-level")["bounds"]
+                level = drawn(a, "bar-now-playing-level")
                 seen = {"bar": bar, "item": item, "level": level, "output": ow}
                 if state == "playing":
                     if shape == "housing":
@@ -209,10 +224,10 @@ def level_checks():
                         check("nowPlaying.level-after-the-housing",
                               level[0] >= ow / 2 + 110 and item[0] + 8 + 18 <= ow / 2 - 110, seen)
                     else:
-                        artist = node(a, "bar-now-playing-text-artist")["bounds"]
+                        artist = drawn(a, "bar-now-playing-text-artist")
                         check("nowPlaying.level-after-the-title",
                               bar[3] == height and level[0] >= artist[0] + artist[2], dict(seen, artist=artist))
-                got = heights(int(level[0]))
+                got = heights(round(level[0]))
                 want = [7, 12, 9, 6] if state == "playing" else [3, 3, 3, 3]
                 check(f"nowPlaying.level-heights-{shape}-{state}", all(abs(g - w) <= 1 for g, w in zip(got, want)),
                       {"rows lit": got, "wanted": want, "at": level})
