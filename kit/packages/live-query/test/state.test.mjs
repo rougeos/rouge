@@ -194,3 +194,67 @@ test("the app's own second thread in the middle of a write does not keep it from
   assert.equal(rows(opened.db), 2);
   opened.db.raw.close();
 });
+
+// What each of two threads does in one round, at the same moment: open a new database, make the tables
+// if they are not there, write a row of its own.
+const FIRST_START = `const { workerData: { bundle, gate }, parentPort } = require("node:worker_threads");
+  import(bundle).then(async ({ LiveDb }) => {
+    let db;
+    parentPort.on("message", async ({ reserved, round }) => {
+      if (reserved === undefined) return db?.raw.close(), parentPort.postMessage({});
+      process.env.ROUGE_RESERVED_DIR = reserved;
+      parentPort.postMessage("ready");
+      Atomics.wait(gate, 0, round - 1);
+      try {
+        const opened = await LiveDb.openState("windows.sqlite");
+        db = opened.db;
+        db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
+        db?.run("INSERT INTO win VALUES (2)", [], ["win"]);
+        parentPort.postMessage({ isNew: opened.isNew, reason: opened.reason });
+      } catch (error) {
+        parentPort.postMessage({ error: error.message });
+      }
+    });
+  });`;
+
+test("two threads that open a new one at once both get it, one at least as new, and both write: fifty rounds", needsAddon, async () => {
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(FIRST_START, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env });
+  const answer = () => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
+  const wrong = [];
+  try {
+    for (let round = 1; round <= 50; round++) {
+      const reserved = be();
+      const ready = answer();
+      worker.postMessage({ reserved, round });
+      await ready;
+      const theirs = answer();
+      Atomics.store(gate, 0, round);
+      Atomics.notify(gate, 0);
+      // This side starts a little later each round, so that the two meet at different steps.
+      for (const until = performance.now() + (round % 25) * 0.2; performance.now() < until; );
+      let mine;
+      let opened;
+      try {
+        opened = await LiveDb.openState("windows.sqlite");
+        opened.db?.run("CREATE TABLE IF NOT EXISTS win (id INTEGER PRIMARY KEY)", [], ["win"]);
+        opened.db?.run("INSERT INTO win VALUES (1)", [], ["win"]);
+        mine = { isNew: opened.isNew, reason: opened.reason };
+      } catch (error) {
+        mine = { error: error.message };
+      }
+      const other = await theirs;
+      const written = opened?.db ? rows(opened.db) : undefined;
+      if (mine.reason || other.reason || mine.error || other.error || !(mine.isNew || other.isNew) || written !== 2) {
+        wrong.push({ round, mine, other, written });
+      }
+      opened?.db?.raw.close();
+      const closed = answer();
+      worker.postMessage({});
+      await closed;
+    }
+  } finally {
+    await worker.terminate();
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} rounds of 50`);
+});
