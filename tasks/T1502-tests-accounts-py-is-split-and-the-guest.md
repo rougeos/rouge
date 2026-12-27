@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:27Z
+updated: 2026-12-27T22:08Z
 parent: T1389
 ---
 
@@ -21,3 +21,9 @@ When: after S4.
 - [ ] A hand run of accounts.yml against an earlier base run is green.
 - [ ] Verdicts is defined in one file, and every place that pushes a guest script pushes guest_lib.py with it.
 - [ ] os/README.md says a new guest script uses it.
+
+## Log
+
+- 2026-12-27T22:08Z For this split: some guest scripts end by switching their machine off (`stick-guest.py`, `accounts-guest.py`).
+  - An agent imported one on the shared build machine to use a helper in it. The order was refused only because it ran as an ordinary user.
+  - So the shared library gets one check that every guest script begins with: it goes on only in a test's own virtual machine.
