@@ -24,10 +24,13 @@ MAY_DIFFER = {
     "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
     "sps_max_sub_layers_minus1": "libva does not carry it. Given: 0. Every layer in time is decoded, whatever it says",
     "video_parameter_set_id": "libva does not carry it. Given: 0. The sequence goes with each picture and is not looked up",
+    "seq_parameter_set_id": "libva does not carry it. Given: 0. The sequence goes with each picture and is not looked up",
     "sps_max_dec_pic_buffering_minus1": "GStreamer gives the lowest layer's, we the highest's: all layers are decoded",
     "num_active_dpb_entries": KEPT,
     "kept for later": KEPT,
 }
+# Of these, ours may only be more than theirs.
+AT_LEAST = {"sps_max_dec_pic_buffering_minus1", "num_active_dpb_entries", "kept for later"}
 OPEN = "the two read the kernel's page differently, and only a decoder can show who is right (README.md)"
 HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
 FIELD = re.compile(r"^\s*([\w\[\]\.]+)[ :=]+(.*?)\s*$")
@@ -145,6 +148,17 @@ def pictures(path, format):
     return [picture for picture, _ in found]
 
 
+def is_reason_true(field, one, other):
+    """Whether the reason in MAY_DIFFER fits these two values."""
+    if field not in AT_LEAST:
+        return True
+    if one is None or other is None:
+        return False
+    if isinstance(one, list):
+        return not collections.Counter(other) - collections.Counter(one)
+    return int(one, 0) >= int(other, 0)
+
+
 def main(format, ours, theirs, *only):
     ours, theirs = pictures(ours, format), pictures(theirs, format)
     if only:
@@ -164,6 +178,8 @@ def main(format, ours, theirs, *only):
     wrong = 0
     for (event, field), cases in sorted(different.items()):
         reason = MAY_DIFFER.get(field) or (field == os.environ.get("OPEN_FIELD") and OPEN) or None
+        if unfit := [it for it in cases if not is_reason_true(field, *it[1:])]:
+            reason, cases = None, unfit
         wrong += reason is None
         at, one, other = cases[0]
         print(f"{'may differ' if reason else 'DIFFERENT'}: {event} {field}, {len(cases)} times")

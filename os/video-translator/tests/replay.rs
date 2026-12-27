@@ -1,6 +1,7 @@
 //! Plays recordings of films again, without a decoder: each picture must be translated, whole and slice
 //! by slice. A recording holds a film's own data, so none is in the repository. The build with the
 //! feature `record` makes them (README.md).
+use video_translator::border::kernel_abi::HEVC_ENTRY_POINT_OFFSETS;
 use video_translator::formats::KINDS;
 use video_translator::recording::{decoder, Recording};
 
@@ -17,9 +18,12 @@ fn every_recorded_picture_is_translated() {
         let is_its = |profiles: &[(i32, &[u8])]| profiles.iter().any(|(it, _)| *it == film.film.profile);
         let kind = KINDS.iter().find(|it| is_its(it.profiles)).expect("a format");
         for entries in [600, 1] {
-            let played = film
-                .play(&mut *(kind.new)(), &decoder(&controls, entries))
-                .unwrap();
+            let mut decoder = decoder(&controls, entries);
+            // Also one slice at a time, a slice has all of its entry points.
+            if let Some(it) = decoder.controls.get_mut(&HEVC_ENTRY_POINT_OFFSETS) {
+                it.entries = 600;
+            }
+            let played = film.play(&mut *(kind.new)(), &decoder).unwrap();
             for (at, requests) in played.iter().enumerate() {
                 assert!(
                     requests.is_ok(),

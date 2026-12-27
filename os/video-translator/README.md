@@ -7,7 +7,8 @@ it hands each picture to the kernel's decoder.
 
 **State:** in work. HEVC (Main and Main 10): nine films of our own decode on a Mac with an M1 with every
 picture right. The kernel's virtual decoder, which decodes nothing, checks the way through and the
-parameters of 8-bit films on every change. The public conformance films are still to come.
+parameters of 8-bit films on every change. Of the 147 public conformance films, 131 are checked that way
+too; the other 16 are listed with the reason. None of the 147 has been on a real decoder yet.
 
 ## Rules
 
@@ -121,8 +122,8 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/conformance/run FORMAT FOLDER FILMS`: every public conformance film of a format through the same
   way, whole and slice by slice. `tests/conformance/FORMAT.tsv` names each film with its checksum and says
-  how it ends: it passes, or it is refused, with the reason. `tests/conformance/fetch` gets the films; none
-  is kept here.
+  how it ends: it passes, it is refused, or it cannot be tried in this way, with the reason.
+  `tests/conformance/fetch` gets the films; none is kept here.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 - `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER DECODER` makes a folder for a computer with a real decoder, and
@@ -150,6 +151,8 @@ These fields of the kernel's structures cannot be known through libva:
 | `sps_max_latency_increase_plus1` | 0: no limit | The same |
 | `video_parameter_set_id`, `seq_parameter_set_id` | 0 | The sequence goes with each picture, so its number is never looked up |
 | `sps_max_sub_layers_minus1` | 0 | It says how many layers in time the film has. Every layer is decoded, whatever it says |
+| `sps_max_dec_pic_buffering_minus1` | The number for the highest layer in time: libva has one number only | All layers are decoded, and the highest needs the most |
+| `UNIFORM_SPACING` | Not set | libva gives the size of each tile, and the decoder gets those sizes |
 | `pic_parameter_set_id` | The number in the slice's header | It is known after all |
 | `DEBLOCKING_FILTER_CONTROL_PRESENT` | Set when one of the values that it brings is set | If all of them are 0, its absence means the same |
 | `SEPARATE_COLOUR_PLANE` | Not set | It is for 4:4:4 only, which is refused |
@@ -187,13 +190,32 @@ decoding for it. The decoder is told which field it is.
 "Full" support of a format means that each public conformance film either passes or is refused,
 with the reason written beside it. None fails.
 
+### HEVC: which film shows what
+
+A pass on the virtual decoder means that the parameters are right, not that a picture is. All of these
+pass there, and the last one is our own:
+
+| What | Films |
+| --- | --- |
+| Tiles | `TILES_A_Cisco_2`, `TILES_B_Cisco_1`; with entry points `ENTP_A_QUALCOMM_1`, `ENTP_B_Qualcomm_1` |
+| Rows decoded side by side (wavefront) | `ENTP_C_Qualcomm_1`, `WPP_A_ericsson_MAIN_2` to `WPP_F_ericsson_MAIN_2` |
+| Slices that depend on the one before | `DSLICE_A_HHI_5` to `DSLICE_C_HHI_5`, `CAINIT_G_SHARP_3`, `CAINIT_H_SHARP_3` |
+| Long-term references | `LTRPSPS_A_Qualcomm_1`; several in one picture, in the header's order: `RPS_D_ericsson_6`, `RPS_E_qualcomm_5` |
+| Scaling lists | `SLIST_A_Sony_5` to `SLIST_D_Sony_9` |
+| Another size in the middle of a film | `RAP_B_Bossen_2` |
+| Bytes added against start codes in a slice's header | `added`, made by `tests/widen-entries`: no public film that we could read has one |
+
+The 16 others: 10 have 10 bits and 4 have a side above 4096 samples, which the virtual decoder does not
+take. FFmpeg itself reads only a part of `VPSSPSPPS_A_MainConcept_1`, and does not take
+`TSUNEQBD_A_MAIN10_Technicolor_2`, which has two depths in one film.
+
 ## What only a decoder can show
 
 - **HEVC: `data_byte_offset` of a slice whose header holds bytes added against start codes.** The
   kernel's page says "offset (in byte) to the video data in the current slice data". The slice's data is
   handed over with its added bytes, so we count them. GStreamer leaves them out, as libva does in its own
-  field of the like (`va_dec_hevc.h`). None of the public conformance films has such a header, so nobody
-  may have noticed. `tests/widen-entries` makes a film that has (`added`), and the build with the feature
+  field of the like (`va_dec_hevc.h`). None of the public conformance films that we could read has such a
+  header, so nobody may have noticed. `tests/widen-entries` makes a film that has (`added`), and the build with the feature
   `offset-as-read` has the other reading. `tests/real-decoder` tries both.
 
 ## Not done
