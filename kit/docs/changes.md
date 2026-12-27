@@ -37,6 +37,26 @@ Each entry says what changed, and one of:
   - The table says it to a screen reader, once for each refusal: take away a status of your own.
   - It stays as long as you give it. Take it away in `onChange`, since only the app knows which name can
     be used, and in `onCancel`. While the edited row is scrolled out of view the reason hides with it.
+- **Act: `text-tertiary`, `text-tertiary-solid` and `text-placeholder` are gone** (T862, D250; the
+  owner: "Yes to all the proposed."). A class that names one is refused at build, as an unknown class. Write:
+  - `text-secondary` for all of it: a count, a date, a section's title, an empty list's words, a
+    placeholder. `<Text $tone="tertiary">` and `<AnimatedNumber tone="tertiary">` become `"secondary"`.
+  - `text-disabled` for words alone that cannot be used. A control, a row of a `List`, a `Table` or
+    a `Sidebar` and a menu's item have `isDisabled`, and need no color from you.
+- **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
+  both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
+  What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
+- **Note: in a window behind another, a sidebar's names and icons are in the second gray** (T862), as
+  the window's title is. `Sidebar` does it; nothing to change.
+- **New: `text-secondary-material`** (T862): the second gray on the see-through material, 68% white in
+  dark where `text-secondary` is 58%. `Sidebar`, `List`, `ToolbarTitle`, `SegmentedControl`, the light
+  `TextInput` and the menus take it by themselves. An app writes it only for words of its own drawn
+  straight on a window's bar or sidebar in the unified layout.
+- **Act: no words in the accent, and no text color without a name** (T862; the owner: "I don't think
+  we should use the accent as text for now. Let's go with black/white."). An action's words are
+  `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
+  apps' sources too (`packages/components/test/text-colors.test.mjs`): `text-white`, `text-[#828282]`
+  and `text-primary/60` are refused. A color that must have none is listed there, with its reason.
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the

@@ -428,7 +428,6 @@ const HeaderCell = tiwi.view`
   min-w-0
   text-secondary
   active:bg-fill-2
-  inactive:text-tertiary
 
   ${{
     start: {
@@ -555,7 +554,7 @@ const EmptyLayout = tiwi.view`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Around the rows, whose scroll view fills the room.
@@ -630,7 +629,7 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      off: "text-tertiary",
+      off: "opacity-disabled",
       f1: `
         rounded-md
         bg-fill-3

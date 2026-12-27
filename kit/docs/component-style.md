@@ -43,7 +43,7 @@ const Label = tiwi.text`
   text-primary
 
   ${{
-    disabled: `text-tertiary`,
+    disabled: `text-disabled`,
   }}
 `;
 
