@@ -3,7 +3,7 @@ import { Button } from '@base-ui/react/button'
 import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { useTranslations } from '../../i18n'
-import { Replay } from './replay'
+import { Replay } from '../scene/replay'
 
 //
 // Style.

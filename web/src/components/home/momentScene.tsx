@@ -2,8 +2,8 @@ import { useState, type FC } from 'react'
 import { Button } from '@base-ui/react/button'
 import tiwi from 'tiwi'
 import { useTranslations } from '../../i18n'
-import { MenuBar } from './menuBar'
-import { Replay } from './replay'
+import { MenuBar } from '../scene/menuBar'
+import { Replay } from '../scene/replay'
 
 //
 // Props.

@@ -1,4 +1,7 @@
+import { EN_AUDIENCE } from './enAudience'
+
 export const EN_MESSAGES = {
+  ...EN_AUDIENCE,
   'meta.pageTitle': '{section} — {brand}',
   'brand.description':
     'Immutable from-source base, reproducible cloud builds, a Rust desktop environment, containerized apps and dev environments, and first-class agent workspaces.',

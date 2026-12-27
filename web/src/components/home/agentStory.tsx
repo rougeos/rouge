@@ -4,9 +4,9 @@ import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { useTranslations } from '../../i18n'
 import { LakeFiles } from './lakeFiles'
-import { MenuBar } from './menuBar'
+import { MenuBar } from '../scene/menuBar'
 import { PhotoPeek } from './photoPeek'
-import { Replay } from './replay'
+import { Replay } from '../scene/replay'
 import { Rewind } from './rewind'
 
 //

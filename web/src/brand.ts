@@ -27,6 +27,14 @@ export interface BrandConfig {
   readonly pageTitle: (sectionKey?: MessageKey, locale?: Locale) => string
 }
 
+export const AUDIENCES = [
+  { id: 'developers', href: '/for/developers', labelKey: 'developers.full', shortLabelKey: 'developers.short' },
+  { id: 'apple-fans', href: '/for/apple-fans', labelKey: 'apple-fans.full', shortLabelKey: 'apple-fans.short' },
+  { id: 'windows-switchers', href: '/for/windows-switchers', labelKey: 'windows-switchers.full', shortLabelKey: 'windows-switchers.short' },
+] as const
+
+export type AudienceId = typeof AUDIENCES[number]['id']
+
 const REPO_URL = 'https://github.com/rougeos/rouge'
 const HELP_PATH = '/help'
 
@@ -51,6 +59,10 @@ export const BRAND: BrandConfig = {
         { labelKey: 'nav.guide', href: '/guide' },
         { labelKey: 'nav.help', href: HELP_PATH },
       ],
+    },
+    {
+      headingKey: 'audience.for',
+      links: AUDIENCES.map(({ shortLabelKey, href }) => ({ labelKey: shortLabelKey, href })),
     },
     {
       headingKey: 'footer.heading.architecture',

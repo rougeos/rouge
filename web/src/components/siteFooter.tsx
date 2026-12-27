@@ -44,7 +44,7 @@ const TopGrid = tiwi.div`
 
 const BrandColumn = tiwi.div`
   space-y-3
-  md:col-span-5
+  md:col-span-4
 `
 
 const BrandName = tiwi.p`
@@ -64,8 +64,8 @@ const ColumnsGrid = tiwi.div`
   grid
   grid-cols-2
   gap-8
-  sm:grid-cols-3
-  md:col-span-7
+  sm:grid-cols-4
+  md:col-span-8
 `
 
 const LinkColumn = tiwi.div`

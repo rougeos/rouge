@@ -240,7 +240,7 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
 
   useEffect(() => {
     const header = bar.current
-    if (!header || path !== '/') {
+    if (!header) {
       return
     }
 

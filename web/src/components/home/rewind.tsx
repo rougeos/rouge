@@ -4,7 +4,7 @@ import tiwi from 'tiwi'
 import { useTranslations } from '../../i18n'
 import { LakeFiles } from './lakeFiles'
 import { PhotoPeek } from './photoPeek'
-import { Replay } from './replay'
+import { Replay } from '../scene/replay'
 
 //
 // Constants.

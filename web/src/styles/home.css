@@ -1,3 +1,5 @@
+@import "./scene.css";
+
 .home-v2 {
   color: var(--hv-ink);
   text-rendering: optimizeLegibility;
@@ -77,9 +79,6 @@
   --hv-win: #272C35;
   --hv-win-2: #1E222A;
 }
-.site-bar[data-tone]::before { background: light-dark(var(--color-material), rgb(9 9 11 / .94)); }
-.site-bar[data-tone]::after { background: rgb(8 9 11 / .94); }
-
 /* Shared type and desktop chrome */
 .home-v2 {
   --hv-gutter: 128px;
@@ -164,7 +163,7 @@
     box-shadow: var(--hv-win-shadow);
     font: var(--hv-os);
   }
-  .hv-titlebar, .hv-menu {
+  .hv-titlebar {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -185,9 +184,7 @@
     box-shadow: 20px 0 var(--hv-hair-strong), 40px 0 var(--hv-hair-strong);
   }
   .hv-titlebar:dir(rtl)::before { box-shadow: -20px 0 var(--hv-hair-strong), -40px 0 var(--hv-hair-strong); }
-  .hv-menu { height: 28px; font: var(--hv-os); }
-  .hv-menu strong { margin-inline-end: auto; }
-  .hv-button, .hv-replay {
+  .hv-button {
     display: inline-flex;
     justify-content: center;
     align-items: center;
@@ -203,7 +200,7 @@
   .hv-button:hover { background: var(--hv-control-hover); }
   .hv-default, .hv-default:hover { color: var(--hv-on-ink); background: var(--hv-ink); }
   .hv-default:hover { opacity: .86; }
-  .hv-button:active, .hv-replay:active { opacity: .7; }
+  .hv-button:active { opacity: .7; }
   .hv-button:disabled { opacity: .55; }
   .hv-buttons { display: flex; gap: 8px; margin-block-start: 16px; }
   .hv-buttons > * { flex: 1; }
@@ -217,31 +214,9 @@
     font: var(--hv-message);
     animation: hv-pop 200ms var(--hv-ease);
   }
-  .hv-replay {
-    position: absolute;
-    inset-block-end: 16px;
-    inset-inline-end: 16px;
-    width: 28px;
-    min-height: 28px;
-    padding: 0;
-    border-radius: 50%;
-    background: var(--hv-win);
-    box-shadow: var(--hv-pop-shadow);
-  }
-  .hv-replay:hover { background: var(--hv-control-hover); }
   .hv-light { width: 8px; height: 8px; border-radius: 50%; background: var(--hv-crimson); }
-  .hv-caret {
-    display: inline-block;
-    width: 2px;
-    height: 1.15em;
-    margin-inline-start: 1px;
-    vertical-align: -.18em;
-    background: var(--hv-crimson);
-    animation: hv-blink 1.06s steps(1) infinite;
-  }
 }
 
-@keyframes hv-blink { 50% { opacity: 0; } }
 @keyframes hv-pop { from { opacity: 0; transform: translateY(6px); } }
 @keyframes hv-swap { from { opacity: 0; } }
 

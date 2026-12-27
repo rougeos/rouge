@@ -4,7 +4,7 @@ import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { useLocale } from '../../i18n'
 import { SiteArrow } from '../siteArrow'
-import { CaretText } from './caretText'
+import { CaretText } from '../scene/caretText'
 
 //
 // Constants.

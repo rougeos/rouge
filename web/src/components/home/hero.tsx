@@ -6,8 +6,8 @@ import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { useLocale } from '../../i18n'
 import { ProductShot } from '../productShot'
-import { CaretText } from './caretText'
-import { MenuBar } from './menuBar'
+import { CaretText } from '../scene/caretText'
+import { MenuBar } from '../scene/menuBar'
 
 //
 // Style.
