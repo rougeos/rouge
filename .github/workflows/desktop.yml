@@ -2,7 +2,7 @@
 # the headless check with both renderers (pixman, and OpenGL ES on Mesa's llvmpipe), and the cursor
 # theme's check against its sources (desktop/cursor-theme/; T106). On standard hosted runners,
 # arm64 and x86_64 alike (T2128): a `build` job compiles the programs once and hands them on as an
-# artifact; four `compositor` jobs side by side take them and each runs one part of the check's
+# artifact; eight `compositor` jobs side by side take them and each runs one part of the check's
 # steps. The check itself shares its (renderer, step) pairs out by their measured times
 # (`--shard K/N`, K the job's place in the matrix and N the matrix's size, so that every step runs
 # in exactly one job whatever the matrix holds). The unit tests, clippy and the theme's check are a
@@ -394,7 +394,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: desktop/compositor
@@ -464,7 +464,7 @@ jobs:
         retention-days: 14
         if-no-files-found: ignore
 
-  # The same four parts on x86_64 (T990): on main, and by hand.
+  # The same eight parts on x86_64 (T990): on main, and by hand.
   compositor-x86_64:
     name: compositor (x86_64, part ${{ matrix.part }})
     needs: [plan, build-x86_64]
@@ -480,7 +480,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: desktop/compositor
