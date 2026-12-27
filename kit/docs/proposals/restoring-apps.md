@@ -213,9 +213,9 @@ The times run from the start and nothing makes them longer. Drawing any window e
 the 10 s are over.
 
 **A window that its app names and never asks for again,** as Firefox's private one ("The window's name", below), is
-what this rule is for, since no app tells us which windows it gives up. Only what is seen goes then. The entry stays for its 60 s, so a window that comes
-later is still at its place and in its order, and raises nothing. An app that is slow with one of its windows loses a
-frame by it, and no more.
+what this rule is for, since no app tells us which windows it gives up. Only what is seen goes then. The entry stays
+for its 60 s, so a window that comes later is still at its place and in its order, and raises nothing. An app that is
+slow with one of its windows loses a frame by it, and no more.
 
 **When it is taken: only as the computer shuts down or restarts** (the owner, 2026-12-27: "let's only store the pictures
 on actual shutdown, and clear them on start").
