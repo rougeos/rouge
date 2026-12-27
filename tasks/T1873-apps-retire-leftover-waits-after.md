@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:12Z
+updated: 2026-12-27T09:19Z
 parent: T118
 ---
 
@@ -91,6 +91,9 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T09:12Z Found a separate build waiting for a compiler cache client for over three minutes with no active compiler. The Mac coordinator confirmed the stall and stopped that job. I verified the client, build and lock holder exited and the shared cache stayed up.
   - The compiler driver and cache client held about 26 MiB resident. This freed a build slot. The evidence does not explain the swap spikes.
 - 2026-12-27T09:12Z done
+- 2026-12-27T09:18Z The T178 storage checks finished at 09:17:08 UTC and released the slot. Their Linux session peaked at 6,145 MiB. At 09:15:56 the session held 4,145 MiB including 4,119 MiB of files. Linux reported 8,760 MiB cached across the machine and its host helper held 8,052 MiB resident.
+  - Between 09:10:10 and 09:17:08 the Mac wrote about 5.50 GiB to swap. Several jobs overlapped. OS has the measurements. The group threshold alone cannot establish how much memory the Mac needs.
+- 2026-12-27T09:19Z A finished Files assignment still appeared to have a mailbox listener. I checked its empty queue, task and process list. No matching program was running. I removed the stale registration and left the messages intact. This does not count as a memory saving.
 
 ## Result
 
