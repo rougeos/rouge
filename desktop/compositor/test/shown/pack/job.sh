@@ -31,6 +31,8 @@ done
 ls -l /dev/kit-card; pipewire --version | sed -n 2,3p
 echo "== the card's buffers, read by another program"
 ROUGE_SHOWN_CARD=/dev/kit-card timeout 300 python3 -I test/shown/card-check.py target/release "$B" 2>&1 | cut -c1-260 || bad=1
+echo "== the card is there and makes none"
+ROUGE_SHOWN_CARD=/dev/kit-card timeout 300 python3 -I test/shown/card-check.py target/release "$B" --none-made 2>&1 | cut -c1-260 || bad=1
 echo "== the same in plain memory"
 timeout 300 python3 -I test/shown/card-check.py target/release "$B" --memory here 2>&1 | cut -c1-260 || bad=1
 P=$W/pack; S=$P/shown; rm -rf "${P:?}"; mkdir -p "$S/compositor/test/pack" "$S/compositor/test/shown/pack" "$S/compositor/target/examples"

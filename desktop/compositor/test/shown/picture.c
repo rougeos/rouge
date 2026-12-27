@@ -90,11 +90,12 @@ static const struct spa_pod *format(struct picture *p, struct spa_pod_builder *b
   return spa_pod_builder_pop(b, &f);
 }
 
-/* Every format that can be drawn: the settled one first, if there is one, then the choices, then plain memory. */
+/* Every format that can be drawn: the settled one first, if there is one, then the choices, then plain memory. Plain
+ * memory alone, once the compositor could make nothing else for this app. */
 static uint32_t formats(struct picture *p, struct spa_pod_builder *b, const struct spa_pod **out, uint32_t max) {
   uint32_t n = 0;
   if (p->count && p->is_card) out[n++] = format(p, b, p->fourcc, &p->modifier, 1, 1);
-  for (uint32_t i = 0; i < p->n_layouts && n + 2 < max;) {
+  for (uint32_t i = 0; i < p->n_layouts && n + 2 < max && !(p->count && !p->is_card);) {
     uint64_t of_it[LINE_WORDS / 3];
     uint32_t fourcc = p->layouts[i].fourcc;
     int m = 0;
@@ -132,8 +133,10 @@ static void on_param(void *d, uint32_t id, const struct spa_pod *param) {
   uint32_t fourcc = fourcc_of(info.format);
   const struct spa_pod_prop *mod = spa_pod_find_prop(param, NULL, SPA_FORMAT_VIDEO_modifier);
   int is_open = mod && (mod->flags & SPA_POD_PROP_FLAG_DONT_FIXATE);
-  if (is_open || !mod) {
-    /* What the app can read of the layouts offered: the compositor tests, settles and makes. */
+  int is_made = p->count && (mod ? p->is_card && !is_open && p->modifier == info.modifier : !p->is_card);
+  if (!is_made) {
+    /* What the app can read of the layouts offered: the compositor tests, settles and makes. An app that knows one
+     * layout alone has settled it by that already. */
     uint32_t words[LINE_WORDS] = {LAYOUT, fourcc, 0};
     if (is_open) {
       uint32_t n, choice;
@@ -144,15 +147,17 @@ static void on_param(void *d, uint32_t id, const struct spa_pod *param) {
         words[4 + 2 * words[2]] = (uint32_t)(m[i] >> 32);
         words[2]++;
       }
+    } else if (mod) {
+      words[2] = 1, words[3] = (uint32_t)info.modifier, words[4] = (uint32_t)(info.modifier >> 32);
     }
     let_go(p);
     tell(p, words, 3 + 2 * words[2]);
     /* The one place that waits for the compositor: PipeWire goes on by itself once this returns. */
     for (uint32_t was; (was = take(p, 0)) != BUFFERS;)
       if (!was) return;
-    if (p->is_card) { offer(p, 0); return; } /* settled: it comes back here with that one layout */
+    /* Not what the app has now: settled, or plain memory alone, it comes back here with that. */
+    if (is_open || (mod && !p->is_card)) { offer(p, 0); return; }
   }
-  if (!p->count || (mod && p->modifier != info.modifier)) return;
   uint8_t mem[1024];
   struct spa_pod_builder b = SPA_POD_BUILDER_INIT(mem, sizeof(mem));
   const struct spa_pod *params[3];

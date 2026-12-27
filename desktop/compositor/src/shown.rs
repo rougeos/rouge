@@ -291,6 +291,8 @@ impl Shown {
                     Store::Plain(into, Plain::new(w as usize * h as usize * 4).map_err(|e| format!("memory: {e}"))?)
                 }
                 (_, None) => return Err("no card to make a buffer on".into()),
+                // The check's: a card that makes none (test/shown/card-check.py, `--none-made`).
+                _ if std::env::var_os("ROUGE_SHOWN_NONE_MADE").is_some() => return Err("none is made, as asked".into()),
                 (_, Some(gbm)) => {
                     // The first is the test, for all three: made, handed out, and drawn into.
                     let of = self.buffers.first().and_then(|b: &Buffer| if let Store::Card(d) = &b.store { Some(vec![d.format().modifier]) } else { None });

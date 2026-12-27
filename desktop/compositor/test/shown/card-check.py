@@ -2,10 +2,11 @@
 """T2131, a trial: buffers that the compositor makes on a card, drawn into and read by another program through
 PipeWire. For a machine with a card, the kernel's vgem being one (test/shown/pack/job.sh).
 
-    card-check.py TARGET PROGRAMS [--memory card|here]
+    card-check.py TARGET PROGRAMS [--memory card|here] [--none-made]
 
 TARGET: rouge-compositor and examples/probe-client. PROGRAMS: `picture` and `read`, compiled. Its last line is
-"card-check: N ok, M red"; with `--memory card` a picture that ends in plain memory is red."""
+"card-check: N ok, M red"; with `--memory card` a picture that ends in plain memory is red. With `--none-made` the
+card is there and makes no buffer: every picture has to end in plain memory by itself."""
 import argparse
 import importlib.util
 import os
@@ -20,7 +21,7 @@ _spec = importlib.util.spec_from_file_location("speed", os.path.join(HERE, "..",
 speed = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(speed)
 hc = speed.hc
-KINDS = [(what, half) for what in ("window", "copy", "again") for half in (False, True)]
+KINDS = [(what, half, choice) for what in ("window", "copy", "again") for half, choice in ((False, False), (True, True), (False, True))]
 SECOND = "804020"
 results = []
 
@@ -69,7 +70,11 @@ def main():
     ap.add_argument("target")
     ap.add_argument("programs")
     ap.add_argument("--memory", choices=("card", "here"), default="card")
+    ap.add_argument("--none-made", action="store_true")
     a = ap.parse_args()
+    if a.none_made:
+        os.environ["ROUGE_SHOWN_NONE_MADE"] = "1"
+    want = "card" if a.memory == "card" and not a.none_made else "plain"
     speed.TARGET = os.path.abspath(a.target)
     programs = os.path.abspath(a.programs)
     d = speed.Desktop(("shown", 0, 2, 0, (1280, 800)), "shm")
@@ -83,22 +88,22 @@ def main():
             if there and not hc.wait_for(lambda: os.path.exists(os.path.join(d.rt, there)), 10):
                 raise RuntimeError(f"{cmd[0]} does not start")
         front = speed.asked(d.ctl, cmd="windows")["windows"][-1]["id"]
-        for what, half in KINDS:
-            name = f"{what}{', half' if half else ''}"
+        for what, half, choice in KINDS:
+            name = f"{what}{', half' if half else ''}{', layouts to choose from' if choice else ''}"
             speed.said(d.apps[-1](f"repaint xrgb ff{speed.COLORS[1]}"), "the window")
             req = dict(what={"window": front} if what == "window" else what, half=half, picture=f"{programs}/picture", ask=f"{d.rt}/ask")
             if a.memory == "here":
                 req["memory"] = "here"
             speed.asked(d.ctl, cmd="show", **req)
             shown = Shown(f"{d.rt}/ask")
-            app = subprocess.Popen([f"{programs}/read", shown.node], env=env, stdout=subprocess.PIPE, stderr=log, bufsize=0)
+            app = subprocess.Popen([f"{programs}/read", shown.node, *(["choice"] if choice else [])], env=env, stdout=subprocess.PIPE, stderr=log, bufsize=0)
             others.append(app)
             first = line(app, "first ", 10)
             speed.said(d.apps[-1](f"repaint xrgb ff{SECOND}"), "the window")
             second = line(app, "color ")
             got = speed.asked(d.ctl, cmd="shown")["shown"]["picture"]
             kind, color, size = (first.split() + ["-"] * 4)[1:4]
-            is_right = (kind == ("card" if a.memory == "card" else "plain") and near(color, speed.COLORS[1]) and size == "x".join(map(str, got["size"]))
+            is_right = (kind == want and near(color, speed.COLORS[1]) and size == "x".join(map(str, got["size"]))
                         and second != "" and near(second.split()[1], SECOND) and not got["failed"])
             verdict(name, is_right, f"{first or 'no first picture'}; then {second or 'nothing'}; made: {got['buffers']}{', failed: ' + got['failed'] if got['failed'] else ''}")
             app.kill()

@@ -1,4 +1,6 @@
-/* T2131, a trial that never lands: an app that is shown something, without a portal.   read NODE
+/* T2131, a trial that never lands: an app that is shown something, without a portal.   read NODE [choice]
+ *
+ * `choice`: it offers its layouts as the browsers do, for the other side to choose, and not as settled.
  *
  * It takes a card's buffer in the one layout that a program can read without a card's help, or else plain memory, and
  * says what it sees a quarter down the middle (a pointer may lie in the very middle):
@@ -64,19 +66,22 @@ static void on_state(void *d, enum pw_stream_state old, enum pw_stream_state sta
 static const struct pw_stream_events events = {PW_VERSION_STREAM_EVENTS, .state_changed = on_state, .param_changed = on_param, .process = on_process};
 
 int main(int argc, char **argv) {
-  if (argc != 2) { fprintf(stderr, "usage: read NODE\n"); return 2; }
+  if (argc != 2 && argc != 3) { fprintf(stderr, "usage: read NODE [choice]\n"); return 2; }
   uint8_t mem[1024];
   struct spa_pod_builder b = SPA_POD_BUILDER_INIT(mem, sizeof(mem));
   const struct spa_pod *params[2];
-  struct spa_pod_frame f;
+  struct spa_pod_frame f, c;
+  int is_choice = argc == 3;
   pw_init(NULL, NULL);
   struct pw_main_loop *loop = pw_main_loop_new(NULL);
   stream = pw_stream_new_simple(pw_main_loop_get_loop(loop), "shown-read", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
       PW_KEY_MEDIA_ROLE, "Screen", NULL), &events, NULL);
   spa_pod_builder_push_object(&b, &f, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat);
   spa_pod_builder_add(&b, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), 0);
-  spa_pod_builder_prop(&b, SPA_FORMAT_VIDEO_modifier, SPA_POD_PROP_FLAG_MANDATORY);
-  spa_pod_builder_long(&b, 0);
+  spa_pod_builder_prop(&b, SPA_FORMAT_VIDEO_modifier, SPA_POD_PROP_FLAG_MANDATORY | (is_choice ? SPA_POD_PROP_FLAG_DONT_FIXATE : 0));
+  if (is_choice) spa_pod_builder_push_choice(&b, &c, SPA_CHOICE_Enum, 0);
+  for (int i = 0; i < (is_choice ? 2 : 1); i++) spa_pod_builder_long(&b, 0); /* the one preferred, then all */
+  if (is_choice) spa_pod_builder_pop(&b, &c);
   params[0] = spa_pod_builder_pop(&b, &f);
   params[1] = spa_pod_builder_add_object(&b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
       SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw));
