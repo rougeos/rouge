@@ -138,7 +138,7 @@ No custom or bundled font is used by the reference. Weights used: 400, 500 (`med
 | Token | Size / line | Notes |
 | --- | --- | --- |
 | `text-xs` | 13 / 16 | The workhorse: buttons, fields, menu items, tooltips, shortcuts, group labels, errors. Larger than Tailwind's 12 |
-| `text-sm` | 14 / 17 | Compact and extra-large buttons, dialog descriptions, banner, empty state, card label |
+| `text-sm` | 14 / 17 | Compact and extra-large buttons, banner, empty state, card label |
 | `text-base` | 16 / 20 | Tailwind default; not used by the core components |
 | `text-lg` | 18 / 21 | |
 | `text-xl` | 20 / 24 | Dialog title |
