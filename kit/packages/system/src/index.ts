@@ -5,10 +5,14 @@ export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
 export { forceQuit } from "./forceQuit.ts";
-export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, notices, player, power, screenLock, sound, storage } from "./sources.ts";
+export { suspendComputer } from "./suspendComputer.ts";
+export type { SleepResult } from "./suspendComputer.ts";
+export { LEAVE_COVER_MS, leave, leaveService } from "./leaveService.ts";
+export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState } from "./leaveService.ts";
+export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, storage } from "./sources.ts";
 export type {
   AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, SessionNotices,
-  SoundOutput, SoundOutputWrite, Source, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
+  SessionWork, SoundOutput, SoundOutputWrite, Source, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";

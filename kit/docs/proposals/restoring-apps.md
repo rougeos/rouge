@@ -35,6 +35,10 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 
 What was in a window is the app's own, in its database.
 
+**Only a window that a person has seen comes back** (T2165): at least 50 by 50 points of it, once, on a screen and
+not behind another window or the lock. One that came back and was not looked at since comes back again, until it is
+looked at or closed; so a window that an app puts in its place, under its name and large enough, counts for it.
+
 - **One small file in the person's own folder,** in the state folder. The compositor alone writes it. The folder is
   locked until sign-in **(R)**, so the sign-in screen knows nothing of it.
 - **It holds app ids, session ids, names and numbers.** Never a title or a path.

@@ -2010,6 +2010,7 @@ impl Comp {
                 Ok(()) => {
                     head.flip.queued(Instant::now());
                     head.is_unshown = false;
+                    self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:

@@ -1,11 +1,11 @@
 ---
 id: T315
 title: Framework: an edge fade on any element, and a fade for cut-off text
-status: in-progress
-owner: framework agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-27T21:40Z
+updated: 2026-12-27T23:20Z
 ---
 
 ## Goal
@@ -94,3 +94,5 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Only its last item is open (a stand-in for the now-playing pill), which waits for that pill's design round
 - 2026-12-27T21:40Z unblocked
 - 2026-12-27T21:40Z Can go on: the real item is in the menu bar. The prototype's stand-in is replaced by it or taken out.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.

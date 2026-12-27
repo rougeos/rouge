@@ -17,7 +17,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 home=${CARGO_HOME:?CARGO_HOME is not set}
 # The crates the unit-rust job tests (tests/ci/suite.sh, unit-rust).
-crates=(-p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl)
+crates=(-p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web)
 pack() {
   t=$(date +%s)
   file=$(realpath -m "$1")

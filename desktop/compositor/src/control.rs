@@ -1759,6 +1759,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Told that nobody sees it (desktops.rs).
                 "suspended": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Suspended)),
                 "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
+                // A person has seen it (restore.rs): what a check waits for.
+                "seen": crate::sessions::with(w, |s| s.is_seen) == Some(true),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
