@@ -5,6 +5,7 @@ A trial, not a check of the image: it never lands.
 
     networkd-trial-guest.py PART ROUNDS
         slow     1. a cable whose switch opens its port 30 s late
+        first    1. the same, where networkd has no earlier address
         again    2. the settings file written anew under traffic
         rank     3. two cables, and which one comes first
         moves    4. Wi-Fi: from one base station to another
@@ -491,21 +492,38 @@ def ended():
 
 # --- 1. a switch that opens its port late --------------------------------------
 
-def part_slow(rounds):
+def forget():
+    """networkd starts again and remembers no address: a first visit. With an
+    earlier address it asks for that one first, so that its later questions
+    come at other times (about 3, 8, 16 and 33 s, not 0, 4, 12, 28 and 60)."""
+    sh("systemctl", "stop", "systemd-networkd.service")
+    sh("find", "/run/systemd/netif", "/var/lib/systemd/network", "-type", "f", "-delete", check=False)
+    sh("systemctl", "reset-failed", "systemd-networkd.service", check=False)
+    sh("systemctl", "start", "systemd-networkd.service")
+
+
+def part_first(rounds):
+    part_slow(rounds, first=True)
+
+
+def part_slow(rounds, first=False):
     network(1, late=True)
     cable(1, 1)
     base("cable1")
     addition("cable1")
-    networkd(loud=rounds == 1)
+    networkd(loud=rounds == 1 or first)
     record = Record()
     few = max(1, rounds // 4)
-    for name, how, again, times in (("written anew every 5 s", {}, True, rounds), ("offer after 4 s", {"offer": 4}, True, few),
+    for name, how, again, times in (("written anew every 5 s, a first visit", {}, True, rounds),
+                                    ("left alone, a first visit", {}, False, rounds)) if first else (("written anew every 5 s", {}, True, rounds), ("offer after 4 s", {"offer": 4}, True, few),
                                     ("offer after 10 s", {"offer": 10}, True, few), ("left alone", {}, False, min(3, rounds)),
                                     ("left alone, offer after 10 s", {"offer": 10}, False, min(3, rounds))):
         tell(1, **how)
         for i in range(times):
             plug(1, 1, False)
             until("the old address is gone", lambda: not sh("ip", "-o", "address", "show", "dev", "cable1", "scope", "global"), 20, 0.1)
+            if first:
+                forget()
             time.sleep(1)
             t0 = now()
             plug(1, 1)
@@ -531,7 +549,7 @@ def part_slow(rounds):
             round_done(name, facts, ok or not again)
             if i == 0 or not (ok or not again):
                 show(f"{name}, from the link's coming up", up, [(up, "link up")], written, record.since(t0), told(1, t0, now()),
-                     journal(t0, now()) if rounds == 1 else [])
+                     journal(t0, now()) if rounds == 1 or first else [])
 
 
 # --- 2. written anew under traffic ---------------------------------------------
@@ -1044,7 +1062,7 @@ def about():
     print("networkd is", sh("systemctl", "is-enabled", "systemd-networkd.service", check=False), flush=True)
 
 
-PARTS = {"slow": part_slow, "again": part_again, "rank": part_rank, "moves": part_moves, "others": part_others, "helper": part_helper}
+PARTS = {"slow": part_slow, "first": part_first, "again": part_again, "rank": part_rank, "moves": part_moves, "others": part_others, "helper": part_helper}
 
 
 def main(args):
