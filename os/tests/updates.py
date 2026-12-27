@@ -3478,7 +3478,9 @@ def t_stick():
         try:
             v = m.start()
             v.wait(r"I9 end", 3300)
-            text = v.text().replace("\r", "")
+            # The script and the kernel write to the same console: a kernel
+            # line can stand in the middle of one of the script's.
+            text = re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", v.text().replace("\r", ""))
             for key, good, what in re.findall(r"I9 ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
                 V.note("I9", key, good == "ok", f"{key}: {what}")
             end = time.time() + 180
