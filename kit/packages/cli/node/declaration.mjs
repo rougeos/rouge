@@ -73,6 +73,10 @@
 //   docs/app-structure.md, "Links"): `["rouge-settings"]`. Only a scheme of LINK_SCHEMES, by the app
 //   it belongs to: today Settings, for the links to its pages. An open with such a link reaches the
 //   app as a launch of its own kind, and the desktop entry lists the scheme. Default none.
+// - `languages`: the languages the app ships in, as BCP 47 writes them: `["en", "de", "ko"]`
+//   (docs/making-an-app.md, "Languages"). A person's own language is shown only when it is one of
+//   these, and the build fails while one of them has a text missing or out of date. Default none:
+//   English, whatever files there are.
 // - `isListedInCanvas`: false for a package whose canvas entries stay out of the canvas's own list
 //   (apps/canvas/README.md): they are shown when its folder is named. Default true. No app reads it.
 // - `summary`: one line that says what the app does, in English: its desktop entry's comment and
@@ -89,7 +93,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -254,6 +258,10 @@ export function readDeclaration(dir = process.cwd()) {
     if (!PLACES.includes(kit.opensWithin)) throw new Error(`${file}: kit.opensWithin must be ${PLACES.map((p) => JSON.stringify(p)).join(" or ")}, not ${JSON.stringify(kit.opensWithin)}`);
     if (!kit.opens?.length) throw new Error(`${file}: kit.opensWithin is for an app that opens files or folders (kit.opens names none)`);
   }
+  if (kit.languages !== undefined) {
+    const isTag = (l) => { try { return Intl.getCanonicalLocales(l)[0] === l; } catch { return false; } };
+    if (!Array.isArray(kit.languages) || !kit.languages.every((l) => typeof l === "string" && isTag(l))) throw new Error(`${file}: kit.languages must be a list of languages as BCP 47 writes them (["en", "de", "pt-BR"])`);
+  }
   if (kit.opensReadOnly !== undefined && typeof kit.opensReadOnly !== "boolean") throw new Error(`${file}: kit.opensReadOnly must be true or false`);
   if (kit.opensReadOnly === true && kit.hasWindow === false) throw new Error(`${file}: kit.opensReadOnly is for an app with a window (kit.hasWindow is false)`);
   if (kit.links !== undefined) {
@@ -299,6 +307,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
     ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
+    ...(kit.languages ? { languages: [...kit.languages] } : {}),
     ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
