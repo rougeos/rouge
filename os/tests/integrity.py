@@ -8284,19 +8284,38 @@ def t_two_people():
         g(f"keys 'A alone' {a} {b} 30")
         g(f"stick {a} mount G27A")
         g(f"stick-write {a}")
-        for role in ("compute", "player", "holder"):
+        for role in ("compute", "player"):
             g(f"role {a} {role}")
         time.sleep(8)
         g("snap 'A in front, alone'")
         g("rates 5")
-        ref_a = shot("ref-A")
-        checks["A's own window is on the screen"] = pixels(ref_a, "e01b24") > 30000
 
         # B signs in and starts: A goes behind.
         c1 = cur()
         g("tty9")
         g(f"start {b}")
-        # A behind, B's screen locked: nobody has typed B's password yet.
+        time.sleep(10)
+        g(f"events {a}")
+        g("snap 'B started: A behind, B has played nothing'")
+        g(f"logs '{c1}'")
+        g("mem 'both, desktop only, A behind'")
+        # The sound card at a change, before any program holds a device of its
+        # own: by itself, then with A's sound servers stopped.
+        g(f"role {b} player")
+        time.sleep(5)
+        g("release running", timeout=200)
+        g("release stopped", timeout=200)
+        # A opens its devices while in front, and keeps them; then A behind,
+        # B's screen locked: nobody has typed B's password yet.
+        g(f"activate {a} loginctl")
+        time.sleep(5)
+        g(f"role {a} holder")
+        time.sleep(8)
+        g("snap 'A in front, its devices open'")
+        g("rates 5")
+        ref_a = shot("ref-A")
+        checks["A's own window is on the screen"] = pixels(ref_a, "e01b24") > 30000
+        g(f"activate {b} loginctl")
         g(f"lock {b}")
         time.sleep(8)
         shot("B-locked")
@@ -8307,16 +8326,11 @@ def t_two_people():
         time.sleep(3)
         shot("B-first")
         g("opens 'B with its desktop open'")
-        g(f"events {a}")
-        g("snap 'B started: A behind, B has played nothing'")
-        g(f"logs '{c1}'")
-        g("mem 'both, desktop only, A behind'")
         g(f"role {b} client 1c71d8")
         time.sleep(5)
         focus(b)
         type_(["b", "c", "e"])
         g(f"keys 'B in front' {b} {a} 48 46 18")
-        g(f"role {b} player")
         time.sleep(10)
         g("snap 'B in front and playing'")
         g("rates 15")
@@ -8362,12 +8376,8 @@ def t_two_people():
         g(f"stick {a} unmount G27A")
         g(f"stop {a} g27-stickwriter")
         g(f"stick {a} unmount G27A")
-        # A's sound card at a change: given up, told, or stopped.
-        g("release running", timeout=200)
-        g(f"activate {a} loginctl")
-        time.sleep(5)
-        g("release stopped", timeout=200)
         # A's compositor ends while behind.
+        g(f"activate {b} loginctl")
         time.sleep(3)
         g(f"abrt {a}", timeout=200)
         for user in (a, b):

@@ -283,7 +283,7 @@ def rates(seconds):
 
 def journal(user, cursor, grep="."):
     return out(f"journalctl -b -t rouge-compositor _UID={uid(user)} --after-cursor='{cursor}' -o short-monotonic --no-pager "
-               f"| grep -E '{grep}' | cut -c1-300 | tail -30")
+               f"| grep -E '{grep}' | grep -vE 'dev-strip|kit: the window' | cut -c1-300 | tail -30")
 
 
 def cursor():
@@ -304,7 +304,7 @@ def setup():
     os.chmod(RUN, 0o755)
     for user in (A, B):
         rc, o = sh(f"rouge-accounts create {user} --size 1G", env={"NEWPASSWORD": PASSWORD}, timeout=300)
-        check(f"{user} created", rc == 0, o[-200:])
+        check(f"{user} created", rc == 0, "" if rc == 0 else o[-200:])
     for user in (A, B):
         rc, o = sh(f"rouge-accounts signin {user}", env={"PASSWORD": PASSWORD}, timeout=300)
         check(f"{user} signed in, with the other signed in too", rc == 0, o[-200:])
@@ -473,7 +473,7 @@ def weights(front_user, back_user):
     fact("disk scheduler", out("grep . /sys/block/{vd,sd,dm-,loop}*/queue/scheduler | head -12"))
     for user in (front_user, back_user):
         for i in range(2):
-            start_role(user, "writer", f"/home/{user}/g27-io{i}", "0", unit=f"g27-io{i}")
+            start_role(user, "writer", f"/home/{user}/user/g27-io{i}", "0", unit=f"g27-io{i}")
     time.sleep(3)
 
     def io(label):
@@ -489,6 +489,8 @@ def weights(front_user, back_user):
         time.sleep(20)
         fact(f"disk, {label}", f"in 20 s, synced writes: front {n(front_user) - a} MiB, behind {n(back_user) - b} MiB")
 
+    for user in (front_user, back_user):
+        fact(f"{user} writer", last_line(f"{RUN}/{user}/writer-g27-io0.log"))
     io("weights as they are")
     rc, o = sh(f"systemctl set-property --runtime user-{uid(back_user)}.slice IOWeight=10 && "
                f"cat {cg(back_user)}/io.weight")
@@ -498,7 +500,7 @@ def weights(front_user, back_user):
     for user in (front_user, back_user):
         for i in range(2):
             stop_role(user, f"g27-io{i}")
-        sh(f"rm -f /home/{user}/g27-io0 /home/{user}/g27-io1")
+        sh(f"rm -f /home/{user}/user/g27-io0 /home/{user}/user/g27-io1")
 
 
 # --- drawing from behind ----------------------------------------------------
@@ -579,24 +581,62 @@ def let_go(user, limit):
     return None
 
 
+def takes(user, limit):
+    """Seconds until USER's processes hold the playback, or None."""
+    t = time.monotonic()
+    while time.monotonic() - t < limit:
+        if playback_holder() == uid(user):
+            return round(time.monotonic() - t, 2)
+        time.sleep(0.05)
+    return None
+
+
+def change(how, one, two, limit=20):
+    """ONE is in front; TWO comes: when ONE's server lets go of the playback and
+    when TWO's takes it. Both players run."""
+    sh(f"loginctl activate {session_id(two)}")
+    t = time.monotonic()
+    gone = took = None
+    while time.monotonic() - t < limit and (gone is None or took is None):
+        h = playback_holder()
+        if gone is None and h != uid(one):
+            gone = round(time.monotonic() - t, 2)
+        if took is None and h == uid(two):
+            took = round(time.monotonic() - t, 2)
+        time.sleep(0.05)
+    fact(f"sound ({how}): {one}'s server lets go within {limit} s", f"yes, after {gone} s" if gone is not None else "no")
+    fact(f"sound ({how}): {two}'s server has the card within {limit} s",
+         f"yes, after {took} s" if took is not None else "no")
+    return gone
+
+
+def sounds(label):
+    fact(f"{label}: pcm", pcm())
+    for user in (A, B):
+        fact(f"{label}: {user}", out(f"{as_user(user)} pactl list short cards; {as_user(user)} pactl list short sinks", 40))
+        fact(f"{label}: {user} sound server's words", out(
+            f"journalctl -b _UID={uid(user)} -o cat --no-pager -u user@{uid(user)}.service "
+            "| grep -iE 'alsa|acp|spa|profile|wireplumber' | tail -6 | cut -c1-200"))
+
+
 def release(how):
-    """A plays in front, then B comes to the front: does A's sound server give
-    the card up, and after how long? With `stopped`, A's sound servers are
-    stopped (SIGSTOP) at the change."""
+    """A plays in front with B's player running behind, then the front changes."""
     units = "pipewire.service pipewire-pulse.service wireplumber.service"
-    wait(lambda: playback_holder() == uid(A), 20)
-    fact(f"sound ({how}): playback before the change held by", playback_holder())
+    sh(f"loginctl activate {session_id(A)}")
+    took = takes(A, 20)
+    fact(f"sound ({how}): {A} in front, their server has the card", f"yes, after {took} s" if took is not None else "no, within 20 s")
+    if took is None:
+        sounds(f"sound ({how}), {A} in front without the card")
+    time.sleep(3)
     if how == "stopped":
         sh(f"{as_user(A)} systemctl --user kill -s STOP {units}")
-    sh(f"loginctl activate {session_id(B)}")
-    took = let_go(A, 20)
-    fact(f"sound ({how}): A's server lets go by itself within 20 s", f"yes, after {took} s" if took is not None else "no")
-    fact(f"sound ({how}): playback then held by", pcm())
+    gone = change(how, A, B)
+    sounds(f"sound ({how}), {B} in front")
     if how == "stopped":
         sh(f"{as_user(A)} systemctl --user kill -s CONT {units}")
         took = let_go(A, 10)
-        fact("sound (stopped): after SIGCONT", f"lets go after {took} s" if took is not None else "still held after 10 s")
-    elif took is None:
+        fact("sound (stopped): after SIGCONT", f"not held by {A} after {took} s" if took is not None else "still held after 10 s")
+    elif gone is None:
         # What would tell it: the two orders of its own interface.
         for name, cmd, undo in (
                 ("suspend-sink", "for s in $(pactl list short sinks | cut -f2); do pactl suspend-sink $s 1; done",
@@ -604,9 +644,9 @@ def release(how):
                 ("the card's profile off", "for c in $(pactl list short cards | cut -f2); do pactl set-card-profile $c off; done",
                  "for c in $(pactl list short cards | cut -f2); do pactl set-card-profile $c output:analog-stereo+input:analog-stereo; done")):
             rc, o = sh(f"{as_user(A)} sh -c {shlex.quote(cmd)}", timeout=30)
-            took = let_go(A, 10)
+            got = let_go(A, 10)
             fact(f"sound: told ({name}), lets go", f"rc={rc} {o[-150:]} " +
-                 (f"yes, after {took} s" if took is not None else "no, within 10 s"))
+                 (f"yes, after {got} s" if got is not None else "no, within 10 s"))
             time.sleep(3)
             fact(f"sound: told ({name}), playback then held by", pcm())
             sh(f"{as_user(A)} sh -c {shlex.quote(undo)}", timeout=30)
@@ -659,10 +699,10 @@ def freeze(user):
                 f"swap used {(int(info['SwapTotal'].split()[0]) - int(info['SwapFree'].split()[0])) >> 10} MiB of "
                 f"{int(info['SwapTotal'].split()[0]) >> 10}")
     fact("freeze: before", figures())
-    rc, o = sh(f"{as_user(user)} systemctl --user freeze app.slice", timeout=60)
+    rc, o = sh(f"echo 1 > {group}/cgroup.freeze")
     time.sleep(15)
     fact("freeze: after 15 s frozen", f"rc={rc} {o} {read(group + '/cgroup.events').split()} {figures()}")
-    sh(f"{as_user(user)} systemctl --user thaw app.slice", timeout=60)
+    sh(f"echo 0 > {group}/cgroup.freeze")
 
 
 def where(user):
@@ -770,6 +810,9 @@ def holder():
         if rc == 0:
             rc = alsa.snd_pcm_set_params(pcm_, 2, 3, 2, 48000, 1, 200000)
         opened["capture"] = f"hw:0,0 capture: {'open' if rc == 0 else rc}"
+        # A capture stream starts by itself only at a read larger than its buffer.
+        if rc == 0:
+            opened["capture"] += f", started: {alsa.snd_pcm_start(pcm_)}"
         buf = ctypes.create_string_buffer(4800 * 4)
         alsa.snd_pcm_readi.restype = ctypes.c_long
         while rc == 0:
