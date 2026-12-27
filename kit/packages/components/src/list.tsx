@@ -235,9 +235,9 @@ const Scroller = tiwi(TemplateList<Rec>)`
 
   ${{
     padding: {
-      0: "py-0",
-      3: "py-[3px]",
-      8: "py-2",
+      p0: "py-0",
+      p3: "py-[3px]",
+      p8: "py-2",
     },
     bounce: "bounce-always-y",
     fade: "scroll-fade",
@@ -704,7 +704,7 @@ export const List: FC<ListProps> = props => {
               rowHeight={rowHeight}
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
-              $padding={roundPadding}
+              $padding={`p${roundPadding}`}
               $bounce={shouldBounce}
               $fade={isInSidebar}
               style={isInSidebar ? ends : undefined}
