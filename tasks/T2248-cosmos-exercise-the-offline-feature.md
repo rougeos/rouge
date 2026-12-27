@@ -1,11 +1,11 @@
 ---
 id: T2248
 title: Cosmos — Exercise the offline feature shortlist in a browser
-status: in-progress
+status: done
 owner: apps-cosmos-browser
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:50Z
+updated: 2026-12-27T23:52Z
 parent: T2064
 ---
 
@@ -30,3 +30,8 @@ T2235 tested the offline worksheet using generated controls. Try the packaged HT
 - 2026-12-27T23:49Z The repeat passed with two 1280 × 900 captures before selecting answers. Chromium executed the page, download, file reading and confirmation. Automation drove the controls, supplied the downloaded file to the intercepted chooser and declined the page confirmation. No native picker, clipboard or desktop interaction was tested. The archive digest matched and temporary data was removed.
 - 2026-12-27T23:50Z I ran the published archive in two isolated Chromium processes and reviewed the light opening and dark One item screens. All 38 images loaded. Neither process attempted an outside request.
   - The actual download preserved six choices and 45 open fields. Declining replacement kept the new edit and the original file. Automation supplied the file. Native picker and clipboard behavior remain unchecked.
+- 2026-12-27T23:52Z done
+
+## Result
+
+In isolated Chromium all 38 local images loaded without an outside request. The downloaded draft restored six choices and 45 undecided fields in a blank profile. Declining replacement kept the edit and the original file. Native dialogs and clipboard remain unchecked.

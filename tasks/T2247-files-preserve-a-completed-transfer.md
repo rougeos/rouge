@@ -1,11 +1,11 @@
 ---
 id: T2247
 title: Files — Preserve a completed transfer beside a conflicting copy
-status: in-progress
+status: done
 owner: apps-transfer-answer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:50Z
+updated: 2026-12-27T23:52Z
 parent: T856
 ---
 
@@ -18,7 +18,7 @@ Keep file dispatch, the visible choices and the current shutdown policy intact. 
 ## Done when
 
 - [x] Use the actual queue, generated files or recording producers and two saved readers. Compare both completion orders and a deliberately busy result write with one live conflict. Record what each reader sees, how often the producer ran and what survives reopening.
-- [ ] Prepare a minimal private controller patch if the result is lost. Check a second refusal, a superseded answer, a closed queue and a changed job. Allow at most one extra save per live result. Explain what is safe under current ownership and what still needs the window or shutdown decision.
+- [x] Prepare a minimal private controller patch if the result is lost. Check a second refusal, a superseded answer, a closed queue and a changed job. Allow at most one extra save per live result. Explain what is safe under current ownership and what still needs the window or shutdown decision.
 
 ## Log
 
@@ -36,3 +36,15 @@ Keep file dispatch, the visible choices and the current shutdown policy intact. 
   - The one second writer wait belongs to the separate small state opener. Files uses the ordinary database.
 - 2026-12-27T23:50Z I reproduced all four losses and repeated the private change across 28 cases and 56 reopens without a repeated transfer. The two busy calls took 0.023 and 0.072 ms. The timer left 102 ms between calls with the default Files connection.
   - A third job that cannot make its first claim needs separate treatment. Saving an existing answer never starts it.
+- 2026-12-27T23:51Z The final patch passed the four new tests and 12 earlier checks. Thirty generated cases covered retirement, overlapping work, Stop, refusal, replacement and two fresh sessions per case. No transfer replayed across 60 reopens.
+  - All seven changed or deleted rows resisted the delayed answer. An injected row with every identity field copied matched. Safety assumes one live owner. Reader disposal leaves that owner active, and successful Quit can still beat the delayed write. No shutdown policy changed.
+- 2026-12-27T23:51Z checked: Prepare a minimal private controller patch if the result is lost. Check a second refusal, a superseded answer, a closed queue and a changed job. Allow at most one extra save per live result. Explain what is safe under current ownership and what still needs the window or shutdown decision.
+- 2026-12-27T23:51Z Private patch, guarded replay and evidence ready for Apps review. The running window, actual shutdown and admission during a lock remain separate.
+- 2026-12-27T23:52Z My final comparison passed four new checks and all 30 generated cases with zero repeat operations in 60 reopens. The pressure guard deferred the final earlier tests. I will repeat those with normal memory. T2249 covers integration and T2250 checks the waiting job.
+- 2026-12-27T23:52Z After memory pressure returned to normal the complete replay passed. Both jobs kept their own answers in both readers and the recorded producers ran only once each. The 30 generated cases had no repeat operation across 60 reopens.
+  - A successful Quit can still precede the retry. Identical replacement rows cannot be distinguished. Keep one live owner and do not restart operations from saved rows.
+- 2026-12-27T23:52Z done
+
+## Result
+
+Confirmed four lost answers and checked the bounded retry on a disposable database. T2249 takes the change through integration. T2250 investigates the separate missed claim. Real shutdown and the transfer window stay with T856.
