@@ -201,6 +201,8 @@ pub struct SceneInput<'a> {
     pub gone: &'a [crate::leaving::Gone],
     /// The windows, the same.
     pub gone_windows: &'a [crate::leaving::GoneWindow],
+    /// The windows on their way in (entering.rs).
+    pub entering: &'a crate::entering::Entering,
     /// The front window is fullscreen, or a dialog over one (mode.rs).
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
@@ -284,6 +286,7 @@ macro_rules! scene_input {
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
             gone_windows: &$c.leaving.windows,
+            entering: &$c.entering,
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
@@ -404,7 +407,9 @@ where
 {
     let mut out = cursor(r, s, s.scale);
     tag(s, &out, "pointer");
-    out.extend(content(r, s, s.scale));
+    let content = content(r, s, s.scale);
+    s.entering.after(out.len());
+    out.extend(content);
     out
 }
 
@@ -574,6 +579,9 @@ pub struct ShrinkCache {
     /// The wallpaper's (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
+    /// The pictures of the windows entering (entering.rs), the same way.
+    entering_gles: crate::entering::Pictures<GlesTexture>,
+    entering_pixman: crate::entering::Pictures<PixmanTexture>,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -611,6 +619,8 @@ impl Default for ShrinkCache {
             seen_through: HashSet::new(),
             wall_gles: Default::default(),
             wall_pixman: Default::default(),
+            entering_gles: Vec::new(),
+            entering_pixman: Vec::new(),
         }
     }
 }
@@ -1583,6 +1593,8 @@ where
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
+        // (Nothing of a window is held on under it.)
+        cache.entering_gles.clear();
         return c;
     }
     let mut c = desktop_gles(r, s, cache, screen);
@@ -1599,6 +1611,8 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
+        // (Nothing of a window is held on under it.)
+        cache.entering_pixman.clear();
         return c;
     }
     // SAFETY: the caller's, passed on.
@@ -1629,7 +1643,8 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: None, failed: None, whole };
+            let inner = pass_px(s).and_then(|px| crate::entering::gather_gles(r, &mut elems, s, s.scale, px, &mut cache.entering_gles));
+            return Composed { elems, inner, failed: None, whole };
         }
         Err(e) => return fallback_gles(r, s, cache, e, screen),
     };
@@ -1649,11 +1664,12 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
+        let entering = crate::entering::gather_gles(r, &mut inner, s, s.scale, px, &mut cache.entering_gles);
         let times = crate::card_times::of(r);
         if let Some(t) = &times {
             t.begin_on(r, crate::card_times::Step::Picture);
         }
-        let (damage, states) = {
+        let (damage, mut states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
             let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
@@ -1666,6 +1682,7 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
+        states.states.extend(entering.into_iter().flat_map(|e| e.states));
         Ok((tex, states))
     })();
     // Open only where the picture was being drawn, and closed whether or not that worked.
@@ -1701,6 +1718,7 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
+        c.inner = crate::entering::gather_gles(r, &mut c.elems, s, outer, px, &mut cache.entering_gles);
     }
     c
 }
@@ -1713,6 +1731,8 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
         c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::leaving::prepass_pixman(r, &mut c.elems);
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
+        outer_filter(r, s, cache, outer, true, false);
+        c.inner = crate::entering::gather_pixman(r, &mut c.elems, s, outer, px, &mut cache.entering_pixman);
         outer_filter(r, s, cache, outer, true, false);
     }
     c
@@ -1743,7 +1763,10 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems, inner: None, failed: None, whole };
+            let inner = pass_px(s).and_then(|px| crate::entering::gather_pixman(r, &mut elems, s, s.scale, px, &mut cache.entering_pixman));
+            // (It may have set its own.)
+            outer_filter(r, s, cache, s.scale, true, screen);
+            return Composed { elems, inner, failed: None, whole };
         }
         Err(e) => return fallback_pixman(r, s, cache, e, screen),
     };
@@ -1785,7 +1808,9 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
-        let (damage, states) = {
+        let entering = crate::entering::gather_pixman(r, &mut inner, s, s.scale, px, &mut cache.entering_pixman);
+        inner_filter(r, s, cache);
+        let (damage, mut states) = {
             let mut img = image()?;
             let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
@@ -1795,6 +1820,7 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
+        states.states.extend(entering.into_iter().flat_map(|e| e.states));
         Ok((PixmanTexture::from(image()?), states))
     })();
     match made {
@@ -1824,7 +1850,9 @@ where
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
     tag(s, &elems, "pointer");
-    elems.extend(content(r, s, outer));
+    let content = content(r, s, outer);
+    s.entering.after(elems.len());
+    elems.extend(content);
     Composed { elems, inner: None, failed: Some(why), whole }
 }
 
@@ -1919,6 +1947,7 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    s.entering.begin();
     // What is dragged, over everything else (the pointer is drawn before it).
     // It takes no input: nothing looks for it under the pointer.
     if let Some((icon, at, k)) = drag_shown(s)
@@ -2052,6 +2081,7 @@ where
         if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
+        let own = out.len();
         // Its surfaces at its app's factor (app_scale.rs).
         let corner = crate::shape::sane_rect(w.geometry()).loc;
         let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
@@ -2079,6 +2109,7 @@ where
                 window_framed(r, &mut out, w, f, &at, scale, &around);
             }
         }
+        s.entering.has(crate::state::win_id(w), own, out.len());
     }
     if !s.gone_windows.is_empty() {
         let shown: Vec<u64> = s.windows().map(crate::state::win_id).collect();
@@ -2972,17 +3003,15 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // The desktop's edge on its way (edge.rs), what leaves
-        // (leaving.rs), the cover that comes or goes (lock.rs): the next frame,
+        // The desktop's edge on its way (edge.rs), what leaves and what enters
+        // (leaving.rs, entering.rs), the cover that comes or goes (lock.rs): the next frame,
         // at the next refresh (on the screen, once this one's page flip is done).
         if self.edge.moves() && screen == self.main_screen() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() {
             self.schedule_redraw();
-        } else if self.leaving.runs()
-            && (self.leaving.has_window_on(screen) || self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())))
-        {
+        } else if self.leaves_on(screen) || self.enters_on(screen) {
             self.schedule_redraw_on(screen.bit());
         }
         self.after_pass(screen, drawn);

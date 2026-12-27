@@ -170,6 +170,14 @@ impl Backend {
         }
     }
 
+    /// Whether the processor draws.
+    pub fn is_pixman(&self) -> bool {
+        match self {
+            Backend::Headless(h) => matches!(h.gfx, HeadlessGfx::Pixman { .. }),
+            Backend::Udev(u) => matches!(u.renderer, ScreenRenderer::Pixman(_)),
+        }
+    }
+
     /// Whether the screen is ours (always, headless).
     pub fn is_active(&self) -> bool {
         match self {

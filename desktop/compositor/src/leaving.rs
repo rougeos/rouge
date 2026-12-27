@@ -44,8 +44,11 @@
 //!   material, and its popups, open or leaving, which then have none of their own.
 //! - **Its place** is where it was, over the window it lay on (`over`): a window that opens or
 //!   comes forward meanwhile is in front of it. Its surface shown again ends it.
+//! - **On two screens** it leaves on the one that shows most of it, and is gone at once on the other.
 //! - **Bounds** of their own: `WINDOWS_MAX` in a quarter of a second, together of one output's
-//!   pixels as they are seen while they shrink (`reach`).
+//!   pixels as they are seen while they shrink (`reach`); on pixman, of `MOVING_MAX` with those that
+//!   enter.
+//! - **While it still enters** (entering.rs) it goes from how it is, at the speed it has (`Start`).
 //! - **On pixman** a large one is made at its size of the moment first, and then faded
 //!   (`prepass_pixman`): scaling and fading in one takes it more than twice as long.
 
@@ -115,17 +118,17 @@ use proto::rouge_popup_exit_manager_v1::{self as mgr, RougePopupExitManagerV1};
 /// The XML as an input of this file (see src/painter.rs).
 const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
-type Rect = Rectangle<i32, Physical>;
+pub(crate) type Rect = Rectangle<i32, Physical>;
 
 /// The standard exit's spring (`--motion-appear`'s second number, kit/design/theme.css):
 /// its duration as a spring's is given, 2π over its frequency. It has no bounce.
 const DURATION: f64 = 0.2;
 /// The size it leaves to, of its own.
-const SIZE: f64 = 0.96;
+pub(crate) const SIZE: f64 = 0.96;
 /// The fade with reduced motion: how long, eased at both ends (kit/design/motion.md, section 7).
 const REDUCED: f64 = 0.18;
 /// Less than this of its strength is less than one step of a screen's 255: it has ended.
-const ENDED: f64 = 1.0 / 255.0;
+pub(crate) const ENDED: f64 = 1.0 / 255.0;
 /// Every exit has ended by then.
 const KEPT: Duration = Duration::from_millis(250);
 /// The most pictures made in that time, and so the most held: of popups of the window with the
@@ -134,9 +137,12 @@ const PICTURES_FRONT: usize = 12;
 const PICTURES_BEHIND: usize = 4;
 /// The same, of windows.
 const WINDOWS_MAX: usize = 4;
+/// On pixman, the most pixels of windows that come or go at a time: what it can scale and fade in a
+/// frame.
+pub(crate) const MOVING_MAX: u64 = 4_000_000;
 /// The pictures' pixels on pixman: the screen's own order (udev.rs, its first choice), and the only
 /// one that pixman has a fast way to scale smoothly.
-const PIXMAN_ORDER: Fourcc = Fourcc::Argb8888;
+pub(crate) const PIXMAN_ORDER: Fourcc = Fourcc::Argb8888;
 /// A picture of fewer pixels than this is scaled and faded in one on pixman too.
 const STEP_MIN: u64 = 1 << 18;
 
@@ -149,25 +155,35 @@ pub enum Exit {
 
 /// How what leaves is drawn at a moment: its strength, and its size of its own.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Look {
-    strength: f64,
-    size: f64,
+pub(crate) struct Look {
+    pub strength: f64,
+    pub size: f64,
 }
 
+/// How a thing is as it goes: its strength, and how fast that grows, a second. Not at rest for a
+/// window that was still on its way in (entering.rs).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Start {
+    pub strength: f64,
+    pub speed: f64,
+}
+
+const AT_REST: Start = Start { strength: 1.0, speed: 0.0 };
+
 impl Exit {
-    /// Its look `t` after it went.
-    fn look(self, t: Duration) -> Look {
+    /// Its look `t` after it went, from how it was.
+    fn look(self, from: Start, t: Duration) -> Look {
         let t = t.as_secs_f64();
         match self {
             Exit::Standard => {
-                // What is left of the way: a critically damped spring from rest.
-                let x = TAU / DURATION * t;
-                let left = (1.0 + x) * (-x).exp();
+                // What is left of the way: a critically damped spring.
+                let w = TAU / DURATION;
+                let left = ((from.strength + (from.speed + w * from.strength) * t) * (-w * t).exp()).clamp(0.0, 1.0);
                 Look { strength: left, size: SIZE + (1.0 - SIZE) * left }
             }
             Exit::Fade => {
                 let u = (t / REDUCED).min(1.0);
-                Look { strength: 1.0 - u * u * (3.0 - 2.0 * u), size: 1.0 }
+                Look { strength: from.strength * (1.0 - u * u * (3.0 - 2.0 * u)), size: 1.0 }
             }
         }
     }
@@ -258,6 +274,7 @@ struct Kept {
     middle: (f64, f64),
     picture: Picture,
     exit: Exit,
+    from: Start,
     since: Instant,
     look: Look,
     id: Id,
@@ -265,8 +282,8 @@ struct Kept {
 }
 
 impl Kept {
-    fn new(scale: f64, at: Rect, middle: (f64, f64), picture: Picture, exit: Exit, since: Instant) -> Kept {
-        Kept { scale, at, middle, picture, exit, since, look: exit.look(Duration::ZERO), id: Id::new(), commit: CommitCounter::default() }
+    fn new(scale: f64, at: Rect, middle: (f64, f64), picture: Picture, (exit, from): (Exit, Start), since: Instant) -> Kept {
+        Kept { scale, at, middle, picture, exit, from, since, look: exit.look(from, Duration::ZERO), id: Id::new(), commit: CommitCounter::default() }
     }
 
     /// Where it is drawn, in the pass's pixels: `o` the popup's surface there, or the output's corner.
@@ -276,7 +293,7 @@ impl Kept {
 
     /// As it is at `now`, or `held` that long after it went. False: it has ended.
     fn look_at(&mut self, now: Instant, held: Option<Duration>) -> bool {
-        let look = self.exit.look(held.unwrap_or_else(|| now.saturating_duration_since(self.since)));
+        let look = self.exit.look(self.from, held.unwrap_or_else(|| now.saturating_duration_since(self.since)));
         if look != self.look {
             self.look = look;
             self.commit.increment();
@@ -289,14 +306,14 @@ impl Kept {
     }
 }
 
-fn pixels(r: Rect) -> u64 {
+pub(crate) fn pixels(r: Rect) -> u64 {
     r.size.w.max(0) as u64 * r.size.h.max(0) as u64
 }
 
 /// `at` drawn `size` of itself about `middle` (both from the popup's surface, in its picture's
 /// pixels), `by` the pass's pixels to one of the picture's, from the surface's pixel `o`. Each
 /// edge is rounded alone, so at rest it is the picture's own pixels.
-fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physical>) -> Rect {
+pub(crate) fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physical>) -> Rect {
     let edge = |o: i32, v: i64, m: f64| (f64::from(o) + (m + (v as f64 - m) * size) * by).round() as i32;
     let (x, y, w, h) = (i64::from(at.loc.x), i64::from(at.loc.y), i64::from(at.size.w), i64::from(at.size.h));
     let (x0, y0) = (edge(o.x, x, middle.0), edge(o.y, y, middle.1));
@@ -306,7 +323,7 @@ fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physic
 
 /// What of a pass of `out` pixels is seen of a picture as it shrinks about `middle`: the output
 /// enlarged about it, so that no edge the output cut comes into view.
-fn reach(out: Size<i32, Physical>, middle: (f64, f64)) -> Rect {
+pub(crate) fn reach(out: Size<i32, Physical>, middle: (f64, f64)) -> Rect {
     let from = |m: f64| (m - m / SIZE).floor() as i32;
     let long = |v: i32| (f64::from(v) / SIZE).ceil() as i32 + 1;
     Rectangle::new((from(middle.0), from(middle.1)).into(), (long(out.w), long(out.h)).into())
@@ -493,6 +510,11 @@ impl Leaving {
         !(self.gone.is_empty() && self.windows.is_empty()) && self.held.is_none()
     }
 
+    /// The pixels of the windows leaving.
+    pub fn windows_pixels(&self) -> u64 {
+        self.windows.iter().map(|g| pixels(g.kept.at)).sum()
+    }
+
     /// Whether a window is leaving on `screen`.
     pub fn has_window_on(&self, screen: ScreenId) -> bool {
         self.windows.iter().any(|g| g.screen == screen)
@@ -535,7 +557,7 @@ impl Leaving {
             "pixels": self.gone.iter().map(|g| pixels(g.kept.at)).sum::<u64>(),
             "leaving": self.gone.iter().map(|g| g.kept.report()).collect::<Vec<_>>(),
             "window_stats": self.window_stats,
-            "window_pixels": self.windows.iter().map(|g| pixels(g.kept.at)).sum::<u64>(),
+            "window_pixels": self.windows_pixels(),
             "windows": self.windows.iter().map(|g| g.kept.report()).collect::<Vec<_>>(),
         })
     }
@@ -714,7 +736,7 @@ impl Comp {
             if geo.is_empty() { (p + end) / 2.0 } else { ((f64::from(g) + f64::from(gs) / 2.0) * scale).clamp(p, end) }
         };
         let middle = (mid(geo.loc.x, geo.size.w, place.loc.x, place.size.w), mid(geo.loc.y, geo.size.h, place.loc.y, place.size.h));
-        Ok(Gone { screen, root, parent, from, kept: Kept::new(scale, place, middle, picture, exit, now) })
+        Ok(Gone { screen, root, parent, from, kept: Kept::new(scale, place, middle, picture, (exit, AT_REST), now) })
     }
 
     /// A shown window is about to go, by `watch` or as its toplevel is destroyed: still among the
@@ -724,7 +746,8 @@ impl Comp {
         let (t0, id) = (Instant::now(), win_id(w));
         self.leaving.look_now();
         let screen = self.leaving.windows_shown.iter().find(|s| s.id == id).map(|s| s.screen);
-        let kept = self.keep_window(w, id);
+        let from = self.entering.take(id).unwrap_or(AT_REST);
+        let kept = self.keep_window(w, id, from);
         // Its popups are in its picture, or go at once with it.
         self.leaving.gone.retain(|g| g.root != *root);
         self.leaving.shown.retain(|s| s.root != *root);
@@ -740,7 +763,7 @@ impl Comp {
         }
     }
 
-    fn keep_window(&mut self, w: &Window, id: u64) -> Result<Kept, String> {
+    fn keep_window(&mut self, w: &Window, id: u64, from: Start) -> Result<Kept, String> {
         let (Some(tl), Some(now_at)) = (w.toplevel(), self.space.element_location(w)) else { return Err("it is not shown".into()) };
         if !tl.wl_surface().alive() {
             return Err("its app is gone".into());
@@ -765,6 +788,7 @@ impl Comp {
         let Some(room) = self.leaving.windows_spent.room(now, pixels(within), WINDOWS_MAX) else {
             return Err("as many as may be were made just now".into());
         };
+        let room = if self.backend.is_pixman() { room.min(MOVING_MAX.saturating_sub(self.entering.pixels() + self.leaving.windows_pixels())) } else { room };
         let bare = Frame::default();
         let frame = frame.as_ref().or_else(|| self.frame_draws.get(&id)).unwrap_or(&bare);
         // As render.rs's `content` places it.
@@ -777,12 +801,12 @@ impl Comp {
         self.leaving.windows_spent.cost(cost);
         self.leaving.window_stats.last_cost = cost;
         let exit = if self.reduced_motion { Exit::Fade } else { Exit::Standard };
-        Ok(Kept::new(scale, place, middle, picture, exit, now))
+        Ok(Kept::new(scale, place, middle, picture, (exit, from), now))
     }
 
     /// The middle of a window: its frame's, or its content's. In the pixels of a pass at `scale` of
     /// the screen at `o`, `was` its place then and `now` the space's.
-    fn middle_of(&self, w: &Window, now: Point<i32, Logical>, was: Point<i32, Logical>, o: Point<i32, Logical>, scale: f64) -> (f64, f64) {
+    pub(crate) fn middle_of(&self, w: &Window, now: Point<i32, Logical>, was: Point<i32, Logical>, o: Point<i32, Logical>, scale: f64) -> (f64, f64) {
         let body = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(now, crate::shape::geometry(w).size));
         let mid = |at: i32, size: i32, now: i32, was: i32, o: i32| (f64::from(at) + f64::from(size) / 2.0 - f64::from(now) + f64::from(was) - f64::from(o)) * scale;
         (mid(body.loc.x, body.size.w, now.x, was.x, o.x), mid(body.loc.y, body.size.h, now.y, was.y, o.y))
@@ -796,6 +820,12 @@ impl Comp {
         let mut windows = std::mem::take(&mut self.leaving.windows);
         windows.retain(|g| g.kept.scale == self.draw_scale(g.screen));
         self.leaving.windows = windows;
+    }
+
+    /// Whether `screen`'s next frame differs from this one for what is leaving.
+    pub fn leaves_on(&self, screen: ScreenId) -> bool {
+        let has_popup = |w: &Window| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some());
+        self.leaving.runs() && (self.leaving.has_window_on(screen) || self.windows_shown(screen).any(has_popup))
     }
 
     /// The check's: every fade held at `t`, or let run.
@@ -843,7 +873,7 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     if let Some(tex) = R::kept(&kept.picture) {
-        out.push(OutElems::Leaving(LeavingElement::new(r.context_id(), tex.clone(), kept, kept.place(o, scale))));
+        out.push(OutElems::Leaving(LeavingElement::new(r.context_id(), tex.clone(), kept.id.clone(), kept.commit, kept.look.strength, kept.place(o, scale))));
     }
 }
 
@@ -859,7 +889,7 @@ where
     }
 }
 
-/// What leaves, in the scene: its picture, on the pixels it is given.
+/// What leaves, in the scene, or a window that enters: its picture, on the pixels it is given.
 pub struct LeavingElement<T: Texture> {
     inner: TextureRenderElement<T>,
     /// The texture `inner` draws.
@@ -869,8 +899,8 @@ pub struct LeavingElement<T: Texture> {
 }
 
 impl<T: Texture + Clone> LeavingElement<T> {
-    fn new(context: ContextId<T>, tex: T, kept: &Kept, geo: Rect) -> LeavingElement<T> {
-        LeavingElement { inner: faded(kept.id.clone(), context, tex.clone(), kept.look.strength as f32), tex, geo, commit: kept.commit }
+    pub(crate) fn new(context: ContextId<T>, tex: T, id: Id, commit: CommitCounter, strength: f64, geo: Rect) -> LeavingElement<T> {
+        LeavingElement { inner: faded(id, context, tex.clone(), strength as f32), tex, geo, commit }
     }
 }
 
@@ -1002,7 +1032,7 @@ where
 }
 
 /// Nothing: what a picture has where nothing of it is drawn.
-const CLEAR: [f32; 4] = [0.0; 4];
+pub(crate) const CLEAR: [f32; 4] = [0.0; 4];
 
 /// The picture of what goes as the last frame drew it, and its place in the pass's pixels.
 pub fn keep_gles(r: &mut GlesRenderer, last: &Last<'_>, blur: &Cache<GlesTexture>) -> Result<(Picture, Rect), String> {
@@ -1065,15 +1095,15 @@ mod tests {
     #[test]
     fn it_fades_and_ends_in_a_quarter_of_a_second() {
         for (exit, least) in [(Exit::Standard, 0.96), (Exit::Fade, 1.0)] {
-            assert_eq!(exit.look(Duration::ZERO), Look { strength: 1.0, size: 1.0 });
-            let looks: Vec<Look> = (0..=250).map(|ms| exit.look(Duration::from_millis(ms))).collect();
+            assert_eq!(exit.look(AT_REST, Duration::ZERO), Look { strength: 1.0, size: 1.0 });
+            let looks: Vec<Look> = (0..=250).map(|ms| exit.look(AT_REST, Duration::from_millis(ms))).collect();
             assert!(looks.windows(2).all(|w| w[1].strength <= w[0].strength && w[1].size <= w[0].size), "{exit:?} turns back");
             assert!(looks.iter().all(|l| l.size >= least));
             assert!(looks[250].strength < ENDED, "{exit:?} has not ended: {:?}", looks[250]);
         }
         // The renderer's spring of the same numbers: half way in 53 ms, nine tenths in 124.
-        assert!((Exit::Standard.look(Duration::from_millis(53)).strength - 0.5).abs() < 0.01);
-        assert!((Exit::Standard.look(Duration::from_millis(124)).strength - 0.1).abs() < 0.01);
+        assert!((Exit::Standard.look(AT_REST, Duration::from_millis(53)).strength - 0.5).abs() < 0.01);
+        assert!((Exit::Standard.look(AT_REST, Duration::from_millis(124)).strength - 0.1).abs() < 0.01);
     }
 
     #[test]
@@ -1117,7 +1147,24 @@ mod tests {
         }
         assert_eq!((s.room(at(1000), 100, false), s.room(at(1000), 100, true)), (None, Some(75)));
         for exit in [Exit::Standard, Exit::Fade] {
-            assert!(exit.look(KEPT).strength < ENDED);
+            assert!(exit.look(AT_REST, KEPT).strength < ENDED);
+        }
+    }
+
+    #[test]
+    fn one_still_on_its_way_in_goes_from_there() {
+        // As entering.rs has it, `ms` after its first frame.
+        let w = TAU / 0.25;
+        for ms in (0..320).step_by(10) {
+            let t = f64::from(ms) / 1000.0;
+            let from = Start { strength: 1.0 - (1.0 + w * t) * (-w * t).exp(), speed: w * w * t * (-w * t).exp() };
+            let at = |us| Exit::Standard.look(from, Duration::from_micros(us));
+            assert!((at(0).strength - from.strength).abs() < 1e-9 && (at(0).size - (SIZE + (1.0 - SIZE) * from.strength)).abs() < 1e-9);
+            assert!(((at(10).strength - at(0).strength) / 1e-5 - from.speed).abs() < 0.2, "{ms}: at the speed it had");
+            assert!((0..=250).all(|ms| at(ms * 1000).strength <= 1.0));
+            for exit in [Exit::Standard, Exit::Fade] {
+                assert!(exit.look(from, KEPT).strength < ENDED, "{ms}: ended in time");
+            }
         }
     }
 

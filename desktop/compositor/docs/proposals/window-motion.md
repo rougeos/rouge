@@ -1,10 +1,20 @@
 # Windows that enter and leave with an animation
 
-The compositor's half of task T1116. A proposal: nothing here is built.
+The compositor's half of task T1116. It was written before the look was chosen, to say how the
+compositor can draw whatever is chosen, for any app's window, ours or not (the look's research:
+`kit/docs/proposals/window-animations.md`).
 
-The look and its values are the owner's to choose, in the canvas entry "Windows: opening and closing
-(try)" (its research: `kit/docs/proposals/window-animations.md`). This page says how the compositor
-can draw whatever is chosen, for any app's window, ours or not.
+**What was chosen, and what is built.** The owner, 2026-12-27: "Let's go with the standard animation."
+
+- Every window enters with the standard entrance (D229): from 96% of its size and transparent, about its
+  middle, in 0.25 s. It leaves the same way back, in 0.2 s.
+- Built: steps 1 and 2 of section 11 (`src/leaving.rs`, `src/entering.rs`; the README says how they work).
+- Not needed for this look: the tilt (section 8) and the way out of the dock's icon (section 6). Both
+  stay here for whoever needs them; minimizing has a round of its own (T1941).
+- Not built: an app that dies, with a graphics card (step 5). Its window goes at once.
+- Different from what is written below: with reduced motion a window fades in, in 0.15 s, as in the page
+  the owner chose from.
+- A cost the choice accepts: a window is 7% there in its first frame (section 4).
 
 Claims are marked **(M)** measured as section 10 says, **(R)** read in our source or in Smithay's at
 our pin, **(E)** an estimate or a judgement, not tried.
