@@ -26371,7 +26371,11 @@ def lock_sleep(renderer, target, work):
         told_to(ctl, {"cmd": "test_motion", "x": 300, "y": 300})
         ok = bool(wait_for(lambda: passes() > n, 2))
         say(still == 0 and ok and is_cover(), f"an input alone, after a sleep that was called off, has it drawn again: {still} passes before it, {passes() - n} after")
+        time.sleep(0.3)
+        n = passes()
         awake()
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(ok, f"and the word that the machine is awake draws again all the same: {passes() - n} passes")
 
         # A client that stands still.
         reach("open")

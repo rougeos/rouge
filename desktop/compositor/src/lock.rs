@@ -711,13 +711,17 @@ impl Comp {
             self.handle.remove(t);
         }
         self.lock.held = None;
-        self.sleep_draws();
+        // Also where the person's input ended the quiet before: what was drawn
+        // then may be gone from the card after the sleep.
+        self.lock.is_sleeping = false;
+        self.backend.redraw_all();
+        self.schedule_redraw();
         self.away_woke();
     }
 
-    /// Drawing again, if a sleep was coming: at the word that the machine is
-    /// awake, or at the first thing the person does, whichever comes first. So a
-    /// sleep that was called off leaves no still picture.
+    /// Drawing again, if a sleep was coming, at the first thing the person does:
+    /// it may come before the word that the machine is awake (`sleep_over`). So
+    /// a sleep that was called off leaves no still picture.
     pub fn sleep_draws(&mut self) {
         if std::mem::take(&mut self.lock.is_sleeping) {
             self.backend.redraw_all();
