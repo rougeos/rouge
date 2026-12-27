@@ -10,7 +10,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
 | Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | [First setup](#first-setup) hands off to personal choices at first sign-in (D528). |
 | Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
-| Cosmos | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Browser built on the framework’s web view for this OS, macOS and Windows (D69, D544). |
+| [Cosmos](#cosmos) | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Browser built on the framework’s web view for this OS, macOS and Windows (D69, D544). |
 | Apple ecosystem support | A separate download alongside Cosmos (D544). | Product name and supported platforms remain open. |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
 | Messages | "With an adapter model so that we can have multiple backends (WhatsApp, iMessage, etc)." | One-time codes from the messaging app are offered for autofill (D148). |
@@ -40,6 +40,18 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## Cosmos
+
+**First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
+
+**In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
+
+**Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) compares three ways for Favorites and tabs to work together (T2059, T2064). In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
+
+**Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
+
+**Video in Cosmos ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Cosmos should use hardware decoding on supported devices. Check the decoder used during playback of a known clip in the signed browser with default settings. Record the codec, engine build and hardware. The window prototype uses sample pages and cannot verify playback.
+
 ## Standalone apps
 
 [Publish Cosmos and Apple ecosystem support separately](../decisions/D544-standalone-apps.md). Each will have its own [download page](39-website.md#6-standalone-app-sub-sites-decided-2026-12-26) in the same family as the main site (T1663). Kit is researching the shared web view (T1656). Separate engine updates on Linux remain a proposal (T1662).
@@ -55,6 +67,8 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 ## Video player
 
 **Decided (D92, T504).** Start with local files. Opening, playing and seeking a local video should work without a server or account.
+
+**Hardware decoding ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Apps allowed to use the graphics card may also use the video decoder. The goal is hardware playback by default wherever the computer supports the format. Verify the active decoder in the installed player while checking sound, pause and seeking. Record any software fallback separately. OS is checking support across devices and runtimes in T2071.
 
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
@@ -131,9 +145,13 @@ T1723 repeated the comparison on arm64 Linux with the SDK’s minimal AppStream 
 
 Across three sets of four timed reads after warm-up, batching reduced the reader’s median peak memory from 431–433 MiB to 24–25 MiB. Reading took 31–60% longer. These figures exclude Software and SQLite. The trial used the library in a Linux build environment. Access from the installed app still needs checking.
 
-**Open in Q527 (T1003).** Flatpak already fetches the catalogs. Its search can combine sources and omits full descriptions and artwork. The proposal is a small native helper shipped with Software that uses AppStream in batches. The alternatives are maintaining our own parser or relying on Flatpak’s search with fewer details. T1000 compared two builds of the same prototype. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+**[Maintain a streaming catalog reader](../decisions/D557-software-streaming-reader.md) (T1003).** Flatpak fetches the catalogs. Software interprets the listings and controls search. Use the source and catalog marks from the inventory. A refresh attempt alone says nothing about whether the contents changed. For an enabled, verified source with a complete index, skip the XML while both marks, default branch, architecture, language and reader format still match. Changing a search term never starts an import.
 
-If we ship a worker with Software, it must exit with the app. A separate native helper would need packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Software app on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits.
+When one source publishes a new catalog, share one background read across windows. Flatpak exposes a local snapshot for that source and architecture. It does not enumerate changed listings. Recheck the source and catalog marks before publishing. A canceled or incomplete read must never look like a deletion. The choice of how to write a new snapshot remains open.
+
+T2066 tried storing the full revision key once per source, processor and language. An unchanged key needed no listing scan or write. For one edit, one removal and an insertion at the same position among 3,430 prepared builds, comparing and updating took 2.5–2.8 ms and wrote 49 KB to the SQLite journal. Replacing the catalog took 9.5–11.5 ms and wrote 2.25 MB. Moving the insertion 3,000 positions away pushed the first method to 8.9–10.8 ms and 1.43 MB. These are warm medians from two runs on generated data. They exclude parsing, preparing the listings and checkpointing. The trial still held all incoming rows in memory.
+
+**Delivery trial.** Start with a native reader bundled with Software. The base toolchain can build it offline. The WebAssembly alternative needs a Rust target and LLVM backend missing from that toolchain. Kit T2067 and OS T2068 cover packaging and pinned inputs. Test the signed app on both Linux architectures in T2069, including licenses, a memory limit, an open catalog file and shutdown with the app. If the native package cannot ship, bring that choice back to the owner before changing the design.
 
 T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Software window.
 

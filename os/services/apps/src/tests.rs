@@ -1868,6 +1868,29 @@ fn a_round_is_made_once_a_day_also_on_a_full_disk() {
     has_asked(&tasks, &["pull org.example.A", "clean false"].repeat(3));
 }
 
+/// The network service's file (os/services/network/examples.jsonl). None: there
+/// is none.
+#[test]
+fn no_round_over_a_connection_that_costs() {
+    let state = |version: u8, metered: &str| Some(format!(r#"{{"version":{version},"kept":true,"saved":41,"internet":"unknown",{metered}"cable":"unplugged"}}"#));
+    let costs = r#""metered":true,"#;
+    let mut p = played(fresh("state"));
+    let file = fresh("network").join("state.json");
+    Arc::get_mut(&mut p.jobs).unwrap().network = file.clone();
+    p.jobs.begin().unwrap();
+    let states = [(state(1, costs), false), (state(1, r#""metered":false,"#), true), (state(1, ""), true), (state(2, costs), true), (Some("{".into()), true), (None, true)];
+    for (day, (state, goes)) in (1..).zip(states) {
+        match &state {
+            Some(state) => std::fs::write(&file, state).unwrap(),
+            None => std::fs::remove_file(&file).unwrap(),
+        }
+        if goes {
+            p.say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+        }
+        assert_eq!(p.jobs.make_round(day * 24 * 3600), goes, "{state:?}");
+    }
+}
+
 #[test]
 fn a_cut_job_is_said_and_its_second_half_goes_on() {
     let state = fresh("state");

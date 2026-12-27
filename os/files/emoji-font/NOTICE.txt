@@ -1,0 +1,7 @@
+/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf is a modified version of Noto-3D-128.ttf,
+Copyright 2022 Google Inc., from https://github.com/googlefonts/noto-emoji at the tag
+v2026-09-24-unicode18_0. It is under the SIL Open Font License, Version 1.1 (OFL.txt).
+
+Its pictures are the published ones. Two of the four sizes are left out, and the numbers that say
+how large the pictures are drawn, where they sit and how high a line is are changed. Noto is a
+trademark of Google Inc., who did not make this version.

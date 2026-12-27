@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T10:16Z
+updated: 2026-12-27T12:36Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -116,3 +116,6 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 - 2026-12-27T09:35Z Left for the next build: the table of times in the compositor's check has popup_exit at 21 and 22 s, and it takes 47 to 52 s now. Not shown: that the half of the lock and desktop checks that asks for a next menu's grab goes red with a fault.
 - 2026-12-27T09:52Z Taken out of the fortieth joint branch again. Its framework run was red in two parts that had not been run on the branch: in a menu with a surface of its own, what is typed in the tenth of a second after a choice is lost, and a menu opened right after another's choice may not get the keyboard. The author looks for the cause; the blink lands with that repaired.
 - 2026-12-27T10:16Z The way for the lost keys agreed: the renderer lets go of a finished menu's hold on the keyboard at once, in both places that remember it, and the menu's last picture stays. To be shown: a menu opened during the blink keeps the keyboard, and a key is not lost for longer than on main. The key sent at the very moment of the choice, lost on main too, stays T2001.
+- 2026-12-27T10:57Z The renderer's change is green on a clean build (280 PASS, 0 FAIL, then 77 twice more), and two of its three faults turn the checks red. The third, a menu opened during the blink that gets no hold on the keyboard, passed unseen: the check now asks for that and runs again. The red line of the bar's menu read by a screen reader, seen once in the fortieth's first run, is still to be explained.
+- 2026-12-27T12:29Z Hand-in run started: kit/t1592-menu-blink with main merged, the renderer pinned to the work branch popup-release-grab (c31c8b74), both processor types.
+- 2026-12-27T12:36Z Read whole at b734e598d and joined into the forty-first version, with the renderer's one new patch (PopupHost::release_grab). The joined tree's whole runs are going: framework 52109414893, desktop 52109299390, both processor types and macOS.

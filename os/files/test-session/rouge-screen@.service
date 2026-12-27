@@ -1,4 +1,5 @@
-# TEST IMAGE ONLY (task T1306): the session of %i has left the screen.
+# TEST IMAGE ONLY (task T1306): the screen for %i, who is being signed out or
+# has just been shown.
 [Unit]
 Description=Show the sign-in screen after the session of %i
 After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service

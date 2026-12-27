@@ -102,7 +102,7 @@ fn logind() -> Option<&'static Logind> {
     L.get_or_init(|| {
         let l = load_logind();
         if l.is_none() {
-            eprintln!("libsystemd's session calls cannot be loaded: every caller that must lead a session is refused");
+            log!("libsystemd's session calls cannot be loaded: every caller that must lead a session is refused");
         }
         l
     })

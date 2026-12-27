@@ -369,7 +369,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
 | Alert, confirm, prompt, "leave this page?" | no | E, F | drawn by the element, or `state.question`; names the site; never holds the person; can be silenced after the second | 1 |
 | Choose a file, a folder | no | F | the system's file dialog (D239); nothing to write | 1 (one file), 2 |
 | Download | no | E, A | `onDownload`; no handler refuses it, and the page's person is told | 2 (refuse with a notice in 1) |
-| Camera, microphone, place, notifications, clipboard reading, screen | refused | E, F, A | a question; refused unless the app holds that permission itself | 2 (refused in 1) |
+| Camera, microphone, place, notifications, clipboard reading, screen | refused | E, F, A | a question that names the site, for our browser from its first release (D255); in any other app refused, until that is designed | 2 (refused in 1) |
 | Certificate failure | load error | E, F | `state.error`; only the browser may offer to go on | 1 (the error) |
 | Name and password of a server or proxy; client certificate | no | E, F | drawn by the element, or a question | 2 |
 | Context menu | no | E lists, F draws | our menu; an app may add its commands | 1 (copy, paste, back), 2 |
@@ -543,6 +543,8 @@ Nothing of ours is released with a web view before accessibility is in.
 **Two things the browser and the Store need that are not the component's:** the running engine's version and "a newer one waits for a restart" (noted in T503), and a picture of a page as an image, for tab previews and the restore picture. The proof keeps the last frame but cannot copy it out **[code, T1660]**.
 
 ## For the owner
+
+**Answered on 2026-12-27 ([D255](../../../decisions/D255-web-pages-inside-apps.md)):** yes to 1, 2 and 4. On 3, our browser has all of it from its first release; for other apps it is designed later.
 
 1. **Sign-in with outside providers goes to the person's browser, not a view inside the app.** Recommended: yes. It is the standard and Google requires it. Cost: the person leaves the app for a moment, a browser must be installed (another one until ours ships), and we build the way back.
 2. **May every app open a web link in the person's browser, only on a press by them?** Recommended: yes, as apps may open a page of Settings (D234). Cost: an app can put data into the address it opens, and the person sees it only as the page loads.

@@ -4,6 +4,8 @@
 
 JavaScript and TSX are available for quick iteration. Apps written in other languages need typed schema and migration tooling comparable to Drizzle (T392). A future Rust version of Files or the store could help keep Node inside Flatpak. The language, timing and packaging of each app are separate choices ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 
+**Decided by the owner, 2026-12-27 (T1868).** The desktop's own parts read one database in the same way, with the compositor outside it ([D258](../decisions/D258-the-desktop-draws-from-one-database.md), T1864). An app's database is its own: no other app and no service opens it, and a new version may change it in a way the version before cannot read ([D259](../decisions/D259-an-apps-database-is-its-own.md)). Whether a copy from before such a change is kept is open.
+
 ## What one click must do
 
 **Decided by the owner, 2026-12-21 ([D70](../decisions/D070-consistency-before-responsiveness.md), T396).** A successful local database write is visible synchronously in the **next render**. A click that commits several changes should update the whole screen in one cycle. A second frame that repairs a stale label or count is too late.
@@ -35,6 +37,8 @@ For a file browser, the filesystem still owns file contents and directory entrie
 A request is different from a directory listing. The listing can be rebuilt from disk. An interrupted request records what the person wanted to do and where to look. If the destination appeared just before the engine stopped, the record can lag behind the filesystem. Report the uncertainty on reopening. Do not infer failure from a missing result.
 
 ## Reopening with work intact
+
+[Reserve space for window state](../decisions/D554-window-state-reserve.md) (T1207). Set aside about 1 MB per app for window placement, open folders and panel sizes, outside history and backups. Keep durable work such as drafts and pending transfers in backed-up data.
 
 **Decided by the owner, 2026-12-21 ([D501](../decisions/D501-restoring-work-in-apps.md), T412).** Reopening should restore almost exactly what the person was doing. Drive meaningful working state from the database wherever possible. Derive a screen from the saved facts that explain why the user is there. Leave momentary interactions in memory.
 
