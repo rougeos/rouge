@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T13:56Z
+updated: 2026-12-27T14:37Z
 blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
 parent: T1003
 ---
@@ -26,3 +26,5 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-27T13:19Z blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
 - 2026-12-27T13:22Z The generated catalog in T2070 lets package work proceed independently. The installed import still needs T516 stage C, which waits for T527.
 - 2026-12-27T13:56Z Kit accepted the T2067 package interface at 10e282c51 for joint build 42. Pass the cancellation signal to the helper explicitly. Verify the child has ended after cancellation and a worker exit. A worker ending does not guarantee that by itself.
+- 2026-12-27T14:37Z OS reports that 9bfb635d2 read a catalog and rejected a truncated one inside a test sandbox on both targets. The reader was 476 KB on x86_64 and 464 KB on arm64.
+  - After Kit 42, use the helper and license files from delivery/app-store-catalog-reader.bst. Discovery in the signed Software package and access to the service remain open.
