@@ -284,7 +284,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The bar item's title width; the item appearing and leaving | `nowPlayingIndicator.tsx`, `nowPlayingTitle.tsx` | 0.3 s, no bounce (was `spring-settle`); the core's default entrance and exit, with blur | on the set: Resize; Appear |
 | The album art's flip | `nowPlayingArtwork.tsx` | 2 × 160 ms, each a 0.15 s ease-in-out run as a spring | State |
 | The level bars | `nowPlayingLevel.tsx` | a spring of one sample's time, following data | none: driven by data |
-| The lock screen leaving at sign-in; the desktop behind it | `lockScreen.tsx`, `lockScreen.canvas.tsx` | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | listed by the coordinator as settled; not changed here |
+| The lock screen leaving at sign-in; the desktop behind it | `packages/lock-look` (`leavingScreen.tsx`, `desktopTransition.tsx`) | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | listed by the coordinator as settled; not changed here |
 | Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | listed by the coordinator as settled; not changed here |
 | The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
 | Our compositor's windows | `desktop/compositor` | the standard Appear, from 96% and transparent; reduced motion a fade in 0.15 s | settled (D254, T1116) |
