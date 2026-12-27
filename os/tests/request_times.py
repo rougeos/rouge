@@ -71,9 +71,9 @@ LIMITS = {
     # A person's own program asks for what an update does (T1813).
     ("change", ""): (3, "0.3 s"),
     # And for what a password change does.
-    ("set-password", ""): (8, "not measured on a runner yet"),
+    ("set-password", ""): (8, "5.3 s"),
     # A sign-out and a wipe in one.
-    ("remove-own", ""): (8, "not measured on a runner yet"),
+    ("remove-own", ""): (3, "0.24 s"),
     ("wipe", ""): (3, "0.2 s"),
     ("room", ""): (10, "it moves space out of the open folders"),
     ("admin", ""): (2, "0.03 s"),

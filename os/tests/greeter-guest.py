@@ -481,18 +481,17 @@ def helper():
     sh(f"rouge-accounts signout {USER}")
     check("and its sign-out brings the greeter back", wait(greeter_front, 20), state())
 
-    # A person removes their own account from their session (T1813).
-    with open(f"{RUN}/ended", "w"):
-        pass
+    # A person removes their own account from their session (T1813). What USER's
+    # session noted is USER's, and OTHER's could not write there.
+    sh(f"rm -f {RUN}/permit {RUN}/ended")
     signed = sh(f"rouge-accounts signin {OTHER}", env={"PASSWORD": PASSWORD})[0] == 0 and sh(f"rouge-session start {OTHER}")[0] == 0
     sh(f"systemctl start user@{other}.service")
     here = wait(lambda: front() == "tty8", 10)
     said = out(f"systemd-run -M {OTHER}@ --user --wait -q -P /usr/bin/python3 -I {me} remove 2>&1")
-    check("a person who removes their account is told as it begins", signed and here and '{"parameters":{}}' in said, said)
+    check("a person who removes their account is told as it begins", signed and here and '{"parameters":{}}' in said, f"{signed} {here} {said}")
     gone = wait(lambda: greeter_front() and sh(f"getent passwd {OTHER}")[0] != 0, 20)
     left = out("ls /home /run/rouge-session /var/lib/rouge/homes; rouge-accounts list")
-    with open(f"{RUN}/ended") as f:
-        ended = f.read().split()
+    ended = out(f"cat {RUN}/ended").split()
     check("the greeter is in front before their session is told to end, and nothing of the account is left",
           gone and ended[:1] == ["tty1"] and OTHER not in left, f"{ended} {left} {state()}")
     for unit in ("rouge-greeter.service", "rouge-session@.service"):
