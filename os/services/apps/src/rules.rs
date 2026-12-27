@@ -54,7 +54,7 @@ pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>) -> Or<Permissions> {
         Ok(Ok(permissions)) => return Ok(permissions),
         Ok(Err(word)) => word,
         Err(e) => {
-            eprintln!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
+            rouge_peer::log!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
             String::new()
         }
     };
@@ -109,7 +109,7 @@ pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(
     }
     let every = std::fs::read(every).map_err(|e| format!("{}: {e}", every.display()));
     let said = no_override_is_closed(overrides, &id).and(every).map_err(|e| {
-        eprintln!("rouge-apps: this computer's rules for apps cannot be read: {e}");
+        rouge_peer::log!("rouge-apps: this computer's rules for apps cannot be read: {e}");
         "rules-not-readable"
     });
     let said = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked)));

@@ -30,8 +30,8 @@
     "i0qMbrOo": {
       "source": "Home",
       "where": [
-        "src/files.tsx:70",
-        "src/files.tsx:76"
+        "src/files.tsx:71",
+        "src/files.tsx:77"
       ],
       "state": "draft",
       "translation": "Persönlicher Ordner"
@@ -39,7 +39,7 @@
     "X9kySAGk": {
       "source": "Favorites",
       "where": [
-        "src/files.tsx:75"
+        "src/files.tsx:76"
       ],
       "state": "draft",
       "translation": "Favoriten"
@@ -47,7 +47,7 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/files.tsx:87"
+        "src/files.tsx:88"
       ],
       "state": "draft",
       "translation": "Wird geöffnet …"
@@ -55,10 +55,42 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/files.tsx:88"
+        "src/files.tsx:89"
       ],
       "state": "draft",
       "translation": "Nicht verfügbar"
+    },
+    "lX1IJYBd": {
+      "source": "Sorting by size…",
+      "where": [
+        "src/files.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Nach Größe sortieren …"
+    },
+    "q72xV-AB": {
+      "source": "Sorting by date…",
+      "where": [
+        "src/files.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "Nach Datum sortieren …"
+    },
+    "YMwvW5zo": {
+      "source": "Sort stopped. Showing name order.",
+      "where": [
+        "src/files.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Sortierung gestoppt. Nach Namen sortiert."
+    },
+    "wbQ98Lys": {
+      "source": "Some details unavailable",
+      "where": [
+        "src/files.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Einige Angaben fehlen"
     },
     "HjG62joB": {
       "source": {
@@ -69,7 +101,7 @@
         "other": "{$selectedCount} items selected"
       },
       "where": [
-        "src/files.tsx:89"
+        "src/files.tsx:94"
       ],
       "state": "draft",
       "translation": {
@@ -89,7 +121,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/files.tsx:90"
+        "src/files.tsx:95"
       ],
       "state": "draft",
       "translation": {
@@ -103,7 +135,7 @@
     "xVhL_N_u": {
       "source": "Places",
       "where": [
-        "src/files.tsx:120"
+        "src/files.tsx:125"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -111,7 +143,7 @@
     "4zLtBzbQ": {
       "source": "Opening folder…",
       "where": [
-        "src/files.tsx:139"
+        "src/files.tsx:145"
       ],
       "state": "draft",
       "translation": "Ordner wird geöffnet …"
@@ -119,7 +151,7 @@
     "LmsvZL-n": {
       "source": "Can’t open this folder",
       "where": [
-        "src/files.tsx:139"
+        "src/files.tsx:145"
       ],
       "state": "draft",
       "translation": "Dieser Ordner kann nicht geöffnet werden"
@@ -127,7 +159,7 @@
     "4TVVsSme": {
       "source": "No matches",
       "where": [
-        "src/files.tsx:140"
+        "src/files.tsx:146"
       ],
       "state": "draft",
       "translation": "Keine Treffer"
@@ -135,7 +167,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/files.tsx:140"
+        "src/files.tsx:146"
       ],
       "state": "draft",
       "translation": "Dieser Ordner ist leer"
@@ -143,15 +175,58 @@
     "6YtxFjtz": {
       "source": "Name",
       "where": [
-        "src/filesTable.tsx:22"
+        "src/filesTable.tsx:33"
       ],
       "state": "draft",
       "translation": "Name"
     },
+    "tgWuMBYi": {
+      "source": "Modified",
+      "where": [
+        "src/filesTable.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "Geändert"
+    },
+    "YIDRsnGW": {
+      "source": "…",
+      "where": [
+        "src/filesTable.tsx:57",
+        "src/filesTable.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "…"
+    },
+    "Ef7StMIK": {
+      "source": "Unknown",
+      "where": [
+        "src/filesTable.tsx:58",
+        "src/filesTable.tsx:60",
+        "src/filesTable.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Unbekannt"
+    },
+    "Cj2Gtdnw": {
+      "source": "Size",
+      "where": [
+        "src/filesTable.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "Größe"
+    },
+    "h47p9LbO": {
+      "source": "—",
+      "where": [
+        "src/filesTable.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "—"
+    },
     "KSCnVQSs": {
       "source": "Kind",
       "where": [
-        "src/filesTable.tsx:43"
+        "src/filesTable.tsx:77"
       ],
       "state": "draft",
       "translation": "Art"
@@ -159,7 +234,7 @@
     "kNqMMdfv": {
       "source": "Folder",
       "where": [
-        "src/filesTable.tsx:46"
+        "src/filesTable.tsx:80"
       ],
       "state": "draft",
       "translation": "Ordner"
@@ -167,17 +242,113 @@
     "KLXi-rZH": {
       "source": "Symbolic link",
       "where": [
-        "src/filesTable.tsx:47"
+        "src/filesTable.tsx:81"
       ],
       "state": "draft",
       "translation": "Symbolischer Link"
+    },
+    "CcK-Ft_X": {
+      "source": "PDF",
+      "where": [
+        "src/filesTable.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "PDF"
+    },
+    "jumlv71V": {
+      "source": "JPEG",
+      "where": [
+        "src/filesTable.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "JPEG"
+    },
+    "QYvhhqD7": {
+      "source": "ZIP",
+      "where": [
+        "src/filesTable.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "ZIP"
+    },
+    "u6Hp4NSJ": {
+      "source": "Markdown",
+      "where": [
+        "src/filesTable.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Markdown"
+    },
+    "xeiujyTX": {
+      "source": "Text",
+      "where": [
+        "src/filesTable.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Text"
+    },
+    "fUbSaQKD": {
+      "source": "GPX",
+      "where": [
+        "src/filesTable.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "GPX"
+    },
+    "6N5Lt-yR": {
+      "source": "CSV",
+      "where": [
+        "src/filesTable.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "CSV"
+    },
+    "xuQc2MMB": {
+      "source": "PNG",
+      "where": [
+        "src/filesTable.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "PNG"
+    },
+    "p8IXMDOL": {
+      "source": "AVIF",
+      "where": [
+        "src/filesTable.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "AVIF"
+    },
+    "JpWn8Ifs": {
+      "source": "SVG",
+      "where": [
+        "src/filesTable.tsx:94"
+      ],
+      "state": "draft",
+      "translation": "SVG"
+    },
+    "MK0iF4-g": {
+      "source": "WebP",
+      "where": [
+        "src/filesTable.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "WebP"
+    },
+    "wRkP2dgp": {
+      "source": "GIF",
+      "where": [
+        "src/filesTable.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "GIF"
     },
     "pfV8qlzg": {
       "source": "File",
       "context": "file kind",
       "note": "Regular file in the Kind column.",
       "where": [
-        "src/filesTable.tsx:48"
+        "src/filesTable.tsx:97"
       ],
       "state": "draft",
       "translation": "Datei"
@@ -185,7 +356,7 @@
     "_IX_7x3-": {
       "source": "Other",
       "where": [
-        "src/filesTable.tsx:49"
+        "src/filesTable.tsx:99"
       ],
       "state": "draft",
       "translation": "Andere"

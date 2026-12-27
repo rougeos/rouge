@@ -829,6 +829,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
+                "shortcut_key": format!("{:?}", state.shortcut_key).to_lowercase(),
                 // The core's speed asked for the thread that draws (speed.rs).
                 "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
                 "grabs": {

@@ -704,7 +704,7 @@ pub fn confirm(ctx: &Ctx, rec: &Record, before: impl FnOnce() -> Res<()>) -> Res
     if let Err(e) = ready() {
         // No account, whether or not its folder can be removed now.
         if let Err(u) = undo(ctx, rec) {
-            eprintln!("{user}: undoing the first account: {u}");
+            rouge_peer::log!("{user}: undoing the first account: {u}");
         }
         return Err(NotDone::Undone(e));
     }
@@ -810,7 +810,7 @@ pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
                                 and names that account, which is not revoked); nothing was wiped: put it back at \
                                 {other}.home, or remove it by hand"));
         }
-        eprintln!("{user:?}: the image at this name is {other:?}'s, whose identity is revoked: removed with this account");
+        rouge_peer::log!("{user:?}: the image at this name is {other:?}'s, whose identity is revoked: removed with this account");
     }
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
@@ -823,7 +823,7 @@ pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
             HeaderCopy::Ours(h) => (h.uuid, h.vk_check),
             HeaderCopy::Another(_, h) => (h.uuid, h.vk_check),
             _ => {
-                eprintln!("{user:?}: the record cannot be read ({e}) and the image at its name has no header copy this \
+                rouge_peer::log!("{user:?}: the record cannot be read ({e}) and the image at its name has no header copy this \
                            machine signed (none, or one that does not verify): the image cannot be revoked");
                 (String::new(), String::new())
             }
@@ -2706,10 +2706,10 @@ pub mod tests {
 
     /// Fails with the first violations of each kind, if any.
     fn report(what: &str, n: usize, bad: &[String]) {
-        eprintln!("{what}: {n} states, {} violations; {} runs with an image open failing", bad.len(),
+        rouge_peer::log!("{what}: {n} states, {} violations; {} runs with an image open failing", bad.len(),
                   FAILED_OPENS.with(|c| c.replace(0)));
         for m in bad.iter().filter(|m| m.contains("neither") && m.starts_with("after")).take(2) {
-            eprintln!("LOCKOUT AFTER RECOVERY: {m}");
+            rouge_peer::log!("LOCKOUT AFTER RECOVERY: {m}");
         }
         let first_after = bad.iter().find(|m| m.starts_with("after recovery"));
         let first_instant = bad.iter().find(|m| m.starts_with("at an instant"));
@@ -3367,7 +3367,7 @@ pub mod tests {
                 }
             };
             let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
-            eprintln!("repair: {} recoveries ended repaired", repaired.get());
+            rouge_peer::log!("repair: {} recoveries ended repaired", repaired.get());
             assert!(repaired.get() > 0, "no path ends repaired");
             report(&format!("repair (old slot {})", if wiped { "wiped" } else { "gone" }), n, &bad);
         }

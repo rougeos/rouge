@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F26, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F28, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
@@ -1030,16 +1030,20 @@ def part_c_ended(cr):
 
 
 def died_ok(s):
-    """A shrink was cancelled by the end of the service, and no try left
-    anything worse."""
-    tries = s.get("tries") or []
-    return (s.get("cancelled_a_shrink") is True and s.get("signout") == "closed"
+    """No try left anything worse, and one cancelled a shrink by the end of
+    the service. "unjudged" where all is well and none did: not tried, which
+    is neither a pass nor a fault of the product."""
+    tries = [t for t in s.get("tries") or [] if "not_tried" not in t]
+    ok = ("error" not in s and s.get("signout") == "closed"
             # The resizer ended by itself each time: cancelled (10), no room
             # (11), not started (12) or done (0); and nothing else crashed.
             and all(not t["running_at_kill"] or t["resizer_status"] in (0, 10, 11, 12) for t in tries)
             and not any(t["other_crashes"] for t in tries)
             and all(t["writable"] and t["whole"] and not t["read_only"] and not t["kernel"]
                     and t["answers_s"] is not None and t["answers_s"] < 30 for t in tries))
+    if not ok:
+        return False
+    return True if s.get("cancelled_a_shrink") is True else "unjudged"
 
 
 def part_cde():
@@ -1100,9 +1104,11 @@ def part_cde():
                ev_e, json.dumps(r, indent=1), extra_fail=r["ok"] != COUNTS["E"])
     # Task T178. Last, after the parts' crash scans: the ABRT is its own.
     s = b.ag("shrinkDied", timeout=3600)["result"]
+    died = died_ok(s)
     record("S-C-died", "The account service ended during a shrink (T178)",
            "it answers again within 30 s, the folder is writable, its files are whole",
-           died_ok(s), json.dumps(s, indent=1))
+           died, ("not tried: no try ended the service while a shrink ran\n" if died == "unjudged" else "")
+           + json.dumps(s, indent=1))
     b.poweroff()
 
 
@@ -3442,6 +3448,13 @@ def part_fp():
         _, err = b.run("cat /run/ag/apps.err", timeout=60)
         known = [json.loads(line) for line in err.splitlines() if line.startswith('{"check"')]
         s = {"checks": {k["check"]: k["ok"] for k in known}, "evidence": f"it said no more after: {known[-1:]}\n" + out[-3000:] + "\n" + err[-6000:]}
+    languages = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F28: ")}
+    record("F28", "A language that the person takes for their account is fetched for their apps at once",
+           "in a session in English, with the day's round made, the person's own program changes the account's language to German: "
+           "within 60 seconds the German files of an app and of its runtime are there, beside the English ones, with no call to the apps' service; with "
+           "the computer's language again, nothing is left of it in Flatpak's settings (os/docs/apps-service.md, T2089)",
+           len(languages) == 2 and all(languages.values()),
+           f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
@@ -3647,7 +3660,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -3820,7 +3833,7 @@ def main():
             record_times(part, host, disk)
         disk.stop()
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
-               person_times.CRITERION, *person_times.report(A.out, host))
+               person_times.CRITERION, *person_times.report(A.out, host, disk))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

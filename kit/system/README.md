@@ -56,6 +56,13 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ## The families
 
+### `keyboard`
+
+One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/keyboard.json`,
+`{"shortcutKey": "command"}` or `"control"`. Not set is Command. The portal service tells apps and the
+compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
+in `appearance` below.
+
 ### `appearance`
 
 One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,

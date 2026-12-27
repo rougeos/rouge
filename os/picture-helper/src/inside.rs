@@ -67,7 +67,7 @@ impl Job {
     pub fn begin(allow: Allow) -> Job {
         let args: Vec<String> = std::env::args().collect();
         let Some(job) = Job::read(&args) else {
-            eprintln!("this program is started by picture-helper only");
+            log!("this program is started by picture-helper only");
             std::process::exit(2);
         };
         let walls = || {
@@ -85,7 +85,7 @@ impl Job {
         };
         if let Err(e) = walls() {
             // With nothing on the pipe: the helper takes that as "not confined".
-            eprintln!("the decoder's own walls: {e}");
+            log!("the decoder's own walls: {e}");
             std::process::exit(1);
         }
         send(&[Record::CONFINED]);
@@ -96,7 +96,7 @@ impl Job {
     /// large or only its facts are wanted. `w` and `h` are upright.
     pub fn plan(&self, w: f64, h: f64, pages: u32) -> Plan {
         if self.page > pages {
-            eprintln!("page {} of {pages}", self.page);
+            log!("page {} of {pages}", self.page);
             end(Record { pages, ..Record::error(Status::NoSuchPage) });
         }
         if !(w >= 1.0 && h >= 1.0 && w <= 1e9 && h <= 1e9) {
@@ -117,7 +117,7 @@ pub fn done(plan: Plan, original: (f64, f64), pages: u32) -> ! {
 }
 
 pub fn fail(status: Status, why: &str) -> ! {
-    eprintln!("{why}");
+    log!("{why}");
     end(Record::error(status))
 }
 

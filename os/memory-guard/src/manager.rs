@@ -53,7 +53,7 @@ impl Teller {
     pub fn start() -> Teller {
         let bus = Bus::load();
         if bus.is_none() {
-            eprintln!("libsystemd cannot be loaded: people's service managers are not told");
+            rouge_peer::log!("libsystemd cannot be loaded: people's service managers are not told");
         }
         Teller::with(move |uid, batch, replaced| bus.as_ref().map_or(Ok(()), |b| b.tell(uid, batch, replaced)))
     }
@@ -79,7 +79,7 @@ impl Teller {
             let batch: Vec<(String, Verb)> = batch.into_iter().map(|(_, unit, verb)| (unit, verb)).collect();
             let replaced = |unit: &str| self.shared.lock().pending.get(&uid).is_some_and(|p| p.contains_key(unit));
             if let Err(e) = (self.deliver)(uid, &batch, &replaced) {
-                eprintln!("uid {uid}: the service manager was not told: {e}");
+                rouge_peer::log!("uid {uid}: the service manager was not told: {e}");
             }
         }
     }
@@ -113,7 +113,7 @@ impl Manager for Teller {
         let this = self.clone();
         // It takes the lock first thing, so it starts when this returns.
         if let Err(e) = std::thread::Builder::new().name("managers".into()).stack_size(256 * 1024).spawn(move || this.run(uid)) {
-            eprintln!("uid {uid}: no thread to tell the service manager with: {e}");
+            rouge_peer::log!("uid {uid}: no thread to tell the service manager with: {e}");
             w.busy.remove(&uid);
         }
     }

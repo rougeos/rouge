@@ -127,7 +127,7 @@ fn notes(state: &Path) -> BTreeMap<String, Note> {
     let read = state::load(state, NOTES, NOTES_MAX).map_err(|e| e.to_string());
     let notes = read.and_then(|bytes| bytes.map_or(Ok(BTreeMap::new()), |b| serde_json::from_slice(&b).map_err(|e| e.to_string())));
     notes.unwrap_or_else(|e| {
-        eprintln!("rouge-apps: which source supplied each catalogue cannot be read: {e}");
+        rouge_peer::log!("rouge-apps: which source supplied each catalogue cannot be read: {e}");
         BTreeMap::new()
     })
 }
@@ -145,7 +145,7 @@ pub fn fetched(account: &Path, state: &Path, known: &Source, before: Or<String>)
     all.insert(known.name.clone(), Note { source, catalogue: there.mark });
     let saved = serde_json::to_vec(&all).map_err(|e| e.to_string()).and_then(|b| state::save(state, NOTES, &b, NOTES_MAX).map_err(|e| e.to_string()));
     if let Err(e) = saved {
-        eprintln!("rouge-apps: which source supplied the catalogue of {} is not noted: {e}", known.name);
+        rouge_peer::log!("rouge-apps: which source supplied the catalogue of {} is not noted: {e}", known.name);
     }
 }
 

@@ -148,7 +148,7 @@ fn undo_left(w: &mut dyn World) -> Vec<Try> {
         if w.signins(&t.user) != t.signins {
             return !w.forget(&t.user);
         }
-        eprintln!("greet: a sign-in of {} had not ended; taking it back", t.user);
+        rouge_peer::log!("greet: a sign-in of {} had not ended; taking it back", t.user);
         !undo(w, t)
     });
     stand
@@ -259,11 +259,11 @@ fn systemctl(args: &[&str]) -> Option<String> {
     match util::run("systemctl", args, &[], Duration::from_secs(10)) {
         Ok(o) if o.code == 0 => Some(o.stdout.trim().to_string()),
         Ok(o) => {
-            eprintln!("greet: systemctl {args:?}: {}", o.text());
+            rouge_peer::log!("greet: systemctl {args:?}: {}", o.text());
             None
         }
         Err(e) => {
-            eprintln!("greet: systemctl {args:?}: {e}");
+            rouge_peer::log!("greet: systemctl {args:?}: {e}");
             None
         }
     }
@@ -339,7 +339,7 @@ impl World for System<'_> {
         let (new, path) = (format!("{TRIES}/try.new"), format!("{TRIES}/try-{}", t.user));
         let text = json!({"user": t.user, "open": t.open, "started": t.started, "signins": t.signins}).to_string();
         let done = std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, &path));
-        done.map_err(|e| eprintln!("greet: {path}: {e}")).is_ok()
+        done.map_err(|e| rouge_peer::log!("greet: {path}: {e}")).is_ok()
     }
 
     fn forget(&mut self, user: &str) -> bool {
@@ -356,7 +356,7 @@ impl World for System<'_> {
                 // All it says for sure is that a try was under way: the folder
                 // is closed, unless a session of theirs runs or may.
                 _ => {
-                    eprintln!("greet: the note of a sign-in of {user} cannot be read");
+                    rouge_peer::log!("greet: the note of a sign-in of {user} cannot be read");
                     if self.runs(user) == Some(false) {
                         let signins = self.signins(user);
                         left.push(Try { user: user.to_string(), open: false, started: false, signins });
@@ -432,7 +432,7 @@ impl World for System<'_> {
         let path = format!("{}/{user}.permit", own::SESSION_RUN);
         std::fs::create_dir_all(own::SESSION_RUN)
             .and_then(|()| std::fs::write(&path, until.as_micros().to_string()))
-            .map_err(|e| eprintln!("greet: {path}: {e}"))
+            .map_err(|e| rouge_peer::log!("greet: {path}: {e}"))
             .is_ok()
     }
 
@@ -491,7 +491,7 @@ impl World for System<'_> {
 fn remove(path: &str) -> bool {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {
-            eprintln!("greet: {path}: {e}");
+            rouge_peer::log!("greet: {path}: {e}");
             false
         }
         _ => true,
@@ -644,11 +644,11 @@ pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user
         }
     });
     let Some(answer) = answer else {
-        eprintln!("greet: the try from {screen} was given up: its caller has gone");
+        rouge_peer::log!("greet: the try from {screen} was given up: its caller has gone");
         return false;
     };
     if answer["answer"] != "done" {
-        eprintln!("greet: the try from {screen} ended: {} {}", answer["answer"], answer["at"]);
+        rouge_peer::log!("greet: the try from {screen} ended: {} {}", answer["answer"], answer["at"]);
     }
     if !check::ended(leader) {
         send(&mut to, &answer);
@@ -694,7 +694,7 @@ pub(crate) fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
     // size, for its texts, all of them this call's own.
     let r = unsafe { libc::getpwnam_r(name.as_ptr(), entry.as_mut_ptr(), texts.as_mut_ptr().cast(), texts.len(), &mut found) };
     if r != 0 {
-        eprintln!("the user {name:?}: {}", io::Error::from_raw_os_error(r));
+        rouge_peer::log!("the user {name:?}: {}", io::Error::from_raw_os_error(r));
     }
     // SAFETY: not null: `entry`, filled in.
     (r == 0 && !found.is_null()).then(|| unsafe { (*found).pw_uid })

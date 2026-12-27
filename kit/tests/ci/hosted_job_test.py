@@ -96,6 +96,18 @@ class Hosted(unittest.TestCase):
         self.assertIn("PUBLIC", said)
         self.assertIn("of kit run 5", said)
 
+    def test_a_mac_is_asked_for_by_name_and_offered_no_module(self):
+        given, looked = [], []
+        remote.gh = lambda *a, data=None: given.append(json.loads(data)["inputs"]["arch"]) or (0, json.dumps({"workflow_run_id": 7}), "")
+        remote.built_modules = lambda *a: looked.append(a) or "5"
+        self.addCleanup(setattr, sys, "argv", sys.argv)
+        for options, code, wanted in ((["--macos"], 0, ["macos"]), ([], 0, ["arm64"]), (["--x86_64", "--macos"], 2, []), (["--macos", "--x86_64"], 2, [])):
+            given.clear(); looked.clear()
+            sys.argv = ["remote", "start", "--hosted", *options, "kit/t1-x", "--", "true"]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(remote.main(), code)
+            self.assertEqual((given, len(looked)), (wanted, wanted.count("arm64")), options)
+
     def test_a_start_whose_answer_was_lost_is_not_given_again(self):
         self.answers, self.states = [(1, "", "connection reset")], ["HTTP 502"]
         with self.assertRaises(SystemExit) as e:
