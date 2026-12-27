@@ -15,6 +15,7 @@ export interface PermissionStrings {
   readonly asksNothing: (name: string, source: string) => string;
   readonly nowAsksTo: (name: string) => string;
   readonly filesNextTime: (name: string) => string;
+  readonly noPermissions: string;
   readonly failed: string;
   readonly dontOpen: string;
   readonly open: string;
@@ -44,7 +45,8 @@ export const english: PermissionStrings = {
   asksNothing: (name, source) => `${name}, from ${source}, asks for no permissions.`,
   nowAsksTo: name => `${name} now also asks to:`,
   filesNextTime: name => `${name} can use your files the next time you open it.`,
-  failed: "Your choices couldn’t be saved. Try again.",
+  noPermissions: "Asks for no permissions",
+  failed: "Not saved. Try again.",
   dontOpen: "Don’t Open",
   open: "Open",
   notNow: "Not Now",
@@ -73,7 +75,8 @@ export const german: PermissionStrings = {
   asksNothing: (name, source) => `${name} von ${source} möchte keine Berechtigungen.`,
   nowAsksTo: name => `${name} möchte jetzt außerdem:`,
   filesNextTime: name => `${name} kann Ihre Dateien beim nächsten Öffnen verwenden.`,
-  failed: "Ihre Auswahl konnte nicht gesichert werden. Versuchen Sie es noch einmal.",
+  noPermissions: "Möchte keine Berechtigungen",
+  failed: "Ihre Auswahl wurde nicht gesichert. Versuchen Sie es noch einmal.",
   dontOpen: "Nicht öffnen",
   open: "Öffnen",
   notNow: "Nicht jetzt",
