@@ -5,8 +5,12 @@ images, so that what runs there and what runs here never differ.
 
     os/tools/check-sources          before a push of an OS branch
 
-The checks run side by side. One line for each, then the output of those that
-failed; exit 1 when any failed. Off Linux, a check that needs it is named as
+The checks run side by side. Those marked TIMED judge how long something
+takes, or read what a program says while it works, and on a busy processor
+they fail for no fault: they start when the others have ended, and run beside
+each other only. One line for each, then the output of those that failed; exit
+1 when any failed. The last line says how busy the processors were.
+Off Linux, a check that needs it is named as
 not run, with why. Nothing is installed. A new check of this kind is a line in
 CHECKS, not a step of the workflow.
 """
@@ -21,9 +25,9 @@ LIMIT = 240  # seconds for one check
 PY = ["python3", "-I", "-B"]
 
 
-def check(name, *commands, linux=None):
-    """LINUX: why it runs on Linux alone."""
-    return name, commands, linux
+def check(name, *commands, linux=None, timed=False):
+    """LINUX: why it runs on Linux alone. TIMED: it starts when the untimed ones have ended."""
+    return name, commands, linux, timed
 
 
 CHECKS = [
@@ -71,9 +75,10 @@ CHECKS = [
     check("the list of what the compositor offers is its table",
           PY + ["os/tools/offered-globals-check", "self-test"], PY + ["os/tools/offered-globals-check"]),
     # rouge-install's decisions on each case, with no disk (T214).
-    check("unit tests of rouge-install", ["python3", "-B", "os/tests/rouge-install-unit.py"]),
+    check("unit tests of rouge-install", ["python3", "-B", "os/tests/rouge-install-unit.py"], timed=True),
     # The installer's service and the stick's mode (T1561).
-    check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"]),
+    check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"],
+          timed=True),
     # Every part of the accounts test has its row in the table (T1498).
     check("every part of the accounts test has a row in its table", ["python3", "-B", "os/tests/accounts.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
@@ -90,7 +95,8 @@ CHECKS = [
     check("self-test of os/tools/mac-firmware-check", PY + ["os/tools/mac-firmware-check", "self-test"]),
     check("self-test of os/tests/dev-start.py", PY + ["os/tests/dev-start.py", "self-test"]),
     # rouge-update's decisions (T262).
-    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"]),
+    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"],
+          timed=True),
     # Game mode: what it refuses, sets and gives back (T1955).
     check("self-test of rouge-game", PY + ["os/files/game-mode/rouge-game", "self-test"]),
     # The initramfs guard's verdict on a made-up initramfs (T358).
@@ -119,7 +125,7 @@ CHECKS = [
 
 def run(entry):
     """(whether it passed, what it printed, seconds)."""
-    _, commands, _ = entry
+    commands = entry[1]
     started, said, passed = time.monotonic(), [], True
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     for command in commands:
@@ -142,22 +148,31 @@ def main():
         print(__doc__, file=sys.stderr)
         return 2
     started, failed, left = time.monotonic(), [], 0
+    here = [c for c in CHECKS if not (c[2] and sys.platform != "linux")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:
-        jobs = [None if linux and sys.platform != "linux" else pool.submit(run, (name, commands, linux))
-                for name, commands, linux in CHECKS]
-        for (name, _, linux), job in zip(CHECKS, jobs):
-            if job is None:
+        jobs = {c[0]: pool.submit(run, c) for c in here if not c[3]}
+        first = list(jobs.values())
+        # From a thread of its own, so that the lines below come out as they are known.
+        def then(entry):
+            concurrent.futures.wait(first)
+            return run(entry)
+        jobs.update({c[0]: pool.submit(then, c) for c in here if c[3]})
+        for name, _, linux, _ in CHECKS:
+            if name not in jobs:
                 left += 1
                 print(f"--    {name}: not run here: {linux}", flush=True)
                 continue
-            passed, said, seconds = job.result()
+            passed, said, seconds = jobs[name].result()
             print(f"{'ok  ' if passed else 'FAIL'}  {name} ({seconds:.0f} s)", flush=True)
             if not passed:
                 failed.append((name, said))
+    took = time.monotonic() - started
+    used = os.times()
+    busy = used.children_user + used.children_system
     for name, said in failed:
         print(f"\n===== FAIL: {name}\n{said}")
     print(f"\ncheck-sources: {len(CHECKS) - left - len(failed)} passed, {len(failed)} failed, {left} not run here, "
-          f"{time.monotonic() - started:.0f} s")
+          f"{took:.0f} s; {busy:.0f} processor-seconds, {100 * busy / took / (os.cpu_count() or 1):.0f} % of {os.cpu_count()} processors")
     return 1 if failed else 0
 
 
