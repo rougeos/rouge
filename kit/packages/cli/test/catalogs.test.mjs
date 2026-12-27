@@ -73,6 +73,19 @@ test("a changed English keeps the translation as stale, never as current", () =>
   assert.equal(entries(dir)[0].state, "stale", "stale until someone says otherwise");
 });
 
+test("why a draft is a guess stays with the entry until its English changes", () => {
+  const dir = pkg({ "a.ts": source("Keep Awake") });
+  extract(dir, ["de"]);
+  const all = file(dir);
+  Object.assign(Object.values(all.messages)[0], { translation: "Wach bleiben", state: "draft", unsure: "no settled name" });
+  writeFileSync(join(dir, "locales", "de.json"), JSON.stringify(all));
+  extract(dir);
+  assert.equal(entries(dir)[0].unsure, "no settled name");
+  writeFileSync(join(dir, "src", "a.ts"), source("Keep awake"));
+  extract(dir);
+  assert.deepEqual([entries(dir)[0].state, entries(dir)[0].unsure], ["stale", undefined]);
+});
+
 test("a text moved to another file keeps its translation; moved and changed, it starts anew", () => {
   const dir = pkg({ "a.ts": source("Empty Trash", "Show all windows"), "b.ts": source("Name") });
   extract(dir, ["de"]);

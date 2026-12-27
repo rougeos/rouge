@@ -1,0 +1,244 @@
+{
+  "language": "fr",
+  "messages": {
+    "DXyUul3I": {
+      "source": "Notification banners",
+      "where": [
+        "src/noticeBanners.tsx:37"
+      ],
+      "state": "draft",
+      "unsure": "Said by a screen reader only: the area where banners show.",
+      "translation": "Bannières de notification"
+    },
+    "Thry0Gri": {
+      "source": "{$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:389"
+      ],
+      "state": "draft",
+      "translation": "{$appName} : {$title}"
+    },
+    "bUW6N8vR": {
+      "source": "Open {$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:408"
+      ],
+      "state": "draft",
+      "translation": "Ouvrir {$appName} : {$title}"
+    },
+    "hzS5fUmf": {
+      "source": "{$title}. {$body}",
+      "where": [
+        "src/noticeCard.tsx:412"
+      ],
+      "state": "draft",
+      "translation": "{$title}. {$body}"
+    },
+    "OtVxO6BY": {
+      "source": "Close {$title}",
+      "where": [
+        "src/noticeCard.tsx:420",
+        "src/noticeCard.tsx:430"
+      ],
+      "state": "draft",
+      "translation": "Fermer {$title}"
+    },
+    "0HkRiw7K": {
+      "source": "Clear {$title}",
+      "where": [
+        "src/noticeCard.tsx:420",
+        "src/noticeCard.tsx:430"
+      ],
+      "state": "draft",
+      "translation": "Effacer {$title}"
+    },
+    "8wM9abZ9": {
+      "source": "Show Less",
+      "where": [
+        "src/noticeGroup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Afficher moins"
+    },
+    "Pua4-qzM": {
+      "source": {
+        "match": [
+          "others"
+        ],
+        "other": "{$others} more from {$name}"
+      },
+      "where": [
+        "src/noticeGroup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "others"
+        ],
+        "one": "{$others} autre de {$name}",
+        "many": "{$others} autres de {$name}",
+        "other": "{$others} autres de {$name}"
+      }
+    },
+    "iDNBZe9e": {
+      "source": "Notifications",
+      "where": [
+        "src/noticeList.tsx:70",
+        "src/noticeList.tsx:72",
+        "src/noticeList.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Notifications"
+    },
+    "RUYsn0BH": {
+      "source": "Clear All",
+      "where": [
+        "src/noticeList.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Tout effacer"
+    },
+    "hG1UlXq-": {
+      "source": "No Notifications",
+      "where": [
+        "src/noticeList.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Aucune notification"
+    },
+    "UPyNTsP_": {
+      "source": "MB",
+      "note": "Megabytes, after a number",
+      "where": [
+        "src/noticeView.ts:52"
+      ],
+      "state": "draft",
+      "translation": "Mo"
+    },
+    "T0oKJoj5": {
+      "source": "GB",
+      "note": "Gigabytes, after a number",
+      "where": [
+        "src/noticeView.ts:52"
+      ],
+      "state": "draft",
+      "translation": "Go"
+    },
+    "xpTvIvId": {
+      "source": "{$appName} quit unexpectedly",
+      "where": [
+        "src/noticeView.ts:57"
+      ],
+      "state": "draft",
+      "translation": "{$appName} a quitté de façon inattendue"
+    },
+    "2GDiKY8b": {
+      "source": "You can open it again.",
+      "where": [
+        "src/noticeView.ts:57"
+      ],
+      "state": "draft",
+      "translation": "Vous pouvez la rouvrir."
+    },
+    "QVa1p0NX": {
+      "source": "Recent changes may be missing",
+      "where": [
+        "src/noticeView.ts:59"
+      ],
+      "state": "draft",
+      "translation": "Des modifications récentes ont peut-être été perdues"
+    },
+    "Z9cSpehq": {
+      "source": "The computer lost power before everything was saved. Check your latest work.",
+      "where": [
+        "src/noticeView.ts:59"
+      ],
+      "state": "draft",
+      "translation": "L’ordinateur a été privé de courant avant que tout soit enregistré. Vérifiez votre travail récent."
+    },
+    "2lQmByug": {
+      "source": "Disk space is low",
+      "where": [
+        "src/noticeView.ts:61"
+      ],
+      "state": "draft",
+      "translation": "Espace disque faible"
+    },
+    "RgQ4zkLx": {
+      "source": "{$size} {$unit} is left. Delete files you no longer need.",
+      "where": [
+        "src/noticeView.ts:61"
+      ],
+      "state": "draft",
+      "translation": "Il reste {$size} {$unit}. Supprimez les fichiers dont vous n’avez plus besoin."
+    },
+    "oEUXedFT": {
+      "source": "The disk is almost full",
+      "where": [
+        "src/noticeView.ts:63"
+      ],
+      "state": "draft",
+      "translation": "Le disque est presque plein"
+    },
+    "vcme4tBV": {
+      "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
+      "where": [
+        "src/noticeView.ts:63"
+      ],
+      "state": "draft",
+      "translation": "Il reste {$size} {$unit}. Les applications risquent de ne pas pouvoir enregistrer votre travail."
+    },
+    "QPLsRm1j": {
+      "source": "Battery is low",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "Batterie faible"
+    },
+    "Qze32pjS": {
+      "source": "Plug in the power adapter.",
+      "where": [
+        "src/noticeView.ts:67"
+      ],
+      "state": "draft",
+      "translation": "Branchez l’adaptateur secteur."
+    },
+    "D6QoJPdu": {
+      "source": {
+        "match": [
+          "percent"
+        ],
+        "other": "{$percent}% is left. Plug in the power adapter."
+      },
+      "where": [
+        "src/noticeView.ts:67"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "percent"
+        ],
+        "one": "Il reste {$percent} %. Branchez l’adaptateur secteur.",
+        "many": "Il reste {$percent} %. Branchez l’adaptateur secteur.",
+        "other": "Il reste {$percent} %. Branchez l’adaptateur secteur."
+      }
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/noticeView.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Système"
+    },
+    "n7laGhbv": {
+      "source": "Open Again",
+      "where": [
+        "src/noticeView.ts:84"
+      ],
+      "state": "draft",
+      "translation": "Rouvrir"
+    }
+  }
+}
