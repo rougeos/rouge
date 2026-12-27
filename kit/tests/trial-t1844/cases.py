@@ -3,7 +3,8 @@ import json
 NARROW = "combobox button cellview { margin-top: -3px; margin-bottom: -3px; }\n"
 WIDE = NARROW.replace("button ", "")
 FIVE = NARROW.replace("-3px", "-5px"); UNEVEN = NARROW.replace("bottom: -3px", "bottom: -6px")
-RULES = {"none": "", "three": NARROW, "five": FIVE, "uneven": UNEVEN, "wide": WIDE, "none-again": ""}
+NINE = NARROW.replace("top: -3px", "top: -4px").replace("bottom: -3px", "bottom: -5px")
+RULES = {"none": "", "three": NARROW, "nine": NINE, "wide": WIDE, "none-again": ""}
 def ours(rule):
     style("on"); text = CSS.read_text(); assert text.count(NARROW) == 1, text; CSS.write_text(text.replace(NARROW, RULES[rule]))
 def picture(ctl, name): (out / f"{name}.png").write_bytes(hc.ask(ctl, {"cmd": "picture"})["png"])
@@ -27,7 +28,7 @@ if "apps" not in sys.argv:
     sys.exit()
 APPS = {"Tenacity": "org.tenacityaudio.Tenacity", "GIMP": "org.gimp.GIMP", "Inkscape": "org.inkscape.Inkscape"}
 subprocess.run(["flatpak", "override", "--user", "--filesystem=xdg-config/gtk-4.0/gtk.css:ro", "--filesystem=xdg-config/gtk-3.0/gtk.css:ro"])
-for rule in ("none", "three", "five"):
+for rule in ("none", "three", "nine"):
     ours(rule); name = f"wl-app-{rule}"; comp, ctl, env, log = start(NEW, name, 2, (3000, 2000))
     subprocess.run(["dbus-update-activation-environment", f"WAYLAND_DISPLAY={name}"])
     for short, app in APPS.items():

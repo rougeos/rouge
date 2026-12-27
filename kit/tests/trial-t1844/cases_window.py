@@ -52,7 +52,7 @@ for name, c in (("held, words", a_list("Speakers gypsy")), ("held, picture 16", 
 def tell():
     a = g.get_allocation(); told = {}
     for n, c in lists.items():
-        r = c.get_allocation(); m = c.get_popup_accessible(); m = m.get_widget() if m and hasattr(m, "get_widget") else None
+        r = c.get_allocation(); m = c.get_popup_accessible() if isinstance(c, Gtk.ComboBox) else None; m = m.get_widget() if m and hasattr(m, "get_widget") else None
         told[n] = dict(at=[r.x + r.width // 2, r.y + r.height // 2], high=r.height, button=buttons[n].get_allocated_height() if n in buttons else None,
                        opened=[i.get_preferred_height().natural_height for i in m.get_children()] if m else None)
     print("cases " + json.dumps({"grid": [a.x, a.y, a.width, a.height], "margin": 12, "lists": told}), flush=True)
