@@ -209,6 +209,10 @@ pub struct Style {
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
     pub select: Option<bool>,
+    /// The pointer's shape over the element (or a descendant that names none) and while a press on
+    /// it is held (`cursor-*`). Absent: what the role gives. A descendant inherits it through the
+    /// renderer, not through `Inherited`.
+    pub cursor: Option<crate::surface::Cursor>,
     // Text fields (not inherited)
     /// The insertion caret's colour.
     pub caret: Option<ColorValue>,
@@ -313,7 +317,7 @@ impl Style {
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
             edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b
             edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
-            wrap_text lines select caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail loop_ group ring_off);
+            wrap_text lines select cursor caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive translucent sm md lg xl xxl);
     }

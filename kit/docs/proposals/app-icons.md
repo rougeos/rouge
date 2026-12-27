@@ -1,8 +1,10 @@
 # An installed app's icon, beside its name (T869)
 
-**Status: a design note, with the kit coordinator's rulings of 2026-12-23 (section 9). Nothing of it is
-built.** It adds to
-[app-names.md](app-names.md) (T613), whose reader it uses. Three pieces wait for it: the menu bar's
+**State: built** (T869, 2026-12-23). How it works now is in
+[system/README.md](../../system/README.md), "`apps`".
+
+The kit coordinator's rulings of 2026-12-23 are in section 9. It adds to
+[app-names.md](app-names.md) (T613), whose reader it uses. Three pieces need it: the menu bar's
 sign for an app that keeps the screen on (T868), the launcher (T204) and the dock (T780).
 
 **How claims are marked.**
@@ -40,19 +42,20 @@ Theme Specification):
 - The declaration has the drawing: `kit.icon`, one square SVG **(R)** (`making-an-app.md`).
 - `kit-react package` puts it in a Flatpak at
   `export/share/icons/hicolor/scalable/apps/<id>.svg`, with `Icon=` in the entry **(R)**.
-- **On the image it goes nowhere.** `kit-react service-files` writes Files' entry with no `Icon=`, and
-  the element installs no drawing **(R)** (`service-files.mjs`, `os/elements/apps/files.bst`).
+- **On the image it went nowhere** when this was written: `kit-react service-files` wrote Files' entry with
+  no `Icon=`, and the element installed no drawing **(R)** (`service-files.mjs`,
+  `os/elements/apps/files.bst`). The command's part was built on 2026-12-26.
 
-So `service-files` is to write `Icon=<id>` and the drawing at
-`icons/hicolor/scalable/apps/<id>.svg`, the same place as in a Flatpak. The app's element then installs
-one more file, which is the OS coordinator's to take. This waits for the owner's yes on the icon set
-(T224). The reader needs no case of its own for our apps.
+So `service-files` writes `Icon=<id>` and the drawing at `icons/hicolor/scalable/apps/<id>.svg`, the same
+place as in a Flatpak, for an app with `kit.icon`; for one with none, neither. A drawing that is not
+there, or no square SVG, is refused with its name. The app's element installs one more file, which is the
+OS coordinator's to take. The reader needs no case of its own for our apps.
 
 An app that has a declaration on the image and no entry (Tasks and the demos **(R)**) has no icon until
 it has an entry.
 
-Files' drawing today is the template's placeholder **(R)**. The icons themselves are design work, with
-the owner.
+Files' drawing is the set's ([../../design/app-icons.md](../../design/app-icons.md)), which the owner took
+as a starting point on 2026-12-26 (T224).
 
 ## 4. Which file
 
@@ -147,6 +150,11 @@ desktop are to be one program (D236, not built yet), so with one store of decode
 - **Two at a time,** the number that `readPicture` asks of its callers for thumbnails, in the order in
   which they were first shown. One that is left before its turn is not read; one that is left while it is
   read is kept.
+- **Read ahead** (T972): an app that will show many, as the launcher does, has them read before that, with
+  `readAppIconsAhead(icons, side)`. They wait for every icon that is shown, take no place from one, stop at
+  the 16 MiB, and are read once each, a broken one too. An icon that is no longer among them goes.
+- **One picture for two sizes** (T972): `<AppIcon size={22} decodedSize={48}>` draws the picture of a larger
+  place that shows the same apps, instead of having each decoded twice.
 - **The time.** The base measured 9 ms for the smallest PNG and 32 ms for an SVG with text at a large
   size **(R)**. A launcher of 40 visible apps would have its icons in 0.2 to 0.6 s the first time
   **(C)**, after its first frame. If the measurement on the image is worse, a store on the disk is a step
@@ -164,8 +172,8 @@ desktop are to be one program (D236, not built yet), so with one store of decode
 
 ## 8. The steps
 
-1. `service-files` writes our apps' icon and its line; the element installs it (with the OS coordinator,
-   once T224 is answered). Step 2 does not wait for it.
+1. `service-files` writes our apps' icon and its line (built, 2026-12-26); the element installs it (the OS
+   coordinator's, with the move of the pin that brings the command). Step 2 does not wait for it.
 2. The reader: `icons` in the value, with its checks and its numbers. T613's checks are extended: who
    gives an id's icon, a name and a path, the size chosen, an icon that comes late or changes, one that
    is a pipe, a device or a link to nowhere, the bound, the time.

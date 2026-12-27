@@ -39,7 +39,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "closing.mjs")
 BOUND_MS = 200  # kit_core::backend::CLOSING_BOUND

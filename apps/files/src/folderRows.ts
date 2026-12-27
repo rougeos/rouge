@@ -27,9 +27,13 @@ function indexNames(entries: readonly FolderEntry[]) {
 
 // A restore can check names before any view needs the folder in order.
 // Keep the same exact-key index when a view sorts or reverses the rows.
+export function cachedFolderIndex(snapshot: FolderSnapshot) {
+  return prepared.get(snapshot)?.byName;
+}
+
 export function folderIndex(snapshot: FolderSnapshot): FolderRows["byName"] {
-  const existing = prepared.get(snapshot);
-  if (existing) return existing.byName;
+  const existing = cachedFolderIndex(snapshot);
+  if (existing) return existing;
   const byName = indexNames(snapshot.entries);
   if (snapshot.error === undefined) prepared.set(snapshot, { byName });
   return byName;
@@ -44,8 +48,20 @@ export function folderRows(
     return previous.result;
   }
 
-  const needle = search.toLocaleLowerCase();
-  const rows = snapshot?.entries.filter(entry => !needle || (entry.label ?? entry.name).toLocaleLowerCase().includes(needle)) ?? [];
+  let rows: FolderEntry[];
+  if (snapshot && search) {
+    // Only capital I can need special casing in an entirely ASCII name.
+    const language = new Intl.Locale(collator.resolvedOptions().locale).language;
+    const usesPlainI = "I".toLocaleLowerCase(language) === "i";
+    const fold = (text: string) => (usesPlainI || !text.includes("I")) && !/\P{ASCII}/u.test(text)
+      ? text.toLowerCase()
+      : text.normalize("NFC").toLocaleLowerCase(language).normalize("NFC");
+    // Normalize only for comparison. Two spellings can name different files.
+    const needle = fold(search);
+    rows = snapshot.entries.filter(entry => fold(entry.label ?? entry.name).includes(needle));
+  } else {
+    rows = snapshot?.entries.slice() ?? [];
+  }
   const sign = direction === "ascending" ? 1 : -1;
   rows.sort((a, b) => {
     const isFolderA = a.kind === "directory";

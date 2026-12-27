@@ -2,10 +2,11 @@
 id: T764
 title: Compositor: tell the session when nobody is using the machine
 status: in-progress
-owner: t451-window-align
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:09Z
+updated: 2026-12-25T08:43Z
+blocked: A reading on real devices: a keyboard, a touchpad and a lid each counted as somebody there, on the owner's laptop when it is next restarted. Everything else is on main.
 ---
 
 ## Goal
@@ -121,3 +122,7 @@ Lean: 1
 - 2026-12-23T14:27Z answered: option 1 (Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it. (my pick))
 - 2026-12-23T14:29Z The owner answered the question on other apps (2026-12-23, passed on by the kit coordinator, D241): "Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it." It is work of its own, after T810. This task stays open for real devices only.
 - 2026-12-23T16:09Z Nothing runs here: what is left is the reading on the laptop (the power button at a wake, real devices), at the owner's next restart of it.
+- 2026-12-25T07:03Z No work is under way here. The part on other apps is built in tasks of its own (D241: T868, T1119). What is left is the reading on real devices, a keyboard, a touchpad and a lid, on the owner's laptop.
+- 2026-12-25T08:43Z assigned: kit-coordinator
+- 2026-12-25T08:43Z blocked: A reading with real devices (a keyboard, a touchpad, a lid) in the trial on the owner's laptop. Nothing to build is left.
+- 2026-12-25T08:43Z blocked: A reading on real devices: a keyboard, a touchpad and a lid each counted as somebody there, on the owner's laptop when it is next restarted. Everything else is on main.

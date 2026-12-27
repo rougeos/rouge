@@ -93,8 +93,9 @@ jobs:
       TESTS: ${{ matrix.tests }}
       NEEDS: ${{ matrix.needs }}
       ONCE: ${{ matrix.once }}
-      # false: the group's tests boot only the product images (P0, PN), so
-      # the TEST image is neither sealed nor installed.
+      # false: no test of the group boots this run's installed TEST disk (the
+      # product images' tests, and U3), so the TEST image is neither sealed
+      # nor installed.
       TESTDISK: ${{ matrix.testdisk }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,7 +143,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: os/tools/ci-get-artifact image-nvidia-x86_64 in --run "$RUN_ID"
-    # The repository of delivery/repo.bst, for DL1 to DL3 (task T245).
+    # The repository of delivery/repo.bst, for DL1 to DL5 (task T245).
     - name: Fetch app-repo-x86_64
       if: contains(format(' {0} ', matrix.needs), ' apprepo ')
       env:
@@ -178,7 +179,8 @@ jobs:
       run: |
         sudo mkdir -p /var/tmp/seal-tools
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
-        images=(); [ "$TESTDISK" = true ] && images+=(rouge-test)
+        # Image B is sealed from the TEST image too.
+        images=(); [[ "$TESTDISK" = true || " $NEEDS " == *" imageb "* ]] && images+=(rouge-test)
         [[ " $NEEDS " == *" product "* ]] && images+=(rouge)
         if [[ " $NEEDS " == *" nvidia "* ]] && [ -f in/rouge-nvidia-x86_64.oci.tar.zst ]; then
           echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"
@@ -269,6 +271,15 @@ jobs:
           [ "$v" = test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"]'
           echo "$v: credential switch on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
           [ "$got" = "$want" ] || { echo "the $v image's signed command line does not carry the expected switch" | tee -a out/credentials-switch.txt; exit 1; }
+          # The picture of start-up (T217, D424): the signed start file holds
+          # it (seal-image compared it), and the product images alone start
+          # quietly.
+          got=$(python3 -I os/tools/kargs.py cmdline "$f" | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["quiet_start"]))')
+          want='["quiet", "loglevel=3", "vt.global_cursor_default=0"]'
+          [ "$v" = test ] && want='[]'
+          grep '^uki_splash=' out/seal-$v.log | tee -a out/credentials-switch.txt || { echo "$v: no picture in the signed start file" | tee -a out/credentials-switch.txt; exit 1; }
+          echo "$v: quiet start words on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
+          [ "$got" = "$want" ] || { echo "the $v image's signed command line does not start as expected" | tee -a out/credentials-switch.txt; exit 1; }
         done
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
@@ -298,7 +309,7 @@ jobs:
           # own, with room for what the tests write (never kept: snapshot).
           sudo rm -rf /var/tmp/apprepo && sudo mkdir -p /var/tmp/apprepo
           zstd -d -c apprepo/app-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
-          sudo cp os/tools/app-publish os/tests/app-delivery-guest.py /var/tmp/apprepo/
+          sudo cp os/tools/app-publish os/tools/app-catalogue os/tests/app-delivery-guest.py os/tests/app-data-apart.py /var/tmp/apprepo/
           sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 4G
           sudo rm -rf /var/tmp/apprepo apprepo
         fi

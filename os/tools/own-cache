@@ -26,8 +26,12 @@ case "${cmd}" in
 import)
   [ -d "${dir}/buildstream" ] || { echo "own-cache: nothing to import in ${dir}"; exit 0; }
   mkdir -p "${BST_CACHE}/buildstream"
-  # -n: never overwrite what is already there.
-  cp -an "${dir}/buildstream/." "${BST_CACHE}/buildstream/"
+  # -n: never overwrite what is already there. Hard links where the two are on
+  # one filesystem, as on a hosted runner: the entries are some 20 GB of
+  # objects, and copying them took 2 to 5 minutes of the image job (T1491).
+  # BuildStream replaces its files and never rewrites one in place.
+  cp -aln "${dir}/buildstream/." "${BST_CACHE}/buildstream/" 2>/dev/null \
+    || cp -an "${dir}/buildstream/." "${BST_CACHE}/buildstream/"
   echo "own-cache: imported $(find "${dir}/buildstream/artifacts/refs" -type f | wc -l) refs, $(du -sh "${dir}" | cut -f1)"
   ;;
 export)

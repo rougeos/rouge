@@ -10,9 +10,10 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Component | File | Notes |
 | --- | --- | --- |
 | Row, Column, Text | `row.tsx`, `column.tsx`, `text.tsx` | Row and Column are `flex`, a direction and `min-w-0`, extended with `tiwi(Row)`; Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
+| Section, SectionRow, SectionRows | `section.tsx`, `sectionRow.tsx`, `sectionRows.tsx` | A titled group of rows for settings and forms, with a note under it. A row has a label, a line under it, a picture, and a value or a control; with `onPress` it opens something and is pressed as a whole. No row is told its place; a component that returns several rows returns them in `SectionRows`. A group as long as the person's own data is not drawn this way yet (T279) |
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
-| AppIcon, `useAppIcons` | `appIcon.tsx` (the picture: `useAppIcon.ts`), `useAppIcons.ts`; both over the app's one store, `app-icons.ts` | The icon of an installed app, from the file that `apps.names` of `@rouge-kit/system` gives (T869): decoded by the base's confined helper for its size and the display it is on, two at a time; a `standIn` in its place until it is there and for an app with none. What nothing shows is kept up to 16 MiB. `useAppIcons(ids, icons, size)` gives the same pictures by id, for a table's or a list's rows |
+| AppIcon, `useAppIcons` | `appIcon.tsx` (the picture: `useAppIcon.ts`), `useAppIcons.ts`; both over the app's one store, `app-icons.ts` | The icon of an installed app, from the file that `apps.names` of `@rouge-kit/system` gives (T869): decoded by the base's confined helper for its size and the display it is on, two at a time; a `standIn` in its place until it is there and for an app with none. What nothing shows is kept up to 16 MiB. `decodedSize` has a small place draw the picture of a larger one; `readAppIconsAhead(icons, side)` has many read before anything shows them (T972). `useAppIcons(ids, icons, size)` gives the same pictures by id, for a table's or a list's rows |
 | Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons | `button.tsx`, `iconButton.tsx`, `buttonGroup.tsx`, `toolbarGroup.tsx`, `joinedButtons.tsx` (a joined member: `joinedMember.tsx`) | The shared pressable behavior is `usePressable` (`usePressable.ts`), which every pressable control calls: it merges what a parent gives through `PressableContext` (a menu, for its trigger) with the control's own props (D212) |
 | Pressable | `pressable.tsx` | An element that presses in a look of its own (`tiwi(Pressable)`), for app code: it takes what a parent gives as every control does (D212); `isPressed` makes it a toggle that reports pressed when on (its look from a `$` variant) |
 | Draggable | `draggable.tsx` | The element that anything the user drags starts from (`tiwi(Draggable)`): placed by the app, drawn at the pointer by the interface thread within its `constraints`, with a `handle` given by ref ([docs/drags.md](../../docs/drags.md); D233) |
@@ -29,7 +30,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Toolbar, ToolbarTitle, ToolbarSpace | `toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | (no export) | `material-context.ts` | Set by the window frame on its unified chrome: buttons, icon buttons, joined buttons and the segmented control there take the material look (T185); the content card, popovers and dialogs set it back |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
-| Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, a cell edited in its row (`edit`), on the template list |
+| Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, a cell edited in its row (`edit`), on the template list. With `selected` given, here and in List, an `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
 | Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (the one notation, `@rouge-kit/commands`) |
@@ -40,11 +41,10 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
 their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
 keys and type-select a list and a table share). The library's own words are messages, each a `t`
-at its use (D75, D95; `kit/docs/component-style.md`, "Text"). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
-(T041), not a control.
+at its use (D75, D95; `kit/docs/component-style.md`, "Text").
 
 Some entry files measure or compare rather than show a component: `Contrast`, `Focus`,
-`Foundations`, `Perf`, `Scale`, `Shadows`, `IconsAt1x` (`*.canvas.tsx`).
+`Foundations`, `Perf`, `Scale`, `Shadows` (`*.canvas.tsx`).
 
 ## States
 
@@ -97,11 +97,12 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   strip of a taller screen; a control such a viewport hides wholly is not measured either, and
   the count of those is printed in the summary line; its library is `picture.mjs`;
   `overflow.test.mjs` holds the rule),
-  `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
-  code view's syntax colors, at scale 2), and
+  `window-corner.mjs`, `clipped-shadow.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
+  code view's syntax colors, at scale 2), `icon-fit.mjs` (icons up to 16 pt on whole pixels at scale 1, and as they
+  are at any other: `docs/icons-at-1x.md`), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered
   by their cap height) runs in the same job.
 - **Run by hand**, for measurements and comparisons: `icons-vs-resvg.mjs` (our icons against
   resvg's; given a resvg binary, `snapshots.sh` runs it), `corners-vs-reference.mjs`,
-  `shadows-vs-browser.mjs`, `icons-at-1x-drawn.mjs` and `icons-at-1x.ts` (T041), `perf.sh`
+  `shadows-vs-browser.mjs`, `perf.sh`
   (mount time and memory of 500 buttons and 500 switches against plain boxes; `test/perf/`).

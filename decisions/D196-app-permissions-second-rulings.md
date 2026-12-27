@@ -1,12 +1,12 @@
 ---
 id: D196
-title: App permissions, the second rulings: a short list of bus names that we serve, one X server per X11 app, the per-app secret store, the appearance settings given, and switches that start by where the app comes from
+title: "App permissions, the second rulings: a short list of bus names that we serve, one X server per X11 app, the per-app secret store, the appearance settings given, and switches that start by where the app comes from"
 status: decided
 date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D418]
 refines: [D190, D143]
 specs:
   - specs/03-app-model.md

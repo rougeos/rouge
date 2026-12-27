@@ -12,13 +12,14 @@
 # needs a Vulkan device (lavapipe in a VM is enough) and the design fonts,
 # which kit/node-host.bst installs. If it ends, the compositor draws its own
 # stand-in frame; three ends in 60 seconds stop it.
+# License texts: none. Our app; the framework's npm packages its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
+  ref: eed399c4134919481df6e72964e49cafc0b9098b
 - kind: local
   path: files/kit-launcher
   directory: os-launcher

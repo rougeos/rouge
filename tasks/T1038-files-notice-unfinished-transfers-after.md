@@ -1,12 +1,11 @@
 ---
 id: T1038
 title: Files — Notice unfinished transfers after the browser closes
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:04Z
-blocked: Waiting for the joint workflow on Linux arm64 and x86_64 and coordinator landing. T856 covers the native window.
+updated: 2026-12-23T23:18Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Follow D524 without choosing the initial presentation in T797. Work on the nonvi
 
 - [x] Use one existing queue. With no browser, notice an admitted job immediately, even after a dismissal or refused Open. A cancelled or stale preparation creates no work. Ignore completed jobs and count pending conflicts and finalization until the terminal result.
 - [x] Keep visible separate transfers separate. A chooser or a saved database key cannot stand in for a browser. Cover reopening, changing which jobs have their own window, stale callbacks and shutdown. Check that no idle timer or extra producer is left.
-- [ ] Exercise the real session with a controlled view and queue. Check the Files suite and both Linux targets before landing. Keep the actual native window test in T856.
+- [x] Exercise the real session with a controlled view and queue. Check the Files suite and both Linux targets before landing. Keep the actual native window test in T856.
 
 ## Log
 
@@ -43,3 +42,11 @@ Follow D524 without choosing the initial presentation in T797. Work on the nonvi
 - 2026-12-23T21:02Z Reviewed the queue and controller at c011cdb08 and verified the signature and the exact three-file patch. The Files suite added four passing cases to the unchanged baseline. Requested joint verification from Kit.
   - The controller was mounted in the controlled view only. T856 owns its placement in the running app.
 - 2026-12-23T21:04Z Reapplied c011cdb08 and T1036 over the T663 tree in a private index. Every app file matches the combined branch at 2307dd7cf. Kit reports the initial Files checks passed. Both architecture results are still needed.
+- 2026-12-23T23:18Z On main in 04e45d4a0. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Exercise the real session with a controlled view and queue. Check the Files suite and both Linux targets before landing. Keep the actual native window test in T856.
+- 2026-12-23T23:18Z done
+
+## Result
+
+The session controller detects unfinished transfers even when the last browser has closed. The test used a controlled view. The native handoff remains in T856.

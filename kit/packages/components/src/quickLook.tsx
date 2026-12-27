@@ -8,7 +8,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { t } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
@@ -86,8 +86,12 @@ const Panel = tiwi.view`
 export const QuickLook: FC<QuickLookProps> = props => {
   const { item, testID, onStep, onOpen, onClose } = props;
   const [isClosed, setIsClosed] = useState(false);
+  // At once, where the state is only known at the next render: a second Escape can come before it.
+  const hasClosed = useRef(false);
   const isPreview = useInPreview();
   const close = () => {
+    if (hasClosed.current) return;
+    hasClosed.current = true;
     setIsClosed(true);
     onClose();
   };
@@ -97,7 +101,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
     return undefined;
   }
   return (
-    <Panel overlay={isPreview ? undefined : { modal: false }} isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID}>
+    <Panel overlay={isPreview ? undefined : { modal: false }} isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID} onDismiss={isPreview ? undefined : close}>
       {/* Opaque: a panel shown from a control on the material is not on it (material-context.ts). */}
       <OnMaterial.Provider value={false}>
         {/* Another item is another part: what was asked for the one before, a picture or a press,

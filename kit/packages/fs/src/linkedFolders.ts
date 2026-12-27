@@ -1,13 +1,12 @@
 // Which links of an open folder lead to a folder inside another one (README.md). The operation is the
 // framework's core's (crates/core/src/fs/links.rs), run by the native module on a thread of its own.
-import type { FileHandle } from "node:fs/promises";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
 
 export interface LinkedFoldersOptions {
   /** The open directory that a link may not lead out of, such as the person's home. The directory of
    *  the links is that one or inside it. */
-  readonly within: FileHandle | number;
+  readonly within: OpenDirectory;
   /** Gives the call up: its promise rejects at once with the signal's reason. */
   readonly signal?: AbortSignal;
 }
@@ -42,7 +41,7 @@ const NO_NAME = new Uint8Array(0);
  * native module that is missing or older than this package.
  */
 export async function linkedFolders(
-  directory: FileHandle | number, names: readonly EntryName[], { within, signal }: LinkedFoldersOptions,
+  directory: OpenDirectory, names: readonly EntryName[], { within, signal }: LinkedFoldersOptions,
 ): Promise<readonly LinkTarget[]> {
   // No `await` before the native call: it duplicates the descriptors, which the caller may close
   // as soon as it has the promise.

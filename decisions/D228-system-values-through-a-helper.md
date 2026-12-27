@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: kit coordinator
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D237]
 refines: [D209, D224]
 specs:
   - kit/docs/proposals/system-values.md

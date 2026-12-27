@@ -1,0 +1,352 @@
+//! `rouge-gtk-style on|off`: the text size of GTK apps (T761, D235; docs/gtk-style.md). The compositor
+//! shows these apps at three quarters of their size, so their text is raised by a third first. GTK takes
+//! that from one style file of the account for each of its versions.
+//!
+//! It is run at the session's start, before the session's apps, and ends. Nobody can call it.
+//!
+//! - **What is not ours stays**: a person's own text in such a file, below our block, where it wins over
+//!   ours. A file that is a link, or whose block is damaged, is left as it is.
+//! - **A file is whole at every moment**: a new one is written beside it and renamed.
+//! - **The switch** is a file in the session's runtime folder. It names the versions whose style file is
+//!   in place, and the compositor scales their apps alone. It is written after the style files and taken
+//!   away before they change, so no app is scaled without the raised text.
+#![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing))]
+
+use std::fmt::Display;
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use rustix::fs::{AtFlags, Mode, OFlags, fchmod, mkdirat, open, openat, renameat, unlinkat};
+use rustix::io::Errno;
+
+/// 13 points are 17.3 px, which three quarters make our 13 px. A window's own size goes to all that is in
+/// it, and what an app sets for a part of it is in parts of that.
+const RAISED: &str = "window, popover, tooltip { font-size: 13pt; }\n";
+/// Firefox takes the fonts of its tabs and address bar from a GTK 3 window of this name, and is not scaled.
+const FIREFOX: &str = "#MozillaGtkWidget { font-size: 9.75pt; }\n";
+/// Each version's folder in the account's settings, with our rules for it.
+const VERSIONS: [(&str, &[&str]); 2] = [("gtk-3.0", &[RAISED, FIREFOX]), ("gtk-4.0", &[RAISED])];
+
+const FILE: &str = "gtk.css";
+/// Beside it, until it is renamed.
+const NEW: &str = ".gtk.css.rouge";
+const SWITCH: &str = "rouge-gtk-style";
+const NEW_SWITCH: &str = ".rouge-gtk-style";
+
+/// Our block's first line begins so, whatever a later version writes after it.
+const BEGIN: &str = "/* rouge: begin";
+const BEGUN: &str = ": the desktop writes this part at each sign-in. Yours goes after its end, and wins. */\n";
+const END: &str = "/* rouge: end */\n";
+
+/// A longer file is no style sheet of a person's.
+const MAX: u64 = 1024 * 1024;
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let is_on = match arguments.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["on"] => true,
+        ["off"] => false,
+        _ => {
+            say("usage: rouge-gtk-style on|off");
+            return ExitCode::from(2);
+        }
+    };
+    let folder = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    let (Some(settings), Some(runtime)) = (folder("XDG_CONFIG_HOME"), folder("XDG_RUNTIME_DIR")) else {
+        say("the session has no XDG_CONFIG_HOME or no XDG_RUNTIME_DIR");
+        return ExitCode::FAILURE;
+    };
+    match turn(is_on, &settings, &runtime) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(reason) => {
+            say(reason);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// A line for the journal. When it cannot be written there is nobody to tell.
+fn say(line: impl Display) {
+    let _ = io::stderr().write_all(format!("rouge-gtk-style: {line}\n").as_bytes());
+}
+
+/// The versions whose file is as asked. A file that is left alone is said, and is no failure. An error is
+/// the switch's.
+fn turn(is_on: bool, settings: &Path, runtime: &Path) -> Result<Vec<&'static str>, String> {
+    // While it is there apps are scaled, so their text stays as it is too.
+    switch_off(runtime).map_err(|error| format!("nothing is changed: the switch cannot be taken away: {error}"))?;
+    let mut placed = Vec::new();
+    for (folder, rules) in VERSIONS {
+        match put(settings, folder, is_on.then(|| rules.concat()).as_deref()) {
+            Ok(()) => placed.push(folder),
+            Err(reason) => say(format_args!("{folder}/{FILE} is left as it is, and its apps at their own size: {reason}")),
+        }
+    }
+    if is_on && !placed.is_empty() {
+        switch_on(runtime, &placed).map_err(|error| format!("GTK apps have larger text and are not scaled: the switch cannot be written: {error}"))?;
+    }
+    Ok(placed)
+}
+
+const FOLDER: OFlags = OFlags::RDONLY.union(OFlags::DIRECTORY).union(OFlags::CLOEXEC);
+
+fn switch_off(runtime: &Path) -> rustix::io::Result<()> {
+    let runtime = open(runtime, FOLDER, Mode::empty())?;
+    gone(unlinkat(&runtime, SWITCH, AtFlags::empty()))
+}
+
+fn switch_on(runtime: &Path, placed: &[&str]) -> io::Result<()> {
+    let runtime = open(runtime, FOLDER, Mode::empty())?;
+    let text: String = placed.iter().flat_map(|folder| [folder, "\n"]).collect();
+    replace(runtime.as_fd(), NEW_SWITCH, SWITCH, &text, Mode::RUSR | Mode::WUSR)
+}
+
+/// It is well when it was not there.
+fn gone(done: rustix::io::Result<()>) -> rustix::io::Result<()> {
+    if done == Err(Errno::NOENT) { Ok(()) } else { done }
+}
+
+/// This version's file has our block with these rules, or none of ours. An error says why nothing was
+/// changed.
+fn put(settings: &Path, name: &str, rules: Option<&str>) -> Result<(), String> {
+    let failed = |error: Errno| error.to_string();
+    let settings = open(settings, FOLDER, Mode::empty()).map_err(failed)?;
+    if rules.is_some() {
+        match mkdirat(&settings, name, Mode::RWXU) {
+            Ok(()) | Err(Errno::EXIST) => {}
+            Err(error) => return Err(failed(error)),
+        }
+    }
+    // No link is followed, for the folder nor for the file: sandboxed apps would get nothing through one.
+    let folder = match openat(&settings, name, FOLDER | OFlags::NOFOLLOW, Mode::empty()) {
+        Ok(folder) => folder,
+        Err(Errno::NOENT) if rules.is_none() => return Ok(()),
+        // (A link is no folder, to a call that asks for one and follows none.)
+        Err(Errno::NOTDIR | Errno::LOOP) => return Err("its folder is a link, or no folder".into()),
+        Err(error) => return Err(failed(error)),
+    };
+    let (old, mode) = read(&folder)?;
+    let new = with_rules(&old, rules)?;
+    if new == old {
+        return Ok(());
+    }
+    let done = if new.is_empty() { gone(unlinkat(&folder, FILE, AtFlags::empty())).map_err(Into::into) } else { replace(folder.as_fd(), NEW, FILE, &new, mode) };
+    done.map_err(|error| error.to_string())
+}
+
+/// The file's text, empty when there is none, and who may read it.
+fn read(folder: &OwnedFd) -> Result<(String, Mode), String> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let file = match openat(folder, FILE, flags, Mode::empty()) {
+        Ok(file) => File::from(file),
+        Err(Errno::NOENT) => return Ok((String::new(), Mode::RUSR | Mode::WUSR)),
+        Err(Errno::LOOP) => return Err("it is a link".into()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let stat = rustix::fs::fstat(&file).map_err(|error| error.to_string())?;
+    if !file.metadata().is_ok_and(|file| file.is_file()) {
+        return Err("it is not a plain file".into());
+    }
+    let mut text = Vec::new();
+    file.take(MAX.saturating_add(1)).read_to_end(&mut text).map_err(|error| error.to_string())?;
+    if text.len() as u64 > MAX {
+        return Err(format!("it is over {MAX} bytes"));
+    }
+    let text = String::from_utf8(text).map_err(|_| "it is not text")?;
+    Ok((text, Mode::from_raw_mode(stat.st_mode)))
+}
+
+/// The text with these rules of ours at its top, or without any. The rest of it is a person's.
+fn with_rules(text: &str, rules: Option<&str>) -> Result<String, &'static str> {
+    let theirs = match (text.split_once(BEGIN), text.contains(END)) {
+        (None, false) => text.to_owned(),
+        (Some((before, rest)), true) => {
+            let (_, after) = rest.split_once(END).ok_or("our part in it ends before it begins")?;
+            if after.contains(BEGIN) || after.contains(END) {
+                return Err("our part is in it more than once");
+            }
+            [before, after].concat()
+        }
+        _ => return Err("our part in it has lost its first or its last line"),
+    };
+    Ok(rules.map_or_else(|| theirs.clone(), |rules| [BEGIN, BEGUN, rules, END, &theirs].concat()))
+}
+
+/// The file is this text, whole, or as it was.
+fn replace(folder: BorrowedFd<'_>, new: &str, name: &str, text: &str, mode: Mode) -> io::Result<()> {
+    // One that was left by a run that was cut off.
+    gone(unlinkat(folder, new, AtFlags::empty()))?;
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mut file = File::from(openat(folder, new, flags, Mode::RUSR | Mode::WUSR)?);
+    let written = file.write_all(text.as_bytes()).and_then(|()| Ok(fchmod(&file, mode)?)).and_then(|()| file.sync_all()).and_then(|()| Ok(renameat(folder, new, folder, name)?));
+    if written.is_err() {
+        let _ = unlinkat(folder, new, AtFlags::empty());
+    }
+    written
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+
+    /// An account's two folders, taken away at the end.
+    struct Account(PathBuf);
+
+    impl Account {
+        fn new(name: &str) -> Self {
+            let folder = std::env::temp_dir().join(format!("rouge-gtk-style-{}-{name}", std::process::id()));
+            fs::create_dir_all(folder.join("settings")).expect("a folder");
+            fs::create_dir_all(folder.join("runtime")).expect("a folder");
+            Self(folder)
+        }
+
+        fn turn(&self, is_on: bool) -> Result<Vec<&'static str>, String> {
+            turn(is_on, &self.0.join("settings"), &self.0.join("runtime"))
+        }
+
+        fn file(&self, version: &str) -> PathBuf {
+            self.0.join("settings").join(version).join(FILE)
+        }
+
+        fn text(&self, version: &str) -> Option<String> {
+            fs::read_to_string(self.file(version)).ok()
+        }
+
+        fn write(&self, version: &str, text: impl AsRef<[u8]>) {
+            fs::create_dir_all(self.file(version).parent().expect("a folder")).expect("a folder");
+            fs::write(self.file(version), text).expect("a file");
+        }
+
+        fn switch(&self) -> Option<String> {
+            fs::read_to_string(self.0.join("runtime").join(SWITCH)).ok()
+        }
+
+        fn names(&self, folder: &str) -> Vec<String> {
+            let mut names: Vec<_> = fs::read_dir(self.0.join(folder)).expect("a folder").map(|entry| entry.expect("an entry").file_name().into_string().expect("a name")).collect();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for Account {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const BOTH: &str = "gtk-3.0\ngtk-4.0\n";
+    const PLACED: [&str; 2] = ["gtk-3.0", "gtk-4.0"];
+
+    #[test]
+    fn a_new_account_gets_both_files_and_the_switch() {
+        let account = Account::new("new");
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        let (three, four) = (account.text("gtk-3.0").expect("a file"), account.text("gtk-4.0").expect("a file"));
+        assert!(three.contains(RAISED) && three.contains(FIREFOX) && four.contains(RAISED) && !four.contains(FIREFOX), "{three}{four}");
+        assert_eq!(account.switch().as_deref(), Some(BOTH));
+        assert_eq!((account.names("settings/gtk-4.0"), account.names("runtime")), (vec![FILE.to_owned()], vec![SWITCH.to_owned()]), "and nothing beside them");
+        assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));
+        assert_eq!((account.text("gtk-3.0"), account.text("gtk-4.0"), account.switch()), (None, None, None));
+        assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]), "off again changes nothing");
+    }
+
+    #[test]
+    fn off_makes_nothing() {
+        let account = Account::new("off");
+        assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));
+        assert!(account.names("settings").is_empty() && account.names("runtime").is_empty());
+    }
+
+    #[test]
+    fn a_file_that_is_right_is_not_written_again() {
+        let account = Account::new("right");
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        let number = |account: &Account| fs::metadata(account.file("gtk-4.0")).expect("a file").ino();
+        let first = number(&account);
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        assert_eq!((number(&account), account.switch().as_deref()), (first, Some(BOTH)));
+    }
+
+    #[test]
+    fn a_persons_own_text_stays_and_comes_after_ours() {
+        let account = Account::new("own");
+        let own = "@import url(\"mine.css\");\nlabel { color: red; } /* é */";
+        account.write("gtk-4.0", own);
+        fs::set_permissions(account.file("gtk-4.0"), fs::Permissions::from_mode(0o644)).expect("a mode");
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        let text = account.text("gtk-4.0").expect("a file");
+        assert!(text.starts_with(BEGIN) && text.ends_with(&format!("{END}{own}")), "{text}");
+        assert_eq!(fs::metadata(account.file("gtk-4.0")).expect("a file").permissions().mode() & 0o777, 0o644);
+        // What an earlier image wrote is replaced, and so is what stands before it, which would lose to ours.
+        account.write("gtk-4.0", format!("a {{}}\n{BEGIN}, as it was once */\nold {{}}\n{END}{own}"));
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        assert_eq!(account.text("gtk-4.0").expect("a file"), text.replace(own, &format!("a {{}}\n{own}")));
+        assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));
+        assert_eq!(account.text("gtk-4.0").expect("a file"), format!("a {{}}\n{own}"));
+    }
+
+    #[test]
+    fn what_is_not_as_expected_is_left_and_its_apps_are_not_scaled() {
+        let account = Account::new("odd");
+        for (what, text) in [
+            ("no end", format!("{BEGIN} */\nmine {{}}\n").into_bytes()),
+            ("no beginning", format!("mine {{}}\n{END}").into_bytes()),
+            ("an end before the beginning", format!("{END}{BEGIN} */\nmine {{}}\n").into_bytes()),
+            ("two of them", format!("{BEGIN} */\n{END}{BEGIN} */\n{END}").into_bytes()),
+            ("no text", b"a { } \xff".to_vec()),
+            ("too much", vec![b' '; 1024 * 1024 + 1]),
+        ] {
+            for is_on in [true, false] {
+                account.write("gtk-3.0", &text);
+                assert_eq!(account.turn(is_on).as_deref(), Ok(&["gtk-4.0"][..]), "{what}");
+                assert_eq!(fs::read(account.file("gtk-3.0")).expect("a file"), text, "{what}");
+                assert_eq!(account.switch().as_deref(), is_on.then_some("gtk-4.0\n"), "{what}: the other one goes on");
+            }
+        }
+    }
+
+    #[test]
+    fn no_link_is_followed_nor_replaced() {
+        let account = Account::new("link");
+        let elsewhere = account.0.join("elsewhere");
+        fs::create_dir(&elsewhere).expect("a folder");
+        fs::write(elsewhere.join(FILE), "mine {}").expect("a file");
+        symlink(&elsewhere, account.0.join("settings/gtk-3.0")).expect("a link");
+        fs::create_dir(account.0.join("settings/gtk-4.0")).expect("a folder");
+        symlink(elsewhere.join(FILE), account.file("gtk-4.0")).expect("a link");
+        for is_on in [true, false] {
+            assert_eq!(account.turn(is_on), Ok(Vec::new()));
+            assert_eq!(fs::read_to_string(elsewhere.join(FILE)).expect("a file"), "mine {}");
+            assert!(fs::symlink_metadata(account.file("gtk-4.0")).expect("a link").is_symlink());
+            assert_eq!((account.names("elsewhere"), account.switch()), (vec![FILE.to_owned()], None));
+        }
+    }
+
+    #[test]
+    fn the_switch_goes_first_and_comes_last() {
+        let account = Account::new("order");
+        // It cannot be written: the files are in place by then.
+        fs::create_dir_all(account.0.join("runtime").join(NEW_SWITCH).join("full")).expect("a folder");
+        assert!(account.turn(true).is_err());
+        assert!(account.text("gtk-3.0").is_some() && account.text("gtk-4.0").is_some() && account.switch().is_none());
+        // It cannot be taken away: the files stay.
+        fs::create_dir_all(account.0.join("runtime").join(SWITCH).join("full")).expect("a folder");
+        assert!(account.turn(false).is_err());
+        assert!(account.text("gtk-3.0").is_some() && account.text("gtk-4.0").is_some());
+    }
+
+    #[test]
+    fn what_a_cut_off_run_left_is_no_trouble() {
+        let account = Account::new("cut");
+        account.write("gtk-4.0", "mine {}");
+        fs::write(account.0.join("settings/gtk-4.0").join(NEW), "half").expect("a file");
+        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        assert_eq!(account.names("settings/gtk-4.0"), [FILE]);
+        assert!(account.text("gtk-4.0").is_some_and(|text| text.ends_with("mine {}")));
+    }
+}

@@ -53,11 +53,15 @@ export const CutTextTooltip: FC<CutTextTooltipProps> = props => {
   const layout = useRef<HostNode>(null);
   const pointer = useRef<readonly [number, number]>([0, 0]);
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const recheck = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   // Counts the pointer's rests: an answer to an earlier one is dropped.
   const rests = useRef(0);
 
   const leave = () => {
     clearTimeout(rest.current);
+    // Here, not only as the tooltip goes, which React draws later: a look in between would ask at the
+    // place the pointer has left, and bring the tooltip back.
+    clearInterval(recheck.current);
     rests.current += 1;
     setCut(undefined);
   };
@@ -87,6 +91,7 @@ export const CutTextTooltip: FC<CutTextTooltipProps> = props => {
       return;
     }
     const again = setInterval(look, RECHECK_MS);
+    recheck.current = again;
     return () => clearInterval(again);
   }, [cut]);
 

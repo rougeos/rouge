@@ -15,7 +15,7 @@ log is never compared with one of another level by mistake:
 | Writer | System | Level | What it sees |
 |---|---|---|---|
 | `probe-client` (`desktop/compositor/examples/probe-client.rs`, `log FILE`) | ours | `protocol` | What the compositor sent a client, event by event: `wl_pointer` at the version it binds, and the hold gesture |
-| The kit probe app (not yet written) | ours | `framework` | What an app of ours got through the framework |
+| `kit`: the framework's own, in any app of ours started with `KIT_PROBE_RECORD=FILE`; the probe app is `kit/apps/demo/src/touchpadProbe.tsx` | ours | `framework` | What an app of ours got through the framework ("The framework's lines", below) |
 | `probe.swift` (`probe/macos/`) | macOS | `protocol` | What AppKit gave a window: `NSEvent`'s scroll phases and momentum, gestures, mouse events, and `NSTouch` touches, through public interfaces only |
 
 On macOS, the system's level is AppKit's events. There is no lower public one.
@@ -62,6 +62,35 @@ gives), and `arr`, the time in microseconds when the writer read it. The kinds:
 - On Wayland: always `none`. Before stage 3, a glide is the app's own. From stage 3, the
   compositor's glide comes as finger amounts.
 - On macOS: `NSEvent.momentumPhase` as `begin`, `change`, `end`, or `none`.
+
+## The framework's lines
+
+The framework writes `move`, `button`, `scroll` and `pinch`. Each line is one of these events, so that
+it can be set beside the macOS probe's:
+
+| Line | The framework's event | Beside `probe.swift`'s |
+|---|---|---|
+| `move` | The window's pointer move, `x` and `y` in the window's points; `onPointerMove` gets the same | `mouseMoved` and the dragged events |
+| `button` | The window's button press or release; `onPress` follows from a pair on one element | `mouseDown`, `mouseUp` and their right and other forms |
+| `scroll` with `momentum: none` | The window's scroll event of a finger or a wheel, before the framework moves anything | `scrollWheel` with no momentum phase |
+| `scroll` with `momentum: begin` or `change` | What a scroll area's `onScroll` was told after the fingers lifted, as the change from what it was told before. This is our own glide: no window event says it | `scrollWheel` with a momentum phase |
+| `pinch` | The window's pinch; `onZoom` gets each step's factor, and `scale` is their product | `magnify` |
+
+- `t` of a finger's scroll is the system's time for it. The framework has no time of their own for
+  the others, so theirs is when it got them.
+- The signs are the framework's, which are AppKit's: a positive `dy` moves the content down.
+  The protocol level's are Wayland's, the other way round.
+- `source` is `wheel` for amounts in lines and null for amounts in points: the framework is not
+  told whether a finger made them.
+- Fingers that rest and lift again come as a finger's `scroll` with `begin` and `end` and no
+  amounts: that is how the framework gets our desktop's hold, which stops a glide.
+- A glide has no `end`: the framework is not told when it stops. The first `begin` after a lift
+  may hold what was left of the finger's last movement, and until the next press, pinch or scroll,
+  a scroll that the app's own code asks for would be written as glide too.
+- Only scroll areas with an `onScroll` are heard in a glide.
+- Left out, since the framework does not get them: `hold`, `swipe`, `touch`, a pinch's `angle`,
+  `dx`, `dy` and `fingers`, and a scroll's `stop` and wheel steps. A pinch the system cancels ends
+  as any other.
 
 ## Comparing two logs
 

@@ -89,18 +89,20 @@ pub type EditFn = Box<dyn FnOnce(CoreEdit<'_>) -> Result<Value, String> + Send>;
 /// Answers a review request, or `None` if `op` is not one.
 pub fn handle(ins: &dyn Inspector, op: &str, v: &Value) -> Option<Result<Value, String>> {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    let surface = s("surface");
+    let surface = surface.as_deref();
     Some(match op {
-        "layout" => ins.layout().and_then(|l| serde_json::to_value(l).map_err(|e| e.to_string())),
+        "layout" => ins.layout(surface).and_then(|l| serde_json::to_value(l).map_err(|e| e.to_string())),
         "node" => match s("id") {
             Some(id) => ins.read_core(Box::new(move |c: CoreView| describe::node_json(c.tree, c.overrides, &id, &c.env))),
             None => Err("node needs an id".into()),
         },
         "nodes" => ins.read_core(Box::new(|c: CoreView| Ok(describe::nodes_json(c.tree)))),
-        "commands" => ins.read_core(Box::new(|c: CoreView| Ok(c.tree.commands.clone()))),
+        "commands" => ins.root(surface).and_then(|root| ins.read_core(Box::new(move |c: CoreView| Ok(c.tree.commands_in(root).clone())))),
         "resize" => {
             let n = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| *x >= 1.0).map(|x| x as f32);
             match (n("width"), n("height")) {
-                (Some(w), Some(h)) => ins.resize(w, h).map(|(w, h)| json!({"width": w, "height": h})),
+                (Some(w), Some(h)) => ins.resize(w, h, surface).map(|(w, h)| json!({"width": w, "height": h})),
                 _ => Err("resize needs a width and a height in points".into()),
             }
         }

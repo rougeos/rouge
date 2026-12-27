@@ -1,12 +1,11 @@
 ---
 id: T1054
 title: Files — Keep a new row’s Open separate from a previous default change
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:03Z
-blocked: Waiting for joint Kit checks on both Linux targets and landing of the nonvisual change.
+updated: 2026-12-24T03:02Z
 parent: T1002
 ---
 
@@ -47,3 +46,14 @@ If a person sets a default for one file and quickly invokes another row, the new
   - Sent the controller to Kit for the next joint checks. T644 still owns the appearance and actual table wiring.
 - 2026-12-23T23:02Z blocked: Waiting for joint Kit checks on both Linux targets and landing of the nonvisual change.
 - 2026-12-23T23:03Z Kit confirmed the controller is in the sixth tree on top of T1050. Files type checks and 404 tests passed there. No document action is exposed in the browser.
+- 2026-12-24T02:26Z Kit landed cc7ecc8ab in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z done
+
+## Result
+
+An Open request for a new row survives an earlier default-app change or launch. A late reply cannot launch the new document twice. The real Table and desktop actions remain in T644. Landed at cc7ecc8ab.
+
+Both Linux suites passed. Kit landed the change before the x86_64 result.

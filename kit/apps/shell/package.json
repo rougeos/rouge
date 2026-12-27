@@ -10,16 +10,27 @@
     "name": "Desktop",
     "hasWindow": false,
     "readsShellFeed": true,
-    "takesSystemKeys": true
+    "takesSystemKeys": true,
+    "locksScreen": true,
+    "restoresApps": true,
+    "launcherSurface": "launcher",
+    "areaSurface": "column"
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
-    "start": "kit-react start --bundle dist/app.mjs"
+    "start": "kit-react start --bundle dist/app.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@rouge-kit/apps": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/shell-controls": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/shell-notices": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
   },
   "devDependencies": {
     "@rouge-kit/cli": "*"

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T22:02Z
+updated: 2026-12-27T02:16Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -71,3 +71,24 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Missing presence is unknown at the T793 helper boundary, confirmed by reading the Rust code and injecting that message. A malformed value line lacking isPresent still reads as no battery, outside the helper contract. No helper, hardware or desktop ran. Logs are in build/t498-subscriptions/.
 - 2026-12-23T13:21Z blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 - 2026-12-23T22:02Z After Kit T1037 lands, import key and wait_for from driving on the next edit to the provider checks. The existing imports remain supported.
+- 2026-12-24T00:38Z Owner, T601, 2026-12-24 UTC
+  - “Also, we’ll have a setting to disable automatic brightness. Also: we’ll remember keyboard brightness per user.”
+- 2026-12-24T00:39Z Use the shared setting requested in Kit T1137. Where T601 offers automatic adjustment, the switch covers the display and keyboard together. Keep the last manual keyboard level in the service for use without a sensor or when automatic adjustment is off. Dimming and manual keys remain available.
+- 2026-12-24T05:41Z OS delivered the power service on main at 1291708fd for the next test and development builds. GetState, SetPreferences and Subscribe support the switch through Kit T1137. Hardware without a sensor still needs manual brightness.
+  - A working switch on a supported installed system remains unverified.
+- 2026-12-24T07:41Z Kit T1137 is on main at 057d1b9e4. T1319 connects the controller. Screen integration stays with the approved design. The service on main still needs testing on a machine with a sensor.
+- 2026-12-24T08:57Z Automatic brightness landed in 9f0b7bebd. T1319 covers the controller. T372 still needs design review before integration and an installed Settings window.
+- 2026-12-26T12:49Z D430 sets the computer’s idle sleep defaults to 10 minutes on battery and 30 minutes plugged in. Settings needs a control for each power source. Both apply to every account. OS will provide the interface. Closing the lid follows a separate rule.
+- 2026-12-26T12:52Z Clarification from OS on D430. Sharing the two settings across accounts is a proposal. Never is decided only for plugged in. For battery, offer times unless the owner settles otherwise in T090.
+- 2026-12-26T18:14Z T1751 follows the sleep times supplied by T090. The Watch method returns both durations at once and again after a change. Only Settings consumes this API, so keep its description in the app.
+- 2026-12-26T22:56Z Reviewed OS T1813 against T372. The proposed first stage covers the account list, display name, language and keyboard. An ordinary account needs only its own row. Asked OS to clarify removal when sign-in state is missing and how all readers hear of a change in rights.
+  - The design currently offers to show a recovery key again. Propose New Recovery Key… in the next design round, explaining when the old one stops working. OS will ask the owner who sees a new account’s first key. First setup stays under D528.
+- 2026-12-26T22:58Z OS confirmed the first stage of T1813 will replace each affected account list on a change of rights or coverage even if the target account revision is unchanged. Each row describes the reader’s current rights. Withhold removal of another account until the sign-in state is known.
+  - T1826 checks these changes in two windows. The app data switch in T1607 has separate rules.
+- 2026-12-26T23:58Z Kit T1809 will distinguish a request that was never sent (unavailable) from one sent without a confirmed result (unknown). T1853 compares both in appearance and automatic brightness. Show the value read back and keep an unknown result distinct.
+- 2026-12-26T23:58Z Read Kit’s password field proposal T1825 at 4ab9ea818 against T1813. The handles cover Change Password, Add and the administrator switch. Asked Kit to clear dependent fields when the account or rights change, and to apply the same checks on Return as on a button press.
+  - The proposed five-minute expiry and initial omission of reveal work for these callers. The proposed key display must keep confirmation tied to one attempt. Who sees a new account’s first key remains open.
+- 2026-12-27T00:00Z T1853 distinguished lost replies from unsent changes through both controllers on Kit 3b47780c0. A later matching value does not establish whose change it was. Read refusal.kind directly in the proposed appearance caller. The earlier brightness reading remains visible while the subscription stays silent.
+- 2026-12-27T00:00Z D248 and the agreed field interface landed in 3b29930af. The first design can use a stand-in for the handles. Kit T1825 still has to implement the field and delivery, with outside reviews for both. No account change has run in Settings.
+- 2026-12-27T00:09Z T1856 used only empty and matching flags. Changes of rights in another window could invalidate an action without changing the chosen row’s revision. Recheck current access at submission. Keep any answer tied to the original visit. The private trial also retired drafts on unrelated readings. Revisit that before adopting it.
+- 2026-12-27T02:16Z D436 calls for common controls to appear when a supported accessory connects. Leave room in the T372 layout. Device and feature selection await OS T1911. The current design round and first live setting stay unchanged.

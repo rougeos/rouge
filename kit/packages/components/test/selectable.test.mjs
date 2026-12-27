@@ -21,7 +21,7 @@ await build({
   stdin: {
     contents: `
       export { SELECTABLE_KEYS, useSelectable } from "./src/selectable.ts";
-      export { addKeyListener } from "@rouge-kit/react";`,
+      export { addKeyListener, native } from "@rouge-kit/react";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -242,3 +242,122 @@ for (const [what, [name, up, down, extended]] of Object.entries(RENAMES)) {
     }
   });
 }
+
+/** A list whose app holds "a" of rows a to e and takes what it is told, unless \`refuses\`: then its
+ *  handler throws at once, as one whose database cannot be written (T1217). \`press\` and \`key\` give
+ *  what was thrown; \`shown\` the rows the list was asked to bring into view. */
+function refusing(t) {
+  const app = { refuses: false, said: [], shown: [], selected: "a" };
+  t.mock.method(m.native, "show", (_, place) => app.shown.push(place.visible));
+  let s;
+  const Probe = () => {
+    const [selected, setSelected] = useState(["a"]);
+    app.selected = selected.join("");
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected,
+      onSelectionChange: (keys) => {
+        app.said.push(keys.join(""));
+        if (app.refuses) throw new Error("busy");
+        setSelected(keys);
+      },
+    });
+    s.listRef.current = {};
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  const thrown = (run) => {
+    let error;
+    act(() => { try { run(); } catch (e) { error = e.message; } });
+    return error;
+  };
+  app.press = (k, mods = {}) => thrown(() => s.live.current(k, mods));
+  app.key = (key, mods = {}) => thrown(() => s.onKey({ key, shift: false, cmd: false, alt: false, ctrl: false, ...mods }));
+  return app;
+}
+
+// What the app refuses, after "a" was selected: each would leave the anchor and cursor elsewhere.
+const REFUSED = {
+  "a press": (l) => l.press("c"),
+  "a Cmd-press": (l) => l.press("c", { cmd: true }),
+  "a Shift-press": (l) => l.press("c", { shift: true }),
+  "an arrow": (l) => l.key("ArrowDown"),
+  "Select All": (l) => { l.press("c"); l.refuses = true; return l.key("a", { cmd: true }); },
+  "type-select": (l) => l.key("d"),
+};
+for (const [what, refused] of Object.entries(REFUSED)) {
+  test(`${what} the app refuses leaves the anchor and the cursor where the selection stands`, (t) => {
+    const l = refusing(t);
+    l.refuses = what !== "Select All";
+    assert.equal(refused(l), "busy", "the error goes on to who called");
+    l.refuses = false;
+    const at = what === "Select All" ? "c" : "a";
+    assert.equal(l.selected, at);
+    assert.ok(!l.shown.includes("d"), "nothing scrolls to the refused row");
+    assert.equal(l.shown.length, 0);
+    l.key("ArrowDown", { shift: true });
+    assert.equal(l.selected, at === "a" ? "ab" : "cd");
+  });
+}
+
+test("a Shift-press after a refusal takes in no row of the refused one", (t) => {
+  const l = refusing(t);
+  l.press("a");
+  l.refuses = true;
+  l.press("c");
+  l.refuses = false;
+  l.press("b", { shift: true });
+  assert.equal(l.selected, "ab");
+});
+
+test("the same press after a refusal is told again, and its row brought into view", (t) => {
+  const l = refusing(t);
+  l.refuses = true;
+  l.key("ArrowDown");
+  l.refuses = false;
+  l.key("ArrowDown");
+  assert.deepEqual(l.said, ["b", "b"]);
+  assert.equal(l.selected, "b");
+  assert.deepEqual(l.shown, ["b"]);
+});
+
+test("a refusal keeps what was told before it and not answered yet", (t) => {
+  let refuses = false;
+  const said = [];
+  let s;
+  const Probe = () => {
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected: ["a"],
+      onSelectionChange: (keys) => { said.push(keys.join("")); if (refuses) throw new Error("busy"); },
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  act(() => s.live.current("b", {}));
+  refuses = true;
+  act(() => assert.throws(() => s.live.current("d", {}), /busy/));
+  refuses = false;
+  act(() => s.live.current("c", { shift: true }));
+  // From b, the anchor the unanswered press left; "a" stays, as the selection shown has it.
+  assert.deepEqual(said, ["b", "d", "abc"]);
+});
+
+test("a list that holds its own selection moves even when its app's handler throws", (t) => {
+  let s;
+  const Probe = () => {
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", defaultSelected: ["a"],
+      onSelectionChange: () => { throw new Error("busy"); },
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  act(() => { try { s.live.current("c", {}); } catch { /* the app's */ } });
+  assert.deepEqual([...s.state.selected], ["c"]);
+  assert.equal(s.state.anchor, "c");
+});

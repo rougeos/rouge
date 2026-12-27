@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:06Z
+updated: 2026-12-24T11:43Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -105,3 +105,17 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T21:42Z T1064 reproduced failures that stayed in the queue but lost their visible home after the last browser closed. The affected results include a committed move whose destination changed or could not be checked.
   - Keep these results separate from work that still needs to finish. They must not hold Quit or offer to repeat a committed move. The visible handoff remains with T797.
 - 2026-12-23T23:06Z T1096 passed with no extra subscriber watching all jobs. Mount the restored group with the same set of exclusions. A pending name conflict kept the work visible after all copies finished. Resolving it cleared the reason for a dedicated window.
+- 2026-12-23T23:30Z T1103 now has the reviewed session binding ready for joint checks. Real transfer commands still require a reachable Quit question even with all browser windows closed. Host and window timing in the trials were controlled.
+- 2026-12-24T03:21Z The reviewed T1196 change keeps the selection private until admission. The remaining measured delay is in the progress reader. In one Linux arm64 run the first read of 100,000 items took 111 ms and the next during closing took 71 ms. The overlapping acknowledgment took 229 ms.
+  - Keep the last good result visible and preserve conflict and rate semantics when improving that path. The installed handoff still needs T797, Kit and OS.
+- 2026-12-24T03:32Z T1201 review confirmed a 57 ms response with the three mounted React hooks, but 285 to 308 ms forcing the same three groups to update synchronously at 100,000 jobs. No tested alternative was reliably faster without a regression.
+  - Measure acknowledgment at the native handoff, including a late stop during admission. Keep one shared subscription and avoid asking closed windows to read all canceled rows.
+- 2026-12-24T04:01Z T1209 found that Open can answer before the visit is checked. Give each queued request its own answer. Name its live browser on acceptance or a repeat visit, and return false for refusal or cancellation. A transfer must never answer for it.
+- 2026-12-24T06:37Z Repeating the T1280 queue trial for Kit T1282. The Files queue differs between the branches. Keeping every queue and Kit input at 44be56b68 except work_line.rs from 3f949cfcb. No change to the design or window checks.
+- 2026-12-24T06:38Z Replayed five T1280 cases on Linux arm64 with only Kit’s work_line.rs replaced by 3f949cfcb. New batches requested their entries after 109 ms for the same wording and 107 ms for two items, down from 898 and 900 ms.
+  - The short copy previously finished at 445 ms with no line. This time it ran 442 ms and requested an entry after 105 ms. Overlap kept the old entry until the new one arrived. A longer pause gave 110 ms.
+  - One worker per case. All 15 active Quit requests reached Files, all five idle requests proceeded, and the controlled peer saw release within 33 µs of clear. Real sign-out and windows remain separate.
+- 2026-12-24T06:39Z Replayed on arm64 replacing only the Kit worker with 3f949cfcb. The second request took 102 or 103 ms instead of 898 or 900. The copy that finished in 444 ms appeared after 102 ms. All 15 active Quit probes waited for the question and all five idle ones were accepted.
+  - This was a controlled recipient. The last window, actual sign-out and desktop warning remain separate.
+- 2026-12-24T07:51Z Kit T1282 is on main. Keep the installed sign-out test with OS T859. The new work delay applies only after the previous entry has cleared. The open transfer design and the quit question are separate.
+- 2026-12-24T11:43Z T1420. Keep the transfer reader above the closing browser. The current startFiles removes the rendered tree on close. Share the same visible pop-out IDs for the group and the reason the window is open. Only an explicit close of a result should dismiss the completed rows shown there.

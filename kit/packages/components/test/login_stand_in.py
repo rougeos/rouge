@@ -65,6 +65,10 @@ class Login:
         self.refuses = False
         # Each call: when, its four arguments, how many lines were open as it came, and our end.
         self.calls = []
+        # How many calls have come. While `answers` is clear, none is answered (nor in `calls`).
+        self.came = 0
+        self.answers = threading.Event()
+        self.answers.set()
         self.bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1", "--address=" + self.address],
                                     stdout=subprocess.PIPE, text=True)
         self.bus.stdout.readline()
@@ -126,6 +130,8 @@ class Login:
                 continue
             to = [(REPLY_SERIAL, "u", serial), (DESTINATION, "s", fields[SENDER])]
             call = {"at": time.monotonic(), "args": strings(body), "open": len(self.lines()), "ours": None}
+            self.came += 1
+            self.answers.wait()
             if self.refuses:
                 self.calls.append(call)
                 self.send(ERROR, to + [(ERROR_NAME, "s", BUS + ".Error.AccessDenied"), (SIGNATURE, "g", "s")], text("not allowed here"))

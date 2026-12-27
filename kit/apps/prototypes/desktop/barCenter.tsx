@@ -20,6 +20,7 @@ import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
 import { useBarCenter, type BarCenterHolds } from "./useBarCenter.ts";
 import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
+import type { NowPlayingRoom } from "./nowPlayingRoom.ts";
 import { NOW_PLAYING_RATE, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import {
   BAR_GROW,
@@ -58,6 +59,9 @@ interface BarCenterProps {
   readonly barHeight: number;
   /** The notch's width on a screen with one; undefined for the bar alone. */
   readonly notchWidth: number | undefined;
+  /** Without a notch, among menus that may reach the middle (T606): the part of the bar what plays
+   *  has. Then nothing under the bar is drawn over the bar as it comes out. Absent: the middle. */
+  readonly room?: NowPlayingRoom;
   /** Draws the notch's outline (a prototype's aid: a real notch is not seen). */
   readonly hasOutline: boolean;
   readonly whilePanel: BarWhilePanel;
@@ -86,6 +90,11 @@ const Layer = tiwi.view`
   start-0
 `;
 
+const UnderBar = tiwi.view`
+  absolute
+  overflow-hidden
+`;
+
 //
 // Component.
 //
@@ -99,6 +108,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
     screenWidth,
     barHeight,
     notchWidth,
+    room,
     hasOutline,
     whilePanel,
     isReduced,
@@ -140,20 +150,25 @@ export const BarCenter: FC<BarCenterProps> = props => {
     onPanelWanted: setPanelWanted,
   };
 
+  const top = room ? barHeight : 0;
+  const overlay = (
+    <BarOverlay
+      change={change ?? NO_CHANGE}
+      isShown={isOverlayShown}
+      from={{ ...from, y: from.y - top }}
+      to={{ ...to, y: to.y - top }}
+      grow={grow}
+      isReduced={isReduced}
+      hold={still && isOverlayShown ? still.hold : undefined}
+      crossFrom={still?.crossFrom}
+      testID={`${testID}-overlay`}
+    />
+  );
+
   return (
     <Layer role="none" testID={testID}>
       {/* Under the indicator: the pill starts in the middle of the bar, under the item. */}
-      <BarOverlay
-        change={change ?? NO_CHANGE}
-        isShown={isOverlayShown}
-        from={from}
-        to={to}
-        grow={grow}
-        isReduced={isReduced}
-        hold={still && isOverlayShown ? still.hold : undefined}
-        crossFrom={still?.crossFrom}
-        testID={`${testID}-overlay`}
-      />
+      {room ? <UnderBar role="none" style={{ abs: [0, top], w: screenWidth, h: 2 * (BAR_PILL.gap + BAR_PILL.h) }}>{overlay}</UnderBar> : overlay}
       {notchWidth === undefined ? (
         <NowPlayingIndicator
           state={playback}
@@ -166,6 +181,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
           grow={grow}
           hold={isOverlayShown ? undefined : still?.hold}
           center={center}
+          room={room}
           testID={`${testID}-now-playing`}
           onPrevious={onPrevious}
           onPlayPause={onPlayPause}

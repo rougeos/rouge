@@ -4,11 +4,14 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::time::{Duration, SystemTime};
 
-use serde::de::IgnoredAny;
+use serde::de::{Error, IgnoredAny};
+use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::format::{format, Part};
+use crate::formats::{from_iso, millis, to_iso};
 use crate::language::Rules;
 use crate::message::{message_id, Message};
 
@@ -39,7 +42,7 @@ impl Msg {
         Msg { domain: domain.into(), id, english: Some(message), values: BTreeMap::new() }
     }
 
-    /// The message with a value: a text or a number.
+    /// The message with a value: a text, a number, a list of texts, a time or a duration.
     pub fn with(mut self, name: &str, value: impl Into<Value>) -> Msg {
         self.values.insert(name.to_owned(), value.into());
         self
@@ -57,7 +60,7 @@ impl Msg {
     /// journal, a console, an error before the desktop is there. It reads no file. Of a message
     /// that was received, which carries no English, its domain and id.
     pub fn in_english(&self) -> String {
-        match self.parts_in_english(&Rules::new("en", "en")) {
+        match self.parts_in_english(&Rules::english()) {
             Some(parts) => text_of(&parts),
             None => format!("{}/{}", self.domain, self.id),
         }
@@ -89,8 +92,13 @@ pub(crate) fn text_of(parts: &[Part]) -> String {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
+    /// A number; a duration is one too, in seconds.
     Number(f64),
     Text(String),
+    /// Texts: names, most often.
+    List(Vec<String>),
+    /// A moment, in milliseconds since 1970 (UTC), as JavaScript's `Date` counts.
+    Time(#[serde(deserialize_with = "received_time")] i64),
 }
 
 impl Value {
@@ -99,6 +107,8 @@ impl Value {
     pub(crate) fn as_text(&self) -> Cow<'_, str> {
         match self {
             Value::Text(text) => text.into(),
+            Value::List(texts) => texts.join(", ").into(),
+            Value::Time(ms) => to_iso(*ms).into(),
             // The same text as JavaScript's String(n), so that both sides choose the same.
             Value::Number(n) if *n == 0.0 => "0".into(),
             Value::Number(n) if n.is_infinite() => if *n < 0.0 { "-Infinity" } else { "Infinity" }.into(),
@@ -109,16 +119,31 @@ impl Value {
     }
 }
 
-/// Whole numbers without a point (`3`, not `3.0`), as every reader of JSON writes them.
+/// Whole numbers without a point (`3`, not `3.0`), as every reader of JSON writes them, and a time
+/// as `{"time": "2026-12-18T14:05:00Z"}`.
 impl Serialize for Value {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         const LARGEST_WHOLE: f64 = 9_007_199_254_740_991.0;
         match self {
             Value::Text(text) => serializer.serialize_str(text),
+            Value::List(texts) => texts.serialize(serializer),
+            Value::Time(ms) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("time", &to_iso(*ms))?;
+                map.end()
+            }
             Value::Number(n) if n.fract() == 0.0 && n.abs() <= LARGEST_WHOLE => serializer.serialize_i64(*n as i64),
             Value::Number(n) => serializer.serialize_f64(*n),
         }
     }
+}
+
+fn received_time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    #[derive(Deserialize)]
+    struct Received {
+        time: String,
+    }
+    from_iso(&Received::deserialize(deserializer)?.time).ok_or_else(|| D::Error::custom("not a time"))
 }
 
 /// The values of a received message. One of a kind this version does not know (a newer sender's)
@@ -147,6 +172,24 @@ impl From<&str> for Value {
 impl From<String> for Value {
     fn from(text: String) -> Value {
         Value::Text(text)
+    }
+}
+
+impl<T: Into<String>> From<Vec<T>> for Value {
+    fn from(texts: Vec<T>) -> Value {
+        Value::List(texts.into_iter().map(Into::into).collect())
+    }
+}
+
+impl From<SystemTime> for Value {
+    fn from(time: SystemTime) -> Value {
+        Value::Time(millis(time))
+    }
+}
+
+impl From<Duration> for Value {
+    fn from(duration: Duration) -> Value {
+        Value::Number(duration.as_secs_f64())
     }
 }
 

@@ -7,16 +7,30 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# ICU4X (Unicode-3.0): the plural rules, the number symbols and the parents of a language. Their
-# data comes with them, from `icu_plurals_data`, `icu_decimal_data` and
-# `icu_locale_fallback_data`: nothing of Unicode's is in this repository.
-fixed_decimal = "0.7"
-icu_decimal = "2.4"
-icu_locale_core = "2.4"
+# ICU4X (Unicode-3.0). These three have their data with them (`icu_plurals_data`,
+# `icu_decimal_data`, `icu_locale_fallback_data`): the plural rules, the number symbols and the
+# parents of a language. `sync` lets a program share what it has read between threads.
+icu_decimal = { version = "2.4", features = ["serde"] }
 icu_locale_fallback = "2.4"
-icu_plurals = "2.4"
-# `sync` lets a program share its rules between threads.
+icu_plurals = { version = "2.4", features = ["serde"] }
 icu_provider = { version = "2.4", features = ["sync"] }
+# The rest of ICU4X has no data here, so that no program carries it by mistake: it comes from the
+# file that `data/` makes.
+icu_calendar = { version = "2.4", default-features = false }
+icu_datetime = { version = "2.4", default-features = false, features = ["serde"] }
+icu_experimental = { version = "0.7", default-features = false, features = ["serde"] }
+icu_list = { version = "2.4", default-features = false, features = ["serde"] }
+icu_provider_adapters = "2.4"
+icu_provider_blob = "2.4"
+icu_time = { version = "2.4", default-features = false }
+fixed_decimal = "0.7"
+icu_locale_core = "2.4"
+yoke = "0.8"
+# The map of the file, and the machine's zone.
+libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+
+[dev-dependencies]
+kit-intl-data.path = "data"

@@ -5,7 +5,7 @@ status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T13:05Z
+updated: 2026-12-25T05:25Z
 ---
 
 ## Goal
@@ -160,3 +160,4 @@ Not tried: aarch64, a graphics card inside, a second editor, an icon per pair, a
   - Two corrections. The spec and my question to the owner said the trial ran on x86_64 and that aarch64 was not tried: it is the other way round (the engine per app and the lent environment ran in an aarch64 machine; Docker inside a container ran on the x86_64 lab PC).
   - I had also deleted the trial's folder on 2026-12-23 while freeing disk space, although this log said that its scripts stay. The scripts are rebuilt from the agent's own record (56 steps, none failed, each file parses). The trial's logs are not; their results are above.
 - 2026-12-23T13:05Z done
+- 2026-12-25T05:25Z Correction from T513, checked in a VM on main's aarch64 image. From inside a Flatpak app without the Bluetooth permission, sockets of the packet, vsock and Bluetooth families are refused by Flatpak's filter (EAFNOSUPPORT). The trial's probe counted that refusal as a call that reached the kernel, so what was said of packet and vsock sockets, and of the app loading the Bluetooth modules, does not hold.

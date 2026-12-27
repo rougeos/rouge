@@ -138,6 +138,47 @@ test("a part that keeps failing is away with its space kept, longer each time, t
   assert.deepEqual(surfaces().map((s) => [s.name, s.id]), [["other", other.id]]);
 });
 
+test("a part comes back when it is asked for, away or left out, and only then", async (t) => {
+  Object.assign(fails, { left: 0, how: "draw", mounts: 0 });
+  let comeBack;
+  let stops = 0;
+  const comesBackOn = (back) => { comeBack = back; return () => { stops++; }; };
+  render(h(Part, { key: "asked", name: "failing", comesBackOn }, h(Failing)));
+  await turns();
+  const bar = named("bar");
+  comeBack();
+  await turns();
+  assert.equal(named("bar").id, bar.id, "one that is there is left alone");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  Object.assign(fails, { left: Infinity, how: "draw" });
+  ask();
+  await turns();
+  assert.equal(named("bar").children, 0, "away");
+  fails.left = 0;
+  comeBack();
+  await turns();
+  const back = named("bar");
+  assert.equal(back.children, 1, "back before its time");
+  t.mock.timers.tick(1000);
+  await turns();
+  assert.equal(named("bar").id, back.id, "and not mounted once more when that comes");
+  fails.left = Infinity;
+  ask();
+  await turns();
+  for (const away of [2000, 4000]) { t.mock.timers.tick(away); await turns(); }
+  assert.deepEqual(surfaces(), [], "left out");
+  comeBack();
+  await turns();
+  assert.deepEqual(surfaces(), [], "it fails still: left out again at once");
+  fails.left = 0;
+  comeBack();
+  await turns();
+  assert.equal(named("bar").children, 1, "and it is back once it draws");
+  render(h(Fragment, { key: "gone" }));
+  await turns();
+  assert.equal(stops, 1);
+});
+
 test("a part that is away comes back whole when it draws again", async (t) => {
   await start("back");
   t.mock.timers.enable({ apis: ["setTimeout"] });

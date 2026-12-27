@@ -78,6 +78,10 @@ def files():
         time.sleep(SETTLE_S)
         flow(win, "files.open-folder", lambda: double_click(a, folder), through=True)
         flow(win, "files.back", lambda: click(a, "files-back"), through=True)
+        # The focus on the table first: the press on a header takes it there, and the selection its color.
+        click(a, folder)
+        a.inspect.idle(5)
+        time.sleep(SETTLE_S)
         flow(win, "files.sort", lambda: click(a, "files-table-h-size"), through=True)
         click(a, "files-table-h-name")
         time.sleep(0.4)

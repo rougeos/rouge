@@ -1,12 +1,11 @@
 ---
 id: T1056
 title: Files — Start transfers only while the session can accept work
-status: in-progress
+status: done
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:01Z
-blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 and coordinator landing.
+updated: 2026-12-23T23:18Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Keep one queue for Files. Register the work with the host before a producer star
 
 - [x] With the public Kit answer, test the first job, a group, a retry and a conflict. If Quit already won, dispatch none of the new work. Preserve completed jobs and avoid stale summaries or hidden pending work.
 - [x] Verify browser closure, a later Quit request, Cancel, Finish, Stop, a committed operation and a late answer. Include jobs arriving while a question is open. Keep filenames out of the public summary.
-- [ ] Check the app and Kit together on both Linux targets. Distinguish controlled queue checks from the installed window and Quit interaction in T856.
+- [x] Check the app and Kit together on both Linux targets. Distinguish controlled queue checks from the installed window and Quit interaction in T856.
 
 ## Log
 
@@ -58,3 +57,11 @@ Keep one queue for Files. Register the work with the host before a producer star
 - 2026-12-23T21:37Z Repeated the 24 cases with the same outcomes after verifying the queue, startup, producer and public Kit source against the two commits. Replay instructions and ordered event records are under build/t1056-replay. No production changes.
 - 2026-12-23T21:37Z blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 and coordinator landing.
 - 2026-12-23T22:01Z The combined Kit tree includes fc1197de3 before 2d0b6dd76. At 00451779d the Files tree matches a fresh merge of the chooser and transfer changes. Both architecture results remain outstanding.
+- 2026-12-23T23:18Z On main in 6a15a42d3. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Check the app and Kit together on both Linux targets. Distinguish controlled queue checks from the installed window and Quit interaction in T856.
+- 2026-12-23T23:18Z done
+
+## Result
+
+The queue honors Kit’s refusal before a transfer starts. Controlled tests covered retries, conflicts and committed jobs. T1103 connects the session and T856 retains the Quit interaction.

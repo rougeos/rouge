@@ -5,7 +5,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { decodedImage, type DecodedImage, type DecodedPixels } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
 import { existsSync } from "node:fs";
-import { askedOf, askHelper } from "./helper.ts";
+import { askedOf, askHelper, helperInFlatpak, type Helper, type Why } from "./helper.ts";
 
 /** What a file can be, told by its bytes and not by its name. */
 export type PictureFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "jxl" | "tiff" | "bmp" | "svg" | "pdf";
@@ -24,7 +24,8 @@ export interface PictureFacts {
 
 export interface PictureRequest {
   /** Open for reading. It stays the caller's: never closed here, and kept open until the call
-   *  settles. Where it is being read does not matter. */
+   *  settles. Where it is being read does not matter and does not change: it is opened again for the
+   *  helper. */
   readonly file: OpenFile;
   /** The size drawn, in display pixels: points times the window's scale. Rounded up. */
   readonly size: { readonly width: number; readonly height: number };
@@ -37,7 +38,8 @@ export interface PictureRequest {
   readonly formats: readonly PictureFormat[];
   /** True for every thumbnail, false for the picture being looked at. */
   readonly isBackground: boolean;
-  /** Ends the decoding. The answer is then `canceled`, once nothing of it runs any more. */
+  /** Ends the decoding. The answer is then `canceled`, once the helper has ended. One that does not
+   *  end is given up 15 s after its start, and can outlive the answer. */
   readonly signal: AbortSignal;
   /** Told once, as soon as the file has said what it is, before its picture is decoded: for a
    *  window that takes its size from it. It is told before the call settles for every picture,
@@ -71,16 +73,21 @@ export type PixelsResult =
     })
   | Exclude<PictureResult, { readonly kind: "picture" | "noRoom" }>;
 
+/** Where the base's image has the helper, and where our framework's extension has the same program
+ *  for an app in a Flatpak, as the app sees it. */
 const HELPER = "/usr/libexec/rouge/picture-helper";
+const HELPER_IN_FLATPAK = "/app/lib/kit/libexec/rouge/picture-helper";
+const FLATPAK_SPAWN = "/usr/bin/flatpak-spawn";
 
 /**
  * Reads one picture. It answers for any fault of the file or of the helper, and rejects only for a
- * mistake in the caller's code. It keeps no queue: a caller asks for the picture being looked at at
- * once, and for two thumbnails at a time. A result that came just before `signal` fired is still the
- * caller's: look at the signal before showing it, and release what is not shown.
+ * mistake in the caller's code. A caller asks for the picture being looked at at once, and for two
+ * thumbnails at a time: in a Flatpak more than that wait for each other, in the order they were
+ * asked. A result that came just before `signal` fired is still the caller's: look at the signal
+ * before showing it, and release what is not shown.
  */
 export async function readPicture(request: PictureRequest): Promise<PictureResult> {
-  return readWith(helperPath(), request);
+  return readWith(systemHelper(), request);
 }
 
 /**
@@ -90,30 +97,44 @@ export async function readPicture(request: PictureRequest): Promise<PictureResul
  * the signal before storing them. Each answer is width × height × 4 bytes until it is let go of.
  */
 export async function readPixels(request: PictureRequest): Promise<PixelsResult> {
-  return readPixelsWith(helperPath(), request);
+  return readPixelsWith(systemHelper(), request);
 }
 
-function helperPath(): string | undefined {
-  // There is no helper outside Linux, and in a Flatpak it is reached another way, which is not
-  // written yet (docs/proposals/pictures.md, section 5).
-  return process.platform === "linux" && !existsSync("/.flatpak-info") ? HELPER : undefined;
+/** How this system starts the helper. There is none outside Linux, and one in a Flatpak only where
+ *  the app's framework extension carries it: a decoder without its sandbox is no substitute. */
+function systemHelper(): Helper | undefined {
+  if (process.platform !== "linux") {
+    return undefined;
+  }
+  if (!existsSync("/.flatpak-info")) {
+    return { command: [HELPER], isInFlatpak: false };
+  }
+  if (!existsSync(HELPER_IN_FLATPAK)) {
+    sayOnce("the framework's extension does not have it");
+    return undefined;
+  }
+  if (!existsSync(FLATPAK_SPAWN)) {
+    sayOnce("the platform has no flatpak-spawn");
+    return undefined;
+  }
+  return helperInFlatpak(HELPER_IN_FLATPAK);
 }
 
-/** Reads with the helper at `path`; with none, there is no decoder on this system. The path is a
- *  parameter for the tests alone, which put a program of theirs there: nothing outside this package
- *  chooses which program decodes. So is `givenUpMs`, after which a helper that hangs is given up. */
-export async function readPixelsWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PixelsResult> {
-  if (path === undefined) {
+/** Reads with `helper`; with none, there is no decoder on this system. It is a parameter for the
+ *  tests alone, which put a program of theirs there: nothing outside this package chooses which
+ *  program decodes. So is `givenUpMs`, after which a helper that hangs is given up. */
+export async function readPixelsWith(helper: Helper | undefined, request: PictureRequest, givenUpMs?: number): Promise<PixelsResult> {
+  if (!helper) {
     // A mistake in the request is told on every system.
     askedOf(request);
     return { kind: request.signal.aborted ? "canceled" : "unsupported" };
   }
-  return askHelper(path, request, sayWhy, givenUpMs);
+  return askHelper(helper, request, helper.isInFlatpak ? sayOnce : sayWhy, givenUpMs);
 }
 
-/** `readPicture` with the helper at `path`, for the tests alone too. */
-export async function readWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
-  const result = await readPixelsWith(path, request, givenUpMs);
+/** `readPicture` with `helper`, for the tests alone too. */
+export async function readWith(helper: Helper | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
+  const result = await readPixelsWith(helper, request, givenUpMs);
   if (result.kind !== "pixels") {
     return result;
   }
@@ -130,6 +151,22 @@ export async function readWith(path: string | undefined, request: PictureRequest
   return { kind: "failed" };
 }
 
-function sayWhy(why: string) {
-  log(`[pictures] no picture from the picture helper: ${why}`);
+/** What can be said: fixed sentences, of which none holds a word of the helper's. */
+type Reason = Why | "its pixels are refused" | "the framework's extension does not have it" | "the platform has no flatpak-spawn";
+
+const said = new Set<Reason>();
+
+/** `aside` is there for a developer alone, who sees the first one of each reason. */
+function sayWhy(why: Reason, aside = "") {
+  const more = aside && !said.has(why) ? `: ${JSON.stringify(aside)}` : "";
+  said.add(why);
+  log(`[pictures] no picture from the picture helper: ${why}${more}`);
+}
+
+/** In a Flatpak most reasons belong to where the app runs, and not to one file: a page of thumbnails
+ *  would repeat them. */
+function sayOnce(why: Reason, aside?: string) {
+  if (!said.has(why)) {
+    sayWhy(why, aside);
+  }
 }

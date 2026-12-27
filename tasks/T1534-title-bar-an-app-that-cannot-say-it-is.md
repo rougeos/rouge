@@ -1,0 +1,55 @@
+---
+id: T1534
+title: Title bar: the bar of an app that cannot say it is dark matches the app
+status: queued
+owner: kit-coordinator
+area: kit
+created: 2026-12-25
+updated: 2026-12-25T08:25Z
+parent: T828
+---
+
+## Goal
+
+The desktop draws the title bar for an app that does not draw its own header. It draws a dark one only for a window that says it is dark, by a request of ours (T812).
+
+An app of another maker does not know that request. On the test PC, KDE's calculator went dark with the setting and kept a light bar (T340's check, 2026-12-25).
+
+To follow the person's setting alone is not enough: apps on GTK 3 and Qt 5 do not take dark from the system, by T378's study. They stay light, and would get a dark bar.
+
+Ways to look at before one is built:
+
+- KDE's apps can name their colors to a desktop by a public protocol of KDE's own. To find out: which apps do so, and whether they do in a sandbox.
+- The setting, together with what the app's toolkit is known to do.
+- The app's own picture: whether its top edge is dark. What that costs, and when it is read again.
+
+It waits for the owner's answer on T828, which is about the look of that bar.
+
+## Done when
+
+- [ ] The bar of an app that says nothing is dark where the app is dark and light where it is light, at once and while the app runs; an app that says what it is keeps its own word
+- [ ] Light, dark and no preference are each read from the picture, with a check that was seen to fail
+- [ ] An app that stays light although the setting is dark is looked at with a real one (GTK 3 or Qt 5), and its bar is light
+
+## Log
+
+- 2026-12-25T07:59Z reworded the title; it was: Title bar: an app that cannot say it is dark gets the bar of the person's setting
+- 2026-12-25T07:59Z reworded item 1 of 'Done when'; it was: The bar of an app that says nothing follows the light or dark setting, at once and while the app runs; an app that says what it is keeps its own word
+- 2026-12-25T07:59Z reworded item 3 of 'Done when'; it was: An app that stays light although the setting is dark is looked at with a real one, and what its bar shows is written down
+- 2026-12-25T07:59Z reworded the goal; it was:
+  - The desktop draws the title bar for an app that does not draw its own header. It draws a dark one only for a window that says it is dark, by a request of ours (T812).
+  - An app of another maker does not know that request. On the test PC, KDE's calculator went dark with the setting and kept a light bar (T340's check, 2026-12-25).
+  - On the Mac the bar follows the person's setting, unless the app says otherwise. The same rule here: the setting is the answer where a window says nothing.
+  - To look at before it is built:
+  - The compositor does not read the setting today. The portal's service does, from the appearance file. One of the two tells the other, or both read the file, and a file that cannot be read means light, as today.
+  - KDE's apps can name their colors to a desktop by a protocol of KDE's own. Whether that is worth reading, for an app that stays light on purpose.
+  - It waits for the owner's answer on T828, which is about the look of that bar.
+- 2026-12-25T08:25Z reworded the goal; it was:
+  - The desktop draws the title bar for an app that does not draw its own header. It draws a dark one only for a window that says it is dark, by a request of ours (T812).
+  - An app of another maker does not know that request. On the test PC, KDE's calculator went dark with the setting and kept a light bar (T340's check, 2026-12-25).
+  - To follow the person's setting alone is not enough: apps on GTK 3 and Qt 5 do not take dark from the system, by T378's study. They stay light, and would get a dark bar.
+  - Ways to look at before one is built:
+  - KDE's apps can name their colors to a desktop by a public protocol of KDE's own. It is known which of them do so inside a sandbox, or not at all.
+  - The setting, together with what the app's toolkit is known to do.
+  - The app's own picture: whether its top edge is dark. What that costs, and when it is read again.
+  - It waits for the owner's answer on T828, which is about the look of that bar.

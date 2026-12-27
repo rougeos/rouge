@@ -30,12 +30,17 @@ const kit = await import(pathToFileURL(join(dir, "react.mjs")).href);
 
 const turns = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 const window = (initialSize, onResizeEnd, id = "a") => h(kit.Window, { key: id, onClose() {}, initialSize, onResizeEnd }, h("view", {}));
-/** The batches of one render that said something of the first size. */
+/** What a batch says of the window's first size, as its element has it: null for none. */
+const saidOf = (batch) => batch.ops.flatMap(([op, , a, b]) => {
+  const said = op === "c" && a === "window" ? b.window : op === "u" ? a.window : undefined;
+  return said ? [said.first_size ?? null] : [];
+});
+/** The batches of one render that said something of the window. */
 const sent = async (element) => {
   batches.length = 0;
   kit.render(element);
   await turns();
-  return batches.filter((b) => "first_size" in b);
+  return batches.filter((b) => saidOf(b).length);
 };
 const resized = async (width, height) => {
   tell(JSON.stringify({ t: "windowresized", width, height }));
@@ -45,8 +50,8 @@ const resized = async (width, height) => {
 test("the size goes with the batch that carries the content", async () => {
   const first = await sent(window({ width: 740, height: 520 }));
   assert.equal(first.length, 1);
-  assert.deepEqual(first[0].first_size, { width: 740, height: 520 });
-  assert.ok(first[0].ops.length > 0, "in the content's own batch");
+  assert.deepEqual(saidOf(first[0]), [[740, 520]]);
+  assert.ok(first[0].ops.some(([op, , kind]) => op === "c" && kind === "view"), "in the content's own batch");
 });
 
 test("the person's size is told to the handler of the last render, and the next window has its own", async () => {
@@ -56,12 +61,13 @@ test("the person's size is told to the handler of the last render, and the next 
   await resized(700, 500);
   assert.deepEqual(told, [["last", { width: 700, height: 500 }]]);
 
-  assert.deepEqual((await sent(null)).map((b) => b.first_size), [], "none was given");
+  await sent(null);
   await resized(600, 400);
   assert.equal(told.length, 1, "no window is open");
-  assert.deepEqual((await sent(window({ width: 700, height: 500 }, undefined, "b"))).map((b) => b.first_size), [{ width: 700, height: 500 }]);
+  assert.deepEqual((await sent(window({ width: 700, height: 500 }, undefined, "b"))).flatMap(saidOf), [[700, 500]]);
   await resized(610, 410); // a window with no handler
-  assert.deepEqual((await sent(null)).map((b) => b.first_size), [null], "it goes with its window");
+  assert.deepEqual((await sent(window(undefined, undefined, "d"))).flatMap(saidOf), [null], "it goes with its window");
+  await sent(null);
 });
 
 test("a handler that throws does not stop the next", async () => {

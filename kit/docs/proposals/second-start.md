@@ -1,9 +1,9 @@
 # A second start of an installed app that is open
 
-Status: a design for T661, accepted by the framework's coordinator on 2026-12-23. Both parts are
-written. The private `/tmp` change has landed. The rule for sandboxes passes its checks with a stand-in
-for the sandbox, and both outside readers have read it; what they found is in the text below. Checks 11
-to 19, on the image, are still to be run.
+**State: built** (T661), both parts. Checks 11 to 19, on the image, are still to be run.
+
+Accepted by the framework's coordinator on 2026-12-23. The rule for sandboxes passes its checks with a
+stand-in for the sandbox, and both outside readers have read it; what they found is in the text below.
 
 An installed app is a Flatpak. Each start of it is a sandbox of its own. Today, clicking the icon
 of one that is open does nothing: the second start finds the app's name taken, cannot tell who

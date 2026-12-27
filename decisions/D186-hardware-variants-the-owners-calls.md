@@ -1,6 +1,6 @@
 ---
 id: D186
-title: Hardware variants: the Mac project's kernel sources become public, its coordinator owns its folders here, Apple's firmware is taken from the Mac at install, and a variant is sealed with the product's keys
+title: "Hardware variants: the Mac project's kernel sources become public, its coordinator owns its folders here, Apple's firmware is taken from the Mac at install, and a variant is sealed with the product's keys"
 status: decided
 date: 2026-12-21
 decided_by: owner

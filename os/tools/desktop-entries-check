@@ -150,7 +150,7 @@ def fields(path):
 
 
 # Our own keys, each with the values it takes.
-OWN_KEYS = {"X-Rouge-OpensReadOnly": ("true", "false")}
+OWN_KEYS = {"X-Rouge-OnBus": ("true",), "X-Rouge-OpensReadOnly": ("true", "false")}
 
 
 def own_keys(top):

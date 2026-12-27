@@ -49,6 +49,9 @@ const BarPill = tiwi.view`rounded-full corner-continuous corner-smoothing-bar-pi
 // A part of what the base draws, in a variant (T700, T679, T614).
 const Bar = tiwi.view`bg-linear-to-r from-violet-500 via-sky-500 to-pink-500 ${{ at: { from: "from-10%", via: "dark:via-45%", to: "to-90%" } }}`;
 
+// The standard entrance and exit by name (T1596): there from the start it only leaves, later it does both.
+const Notice = tiwi.view`p-3 rounded-xl ${{ motion: { leaves: "exit-standard-blur", both: "enter-standard-blur exit-standard-blur" }, plain: "enter-standard exit-standard" }}`;
+
 const Marked = tiwi.view`focus:ring-2 ring-sky-500 transition ${{ wrong: "ring-red-500 dark:ring-red-300 spring-bouncy" }}`;
 
 function styleOf(el: ReactNode): unknown {
@@ -80,6 +83,9 @@ const cases: Record<string, ReactNode> = {
   bar_from: <Bar $at="from" />,
   bar_via: <Bar $at="via" />,
   bar_to: <Bar $at="to" />,
+  notice_leaves: <Notice $motion="leaves" />,
+  notice_both: <Notice $motion="both" />,
+  notice_plain: <Notice $plain />,
   marked: <Marked />,
   marked_wrong: <Marked $wrong />,
   ...exampleCases,

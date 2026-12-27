@@ -1,10 +1,9 @@
 // Renaming an entry of an open directory only if its new name is free (D505; README.md). The
 // operation is the framework's core's (crates/core/src/fs.rs), run by the native module on Node's
 // thread pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, nameBytes, type EntryName, type OpenDirectory } from "./entry.ts";
 
 /** How a rename ended. Only `renamed` changed anything. */
 export type RenameResult =
@@ -29,7 +28,7 @@ export type RenameResult =
  * returns its promise. Rejects only for a mistake in the caller's code (an argument of another
  * type) or a native module that is missing or older than this package.
  */
-export async function renameWithoutReplacing(directory: FileHandle | number, from: EntryName, to: EntryName): Promise<RenameResult> {
+export async function renameWithoutReplacing(directory: OpenDirectory, from: EntryName, to: EntryName): Promise<RenameResult> {
   // No `await` before the native call: it duplicates the descriptor, which the caller may close
   // as soon as it has the promise.
   const fd = directoryDescriptor(directory, "renameWithoutReplacing");

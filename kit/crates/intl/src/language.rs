@@ -1,13 +1,17 @@
 //! What is particular to a language: its plural rules, how it writes a number, its direction, and
-//! the languages it falls back to. This is the only module that names ICU4X. The data it uses is
-//! ICU4X's own, compiled in (17 KB for every language), so that a program writes a plural with no
-//! file on disk.
+//! the languages it falls back to. This module and `data.rs` are those that know ICU4X. The data used here
+//! is ICU4X's own, compiled in (17 KB for every language), so that a program writes a plural with
+//! no file on disk.
+
+use std::collections::HashMap;
 
 use fixed_decimal::{Decimal, SignedRoundingMode, UnsignedRoundingMode};
 use icu_decimal::DecimalFormatter;
 use icu_locale_core::{DataLocale, Locale};
 use icu_locale_fallback::LocaleFallbacker;
 use icu_plurals::{PluralCategory, PluralRules};
+
+use crate::formats::Formats;
 
 /// The most digits a number shows after the point, as the platform's `Intl` has it.
 const FRACTION_DIGITS: i16 = 3;
@@ -18,11 +22,17 @@ pub(crate) struct Rules {
     ordinal: PluralRules,
     decimal: DecimalFormatter,
     pub is_right_to_left: bool,
+    /// Dates, lists and the rest. Without their data they are in their plain form.
+    pub formats: Formats,
+    /// This crate's own messages in the language, by their ids; those it lacks are in English.
+    pub own: HashMap<String, String>,
 }
 
 impl Rules {
     /// The rules of messages written in `language`, with numbers as `formats` writes them. A tag
     /// that is not a language's is taken as English.
+    ///
+    /// They have no data for the formats and none of the crate's messages: a caller sets those.
     pub fn new(language: &str, formats: &str) -> Rules {
         let locale = |tag| parsed(tag).unwrap_or(icu_locale_core::locale!("en"));
         let (language, formats) = (locale(language), locale(formats));
@@ -32,7 +42,13 @@ impl Rules {
             ordinal: PluralRules::try_new_ordinal((&language).into()).expect(HAS_ALL),
             decimal: DecimalFormatter::try_new((&formats).into(), Default::default()).expect(HAS_ALL),
             is_right_to_left: writes_right_to_left(&language),
+            formats: Formats::new(&language, &formats),
+            own: HashMap::new(),
         }
+    }
+
+    pub fn english() -> Rules {
+        Rules::new("en", "en")
     }
 
     pub fn cardinal(&self, n: f64) -> &'static str {
@@ -68,16 +84,23 @@ fn category(rules: &PluralRules, n: f64) -> &'static str {
 }
 
 /// The digits of a number, no more than `fraction` after the point; none when it is not finite.
-/// They are those of its shortest text, as every implementation of `Intl` takes them: 1.0005 is
-/// rounded as written, not as the slightly smaller number that is stored.
 fn rounded(n: f64, fraction: i16) -> Option<Decimal> {
-    if !n.is_finite() {
-        return None;
-    }
-    let mut digits = Decimal::try_from_str(&n.to_string()).ok()?;
-    digits.round_with_mode(-fraction, SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfExpand));
-    digits.absolute.trim_end();
+    let mut digits = digits(n)?;
+    round(&mut digits, fraction);
     Some(digits)
+}
+
+/// The digits of a number's shortest text, as every implementation of `Intl` takes them: 1.0005 is
+/// rounded as written, not as the slightly smaller number that is stored. None when it is not finite.
+pub(crate) fn digits(n: f64) -> Option<Decimal> {
+    n.is_finite().then(|| Decimal::try_from_str(&n.to_string()).ok())?
+}
+
+/// Rounds half away from zero, to no more than `fraction` digits after the point.
+pub(crate) fn round(digits: &mut Decimal, fraction: i16) {
+    digits.round_with_mode(-fraction, SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfExpand));
+    digits.absolute.trim_start();
+    digits.absolute.trim_end();
 }
 
 /// Whether a language is written from right to left: `ar`, `ur-PK`, `pa-Arab`.

@@ -41,6 +41,8 @@ interface NowPlayingExpandedProps {
   /** Shown: it grows out (or stays); not shown: it shrinks back into the item. */
   readonly isShown: boolean;
   readonly hold: NowPlayingHold | undefined;
+  /** Where the panel rests, when that is not the middle of the screen (T606). */
+  readonly to?: NowPlayingBox;
   readonly screenWidth: number;
   /** The bar's height, in points: the panel rests under it. */
   readonly barHeight: number;
@@ -66,12 +68,12 @@ export const nowPlayingPanelBox = (screenWidth: number, barHeight: number): NowP
 });
 
 export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
-  const { track, isPlaying, elapsed, from, grow, isShown, hold, screenWidth, barHeight, footer, testID, onHoverChange, onPrevious, onPlayPause, onNext } = props;
+  const { track, isPlaying, elapsed, from, grow, isShown, hold, to, screenWidth, barHeight, footer, testID, onHoverChange, onPrevious, onPlayPause, onNext } = props;
 
   return (
     <NowPlayingGrowth
       from={from}
-      to={nowPlayingPanelBox(screenWidth, barHeight)}
+      to={to ?? nowPlayingPanelBox(screenWidth, barHeight)}
       grow={grow}
       corners="panel"
       startAnchor={undefined}

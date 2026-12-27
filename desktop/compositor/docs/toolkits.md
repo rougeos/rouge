@@ -322,6 +322,142 @@ gets the wait of 300 ms, as GTK 3 does. For both, when the pointer leaves the wi
 at all: a stop at once set GTK 3 gliding by 407 to 445 points (3 of 3), and later the app no longer has
 the pointer.
 
+## KDE's apps
+
+KDE's apps of widgets first came out as unknown, so nothing was divided for them. Looked at on
+2026-12-23 and 24 (T755), in three jobs on hosted arm64 runners, with the apps from Flathub on KDE's
+runtime 6.11 (Qt 6.11.3).
+
+**Why.** KDE's style for widgets, Breeze (`breeze6.so`), itself asks for `libQt6Quick`. So an app of
+widgets that wears it maps both of Qt's libraries, and which of the two draws could not be told.
+
+| What it has open at its first window | The apps | Known as |
+| --- | --- | --- |
+| widgets | Ark, qBittorrent | Qt Widgets, as before |
+| widgets and Quick, for Breeze alone | KCalc, Kate, Okular, Gwenview | Qt Widgets, unknown before |
+| the same and `libQt6QuickWidgets` | Dolphin | Qt Widgets, unknown before |
+| widgets, Quick, `libQt6QuickWidgets` and `libQt6WebEngineCore` | Falkon, a browser | Qt's web pages (T1267), unknown before |
+| widgets, Quick and `libQt6QuickControls2` (they are written in QML) | Elisa, KClock, Filelight | KDE's desktop style (T1267), unknown before |
+
+Nothing more of these was open 8 s later (Falkon was read once).
+
+**The distance**, for 100 points of a finger, 25 frames of 4 points. The feel was set to 1, so that
+only the division is seen. It was read from pictures, by the rows of pixels that came back higher up.
+A plain scroll area of Qt's that says its own position ran beside them, in Qt's style and in Breeze,
+and said the same numbers as its pictures. The web pages said their own position too.
+
+| | Before | With the rule |
+| --- | --- | --- |
+| A plain scroll area in Breeze | 600 | 100 |
+| Kate (moves by whole lines of 14) | 420 | 70 |
+| Dolphin, its icons | 839 | 139 |
+| Okular | 1,200 | 200 |
+| Gwenview, its thumbnails | 1,260 | 209 |
+| Ark, a list (whole rows of 18) | 90 | 90 |
+| Elisa, a list (T1267) | 600 | 100 |
+| A web page in Falkon (T1267) | 600 | 100 |
+
+- **Breeze changes no distance.** What differs is the app: Kate, Dolphin, Okular and Gwenview each
+  move by a multiple of their own. Dividing by 6 brings all four nearer, and none to exactly 100. The
+  app's name could tell them apart, and it is not used.
+- **Qt's web pages and many programs in QML** went 6 times too far too: the next two parts.
+- qutebrowser, on Flathub for arm64 with Qt 5.15, is unknown as every Qt 5 program is. Its page moved
+  6 for 1 as well.
+
+**A flick with the compositor's glide**, at 3,000 points a second. An app now known gets it, where an
+unknown one gets the stop at the lift. Our own apps' content goes 1,041.5 points. Five tries each, two
+of them with no pictures taken meanwhile, which ended at the same place within 7 points.
+
+| | Goes | Its distance times ours | Last moved after the lift |
+| --- | --- | --- | --- |
+| A plain scroll area in Breeze | 1,040 to 1,042 | 1,041 | 0.75 to 0.78 s |
+| Ark | 936 | 937 | 0.71 to 0.72 s |
+| Kate | 728 | 729 | 0.60 to 0.61 s |
+| Dolphin | 1,459 to 1,460 | 1,448 | 0.81 to 0.82 s |
+| Okular | 2,082 to 2,085 | 2,083 | 0.77 s |
+| Gwenview | 2,183 to 2,190 | 2,177 | 0.77 to 0.78 s |
+
+- **There is one glide, not two.** Our glide lasts 0.91 s, and its last 0.1 s moves less than a point. No app moved after it, and none stepped back at any time. At 1,000 points a second the same.
+- **It ends in ever smaller steps**, down to one point. Kate and Ark go by whole lines and rows to the
+  end, as they do under a finger.
+- **Two fingers that rest 0.25 s after the lift end it** (three tries each): the content stopped within
+  0.03 s, in Dolphin within 0.1 s.
+- **None of them coasts by itself.** Sent the flick undivided, with the stop at the lift, five stood
+  still from 0.05 s after it at the latest. Dolphin finished a short smoothing of its own, within 0.1 s, as it does under a
+  finger.
+
+Not measured: KCalc, KClock and Filelight, which showed nothing that scrolls; a real touchpad;
+x86_64.
+
+### Programs in QML: KDE's desktop style (T1267)
+
+2026-12-24, in hosted jobs on arm64, with apps from Flathub on KDE's runtime 6.11, and with small
+programs of our own run in that runtime.
+
+**Why they went 6 times too far.** A scroll view of KDE's desktop style for Qt Quick's controls
+(`org.kde.desktop`), and so every scrolling page of Kirigami there, scrolls through
+`Kirigami.WheelHandler`. KDE's documentation of it says it ignores a touchpad's distance whenever a
+wheel's angle is there, and moves by 20 points times the wheel's lines for each 120 of angle. Qt on
+Wayland works out an angle of 12 for each point where none is sent. Tried on our own programs, for
+100 points of a finger:
+
+| | KDE's desktop style | Qt's Basic style |
+| --- | --- | --- |
+| A scroll view, or Kirigami's scrolling page | 600 | 88 |
+| A bare `ListView` of the same program | 88 | 88 |
+| A `Flickable` with a `Kirigami.WheelHandler` of its own | 600 | |
+
+(88 is Qt Quick's: it drops the first three frames of each stroke.)
+
+**So both numbers are sent.** A client that has `libqqc2desktopstyleplugin.so` open at its first
+window gets the finger's distance as it is, and beside it, in the same frame, the angle as
+`axis_value120`: 2 for each point. The protocol describes that event for wheels, so it goes to these
+clients only, and only with a finger's scroll. The distance goes in steps of half a point, so that it
+and the angle never differ; what a step leaves out goes with the next.
+
+A sixth of the distance would not do: a bare list of the same program, which maps the same
+libraries, would then go a sixth as far. `libKirigami` is no mark: a Kirigami program in Qt's Basic
+style has it and moves 88.
+
+**Their stop.** After the compositor's glide is cut (two fingers, a key, the pointer leaving), these
+scroll views ran on by about 800 points from any stop: sent at once, 100 or 300 ms later, or stamped
+ahead. They do not heed the hold event. They go by the speed of the last frames, whatever time passed
+since them. With no stop they stood still, but a bare list then stayed "moving" and took the next
+click to stop. So each stop to such a client follows eight frames of half a point, forward and back
+in turn, stamped 16 ms apart and sent with it. After a cut at 1,400 points a second:
+
+| Before the stop | A scroll view runs on | A bare list moves at a lift |
+| --- | --- | --- |
+| nothing | 805 | 0 |
+| nothing, and no stop either | 24 to 34 | 0, and it takes the next click |
+| 6 frames one way, sent with one time | 2,812 | |
+| 3 frames one way, stamped 16 ms apart | 69 to 86 | |
+| 6 frames one way, stamped 16 ms apart | 0 to 38 | 3 |
+| 3 pairs, forward and back | 0 to 11 | 0 |
+| **4 pairs, forward and back** | **0** | **0** |
+
+- With the 4 pairs a scroll view moves 1 or 2 points at a lift of fingers at rest, and 25 with
+  nothing before the stop: that is the view's own.
+- The last stamp, and the stop's, lie 128 ms ahead. A stroke that began 20 ms after such a stop, up or
+  down, moved as far as after a plain stop, with no step back; a click sent at once reached the list.
+
+**With it, as built**, for 100 points of a finger: Koko, Marknote, Kongress and Elisa's list of radio
+stations move 100 (600 before), our scroll views 100, our bare list 88 as before. A wheel's click is
+as before (60 in a scroll view, 72 in a bare list). A flick at 3,000 points a second goes 1,054 in a
+scroll view (our apps 1,042), with one glide and no step back.
+
+- A program that puts `Kirigami.WheelHandler` on a list of its own without the desktop style is not
+  known by this mark and still goes 6 times too far. No app was seen to do that.
+- A program of QML that has Qt Widgets open and none of Quick's controls is still taken for one of
+  widgets (6). That is as before, and was seen only in our own small programs.
+
+### Qt's web pages (T1267)
+
+`libQt6WebEngineCore.so` tells a program with web pages. Such a page takes the wheel's angle, as
+widgets do, and has no glide of its own. Falkon (widgets) is divided by 6; Angelfish (QML, in KDE's
+desktop style) is sent the angle as above. Both move 100 for 100 (600 before), and a flick goes 1,042
+and 1,044 (our apps 1,042). Sent a twelfth, as Chromium is, Falkon's page moved 50 for 100.
+
 ## Running it
 
 (What these toolkits' windows hold in their first frame is another trial, `first_frame.py` beside this

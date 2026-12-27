@@ -1,12 +1,11 @@
 ---
 id: T1066
 title: Files — Distinguish a transfer result from work that still needs a window
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:01Z
-blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 before landing.
+updated: 2026-12-23T23:18Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Give the presenter enough information to distinguish unfinished work from a resu
 
 - [x] Report uncovered failures and moves with changed or unverified destinations. Preserve the priority of active work and conflicts. Ignore a result already in a separate visible window and a successful or canceled operation.
 - [x] Cover rapid failure, browser close and reopen, separate views, a mix of active and terminal jobs, dismissal and explicit Quit. Keep the existing Quit and retry rules. No extra timer or second list of jobs.
-- [ ] Check the Files controller and queue against the signed T1056 change. Review combined Kit results on both Linux architectures before landing.
+- [x] Check the Files controller and queue against the signed T1056 change. Review combined Kit results on both Linux architectures before landing.
 
 ## Log
 
@@ -39,3 +38,11 @@ Give the presenter enough information to distinguish unfinished work from a resu
 - 2026-12-23T21:47Z blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 before landing.
 - 2026-12-23T21:48Z Compared the four reviewed files at 1782f7c7f with 2d0b6dd76. Confirmed the signature and e6306ce1d88b diff and checked the 30 paired outcomes. No change in writes or Quit behavior. Sending for combined verification.
 - 2026-12-23T22:01Z Kit included 1782f7c7f on top of T1056 at 00451779d. Verified all Files paths against a fresh merge with the chooser tests. Both architecture results remain outstanding.
+- 2026-12-23T23:18Z On main in 6a15a42d3. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Check the Files controller and queue against the signed T1056 change. Review combined Kit results on both Linux architectures before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Files distinguishes unfinished work from a result that needs attention. A committed move with uncertain destination status can be reviewed without retrying it or holding Quit. Native windows remain in T856.

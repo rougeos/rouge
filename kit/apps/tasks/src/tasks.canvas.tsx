@@ -8,7 +8,9 @@ import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Preview, SegmentedControl, Column, Row } from "@rouge-kit/components";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
-import { useState, type FC } from "react";
+import { useState, type FC, type ReactNode } from "react";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import { TASKS_KEYMAP } from "./commands.ts";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { FIXTURE_FILES } from "./fixture-files.ts";
 import { loadFiles, type AreaRow } from "./store.ts";
@@ -141,6 +143,7 @@ const PREVIEW_STATES: readonly { label: string; preview: string; fakes: readonly
   { label: "Its native module being built", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "building", since: NOW_S - 40, estimate: 150 }) },
   { label: "Open", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "open" }) },
   { label: "Failed", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "failed", reason: "no worktree on this machine has kit/t123-lock-screen checked out" }) },
+  { label: "A website from a branch, closed", preview: "web branding/t1645-home: /", fakes: previewing("web branding/t1645-home: /", { state: "closed" }) },
   { label: "A page", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "ready", host: "claude.ai" }) },
   { label: "A page whose address is not here", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "missing" }) },
 ];
@@ -215,6 +218,14 @@ const SwitchRow = tiwi.view`
 //
 // Component.
 //
+
+/** The commands around one state's design round, whose field's Send is one: a registry each, so that
+ *  two fields filled in are not two handlers of one command, and never active. */
+const OwnCommands: FC<{ readonly children: ReactNode }> = props => {
+  const { children } = props;
+  const registry = useCommandRegistry(TASKS_KEYMAP);
+  return <CommandWindow registry={registry} isActive={false}>{children}</CommandWindow>;
+};
 
 /** The app's window on the canvas, which has no folder to write to. */
 const Window: FC<WindowProps> = props => {
@@ -355,23 +366,29 @@ export const RoundStates = entry("Tasks: a design round's button and field", () 
         <State key={st.label}>
           <StateLabel>{st.label}</StateLabel>
           <Fakes fakes={st.fakes}>
-            <DesignRound tid="T016" raw="" preview={st.preview} thread={[]} isDone={false} now={now} offset={0} testID={`round-${st.label}`}
-              onPreview={undefined} onReply={noReplying} />
+            <OwnCommands>
+              <DesignRound tid="T016" raw="" preview={st.preview} thread={[]} isDone={false} now={now} offset={0} testID={`round-${st.label}`}
+                onPreview={undefined} onReply={noReplying} />
+            </OwnCommands>
           </Fakes>
         </State>
       ))}
       <State>
         <StateLabel>The owner's message being sent</StateLabel>
         <Fakes fakes={REPLY_SENDING}>
-          <DesignRound tid="T016" raw="" preview={undefined} thread={ROUND_THREAD.slice(0, 2)} isDone={false} now={now} offset={0} testID="round-sending"
-            onPreview={undefined} onReply={noReplying} />
+          <OwnCommands>
+            <DesignRound tid="T016" raw="" preview={undefined} thread={ROUND_THREAD.slice(0, 2)} isDone={false} now={now} offset={0} testID="round-sending"
+              onPreview={undefined} onReply={noReplying} />
+          </OwnCommands>
         </Fakes>
       </State>
       <State>
         <StateLabel>The owner's message refused</StateLabel>
         <Fakes fakes={REPLY_FAILED}>
-          <DesignRound tid="T016" raw="" preview={undefined} thread={[]} isDone={false} now={now} offset={0} testID="round-failed"
-            onPreview={undefined} onReply={noReplying} />
+          <OwnCommands>
+            <DesignRound tid="T016" raw="" preview={undefined} thread={[]} isDone={false} now={now} offset={0} testID="round-failed"
+              onPreview={undefined} onReply={noReplying} />
+          </OwnCommands>
         </Fakes>
       </State>
     </States>

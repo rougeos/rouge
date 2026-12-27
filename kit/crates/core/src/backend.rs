@@ -11,10 +11,18 @@ use crate::surface::{PostUi, SurfaceHost};
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
+/// Whether the desktop named by `XDG_CURRENT_DESKTOP` (a list with colons between) is ours, where
+/// the logo key is Command (D63; docs/commands.md, "The platforms").
+pub fn is_command_logo(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|names| names.split(':').any(|name| name == "Rouge"))
+}
+
 /// The window to open.
 #[derive(Clone, Debug, Default)]
 pub struct WindowSpec {
     pub title: String,
+    /// The logo key is Command, as on our desktop ([`is_command_logo`]).
+    pub is_command_logo: bool,
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
@@ -169,12 +177,13 @@ pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f
 /// The size a window's content asks to be first shown at (`<Window initialContentSize>`;
 /// docs/proposals/window-content-size.md), in points: the content alone, without the title bar and
 /// whatever else the window draws around it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct ContentSize {
     pub width: f32,
     pub height: f32,
     /// Too big for its screen, it is made smaller in proportion, as a picture is; else each side is
     /// cut on its own.
+    #[serde(default)]
     pub is_proportional: bool,
 }
 
@@ -312,18 +321,24 @@ impl PlatformBehavior {
 /// is a list of font files (TrueType, OpenType or collections; variable fonts included),
 /// registered in order; the first family they declare takes the role. Empty: the backend's
 /// default for that role. Monospace text is drawn with ligatures off.
+///
+/// `scripts` are the interface font's files for one script each, `(ISO 15924 tag, file)`: what
+/// the interface font lacks of that script is drawn in it, before the system's fonts. A backend
+/// opens one only when a text to draw holds the script.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fonts {
     pub interface: Vec<String>,
     pub code: Vec<String>,
+    pub scripts: Vec<(String, String)>,
 }
 
 impl Fonts {
     /// From the environment: `KIT_FONT_INTERFACE` and `KIT_FONT_CODE`, each a list of font
-    /// file paths separated by `:`.
+    /// file paths separated by `:`, and `KIT_FONT_SCRIPTS`, a list of `TAG=PATH`.
     pub fn from_env() -> Fonts {
         let list = |k: &str| std::env::var(k).ok().map(|v| v.split(':').filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default();
-        Fonts { interface: list("KIT_FONT_INTERFACE"), code: list("KIT_FONT_CODE") }
+        let script = |s: &String| s.split_once('=').map(|(tag, file)| (tag.to_string(), file.to_string()));
+        Fonts { interface: list("KIT_FONT_INTERFACE"), code: list("KIT_FONT_CODE"), scripts: list("KIT_FONT_SCRIPTS").iter().filter_map(script).collect() }
     }
 }
 
@@ -365,17 +380,29 @@ pub trait Backend: Sync {
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
 
+    /// The app's code was handed something to answer that is no event of the drawing side: another
+    /// app's file dialog, or the question whether it is there. It counts as unanswered until that
+    /// code has come to it. On any thread.
+    fn expect_answer(&self) {}
+
+    /// A window of the app's comes forward, for a request it is answering
+    /// (crate::show_requests): the one called `window`, or the one used last, or else the next
+    /// that opens. Only with `press`, asked as the window is brought forward.
+    fn come_forward(&self, _window: Option<String>, _press: crate::show_requests::Press) {}
+
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.
     fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
         &crate::apps::Nowhere
     }
 
-    /// Asks for the token of the press that the app is answering, which lets another app's window come
-    /// forward with the keyboard (desktop/compositor/docs/activation.md). `answer` is called once, on
-    /// any thread, with none where there is no press or no such thing. On the JavaScript thread.
-    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        answer(None);
+    /// Takes the press that the app is answering, to ask for its token with, which lets another app's
+    /// window come forward with the keyboard (desktop/compositor/docs/activation.md). The token comes
+    /// through what [`crate::apps::PressAsk`] returns, and none where there is no press or no such
+    /// thing. `app`: the one that the caller names, if it names one; a window asks once the app is
+    /// found, and names that one. On the JavaScript thread.
+    fn press_token(&self, _app: Option<&str>) -> crate::apps::PressAsk {
+        Box::new(|_| std::sync::mpsc::channel().1)
     }
 
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
@@ -464,7 +491,9 @@ pub trait Backend: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentSize, DEFAULT_MIN_SIZE, parse_size, window_min_size, window_size_for};
+    use super::{
+        ContentSize, DEFAULT_MIN_SIZE, is_command_logo, parse_size, window_min_size, window_size_for,
+    };
 
     #[test]
     fn min_sizes() {
@@ -520,6 +549,16 @@ mod tests {
         assert_eq!(parse_size(" 640.5x400 "), Some((640.5, 400.0)));
         for bad in ["", "720", "720x", "x420", "0x420", "720x-1", "widexhigh", "infx400"] {
             assert_eq!(parse_size(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_logo_key_is_command_on_our_desktop_alone() {
+        for ours in ["Rouge", "Rouge:GNOME", "X:Rouge"] {
+            assert!(is_command_logo(Some(ours)), "{ours}");
+        }
+        for other in [None, Some(""), Some("KDE"), Some("GNOME:ubuntu"), Some("rouge-like")] {
+            assert!(!is_command_logo(other), "{other:?}");
         }
     }
 }

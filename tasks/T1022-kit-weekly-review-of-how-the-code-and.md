@@ -5,7 +5,7 @@ status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-24T06:13Z
 ---
 
 ## Goal
@@ -42,6 +42,7 @@ It changes little itself: it lists, ranks and does the small safe ones. Nothing 
 - 2026-12-23T20:45Z checked: What the work folders hold is measured, and what may go is listed for the coordinator, not deleted
 - 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
 - 2026-12-23T22:44Z done
+- 2026-12-24T06:13Z The first of the work folders are gone: 21 finished ones of this area, all on main, nothing uncommitted, no agent there. Each was looked into first; their branches stay, and commits of the renderer that lay only in one of them are kept in our local copy (refs/kept/). The disk went from 194 to 209 GB free. 558 folders are still registered.
 
 ## Result
 

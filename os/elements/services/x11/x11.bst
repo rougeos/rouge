@@ -1,0 +1,44 @@
+# rouge-x11 (os/docs/x11-apps.md; task T919, D196): the socket and the service
+# that give one start of one app an X server of its own, and the check that
+# refuses to start it without the app's security context. A template of the
+# person's service manager: no system unit, no user, nothing enabled. With no
+# app asking there is no process and no socket.
+#
+# TEST and dev images only until both outside readings are done:
+# os/files/product-absent names this element. The programs it starts
+# (rouge/xwayland-satellite.bst and freedesktop-sdk's Xwayland) are in the
+# product image already.
+kind: manual
+
+sources:
+- kind: local
+  path: services/x11
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+
+depends:
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- freedesktop-sdk.bst:components/xwayland.bst
+- rouge/xwayland-satellite.bst
+
+environment:
+  CARGO_HOME: '%{build-root}/.cargo-home'
+  MAXJOBS: '%{max-jobs}'
+
+environment-nocache:
+- MAXJOBS
+
+variables:
+  name: rouge-x11
+  userunitdir: '%{indep-libdir}/systemd/user'
+  licensedir: '%{datadir}/licenses/%{name}'
+
+config:
+  build-commands:
+  - cargo build --release --frozen --offline --jobs "${MAXJOBS}"
+  - cargo test --release --frozen --offline --jobs "${MAXJOBS}"
+  install-commands:
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" target/release/context-check
+  - install -Dm644 -t "%{install-root}%{userunitdir}" units/rouge-x11@.socket units/rouge-x11@.service
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"

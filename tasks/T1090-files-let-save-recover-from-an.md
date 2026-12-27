@@ -1,12 +1,11 @@
 ---
 id: T1090
 title: Files — Let Save recover from an unsuccessful first destination check
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:56Z
-blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -39,3 +38,14 @@ Keep a failed read from authorizing any write. Reuse the explicit destination re
 - 2026-12-23T22:51Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:51Z Confirmed both failures on the T1087 base and replayed with T1088. The corrected controller passed 217 checks on Linux arm64 with one macOS-only skip. Verified the signature and exact three-file patch at 1732b50fc. Sent to Kit for the next available combined run.
 - 2026-12-23T22:56Z Kit included the reviewed 1732b50fc change in the sixth combined tree with T1087 and T1088. Keep both target checks open.
+- 2026-12-24T02:26Z Kit landed a4a528aa0 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z done
+
+## Result
+
+If the initial destination check fails, Save keeps the name, location and filter. A deliberate retry uses current evidence and still requires confirmation. T659 retains the window. Landed at a4a528aa0.
+
+Both Linux suites passed. The final item remains unchecked because x86_64 finished after landing.

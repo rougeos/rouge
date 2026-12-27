@@ -3,6 +3,7 @@
 # No login of any kind, like the product image. x86_64 with our kernel
 # only. Sealed and signed on its own (os/tools/seal-image), released only
 # together with the product image of the same run.
+# License texts: none. It packs what the other elements installed, with their texts.
 kind: script
 
 (@):
@@ -30,4 +31,8 @@ build-depends:
 variables:
   variant-id: nvidia
   variant-name: development, Nvidia
-  console-kargs: '"console=%{serial-console},115200n8", "console=tty0"'
+  # linux-firmware's nvidia/ is nouveau's, which this image never loads
+  # (oci/nvidia/filesystem.bst leaves it out, T1508).
+  firmware-check-options: --absent nvidia/
+  # quiet and the rest: as in oci/image.bst (T217, D424).
+  console-kargs: '"console=%{serial-console},115200n8", "console=tty0", "quiet", "loglevel=3", "vt.global_cursor_default=0"'

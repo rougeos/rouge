@@ -1,12 +1,11 @@
 ---
 id: T1043
 title: Settings — Save only the default app the person chose
-status: in-progress
+status: done
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:46Z
-blocked: Waiting for Kit T1051 and the combined Linux workflow on both architectures.
+updated: 2026-12-23T23:18Z
 parent: T645
 ---
 
@@ -20,7 +19,7 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 
 - [x] Accept an explicit choice only for the current kind and an app it offers. Check stale presses, double submission, switching types and a new invitation while saving. A late answer must never change another selection.
 - [x] Read back the current list after a save, including the web choice. Distinguish a removed handler, unknown type, unreadable choices, failure, unavailability and uncertain delivery. Never automatically write twice. No invitation alone can write.
-- [ ] Review controller tests and types against the proposed interface. Verify the agreed Kit writer and Settings changes together on both Linux architectures before landing.
+- [x] Review controller tests and types against the proposed interface. Verify the agreed Kit writer and Settings changes together on both Linux architectures before landing.
 
 ## Log
 
@@ -46,3 +45,10 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 - 2026-12-23T21:23Z Reviewed the signed test follow-up at 804393f0f against the 35 passing Settings checks. Applying both changes to the joint tree at 18a04cf11 reproduced the two tested files. Sent both commits to Kit for verification with T1051.
 - 2026-12-23T21:33Z Kit confirmed both reviewed pairs for T1043 and T1050 after T1051 in the combined branch.
 - 2026-12-23T21:46Z The two Settings files in 64db3c63f match the reviewed pair at 804393f0f after the T1051 writer. Verify two consecutive changes on the installed image too. A remaining child of the write command could hold the lock.
+- 2026-12-23T23:18Z On main in 8dd08c63b. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 35 Settings tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Review controller tests and types against the proposed interface. Verify the agreed Kit writer and Settings changes together on both Linux architectures before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Settings writes an explicit current default through Kit and reads the list again. It never repeats an uncertain write. T645 retains the installed check and page design.

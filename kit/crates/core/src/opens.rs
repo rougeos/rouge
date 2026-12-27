@@ -391,7 +391,7 @@ pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
 }
 
 /// The folder of the account that holds the person's own files, which they see as Home.
-const HOME_FOLDER: &str = "user";
+pub(crate) const HOME_FOLDER: &str = "user";
 
 /// The one place an app opens files and folders in (`kit.opensWithin`), as the environment names
 /// it: absolute, its links not followed.
@@ -420,6 +420,26 @@ impl Within {
             "home" => Ok(Within(home.filter(is_plain).map(|h| h.join(HOME_FOLDER)))),
             other => Err(format!("{} names no place (home is the one there is)", launch::printable(other))),
         }
+    }
+
+    /// Whether the folder at `relative` in the place (empty: the place) leads nowhere outside it.
+    /// One that cannot be read is not said to: who looks at it next finds that out. None: the place
+    /// itself cannot be resolved, and nothing is said.
+    #[cfg(unix)]
+    pub(crate) fn holds(&self, relative: &[u8]) -> Option<bool> {
+        use std::os::unix::ffi::OsStrExt;
+        let place = self.0.as_deref()?;
+        let path = place.join(std::ffi::OsStr::from_bytes(relative));
+        #[cfg(feature = "test-hooks")]
+        wait_as_a_slow_disk(&path);
+        // A place that cannot be resolved says nothing of what is in it.
+        std::fs::canonicalize(place).ok()?;
+        Some(self.judge(&path) != Err(Refusal::NotInHome))
+    }
+
+    #[cfg(not(unix))]
+    pub(crate) fn holds(&self, _relative: &[u8]) -> Option<bool> {
+        None
     }
 
     /// Whether `path` (absolute) lies in the place: [`NotInHome`](Refusal::NotInHome) when not,
@@ -572,11 +592,26 @@ impl Opens {
     }
 
     /// This start's own open (its command line's paths, absolute), as [`check_uris`](Self::check_uris).
-    pub fn check_own(&self, paths: &[OsString]) -> Result<launch::Launch, Refusal> {
+    /// After `--uris` (a desktop entry's `%U`) an address stands as written: a link of a scheme the
+    /// app declares is judged as one on the bus, and a `file:` URI of this machine is the path it
+    /// names. Any other address is refused (`NotAFile`), never taken for a path or left out.
+    pub fn check_own(&self, given: &[OsString]) -> Result<launch::Launch, Refusal> {
+        let texts: Vec<String> = given.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        if let Some(link) = launch::check_link(&texts, &self.links) {
+            return link;
+        }
+        let paths = given
+            .iter()
+            .map(|p| match p.to_str() {
+                // A path was made absolute by the launcher.
+                Some(uri) if !uri.starts_with('/') && uri.contains(':') => launch::file_path(uri),
+                _ => Ok(p.clone()),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         if !paths.is_empty() && paths.len() <= launch::MAX_URIS {
             self.ready()?;
         }
-        launch::check_own_open_each(paths, |p| self.check_one(p, kind_at))
+        launch::check_own_open_each(&paths, |p| self.check_one(p, kind_at))
     }
 
     /// The check of the kinds of `paths` (absolute, names already checked): each of a kind the
@@ -900,6 +935,7 @@ mod tests {
             let db = MimeDb::parse(lines.as_bytes(), b"", b"");
             for _ in 0..100 {
                 let name = numbers.text(&["a", "A", "b", "B", ".", ".a"], 5);
+                #[allow(clippy::type_complexity, reason = "a rank and its kind, compared as a tuple is")]
                 let mut matching: Vec<((u32, bool, usize, bool), &String)> = Vec::new();
                 for (weight, kind, pattern, is_cs) in &rules {
                     let (p, n) = if *is_cs { (pattern.clone(), name.clone()) } else { (pattern.to_lowercase(), name.to_lowercase()) };
@@ -1072,6 +1108,22 @@ mod tests {
         assert_eq!(o.check_with(&paths(&["/a/Folder"]), fs), Ok(()));
         assert!(o.db.get().is_none());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_starts_own_addresses_are_links_and_files() {
+        let folders = Opens::new(vec!["inode/directory".into()], "/nonexistent").links(vec!["rouge-settings".into()]);
+        let own = |u: &[&str]| u.iter().map(OsString::from).collect::<Vec<_>>();
+        let link = "rouge-settings:apps.defaults?kind=a%20b";
+        assert_eq!(folders.check_own(&own(&[link])), Ok(launch::Launch::Link { uri: link.into() }));
+        assert_eq!(folders.check_own(&own(&[link, "/tmp"])), Err(Refusal::BadLink));
+        assert_eq!(folders.check_own(&own(&["rouge-settings:a b"])), Err(Refusal::BadLink));
+        assert_eq!(folders.check_own(&own(&["file:///tmp"])), Ok(launch::Launch::Open { paths: vec!["/tmp".into()] }));
+        assert_eq!(folders.check_own(&own(&["file://elsewhere/tmp"])), Err(Refusal::NotAFile));
+        for other in ["https://example.org/", "other-scheme:x", "file:relative"] {
+            assert_eq!(folders.check_own(&own(&[other])), Err(Refusal::NotAFile), "{other}");
+        }
+        assert_eq!(Opens::new(vec!["inode/directory".into()], "/nonexistent").check_own(&own(&[link])), Err(Refusal::NotAFile), "an app that takes no link");
     }
 
     #[test]

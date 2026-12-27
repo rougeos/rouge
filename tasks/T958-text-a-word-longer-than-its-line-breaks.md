@@ -5,7 +5,8 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-25T07:02Z
+blocked: Nobody is working on this now. The first step (the hyphen at a soft hyphen) is on main in 4d3f412be. What is left is the decision on hyphenation patterns, which waits for a second language: the coordinator closes this task or keeps it until then.
 ---
 
 ## Goal
@@ -62,3 +63,4 @@ The first step is a page on what exists, with no code: which dictionaries there 
   - macOS: the job passes, but it has no check of hyphens, so the hyphen was not looked at there.
   - Nothing is open in the first step. Patterns wait for a second language.
 - 2026-12-23T22:44Z On main in 4d3f412be: a line that ends at a soft hyphen draws it. Left: whether we take patterns, and for which languages (the owner's, with a second language).
+- 2026-12-25T07:02Z blocked: Nobody is working on this now. The first step (the hyphen at a soft hyphen) is on main in 4d3f412be. What is left is the decision on hyphenation patterns, which waits for a second language: the coordinator closes this task or keeps it until then.

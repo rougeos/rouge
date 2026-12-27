@@ -110,8 +110,9 @@ how long the last builds of the kind took and which worktrees it waits for (`dev
 (an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
 the workspace's own crates once, about three and a half minutes. So a branch never rebuilds the main
 checkout's folder, and two branches never rebuild each other's. The folder is under the gitignored
-`build/`; when the worktree is removed, the main checkout's next `build-mac` removes its folder (or
-by hand: `rm -rf build/kit-mac/target-<worktree>` in the main checkout).
+`build/`. The next build of any worktree removes those of worktrees that are gone and those nobody built in
+for two days (or by hand: `rm -rf build/kit-mac/target-<worktree>` in the main checkout). The module stays,
+so a preview still opens at once.
 
 ## The thread, from the agent's side
 

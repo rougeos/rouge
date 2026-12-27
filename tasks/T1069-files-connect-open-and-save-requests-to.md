@@ -1,12 +1,11 @@
 ---
 id: T1069
 title: Files — Connect Open and Save requests to the shared chooser
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
-blocked: Waiting for Kit combined verification on both Linux targets and landing.
+updated: 2026-12-23T23:18Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Accept Open for one or several files, filters and a single Save. Leave folder ac
 
 - [x] Map Kit requests to the process session and pass presentation metadata to the future window. Track each request from arrival to dismissal, including a caller that leaves. Keep Cancel available during matching and choice checks.
 - [x] Return only the confirmed choice from the same attempt. Release abandoned choices once. Exercise distinct byte names, filters, Save and Replace, slow replies, concurrent callers and shutdown with the public Kit interface.
-- [ ] Check types, existing Files behavior and the new nonvisual adapter. Verify both Linux targets with Kit and land. Leave the T659 design and installed desktop verification separate.
+- [x] Check types, existing Files behavior and the new nonvisual adapter. Verify both Linux targets with Kit and land. Leave the T659 design and installed desktop verification separate.
 
 ## Log
 
@@ -38,3 +37,11 @@ Accept Open for one or several files, filters and a single Save. Leave folder ac
 - 2026-12-23T21:56Z blocked: Waiting for Kit combined verification on both Linux targets and landing.
 - 2026-12-23T21:57Z Apps replayed all 89 focused tests on Linux arm64 with no skips and verified the signed patch. The server remains unregistered pending a working dialog.
 - 2026-12-23T21:59Z Kit included the controller at c250b877a. Compared the full Files tree at d8026bdf7 with a fresh merge of the two reviewed revisions. They match. No changes to registration, windows or portal routing.
+- 2026-12-23T23:18Z On main in a6f96a471. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Check types, existing Files behavior and the new nonvisual adapter. Verify both Linux targets with Kit and land. Leave the T659 design and installed desktop verification separate.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Files connects Kit Open and Save requests to the shared chooser in controlled sessions. The desktop route stays unregistered until the real dialogs can present and dismiss requests in T659.

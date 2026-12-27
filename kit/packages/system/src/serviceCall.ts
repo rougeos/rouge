@@ -9,6 +9,9 @@
 // `unknown`: the call went out and its end was not seen, so whoever asked decides what to do; it
 // is never sent again from here. Closing the connection stops the answers, not the work.
 //
+// A service may refuse a caller and close before it has taken the call. The write then fails, and
+// the answer lies in the socket, where it is read.
+//
 // Node's connect does not wait: a service whose queue is full refuses it (EAGAIN), so it is tried
 // again for a moment. Node's socket module is taken at the first call.
 import type { Socket } from "node:net";
@@ -23,6 +26,9 @@ export type ServiceSocket =
 export interface ServiceAddress {
   /** The interface's name, which its methods and its errors start with. */
   readonly interface: string;
+  /** The name it had before, while a service may still know only that one. It is asked by this name
+   *  when it does not know the other, and has done nothing. */
+  readonly formerInterface?: string;
   readonly socket: ServiceSocket;
 }
 
@@ -36,6 +42,9 @@ export interface ServiceMethod<P extends object, R> {
   readonly read: (parameters: unknown) => R;
   /** The longest wait: for the answer (10 s), or, when followed, for each next one (30 s). */
   readonly timeoutMs?: number;
+  /** It answers each time something changes, which may be never: followed, only its first answer is
+   *  waited for. A source reads it (serviceSource.ts). */
+  readonly isSubscription?: boolean;
   /** The longest answer taken: 1 MiB. */
   readonly maxBytes?: number;
 }
@@ -50,7 +59,8 @@ export type ServiceResult<R> =
 
 /** Nothing reached the service. `noService`: there is none here, or this app cannot see it, as in a
  *  sandbox. `notAllowed`: the system does not let this app open the socket. `busy`: its queue
- *  stayed full. `tooLong`: the call is longer than a service takes. */
+ *  stayed full. `tooLong`: the call is longer than a service takes. `noConnection`: the socket could
+ *  not be used, or the service closed it before it had taken the call, and said nothing. */
 export type NotSentReason = "noService" | "notAllowed" | "busy" | "tooLong" | "noConnection" | "stopped";
 
 /** The call was sent, and its end was not seen. `closed`: the service ended, was full, or would not
@@ -78,13 +88,13 @@ const FULL_PAUSE_MS = 50;
 
 /** Asks once and waits for the one answer. It rejects never. */
 export function callService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: CallOptions = {}): Promise<ServiceResult<R>> {
-  return exchange(method, parameters, options.signal, undefined);
+  return ask(method, parameters, options.signal, undefined);
 }
 
 /** Asks once, and gives each answer before the last to `onProgress`. It rejects only with what
  *  `onProgress` throws. */
 export function followService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: FollowOptions<R>): Promise<ServiceResult<R>> {
-  return exchange(method, parameters, options.signal, options.onProgress);
+  return ask(method, parameters, options.signal, options.onProgress);
 }
 
 function socketPath(socket: ServiceSocket): string | undefined {
@@ -106,6 +116,18 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** What a service answers to a name it does not know. Ours say `MethodNotFound` for both. */
+const NOT_KNOWN_THERE: readonly string[] = ["org.varlink.service.InterfaceNotFound", "org.varlink.service.MethodNotFound"];
+
+async function ask<P extends object, R>(
+  method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
+): Promise<ServiceResult<R>> {
+  const result = await exchange(method, parameters, signal, onProgress);
+  const { formerInterface, ...service } = method.service;
+  if (!formerInterface || result.kind !== "failed" || !NOT_KNOWN_THERE.includes(result.error)) return result;
+  return exchange({ ...method, service: { ...service, interface: formerInterface } }, parameters, signal, onProgress);
+}
+
 function exchange<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
 ): Promise<ServiceResult<R>> {
@@ -123,6 +145,8 @@ function exchange<P extends object, R>(
     let socket: Socket | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let isSent = false;
+    /** The write failed, so the service never had the call: it ends with its zero byte. */
+    let isUntaken = false;
     let isOver = false;
 
     const end = (settle: () => void) => {
@@ -135,7 +159,8 @@ function exchange<P extends object, R>(
       settle();
     };
     const finish = (result: ServiceResult<R>) => end(() => resolve(result));
-    const lose = (reason: UnknownReason) => finish({ kind: "unknown", reason });
+    // Without an answer, a call that was never taken is not one that may have been acted on.
+    const lose = (reason: UnknownReason) => finish(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason });
     const stop = () => (isSent ? lose("stopped") : finish({ kind: "notSent", reason: "stopped" }));
     const wait = setTimeout(() => (isSent ? lose("timeout") : finish({ kind: "notSent", reason: "busy" })), timeoutMs);
     signal?.addEventListener("abort", stop);
@@ -157,7 +182,8 @@ function exchange<P extends object, R>(
         return lose("unreadable");
       }
       if (isLast) return finish({ kind: "done", value });
-      wait.refresh();
+      if (method.isSubscription) clearTimeout(wait);
+      else wait.refresh();
       try {
         onProgress?.(value);
       } catch (error) {
@@ -186,12 +212,33 @@ function exchange<P extends object, R>(
       }
     };
 
+    // Node destroys the socket at a failed write, before it has read a byte of it, and until then
+    // only its descriptor can be read: which Node does not offer, so this takes it from inside.
+    // Where that fails, there is no answer.
+    const readWhatLies = (s: Socket) => {
+      isUntaken = true;
+      try {
+        const { readSync } = process.getBuiltinModule("node:fs");
+        const fd = (s as Socket & { readonly _handle?: { readonly fd?: number } })._handle?.fd;
+        const buffer = Buffer.alloc(65536);
+        let taken = 0;
+        for (let n = 0; fd !== undefined && !isOver && taken <= maxBytes && (n = readSync(fd, buffer)) > 0; taken += n) {
+          onData(Buffer.from(buffer.subarray(0, n)));
+        }
+      } catch {
+        // Nothing more lies there.
+      }
+      lose("closed");
+    };
+
     const connect = () => {
       const s = createConnection(path);
       socket = s;
       s.on("connect", () => {
         isSent = true;
-        s.write(call);
+        s.write(call, (error) => {
+          if (error && !isOver) readWhatLies(s);
+        });
       });
       s.on("data", onData);
       s.on("error", (error: NodeJS.ErrnoException) => {

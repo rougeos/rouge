@@ -45,6 +45,18 @@ def recorded(a, act, settle=0.5):
     return r.get("drawn") or [], r.get("buttons") or []
 
 
+def shades(a, act, id, settle=0.5):
+    """The fills `id` is drawn with, one after the other, in the frames drawn from `act` on: a color
+    that shows between two others is a flash. `id` is named in `KIT_WATCH_DRAWN`."""
+    seen = []
+    for f in recorded(a, act, settle)[0]:
+        n = f["nodes"].get(id)
+        fill = n and (n["shown"] or n["fill"])
+        if n and (not seen or seen[-1] != fill):
+            seen.append(fill)
+    return seen
+
+
 def press_at(a, x, y, hold=0.12, drag_off=False, key_first=True):
     """Tab first (the keyboard is the last input, a ring may be up), then a pointer press and
     release at (x, y), or one dragged 120 pt down before the release. The rings shown from the

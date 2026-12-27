@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use kit_core::NodeId;
 use kit_core::paragraph::{Paragraph, Stretch};
-use kit_core::protocol::{Event, PressMods};
+use kit_core::protocol::Event;
 use kit_core::role::Role;
 use kit_core::style::{Env, Inherited, TextStyle};
 use kit_core::theme;
@@ -17,16 +17,13 @@ use crate::icons;
 use crate::paint::{self, color};
 use crate::view::Host;
 
-/// The horizontal room a link's ring or background takes beyond its glyphs, in points (the
-/// renderer's own default for a link).
-const LINK_PAD: f32 = 2.0;
-
 /// Builds paragraph `id`, whose own text look is `look` and font `font`.
 pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: Env) -> El {
     let (tree, overrides) = (h.tree(), h.overrides());
     let resolve = |n: NodeId| overrides.effective_style(&tree, n, &env);
     let p = Paragraph::build(&tree, id, look, &resolve);
     let dark = env.dark;
+    crate::script_fonts::prepare(&p.text);
     let mut e = text(p.text.clone()).font(paint::text_style(font));
     let spans: Vec<Span> = p.stretches.iter().filter_map(|s| span(s, look, font, dark)).collect();
     let mut styles: Vec<SpanStyle> = Vec::new();
@@ -47,11 +44,10 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             styles.push(st);
         }
     }
-    // A preview's forced keyboard focus: the link's ring drawn always, over a clear background
-    // (the renderer draws a range's ring inside its background).
+    // A preview's forced keyboard focus: the link's ring drawn always.
     let mut forced: Vec<(usize, usize, rune::Color, f32)> = Vec::new();
-    let mut spans = spans;
     let mut links: HashMap<String, NodeId> = HashMap::new();
+    let mut is_ringed = false;
     for l in p.presses.iter().filter(|l| !l.disabled && !l.range.is_empty()) {
         let mut link = Link::new(l.range.clone(), l.key.clone()).role(role(l.role));
         if let Some(label) = &l.label {
@@ -70,17 +66,19 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             None => LinkPaint::new().bg(rune::Color::TRANSPARENT),
         };
         link = link.focused(focused);
+        is_ringed |= l.ring.is_some() || l.forced_ring.is_some();
         if let Some(r) = &l.forced_ring {
             forced.push((l.range.start, l.range.end, paint::cv(&r.2, dark), r.0));
-            let mut s = Span::new(l.range.start, l.range.end);
-            s.bg = Some(rune::Color::TRANSPARENT);
-            s.bg_pad = LINK_PAD;
-            spans.push(s);
         }
         links.insert(l.key.clone(), l.node);
         e = e.link(link);
     }
     e = e.spans(spans);
+    // A link that wraps has one ring around its lines, not one a line (T284). Only a paragraph
+    // with a ringed link asks: no other text does anything more.
+    if is_ringed {
+        e = e.ring_one_shape();
+    }
     if !styles.is_empty() {
         e = e.span_styles(styles);
     }
@@ -93,10 +91,9 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             // The text's own focus ring is the links' business: the element is focusable only
             // for them.
             .link_menu(false)
-            .on_link(move |_h: &mut Host, key: &str, tx: &mut Tx| {
+            .on_link(move |h: &mut Host, key: &str, tx: &mut Tx| {
                 if let Some(&id) = links.get(key) {
-                    let m = tx.mods();
-                    emit(Event::Press { id, mods: PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: tx.press_clicks() } });
+                    emit(Event::Press { id, mods: crate::view::press_mods(h, tx, tx.press_clicks()) });
                 }
                 tx.live_only();
             });

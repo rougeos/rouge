@@ -101,7 +101,7 @@ const SideList = tiwi.view`
   w-44
   h-full
   bg-surface-2
-  border-r
+  border-e
   border-line-0
   py-2
   pl-2

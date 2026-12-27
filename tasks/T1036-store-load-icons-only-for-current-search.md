@@ -1,12 +1,11 @@
 ---
 id: T1036
 title: Store — Load icons only for current search results and the open app
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:04Z
-blocked: Waiting for the combined Kit workflow on both Linux targets and Apps review before landing.
+updated: 2026-12-23T23:18Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Use only the local variants supplied by the current catalog. Keep the reader rep
 ## Done when
 
 - [x] Read only visible listings. Limit concurrent result reads to two through cancellation and rapid changes. Reuse unchanged work and release obsolete answers exactly once. Exercise the preferred app page size and a missing variant.
-- [ ] Check the first render after changing the query, inventory and selected offer, including a late answer and a return to a previous choice. Exercise the controller against the direct PNG trial and run Store checks on both Linux targets before landing.
+- [x] Check the first render after changing the query, inventory and selected offer, including a late answer and a return to a previous choice. Exercise the controller against the direct PNG trial and run Store checks on both Linux targets before landing.
 
 ## Log
 
@@ -34,3 +33,10 @@ Use only the local variants supplied by the current catalog. Keep the reader rep
 - 2026-12-23T20:55Z blocked: Waiting for the combined Kit workflow on both Linux targets and Apps review before landing.
 - 2026-12-23T20:55Z Reviewed the three files at 1074dbeae, checked the signature and reproduced the patch hash 79dedd006043 on ed937edfb. Confirmed the concurrency assertion runs outside the reader and the PNG trial released every image. Sent to Kit for combined verification.
 - 2026-12-23T21:04Z Combined at 294774f4b. Reapplied 1074dbeae and T1038 over the T663 tree in a private index and checked all app paths against 2307dd7cf. No differences. Both architecture results remain.
+- 2026-12-23T23:18Z On main in a9b808663. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 40 Store tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Check the first render after changing the query, inventory and selected offer, including a late answer and a return to a previous choice. Exercise the controller against the direct PNG trial and run Store checks on both Linux targets before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Store requests icons for visible results and the current offer. Late reads cannot put old icons back after a refresh. The local reader trial used generated images.

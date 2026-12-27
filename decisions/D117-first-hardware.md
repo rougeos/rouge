@@ -1,6 +1,6 @@
 ---
 id: D117
-title: First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop
+title: "First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop"
 status: refined
 date: 2026-12-11
 decided_by: owner

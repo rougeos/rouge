@@ -122,6 +122,9 @@ with the same fields.
   - One update that changes two surfaces may reach the screen a frame apart. Two things that must
     move together belong in one surface.
   - They are all drawn on one thread: one that takes long to draw holds up the others.
+- **The desktop's banners** are a surface of their own (`banners`, `apps/shell-notices`, T1781): `aboveAll`,
+  so above a full-screen window, never the keyboard, `pointer="regions"`, and there is none while there is no
+  banner.
 - **The desktop's parts share one program** (D236, T809;
   [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that
@@ -184,7 +187,47 @@ Limits of this first version:
 - Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
   yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
-- No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
+- With the keyboard on a menu's trigger in a surface, Space opens the menu and gives it the
+  keyboard. The bar never has the keyboard and no key brings it there, so its menus open by a press
+  only.
+
+## The material
+
+An element in a `<ShellSurface>` has the material as its background in the words a window has (T1068):
+it is marked `isWindowMaterial`, and paints the tint under `translucent:` only.
+
+```tsx
+const Plate = tiwi.view`
+  rounded-[18px]
+  corner-continuous
+  bg-chrome
+  translucent:bg-material
+  shadow-floating
+`;
+
+export const Launcher: FC = () => (
+  <ShellSurface name="launcher" level="aboveAll" edge="top" align="center">
+    <Plate isWindowMaterial>…</Plate>
+  </ShellSurface>
+);
+```
+
+- **Where our compositor draws the blur**, what is behind the element shows through it, blurred, and
+  its color takes the wallpaper's tint, as the chrome of a window does. Everywhere else, and while the
+  compositor's blur is off, the element is opaque: `bg-chrome`.
+- **The corners are the element's own**, as no window's outline cuts them. The compositor draws
+  continuous corners of one radius, of whole points and at most 32: `corner-continuous` with
+  `rounded-*`. With other corners the whole surface keeps its opaque form, and one line says so.
+- **Its shadow is round it and never under it**, so it does not darken what shows through.
+- Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
+  are the material.
+- The inspect interface's `window` request has, in `material`, what was told of each surface that has
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
+  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  one each time a surface is made.
+
+How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
+material".
 
 ## Where no shell surface can be had
 
@@ -271,8 +314,65 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 `volumeUp`, `volumeDown`, `mute`, `micMute`, `brightnessUp`, `brightnessDown`,
 `keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
 not a state, so every one comes, in order, and a held level repeats from the compositor
-(`"repeat":true`). While a piece takes them, no app gets those keys. The menu bar reads them in
-`apps/shell-menubar/src/shellFeed.ts`.
+(`"repeat":true`). While a piece takes them, no app gets those keys.
+
+The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
+T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
+`false` while no password can be checked. It gives that order with one line on the same descriptor,
+`{"lock":"now"}`. The order counts only when the person's last press went to that piece, and once for
+each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
+press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
+
+The parts of the desktop's one program (`apps/shell`) read the feed through one package,
+`@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
+`watchCapsLock`, `watchSystemKeys` and `watchLauncher`. A part watches there in a controller, and
+never opens the descriptor itself.
+
+## The launcher's panel
+
+One shell surface of one piece is shown by the compositor itself, at the launcher's key (T972;
+the reasons are in [proposals/launcher.md](proposals/launcher.md), what the compositor does in
+desktop/compositor/README.md, "The launcher's panel"). The piece declares `launcherSurface`, the
+surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
+
+- The surface is mounted and drawn from the program's start, and stays so. The compositor keeps it
+  off the screen, and puts it there at the key without asking the app. So it is there at the next
+  refresh, and the app must already have drawn what it shows.
+- `keyboard="whileShown"` says that the panel is ready to be shown. The app closes it with
+  `keyboard="never"`, and says `whileShown` again once it is ready for the next time.
+- It stands in the middle of the display. `edge` and `align="center"` only make it its content's
+  size.
+- `watchLauncher` tells what became of it, each once done: `"opened"`, `"closed"`, and `"wanted"`
+  when the key was pressed and no panel was ready. `"closed"` comes once at the start too. `now` is how
+  the panel stands, `"opened"` or `"closed"`. A panel that came and went faster than the feed's lines
+  still gives both words.
+- Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
+  the app mounts it only once `now` is there, or a first event comes.
+- `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
+  `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only
+  for the last app started, while nobody has the keyboard for it and nothing was typed meanwhile
+  (desktop/compositor/README.md, "Nobody has the keyboard while an app opens"). Ask only after
+  `"closed"`: before, it is refused, and not remembered.
+- A launcher that fails is a `<Part>` that comes back when it is asked for:
+  `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
+  once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
+
+## The desktop's edge and the column
+
+The compositor can move the desktop's end edge in and show one surface of one piece beside it: the
+Control Center (T1731, T1732; desktop/compositor/README.md). The piece declares `areaSurface`, the
+surface's `name`; its piece file then says `area = <the app's id>.<name>`.
+
+- The surface is mounted and drawn from the program's start, on the end edge, as wide as the column.
+  The compositor keeps it off the screen until the edge is in. It draws no background: the black
+  behind it is the compositor's.
+- `watchDesktopArea(listener)` of `@rouge-kit/shell-feed` tells how far in the edge is (`end`), how
+  many asks are over (`backs`) and why it was given back (`why`); `now` is how it stands. Undefined:
+  this compositor cannot move the edge, so make no surface and offer nothing that opens one.
+- `askForDesktopEdge(points)` asks for it in, `askForDesktopEdge(undefined)` for it back. Show the
+  content when `end` says the edge is in, never at your own ask: an ask can wait or be refused.
+- `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
+- The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
 ## What a piece hands its children
 
@@ -375,6 +475,15 @@ Declared once, in the `kit` section of the app's `package.json`:
   and of Caps Lock on that feed (the menu bar; above). `kit-react shell-piece` writes
   `keys = system`. The first piece in start order that asks has them; another starts without
   them. The default is `false`.
+- **`locksScreen`**: with `readsShellFeed`, `true` for the one piece whose menu locks the screen (the
+  menu bar; above). `kit-react shell-piece` writes `may_lock = yes`. The first piece in start order
+  that asks has it. The default is `false`.
+- **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
+  last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
+  writes `restores = yes`. The default is `false`.
+- **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
+  the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
+  piece in start order that asks has it. There is none by default.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.

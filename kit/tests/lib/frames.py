@@ -55,6 +55,9 @@ HELD_S = 0.1
 # How far a control's pressed look may reach past its rectangle, in points: a raised button's
 # shadow (shadow-xs, 1 pt down with a 2 pt blur; design/tokens.md).
 REACH_PT = 3
+# How far a popup that fades is drawn past its rectangle: its shadow (shadow-menu, 4 pt down with a
+# 12 pt blur; design/theme.css) and the 2% it shrinks by at each side.
+FADING_PT = 24
 # The rectangles (window points) of the controls clicked during the watch in progress.
 _pressing = []
 
@@ -222,7 +225,11 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
         uns = []
         for u in win.call("unsettled"):
             if declared(u, moving):
-                ignore.append(grown(u["bounds"], scale))
+                b = u["bounds"]
+                # A popup that fades in or out takes its shadow with it.
+                if u.get("id") in moving and (u.get("exiting") or u.get("opacity", 1.0) < 0.999):
+                    b = [b[0] - FADING_PT, b[1] - FADING_PT, b[2] + 2 * FADING_PT, b[3] + 2 * FADING_PT]
+                ignore.append(grown(b, scale))
             elif not scrolling or u.get("opacity", 1.0) < 0.999 or u.get("exiting"):
                 uns.append(u)
         p = win.shot(f"{name}-{n:03}")

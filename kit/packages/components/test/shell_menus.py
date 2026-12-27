@@ -26,6 +26,7 @@ opens in a surface of its own.
   keyboard, and the next one opens;
 - `shell-menus.opaque`: nothing shows through the menu's material, light and dark: a pixel of it is
   the same over the dark desktop as over the white window;
+- `shell-menus.fitted`: at 1 and 2 the bar's menu opens at the size it keeps;
 - `shell-menus.height`: the first menu opened after a change of scale has the height of the second;
 - `shell-menus.hidden`: the bar taken away with a menu open: the menu goes with it, the window has the
   keyboard; brought back, its menu opens and picks. ROUNDS times;
@@ -61,7 +62,8 @@ from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
 from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
 WINDOW_APP = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -357,6 +359,7 @@ def main():
 
         # At scale 2 the menu lies over the window, at 1 over the desktop: its material is one color.
         tones, heights = [], []
+        opens, moves = len(said(" fitted=")), len(said(" resized="))
         for scale in (1, 2):
             ask(ctl, {"cmd": "set_scale", "scale": scale})
             time.sleep(1)  # the bar, made again at the new scale
@@ -372,6 +375,9 @@ def main():
                 tones.append((look, scale, tuple(pixel(bare, *at)), tuple(pixel(picture(), *at))))
                 key(ESC)
                 closed()
+        # A bar's menu opens at the size it keeps, at 2 as at 1.
+        check("shell-menus.fitted", len(said(" fitted=")) == opens + 4 and len(said(" resized=")) == moves,
+              {"opened": said(" fitted=")[opens:], "moved": said(" resized=")[moves:]})
         bar_inspect.call("appearance", dark=False)
         ask(ctl, {"cmd": "set_scale", "scale": 1})
         wait_for(shown, 10)

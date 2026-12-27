@@ -23,9 +23,8 @@ static ASKED: Mutex<Option<(Connection, String)>> = Mutex::new(None);
 
 /// The token this start hands on with its launch: the one it was started with, or its own.
 pub(crate) fn get() -> Option<String> {
-    let given = std::env::var("XDG_ACTIVATION_TOKEN").ok();
-    if let Some(t) = given.as_deref().and_then(launch::token) {
-        return Some(t.to_string());
+    if let Some(given) = launch::own_token() {
+        return Some(given);
     }
     let mut asked = ASKED.lock().unwrap();
     if asked.is_none() && std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("WAYLAND_SOCKET").is_none() {

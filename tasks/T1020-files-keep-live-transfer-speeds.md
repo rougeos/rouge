@@ -1,12 +1,11 @@
 ---
 id: T1020
 title: Files — Keep live transfer speeds consistent across views
-status: in-progress
+status: done
 owner: t1020-transfer-rates
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:29Z
-blocked: Waiting for the joint Linux checks, review and landing. The T797 design and the native window handoff in T856 remain separate.
+updated: 2026-12-23T23:18Z
 parent: T797
 ---
 
@@ -19,7 +18,7 @@ Read one set of progress observations. Update on queue changes and while a displ
 ## Done when
 
 - [x] Exercise the controller with simultaneous views, a transfer moving between groups, an empty file, a rename, a slow copy, a stall and a final write. A positive speed needs at least a second of samples. Each operation contributes at most once to a displayed total.
-- [ ] Check subscribe, close and remount, including no idle polling after the last reader leaves. Preserve current reads across renders. Run the focused checks and verify both Linux targets before landing. Keep user-facing design and desktop windows with T797 and T856.
+- [x] Check subscribe, close and remount, including no idle polling after the last reader leaves. Preserve current reads across renders. Run the focused checks and verify both Linux targets before landing. Keep user-facing design and desktop windows with T797 and T856.
 
 ## Log
 
@@ -36,3 +35,11 @@ Read one set of progress observations. Update on queue changes and while a displ
 - 2026-12-23T20:27Z Checked the shared clock, nested dismissal, per-view conflict state and focused log. Verified the signature and four-file diff for 7329f4630 and sent it to Kit for the two-target run.
 - 2026-12-23T20:27Z blocked: Waiting for the joint Linux checks, review and landing. The T797 design and the native window handoff in T856 remain separate.
 - 2026-12-23T20:29Z Verified that 49aac2eb6 and the four files in the joint branch at abc5c8ab6 match the signed transfer controller. Both Linux targets and the landing remain open.
+- 2026-12-23T23:18Z On main in 31caf51ce. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Check subscribe, close and remount, including no idle polling after the last reader leaves. Preserve current reads across renders. Run the focused checks and verify both Linux targets before landing. Keep user-facing design and desktop windows with T797 and T856.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Transfer views share a live reading and count each job once. The last reader releases the clock. T797 and T856 cover the visible windows.

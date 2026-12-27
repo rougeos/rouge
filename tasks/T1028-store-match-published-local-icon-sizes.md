@@ -1,12 +1,11 @@
 ---
 id: T1028
 title: Store — Match published local icon sizes to the offered app
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:43Z
-blocked: Waiting for the combined Linux run on both architectures and landing.
+updated: 2026-12-23T23:18Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Build on T987 and T1023. Keep the work independent of XML transport, caching, sc
 ## Done when
 
 - [x] Resolve scale-one 64 and 128 pixel cached PNG declarations including the .desktop.png form, independent of input order. Withhold ambiguous variants, keep sources separate and respect the existing behavior of conflicting duplicate listings.
-- [ ] Exercise missing and invalid variants, conflicting branches, refresh and stale offers with the real listing and search code. Review the change and verify both Linux targets before landing.
+- [x] Exercise missing and invalid variants, conflicting branches, refresh and stale offers with the real listing and search code. Review the change and verify both Linux targets before landing.
 
 ## Log
 
@@ -35,3 +34,10 @@ Build on T987 and T1023. Keep the work independent of XML transport, caching, sc
 - 2026-12-23T20:38Z Checked the collision rules, the 31 arm64 results, and the sample counts against OS T807. The signature and two-file diff e1fd90ea1bf4 match the reviewed files. Sent 48fa8cec6 to Kit for joint verification.
 - 2026-12-23T20:40Z Kit accepted 48fa8cec6 for the fifth combined branch. Review the integrated source and both Linux results when available.
 - 2026-12-23T20:43Z Verified that the two files in Kit’s combined branch at ed937edfb match the tested version at 48fa8cec6. Both Linux results are still needed.
+- 2026-12-23T23:18Z On main in c64816763. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 40 Store tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Exercise missing and invalid variants, conflicting branches, refresh and stale offers with the real listing and search code. Review the change and verify both Linux targets before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Store matches local icon variants to the current source, app and offered branch. Missing or conflicting artwork stays absent. Installed catalog access remains separate.

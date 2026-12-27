@@ -7,7 +7,7 @@ takes, so a loaded machine makes a check looser, never wrong.
 Used by tests/conformance/run.py (`--only scroll-bar`)."""
 import math, os, re, signal, subprocess, time
 
-from kitapp import NODE, RUN, line_call, pointer, window_rect
+from kitapp import NODE, line_call, pointer, run_folder, window_rect
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ROW = 28  # the entry's row height (h-7)
@@ -527,7 +527,7 @@ def run(check, not_judged):
     hold, fade = k["hold"], k["fade-out"]
     hold_glide, hold_leave, page, page_glide = k["hold-glide"], k["hold-leave"], k["page"], k["page-glide"]
     slack = 0.12
-    c = Canvas(os.path.join(RUN, "scroll-bar"))
+    c = Canvas(os.path.join(run_folder(), "scroll-bar"))
     try:
         c.open("Scroll bar", ["bar-long", "bar-short", "bar-none", "bar-wide"])
         time.sleep(0.5)
