@@ -15,7 +15,8 @@
 #
 #   /usr/bin/kit-react                    starts an installed app (os/files/kit-launcher/kit-react)
 #   /usr/lib/rouge/kit/kit-react.mjs      kit's command line, bundled into one file
-#   /usr/lib/rouge/apps/shell/            the desktop's program: package.json (its declaration) and dist/app.mjs
+#   /usr/lib/rouge/apps/shell/            the desktop's program: package.json (its declaration), dist/app.mjs
+#                                         and its translations, dist/app.locales/
 #   /usr/share/rouge/shell.d/shell.shell  the program as a piece of the shell, its bar at the top: the
 #                                         compositor starts it (desktop/compositor/README.md,
 #                                         "The shell's pieces from folders"), it reserves its
@@ -136,6 +137,7 @@ config:
   - install -Dm644 kit-react.mjs "%{install-root}%{kitdir}/kit-react.mjs"
   - install -Dm644 kit/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
   - install -Dm644 kit/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/shell/dist/app.locales" kit/apps/shell/dist/app.locales/*.json
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 shell.shell "%{install-root}%{datadir}/rouge/shell.d/shell.shell"

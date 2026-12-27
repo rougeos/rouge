@@ -4,7 +4,8 @@
 # controls, the title, the corners). TEST and dev images only:
 # os/files/product-absent names this element.
 #
-#   /usr/lib/rouge/apps/painter/           package.json (its declaration) and dist/app.mjs
+#   /usr/lib/rouge/apps/painter/           package.json (its declaration), dist/app.mjs and its
+#                                          translations, dist/app.locales/
 #   /usr/share/rouge/shell.d/painter.shell the compositor starts it, first (order 5)
 #
 # Built like kit/launcher.bst and from the same commit (and so the module's):
@@ -76,4 +77,5 @@ config:
   install-commands:
   - install -Dm644 kit/apps/shell-painter/package.json "%{install-root}%{appsdir}/painter/package.json"
   - install -Dm644 kit/apps/shell-painter/dist/app.mjs "%{install-root}%{appsdir}/painter/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/painter/dist/app.locales" kit/apps/shell-painter/dist/app.locales/*.json
   - install -Dm644 painter.shell "%{install-root}%{datadir}/rouge/shell.d/painter.shell"
