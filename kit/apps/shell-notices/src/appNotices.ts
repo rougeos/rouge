@@ -10,8 +10,8 @@
 // What cannot be stored comes again too. After the second failure each is stored by itself, and one that
 // cannot be is left out: it would hold up all that come after it.
 import type { AppNoticeEntry, AppNoticesTaken, StoredNotices } from "@rouge-kit/system";
-import type { Notices } from "./rules.ts";
 import { faultOf } from "@rouge-kit/shell-db/store";
+import type { Notices } from "./rules.ts";
 
 //
 // Types.

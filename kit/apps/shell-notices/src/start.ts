@@ -1,6 +1,7 @@
-// The notices of the running desktop: their tables given to the desktop's database, the four sources of its own watched and the
-// apps' fetched, once for the process, from the first part that asks. The rules are rules.ts's and the
-// files the database's (@rouge-kit/shell-db); here the rules are given what they need.
+// The notices of the running desktop: their tables given to the desktop's database, the four sources
+// of its own watched and the apps' fetched, once for the process, from the first part that asks. The
+// rules are rules.ts's and the files the database's (@rouge-kit/shell-db); here the rules are given
+// what they need.
 //
 // Each source is watched from the start and none polls: a helper that wakes for a change, and the
 // compositor's feed. What is said to a session is read once, then no longer watched, so that its

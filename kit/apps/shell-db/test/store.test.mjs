@@ -243,7 +243,7 @@ test("a part that throws while it writes leaves nothing half written, for itself
   file.close();
 });
 
-test("tables given later to a file that is open are read from it, and one that cannot be made is in memory only", async () => {
+test("tables given later to a file that is open are read from it", async () => {
   const at = path();
   const first = await store(at, { tables: [table("told"), table("pins")] });
   first.store.put("pins", row("p"));
@@ -251,13 +251,52 @@ test("tables given later to a file that is open are read from it, and one that c
 
   const made = await store(at);
   await made.database.give([table("pins")]);
-  assert.deepEqual(made.store.all("pins").map(r => r.id), ["p"]);
+  assert.deepEqual([made.store.all("pins").map(r => r.id), made.logged], [["p"], []]);
+});
+
+/** The bytes of a database and of what lies beside it, but the index of its log, which a reader writes. */
+const bytes = at => ["", "-wal", "-journal"].map(suffix => (existsSync(at + suffix) ? readFileSync(at + suffix).toString("base64") : ""));
+
+// The first part's and a later one's: a row that the table in memory cannot hold, and a table that
+// cannot be read at all.
+for (const [what, broken] of [["the first part's", 0], ["a later part's", 1]]) {
+  test(`a sound file with a column that is not known, in ${what} table: left byte for byte, and every part has its store`, async () => {
+    const at = path();
+    const other = path();
+    const tables = [table("told"), table("pins")];
+    const file = sqlite(at);
+    tables.forEach((of, i) => file.exec(`CREATE TABLE ${of.name} (${of.columns}${i === broken ? ", more TEXT" : ""})`));
+    file.exec("INSERT INTO told (id, value) VALUES ('a', 'its words'); INSERT INTO pins (id, value) VALUES ('p', 'its words'); PRAGMA user_version = 1");
+    file.close();
+    const before = bytes(at);
+
+    const made = await store(at, { tables: [tables[0]], others: { other } });
+    for (const given of [[tables[1]], [table("layout", "other")]]) {
+      await made.database.give(given);
+    }
+    made.store.put("told", row("b"));
+    made.store.put("pins", row("q"));
+    made.store.put("layout", row("l"));
+
+    assert.deepEqual(bytes(at), before);
+    assert.ok(!existsSync(`${at}.broken-1`));
+    assert.deepEqual(made.logged, ["[notices] the file cannot be used, so the notices are in memory only: Error 1"]);
+    assert.ok(made.store.get("told", "b") && made.store.get("pins", "q"), "shown all the same");
+    const written = sqlite(other);
+    assert.deepEqual(written.all("SELECT id FROM layout").map(r => r.id), ["l"]);
+    written.close();
+  });
+}
+
+test("a part whose table the file cannot make costs no part its store, and the file is left", async () => {
+  const at = path();
+  const made = await store(at);
   made.file.exec("PRAGMA query_only = 1");
   await made.database.give([table("layout")]);
-  made.file.exec("PRAGMA query_only = 0");
+  await made.database.give([table("pins")]);
   made.store.put("layout", row("l"));
   made.store.put("told", row("a"));
-  assert.deepEqual([made.store.get("layout", "l").value, inFile(at)], ["vl", ["a"]]);
+  assert.deepEqual([made.store.get("layout", "l").value, made.store.get("told", "a").value, inFile(at)], ["vl", "va", []]);
   assert.equal(made.logged.length, 1);
 });
 

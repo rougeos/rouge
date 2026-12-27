@@ -7,8 +7,9 @@
 //   written with the next change, and once a few minutes later. No timer runs while nothing waits.
 // - A broken file is put aside as `<file>.broken-N`, never deleted, and a new one made.
 // - A file of a newer version than this program knows is left as it is, and so is one that cannot
-//   be opened for another reason (a full disk, rights, another process has it). What it would hold
-//   is then in memory only, for this run.
+//   be used for another reason: a full disk, rights, another process has it, or a sound file whose
+//   rows do not fit the tables given. What it would hold is then in memory only, for this run, and
+//   every part is given its store all the same.
 // Each file is opened, written and put aside by itself.
 import { existsSync, renameSync } from "node:fs";
 
@@ -83,6 +84,9 @@ export interface Database {
   readonly give: (tables: readonly Table[]) => Promise<Store>;
 }
 
+/** Puts the rows that a file holds into the database in memory: all of them, or none where one cannot be. */
+type Show = (rows: readonly (readonly [string, Row[]])[]) => void;
+
 /** A file as this run has it. */
 interface Opened {
   /** Undefined until it is open, and where it cannot be used. */
@@ -147,13 +151,16 @@ function load(file: Sqlite, tables: readonly Table[]): [string, Row[]][] {
   return tables.map(({ name }) => [name, file.all(`SELECT * FROM ${name}`) as Row[]]);
 }
 
-/** The file and what it holds of the tables; undefined where it cannot be used, with why in the log. */
-async function openFile(name: string, { path, version }: FileSpec, tables: readonly Table[], { open, log }: StoreOptions) {
-  const inMemory = `so the ${name} are in memory only`;
+const inMemory = (name: string) => `so the ${name} are in memory only`;
+const cannotBeUsed = (name: string, error: unknown) => `[${name}] the file cannot be used, ${inMemory(name)}: ${faultOf(error)}`;
+
+/** Opens the file and shows what it holds of the tables; undefined where it cannot be used, with why in
+ *  the log. */
+async function openFile(name: string, { path, version }: FileSpec, tables: readonly Table[], { open, log }: StoreOptions, show: Show) {
   const openSound = async () => {
     const file = await open(path, version);
     if ("reason" in file) {
-      log(`[${name}] the file is of a newer version and is left as it is, ${inMemory}`);
+      log(`[${name}] the file is of a newer version and is left as it is, ${inMemory(name)}`);
       return undefined;
     }
     try {
@@ -162,9 +169,12 @@ async function openFile(name: string, { path, version }: FileSpec, tables: reado
       if (check?.quick_check !== "ok" || (found !== 0 && found !== version)) {
         throw new Broken("not sound, or of another version");
       }
-      const rows = load(file, tables);
-      file.exec(`PRAGMA user_version = ${version}`);
-      return { file, rows };
+      // Shown before the file is written to: one whose rows cannot be is left byte for byte.
+      show(load(file, tables));
+      if (found !== version) {
+        file.exec(`PRAGMA user_version = ${version}`);
+      }
+      return file;
     } catch (error) {
       file.close();
       throw error;
@@ -183,7 +193,7 @@ async function openFile(name: string, { path, version }: FileSpec, tables: reado
       return await openSound();
     }
   } catch (error) {
-    log(`[${name}] the file cannot be used, ${inMemory}: ${faultOf(error)}`);
+    log(cannotBeUsed(name, error));
     return undefined;
   }
 }
@@ -250,33 +260,42 @@ export function createDatabase(options: StoreOptions): Database {
     }
   };
 
-  const show = (rows: readonly (readonly [string, Row[]])[]) => {
-    for (const [table, held] of rows) {
-      for (const row of held) {
-        shown.run(...insert(table, row), [table]);
+  const show: Show = rows =>
+    shown.together(() => {
+      for (const [table, held] of rows) {
+        for (const row of held) {
+          shown.run(...insert(table, row), [table]);
+        }
       }
-    }
-  };
+    });
 
-  /** Opens the file for the first tables that it is asked for, and reads those of later parts from it. */
+  /** Opens the file for the first tables that it is asked for, and reads those of later parts from it.
+   *  It never rejects: each later part waits on it, and one that did would leave all of them without. */
   const read = (name: string, tables: readonly Table[]): Promise<void> => {
     const known = opened.get(name);
     if (!known) {
       const state: Opened = { file: undefined, waiting: new Map(), callOff: undefined, hasSaid: false, read: Promise.resolve() };
       opened.set(name, state);
-      state.read = openFile(name, files[name]!, tables, options).then(result => {
-        state.file = result?.file;
-        show(result?.rows ?? []);
+      state.read = openFile(name, files[name]!, tables, options, show).then(file => {
+        state.file = file;
       });
       return state.read;
     }
     known.read = known.read.then(() => {
+      const { file } = known;
+      if (!file) {
+        return;
+      }
       try {
-        show(known.file ? load(known.file, tables) : []);
+        show(load(file, tables));
       } catch (error) {
-        // Without it in the file, a write of its rows would fail and hold up all the others.
-        tables.forEach(table => fileOf.delete(table.name));
-        log(`[${name}] a table could not be made or read, and is in memory only: ${faultOf(error)}`);
+        // As for the first part's: the file is left from here on, for every part that has a table in it.
+        known.file = undefined;
+        known.waiting.clear();
+        known.callOff?.();
+        known.callOff = undefined;
+        file.close();
+        log(cannotBeUsed(name, error));
       }
     });
     return known.read;
