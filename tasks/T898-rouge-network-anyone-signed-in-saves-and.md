@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T16:19Z
+updated: 2026-12-27T16:36Z
 waiting: the owner
 parent: T197
 ---
@@ -187,3 +187,5 @@ Lean: 1
 - 2026-12-27T16:19Z NW18 passes on main's image (run 52134773152): 21 checks in 97 s, two starts.
   - The rule for the setup's user taken out, widened to any sign-in screen, or without its session: the unit test notices each.
   - Next: the image test seen red, with a service that does not see who is at the screen. That commit is not to land.
+- 2026-12-27T16:36Z NW18 seen red (run 52136611030): with a service that does not see who is at the screen, the setup's program is refused, lists nothing and keeps nothing.
+  - The fault is out again; the last push asks for the image and the whole group network-calls.

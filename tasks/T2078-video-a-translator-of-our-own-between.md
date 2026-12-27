@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:18Z
+updated: 2026-12-27T16:48Z
 parent: T2071
 ---
 
@@ -107,3 +107,14 @@ Whoever writes it has not read the source of the existing one, and does not read
 - 2026-12-27T16:18Z The fault with more than 8 slices a picture is repaired (b39527cdb). A film with 12 slices plays whole and slice by slice on x86_64 and arm64, and agrees with GStreamer (run 52135748775). T2088's author has the commit.
   - Our copies of libva's structures and numbers agree with the base's own version, 2.24.1: 261 places and numbers. The check fails when a field is moved, and runs with the others from now on.
   - The laptop's folder now opens the decoder's two files only. Its test beside a virtual camera is running.
+- 2026-12-27T16:32Z Both outside readings are in and judged. Their first part is being repaired now, before the laptop's folder goes out.
+  - Done since the last entry: the library loads next to glibc 2.33, the oldest runtime in use, whatever it is built with. No old system is needed to build it.
+  - The 147 public HEVC conformance films are fetched and listed. A run of all of them on the virtual decoder is written and waits for the repairs.
+- 2026-12-27T16:45Z Review points repaired, the first part. Commit 699b3ffc8 on base/video-translator, run 52139137874: green on x86_64 and arm64.
+  - The films also play whole on a slow virtual decoder with as few places for pictures as can do.
+  - The library loads next to glibc 2.33 on both.
+  - The folder for the laptop is made from this commit. It was tried here without a decoder, and with the processor in the decoder's place.
+- 2026-12-27T16:48Z On the laptop: nine films of our own decode on an M1 with every picture right.
+  - 8 and 10 bits, twelve slices a picture, scaling lists of their own, odd sizes, and a large one. The kernel said nothing, and it was the first try.
+  - The player was FFmpeg in a folder of ours. VLC and mpv from Flathub have not been tried there, so that item stays open.
+  - Next: the second part of the review points, then the public conformance films, then one folder with both formats.

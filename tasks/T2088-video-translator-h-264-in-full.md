@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:11Z
+updated: 2026-12-27T16:50Z
 parent: T2078
 ---
 
@@ -44,3 +44,6 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 - 2026-12-27T15:57Z Merged the translator's head; added tests/formats/h264, the h264 comparison entry and h264 in the workflow's matrix (fb98145aa). The push also started an image build on base/video-h264 (base.yml takes os/**, and both commits went in one push): cancelled it; further code pushes go alone with [skip ci].
 - 2026-12-27T16:10Z Run 52134639211: all H.264 films but the conformance one pass on x86_64 and arm64, whole and by slice, controls the same as GStreamer's. BASQP1_Sony_C (20 slices a picture) plays whole but stops slice by slice: queue.rs queues the picture's buffer only after all of a picture's requests, and has 8 requests, so the ninth waits for one that cannot be done. This is in the common part (T2078); reported to the coordinator.
 - 2026-12-27T16:11Z README now has one line a point of what is and is not shown (scaling lists, final lists, weights, PFRAME/BFRAME, sizes without added bytes: a film each; long-term numbers and start codes: open). The sizes line rests on the slice-by-slice comparison of BASQP1_Sony_C, which waits for the queue's repair. Removed the 4 GB of downloaded films (conformance/h264.sh fetches them again).
+- 2026-12-27T16:34Z Run 52137748892 on base/video-h264 is green (check, with the fuzz targets and libva's layout against 2.24.1; virtual decoder, HEVC and H.264, x86_64 and arm64): generated films and the conformance film BASQP1_Sony_C play whole and slice by slice and mean the same as GStreamer's controls; an interlaced film reaches the decoder not at all. Not done, so the third item stays open: the other conformance films have not been played (they need their own frame counts or a recorder).
+- 2026-12-27T16:36Z Read the judged review list for H.264 and told the common part's author which points are common and which h264.rs takes on. Waiting for the commit with part A before the review points are repaired.
+- 2026-12-27T16:50Z Merged part A (699b3ffc8) and repaired the review points on H.264's side, each with a test: 43 tests of the crate, clippy and rustfmt clean, fuzz/run h264 60 without a fault. One run on base/video-h264 is under way.

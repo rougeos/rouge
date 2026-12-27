@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:08Z
+updated: 2026-12-27T16:51Z
 parent: T277
 ---
 
@@ -208,3 +208,8 @@ Lean: 1
   - lint (sources), accounts short-1 (F14), short-3 (RP4), short-9 (AN): the branch's own tests and notices, repaired in three local commits.
   - integrity network-calls (NW4): NetworkManager was already joining the network again; nothing of this branch.
   - The review points are repaired in the sources, each with a test; the builds wait for a slot of the shared lock.
+- 2026-12-27T16:51Z Review points repaired; main is merged in (0013 before 0014), and base/first-dialog is pushed at abbbbd989 for its full run.
+  - In the local machine: part RP 56 of 56 checks, part AN 38 of 38 (without the power cut). Unit tests: rouge-permissions 23, rouge-answers 26, rouge-apps 124.
+  - Each repair was taken out once, and a test failed for each.
+  - The log lines of rouge-answers and rouge-permissions go through rouge_peer::log! (T1988).
+  - RT-AN on run 52128884611: main's green run 52119376345 has the same sign-out of 10.3 s, on purpose held by the test's own program. It is left out there only since the power cut follows.

@@ -1,11 +1,11 @@
 ---
 id: T1607
 title: Accounts: a switch on the account page that lets a person change their own app data
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:07Z
+updated: 2026-12-27T17:00Z
 parent: T1115
 ---
 
@@ -62,3 +62,5 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
   - Files needs to know its own switch as it is now, apart from who may change it.
   - Seen off, or not readable: both windows give up their pending edits at once, even if it is switched on again right after.
   - The design must say what happens to a change that was already sent when the switch goes off. Files does not assume that it is undone.
+- 2026-12-27T17:00Z started
+- 2026-12-27T17:00Z The interface is being written: the field in the accounts file, the call, and what each caller hears. Apps and Kit see the words before anything is built.

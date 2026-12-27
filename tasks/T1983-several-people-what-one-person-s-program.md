@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:10Z
+updated: 2026-12-27T16:37Z
 parent: T1940
 ---
 
@@ -39,3 +39,4 @@ It lands before a second sign-in is offered to anybody.
   - It lands before a second sign-in is offered to anybody.
 - 2026-12-27T16:10Z reworded item 2 of 'Done when'; it was: Every service that has to look at other people's programs is named and still works, each shown on an image
 - 2026-12-27T16:10Z reworded item 4 of 'Done when'; it was: An administrator still has a way to see what runs
+- 2026-12-27T16:37Z Run 52135439245: the check ran; the container did not start as the test set it up. That is fixed and a new run started.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:15Z
+updated: 2026-12-27T16:48Z
 parent: T1733
 ---
 
@@ -66,3 +66,9 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
   - The account's own session manager starts with the rule in the place where the image will have it, and other programs see what they saw. Without the rule's script it does not start: the rule cannot fall out unnoticed.
   - Ready for the coordinator: the rule, and the pack for the test PC (328 MB, about three minutes, Firefox alone).
   - Not tried here: buffers on a graphics card, the pointer apart from the picture, the choice handed on once. They need Kit's half.
+- 2026-12-27T16:34Z The coordinator accepts the trial. The rule lands now, on the branch base/portal-connections: both files in one element, a check in the build, an image check (G32) and a section in the docs. No run on the test PC until Kit's half is there.
+- 2026-12-27T16:48Z The rule is on the branch base/portal-connections (commit 961f789dc), pushed once, with the group graphics named.
+  - What the front end set for such a connection stands, and nothing widens it later. Its two files are in one element (rouge/sound.bst); the build fails when one is there without the other.
+  - G32 is new, in the session test's machine (group graphics), where Flatpak and the sound server already run. It adds about 5 seconds.
+  - The image's front end offers apps neither a screen nor a camera yet. So the test's connections are stood in for, with the front end's own words and rights.
+  - Tried by hand in a virtual machine with the image of main's last finished run (52119376345): red without the rule, green with it, several times.
