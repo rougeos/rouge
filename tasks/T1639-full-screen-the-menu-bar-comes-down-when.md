@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T13:33Z
+updated: 2026-12-27T13:53Z
 parent: T109
 preview: canvas kit/t1639-full-screen-bar: Menu bar over full screen (try it)
 ---
@@ -91,3 +91,5 @@ Lean: 1
   - "I agree we need a key. That key can also work outside of fullscreen mode, to maybe open the first menu to the left, so that left right up down keyboard nav is easy from there, and ESC closes the menu and restores focus where it was."
   - "For games: if it has a cursor we could keep it working when pushing at the top. When no cursor (FPS) only the shortcut keys would work."
 - 2026-12-27T13:33Z Replied in the thread on the coordinator's word: the key outside full screen is T1790. Iteration 2 gets one key that opens the leftmost menu, in place of the held Escape.
+- 2026-12-27T13:53Z Iteration 2 is pushed on kit/t1639-bar-crops (25d890375): the app stands still and bar and corners come down as one, with the stand-in key and a Reduce Motion switch.
+  - Hosted run gh-52117448067: 65 of 68; the three failures were faults in the trial's pixel reading (pointer counted as app pixels). Run again as gh-52118580655.

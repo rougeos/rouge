@@ -2,11 +2,11 @@
 id: T2013
 title: Check generated documents in the existing Linux office suite
 status: in-progress
-owner: Apps document formats agent
+owner: apps-documents
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:02Z
-blocked: No exported files to review. Retry on the published image with its normal application permissions when T1138 reaches the windowed check. The cause of the conversion failure on the build machine is unknown.
+updated: 2026-12-27T14:31Z
+blocked: OS offered the next test PC session after a new image is published. Inspect and reopen the three saved copies, then record what survived the edit.
 parent: T1636
 ---
 
@@ -30,3 +30,16 @@ Use the existing offline office suite from T1138 with copies of the three genera
 - 2026-12-27T09:02Z checked: Record a reproducible check using generated files only. Distinguish an import and export from an edit, and an extra editor from the two we intend to compare.
 - 2026-12-27T09:02Z I checked the three originals and all nine copies against the original manifest. The export and PDF folders were empty and no LibreOffice process was left. I told OS the trial installation is no longer needed and supplied a generated example for T1138.
 - 2026-12-27T09:02Z blocked: No exported files to review. Retry on the published image with its normal application permissions when T1138 reaches the windowed check. The cause of the conversion failure on the build machine is unknown.
+- 2026-12-27T14:27Z unblocked: OS confirmed that LibreOffice edited and saved our generated document on image 6703. Checking what we can verify from that file and preparing the two remaining examples.
+- 2026-12-27T14:27Z started: Review the generated Word document result, then prepare an equivalent edit and check for the spreadsheet and presentation.
+- 2026-12-27T14:28Z The nine generated examples still match the manifest. The previous conversion produced no files. The existing controls require unchanged package structure, which a normal save can rewrite.
+  - The new comparison will follow references, read visible content and check specific preserved features. Sent the coordinator the two remaining edits and reopen steps.
+- 2026-12-27T14:29Z I checked the T1138 pictures. Writer showed the changed page header, table and format warning. OS confirmed the saved text outside the app. The copy was removed before comparing table properties.
+  - I verified all three original hashes and supplied the same one-word edit for the next published image. OS will return the generated files after saving and reopening them.
+- 2026-12-27T14:30Z The previous image trial edited the page header. No saved copy was retained for comparison. The new handoff asks for Draft to Final in the heading, cell or title box.
+  - The comparison accepted changed relationship IDs, split text and shared cell strings. It caught missing repeat settings, a formula replaced by its cached 42 and disconnected notes. All nine controls and three handoff originals retain their hashes.
+  - No returned files yet. These checks do not establish what LibreOffice preserved or whether it can reopen the results.
+- 2026-12-27T14:30Z I replayed the 18 comparisons. Deliberately damaged copies were flagged and the empty return folder correctly reported all three files unavailable. The editor results are still open.
+- 2026-12-27T14:30Z blocked: OS offered the next test PC session after a new image is published. Inspect and reopen the three saved copies, then record what survived the edit.
+- 2026-12-27T14:31Z All 18 generated cases behaved as expected. The reporting command accepted three edited copies in isolated scratch and flagged the three deliberate losses separately. An empty return folder reports all three as unavailable.
+  - Replay and instructions are in build/t2013-compare. The remaining evidence is an editor save, close and reopen for each format using the generated handoff. Q536 stays open.

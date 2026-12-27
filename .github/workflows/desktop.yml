@@ -175,6 +175,20 @@ jobs:
         rustup show active-toolchain || rustup toolchain install
         rustc --version
         cargo clippy --version
+    # The program as it is for people, without the features: first, and put aside before the
+    # build below takes its place.
+    - name: The program for people holds nothing of the checks (T1995)
+      run: |
+        cargo build --locked --profile checked --bin rouge-compositor
+        mkdir -p target/plain && cp target/checked/rouge-compositor target/plain/
+        mkdir -p ../../build
+        python3 -I test/plain-check.py --target target/plain 2>&1 | tee ../../build/plain-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/plain-check.log >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"
+    # (No unit tests of it: they are the same code, and the four parts run them.)
+    - name: Clippy, for people
+      run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build, with the check's orders
       run: cargo build --locked --profile checked --features scanout-check --bins --examples
     - name: Clippy, with the check's orders
@@ -227,14 +241,15 @@ jobs:
         tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
         exit "$rc"
-    # The word that a frame is on the screen (T1934), which the sign-in waits for: two sessions
+    # The word that a frame is on the screen (T1934), which the sign-in waits for, asked of the
+    # program for people, which starts here as a session starts it: two sessions
     # on the card, each in a login session of logind's on a virtual terminal, which is why as root.
     # The job's last step: logind's sessions take over the record the step above wrote for seatd's.
     - name: The word that a frame is on the screen
       if: ${{ !cancelled() }}
       run: |
         mkdir -p ../../build
-        sudo python3 -I test/shown-check.py --target target/checked 2>&1 | tee ../../build/shown-check.log
+        sudo python3 -I test/shown-check.py --target target/plain 2>&1 | tee ../../build/shown-check.log
         rc=${PIPESTATUS[0]}
         tail -1 ../../build/shown-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/shown-check.log; then echo "::warning::shown: UNJUDGED"; fi
@@ -283,13 +298,13 @@ jobs:
         cargo clippy --version
     - name: Build
       # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
-      run: cargo build --locked --profile checked --bins --examples
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
     - name: Unit tests
       if: strategy.job-index == 0
-      run: cargo test --locked --profile checked --bins
+      run: cargo test --locked --profile checked --features test-hooks --bins
     - name: Clippy
       if: strategy.job-index == 0
-      run: cargo clippy --locked --release --all-targets -- -D warnings
+      run: cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
     - name: A fence that a program can hold (the kernel's vgem)
       # For the step held_pictures (T1573): pictures that are finished when the check says so. Its
       # card node alone is opened to the check; the render node stays root's, so that no other step's
@@ -467,7 +482,7 @@ jobs:
       run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build the compositor and its probe
       working-directory: desktop/compositor
-      run: cargo build --locked --profile checked --bins --examples
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
     - name: A trace replayed twice, the same events (pixman, and OpenGL ES on llvmpipe)
       working-directory: desktop/compositor
       run: |

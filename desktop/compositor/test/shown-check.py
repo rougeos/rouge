@@ -200,6 +200,12 @@ def run(card, target, rt):
             ok, got = is_only(behind, its_words)
             check(ok, f"and the {behind.name}, behind, says nothing: {got}")
 
+        # No session asked for a control socket: none is in the runtime folder they share, where
+        # their Wayland sockets are (the plain build has none to give, plain-check.py).
+        found = os.listdir("/run/user/0")
+        check("wayland-first" in found and not [n for n in found if n.endswith(".control")],
+              f"no control socket is made: {sorted(n for n in found if n.startswith('wayland'))}")
+
         turn(second, first, [1], 1, False)
         turn(first, second, [1], 2, True)
         turn(second, first, [1, 2], 2, True)

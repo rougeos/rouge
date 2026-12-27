@@ -64,6 +64,7 @@ use smithay::{
 use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
 
 use crate::state::Comp;
+use crate::test_hooks::{self, Hook};
 
 /// How long the bus and the service have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -192,7 +193,7 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
     let keyboard = state.seat.get_keyboard().unwrap();
     state.layouts.seats = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
     state.layouts.has = state.layouts.seats.clone();
-    state.layouts.refuse = std::env::var_os("ROUGE_KEYBOARD_REFUSE").filter(|_| state.test_input).map(PathBuf::from);
+    state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
     }

@@ -1,11 +1,11 @@
 ---
 id: T897
 title: Networks: NetworkManager in the image, with its saved networks in the machine's area
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T11:34Z
+updated: 2026-12-27T14:12Z
 parent: T197
 ---
 
@@ -137,3 +137,8 @@ The lab machine and every dev image are reached over the network, so a start wit
 - 2026-12-27T07:28Z The run of the repairs is read: 201 pass, 2 recorded, 1 red. The red one is F14, whose 74 checks all held while its verdict still counted 73; the number is corrected.
   - Committed as one change on the eleventh joint branch, with specs 04, 24 and the plan brought up to it.
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z done
+
+## Result
+
+NetworkManager is in the image, behind our own service, on main since 2026-12-27 (90c7e62ba). A network is joined again after a restart with nobody signed in, and no account can read a saved password.

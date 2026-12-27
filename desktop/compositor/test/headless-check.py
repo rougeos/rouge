@@ -17,7 +17,7 @@ the control socket only:
      client is dropped;
   7. SIGTERM: the compositor exits 0 and removes its sockets.
 
-Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
+Usage (from desktop/compositor, after `cargo build --profile checked --features test-hooks --bins --examples`):
 
     python3 -I test/headless-check.py [--renderer pixman|gles|all] [--target DIR]
 
@@ -9139,11 +9139,11 @@ def server_frames(renderer, target, work):
                 "close": (x + 15, y - 14), "minimize": (x + 35, y - 14), "zoom": (x + 55, y - 14),
                 "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 30)}
 
-    def open_window(ctl, cenv, probes, rgb, mode):
+    def open_window(ctl, cenv, probes, rgb, mode, size="300 200"):
         pr = Probe(target, cenv)
         probes.append(pr)
         before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
-        pr(f"toplevel 300 200 {rgb}")
+        pr(f"toplevel {size} {rgb}")
         i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
         if mode:
             pr("decoration" + (" server" if mode == "server" else ""))
@@ -9202,6 +9202,11 @@ def server_frames(renderer, target, work):
         # and inside it at 10; (6, 6) is inside both; on the top row, (12, 0)
         # is outside the curve's anti-aliased edge at 18 (the bar's start
         # and end pieces must be as wide as the corner), (13, 1) inside.
+        # (With no title: the test painter's title is solid, and its room
+        # reaches into the bar's end corner, T2024; the real one's is clear.)
+        p1("title")
+        wait_for(lambda: close(at(pic(ctl), scale, fx + fw - 14, fy + 14), ACTIVE), 3)
+        rows = pic(ctl)
         def corner(i, j, right, bottom):
             return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
         out_px, in_px = [(3, 3), (1, 8), (8, 1)], [(6, 6)]
@@ -9215,6 +9220,7 @@ def server_frames(renderer, target, work):
               and not any(close(c, ACTIVE) for c in edge) and all(close(c, ACTIVE) for c in edge_in),
               f"{name}: the frame's corners are the design's window radius, 18 points, top and bottom: outside {top} {bottom}, "
               f"inside {inside}, the top row's edge {edge} {edge_in} (corners, T450)")
+        p1("title probe")
 
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
@@ -9372,6 +9378,29 @@ def server_frames(renderer, target, work):
         check(all(close(got[k], want[k]) for k in want), f"{renderer}: at scale 2, the bar and its pieces where expected: {got} (scale 2)")
 
     run_one(renderer + "-scale2", 2, scale2)
+
+    # The title's room (T2024): from 72 points after the bar's start to 12
+    # before its end; a piece narrower than the room (2048 pixels) lies so
+    # that the title is still centered in the window.
+    def title_room(width, first, after):
+        def body(comp, ctl, cenv, probes, scale):
+            _, i = open_window(ctl, cenv, probes, "3355aa", "server", f"{width} 200")
+            w = byid(ctl, i)
+            xs = [first - 1, first + 1] + ([after - 1, after + 1] if after else [])
+            want = [ACTIVE, TITLE] + ([TITLE, ACTIVE] if after else [])
+            inside = w["width"] == width and all(0 <= w["x"] + x < SIZE[0] / scale for x in xs)
+            read = lambda: (lambda rows: [at(rows, scale, w["x"] + x, w["y"] - 14) for x in xs])(pic(ctl))
+            right = lambda got: all(close(c, k) for c, k in zip(got, want))
+            wait_for(lambda: right(read()), 5)
+            got = read()
+            check(inside and right(got), f"{renderer}: the title's room in a bar {width} wide at scale {scale} begins at {first}"
+                  f"{f' and ends at {after}' if after else ''}: at {xs} of {w['x']},{w['width']}: {got} (title room, T2024)")
+        return body
+
+    run_one(renderer + "-title-narrow", 1, title_room(160, 72, 148))
+    run_one(renderer + "-title", 1, title_room(300, 72, 288))
+    # 1200 wide at scale 2: the piece is at its bound, 1024 points.
+    run_one(renderer + "-title-bound", 2, title_room(1200, 118, None))
 
     def fallback(comp, ctl, cenv, probes, scale):
         p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
@@ -9632,8 +9661,8 @@ def shapes(renderer, target, work):
               f"{name}: a server-framed window ignores its shape: no controls, the drag region inert (server frame)")
         # But for its appearance, which the compositor's bar follows (T812).
         fr = byid(id1)["frame"]
-        # Past the title's room and the buttons', at the bar's end.
-        bar_at = lambda: pixel(pic(), fr["x"] + fr["width"] - 14, fr["y"] + 14)
+        # Between the buttons and the title's room.
+        bar_at = lambda: pixel(pic(), fr["x"] + 66, fr["y"] + 14)
         light_bar = bar_at()
         p1("shape appearance 1")
         p1("shape commit")
@@ -12496,7 +12525,9 @@ def scale_ways(renderer, target, work):
             probes.clear()
             # A frame's 1 pt line: the nearest whole number of pixels (D205),
             # unbroken across the bar's pieces, the content on the next row.
+            # (No title: the test painter's is solid and has no line.)
             pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+            pc("title")
             pc("decoration server")
             pc("frame 500")
             c = byid(ctl, c["id"]) if c else None
@@ -12506,7 +12537,7 @@ def scale_ways(renderer, target, work):
                 n = 0
                 while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
                     n += 1
-                broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+                broken = [x for x in range(x0 + 2, x1 - 2) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
                 # The content: the probe's pattern, whose blue is 0x33.
                 content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
                 check(n == round_half_up(scale) and not broken and content,
@@ -12550,8 +12581,10 @@ def scale_ways(renderer, target, work):
         probes.clear()
         # A framed window: its bar's 1 pt line is 2 pixels (1.5 rounded,
         # D205), unbroken across the bar's three pieces, and the content
-        # starts on the next row.
+        # starts on the next row. (No title: the test painter's is solid and
+        # has no line.)
         pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("title")
         pc("decoration server")
         pc("frame 500")
         c = byid(ctl, c["id"]) if c else None
@@ -12562,7 +12595,7 @@ def scale_ways(renderer, target, work):
             while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
                 n += 1
             # The line's rows across the whole bar (the corners aside).
-            broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if rows and pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+            broken = [x for x in range(x0 + 2, x1 - 2) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
             content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
             check(n == 2 and not broken and content,
                   f"{name}: at 1.5, a frame's 1 pt line is {n} pixels, broken at {broken[:5]}, then the content on the next row: {content} (neighbours 1.5, frame)")
@@ -12791,7 +12824,9 @@ def scale_follow(renderer, target, work):
         comp, ctl, cenv, log = comp_at(("--scale", str(scale)))
         probes = []
         try:
+            # (No title: the test painter's is solid and has no line.)
             pr, w = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa fractional")
+            pr("title")
             pr("decoration server")
             pr("frame 500")
             seen, faults, ref = [], [], None
@@ -12818,9 +12853,7 @@ def scale_follow(renderer, target, work):
                 seen.append(((w["x"], w["y"]), (x0, y0, x1, y1)))
                 if (r0, g0) != (0, 0):
                     faults.append(f"{(w['x'], w['y'])}: the content's first column or row is covered ({r0}, {g0})")
-                # The line at the bar's two ends (its middle is under the
-                # test painter's title, which has no line).
-                line = [x for x in list(range(x0, x0 + 40)) + list(range(x1 - 39, x1 + 1)) if pixel(rows, x, y0 - 1) != GREEN]
+                line = [x for x in range(x0, x1 + 1) if pixel(rows, x, y0 - 1) != GREEN]
                 beyond = [x for x in (x0 - 1, x1 + 1) if pixel(rows, x, y0 - 1) == GREEN]
                 if line or beyond:
                     faults.append(f"{(w['x'], w['y'])}: the line over the content's columns {x0}..{x1} is not green at {line[:4]}, green beyond at {beyond}")
@@ -13780,6 +13813,7 @@ def app_scaled(renderer, target, work):
                                       (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
                                       (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
                                       (both, ("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.4.so.0"), 0.75),
+                                      (both, ("libgtk-3.so.0", "libSDL3.so.0", "libdecor-0.so.0", "libgegl-0.4.so.0"), 0.75),
                                       (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
                                       ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
             turn(*versions)

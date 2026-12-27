@@ -566,6 +566,38 @@ def sidebar_checks(a):
           [bool(find(a.tree(), "sb-home-more")), bool(find(a.tree(), "sb-inbox-more"))])
     click(a, "sb-home-more")
     check("sidebar.action", out(a, "act") == "home:more" and out(a, "sb") == "home", [out(a, "act"), out(a, "sb")])
+    # One action that several rows offer is named for each (T2038), and two rows under one label are told
+    # apart, with their disclosure buttons, by what their badges say (T2046). Read in the order of the rows.
+    names = lambda: [(n.get("id"), n.get("label")) for n in walk(node(a, "disks")) if n.get("role") in ("treeitem", "button")]
+
+    def disks(*ids, folded=()):
+        want = []
+        for i in ids:
+            if i == "card":
+                want += [("disks-card", "Camera Card"), ("disks-card-eject", "Eject Camera Card")]
+                continue
+            who = f"Atlas 7, Disk {dict(ssd=1, usb=2)[i]}"
+            want += [(f"disks-{i}", who), (f"disks-{i}-disclosure", ("Expand " if i in folded else "Collapse ") + who),
+                     (f"disks-{i}-eject", "Eject " + who)]
+            if i not in folded:
+                want.append((f"disks-{i}-media", "Media"))
+        return want
+
+    check("sidebar.row-names", names() == disks("ssd", "usb", "card"), names())
+    click(a, "disks-reverse")
+    check("sidebar.row-names-reordered", names() == disks("card", "usb", "ssd"), names())
+    click(a, "disks-remove")
+    check("sidebar.row-names-after-removal", names() == disks("usb", "ssd"), names())
+    second = [i for i, label in names() if label == "Eject Atlas 7, Disk 2"]
+    if second:
+        click(a, second[0])
+    check("sidebar.named-action-presses-its-row", out(a, "eject") == "usb:eject", [second, out(a, "eject")])
+    second = [i for i, label in names() if label == "Collapse Atlas 7, Disk 2"]
+    if second:
+        click(a, second[0])
+    check("sidebar.named-disclosure-folds-its-row", names() == disks("usb", "ssd", folded=("usb",)), [second, names()])
+    click(a, "disks-remove")
+    check("sidebar.row-names-after-another-removal", names() == disks("ssd"), names())
     # Disclosure: the chevron expands without selecting.
     click(a, "sb-docs-disclosure")
     check("sidebar.chevron-expands", out(a, "open") == "docs" and out(a, "sb") == "home" and bool(find(a.tree(), "sb-reports"))

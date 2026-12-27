@@ -255,6 +255,41 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         unpainted = lines("could not paint")
         check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
 
+        # A title in the room the compositor gives it in a window `width` wide (decorations.rs:
+        # from 72 to 12 before the end; T2024), in the dark so that its ink is light on the ground:
+        # where its ink begins and ends, in points from the room's start.
+        def inked_title(width, text, y):
+            room = width - 72 - 12
+            x0 = 20
+            show(ctl, (6, 0, room, 28, text, x0, y, True))
+
+            def ink():
+                rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+                ground = sum(at(rows, x0 - 4, y + 14))
+                cols = [c for c in range((x0 - 3) * scale, (x0 + room + 3) * scale)
+                        if any(sum(pixel(rows, c, r)) > ground + 90 for r in range((y + 4) * scale, (y + 24) * scale))]
+                return (cols[0] / scale - x0, (cols[-1] + 1) / scale - x0) if cols else None
+            wait_for(ink, 10)
+            time.sleep(0.3)
+            return room, ink()
+
+        ask(ctl, {"cmd": "test_piece_clear"})
+        _, wide = inked_title(400, "Documents", 20)
+        t_ink = wide[1] - wide[0] if wide else 0
+        # At 160, 200, 300 and 400 wide: centered in the window where it fits so, else from the
+        # room's start; whole each time.
+        for i, width in enumerate((160, 200, 300, 400)):
+            _, got = inked_title(width, "Documents", 20 + 40 * (i + 1))
+            begins = max(0, (width - t_ink) / 2 - 72)
+            check(f"{t}.title-{width}", bool(wide and got) and abs(got[0] - begins) <= 2 and abs((got[1] - got[0]) - t_ink) <= 1 / scale,
+                  {"ink from, to": got, "expected from": begins, "wide": wide})
+        ask(ctl, {"cmd": "test_piece_clear"})
+        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 20)
+        # Too long for all of it: from the start of the room to its end, where it fades out.
+        check(f"{t}.title-long-cut", bool(long) and 0 <= long[0] <= 2 and long_room - 16 <= long[1] <= long_room,
+              {"ink from, to": long, "room": long_room})
+        ask(ctl, {"cmd": "test_piece_clear"})
+
         # The window's shadows as the compositor asks them (its own size for the radius and the
         # scale), for the design's tokens: each painted, none refused (T329).
         before = len(lines("could not paint"))

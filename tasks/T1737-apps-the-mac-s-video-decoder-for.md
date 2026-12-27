@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:57Z
+updated: 2026-12-27T14:29Z
 parent: T603
 ---
 
@@ -82,6 +82,7 @@ Lean: 1
   - The build is the engine that our browser and every web view use, so it is Kit's work and one build, not two.
   - It cannot be built on this Mac or on GitHub's free machines. Kit brings you the question of renting one, with its price, before that step.
 - 2026-12-27T13:56Z owner: Ok. Good.
+- 2026-12-27T14:10Z agent: Where it stands: the half that lets apps open the decoder, and never the camera, is written and in its test run. The translator's design is being written now. On a Mac neither opens for people before the decoder's driver has its repairs.
 
 ## Done when
 
@@ -101,3 +102,4 @@ Lean: 1
 - 2026-12-27T13:35Z Design agreed by the coordinator. GStreamer pairs the two files with what a sandbox already has (read-only /sys); nothing more is needed, as read in its source. Building on base/video-decoder.
 - 2026-12-27T13:49Z Built on base/video-decoder (7a60f8097): the Apple variant's rule, Flatpak patch 0013, test F27, the docs. Pushed for one run with [image] [accounts]. In a local trial with files made by hand, an app with the graphics card saw nothing without the patch and only the two linked files with it.
 - 2026-12-27T13:57Z Written on base/video-decoder and read by the coordinator: the image's device rules name the decoder's two files, and our Flatpak gives those and no other to an app that may use the graphics card. Its image run is under way (F27).
+- 2026-12-27T14:29Z Image run 52118113607: 26 of 27. An app with the graphics card gets the decoder's nodes, one without it does not. The three cases of a program that an app starts beside itself did not run, because the test's runtime has no sleep; the test is being repaired.

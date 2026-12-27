@@ -1,11 +1,11 @@
 ---
 id: T1995
 title: Compositor: a build for people that knows nothing of the tests
-status: in-progress
+status: done
 owner: t1995-test-hooks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T12:14Z
+updated: 2026-12-27T14:15Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ To come after the pieces that change the same files now: the desktops (T629), wi
 - [x] Without the feature the program refuses the test options as unknown, and reads none of the test variables; a check holds the list.
 - [x] With it, every check of the desktop workflow runs as today.
 - [x] The page of the compositor says which names stay in both builds, and what each is for.
-- [ ] The base system knows the feature's name and builds the image for people without it (its part).
+- [x] The base system knows the feature's name and builds the image for people without it (its part).
 
 ## Log
 
@@ -38,3 +38,10 @@ To come after the pieces that change the same files now: the desktops (T629), wi
 - 2026-12-27T12:13Z checked: With it, every check of the desktop workflow runs as today.
 - 2026-12-27T12:13Z checked: The page of the compositor says which names stay in both builds, and what each is for.
 - 2026-12-27T12:14Z Read whole, handed in and joined into the forty-first version, sooner than planned: both whole runs of the branch are green on both processor types. The one red job was a download of the spelling check's dictionaries.
+- 2026-12-27T13:54Z Waiting on the coordinator, nothing to do here: the work is accepted and in the forty-first version's branch, which runs the whole checks before it lands on main.
+- 2026-12-27T14:15Z checked: The base system knows the feature's name and builds the image for people without it (its part).
+- 2026-12-27T14:15Z done
+
+## Result
+
+On main in the forty-first version (d1042e094): the compositor's build for people refuses every test option and reads no test variable. The base system has the feature's name and the list, and builds its test images with it when it takes this version.
