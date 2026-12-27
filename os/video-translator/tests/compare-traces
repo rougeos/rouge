@@ -19,9 +19,13 @@ NOT_IN_LIBVA = "libva does not carry it; it is for the order of display, which t
 MAY_DIFFER = {
     "sps_max_num_reorder_pics": NOT_IN_LIBVA + ". Given: the most there can be",
     "sps_max_latency_increase_plus1": NOT_IN_LIBVA + ". Given: 0, no limit",
+    "level_idc": "libva does not carry it. Given: the least level for the size and the references",
+    "constraint_set_flags": "libva does not carry them. Given: what makes the profile Constrained Baseline",
+    "num_ref_idx_l0_default_active_minus1": "libva carries each slice's count only, so it is known "
+    "from a slice that states none of its own; where every slice states one, it is not used",
 }
 HEAD = re.compile(r"^\s*\S.*-\d+\s+\[\d+\].*?: (v4l2_\w+): ?(.*)$")
-FIELD = re.compile(r"^\s*(\w+)[ :=]+(.*?)\s*$")
+FIELD = re.compile(r"^\s*([\w\[\]\.]+)[ :=]+(.*?)\s*$")
 
 
 def events(path):
@@ -104,7 +108,57 @@ def h264_joins(request):
 
 
 def h264_meaning(picture):
-    return picture
+    """The earlier pictures may be listed in any order and under any name, so they become a set,
+    and an index into them the picture it stands for. Order counts are only ever held against each
+    other, so each becomes its distance from this picture's (FFmpeg counts from 65536). What the
+    decoder does not take is left out: a list's end, the 8x8 lists of 4:4:4 films, and weights
+    where the slice has none (V4L2_H264_CTRL_PRED_WEIGHTS_REQUIRED)."""
+    decode = next((fields for name, fields in picture if name.endswith("decode_params")), {})
+    now = int(decode.get("top_field_order_cnt", "0"), 0)
+    pps = next((fields for name, fields in picture if name.endswith("_pps")), {})
+
+    def known(text):
+        """One entry of the earlier pictures, by what names it in the film."""
+        found = re.search(r"pic_num (\d+) frame_num (\d+) fields (\S*) top_field_order_cnt (-?\d+) "
+                          r"bottom_field_order_cnt (-?\d+) flags ?(\S*)", text)
+        if not found or "VALID" not in found[6]:
+            return None
+        return (int(found[2]), int(found[1]), int(found[4]) - now, int(found[5]) - now, found[3], found[6])
+
+    entries = [known(text) for name, fields in picture if name.endswith("dpb_entry") for text in fields.values()]
+    out, slice_params = [], {}
+    for name, fields in picture:
+        kind = slice_params.get("slice_type")
+        if name.endswith("dpb_entry"):
+            continue
+        if name.endswith("slice_params"):
+            slice_params = fields
+        elif found := re.search(r"ref_pic_list([01])$", name):
+            used = {"P": 1, "SP": 1, "B": 2}.get(kind, 0)
+            count = int(slice_params.get(f"num_ref_idx_l{found[1]}_active_minus1", "0"), 0) + 1
+            values = {}
+            for place, text in fields.items():
+                if int(found[1]) < used and int(place.strip("[]")) < count:
+                    half, index = re.search(r"fields (\S*) index (\d+)", text).groups()
+                    index = int(index)
+                    there = entries[index][:3] if index < len(entries) and entries[index] else f"none ({index})"
+                    values[place] = (half, there)
+            fields = values
+        elif name.endswith("pred_weights"):
+            flags = pps.get("flags", "").split("|")
+            if not (kind in ("P", "SP") and "WEIGHTED_PRED" in flags
+                    or kind == "B" and pps.get("weighted_bipred_idc") == "1"):
+                fields = {}
+        elif name.endswith("scaling_matrix"):
+            fields = dict(fields)
+            lists = fields.get("scaling_list_8x8", "").strip("{ }").split()
+            fields["scaling_list_8x8"] = " ".join(lists[:128])
+        elif name.endswith("decode_params"):
+            fields = dict(fields)
+            for field in ("top_field_order_cnt", "bottom_field_order_cnt"):
+                fields[field] = int(fields.get(field, "0"), 0) - now
+        out.append((name, fields))
+    return out + [("the earlier pictures", {"all": sorted(it for it in entries if it)})]
 
 
 # For each format: whether a request joins the picture before it, and what a request means.
@@ -136,6 +190,11 @@ def main(format, ours, theirs, *only):
     if only:
         first = lambda picture: {key: value for key, value in picture.items() if key[1] == 0}
         ours, theirs = [first(it) for it in ours], [first(it) for it in theirs]
+    if only and format == "h264":
+        # Picture by picture, H.264's decoder takes nothing of a slice: it reads the headers itself.
+        whole = lambda picture: {key: value for key, value in picture.items()
+                                 if not re.search("slice_params|pred_weights|ref_pic_list", key[0])}
+        ours, theirs = [whole(it) for it in ours], [whole(it) for it in theirs]
     print(f"pictures: {len(ours)} of ours, {len(theirs)} of theirs")
     if not ours or len(ours) != len(theirs):
         return 1
