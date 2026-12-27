@@ -31005,152 +31005,41 @@ ASKED = [touchpad_replay, dialogs_cost]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 
-# Each step's time on a hosted arm64 runner, pixman and gles, in seconds
-# (T365: measured on run 50933242678; the first gles step of each part there
-# paid llvmpipe's first start, and has its earlier time). Only for sharing
-# the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and
-# the check prints each step's time to refresh these.
+# Each step's time on a hosted runner, pixman and gles, in seconds (T2128: the
+# mean of arm64 and x86_64, all 254 steps of run 52132740676). Only for sharing
+# the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and the
+# check prints each step's time to refresh these.
 STEP_SECONDS = {
-    # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
-    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (63, 63), "scale_follow": (31, 31),
-    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
-    "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
-    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
-    "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
-    "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
-    # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
-    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5), "row_pictures": (20, 24), "row_moves": (16, 18), "row_swipes": (24, 28), "row_carries": (12, 13),
-    # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
-    "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
-    # T1516: on the remote build machine.
-    "typed_log": (1, 0), "lock_password": (9, 30), "lock_check": (42, 0),
-    # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
-    "session_ready": (11, 12),
-    # T983: on a hosted arm64 runner (gh-51415848365).
-    "own_size": (2, 2),
-    # T879: on a hosted arm64 runner (gh-51373118699).
-    "bar_menus": (20, 20),
-    # T426: on a hosted arm64 runner (gh-51536777979).
-    "windows_return": (10, 12),
-    # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
-    "windows_come_back": (53, 0),
-    "machine_sleeps": (16, 0),
-    "keyboard_layout": (33, 0),
-    # T1967: 5.9 s on hosted runners (gh-52080245019, gh-52080250810); nothing with gles.
-    "keyboard_lock_key": (6, 0),
-    # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
-    # and two more on gles; most of it pictures decoded).
-    "corners_any": (11, 17),
-    # T796: the time of run 51424252725 without what its failures waited.
-    "buffer_format": (2, 2),
-    # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
-    # out of the scene and the third stack since, about 8 s (4.2 of them waits).
-    "corners_review": (20, 21),
-    # 19.6 s pixman, 24.8 s gles on a runner (three scenes, most of it frames timed).
-    "crowds": (20, 25),
-    "outermost": (6, 6),
-    # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
-    # bounds since, about 2 s.
-    "materials": (38, 38),
-    # T1512: on a hosted arm64 runner (gh-51684779131).
-    "material_move": (38, 66),
-    # T1590: gles alone; not yet measured on a runner.
-    "material_shared": (0, 30),
-    "card_times": (5, 60),
-    "blur_look": (0, 55),
-    # T812: about 2 s on either renderer on the remote build machine but for
-    # its waits, one and a half times that for a runner.
-    "dark_fallback": (3, 3),
-    "surface_parents": (1, 1),
-    # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
-    "fills": (39, 35),
-    # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
-    "fill_wallpaper": (5, 6),
-    # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
-    "scrolling": (3, 3),
-    # T755: 12.6 s on either renderer on run 51520037534; 34.3 s on run 51354134611.
-    "toolkits": (13, 13),
-    "glides": (34, 34),
-    # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
-    "touchpad": (1, 1),
-    # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
-    "holds": (6, 6),
-    # T1025: 5.4 s on a hosted arm64 runner (gh-51433243562), both renderers.
-    "pinches": (6, 6),
-    # T431: not yet measured on a runner.
-    "desktop_corners": (8, 10),
-    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
-    "wallpaper": (19, 19),
-    # T588: not yet measured; a hundred rounds of a client each.
-    "unreadable": (39, 21),
-    "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
-    # arm64 build machine.
-    "connections": (7, 7),
-    # T1486: 23 s and 5 s with each renderer on a hosted arm64 runner
-    # (gh-51674969000 and gh-51671584449); of the first most is some 25,000
-    # requests one at a time, of the second a fixed wait.
-    "behind": (23, 23),
-    "asked_unread": (5, 5),
-    "buffers_held": (8, 8),
-    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (10, 10),
-    # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
-    "drag_picture": (52, 56),
-    # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).
-    "callback_times": (21, 21),
-    "late_pass": (16, 16),
-    # T764: 15.8 s with each renderer on the remote build machine (7 s of it
-    # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
-    "nobody_there": (17, 17),
-    # T868: 12.3 s with each renderer on a hosted arm64 runner.
-    "kept_awake": (13, 13),
-    # T662: 43.8 s with each renderer on a hosted arm64 runner (gh-51494600475); 20 s of it fixed waits.
-    "app_states": (44, 44),
-    # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
-    "desktop_press": (3, 3),
-    # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (33, 32), "dialogs": (25, 3),
-    # T1039: not yet measured; it draws nothing of its own, so with gles it returns at once.
-    "pointer_lookup": (11, 0),
-    # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
-    # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
-    "system_keys": (15, 15),
-    # T972: 15.5 s pixman, 15.6 s gles on a hosted arm64 runner.
-    "launcher": (16, 16),
-    # The same: 8.9 s and 8.9 s.
-    "launcher_edges": (9, 9),
-    # T1731: 32.8 s pixman, 32.9 s gles on a hosted arm64 runner (gh-51993307812); its ends 24.8 s on both.
-    "edge": (33, 33), "edge_ends": (25, 25),
-    # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
-    # 21.1 s on run 51463737468.
-    "opening": (20, 20),
-    "opening_edges": (21, 21),
-    # T1396: 8.6 s on either renderer on a hosted arm64 runner (gh-51642174544); 3.7 s of it fixed waits.
-    "named_app": (9, 9),
-    "focus_after_menu": (8, 8),
-    # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
-    "popup_exit": (50, 50),
-    # T1116: on a hosted arm64 runner (gh-52052862449), pixman and gles.
-    "window_exit": (41, 43), "window_enter": (33, 32), "row_windows": (23, 25),
-    # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
-    # the same at 2 CPUs; not yet measured on a runner.
-    "popup_keyboard": (22, 22),
-    # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
-    "corner_grips": (17, 17),
-    # T451: 22.3 s pixman on run 51265318314; the rule draws nothing, so it
-    # returns at once with gles.
-    "window_align": (23, 0),
-    # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
-    # tint's three pictures a scale since, about a second in all.
-    "grip_band": (50, 50),
-    # T761: 23.1 s pixman, 25.1 s gles on run 51504356041.
-    "app_scaled": (23, 25),
-    # T478: run by the touchpad job only (ASKED); not yet measured on a
-    # runner: 5.1 s with each renderer on the remote build machine (two
-    # replays of a 2.3 s trace, and a compositor's start).
-    "touchpad_replay": (8, 8),
+    "modes": (137, 138), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
+    "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (47, 48), "app_states": (44, 44),
+    "windows_come_back": (85, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
+    "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),
+    "scale_follow": (31, 32), "fills": (30, 32), "cursors": (31, 30), "row_swipes": (30, 31), "activation": (30, 30),
+    "screens_go": (29, 29), "scale_follow_review": (28, 27), "edge_ends": (27, 27), "app_scaled": (23, 26),
+    "corners_review": (24, 25), "lock_password": (14, 35), "blur_look": (0, 48), "unreadable": (22, 25),
+    "dialogs": (43, 3), "kept_awake": (23, 23), "row_moves": (23, 23), "row_windows": (23, 23),
+    "scale_ways": (21, 23), "crowds": (21, 22), "lock_check": (43, 0), "opening_edges": (21, 22), "opening": (21, 21),
+    "scale_review": (20, 22), "shadow_reach": (20, 21), "bar_menus": (20, 20), "callback_times": (20, 20),
+    "popup_keyboard": (20, 20), "server_frames": (19, 19), "wallpaper": (19, 19), "shape_review": (17, 18),
+    "launcher": (17, 17), "menu_drag": (17, 17), "nobody_there": (17, 17), "behind": (17, 16),
+    "corner_grips": (16, 17), "keyboard_layout": (33, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
+    "windows_return": (15, 16), "scale_after": (14, 16), "screens_pace": (15, 15), "system_keys": (15, 15),
+    "session_ready": (14, 15), "lock_cover": (13, 13), "desktop_corners": (12, 12), "lock_input": (24, 0),
+    "scale_cost": (13, 11), "shapes": (12, 12), "corners_any": (10, 13), "painter_front": (11, 12),
+    "pieces_review": (11, 12), "desktops": (11, 11), "first_click": (11, 11), "held_menu": (11, 11),
+    "lesser": (11, 11), "shell": (11, 11), "speed": (11, 11), "held_pictures": (10, 10), "late_pass": (10, 10),
+    "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
+    "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
+    "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
+    "lock_table": (14, 0), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
+    "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
+    "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
+    "protocol": (2, 3), "buffer_format": (2, 2), "dark_fallback": (2, 2), "desktop_press": (2, 2),
+    "desktops_elsewhere": (2, 2), "layer_first": (2, 2), "own_size": (2, 2), "window_frames": (2, 2),
+    "control_file": (1, 2), "frame_cost": (1, 2), "popup_parents": (1, 1), "surface_parents": (1, 1),
+    "faults": (0, 1), "typed_log": (1, 0), "bad_options": (0, 0), "cascade": (0, 0), "copied_types": (0, 0),
+    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
