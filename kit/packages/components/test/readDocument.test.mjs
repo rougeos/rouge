@@ -7,8 +7,11 @@ import { readDocument } from "../src/readDocument.ts";
 
 const { cases, pieces, longest, count, hash } = JSON.parse(readFileSync(new URL("../../../crates/core/tests/document-lines.json", import.meta.url), "utf8"));
 
-/** A line as the cases write it: what it is, its level, its text. */
-const written = line => `${line.kind === "task" ? (line.isDone ? "done" : "open") : line.kind} ${line.level ?? 0} ${line.text}`;
+/** A line as the cases write it: what it is, its level, its number if it has one, its text. */
+const written = line => {
+  const kind = line.kind === "task" ? (line.isDone ? "done" : "open") : line.kind;
+  return `${kind} ${line.level ?? 0} ${line.kind === "number" ? `${line.number}. ` : ""}${line.text}`;
+};
 
 test("each case is read as the editor reads it", () => {
   for (const { value, title, lines } of cases) {

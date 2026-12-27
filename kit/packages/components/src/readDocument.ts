@@ -4,10 +4,12 @@
 // the editor does (crates/core/src/document.rs); the two are held together by the same cases
 // (crates/core/tests/document-lines.json).
 
-/** One line under a document's title. `level` is how deep an item is in its list, 0 to 3. */
+/** One line under a document's title. `level` is how deep an item is in its list, 0 to 3, and
+ *  `number` the number it shows. */
 export type DocumentLine =
   | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "bullet" | "number"; readonly level: number; readonly text: string }
+  | { readonly kind: "bullet"; readonly level: number; readonly text: string }
+  | { readonly kind: "number"; readonly level: number; readonly number: number; readonly text: string }
   | { readonly kind: "task"; readonly level: number; readonly isDone: boolean; readonly text: string };
 
 export interface DocumentContent {
@@ -19,7 +21,7 @@ export interface DocumentContent {
   readonly lines: readonly DocumentLine[];
 }
 
-const MARK = /^((?:  ){0,3})(?:- \[([ x])\] |(- )|\d{1,9}\. )/;
+const MARK = /^((?:  ){0,3})(?:- \[([ x])\] |(\d{1,9})\. |- )/;
 // A backslash before what would be read as a mark without it is the editor's; any other is text.
 const ESCAPED_LINE = /^\\+(?:  ){0,3}(?:- |\d{1,9}\. )/;
 const ESCAPED_BULLET = /^\\+\[[ x]\] /;
@@ -36,14 +38,14 @@ function readLine(line: string): DocumentLine {
   if (!mark) {
     return { kind: "text", text: ESCAPED_LINE.test(line) ? line.slice(1) : line };
   }
-  const [{ length }, indent = "", box, bullet] = mark;
+  const [{ length }, indent = "", box, number] = mark;
   const level = indent.length / 2;
   const text = line.slice(length);
   if (box) {
     return { kind: "task", level, isDone: box === "x", text };
   }
-  if (bullet) {
-    return { kind: "bullet", level, text: ESCAPED_BULLET.test(text) ? text.slice(1) : text };
+  if (number) {
+    return { kind: "number", level, number: Number(number), text };
   }
-  return { kind: "number", level, text };
+  return { kind: "bullet", level, text: ESCAPED_BULLET.test(text) ? text.slice(1) : text };
 }

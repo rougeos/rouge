@@ -5,7 +5,8 @@
 // a field's; a TextArea is the control, for a few lines in a form.
 //
 // Lists start as they are typed, at a line's start: `- ` or `* ` a bullet, `1. ` or `1) ` a number,
-// `[] ` a task, whose box a press turns. One undo gives the typed characters back, and they stay
+// `[] ` a task, whose box a press turns. A numbered list starts at the number typed, up to 999, and
+// keeps it when its first item goes; two that meet are one, which goes on from the upper. One undo gives the typed characters back, and they stay
 // text. Return goes on with the list, and in an empty item leaves it; Tab and Shift+Tab nest. A
 // toolbar's button for tasks has the field do it, `native.edit(editor, "taskList")`, which gives it
 // the focus back: the person types the task next.

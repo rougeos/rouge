@@ -18,6 +18,7 @@ fn block(line: Line) -> Block {
         Line::Text => Block::Paragraph,
         Line::Bullet(level) => Block::Bullet(level),
         Line::Number(level) => Block::Numbered(level),
+        Line::NumberFrom { level, number } => Block::NumberedFrom { level, number },
         Line::Task { level, done } => Block::Task { level, done },
     }
 }
@@ -26,6 +27,7 @@ fn lines(edit: &TextEdit) -> Vec<Line> {
     let line = |block: &Block| match *block {
         Block::Bullet(level) => Line::Bullet(level),
         Block::Numbered(level) => Line::Number(level),
+        Block::NumberedFrom { level, number } => Line::NumberFrom { level, number },
         Block::Task { level, done } => Line::Task { level, done },
         _ => Line::Text,
     };
@@ -88,10 +90,14 @@ fn start(edit: &mut TextEdit, starts: &[document::Start]) {
             let from = e.line_range(s.line).start;
             e.set_selection(from, from + s.typed);
             e.insert("");
-            e.set_block(block(s.kind));
             for at in selection.iter_mut().filter(|at| **at > from) {
                 *at = from.max(at.saturating_sub(s.typed));
             }
+        }
+        // Downwards: an item goes on from one that is made above it, but for a number of its own.
+        for s in starts {
+            e.set_caret(e.line_range(s.line).start);
+            e.set_block(block(s.kind));
         }
         e.set_selection(selection[0], selection[1]);
     });

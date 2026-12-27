@@ -4,6 +4,11 @@ use kit_core::document::{Document, Line, Start, copied, marked_offset, starts, t
 
 const TODO: Line = Line::Task { level: 0, done: false };
 
+/// An item with a number of its own.
+fn from(level: u8, number: u32) -> Line {
+    Line::NumberFrom { level, number }
+}
+
 /// How a string is read, for the apps' own reading of it too (packages/components, readDocument).
 fn shared() -> serde_json::Value {
     serde_json::from_str(include_str!("document-lines.json")).unwrap()
@@ -28,13 +33,30 @@ fn short_lines(shared: &serde_json::Value) -> Vec<String> {
 
 /// The lines under a document's title, as the shared cases write them.
 fn written(document: &Document) -> Vec<String> {
+    let mut above = [0; 4];
+    let mut item = |level: u8, number: Option<u32>| {
+        let level = level as usize;
+        above[level + 1..].fill(0);
+        above[level] = number.unwrap_or(above[level] + 1);
+        above[level]
+    };
     let lines = document.text.split('\n').zip(&document.lines).skip(1);
     lines
-        .map(|(text, kind)| match kind {
-            Line::Text => format!("text 0 {text}"),
-            Line::Bullet(level) => format!("bullet {level} {text}"),
-            Line::Number(level) => format!("number {level} {text}"),
-            Line::Task { level, done } => format!("{} {level} {text}", if *done { "done" } else { "open" }),
+        .map(|(text, &kind)| match kind {
+            Line::Text => {
+                (0..4).for_each(|level| _ = item(level, Some(0)));
+                format!("text 0 {text}")
+            }
+            Line::Number(level) => format!("number {level} {}. {text}", item(level, None)),
+            Line::NumberFrom { level, number } => format!("number {level} {}. {text}", item(level, Some(number))),
+            Line::Bullet(level) => {
+                item(level, Some(0));
+                format!("bullet {level} {text}")
+            }
+            Line::Task { level, done } => {
+                item(level, Some(0));
+                format!("{} {level} {text}", if done { "done" } else { "open" })
+            }
         })
         .collect()
 }
@@ -85,7 +107,7 @@ fn text_that_looks_like_an_item_stays_text() {
 #[test]
 fn every_line_a_document_can_hold_is_read_back() {
     let texts = ["", "a", "- a", "\\- a", "1. a", "[ ] a", " ", "é"];
-    let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(0), Line::Number(2), TODO, Line::Task { level: 1, done: true }];
+    let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(0), Line::Number(2), from(0, 7), from(2, 0), TODO, Line::Task { level: 1, done: true }];
     for title in texts {
         for first in texts {
             for second in texts {
@@ -104,7 +126,7 @@ fn every_line_a_document_can_hold_is_read_back() {
 /// comes from an app.
 #[test]
 fn no_character_of_a_mark_is_lost() {
-    let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(1), TODO, Line::Task { level: 2, done: true }];
+    let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(1), from(3, 12), TODO, Line::Task { level: 2, done: true }];
     let lines = short_lines(&shared());
     for line in &lines {
         for kind in kinds {
@@ -152,6 +174,7 @@ fn a_mark_starts_a_list_at_its_space() {
     for (keys, kind, len) in [
         ("- ", Line::Bullet(0), 2), ("* ", Line::Bullet(0), 2), ("• ", Line::Bullet(0), 4),
         ("1. ", Line::Number(0), 3), ("1) ", Line::Number(0), 3),
+        ("5. ", from(0, 5), 3), ("0. ", from(0, 0), 3), ("24) ", from(0, 24), 4), ("999. ", from(0, 999), 5), ("  3. ", from(1, 3), 5),
         ("[] ", TODO, 3), ("[ ] ", TODO, 4), ("[x] ", Line::Task { level: 0, done: true }, 4),
         ("  - ", Line::Bullet(1), 4), ("\t- ", Line::Bullet(1), 3),
     ] {
@@ -165,7 +188,7 @@ fn a_mark_starts_a_list_at_its_space() {
 
 #[test]
 fn what_is_no_mark_starts_nothing() {
-    for keys in ["-", "-- ", "a - ", "2024. ", "0. ", "2. ", "1.5 ", "(1) ", "[a] ", "\u{2014} "] {
+    for keys in ["-", "-- ", "a - ", "2024. ", "01. ", "00. ", "1.5 ", "(1) ", "[a] ", "\u{2014} "] {
         assert_eq!(typed("Title\n", &[], keys), [], "{keys:?}");
     }
     assert_eq!(typed("", &[], "- 1. "), [], "the title");
@@ -176,8 +199,21 @@ fn what_is_no_mark_starts_nothing() {
 fn a_number_goes_on_from_the_line_above() {
     let above = [Line::Text, Line::Number(0), Line::Number(0)];
     let third = |keys| typed("T\na\nb\n", &above, keys);
-    assert_eq!(third("3. "), [Start { line: 3, kind: Line::Number(0), typed: 3 }]);
-    assert_eq!(third("4. "), []);
+    let at = |kind| [Start { line: 3, kind, typed: 3 }];
+    assert_eq!(third("3. "), at(Line::Number(0)));
+    // Any other number is the person's: the one they typed is the one they see.
+    assert_eq!(third("4. "), at(from(0, 4)));
+    assert_eq!(third("2. "), at(from(0, 2)));
+    assert_eq!(third("1. "), at(from(0, 1)));
+}
+
+#[test]
+fn a_string_keeps_the_numbers_it_has() {
+    let marked = "T\n5. a\n6. b\n  3. c\n  4. d\n7. e\n2. f\n3. g\n0. h\n1. i\ntext\n999999999. j\n999999999. k";
+    let d = Document::parse(marked);
+    let on = Line::Number(0);
+    assert_eq!(d.lines[1..], [from(0, 5), on, from(1, 3), Line::Number(1), on, from(0, 2), on, from(0, 0), on, Line::Text, from(0, 999_999_999), on]);
+    assert_eq!(Document::write(&d.text, &d.lines), marked);
 }
 
 #[test]
@@ -195,7 +231,7 @@ fn a_paste_starts_each_of_its_lines() {
     let pasted = "Shopping\n- milk\n  - oat\n1. one\n2. two\n4. four\n- [x] paid";
     let found = starts("Shopping\n", pasted, &[]);
     let kinds: Vec<_> = found.iter().map(|s| (s.line, s.kind)).collect();
-    assert_eq!(kinds, [(1, Line::Bullet(0)), (2, Line::Bullet(1)), (3, Line::Number(0)), (4, Line::Number(0)), (6, Line::Task { level: 0, done: true })]);
+    assert_eq!(kinds, [(1, Line::Bullet(0)), (2, Line::Bullet(1)), (3, Line::Number(0)), (4, Line::Number(0)), (5, from(0, 4)), (6, Line::Task { level: 0, done: true })]);
     // Pasted over everything: its first line is the title.
     assert_eq!(starts("", "- a\n- b", &[]).iter().map(|s| s.line).collect::<Vec<_>>(), [1]);
 }
@@ -211,6 +247,24 @@ fn a_list_pasted_into_an_item_goes_on_from_it() {
 }
 
 #[test]
+fn a_pasted_list_keeps_its_numbers() {
+    let kinds = |before: &str, after: &str, lines: &[Line]| starts(before, after, lines).iter().map(|s| s.kind).collect::<Vec<_>>();
+    let on = Line::Number(0);
+    assert_eq!(kinds("T\n", "T\n6. a\n7. b\n9. c", &[]), [from(0, 6), on, from(0, 9)]);
+    // Each line with the same number, as Markdown may be written.
+    assert_eq!(kinds("T\n", "T\n1. a\n1. b\n1. c", &[]), [on; 3]);
+    assert_eq!(kinds("T\n", "T\n3. a\n3. b\n  1. x\n  1. y\n3. c", &[]), [from(0, 3), on, Line::Number(1), Line::Number(1), on]);
+    // Under a list: its own numbers, or on from the list.
+    let list = [Line::Text, on, on];
+    assert_eq!(kinds("T\na\nb\n", "T\na\nb\n1. c\n2. d", &list), [from(0, 1), on]);
+    assert_eq!(kinds("T\na\nb\n", "T\na\nb\n3. c\n4. d", &list), [on, on]);
+    // Into a numbered item: on from it, from its first line or from a part of one.
+    assert_eq!(kinds("T\na\n", "T\na\n6. b\n7. c", &[Line::Text, on, on]), [on, on]);
+    assert_eq!(kinds("T\n", "T\n1. b\n2. c", &[Line::Text, from(0, 5)]), [from(0, 5), on]);
+    assert_eq!(kinds("T\na ", "T\na bc\n6. d\n7. e", &[Line::Text, on]), [on, on]);
+}
+
+#[test]
 fn what_is_copied_carries_its_marks() {
     let d = Document::parse("Title\n1. one\n2. two\n  - [x] done\n\\- text\nend");
     let find = |s: &str| d.text.find(s).unwrap();
@@ -219,6 +273,8 @@ fn what_is_copied_carries_its_marks() {
     // From inside a line, a list keeps its numbers; its first line gives what was taken.
     assert_eq!(copy(find("ne"), find("done") + 2), "ne\n2. two\n  - [x] do");
     assert_eq!(copy(find("two"), find("two") + 3), "two");
+    let from_five = Document::parse("T\n5. a\n6. b\n7. c");
+    assert_eq!(copied(&from_five.text, &from_five.lines, 4, 7), "6. b\n7. c");
     // To the start of the next line, as a triple press takes it.
     assert_eq!(copy(find("two"), find("done")), "2. two\n  - [x] ");
     assert_eq!(copy(3, 3), "");

@@ -6,6 +6,8 @@ read after each: the string with the lists' marks.
 - `- ` and `1. ` at a line's start begin a list, and `[] ` a task; Return goes on with it, in an
   empty item it ends it, or goes up a level in a nested one; Tab and Shift+Tab nest;
 - the dash alone, "-5" and a mark in the title begin nothing;
+- a numbered list starts at the number typed, and keeps it when its first item goes; two lists that
+  meet are one, which goes on from the upper; a year stays text;
 - one undo gives the typed characters back, which stay text as the person types on; Backspace at a
   new item's start gives the plain line back;
 - a task's box is turned by a press, and the caret stays;
@@ -77,6 +79,19 @@ CASES = [
     ("number-with-a-bracket", ["1) a", "<Return>", "b"], "1. a\n2. b"),
     ("return-ends-it", ["- a", "<Return>", "<Return>", "b"], "- a\nb"),
     ("a-number-goes-on", ["1. a", "<Return>", "<Return>", "2. b"], "1. a\n2. b"),
+    ("another-number", ["5. a", "<Return>", "b", "<Return>", "c"], "5. a\n6. b\n7. c"),
+    ("from-zero", ["0. a", "<Return>", "b"], "0. a\n1. b"),
+    ("another-number-undone", ["5. ", "<ctrl+z>", "a"], "\\5. a"),
+    ("another-number-in-a-list", ["1. a", "<Return>", "<Return>", "7. b", "<Return>", "c"], "1. a\n7. b\n8. c"),
+    ("one-more-above-it", ["1. a", "<Return>", "<Return>", "7. b", "<Up>", "<End>", "<Return>", "c"], "1. a\n2. c\n7. b"),
+    ("the-list-reaches-it", ["1. a", "<Return>", "<Return>", "3. b", "<Up>", "<End>", "<Return>", "c", "<Return>", "d"], "1. a\n2. c\n3. d\n4. b"),
+    ("the-first-goes", ["5. a", "<Return>", "b", "<Return>", "c", "<Up>", "<Up>", "<End>", "<BackSpace>", "<BackSpace>", "<BackSpace>"], "5. b\n6. c"),
+    ("the-first-goes-whole", ["5. a", "<Return>", "b", "<Return>", "c", "<Up>", "<Up>", "<Home>", "<shift+Down>", "<BackSpace>"], "5. b\n6. c"),
+    ("the-first-is-back", ["5. a", "<Return>", "b", "<Up>", "<Home>", "<BackSpace>", "<ctrl+z>"], "5. a\n6. b"),
+    ("the-first-gets-another", ["5. a", "<Return>", "b", "<Return>", "c", "<Up>", "<Up>", "<Home>", "<BackSpace>", "9. "], "9. a\n10. b\n11. c"),
+    ("the-first-nested-and-back", ["5. a", "<Return>", "b", "<Up>", "<Tab>", "<shift+Tab>"], "5. a\n6. b"),
+    ("return-before-the-first", ["5. a", "<Home>", "<Return>", "<Up>", "b"], "5. b\n6. a"),
+    ("two-lists-meet", ["1. a", "<Return>", "b", "<Return>", "<Return>", "x", "<Return>", "7. c", "<Return>", "d", "<Up>", "<Up>", "<End>", "<BackSpace>", "<BackSpace>"], "1. a\n2. b\n3. c\n4. d"),
     ("task", ["[] a", "<Return>", "b"], "- [ ] a\n- [ ] b"),
     ("task-after-a-dash", ["- [ ] a"], "- [ ] a"),
     ("dash-alone", ["-5", "<Return>", "-", "<Return>", "--"], "-5\n-\n--"),
@@ -185,6 +200,13 @@ def main():
         says(a, "pasted", whole)
         write("<ctrl+z>")
         says(a, "a-paste-undone-once", ["Title", "\\1. one", "\\  - [ ] deep", "\\2. two", "", "end"])
+
+        numbers = "5. one\n6. two\n  3. deep\n9. three\n\nend"
+        start(a, "numbers")
+        write("<ctrl+a>", "<ctrl+x>", "<ctrl+v>")
+        says(a, "numbers-pasted", numbers)
+        write("<ctrl+Home>", "<Down>", "<Home>", "<shift+Down>", "<shift+End>", "<ctrl+c>", "<ctrl+End>", "<Return>", "<ctrl+v>")
+        says(a, "numbers-pasted-below", f"{numbers}\n5. one\n6. two")
 
         start(a, "nested")
         write("<Up>", "<Up>", "<Home>", "<shift+End>")

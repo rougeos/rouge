@@ -14,6 +14,7 @@ const TEXTS: Record<string, string> = {
   empty: "",
   body: "Title\none\ntwo",
   nested: "Title\n1. one\n  - [ ] deep\n2. two\n\nend",
+  numbers: "Title\n5. one\n6. two\n  3. deep\n9. three\n\nend",
   gaps: "Title\n\n\nend",
   several: `Title\n- [ ] ${"a task of several lines ".repeat(8)}\n- [ ] \n- [ ] last`,
   untitled: `\n- [ ] ${"a task of several lines ".repeat(8)}\n- [ ] \n- [ ] last`,
