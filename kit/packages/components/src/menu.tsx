@@ -31,8 +31,6 @@ export interface MenuProps {
    *  the menu by itself (PressableContext). */
   readonly trigger: ReactNode;
   readonly onAction: (value: string) => void;
-  /** It closed with nothing chosen. */
-  readonly onClose?: () => void;
 }
 
 //
@@ -51,7 +49,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onClose } = props;
+  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -88,7 +86,7 @@ export const Menu: FC<MenuProps> = props => {
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
-          onClose={() => { setIsOpen(false); onClose?.(); }}
+          onClose={() => setIsOpen(false)}
         />
       ) : undefined}
     </>

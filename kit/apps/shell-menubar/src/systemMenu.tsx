@@ -21,8 +21,6 @@ interface SystemMenuProps {
   readonly isInitiallyOpen?: boolean;
   /** Each new number above 0 opens the menu as a key does: its first row highlighted. */
   readonly openRequest?: number;
-  /** The menu closed with nothing chosen. */
-  readonly onClose?: () => void;
 }
 
 //
@@ -49,7 +47,7 @@ const Mark = tiwi(Pressable)`
 //
 
 export const SystemMenu: FC<SystemMenuProps> = props => {
-  const { isInitiallyOpen, openRequest, onClose } = props;
+  const { isInitiallyOpen, openRequest } = props;
   const { personName, canLock, asked, choose } = useSystemMenu();
   const entries: MenuEntry[] = [
     { value: "about", label: t`About This Computer` },
@@ -77,7 +75,6 @@ export const SystemMenu: FC<SystemMenuProps> = props => {
         </Mark>
       }
       onAction={(row) => choose(row as SystemMenuRow)}
-      onClose={onClose}
     />
   );
 };

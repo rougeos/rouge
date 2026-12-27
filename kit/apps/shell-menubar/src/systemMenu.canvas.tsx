@@ -2,12 +2,12 @@
 // a desktop with work on it. The bar, the menu and the dialog are the desktop's own components; the
 // windows, the apps, the people and everything that happens are made up. LibreOffice Writer stands
 // for an app that is not ours and has not been saved: its question is drawn as an app might draw it.
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useEffect, useMemo, useState, type FC } from "react";
 import { inflateSync } from "node:zlib";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { image } from "@rouge-kit/icons";
 import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedControl, useAppIcon, WindowFrame } from "@rouge-kit/components";
-import { addKeyListener, decodedImage, fake, Fakes, native, type DecodedImage, type Fake, type HostNode } from "@rouge-kit/react";
+import { addKeyListener, decodedImage, fake, Fakes, type DecodedImage, type Fake } from "@rouge-kit/react";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { FILES_ICON, ICON_SIDE, STORE_ICON } from "./approvedIcons.ts";
@@ -258,17 +258,14 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     return show === "chosen" ? after : QUIET;
   });
   const icons = useMemo(() => new Map([["files", picture(FILES_ICON)], ["store", picture(STORE_ICON)]]), []);
-  // The key into the bar. The real one is the compositor's; here the letter has the keyboard, and
-  // gets it back when the menu closes. A field takes Escape itself, so the letter hands the key on.
+  // The key into the bar. The real one is the compositor's. A field takes Escape itself, so the
+  // letter hands the key on. The menu gives the keyboard back to what had it.
   const [menuRequest, setMenuRequest] = useState(0);
-  const letter = useRef<HostNode>(null);
   useEffect(() => addKeyListener((k) => {
     if (k.ctrl && !k.repeat && (k.key === "Escape" || k.key === ".")) {
       setMenuRequest((n) => n + 1);
     }
   }), []);
-  // After the menu has given the keyboard to its own title.
-  const giveBack = () => setTimeout(() => letter.current && native.focus(letter.current), 0);
   const cancel = () => setStage(QUIET);
   const fakes: readonly Fake[] = [
     fake(useSystemMenu, () => ({ personName: "Alex Morgan", canLock: true, asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)) })),
@@ -301,7 +298,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     <Page>
       <ScreenBox role="none">
         <Fakes fakes={fakes}>
-          <TopBar key={show} shape={PLAIN_BAR} isSystemMenuOpen={show === "menu"} systemMenuRequest={menuRequest} onSystemMenuClose={giveBack} />
+          <TopBar key={show} shape={PLAIN_BAR} isSystemMenuOpen={show === "menu"} systemMenuRequest={menuRequest} />
           <Area role="none">
             <FilesPlace role="none">
               <WindowFrame title="Photos" isActive={false} width={620} height={400}>
@@ -328,7 +325,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
                   <Paragraph>Dear Ms. Okafor,</Paragraph>
                   <Paragraph>The kitchen window has not closed properly since the start of the month. The lower hinge is loose, and rain comes in when the wind is from the west.</Paragraph>
                   <Paragraph>Could someone look at it before the weather turns? I am at home on Tuesdays and Friday mornings.</Paragraph>
-                  <Signature ref={letter} testID="letter" aria-label="Letter" defaultValue="With thanks, " autoFocus keys={["Escape"]} onKeyDown={(e) => e.ctrl && setMenuRequest((n) => n + 1)} />
+                  <Signature testID="letter" aria-label="Letter" defaultValue="With thanks, " autoFocus keys={["Escape", "Ctrl+Escape", "Mod+Escape"]} onKeyDown={(e) => e.ctrl && setMenuRequest((n) => n + 1)} />
                   {kind === "unsaved" && stage.waiting ? (
                     <Dialog
                       title="Save Changes?"
